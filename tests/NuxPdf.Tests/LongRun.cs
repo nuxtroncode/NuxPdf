@@ -5,8 +5,8 @@ using Xunit;
 /// How much of a long test a run does. The tests that lay out random documents take about four fifths of the
 /// suite's time, and what they check does not depend on the system. A run that sets
 /// <c>NUXPDF_QUICK_RUN</c> to 1 lays out an eighth of the documents: the run of a pull request, which is
-/// there for a clean machine and the independent checkers, and the run on Windows before a merge. They run in
-/// full everywhere else: on a developer's machine, on Linux after a merge, and on both systems for a release.
+/// there for clean machines and the independent checkers. They run in full everywhere else: on a developer's
+/// machine, and on both systems after a merge and for a release.
 /// The workflow sets the variable; docs/working-agreement.md, "CI", says why. The longest of these tests are
 /// divided over the cores, in a full run and in a quick one: see <see cref="SharedDocuments{T}"/>.
 /// </summary>
@@ -65,7 +65,7 @@ public static class LongRunTests
     public static void AReleaseIsNeverQuick()
     {
         // GitHub Actions says what started the run. A release is the push of a tag; nothing that is released
-        // may have skipped a case. It is also the only run that is sure to lay out every document on Windows.
+        // may have skipped a case.
         Assert.SkipUnless(Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true", "This is not GitHub Actions.");
         bool tag = Environment.GetEnvironmentVariable("GITHUB_REF_TYPE") == "tag";
         Assert.SkipUnless(tag, "This run is not a release.");
@@ -73,33 +73,31 @@ public static class LongRunTests
     }
 
     [Fact]
-    public static void TheLinuxRunOfAMergeIsNeverQuick()
+    public static void TheRunOfAMergeIsNeverQuick()
     {
-        // The run of the pull request was a quick one, so this is the full run on a clean Linux machine.
+        // The run of the pull request was a quick one, so this is the full run on clean machines.
         Assert.SkipUnless(Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true", "This is not GitHub Actions.");
-        bool linuxMerge = Environment.GetEnvironmentVariable("GITHUB_EVENT_NAME") == "push"
-            && Environment.GetEnvironmentVariable("GITHUB_REF") == "refs/heads/main"
-            && Environment.GetEnvironmentVariable("RUNNER_OS") == "Linux";
-        Assert.SkipUnless(linuxMerge, "This run is not the Linux run of a merge.");
-        Assert.False(LongRun.Quick, $"{LongRun.QuickVariable} is set in the Linux run of a merge, which must be a full one.");
+        bool merge = Environment.GetEnvironmentVariable("GITHUB_EVENT_NAME") == "push"
+            && Environment.GetEnvironmentVariable("GITHUB_REF") == "refs/heads/main";
+        Assert.SkipUnless(merge, "This run is not the run of a merge.");
+        Assert.False(LongRun.Quick, $"{LongRun.QuickVariable} is set in the run of a merge, which must be a full one.");
     }
 
     [Fact]
     public static void TheWorkflowSetsTheVariableOnlyForAPullRequestAndARunByHand()
     {
         // The two tests above see only the run they are in. This one reads the line of the workflow that sets the
-        // variable, so that a change which makes the Linux run of a merge, a release or a run by hand that asks
+        // variable, so that a change which makes the run of a merge, a release or a run by hand that asks
         // for every document quick fails in the pull request that makes it.
         Assert.Equal(LongRun.QuickVariable + ": ${{ (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && !inputs.full)) && '1' || '' }}", LineOfTheWorkflow(LongRun.QuickVariable + ":"));
     }
 
     [Fact]
-    public static void TheWorkflowRunsWindowsBeforeAMergeLinuxAfterItAndBothForARelease()
+    public static void TheWorkflowRunsOnBothSystemsUnlessItIsStartedByHand()
     {
-        // A pull request and a push to main: Linux. A run started by hand: Windows. Anything else, which is the tag
-        // of a release: both. No run sees more than its own systems, so a change to these two lines shows here first.
-        const string expected = "os: ${{ fromJSON((github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && '[\"ubuntu-latest\"]'"
-            + " || github.event_name == 'workflow_dispatch' && '[\"windows-latest\"]' || '[\"ubuntu-latest\", \"windows-latest\"]') }}";
+        // A run started by hand: Windows. Anything else, which is a pull request, a push to main and the tag of a
+        // release: both. No run sees more than its own systems, so a change to these two lines shows here first.
+        const string expected = "os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '[\"windows-latest\"]' || '[\"ubuntu-latest\", \"windows-latest\"]') }}";
         Assert.Equal(expected, LineOfTheWorkflow("os:"));
         string workflow = Workflow();
         Assert.Contains("    runs-on: ${{ matrix.os }}\n", workflow);

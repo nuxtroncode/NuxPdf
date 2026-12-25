@@ -161,8 +161,7 @@ every sample the demo produces, the third inside the unit tests:
   reader, which is what a search or a signing service looking for its anchor depends on. It says
   nothing about screen readers, which go by the document's structure; that is veraPDF's subject.
   CI downloads a pinned version and checks it against the checksum Apache publishes.
-  qpdf and veraPDF run on Linux. PDFBox runs wherever the tests run: on Linux for a pull request
-  and after a merge, on Windows before a merge, and on both for a release.
+  qpdf and veraPDF run on Linux. PDFBox runs wherever the tests run, on both systems.
 
 "Worse" is judged per rule, not per occurrence. A rule that already fails in a file may fail in
 more places without failing the build, because that number moves whenever a sample's content

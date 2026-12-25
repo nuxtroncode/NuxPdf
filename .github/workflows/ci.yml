@@ -1,10 +1,9 @@
 name: CI
 # Where these steps run, and docs/working-agreement.md, "CI", says why:
-#   - a pull request: on Linux, where the independent checkers are;
-#   - started by hand, at the same time, before a pull request is merged: on Windows.
-#     gh workflow run ci.yml --ref <branch>      (add -f full=true for every random document)
-#   - every merge (the push to main): on Linux;
-#   - every release: on Linux and on Windows.
+#   - a pull request, every merge (the push to main) and every release: on Linux, where the independent
+#     checkers are, and on Windows;
+#   - started by hand: on Windows alone, for a branch that needs every random document there before its merge.
+#     gh workflow run ci.yml --ref <branch> -f full=true
 #
 # On each system several jobs run side by side, and each builds for itself: that takes about a minute, and
 # waiting for one build and fetching it would take as long.
@@ -48,10 +47,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Linux for a pull request and for a merge, Windows for a run started by hand, both systems
-        # for everything else. For a release the event is the push of its tag.
+        # Windows for a run started by hand, both systems for everything else.
         # tests/NuxPdf.Tests/LongRun.cs checks this line, the parts and the line of NUXPDF_QUICK_RUN.
-        os: ${{ fromJSON((github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && '["ubuntu-latest"]' || github.event_name == 'workflow_dispatch' && '["windows-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["windows-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
         part: [random, files, rest, packages]
         exclude:
           # The packages are made and checked once, where the independent checkers are.
@@ -67,9 +65,9 @@ jobs:
       PACKAGE_VERSION: ${{ inputs.version || '0.0.0-dev' }}
       # The tests that lay out random documents take about four fifths of the suite's time, and what they
       # check does not depend on the system. With this set to 1 they lay out an eighth of the documents
-      # (tests/NuxPdf.Tests/LongRun.cs). That is the run of a pull request and the Windows run before
-      # its merge: the full set has run on the development machine. The run after a merge and a release
-      # are full ones, and so is a run started by hand with full set to true.
+      # (tests/NuxPdf.Tests/LongRun.cs). That is the run of a pull request: the full set has run on the
+      # development machine. The run after a merge and a release are full ones, and so is a run started by
+      # hand with full set to true.
       NUXPDF_QUICK_RUN: ${{ (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && !inputs.full)) && '1' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -236,8 +234,8 @@ jobs:
           path: artifacts/*
 
   all:
-    # The run on Windows before a merge is of the same commit as the pull request's run. It has another name, so
-    # that neither can be taken for the other.
+    # A run started by hand is on Windows alone, and can be of the same commit as a pull request's run. It has
+    # another name, so that neither can be taken for the other: the rule for main asks for "All checks".
     name: All checks${{ github.event_name == 'workflow_dispatch' && ' on Windows' || '' }}
     # Always, or GitHub would skip this job when a part failed, and a skipped job looks like a passed one.
     if: always()

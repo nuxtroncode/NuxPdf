@@ -45,8 +45,7 @@ this file covers the day-to-day process.
 1. **Tests.** Every feature and every fix has unit tests. A bug fix starts with a test that fails
    before the fix and passes after it.
 2. **CI is green on both systems.** The pull request's run builds, runs the tests and generates the
-   samples on Linux. A run started by hand at the same time builds and tests the branch on Windows;
-   "CI" below has the rules.
+   samples on Linux and on Windows; "CI" below has the rules.
 3. **Independent checks pass.** Generated PDFs are checked by tools other than NuxPdf: `qpdf`,
    veraPDF and Apache PDFBox in CI (see "Validators in CI" in CONTRIBUTING.md); qpdf also checks the
    PDFs the tests generate on Linux, and a warning of qpdf fails the run as an error does. A change must not
@@ -100,18 +99,16 @@ hold up the release.
 
 ## CI
 
-**The development machine is the computer you work on.** A pull request waits for its slowest job, so
-each system runs where it tells the most: Linux on the pull request and again after the merge, Windows
-once, before the merge.
+**The development machine is the computer you work on.**
 
-- **A pull request's run is on Linux.** It is a clean machine that nobody set up by hand, and
-  the place where the independent checkers run.
+- **A pull request, a merge and a release each run on Linux and on Windows,** by themselves. These are
+  clean machines that nobody set up by hand, and Linux is the place where the independent checkers run.
 - **The work of a run is divided over jobs that run side by side,** so that it takes minutes and not
   a quarter of an hour. Three parts of the tests, `random`, `files` and `rest`, run on each system,
   and the samples, the validators, the packages and the release tools in a fourth job, `packages`, on
   Linux. Each job builds for itself.
-  - **"All checks" is the one to look at,** and "All checks on Windows" for the run started by hand.
-    It is green when every job of its run is, and only then: a job that was skipped or cancelled has
+  - **"All checks" is the one to look at.** It is green when every job of its run is, on both systems,
+    and only then: a job that was skipped or cancelled has
     not passed.
   - **Every test is in exactly one part.** `rest` is every class the other parts do not name, so a new
     class is in it by itself. Each job first compares the parts with xUnit's own list of the tests
@@ -127,43 +124,21 @@ once, before the merge.
     is merged or released before the full suite is green there.
   - **Somebody looks at a warning before the next group of merges,** by running the test on the
     development machine. If it is slow there too, it is a defect like any other.
-- **Every pull request passes on Windows before it is merged.** `gh workflow run ci.yml --ref <branch>`
-  starts that run, on Windows alone. Nothing else covers Windows: the run after the merge
-  is on Linux, and your own computer may be too.
-- **The two runs start at the same time,** when the review is done and the full suite is green on the
-  development machine. The Linux run starts by itself when the pull request is opened or pushed to, so
-  that is done only then, and the Windows run is started with it. Neither waits for the other, and
-  nothing is merged until "All checks" and "All checks on Windows" are green. A warning that a test
-  was too slow does not hold up the merge; it is looked at before the next group of merges. If Linux
-  finds a fault, the Windows run may have been for nothing; that costs less than waiting each time.
-- **The Windows run counts only for what is merged.** The branch holds the latest `main` when the run
-  starts, and neither the branch nor `main` changes before the merge. If one does, `main` is merged
-  into the branch where it moved, and Windows runs again. The next point has the one exception.
-- **Several pull requests can share one Windows run.** A temporary branch is made from the latest
-  `main`, and the pull requests are merged into it. The full suite on the development machine tests that
-  branch, and when it is green the Windows run does. They are then merged one after another, in the same
-  order.
-  - Each of them is ready by itself: reviewed, with the full suite green on the development machine.
-    Its own Linux run may still be going when Windows starts, and is green before the first merge.
-  - There are at most four, and they merge together without conflicts. A change to how files are
-    saved to disk is never one of them: it has a Windows run of its own.
-  - After the last merge, `git diff <temporary branch> main` shows no difference. If it shows one,
-    Windows runs on `main` at once, and nothing else is merged until that run is green.
-  - When the run fails, none of them is merged. The pull request that caused it is taken out, and
-    Windows runs again on the rest.
-- **A pull request from a fork** has no branch here that the run could start on. A maintainer reads
-  the change, pushes its commits to a branch of this repository and starts the run on that branch.
-- **Every merge runs on Linux**, in full. A release runs in full on both systems.
+- **A pull request is opened, or pushed to, when the review is done** and the full suite is green on the
+  development machine. Its run starts by itself, and GitHub merges nothing before "All checks" is green.
+  A warning that a test was too slow does not hold up the merge; it is looked at before the next group
+  of merges.
+- **The run counts only for what is merged.** The branch holds the latest `main` when the run starts. If
+  `main` moves before the merge, it is merged into the branch, and the run starts again.
+- **A pull request from a fork** runs only after a maintainer has read the change and approved the run.
 - **The tests that lay out random documents run in part before a merge.** They take about four
   fifths of the suite's time, and what they check does not depend on the system. A pull request's run
-  and its Windows run lay out an eighth of the documents (`NUXPDF_QUICK_RUN`, see
+  lays out an eighth of the documents (`NUXPDF_QUICK_RUN`, see
   `tests/NuxPdf.Tests/LongRun.cs`). All of them are laid out on the development machine before each
-  merge, on Linux after it, and on both systems for a release. So a document that fails only on
-  Windows is found by the release, before anything is published. `gh workflow run ci.yml --ref <branch>
-  -f full=true` lays out all of them on Windows, for a change that needs it.
-- **Nothing is merged while the last finished run on `main` is red.** It is fixed first. That run is
-  Linux only. When a branch fails on Windows and its change does not explain why,
-  `gh workflow run ci.yml --ref main` shows whether `main` fails there too; if so, that is fixed first.
+  merge, and on both systems after it and for a release. `gh workflow run ci.yml --ref <branch>
+  -f full=true` lays out all of them on Windows before a merge, for a change that needs it. That run is
+  on Windows alone, and its last job is called "All checks on Windows".
+- **Nothing is merged while the last finished run on `main` is red.** It is fixed first.
 - **A branch is pushed when a round of work is finished** and the whole suite is green on the
   author's machine, never to see what CI says. A newer push cancels the run of the older one.
 - **A failed job is read, not run again.** A job is started again only when the failure was not
