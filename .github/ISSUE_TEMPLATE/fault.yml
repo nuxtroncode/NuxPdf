@@ -1,0 +1,49 @@
+name: Something is wrong
+description: NuxPdf does something other than its guide says, or a PDF comes out wrong.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Everybody can read this. Please attach no file with private data. If you think it is a security fault, use the
+        [private form](https://github.com/nuxtroncode/NuxPdf/security/advisories/new) instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what did you expect?
+      description: If a PDF looks wrong, a picture of the place helps. Say which program shows it.
+    validations:
+      required: true
+  - type: textarea
+    id: program
+    attributes:
+      label: The shortest program that shows it
+      description: One that others can run as it is, with invented data.
+      render: csharp
+    validations:
+      required: true
+  - type: textarea
+    id: messages
+    attributes:
+      label: Messages
+      description: The whole text of the exception, and what `Warnings` of the document says.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Version of NuxPdf
+      placeholder: 0.1.0-preview.1
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Version of .NET, and system
+      placeholder: .NET 10.0.1, Windows 11
+    validations:
+      required: true
+  - type: textarea
+    id: file
+    attributes:
+      label: Does it need a certain PDF, font or picture?
+      description: Attach it if everybody may see it. If not, say what made the file, or how to make one like it.

@@ -1,0 +1,257 @@
+name: CI
+# Where these steps run, and docs/working-agreement.md, "CI", says why:
+#   - a pull request: on Linux, where the independent checkers are;
+#   - started by hand, at the same time, before a pull request is merged: on Windows.
+#     gh workflow run ci.yml --ref <branch>      (add -f full=true for every random document)
+#   - every merge (the push to main): on Linux;
+#   - every release: on Linux and on Windows.
+#
+# On each system several jobs run side by side, and each builds for itself: that takes about a minute, and
+# waiting for one build and fetching it would take as long.
+#   - random, files, rest: each runs its part of the tests. tools/TestParts/Parts.cs has the parts, and every
+#     job first checks that each test is in exactly one of them;
+#   - packages, on Linux: the samples, the validators, the packages and the release tools.
+# "All checks" ("All checks on Windows" for a run started by hand) is green only when every one of them is. It is
+# the one to look at.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      full:
+        description: Lay out every random document, as a release does. It takes about twice as long.
+        type: boolean
+        default: false
+  # The release workflow calls this one, so a release is built, tested and packed by these same steps.
+  workflow_call:
+    inputs:
+      version:
+        description: The version of the packages, for a release. Empty for every other build.
+        type: string
+        default: ''
+
+# The jobs read the repository and nothing more.
+permissions:
+  contents: read
+
+# A newer push to a pull request cancels the run of the older one: nobody waits for its answer.
+# Every other run is in a group of its own, so nothing cancels a run on main, a release or a run
+# started by hand.
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('ci-pull-request-{0}', github.event.pull_request.number) || format('ci-run-{0}', github.run_id) }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.part }} (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # Linux for a pull request and for a merge, Windows for a run started by hand, both systems
+        # for everything else. For a release the event is the push of its tag.
+        # tests/NuxPdf.Tests/LongRun.cs checks this line, the parts and the line of NUXPDF_QUICK_RUN.
+        os: ${{ fromJSON((github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && '["ubuntu-latest"]' || github.event_name == 'workflow_dispatch' && '["windows-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
+        part: [random, files, rest, packages]
+        exclude:
+          # The packages are made and checked once, where the independent checkers are.
+          - os: windows-latest
+            part: packages
+    runs-on: ${{ matrix.os }}
+    # Well above what the longest part takes in full. It ends a part that hangs, which then counts as failed.
+    timeout-minutes: 90
+    env:
+      # A release gets the version of its tag from the workflow that calls this one. Every other
+      # build passes nothing and is 0.0.0-dev; src/Directory.Build.props says why.
+      VERSION_PROPERTY: ${{ inputs.version && format('-p:Version={0}', inputs.version) }}
+      PACKAGE_VERSION: ${{ inputs.version || '0.0.0-dev' }}
+      # The tests that lay out random documents take about four fifths of the suite's time, and what they
+      # check does not depend on the system. With this set to 1 they lay out an eighth of the documents
+      # (tests/NuxPdf.Tests/LongRun.cs). That is the run of a pull request and the Windows run before
+      # its merge: the full set has run on the development machine. The run after a merge and a release
+      # are full ones, and so is a run started by hand with full set to true.
+      NUXPDF_QUICK_RUN: ${{ (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && !inputs.full)) && '1' || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # no later step talks to the repository through git
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - if: matrix.part != 'packages'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Get Apache PDFBox, the independent reader the tests use
+        if: matrix.part != 'packages'
+        shell: bash
+        env:
+          PDFBOX_VERSION: 3.0.8
+          # The checksum Apache publishes in pdfbox-app-3.0.8.jar.sha512, under https://downloads.apache.org/pdfbox/3.0.8/
+          # while 3.0.8 is the current release and https://archive.apache.org/dist/pdfbox/3.0.8/ afterwards.
+          PDFBOX_SHA512: 768847238f683568507bf73570a2b6fedcbe58b25c7b4f97fba536ba110b290fe96ba065aed58629d41fb94857d76bc1978c2f31d294b553c69f287f71ee9600
+        run: |
+          # The file comes from Maven Central, which keeps every version at a fixed address, and has to
+          # match the checksum from Apache's own download site before anything runs it.
+          jar="$RUNNER_TEMP/pdfbox-app-$PDFBOX_VERSION.jar"
+          curl --fail --silent --show-error --location --retry 3 --output "$jar" \
+            "https://repo1.maven.org/maven2/org/apache/pdfbox/pdfbox-app/$PDFBOX_VERSION/pdfbox-app-$PDFBOX_VERSION.jar"
+          actual=$(sha512sum < "$jar" | cut -d' ' -f1)
+          if [ "$actual" != "$PDFBOX_SHA512" ]; then
+            echo "::error::pdfbox-app-$PDFBOX_VERSION.jar does not match the pinned SHA-512. Got $actual"
+            exit 1
+          fi
+          java -version
+          java -jar "$jar" export:text --version
+          # NUXPDF_REQUIRE_INDEPENDENT_READER turns "no reader, test skipped" into a failure.
+          {
+            echo "NUXPDF_PDFBOX_JAR=$jar"
+            echo "NUXPDF_REQUIRE_INDEPENDENT_READER=1"
+          } >> "$GITHUB_ENV"
+      - run: dotnet build -c Release ${{ env.VERSION_PROPERTY }}
+      - name: Install qpdf, the independent checker of the files
+        if: runner.os == 'Linux'
+        # For the PDFs the tests save, and in the job of the packages for the samples.
+        run: sudo apt-get update && sudo apt-get install -y qpdf
+      - name: Tests
+        if: matrix.part != 'packages'
+        # Fails when a test fails, when a test is in no part or in two, and when the part runs no test or does not
+        # come to its end. One failure is only a warning here: that something took too long (TestSupport.InTime in
+        # the tests), because these machines are slow and shared. The development machine holds it to that.
+        run: dotnet run --project tools/TestParts -c Release --no-build -- run ${{ matrix.part }}
+        env:
+          # On Linux the test helpers also write every PDF a test saves into this folder (tests/NuxPdf.Tests/TestOutput.cs).
+          NUXPDF_TEST_OUTPUT: ${{ runner.os == 'Linux' && format('{0}/test-pdfs', runner.temp) || '' }}
+      - name: Check the PDFs the tests saved with qpdf
+        if: runner.os == 'Linux' && matrix.part != 'packages'
+        run: |
+          dir="$RUNNER_TEMP/test-pdfs"
+          checked=0; errors=0; warned=0
+          for f in "$dir"/*.pdf; do
+            [ -e "$f" ] || continue
+            args=()
+            # A protected file has the password its test used in a file beside it.
+            if [ -f "$f.password" ]; then args+=("--password=$(head -n 1 "$f.password")"); fi
+            code=0
+            output=$(qpdf "${args[@]}" --check "$f" 2>&1) || code=$?
+            checked=$((checked + 1))
+            # Exit code 3 is a warning: something qpdf had to repair or could not read. It fails the run as an error does.
+            if [ "$code" -eq 3 ]; then
+              warned=$((warned + 1))
+              echo "::error::qpdf warns about ${f##*/}"
+              echo "--- ${f##*/}"; echo "$output"
+            elif [ "$code" -ne 0 ]; then
+              errors=$((errors + 1))
+              echo "::error::qpdf fails on ${f##*/} (exit code $code)"
+              echo "--- ${f##*/}"; echo "$output"
+            fi
+          done
+          echo "qpdf checked $checked files: $errors with errors, $warned with warnings."
+          if [ "$checked" -eq 0 ]; then echo "::error::No PDF was written to $dir, so nothing was checked."; exit 1; fi
+          if [ "$errors" -ne 0 ] || [ "$warned" -ne 0 ]; then exit 1; fi
+      - name: Generate samples
+        # On Windows too, where nothing checks them: that the demo runs there is what this shows.
+        if: matrix.part == 'packages' || (runner.os == 'Windows' && matrix.part == 'rest')
+        run: dotnet run --project samples/Demo -c Release --no-build -- tests/assets out
+      - name: Validate samples with qpdf
+        if: matrix.part == 'packages'
+        run: |
+          for f in out/*.pdf; do
+            if [ "$f" = "out/6-protected.pdf" ]; then qpdf --password=owner --check "$f"; else qpdf --check "$f"; fi
+          done
+      - name: Validate samples with veraPDF (PDF/UA-1)
+        if: matrix.part == 'packages'
+        env:
+          # veraPDF's own release image on Docker Hub, pinned by digest.
+          VERAPDF_IMAGE: verapdf/cli:v1.30.4@sha256:33c75662a7e35b4984b1debb67b6be92aaa7831137d3b78f555f67662f8e2733
+        run: |
+          mkdir -p validation
+          # veraPDF exits non-zero when a file is not compliant. The reports decide, not the exit code.
+          # The next step fails the build if a report is missing, unreadable or leaves a sample out.
+          files=()
+          for f in out/*.pdf; do
+            name=${f#out/}
+            if [ "$name" != "6-protected.pdf" ]; then files+=("/data/$name"); fi
+          done
+          docker run --rm -v "$PWD/out:/data:ro" "$VERAPDF_IMAGE" --flavour ua1 --format mrr "${files[@]}" \
+            > validation/verapdf-ua1.xml 2> validation/verapdf-ua1.log || true
+          docker run --rm -v "$PWD/out:/data:ro" "$VERAPDF_IMAGE" --flavour ua1 --format mrr --password owner /data/6-protected.pdf \
+            > validation/verapdf-ua1-protected.xml 2> validation/verapdf-ua1-protected.log || true
+      - name: Compare veraPDF results with the baseline
+        if: matrix.part == 'packages'
+        # Fails when a file is worse than tests/validation/verapdf-ua1-baseline.json, when a report
+        # is missing or unreadable, or when a PDF in out/ is in no report. See CONTRIBUTING.md,
+        # "Validators in CI". The tool was built by the solution build above.
+        run: |
+          dotnet run --project tools/ValidatorBaseline -c Release --no-build -- \
+            --baseline tests/validation/verapdf-ua1-baseline.json \
+            --samples out \
+            --proposed validation/verapdf-ua1-proposed.json \
+            --summary "$GITHUB_STEP_SUMMARY" \
+            validation/verapdf-ua1.xml validation/verapdf-ua1-protected.xml
+      - name: Upload validation reports
+        if: matrix.part == 'packages' && always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: validation-reports
+          path: validation/
+      - name: Pack
+        if: matrix.part == 'packages'
+        run: |
+          dotnet pack src/NuxPdf -c Release --no-build -o artifacts ${{ env.VERSION_PROPERTY }}
+          dotnet pack src/NuxPdf.Fonts -c Release --no-build -o artifacts ${{ env.VERSION_PROPERTY }}
+      - name: Check the packages
+        if: matrix.part == 'packages'
+        # The code package stays MIT and brings the fonts; the fonts package carries its licence texts.
+        # Both have the version this build was asked for and their symbols, and record this commit.
+        # Each holds the files of its kind and no other, and every one of them is the file the
+        # build above made.
+        run: tools/check-packages.sh artifacts --version "$PACKAGE_VERSION" --commit "$(git rev-parse HEAD)" --repository .
+      - name: Install the package into a new project
+        if: matrix.part == 'packages'
+        # What docs/guide/ai-assistants.md says of an installed package: nothing is copied into the
+        # project, the guide is where the page says it is, and each of the page's programs builds
+        # and runs when it is pasted into Program.cs.
+        run: tools/test-installed-package.sh artifacts "$PACKAGE_VERSION" .
+      - name: Test the release tools
+        if: matrix.part == 'packages'
+        # The rule that turns a tag into a version, the rule that says what main itself was at, the
+        # list of changes for a release's notes, what is still to be pushed to nuget.org, the rules
+        # of the environment a publish waits in, and the package check and the install check
+        # against packages they must refuse.
+        run: |
+          tools/test-release-version.sh
+          tools/test-commit-on-branch.sh
+          tools/test-release-notes.sh
+          tools/test-publish-plan.sh
+          tools/test-check-environment.sh
+          tools/test-check-packages.sh artifacts "$PACKAGE_VERSION" "$(git rev-parse HEAD)" .
+          tools/test-test-installed-package.sh artifacts "$PACKAGE_VERSION" .
+      - name: Upload package
+        if: matrix.part == 'packages'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nuget-package
+          path: artifacts/*
+
+  all:
+    # The run on Windows before a merge is of the same commit as the pull request's run. It has another name, so
+    # that neither can be taken for the other.
+    name: All checks${{ github.event_name == 'workflow_dispatch' && ' on Windows' || '' }}
+    # Always, or GitHub would skip this job when a part failed, and a skipped job looks like a passed one.
+    if: always()
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every part has to have passed
+        # The result of all the jobs above together: "success" only when each of them succeeded. "failure",
+        # "cancelled" and "skipped" are not green.
+        env:
+          RESULT: ${{ needs.build.result }}
+        run: |
+          echo "The parts together: $RESULT"
+          if [ "$RESULT" != "success" ]; then
+            echo "::error title=Not every part passed::The parts together are '$RESULT'. The jobs above say which one it was."
+            exit 1
+          fi

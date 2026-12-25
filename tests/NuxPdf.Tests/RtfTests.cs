@@ -1,0 +1,156 @@
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
+using NuxPdf;
+using NuxPdf.Layout;
+using Xunit;
+using static TestSupport;
+
+public static class RtfTests
+{
+    [Fact]
+    public static void RtfExport()
+    {
+        var doc = new Document { Title = "T{itle}" };
+        var s = doc.AddSection();
+        s.Footer.AddParagraph().AddText("Page ").AddPageNumber().AddText(" / ").AddPageCount();
+        s.AddHeading("Caf\u00E9 \u2713 \\ {braces}");
+        s.AddParagraph().AddText("plain ").AddBold("bold").AddLink(" link", "https://example.org/");
+        s.AddBullet("item");
+        var t = s.AddTable();
+        t.AddColumn(100); t.AddColumn();
+        t.AddHeaderRow("A", "B");
+        t.AddRow().AddCell("tall", rowSpan: 2);
+        t.Rows[^1].AddCell("x");
+        t.AddRow("y");
+        s.AddImage(PdfImage.FromFile(Asset("logo.png")), 60);
+        string rtf = doc.ToRtf();
+        True(rtf.StartsWith("{\\rtf1") && rtf.TrimEnd().EndsWith("}"), "is an RTF document");
+        True(rtf.All(c => c < 128), "output is pure ASCII");
+        int depth = 0; bool balanced = true;
+        for (int i = 0; i < rtf.Length; i++)
+        {
+            if (rtf[i] == '\\') { i++; continue; }
+            if (rtf[i] == '{') depth++;
+            if (rtf[i] == '}' && --depth < 0) balanced = false;
+        }
+        True(balanced && depth == 0, "braces are balanced");
+        True(rtf.Contains("Caf\\u233?") && rtf.Contains("\\u10003?") && rtf.Contains("\\\\ \\{braces\\}"), "text is escaped");
+        True(rtf.Contains("{\\title T\\{itle\\}}"), "title written");
+        True(rtf.Contains("\\fldinst PAGE}") && rtf.Contains("\\fldinst NUMPAGES}") && rtf.Contains("HYPERLINK \"https://example.org/\""), "fields written");
+        True(rtf.Contains("\\trhdr") && rtf.Contains("\\clvmgf") && rtf.Contains("\\clvmrg"), "table header and vertical merge written");
+        Equal(3, System.Text.RegularExpressions.Regex.Matches(rtf, @"\\row\b").Count, "three table rows");
+        True(rtf.Contains("\\pngblip") && rtf.Contains("89504E47"), "image embedded");
+        True(rtf.Contains("\\s1\\outlinelevel0"), "heading style applied");
+    }
+
+    [Fact]
+    public static void RtfIsTheSameUnderEveryCulture()
+    {
+        // A web application often gives each request the culture of its visitor. A bullet hangs in its indent,
+        // which is a negative length, and Swedish, Norwegian and Finnish write the minus sign as U+2212.
+        static string Produce()
+        {
+            var doc = new Document();
+            var s = doc.AddSection();
+            s.AddBullet("item");
+            var hanging = s.AddParagraph("A hanging indent, 1,5 and 2.5.");
+            hanging.LeftIndent = 24.5;
+            hanging.FirstLineIndent = -24.5;
+            hanging.LineSpacing = 1.15;
+            s.AddTable().AddRow("a", "b");
+
+            // Values nobody means to set, one for each place where the writer puts a number that is not a
+            // length: a font size, a line spacing, the parts of a colour (which can no longer be odd) and the depth of a table of contents.
+            // What a word processor makes of them is its affair; the file must still be the same file.
+            var odd = s.AddParagraph("Odd values.");
+            odd.TextStyle.Size = -8;
+            odd.TextStyle.Color = new PdfColor(0.2, 0.5, 0.9);
+            odd.LineSpacing = -1.5;
+            odd.SpaceBefore = -3;
+            s.AddTableOfContents().MaxLevel = -2;
+            var tight = s.AddTable();
+            tight.CellPadding = -2;
+            tight.AddRow("c");
+            return doc.ToRtf();
+        }
+        var saved = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
+            string expected = Produce();
+            True(expected.Contains("\\fi-490") && expected.Contains("\\fi-360"), "sanity: the two negative indents are written with an ASCII minus sign");
+            foreach (string negative in new[] { "\\fs-16", "\\sl-360\\slmult1", "\\sb-60", "TOC \\\\o \"1--2\"", "\\trgaph-40" })
+                True(expected.Contains(negative), $"sanity: the file holds {negative}, a negative number with an ASCII minus sign");
+            foreach (var name in new[] { "sv-SE", "nb-NO", "fi-FI", "de-DE", "fr-FR", "tr-TR", "ar-SA", "fa-IR" })
+            {
+                System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo(name);
+                string rtf = Produce();
+                True(rtf.All(c => c < 128), "output is pure ASCII under " + name);
+                Equal(expected, rtf, "culture " + name);
+            }
+        }
+        finally { System.Globalization.CultureInfo.CurrentCulture = saved; }
+    }
+
+    [Fact]
+    public static void TheReadmeAndTheDocumentationCommentsSayThatRtfExportIsExperimental()
+    {
+        // No word processor has opened the output, so wherever a developer meets the export it says so.
+        string readme = File.ReadAllText(Path.Combine(GuideSamples.RepositoryRoot, "README.md")).Replace("\r\n", "\n");
+        Assert.Contains("## RTF\n\n**RTF export is experimental.**", readme);
+
+        // Every public method of Document that writes RTF, those added later included.
+        var comments = XDocument.Load(Path.ChangeExtension(typeof(Document).Assembly.Location, ".xml")).Descendants("member").ToList();
+        var methods = typeof(Document).GetMethods().Where(method => method.Name.Contains("Rtf")).ToList();
+        True(methods.Count >= 3, "ToRtf, SaveRtf and SaveRtfAsync");
+        foreach (var method in methods)
+        {
+            string name = "M:NuxPdf.Layout.Document." + method.Name;
+            var comment = comments.SingleOrDefault(member => ((string)member.Attribute("name")!).Split('(')[0] == name);
+            True(comment != null, $"{method.Name} has a documentation comment");
+            Assert.Contains("RTF export is experimental", comment!.Value);
+        }
+    }
+
+    // ---- from the code review; a test with a KnownDefect trait starts to fail when its ticket is fixed ----
+
+    [Fact]
+    public static void ADoubleQuoteInALinkAddressDoesNotEndTheRtfField()
+    {
+        var doc = new Document();
+        doc.AddSection().AddParagraph().AddLink("search", "https://example.org/?q=\"x\"");
+        // The address is written in quotes inside the field instruction, so its own quotes must be escaped or encoded.
+        string instruction = Regex.Match(doc.ToRtf(), @"HYPERLINK ([^}]*)\}").Groups[1].Value;
+        True(instruction.StartsWith("\"https://example.org/?q="), "the link is written as a HYPERLINK field");
+
+        // Before NUXPDF-29: HYPERLINK "https://example.org/?q="x"" - the address ended at the second quote.
+        Assert.Equal(2, Regex.Matches(instruction, @"(?<!\\)""").Count);
+        Assert.Equal("\"https://example.org/?q=%22x%22\"", instruction);
+    }
+
+    [Theory]
+    [InlineData("https://example.org/a\\b", "https://example.org/a%5Cb")]
+    [InlineData("https://example.org/{x}", "https://example.org/%7Bx%7D")]
+    [InlineData("https://example.org/}}{\\par}{\\b ", "https://example.org/%7D%7D%7B%5Cpar%7D%7B%5Cb%20")]
+    [InlineData("docs/übersicht.pdf", "docs/%C3%BCbersicht.pdf")]
+    [InlineData("docs/%C3%BCbersicht.pdf", "docs/%C3%BCbersicht.pdf")]
+    [InlineData("https://www.nuxpdf.com", "https://www.nuxpdf.com")]
+    public static void ALinkAddressIsWrittenIntoTheRtfFieldAsAUri(string given, string written)
+    {
+        var doc = new Document();
+        doc.AddSection().AddParagraph().AddText("before ").AddLink("the link", given).AddText(" after");
+        string rtf = doc.ToRtf();
+        True(rtf.Contains("{\\field{\\*\\fldinst HYPERLINK \"" + written + "\"}{\\fldrslt {"), "the field holds the encoded address: " + rtf);
+        // Groups still pair up, so the text after the link is not swallowed by the field or lost.
+        int depth = 0;
+        for (int i = 0; i < rtf.Length; i++)
+        {
+            if (rtf[i] == '\\') { i++; continue; }
+            if (rtf[i] == '{') depth++;
+            if (rtf[i] == '}') { depth--; True(depth >= 0, "a group is closed that was not opened, at " + i); }
+        }
+        Equal(0, depth, "every group is closed;");
+        int field = rtf.IndexOf("the link}}}", StringComparison.Ordinal);
+        True(field > 0 && rtf.IndexOf(" after}", field, StringComparison.Ordinal) > field, "the text after the link follows the field: " + rtf);
+    }
+}

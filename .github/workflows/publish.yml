@@ -1,0 +1,297 @@
+name: Publish to NuGet
+# Started by hand, from main, for a tag the Release workflow has built. It sends to nuget.org the
+# packages that run built, after seeing that the draft release holds the very same files, and
+# builds nothing itself.
+#
+# Publishing is switched off: the job that publishes does not start until the owner sets a
+# repository variable. docs/releasing.md says what the owner sets up first.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The tag to publish, for example v1.2.3
+        required: true
+        type: string
+
+permissions: {}
+
+env:
+  # The branch releases are made from, and the only one this workflow may be started from.
+  RELEASE_BRANCH: main
+
+jobs:
+  check:
+    name: Fetch and check the packages
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # GitHub shows a draft release only to a token that may write; this job only reads
+      actions: read # to find the run of the Release workflow, take its packages, and read the environment's rules
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      # The checks in this job are in a file that a branch can change, so they stop mistakes, not
+      # intent. What stops intent is in the settings of the repository and of the environment
+      # "nuget"; docs/releasing.md lists them.
+      - name: Publishing starts from main
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/$RELEASE_BRANCH" ]; then
+            echo "::error title=Not started from $RELEASE_BRANCH::This run was started from $GITHUB_REF. Publishing starts from the branch $RELEASE_BRANCH, so that it runs the workflow that was reviewed and merged. Start it again there."
+            exit 1
+          fi
+      - name: The tag must be a version
+        id: version
+        # The same rule as in release.yml, from the commit this run was started on.
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/contents/tools/release-version.sh?ref=$GITHUB_SHA" \
+            -H "Accept: application/vnd.github.raw+json" > "$RUNNER_TEMP/release-version.sh"
+          if ! version=$(bash "$RUNNER_TEMP/release-version.sh" "$TAG" 2> "$RUNNER_TEMP/refused"); then
+            echo "::error title=Not a release tag::$(cat "$RUNNER_TEMP/refused")"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Find the tagged commit
+        id: commit
+        run: |
+          # The tag names a commit, or a tag object that names one (git tag -a).
+          if ! object=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq '"\(.object.type) \(.object.sha)"' 2> /dev/null); then
+            echo "::error::There is no tag $TAG in this repository."
+            exit 1
+          fi
+          while [ "${object%% *}" = tag ]; do
+            object=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/${object#* }" --jq '"\(.object.type) \(.object.sha)"')
+          done
+          if [ "${object%% *}" != commit ]; then
+            echo "::error::The tag $TAG does not name a commit."
+            exit 1
+          fi
+          commit=${object#* }
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "The tag $TAG is on commit $commit."
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the whole history: the next step asks what main itself was at
+          persist-credentials: false # the token of this job may write; no later step needs it in git
+      - name: The tagged commit must be on main
+        env:
+          COMMIT: ${{ steps.commit.outputs.commit }}
+        # "In the history of main" is not enough: a merge brings the commits of a pull request into
+        # that history, and main was never at one of them. tools/commit-on-branch.sh says whether
+        # main itself was at the commit, and CI tests it. The branch is named in full: git would
+        # take the short name origin/main for a tag of that name, if someone pushed one.
+        run: |
+          if ! tools/commit-on-branch.sh "$COMMIT" "refs/remotes/origin/$RELEASE_BRANCH" 2> "$RUNNER_TEMP/refused"; then
+            echo "::error title=Not a commit $RELEASE_BRANCH was at::The tag $TAG is not published. $(paste -sd' ' "$RUNNER_TEMP/refused") Only a commit that $RELEASE_BRANCH itself was at is released."
+            exit 1
+          fi
+      - name: Find the run of the Release workflow that built the tag
+        id: run
+        env:
+          COMMIT: ${{ steps.commit.outputs.commit }}
+        # The packages are taken from that run and from nowhere else, because only there is it
+        # certain what made them. It has to be the one run for this tag on this commit that
+        # succeeded: with none, nothing was built; with two, nothing says which one was checked.
+        run: |
+          runs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?event=push&head_sha=$COMMIT&per_page=100" \
+            --jq '.workflow_runs[] | select(.event == "push" and .head_branch == env.TAG and .head_sha == env.COMMIT and .conclusion == "success") | .id')
+          count=$(grep -c . <<< "$runs" || true)
+          if [ "$count" -eq 0 ]; then
+            echo "::error title=No release run::The Release workflow has no run that succeeded for the tag $TAG on commit $COMMIT. Only packages that it built are published. docs/releasing.md, 'When a step fails'."
+            exit 1
+          fi
+          if [ "$count" -ne 1 ]; then
+            echo "::error title=More than one release run::The Release workflow has $count runs that succeeded for the tag $TAG on commit $COMMIT: $(echo $runs). Nothing says which of them built the draft release. docs/releasing.md, 'When a step fails'."
+            exit 1
+          fi
+          kept=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$runs/artifacts?per_page=100" --jq '[.artifacts[] | select(.name == "nuget-package" and (.expired | not))] | length')
+          if [ "$kept" -ne 1 ]; then
+            echo "::error title=The packages are no longer kept::Run $runs built the tag $TAG, and GitHub no longer keeps its packages: it keeps them for 90 days. docs/releasing.md, 'When a step fails', says what to do."
+            exit 1
+          fi
+          echo "id=$runs" >> "$GITHUB_OUTPUT"
+          echo "Run $runs of the Release workflow built the tag $TAG: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$runs"
+      - name: Get the packages that run built
+        env:
+          RUN_ID: ${{ steps.run.outputs.id }}
+        run: gh run download "$RUN_ID" --name nuget-package --dir packages
+      - name: The draft release must hold the same files
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          RUN_ID: ${{ steps.run.outputs.id }}
+        # What a person looked at before starting this run is the release. So the release has to
+        # hold the four files the run built, byte for byte, and nothing else. GitHub lets several
+        # draft releases carry one tag name; then nothing says which one was looked at.
+        run: |
+          releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.tag_name == env.TAG) | .id')
+          count=$(grep -c . <<< "$releases" || true)
+          if [ "$count" -eq 0 ]; then
+            echo "::error title=No release::There is no release for $TAG. The Release workflow makes one, as a draft, in the run that builds the tag (run $RUN_ID)."
+            exit 1
+          fi
+          if [ "$count" -ne 1 ]; then
+            echo "::error title=More than one release::There are $count releases for $TAG. Run $RUN_ID made one of them, and its summary gives that one's address. Delete the others. docs/releasing.md, 'When a step fails'."
+            exit 1
+          fi
+          expected=("NuxPdf.$VERSION.nupkg" "NuxPdf.$VERSION.snupkg" "NuxPdf.Fonts.$VERSION.nupkg" "NuxPdf.Fonts.$VERSION.snupkg")
+          mkdir "$RUNNER_TEMP/draft"
+          problems=0
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases/$releases/assets?per_page=100" --jq '.[] | "\(.id) \(.name)"' > "$RUNNER_TEMP/assets"
+          while read -r id name; do
+            known=no
+            for file in "${expected[@]}"; do
+              if [ "$name" = "$file" ]; then known=yes; fi
+            done
+            if [ "$known" = no ]; then
+              echo "::error::The release for $TAG holds a file the Release workflow did not put there: $name"
+              problems=$((problems + 1))
+              continue
+            fi
+            gh api "repos/$GITHUB_REPOSITORY/releases/assets/$id" -H "Accept: application/octet-stream" > "$RUNNER_TEMP/draft/$name" < /dev/null
+          done < "$RUNNER_TEMP/assets"
+          for file in "${expected[@]}"; do
+            if [ ! -f "$RUNNER_TEMP/draft/$file" ]; then
+              echo "::error::The release for $TAG does not hold $file."
+              problems=$((problems + 1))
+            elif ! cmp -s "packages/$file" "$RUNNER_TEMP/draft/$file"; then
+              echo "::error::$file on the release for $TAG is not the file that run $RUN_ID built: $(sha256sum < "$RUNNER_TEMP/draft/$file" | cut -d' ' -f1) on the release, $(sha256sum < "packages/$file" | cut -d' ' -f1) from the run."
+              problems=$((problems + 1))
+            fi
+          done
+          if [ "$problems" -ne 0 ]; then
+            echo "::error title=The release is not what was built::Nothing is published. The release for $TAG has to hold the four files that run $RUN_ID built, unchanged, and no other file. docs/releasing.md, 'When a step fails'."
+            exit 1
+          fi
+          echo "The release for $TAG holds the four files that run $RUN_ID built, byte for byte, and nothing else."
+      - name: Check the packages against the tag
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          COMMIT: ${{ steps.commit.outputs.commit }}
+          RUN_ID: ${{ steps.run.outputs.id }}
+        run: |
+          tools/check-packages.sh packages --version "$VERSION" --commit "$COMMIT"
+          {
+            echo "### Checked for publishing: $TAG"
+            echo
+            echo "NuxPdf.Fonts $VERSION and NuxPdf $VERSION, built from commit $COMMIT by [run $RUN_ID]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN_ID) of the Release workflow. The release for $TAG holds the same four files."
+            echo
+            echo '```'
+            (cd packages && sha256sum -- *.nupkg *.snupkg)
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: The environment must have its rules
+        # Only once publishing is switched on: until then the Publish job does not start, and the
+        # environment need not exist. When it is on, the Publish job waits in the environment
+        # "nuget" for a reviewer, and GitHub would make that environment by itself, with no rule
+        # and so with no wait, if it did not exist. So it has to exist, with its rules, before.
+        if: vars.NUGET_PUBLISHING_ENABLED == 'true'
+        run: |
+          if ! gh api "repos/$GITHUB_REPOSITORY/environments/nuget" > "$RUNNER_TEMP/environment.json" 2> "$RUNNER_TEMP/environment-error"; then
+            echo "::error title=No environment::Publishing is switched on, and the environment 'nuget' could not be read ($(paste -sd' ' "$RUNNER_TEMP/environment-error")). Nothing is published. docs/releasing.md, 'What the owner sets up once', says how it is made."
+            exit 1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/environments/nuget/deployment-branch-policies?per_page=100" > "$RUNNER_TEMP/branch-rules.json" || true
+          if ! tools/check-environment.sh "$RELEASE_BRANCH" "$RUNNER_TEMP/environment.json" "$RUNNER_TEMP/branch-rules.json" 2> "$RUNNER_TEMP/environment-error"; then
+            cat "$RUNNER_TEMP/environment-error"
+            echo "::error title=The environment has not all its rules::Publishing is switched on, and the environment 'nuget' is not ready: see the lines above. Nothing is published. docs/releasing.md, 'What the owner sets up once'."
+            exit 1
+          fi
+      - name: Hand the packages to the publish job
+        # With them goes the one script that job runs, so that it has to check nothing out.
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages-to-publish
+          path: |
+            packages/
+            tools/publish-plan.sh
+          if-no-files-found: error
+
+  switched-off:
+    name: Publishing is switched off
+    if: vars.NUGET_PUBLISHING_ENABLED != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Say why nothing is published
+        run: |
+          echo "::error::Nothing is published: publishing to NuGet is switched off. The repository variable NUGET_PUBLISHING_ENABLED is not 'true'. docs/releasing.md, 'What the owner sets up once', says what has to be in place before it is set."
+          exit 1
+
+  publish:
+    name: Publish
+    needs: check
+    # Only when the owner has switched publishing on. The environment is where the owner puts
+    # the rule that a named person approves each publish; the job waits there for that approval.
+    if: vars.NUGET_PUBLISHING_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: nuget
+      url: https://www.nuget.org/packages/NuxPdf/${{ needs.check.outputs.version }}
+    permissions:
+      id-token: write # GitHub's short-lived identity token, which nuget.org exchanges for a short-lived key
+      actions: read # to take the packages the first job checked, from this run
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      DOTNET_NOLOGO: 'true'
+    # This job checks nothing out and uses one action, the one that signs in. Beside it, it runs gh, curl,
+    # perl and dotnet, which the runner has, and the one script the first job hands over.
+    steps:
+      - name: Get the packages that were checked
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name packages-to-publish --dir .
+      - name: Ask nuget.org what it has already
+        id: plan
+        # A version on nuget.org is never replaced. Neither package there: both are pushed. One
+        # there, from a run that stopped half-way: only the other is pushed. Both there: this
+        # version is published, and the run fails, before it signs in anywhere.
+        run: |
+          status=0
+          bash tools/publish-plan.sh "$VERSION" NuxPdf.Fonts NuxPdf > "$RUNNER_TEMP/plan" 2> "$RUNNER_TEMP/plan-said" || status=$?
+          cat "$RUNNER_TEMP/plan-said"
+          if [ "$status" -eq 1 ]; then
+            echo "::error title=Already published::NuxPdf.Fonts $VERSION and NuxPdf $VERSION are both on nuget.org already. Nothing was pushed, and a version there is never replaced."
+            exit 1
+          elif [ "$status" -ne 0 ]; then
+            echo "::error title=nuget.org could not be asked::$(tr '\n' ' ' < "$RUNNER_TEMP/plan-said") Nothing was pushed."
+            exit 1
+          fi
+          {
+            echo "### Publishing $VERSION to nuget.org"
+            echo
+            while read -r what id; do
+              case "$id" in
+                NuxPdf.Fonts) echo "fonts=$what" >> "$GITHUB_OUTPUT" ;;
+                NuxPdf) echo "main=$what" >> "$GITHUB_OUTPUT" ;;
+              esac
+              case "$what" in
+                there) echo "- $id $VERSION was on nuget.org already. It is left as it is." ;;
+                push) echo "- $id $VERSION was not on nuget.org." ;;
+              esac
+            done < "$RUNNER_TEMP/plan"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+      # Exchanges the job's identity token for a key that is valid for one hour. docs/releasing.md, "The sign-in step".
+      - name: Sign in to NuGet
+        id: login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ secrets.NUGET_USER }}
+      # NuxPdf depends on NuxPdf.Fonts of the same version, so the fonts go first. Each push takes
+      # the symbols package beside the package with it. A push of a version that is there already
+      # fails: nothing is passed over in silence.
+      - name: Push NuxPdf.Fonts
+        if: steps.plan.outputs.fonts == 'push'
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: |
+          dotnet nuget push "packages/NuxPdf.Fonts.$VERSION.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json
+          echo "- **Pushed** NuxPdf.Fonts $VERSION, with its symbols." >> "$GITHUB_STEP_SUMMARY"
+      - name: Push NuxPdf
+        if: steps.plan.outputs.main == 'push'
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: |
+          dotnet nuget push "packages/NuxPdf.$VERSION.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json
+          echo "- **Pushed** NuxPdf $VERSION, with its symbols." >> "$GITHUB_STEP_SUMMARY"

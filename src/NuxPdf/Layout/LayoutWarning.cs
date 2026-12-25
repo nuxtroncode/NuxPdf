@@ -1,0 +1,153 @@
+namespace NuxPdf.Layout;
+
+/// <summary>What a <see cref="LayoutWarning"/> is about.</summary>
+public enum LayoutWarningKind
+{
+    /// <summary>
+    /// Content was taller than a table row with an exact height (<see cref="TableRow.Height"/>) and was cut off
+    /// at the edge of its cell.
+    /// </summary>
+    ContentClipped,
+    /// <summary>
+    /// A table row with an exact height (<see cref="TableRow.Height"/>) is taller than the room an empty page
+    /// has for it. It is not divided and not made shorter, so it runs over the bottom margin.
+    /// </summary>
+    RowTallerThanPage,
+    /// <summary>
+    /// A cell that spans table rows is taller than the room the page has beneath the top of the cell, and its
+    /// rows cannot be divided there: they are header rows, repeated whole at the top of each page, or the margins
+    /// leave the page no room. The cell runs over the bottom margin. Rows joined by a cell
+    /// elsewhere are divided between pages, and the cell with them. The warning is then given for such a row where
+    /// the page has too little room for the start of what is in it, a line of text for example, so that this runs
+    /// over the bottom margin.
+    /// </summary>
+    SpanTallerThanPage,
+    /// <summary>
+    /// A text has a character its font cannot show: it is drawn as the font's box for a missing character, or as
+    /// '?' in a standard font. Or a mark, such as U+0301, is drawn beside its letter instead of on it, because the font has
+    /// no one character for the two, or because they are formatted differently. The message
+    /// names the character, the font and the page it is first drawn on, as the
+    /// <see cref="PdfWarningKind.MissingCharacter"/> warning of the document that was made does. Listed once for
+    /// each font and character, for the first 100; one more warning of this kind then says there are more.
+    /// <see cref="PdfFontFace.CanDisplay"/> tells beforehand.
+    /// </summary>
+    MissingCharacter,
+    /// <summary>
+    /// The columns of a table are wider together (<see cref="TableColumn.Width"/>) than the room the table has, so
+    /// each of them was made narrower in proportion. The message has both widths. Given once for a table, on the
+    /// first page it is on.
+    /// </summary>
+    TableMadeNarrower,
+    /// <summary>
+    /// The header or the footer of a section, with its distance from the edge of the page, leaves the text less height
+    /// than a line at <see cref="Document.FontSize"/> takes, or less than its first line, picture or table row needs to
+    /// be on the page. The text keeps a third of the height between the margins, or starts higher, and is drawn over
+    /// what has no room. Where the margins alone leave less than a line, the message says so. Listed once for each
+    /// section.
+    /// </summary>
+    HeaderOrFooterTooTall,
+    /// <summary>
+    /// A column of a table that has no width (<see cref="TableColumn.Width"/>) has content and no room for it: the
+    /// columns that have a width take all the room of the table, or all but a few points. The content runs over the
+    /// edge of the column, off the page where it is the last one. Given once for a table, for the first such column.
+    /// </summary>
+    ColumnWithoutRoom,
+    /// <summary>
+    /// Two or more paragraphs of the document have the same bookmark (<see cref="Paragraph.Bookmark"/>). Links and page
+    /// references lead to one of them: the last in the text, or, where only headers and footers have it, the first.
+    /// The message names the bookmark, the page they lead to and the page of another paragraph that has it. Given once
+    /// for a bookmark, on the page of the second such paragraph. One paragraph that is shown on several pages, as in a
+    /// header or a repeated header row, is no reason for it. <see cref="LayoutWarning.Source"/> is null.
+    /// </summary>
+    DuplicateBookmark,
+    /// <summary>
+    /// A link (<see cref="Paragraph.AddInternalLink"/>) or a page reference (<see cref="Paragraph.AddPageReference"/>)
+    /// names a bookmark that no paragraph of the document has (<see cref="Paragraph.Bookmark"/>). The link leads
+    /// nowhere and the page reference shows 0. The message names the bookmark. Given once for a bookmark, on the first
+    /// page that refers to it.
+    /// </summary>
+    MissingBookmark,
+    /// <summary>
+    /// A text has characters of a script that is written from right to left, such as Hebrew or Arabic. NuxPdf draws
+    /// every text from left to right, so they read backwards. The message says how the text begins and which page it is
+    /// on, as the <see cref="PdfWarningKind.RightToLeftText"/> warning of the document that was made does. Listed for the
+    /// first such text of each page, and not again for one that begins alike apart from its numbers, as a footer with the
+    /// page number does, for the first 100; one more warning of this kind then says there are more. Characters the
+    /// font cannot show give a <see cref="MissingCharacter"/> warning instead.
+    /// </summary>
+    RightToLeftText,
+    /// <summary>
+    /// The content of a text frame with a height (<see cref="TextFrame.Height"/>) is taller than the frame and runs past
+    /// its bottom edge, and off the page where there is much of it: it is not cut off and not carried on to another page.
+    /// The message has the height the frame has and the height it needs. Content that reaches into the padding at the
+    /// bottom, but not past the edge, gives no warning. Given once for a frame, on the first page it is too small on.
+    /// </summary>
+    TextFrameTooSmall,
+}
+
+/// <summary>
+/// Something that went wrong while a <see cref="Document"/> was laid out, without stopping it: the file was
+/// made, but it may not show what was asked for. <see cref="Document.Warnings"/> lists them after
+/// <see cref="Document.Render"/> or <see cref="Document.Save(string)"/>. Two warnings are equal when they have
+/// the same kind, message and page number and are about the same part of the document, so the lists of two
+/// runs can be compared.
+/// </summary>
+public sealed class LayoutWarning : IEquatable<LayoutWarning>
+{
+    internal LayoutWarning(LayoutWarningKind kind, string message, int pageNumber, object? source)
+    {
+        Kind = kind;
+        Message = message;
+        PageNumber = pageNumber;
+        Source = source;
+    }
+
+    /// <summary>
+    /// What went wrong, for code that decides what to do about it: content that was cut off, a character the font
+    /// does not have, and so on.
+    /// </summary>
+    public LayoutWarningKind Kind { get; }
+    /// <summary>
+    /// What happened and where, in one sentence, with the sizes needed to put it right. Sizes are in points.
+    /// For a table row it says where the table is, which row it is and how the text of the row begins. For a table
+    /// that was made narrower, or has a column without room, it says where the table is and how its text begins. For a
+    /// text frame that is too small it says where the frame is and how its text begins.
+    /// </summary>
+    public string Message { get; }
+    /// <summary>
+    /// The page it happened on; the first page of the document is 1. For something that is repeated on later
+    /// pages, such as a header row, it is the first of them.
+    /// </summary>
+    public int PageNumber { get; }
+    /// <summary>
+    /// The part of the document the warning is about, or null. For a table row with an exact height it is the
+    /// <see cref="TableRow"/>; for a cell that spans rows, the row the cell starts in. For
+    /// <see cref="LayoutWarningKind.TableMadeNarrower"/> and <see cref="LayoutWarningKind.ColumnWithoutRoom"/> it is
+    /// the <see cref="Table"/>, for <see cref="LayoutWarningKind.HeaderOrFooterTooTall"/> the <see cref="Section"/>, for
+    /// <see cref="LayoutWarningKind.TextFrameTooSmall"/> the <see cref="TextFrame"/>. For
+    /// <see cref="LayoutWarningKind.MissingCharacter"/>, <see cref="LayoutWarningKind.RightToLeftText"/> and
+    /// <see cref="LayoutWarningKind.MissingBookmark"/> it is null.
+    /// </summary>
+    public object? Source { get; }
+
+    /// <summary>
+    /// Whether the other warning has the same kind, page number and message and is about the same object of the
+    /// document (<see cref="Source"/>).
+    /// </summary>
+    public bool Equals(LayoutWarning? other) =>
+        other is not null && Kind == other.Kind && PageNumber == other.PageNumber && ReferenceEquals(Source, other.Source) && Message == other.Message;
+
+    /// <summary>
+    /// Whether the other object is a <see cref="LayoutWarning"/> that is equal to this one, as
+    /// <see cref="Equals(LayoutWarning?)"/> says.
+    /// </summary>
+    public override bool Equals(object? obj) => Equals(obj as LayoutWarning);
+
+    /// <summary>
+    /// A hash code made from the kind, the page number and the message: warnings that are equal have the same one.
+    /// </summary>
+    public override int GetHashCode() => HashCode.Combine(Kind, PageNumber, Message);
+
+    /// <summary>The <see cref="Message"/>.</summary>
+    public override string ToString() => Message;
+}

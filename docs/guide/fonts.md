@@ -1,0 +1,499 @@
+---
+title: Fonts
+description: The three font families that come with NuxPdf, how to register fonts of your own and use them by name, and what the standard PDF fonts cost you.
+order: 60
+---
+
+# Fonts
+
+## The fonts that come with NuxPdf
+
+```csharp sample=BuiltInFonts
+using NuxPdf;
+using NuxPdf.Layout;
+
+var doc = new Document { Title = "Fonts" };
+// A serif font for the whole document.
+doc.Font = PdfFontFamily.Tinos;
+doc.FontSize = 12;
+
+var section = doc.AddSection();
+section.AddParagraph("Body text in Tinos.");
+section.AddParagraph()
+    .AddText("A word in ")
+    .AddText("Arimo", new TextStyle { Font = PdfFontFamily.Arimo })
+    .AddText(" and some code in ")
+    .AddText("Cousine", new TextStyle { Font = PdfFontFamily.Cousine })
+    .AddText(".");
+
+doc.Save("fonts.pdf");
+```
+
+| Family | Looks like | Has the character widths of |
+|---|---|---|
+| `PdfFontFamily.Arimo`, the default | sans-serif | Arial |
+| `PdfFontFamily.Tinos` | serif | Times New Roman |
+| `PdfFontFamily.Cousine` | monospaced | Courier New |
+
+- Each has regular, bold, italic and bold italic, and covers Latin, Greek, Cyrillic and Vietnamese text.
+- They are embedded in the PDF, so the text looks the same in every viewer and can be searched and
+  copied. Only the characters a document uses are embedded.
+- They need no setup. They are in the `NuxPdf.Fonts` package, which is installed with `NuxPdf`.
+- A document with one short line of text is 9 to 14 KB, and each further style it uses (bold, italic) adds
+  7 to 12 KB. More different characters make it larger.
+- Pairs of letters are kerned as the font says, in these fonts and in your own. `face.WithKerning(false)` gives
+  the same font without it. A document that draws with both embeds the font once.
+
+## A font of your own
+
+When the application starts, make one `PdfFontCollection`, register the application's font files and keep
+the collection. From then on a font is asked for by the name of its family. The font files can be built
+into the application or lie in a folder beside it.
+
+To build them into the application, embed them in the project file:
+
+```xml
+<ItemGroup>
+  <EmbeddedResource Include="fonts/*.ttf" />
+</ItemGroup>
+```
+
+`AddResources` registers every font that is embedded in the assembly:
+
+```csharp sample=FontsInsideTheApplication
+using System.Reflection;
+using NuxPdf;
+using NuxPdf.Layout;
+
+// When the application starts: one collection, with the font files that are built into the application.
+var fonts = new PdfFontCollection();
+fonts.AddResources(Assembly.GetExecutingAssembly());
+
+// For any document, at any time: ask for a family by its name.
+var doc = new Document { Title = "Fonts inside the application" };
+doc.Font = fonts.GetFamily("DejaVu Sans");
+doc.AddSection().AddParagraph()
+    .AddText("Regular and ")
+    .AddBold("bold")
+    .AddText(" come from two resources.");
+
+doc.Save("embedded-font.pdf");
+```
+
+For font files in a folder, `AddFolder` does the same:
+
+```csharp sample=AFontOfYourOwn
+using NuxPdf;
+using NuxPdf.Layout;
+
+// When the application starts: one collection, with the folder that holds its font files.
+var fonts = new PdfFontCollection();
+fonts.AddFolder("fonts");
+
+// For any document, at any time: ask for a family by its name.
+var doc = new Document { Title = "A font of your own" };
+doc.Font = fonts.GetFamily("DejaVu Sans");
+
+var section = doc.AddSection();
+section.AddParagraph()
+    .AddText("Regular and ")
+    .AddBold("bold")
+    .AddText(" come from the two files.");
+// The folder has no italic file, so italic is the regular face, slanted.
+section.AddParagraph().AddItalic("Italic is made from the regular file.");
+
+doc.Save("own-font.pdf");
+```
+
+- `AddResources` registers every embedded resource whose name ends in `.ttf`, `.otf`, `.ttc` or
+  `.otc`. To take the fonts of one folder of the project only, give the start of their resource names:
+  `AddResources(assembly, "MyApp.fonts.")`.
+- `AddFolder` registers every `.ttf`, `.otf`, `.ttc` and `.otc` file in the folder. The folders inside
+  it are left out unless you ask for them: `AddFolder("fonts", includeSubfolders: true)`.
+- `AddFile`, `AddBytes` and `AddStream` register one font file. `AddBytes` and `AddStream` take a name
+  for what they are given, and their error messages use it: `AddBytes(bytes, "font of customer 12")`.
+- A `.ttc` or `.otc` file registers every font in it.
+- The family name and the style are read from the font, not from the name of its file. The name to ask
+  for is the one a word processor shows for the font. Upper and lower case make no difference, nor do
+  spaces around the name.
+- Regular, bold, italic and bold italic are found for you. When a family has no bold or italic file,
+  that style is made from the regular one by thickening or slanting it.
+- The fonts that come with NuxPdf are in every collection: `"Arimo"`, `"Tinos"`, `"Cousine"`,
+  `"Helvetica"`, `"Times"` and `"Courier"`. So a name from a settings file can be a built-in font or one
+  of your own. A font of your own that has one of these names is used in place of the built-in one, in
+  that collection only.
+- Registering a font that is registered already changes nothing.
+- Registering reads the names out of each file and checks the tables that text is measured and drawn
+  through: the character map, the index of the glyphs, the kerning and the character identifiers of a font
+  that has them. So a font that is registered is one that can be loaded. The outlines of the glyphs, which are most of a font, are not read. A font is
+  loaded when it is first used, once, and every document shares it. So the files have to stay where
+  they are, and as they are, while the application runs. What happens when one has not, at the first
+  use of its font:
+
+  | The file by then | What is thrown |
+  |---|---|
+  | Has gone, or cannot be read | `IOException` that names the font and the file |
+  | Holds another font, another version of the font, or is cut short | `IOException` that names the font and the file |
+  | Holds the font that was registered, by its names and its list of tables, and is damaged inside a table | `PdfNotSupportedException` that names the font and the file and says what was found |
+
+  An `IOException` is not a `PdfException`: `catch (PdfException)` around `Save` does not cover a font file
+  that is gone or was replaced.
+
+  Nothing else is loaded in the font's place, and the failure is not remembered: once the file is as
+  it was, the font loads.
+- A collection is an ordinary object. Nothing is set for the whole process, an application can have
+  more than one, and any number of threads can register fonts and ask for them at the same time.
+  Asking for a font never waits for another thread.
+- Only the characters a document uses are embedded. The exception is an OpenType font with PostScript
+  outlines, which most `.otf` files are: its outlines are embedded whole, for most fonts as the whole file, and add
+  their full size to the PDF.
+- Fonts that are installed on the computer are not looked up. Register the font's file.
+
+## A name that is not registered
+
+`GetFamily` throws a `PdfFontNotFoundException`. Its message says which name was asked for, which names
+are registered, and which of them is closest.
+
+```csharp sample=AFontNameThatIsNotThere
+using NuxPdf;
+using NuxPdf.Layout;
+
+var fonts = new PdfFontCollection().AddFolder("fonts");
+try
+{
+    var doc = new Document { Font = fonts.GetFamily("Deja Vu Sans") };
+}
+catch (PdfFontNotFoundException e)
+{
+    Console.WriteLine(e.Message);
+}
+```
+
+It prints:
+
+```text output=AFontNameThatIsNotThere
+The font family "Deja Vu Sans" is not in this font collection. Did you mean "DejaVu Sans"?
+Registered families: Arimo, Courier, Cousine, DejaVu Sans, Helvetica, Times, Tinos.
+Register the font's .ttf, .otf or .ttc file with AddFile, AddFolder, AddResources, AddBytes or AddStream before asking for it. NuxPdf does not look for the fonts that are installed on the computer.
+```
+
+- The exception has the same facts as properties: `FamilyName`, `RegisteredFamilies` and
+  `ClosestName`.
+- When the name is a family and a style that the family has no face for, such as
+  `"DejaVu Sans Light"`, the message says so and lists the faces the family has. That is for names
+  that go on with the words of a style (Light, SemiBold, Condensed, Italic and the like).
+  `"DejaVu Sans Mono"` is another family, and the message says that it is not registered.
+- Arial, Times New Roman and Courier New are on most computers, and their names are in many settings
+  files. They do not come with NuxPdf, and asking for one that you have not registered is an error
+  like any other: no other font is used in its place. The message adds which built-in family has the
+  same character widths (Arimo, Tinos, Cousine), so that you can choose it yourself.
+- `TryGetFamily(name, out var family)` returns `false` instead of throwing.
+- `FamilyNames` lists the names of the collection.
+
+## A file that is not a font
+
+```csharp sample=AFontFileYouDoNotTrust
+using NuxPdf;
+using NuxPdf.Layout;
+
+var fonts = new PdfFontCollection();
+try
+{
+    // The name is for the message. For a file there is AddFile, which names the file.
+    fonts.AddBytes(File.ReadAllBytes("upload.ttf"), "the font of customer 12");
+    Console.WriteLine("The font is registered.");
+}
+catch (PdfNotSupportedException e)
+{
+    // Not a font, damaged, or of a kind NuxPdf does not read. The message says which.
+    Console.WriteLine(e.Message);
+}
+```
+
+For a font file with eleven bytes of its kerning overwritten, it prints:
+
+```text output=AFontFileYouDoNotTrust
+'the font of customer 12' is not a font that can be used: The font's 'GPOS' table is cut short or damaged: it points at byte 100,281 of itself, and it is 34,870 bytes long.
+```
+
+- `AddFile`, `AddBytes` and `AddStream` throw when what they are given is not a font NuxPdf can use: a
+  `PdfNotSupportedException` whose message gives the reason and names the file, or the name you gave the
+  bytes. A file that does not exist throws a `FileNotFoundException`, and a file that another program
+  has locked throws an `IOException`.
+- A damaged font is found when it is registered or loaded, not later. The names, the character map,
+  the index of the glyphs, the kerning and the character identifiers (CIDs), which many `.otf` fonts for
+  Chinese, Japanese and Korean have, are checked then, and every number in them is checked against
+  the length of its table before it is used. A font that is registered, or that
+  `PdfFontFace.FromFile` or `PdfFontFace.FromBytes` has loaded, does not fail when text is measured or
+  drawn with it or when the document is saved. The outlines of the glyphs are not checked: they are
+  copied into the PDF as they are, and the program that shows the PDF draws them as well as it can.
+- `AddFolder` and `AddResources` register the fonts they can use and leave the others out. Nothing is
+  lost: the `SkippedFiles` of the collection list every file and resource that was left out, each with
+  its `Source` (the path of the file or the name of the resource) and the `Reason`, and the message of
+  a `PdfFontNotFoundException` names them too. Look at `SkippedFiles` after registering if your
+  application must not start without one of its fonts. A folder that does not exist throws a
+  `DirectoryNotFoundException`.
+- Web fonts (`.woff` and `.woff2` files) are not read. Use the font's `.ttf` or `.otf` file.
+- A collection file whose fonts have PostScript outlines (CFF), which most `.otc` files have, is not
+  read, whether it is named `.otc` or `.ttc`. It is refused like any other file that is not a usable
+  font: `PdfFontFace.FromFile`, `PdfFontFace.FromBytes`, `AddFile` and `AddBytes` throw a
+  `PdfNotSupportedException`, and `AddFolder` leaves the file out and lists it in `SkippedFiles`, each
+  with the reason "Collections of CFF-flavoured OpenType fonts are not supported; use a single .otf
+  file." Use the single `.otf` files.
+- A font whose license flags forbid embedding is not registered.
+- What a file says about itself is not trusted, so that a damaged file among your fonts cannot hold the
+  application up: what registering a font costs is bounded by the length of its file. A collection file of
+  more than 4,096 fonts, a font of more than 256 tables, and a font whose family, style, full or
+  PostScript name is longer than 512 bytes (256 characters) are not fonts NuxPdf can use, and are
+  refused like the others, with the limit in the reason. Of the name records of a font, the first
+  4,096 are looked at.
+- The same holds for the tables that are checked. A character map whose ranges add up to more than
+  1,114,112 characters, which is every character there is, repeats its ranges. An index of the glyphs
+  in which a glyph ends before it starts, kerning that claims more classes of glyphs than its table has
+  room for, kerning that names its parts more often than its table has bytes are damaged, and so is a list of
+  identifiers that leaves a glyph without one or gives two glyphs the same. Each is
+  refused with what was found in the reason. Glyphs that are made of each other in a circle are each
+  embedded once. A font whose kerning names more than 1,024 subtables of pairs is refused too: each
+  is searched for every pair of letters, and real fonts have some tens at most. These limits are fixed: nothing in a font file is compressed, so what a font can cost
+  is bounded by its length, and there is nothing to raise.
+- A font spells its names for several systems and languages, in any order, and is known by one
+  spelling of each. The spelling is chosen in this order: the one for Windows in US English; another
+  English one for Windows; one for Unicode; the English one for the Macintosh; any other one for
+  Windows. Of two that are preferred alike, the first in the file counts. The family name is the
+  typographic family of the font (name 16) when it has one, and its family of four styles (name 1)
+  when it has not.
+- The rule is the same for a font in a collection and for a face that is loaded with
+  `PdfFontFace.FromFile` or `PdfFontFace.FromBytes`; a loaded face whose font has no family name at
+  all is known by its PostScript name. For a font whose file has
+  the Chinese spelling before the English one, such as Microsoft JhengHei (`msjh.ttc`), the name is the
+  English one.
+
+## Two fonts with the same name
+
+A collection keeps one font under a name.
+
+- The same font again, from a second file or from bytes, changes nothing.
+- A different font that has a name of a registered one is not registered, and you are told: two
+  versions of one font, for example, or a variable font file beside the separate files of its family.
+  The names that count are the ones by which one face is asked for: the family name with the style,
+  the full name and the PostScript name. One shared name is enough, so two fonts with different full
+  names and the same PostScript name clash too. `AddFile`, `AddBytes` and `AddStream` throw an
+  `InvalidOperationException` that names both fonts and the name they share. `AddFolder` and
+  `AddResources` keep the first one, in the order of the paths or the resource names, and list the
+  other in `SkippedFiles` with the name of the one that was kept.
+- The faces of one family share its family name, and that is no clash.
+- To use both, give each a collection of its own.
+
+## A family with more than four faces
+
+Many families have more than regular, bold, italic and bold italic: light, medium, semi-bold and black
+faces, and condensed ones. Register them all. For a family by its name, the four faces are chosen like
+this:
+
+- Regular is the upright face whose weight is nearest to normal (400).
+- Bold is the upright face whose weight is nearest to bold (700), among the faces that are heavier than
+  regular and semi-bold (600) at least.
+- Italic and bold italic are chosen in the same way from the italic faces.
+- The four faces have one width: the width nearest to normal among those that have an upright face of
+  ordinary weight (light to medium, 300 to 500). So condensed and expanded faces are left out when the
+  family has such a face of normal width, and one black face of normal width does not become the four
+  faces of a condensed family. When no width has such a face, it is the width nearest to normal.
+- Of two widths that are equally near to normal, the narrower one is taken: semi-condensed before
+  semi-expanded.
+- Of two weights that are equally near, the heavier one is taken.
+
+Every other face has a name of its own:
+
+- A face such as Light is the regular face of a family of its own, with the light italic as its italic:
+  `fonts.GetFamily("Noto Sans Light")`. This is the family name that programs which know only four
+  styles show for it.
+- The full name of a face works too, and so does its PostScript name: `"Noto Sans SemiBold Italic"`,
+  `"NotoSans-SemiBoldItalic"`. The faces of the fonts that come with NuxPdf have these names as well:
+  `"Arimo Bold"`, `"Times-Roman"`.
+- For any other combination, build the family from faces:
+  `new PdfFontFamily(fonts.GetFace("Noto Sans Light"), bold: fonts.GetFace("Noto Sans SemiBold"))`.
+
+## Drawing with a font of your own
+
+```csharp sample=DrawWithAFontOfYourOwn
+using NuxPdf;
+using NuxPdf.Layout;
+
+var fonts = new PdfFontCollection().AddFolder("fonts");
+
+var pdf = new PdfDocument();
+var g = pdf.AddPage().Graphics;
+// A family name, a size in points and a style give the font to draw with.
+g.DrawString("Drawn in bold", fonts.GetFont("DejaVu Sans", 14, bold: true), PdfColor.Black, 72, 72);
+// The folder has no italic file, so this is drawn with the regular face, slanted.
+g.DrawString("Drawn in italic", fonts.GetFont("DejaVu Sans", 14, italic: true), PdfColor.Black, 72, 96);
+
+pdf.Save("own-font-drawn.pdf");
+```
+
+- `GetFont(family, size, bold, italic)` gives the font to draw with. A style the family has no file for
+  is imitated, as it is in a document.
+- `GetFace(family, bold, italic)` gives the face alone, for `new PdfFont(face, size)`. Nothing is
+  imitated: when the family has no bold file, the face is the regular one.
+- Both give the same face object each time, so a font is embedded once however often it is asked for.
+  See [Drawing on a page](drawing.md).
+
+## A font from its files, without a collection
+
+For one family in a small program, name the files yourself:
+
+```csharp sample=AFontFromItsFiles
+using NuxPdf;
+using NuxPdf.Layout;
+
+// Load a family once and keep it. Every document can share it.
+var dejaVu = PdfFontFamily.FromFiles("fonts/DejaVuSans.ttf", bold: "fonts/DejaVuSans-Bold.ttf");
+
+var doc = new Document { Title = "A font from its files", Font = dejaVu };
+doc.AddSection().AddParagraph().AddText("Regular and ").AddBold("bold");
+
+doc.Save("font-files.pdf");
+```
+
+- For one font out of a `.ttc` collection, or from bytes, use `PdfFontFace.FromFile(path, faceIndex)` or
+  `PdfFontFace.FromBytes(bytes)` and build the family with
+  `new PdfFontFamily(regular, bold, italic, boldItalic)`.
+- Load a family once and share it. Loading reads the whole file, and a file that is loaded twice is
+  embedded twice in a document that uses both.
+- A file that is not a font NuxPdf can use, or that is damaged, throws a `PdfNotSupportedException` when
+  it is loaded, as it does when it is registered: see [A file that is not a font](#a-file-that-is-not-a-font).
+  A `faceIndex` that the file does not have throws an `ArgumentOutOfRangeException` that names the
+  parameter: a collection of three fonts has the indexes 0, 1 and 2, and a file of one font has the
+  index 0 and no other.
+
+## The standard PDF fonts
+
+`PdfFontFamily.Helvetica`, `PdfFontFamily.Times` and `PdfFontFamily.Courier` are there when you ask for them.
+Nothing is embedded for them, which makes the smallest files. The price: every viewer draws them with a
+font of its own, they cover only Western European text, and accessibility standards do not allow fonts
+that are not embedded.
+
+In the built-in Arimo, Tinos and Cousine, every letter, digit and punctuation mark is as wide as in the
+standard Helvetica, Times and Courier. Only a few symbols differ:
+
+- **Arimo:** ƒ ¯ ± µ · ÷ in all four styles. Its ƒ is half as wide as Helvetica's; the others differ by less.
+- **Tinos:** ¯ ± µ · ÷ in regular and bold, ¯ ± µ ÷ in italic, ¯ ± ÷ in bold italic.
+- **Cousine:** none.
+
+Two other things can move a line: text in a built-in font is kerned, which the standard fonts are not,
+so a line can come out slightly shorter; and Cousine's lines sit about 1.5% closer together than the
+standard Courier's. A test compares every Windows-1252 character of all twelve faces.
+
+## A character the font does not have
+
+A character that the font has no glyph for is drawn as the font's box for a missing character, or as `?`
+in the standard fonts, and a `MissingCharacter` warning names it, the font and the page it is first drawn
+on: in `PdfDocument.Warnings`, and for a `Document` also in `Document.Warnings` after it is rendered.
+
+```text
+The font Arimo-Regular has no glyph for the character '日' (U+65E5). It is first drawn on page 1, as the
+font's box for a missing character, and a reader of the file gets no text for it. ...
+```
+
+- There is one warning for each font and character, however often it is drawn, for the first 100; one more
+  then says there are more. A font file loaded twice is one font here.
+- The list a `Document` hands out after a render does not change: what you draw on the rendered
+  `PdfDocument` afterwards is in that document's own `Warnings`, with its page.
+- `face.CanDisplay(text)` tells beforehand whether a font has every character of a text, so a program can
+  choose another font. It is true exactly when drawing the text with that font gives no such warning.
+- For names in several scripts, see [the program below](#a-font-that-has-the-characters).
+- The soft hyphen and characters that show nothing of their own, such as the zero-width joiner, the marks
+  of direction that come with copied phone numbers and dates, and the variation selectors, are never drawn,
+  have no width and are never missing, whatever the font has for them. The Hangul fillers, such as U+3164, are
+  a blank with a width in a font that has them. Line ends (U+2028 and U+2029 too) and tabs are not missing from a
+  paragraph, where they break the line or go to a tab stop. `DrawString`, which draws one line, draws a space
+  for each, so there, and for `CanDisplay`, they are missing from a font without a space.
+  A no-break space or a non-breaking hyphen that the font does not have is drawn as a space or a hyphen,
+  and at a soft hyphen where the line breaks a font without `-` draws nothing. An accent the font does not have is missing, unless it
+  is joined with its letter as the next section says, and so is a control character of U+0080 to U+009F,
+  which is nearly always text read with the wrong encoding.
+- The standard fonts have the characters of Windows-1252 only. Arimo, Tinos and Cousine have Latin, Greek,
+  Cyrillic and Vietnamese.
+
+### A font that has the characters
+
+```csharp sample=AFontThatHasTheCharacters
+using NuxPdf;
+using NuxPdf.Layout;
+
+var fonts = new PdfFontCollection().AddFolder("fonts");
+// The first that has every character of a name is taken.
+PdfFontFamily[] families = [PdfFontFamily.Arimo, fonts.GetFamily("DejaVu Sans")];
+
+var doc = new Document { Title = "Guests", Font = families[0] };
+var section = doc.AddSection();
+foreach (string name in new[] { "Ada Winter", "Գրիգոր", "山田" })
+{
+    // Ask the face that is used: Regular here, Bold for bold text.
+    var family = families.FirstOrDefault(family => family.Regular.CanDisplay(name));
+    if (family is null) Console.WriteLine($"No font has every character of {name}.");
+    section.AddParagraph().AddText(name, new TextStyle { Font = family });
+}
+doc.Save("guests.pdf");
+```
+
+It prints:
+
+```text output=AFontThatHasTheCharacters
+No font has every character of 山田.
+```
+
+## Text written from right to left
+
+NuxPdf draws every text from left to right, so Hebrew, Arabic, Syriac, Thaana, N'Ko and the other scripts
+written from right to left read backwards. Arimo, Tinos and Cousine have the Hebrew letters, so what is drawn
+looks like Hebrew. A `RightToLeftText` warning says so, in `PdfDocument.Warnings`, and for a `Document` also in
+`Document.Warnings` after it is rendered.
+
+- The warning has the page and how the text begins. It is given for the first such text of each page, and not
+  again for one that begins alike, such as a header, for the first 100. Numbers do not count in that, so a
+  footer with the page number is listed once. After the first 100, one more then says there are more.
+- Characters the font does not have give a `MissingCharacter` warning instead, which says this of them too.
+- The marks of these scripts, such as the points of Hebrew, are drawn beside their letters in Arimo, Tinos and
+  Cousine. No warning of their own says so.
+- One such character alone reads the same either way and gives no warning. Neither do the digits of these
+  scripts, nor the invisible marks of direction, such as U+200F.
+- To show such a text right, put it in as a picture, with the text as its `AltText`.
+- A program that has put the characters of each line in the order they are shown in gets the warning too, and
+  can leave it. A search in the file then finds the text only backwards.
+- A form field with such a value is not drawn: see [What Flatten refuses](forms.md#what-flatten-refuses).
+
+## Accents that are characters of their own
+
+A text can have an accented letter as one character, `é` (U+00E9), or as the letter and a combining mark,
+`e` and U+0301. File names on macOS have the second form, and so has some text copied from elsewhere.
+NuxPdf draws and measures both as the one character, where the font has it:
+
+- You need not call `string.Normalize()` first. NuxPdf does not use it, so the result is the same in a
+  program that runs without ICU (`InvariantGlobalization`), where that method returns such a text as it is.
+- Several marks are joined as far as the font has characters: `e`, U+0302 and U+0323 become `ệ` in Arimo,
+  Tinos and Cousine. At most 30 marks are looked at; a letter with more is left as it is.
+- Only a letter and its marks are joined. Characters that stand alone, such as U+212B, stay what they are.
+- Text that is copied from the page or searched for has the joined character. Bookmarks, the title of the
+  document and the values of form fields keep the text you gave.
+- A mark that is not joined is a glyph of its own. Some fonts, such as DejaVu Sans, place it on the letter
+  before it; there a mark on a capital, or a second mark on one letter, can still run into what is under
+  it, and no warning says so. Arimo, Tinos and Cousine place most marks beside the letter: `x` with U+0302 is an example.
+  Such a mark gives a `MissingCharacter` warning, once for each font and mark, and `CanDisplay` is false.
+- A mark with other formatting or another link than its letter is not joined with it, and is warned about in the same way.
+
+## Not supported
+
+- Fonts that are installed on the computer are not found by their names. Register the font's file.
+- Chinese, Japanese and Korean text needs a font file of your own that has those characters.
+- [Text written from right to left](#text-written-from-right-to-left), such as Hebrew and Arabic: it is drawn
+  from left to right and warned about.
+- Scripts that need shaping, such as Arabic and the Indic scripts.
+- A letter and a mark that the font has no one character for are not put together from the two glyphs.
+- Korean text whose syllables are in separate letters (jamo), as in file names on macOS, is not joined:
+  call `string.Normalize()` on it.
+- Tinos, Cousine and some other fonts have one glyph for the space and the no-break space. In a document
+  that uses both in such a font, text copied from the PDF has the one that was drawn first in place of the
+  other. Arimo has a glyph for each.
+- A character that the font does not have is not taken from another font: it is drawn as the font's box
+  for a missing character, or as `?` in the standard fonts, and warned about.

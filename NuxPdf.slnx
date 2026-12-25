@@ -1,0 +1,23 @@
+<Solution>
+  <Folder Name="/samples/">
+    <Project Path="samples/Demo/Demo.csproj" />
+    <Project Path="samples/Docs/Docs.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/NuxPdf.Fonts/NuxPdf.Fonts.csproj" />
+    <Project Path="src/NuxPdf/NuxPdf.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/NuxPdf.Tests/NuxPdf.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/AgentTrial/Answers/Answers.csproj" />
+    <Project Path="tools/AgentTrial/Checks/Checks.csproj" />
+    <Project Path="tools/Benchmark/Benchmark.csproj" />
+    <Project Path="tools/LayoutFuzzer/LayoutFuzzer.csproj" />
+    <Project Path="tools/PdfFuzzer/PdfFuzzer.csproj" />
+    <Project Path="tools/PublicDescriptions/PublicDescriptions.csproj" />
+    <Project Path="tools/TestParts/TestParts.csproj" />
+    <Project Path="tools/ValidatorBaseline/ValidatorBaseline.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,982 @@
+using System.Text;
+using NuxPdf.Objects;
+
+namespace NuxPdf;
+
+/// <summary>
+/// Whether new drawing goes over or under what a page already holds, for <see cref="PdfPage.CreateGraphics"/>.
+/// </summary>
+public enum PdfContentLayer
+{
+    /// <summary>On top of what is on the page, as for a stamp. The new drawing covers what it overlaps.</summary>
+    Over,
+    /// <summary>
+    /// Beneath what is on the page, as for a letterhead or a background. What is on the page covers the new drawing,
+    /// and a scanned page hides it.
+    /// </summary>
+    Under,
+}
+
+/// <summary>
+/// What content that screen readers skip is, for <see cref="PdfGraphics.BeginArtifact(PdfArtifactKind)"/>. The
+/// PDF specification calls such content an artifact and names these kinds of it.
+/// </summary>
+/// <remarks>
+/// A background is not among them: the specification asks that a background artifact say the area it covers,
+/// which the drawing calls do not know when it starts. Draw a background with
+/// <see cref="PdfGraphics.BeginArtifact()"/>.
+/// </remarks>
+public enum PdfArtifactKind
+{
+    /// <summary>A running header at the top of a page.</summary>
+    Header,
+    /// <summary>A running footer at the bottom of a page.</summary>
+    Footer,
+    /// <summary>A watermark, such as DRAFT across the page.</summary>
+    Watermark,
+    /// <summary>Other furniture that comes with the pages, such as a page number on its own.</summary>
+    Pagination,
+    /// <summary>Lines and shapes that only set off the content, such as a rule between columns.</summary>
+    Layout,
+    /// <summary>Marks of the printed sheet, such as cut marks.</summary>
+    Page,
+}
+
+/// <summary>
+/// Draws on a page. Coordinates are in points with the origin at the top-left corner and y pointing down.
+/// Content is committed when the graphics object is disposed or the document is saved.
+/// </summary>
+/// <remarks>
+/// A drawing call throws <see cref="ArgumentOutOfRangeException"/> when a coordinate, a size, a pen width, a dash, a
+/// font size or a transformation is not a number (NaN), or comes to a number beyond 2,147,483,647 either way, an
+/// infinite one included: the largest whole number that a reader of PDF has to read. Nothing of that call is drawn,
+/// and what was drawn before it, and what it found open, stay as they were.
+/// </remarks>
+public sealed class PdfGraphics : IDisposable
+{
+    private readonly PdfPage _page;
+    private readonly PdfContentLayer _layer;
+    private readonly StringBuilder _sb = new();
+    private int _saveDepth;
+    private bool _closed;
+
+    internal PdfGraphics(PdfPage page, PdfContentLayer layer)
+    {
+        _page = page;
+        _layer = layer;
+        // Move to a coordinate system whose origin is the top-left corner of the page as displayed.
+        _sb.Append("q ");
+        foreach (double v in page.DisplayMatrix) Num(v);
+        _sb.Append("cm\n");
+        // Content added to a PDF that someone else tagged is not part of its structure; mark it as an
+        // artifact so the file stays consistent for assistive technology.
+        if (page.Document.HasForeignStructure) { _sb.Append("/Artifact BMC\n"); _foreignArtifact = true; }
+    }
+
+    // ---- tagging --------------------------------------------------------------------------
+
+    private readonly bool _foreignArtifact;
+    private PdfStructureElement? _openTag;
+    private int _artifactDepth;
+
+    /// <summary>
+    /// Starts content that belongs to a structure element. Everything drawn until
+    /// <see cref="EndMarkedContent"/> is associated with it.
+    /// </summary>
+    /// <param name="element">An element of <see cref="PdfDocument.Structure"/> of the document that is drawn on.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="element"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="element"/> belongs to another document, or to no document.</exception>
+    /// <exception cref="ObjectDisposedException">The graphics object has been disposed.</exception>
+    public void BeginMarkedContent(PdfStructureElement element)
+    {
+        CheckOpen();
+        ArgumentNullException.ThrowIfNull(element);
+        if (!ReferenceEquals(element.Document, _page.Document))
+            throw new ArgumentException($"The structure element does not belong to the document that is drawn on. Make one in the structure of this document, for example with {nameof(Page)}.{nameof(PdfPage.Document)}.{nameof(PdfDocument.Structure)}.{nameof(PdfStructureTree.Root)}.{nameof(PdfStructureElement.AddChild)}(\"P\"), and draw for that.", nameof(element));
+        if (_foreignArtifact || _artifactDepth > 0) return;
+        CloseTag();
+        int mcid = _page.NextMcid++;
+        if (_undo is null) element.AddContent(_page, mcid);
+        else _undo.Add(element.AddContentToTakeBack(_page, mcid));
+        _sb.Append(PdfName.Token(element.Type)).Append(" <</MCID ").Append(mcid).Append(">> BDC\n");
+        _openTag = element;
+    }
+
+    /// <summary>
+    /// Starts decorative content (borders, rules, backgrounds) that screen readers skip, until
+    /// <see cref="EndMarkedContent"/>. The file does not say what kind of decoration it is; the overload that
+    /// takes a <see cref="PdfArtifactKind"/> does.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">The graphics object has been disposed.</exception>
+    public void BeginArtifact() => StartArtifact(null);
+
+    /// <summary>
+    /// Starts content that screen readers skip, and says what kind of it it is: a header, a footer, a watermark,
+    /// or other page furniture, layout or marks of the printed page. Ends with <see cref="EndMarkedContent"/>.
+    /// </summary>
+    /// <param name="kind">What the content is.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="kind"/> is not one of the named values.</exception>
+    /// <exception cref="ObjectDisposedException">The graphics object has been disposed.</exception>
+    public void BeginArtifact(PdfArtifactKind kind)
+    {
+        // The names come from this table only, so nothing the caller passes is written into the page as it is.
+        string properties = kind switch
+        {
+            PdfArtifactKind.Header => "<</Type /Pagination /Subtype /Header>>",
+            PdfArtifactKind.Footer => "<</Type /Pagination /Subtype /Footer>>",
+            PdfArtifactKind.Watermark => "<</Type /Pagination /Subtype /Watermark>>",
+            PdfArtifactKind.Pagination => "<</Type /Pagination>>",
+            PdfArtifactKind.Layout => "<</Type /Layout>>",
+            PdfArtifactKind.Page => "<</Type /Page>>",
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, $"The kind of artifact is {(int)kind}, which is not one of the values of {nameof(PdfArtifactKind)}."),
+        };
+        StartArtifact(properties);
+    }
+
+    /// <summary>
+    /// For the layout engine, which knows the furniture of a page by the words "Header" and "Footer". Null starts
+    /// an artifact of no stated kind. Any other word is refused, so that it cannot reach the page as it is.
+    /// </summary>
+    internal void BeginArtifact(string? furniture)
+    {
+        if (furniture is null) BeginArtifact();
+        else BeginArtifact(furniture switch
+        {
+            "Header" => PdfArtifactKind.Header,
+            "Footer" => PdfArtifactKind.Footer,
+            _ => throw new ArgumentException($"\"{furniture}\" is not a kind of artifact. Use a value of {nameof(PdfArtifactKind)}.", nameof(furniture)),
+        });
+    }
+
+    private void StartArtifact(string? properties)
+    {
+        CheckOpen();
+        CloseTag();
+        if (_artifactDepth++ > 0 || _foreignArtifact) return;
+        if (properties is null) _sb.Append("/Artifact BMC\n");
+        else _sb.Append("/Artifact ").Append(properties).Append(" BDC\n");
+    }
+
+    /// <summary>
+    /// Ends what <see cref="BeginMarkedContent"/> or the last <see cref="BeginArtifact()"/> started. It does nothing
+    /// when neither is open.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">The graphics object has been disposed.</exception>
+    public void EndMarkedContent()
+    {
+        CheckOpen();
+        if (_artifactDepth > 0) { if (--_artifactDepth == 0 && !_foreignArtifact) Op("EMC"); }
+        else CloseTag();
+    }
+
+    /// <summary>Continues the open marked content if it already belongs to the element, else starts a new one.</summary>
+    internal void Tag(PdfStructureElement? element)
+    {
+        if (element is null || _foreignArtifact || _artifactDepth > 0 || ReferenceEquals(_openTag, element)) return;
+        BeginMarkedContent(element);
+    }
+
+    private void CloseTag()
+    {
+        if (_openTag is null) return;
+        _openTag = null;
+        Op("EMC");
+    }
+
+    /// <summary>The page that is drawn on.</summary>
+    public PdfPage Page => _page;
+
+    /// <summary>
+    /// The largest number, either way, that is written into page content: the largest whole number a reader of PDF
+    /// has to be able to read (ISO 32000-1, Annex C). A number is written without an exponent, so one beyond this is
+    /// written as a whole number that a reader may not read. A coordinate, a size or anything else that comes to a
+    /// larger number is refused.
+    /// </summary>
+    internal const double MaxNumber = int.MaxValue;
+
+    // Where the content stood when the drawing call that is running began. A number that is refused takes the
+    // content back to there, so that half an operation is never left in the page.
+    private int _mark;
+
+    private string N(double v) => PdfNumber.Format(Checked(v));
+    private StringBuilder Op(string op) => _sb.Append(op).Append('\n');
+    // Appends a number without creating a temporary string; page content is mostly numbers.
+    internal StringBuilder Num(double v)
+    {
+        v = Checked(v);
+        v = Math.Round(v, 4);
+        if (v == 0) return _sb.Append("0 ");
+        return _sb.Append(System.Globalization.CultureInfo.InvariantCulture, $"{v:0.####} ");
+    }
+
+    /// <summary>Every number of page content passes here. One that is not a number (NaN) is refused as well.</summary>
+    private double Checked(double v)
+    {
+        if (Math.Abs(v) <= MaxNumber) return v;   // false for NaN
+        _sb.Length = _mark;
+        throw Refusal(v);
+    }
+
+    /// <summary>The exception that refuses a number of page content.</summary>
+    internal static ArgumentOutOfRangeException Refusal(double v) =>
+        new(null, v, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"A coordinate, size or other number of the page's content {(double.IsNaN(v) ? "is not a number (NaN)" : $"comes to {v}")}, and it has to be a number of at most {MaxNumber} either way: the largest whole number that a reader of PDF has to read. Nothing of this call was drawn. Look for the value among the positions and sizes the call was given; for a layout document, among its page size, font sizes, margins, indents, spacing and widths."));
+
+    /// <summary>The content drawn so far and not yet committed, for the tests.</summary>
+    internal string ContentSoFar => _sb.ToString();
+
+    private void CheckOpen()
+    {
+        if (_closed)
+            throw new ObjectDisposedException(nameof(PdfGraphics), $"This {nameof(PdfGraphics)} is closed: it was disposed of, or the document was saved. Ask the page for a new one with {nameof(PdfPage)}.{nameof(PdfPage.Graphics)} or {nameof(PdfPage.CreateGraphics)}.");
+        _mark = _sb.Length;
+    }
+
+    /// <summary>
+    /// Runs a public call that draws through other calls as one. A refused number takes the content back only to
+    /// where the inner call began, so whatever stopped it, this takes the page back to where it was when the whole
+    /// call began: its content, the fonts and pictures it registered on the page, and what is open. The callback of <see cref="DrawPath"/> can call <see cref="Save"/>,
+    /// <see cref="BeginMarkedContent"/> or the calls that end them, so what is open is taken back as well: the saved
+    /// states, the marked content and its place in the structure tree.
+    /// </summary>
+    private T AsOne<T>(Func<T> draw)
+    {
+        CheckOpen();
+        int mark = _sb.Length, registered = _page.Registered.Count, saveDepth = _saveDepth, artifactDepth = _artifactDepth, mcid = _page.NextMcid;
+        var openTag = _openTag;
+        bool outermost = _undo is null;
+        var undo = _undo ??= new List<Action>();
+        int undone = undo.Count;
+        bool drawn = false;
+        try
+        {
+            var result = draw();
+            drawn = true;
+            return result;
+        }
+        finally
+        {
+            if (!drawn)
+            {
+                _sb.Length = mark;
+                _page.TakeBackResources(registered);
+                for (int i = undo.Count - 1; i >= undone; i--) undo[i]();
+                undo.RemoveRange(undone, undo.Count - undone);
+                (_saveDepth, _artifactDepth, _openTag, _page.NextMcid) = (saveDepth, artifactDepth, openTag, mcid);
+            }
+            if (outermost) _undo = null;
+        }
+    }
+
+    // While a call runs as one: what it did outside the content that is taken back if it is refused, the newest last.
+    // The glyphs it gave a font stay: the font is the document's, and other pages may have been given the same glyphs
+    // since, so they cannot be told apart. They cost the bytes of their outlines in the file, and nothing else.
+    private List<Action>? _undo;
+
+    // ---- graphics state -------------------------------------------------------------------
+
+    /// <summary>
+    /// Remembers the coordinate system, the clipping area and the opacity as they are now, for <see cref="Restore"/>
+    /// to go back to. Calls can be nested, and those still open when the drawing ends are closed then.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">The graphics object has been disposed.</exception>
+    /// <example>
+    /// <code>
+    /// // using NuxPdf;
+    /// var pdf = PdfDocument.Open("a.pdf");
+    /// var g = pdf.Pages[0].Graphics;
+    /// var font = new PdfFont(PdfFontFamily.Arimo.Bold, 60);
+    ///
+    /// g.Save();
+    /// g.SetOpacity(0.3);
+    /// g.Rotate(-45, 306, 396);
+    /// g.DrawString("DRAFT", font, PdfColor.Red, 200, 416);
+    /// g.Restore();
+    /// // Upright and opaque again.
+    /// g.DrawLine(PdfPen.Black(), 72, 740, 540, 740);
+    ///
+    /// pdf.Save("draft.pdf");
+    /// </code>
+    /// </example>
+    public void Save() { CheckOpen(); _saveDepth++; Op("q"); }
+    /// <summary>
+    /// Goes back to the coordinate system, clipping area and opacity of the last <see cref="Save"/> that was not
+    /// restored yet. It does nothing when there is none.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">The graphics object has been disposed.</exception>
+    public void Restore() { CheckOpen(); if (_saveDepth > 0) { _saveDepth--; Op("Q"); } }
+
+    /// <summary>
+    /// Moves the origin, so that what is drawn afterwards is <paramref name="offsetX"/> points further right and
+    /// <paramref name="offsetY"/> points further down. It holds until <see cref="Restore"/>.
+    /// </summary>
+    public void Translate(double offsetX, double offsetY) => Transform(1, 0, 0, 1, offsetX, offsetY);
+    /// <summary>
+    /// Makes everything drawn afterwards larger or smaller, positions and line widths included, seen from the current
+    /// origin. It holds until <see cref="Restore"/>.
+    /// </summary>
+    /// <param name="scaleX">The factor across: 1 changes nothing, 2 doubles, and a negative number mirrors left and
+    /// right.</param>
+    /// <param name="scaleY">The factor down the page, in the same way.</param>
+    public void Scale(double scaleX, double scaleY) => Transform(scaleX, 0, 0, scaleY, 0, 0);
+
+    /// <summary>Rotates clockwise (as seen on the page) around the current origin.</summary>
+    public void Rotate(double degrees)
+    {
+        double r = degrees * Math.PI / 180, c = Math.Cos(r), s = Math.Sin(r);
+        Transform(c, s, -s, c, 0, 0);
+    }
+
+    /// <summary>
+    /// Turns everything drawn afterwards clockwise around a point, which stays where it is. It holds until
+    /// <see cref="Restore"/>.
+    /// </summary>
+    /// <param name="degrees">The angle in degrees; a negative number turns counter-clockwise.</param>
+    /// <param name="centerX">The point's distance in points from the current origin to the right.</param>
+    /// <param name="centerY">The point's distance in points from the current origin downwards.</param>
+    public void Rotate(double degrees, double centerX, double centerY)
+    {
+        AsOne(() => { Translate(centerX, centerY); Rotate(degrees); Translate(-centerX, -centerY); return 0; });
+    }
+
+    /// <summary>
+    /// Applies a transformation of your own to everything drawn afterwards, on top of those that hold already: the
+    /// point (x, y) is drawn at (a·x + c·y + e, b·x + d·y + f). It holds until <see cref="Restore"/>.
+    /// </summary>
+    public void Transform(double a, double b, double c, double d, double e, double f)
+    {
+        CheckOpen();
+        Num(a); Num(b); Num(c); Num(d); Num(e); Num(f); Op("cm");
+    }
+
+    /// <summary>Sets the opacity (0 transparent, 1 opaque) of everything drawn until the next Restore.</summary>
+    /// <param name="opacity">From 0, transparent, to 1, opaque.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The opacity is below 0, above 1 or not a number.</exception>
+    /// <exception cref="ObjectDisposedException">The graphics object has been disposed.</exception>
+    public void SetOpacity(double opacity)
+    {
+        CheckOpen();
+        // Refused, not clamped: 50 is more likely a percentage than "as opaque as can be". False for NaN too.
+        if (!(opacity >= 0 && opacity <= 1))
+            throw new ArgumentOutOfRangeException(nameof(opacity), opacity, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"The opacity is {opacity}, and it goes from 0, transparent, to 1, opaque."));
+        string name = _page.Document.OpacityResource(_page, opacity);
+        _sb.Append(PdfName.Token(name)).Append(" gs\n");
+    }
+
+    /// <summary>
+    /// Limits everything drawn afterwards to a rectangle, given in points: what lies outside it is not shown. A
+    /// second call leaves only what is in both rectangles. It holds until <see cref="Restore"/>, so call
+    /// <see cref="Save"/> first.
+    /// </summary>
+    public void ClipRectangle(double x, double y, double width, double height)
+    {
+        CheckOpen();
+        Num(x); Num(y); Num(width); Num(height); Op("re W n");
+    }
+
+    // ---- shapes ---------------------------------------------------------------------------
+
+    private void Stroke(PdfPen pen)
+    {
+        Num(pen.Color.R); Num(pen.Color.G); Num(pen.Color.B); _sb.Append("RG ");
+        Num(pen.Width); _sb.Append("w ");
+        _sb.Append('[');
+        var dashes = pen.Dashes;
+        for (int i = 0; i < dashes.Length; i++) _sb.Append(i > 0 ? " " : "").Append(N(dashes[i]));
+        _sb.Append("] 0 d ");
+    }
+
+    private void Fill(PdfColor c) { Num(c.R); Num(c.G); Num(c.B); _sb.Append("rg "); }
+
+    private void Paint(PdfPen? pen, PdfColor? fill)
+    {
+        if (pen != null && fill != null) Op("B");
+        else if (fill != null) Op("f");
+        else if (pen != null) Op("S");
+        else Op("n");
+    }
+
+    private void Setup(PdfPen? pen, PdfColor? fill)
+    {
+        CheckOpen();
+        if (pen != null) Stroke(pen);
+        if (fill != null) Fill(fill.Value);
+    }
+
+    /// <summary>
+    /// Draws a straight line from (<paramref name="x1"/>, <paramref name="y1"/>) to (<paramref name="x2"/>,
+    /// <paramref name="y2"/>), in points. Half the width of the pen lies on each side of it.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="pen"/> is null. Nothing is drawn.</exception>
+    public void DrawLine(PdfPen pen, double x1, double y1, double x2, double y2)
+    {
+        CheckOpen();
+        ArgumentNullException.ThrowIfNull(pen);
+        Setup(pen, null);
+        Num(x1); Num(y1); _sb.Append("m "); Num(x2); Num(y2); Op("l S");
+    }
+
+    /// <summary>
+    /// Draws a rectangle whose top-left corner is at (<paramref name="x"/>, <paramref name="y"/>), all in points.
+    /// </summary>
+    /// <param name="pen">The outline, drawn with its middle on the edge; null for none.</param>
+    /// <param name="fill">The color inside; null leaves it open, so that what is beneath shows.</param>
+    /// <param name="x">The left edge.</param>
+    /// <param name="y">The top edge.</param>
+    /// <param name="width">The width.</param>
+    /// <param name="height">The height, downwards from <paramref name="y"/>.</param>
+    public void DrawRectangle(PdfPen? pen, PdfColor? fill, double x, double y, double width, double height)
+    {
+        Setup(pen, fill);
+        Num(x); Num(y); Num(width); Num(height); _sb.Append("re ");
+        Paint(pen, fill);
+    }
+
+    /// <summary>
+    /// Draws a rectangle: its outline with the pen, its inside with the fill color. Null leaves either of them out.
+    /// </summary>
+    public void DrawRectangle(PdfPen? pen, PdfColor? fill, PdfRect bounds) => DrawRectangle(pen, fill, bounds.X, bounds.Y, bounds.Width, bounds.Height);
+
+    /// <summary>
+    /// Draws a rectangle with round corners, placed as
+    /// <see cref="DrawRectangle(PdfPen?, PdfColor?, double, double, double, double)"/> places one. A null pen draws
+    /// no outline and a null fill no inside.
+    /// </summary>
+    /// <param name="pen">The outline, or null.</param>
+    /// <param name="fill">The color inside, or null.</param>
+    /// <param name="x">The left edge, in points.</param>
+    /// <param name="y">The top edge, in points.</param>
+    /// <param name="width">The width in points.</param>
+    /// <param name="height">The height in points.</param>
+    /// <param name="radius">The radius of the corners in points. More than half the shorter side counts as half of
+    /// it.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The radius is below 0 or not a number (NaN). Nothing is drawn.</exception>
+    public void DrawRoundedRectangle(PdfPen? pen, PdfColor? fill, double x, double y, double width, double height, double radius)
+    {
+        CheckOpen();
+        // A radius that is not a number (NaN) is refused with the numbers of the path.
+        if (radius < 0)
+            throw new ArgumentOutOfRangeException(nameof(radius), radius, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"The radius of the corners is {radius}, and it has to be 0 or more."));
+        double r = Math.Min(radius, Math.Min(width, height) / 2), k = r * 0.5523;
+        DrawPath(pen, fill, p => p
+            .MoveTo(x + r, y).LineTo(x + width - r, y)
+            .CurveTo(x + width - r + k, y, x + width, y + r - k, x + width, y + r)
+            .LineTo(x + width, y + height - r)
+            .CurveTo(x + width, y + height - r + k, x + width - r + k, y + height, x + width - r, y + height)
+            .LineTo(x + r, y + height)
+            .CurveTo(x + r - k, y + height, x, y + height - r + k, x, y + height - r)
+            .LineTo(x, y + r)
+            .CurveTo(x, y + r - k, x + r - k, y, x + r, y)
+            .Close());
+    }
+
+    /// <summary>
+    /// Draws the ellipse that just fits in a rectangle, given by its top-left corner, width and height in points; a
+    /// circle where the two are equal. A null pen draws no outline and a null fill no inside.
+    /// </summary>
+    public void DrawEllipse(PdfPen? pen, PdfColor? fill, double x, double y, double width, double height)
+    {
+        double rx = width / 2, ry = height / 2, cx = x + rx, cy = y + ry, kx = rx * 0.5523, ky = ry * 0.5523;
+        DrawPath(pen, fill, p => p
+            .MoveTo(cx + rx, cy)
+            .CurveTo(cx + rx, cy + ky, cx + kx, cy + ry, cx, cy + ry)
+            .CurveTo(cx - kx, cy + ry, cx - rx, cy + ky, cx - rx, cy)
+            .CurveTo(cx - rx, cy - ky, cx - kx, cy - ry, cx, cy - ry)
+            .CurveTo(cx + kx, cy - ry, cx + rx, cy - ky, cx + rx, cy)
+            .Close());
+    }
+
+    /// <summary>
+    /// Draws a closed shape with straight sides through the points, the last joined to the first. A null pen draws no
+    /// outline and a null fill no inside. With fewer than two points nothing is drawn.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="points"/> is null.</exception>
+    /// <example>
+    /// <code>
+    /// // using NuxPdf;
+    /// var pdf = new PdfDocument();
+    /// var g = pdf.AddPage().Graphics;
+    /// // A triangle with a black outline.
+    /// g.DrawPolygon(PdfPen.Black(), PdfColor.LightGray, (100, 200), (150, 100), (200, 200));
+    /// pdf.Save("triangle.pdf");
+    /// </code>
+    /// </example>
+    public void DrawPolygon(PdfPen? pen, PdfColor? fill, params (double X, double Y)[] points)
+    {
+        ArgumentNullException.ThrowIfNull(points);
+        if (points.Length < 2) return;
+        DrawPath(pen, fill, p =>
+        {
+            p.MoveTo(points[0].X, points[0].Y);
+            for (int i = 1; i < points.Length; i++) p.LineTo(points[i].X, points[i].Y);
+            p.Close();
+        });
+    }
+
+    /// <summary>
+    /// Draws the path that <paramref name="build"/> makes with the builder it is given. The builder draws only while
+    /// <paramref name="build"/> runs. When <paramref name="build"/> throws, or a number given to the builder is
+    /// refused, nothing of the path is drawn, also when <paramref name="build"/> caught the exception: the call then
+    /// throws it again once <paramref name="build"/> has returned. A path starts with
+    /// <see cref="PdfPathBuilder.MoveTo"/> or <see cref="PdfPathBuilder.Rectangle"/>. A null pen draws no outline,
+    /// and a null fill fills nothing.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="build"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The path starts with <see cref="PdfPathBuilder.LineTo"/> or <see cref="PdfPathBuilder.CurveTo"/>.
+    /// </exception>
+    public void DrawPath(PdfPen? pen, PdfColor? fill, Action<PdfPathBuilder> build)
+    {
+        CheckOpen();
+        ArgumentNullException.ThrowIfNull(build);
+        AsOne(() =>
+        {
+            Setup(pen, fill);
+            var builder = new PdfPathBuilder(this, _sb);
+            try { build(builder); }
+            finally { builder.Done = true; }
+            if (builder.Refused is { } refused) throw refused;
+            Paint(pen, fill);
+            return 0;
+        });
+    }
+
+    // ---- text -----------------------------------------------------------------------------
+
+    /// <summary>
+    /// Draws a single line of text. (x, y) is the left end of the baseline. Each line break in the text and each tab is
+    /// drawn as one space; <see cref="DrawText"/> starts a new line at a line break.
+    /// </summary>
+    /// <remarks>
+    /// Line breaks are "\n", "\r", the two together, which count as one, "\v", "\f", U+2028 and U+2029. No warning
+    /// says that a text had one.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> or <paramref name="font"/> is null. Nothing is drawn.</exception>
+    public void DrawString(string text, PdfFont font, PdfColor color, double x, double y)
+        => DrawSpacedString(font is null || text is null ? text! : font.Face.Joined(text), font!, color, x, y, 0, 0);
+
+    /// <summary>
+    /// Draws a single line of text in which every space from the character at <paramref name="from"/> on is
+    /// wider by <paramref name="spaceExtra"/> points, as the spaces of a justified line are. The line is one
+    /// text operation with its spaces in it, so a reader of the file gets the words with spaces between them.
+    /// The text is as <see cref="PdfFontFace.Joined"/> gives it. <paramref name="continues"/>: a character drawn before
+    /// it, in another font or look, is what a mark it starts with belongs to.
+    /// </summary>
+    internal void DrawSpacedString(string text, PdfFont font, PdfColor color, double x, double y, double spaceExtra, int from, bool continues = false)
+    {
+        CheckOpen();
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(font);
+        // Refused as they would be with text to draw.
+        Checked(x); Checked(y); Checked(font.Size);
+        if (text.Length == 0) return;
+        text = PdfFontFace.LineEndsAsOne(text);
+        _page.Document.CheckCharacters(_page, font.Face, text, continues);
+        var (binding, name) = _page.Document.BindFont(_page, font.Face);
+        Fill(color);
+        _sb.Append("BT ").Append(PdfName.Token(name)).Append(' ');
+        Num(font.Size);
+        // A missing italic face is imitated by slanting, a missing bold face by outlining the glyphs.
+        _sb.Append(font.SyntheticItalic ? "Tf 1 0 0.2126 -1 " : "Tf 1 0 0 -1 ");
+        Num(x); Num(y); _sb.Append("Tm ");
+        if (font.SyntheticBold)
+        {
+            Num(color.R); Num(color.G); Num(color.B); _sb.Append("RG ");
+            Num(font.Size * 0.03); _sb.Append("w 2 Tr ");
+        }
+        if (spaceExtra == 0 || text.IndexOf(' ', from) < 0) binding.Encode(text, _sb, font.Face.Kerning);
+        else
+        {
+            // One array for TJ: the text in parts that each end with a space, and after each part a number that
+            // moves the next one on. The number is in thousandths of the font size and is taken off the
+            // position, so it is negative here (ISO 32000-1, 9.4.3). It also holds the font's kerning between
+            // the space and what follows it, which is lost where the two are encoded apart.
+            var part = new StringBuilder();
+            _sb.Append('[');
+            for (int start = 0; start < text.Length;)
+            {
+                int space = text.IndexOf(' ', Math.Max(start, from));
+                int end = space < 0 ? text.Length : space + 1;
+                part.Clear();
+                binding.Encode(text[start..end], part, font.Face.Kerning);
+                // Encode wrote one string and "Tj", or an array and "TJ": what it shows goes into the one array.
+                bool array = part[^1] == 'J';
+                _sb.Append(part, array ? 1 : 0, part.Length - (array ? 5 : 3));
+                if (space >= 0)
+                {
+                    int next = Layout.Piece.Drawn(font.Face, text.AsSpan(end), last: false);
+                    _sb.Append(' ');
+                    Num(-(Widened(spaceExtra, font.Size) + (next < 0 ? 0 : font.Face.GetKerning(' ', next))) * 1000);
+                }
+                start = end;
+            }
+            _sb.Append("] TJ");
+        }
+        Op(font.SyntheticBold ? " 0 Tr ET" : " ET");
+    }
+
+    /// <summary>
+    /// Draws one character <paramref name="count"/> times in a row, each copy <paramref name="pitch"/> points after the
+    /// one before it, the first at (<paramref name="x"/>, <paramref name="y"/>): the dots of a leader. It is one text
+    /// operation whatever the count. The character spacing (Tc) takes each copy on from the end of the one before to
+    /// the pitch, by the width the file gives the reader for the character, so that the reader puts each copy where a
+    /// copy drawn by itself would be. The file holds one code of the character for each copy and nothing more.
+    /// </summary>
+    internal void DrawRow(char character, int count, double pitch, PdfFont font, PdfColor color, double x, double y)
+    {
+        CheckOpen();
+        Checked(x); Checked(y); Checked(font.Size);
+        if (count <= 0) return;
+        // A character the reader is told is wider or narrower than the layout measured it would put the copies out of
+        // step by that much each; the spacing is reckoned from the reader's width at the size as Num writes it, to four
+        // decimals, and written with all its digits.
+        double spacing = Checked(pitch - font.Face.WrittenAdvance(character) * Math.Round(font.Size, 4));
+        // Where the last copy is, as a copy drawn by itself there would be refused.
+        Checked(x + pitch * (count - 1));
+        _page.Document.CheckCharacters(_page, font.Face, character.ToString());
+        var (binding, name) = _page.Document.BindFont(_page, font.Face);
+        var one = new StringBuilder();
+        binding.Encode(character.ToString(), one, kerning: false);
+        Fill(color);
+        _sb.Append("BT ").Append(PdfName.Token(name)).Append(' ');
+        Num(font.Size);
+        _sb.Append(font.SyntheticItalic ? "Tf 1 0 0.2126 -1 " : "Tf 1 0 0 -1 ");
+        Num(x); Num(y); _sb.Append("Tm ");
+        if (font.SyntheticBold)
+        {
+            Num(color.R); Num(color.G); Num(color.B); _sb.Append("RG ");
+            Num(font.Size * 0.03); _sb.Append("w 2 Tr ");
+        }
+        _sb.Append(Math.Abs(spacing) < 1e-12 ? "0" : spacing.ToString("0.############", System.Globalization.CultureInfo.InvariantCulture)).Append(" Tc ");
+        // Encode wrote the code between its brackets and " Tj": "(.) Tj" or "<0011> Tj". The brackets hold it once for each copy.
+        _sb.Append(one[0]);
+        for (int i = 0; i < count; i++) _sb.Append(one, 1, one.Length - 5);
+        _sb.Append(one, one.Length - 4, 4);
+        // Tc is part of the graphics state, which BT and ET leave as it is: what is drawn after this has none.
+        Op(font.SyntheticBold ? " 0 Tc 0 Tr ET" : " 0 Tc ET");
+    }
+
+    /// <summary>
+    /// How much wider a space is, in units of the font size. Text of no size, or of so little that the number would be
+    /// beyond what page content holds, shows nothing, so its spaces are not widened: it neither divides by nothing
+    /// nor makes a number that is refused.
+    /// </summary>
+    private static double Widened(double spaceExtra, double size)
+    {
+        double widened = spaceExtra / size;
+        return double.IsFinite(widened) && Math.Abs(widened) * 1000 <= MaxNumber / 2 ? widened : 0;
+    }
+
+    /// <summary>
+    /// Draws text that stands for other text, as the hyphen drawn where a line breaks at a soft hyphen stands for
+    /// the soft hyphen. A reader of the file gets <paramref name="actual"/> in its place (ISO 32000-1, 14.9.4). The
+    /// marked content is inside whatever is open, so it belongs to the same structure element.
+    /// </summary>
+    internal void DrawReplacedString(string text, string actual, PdfFont font, PdfColor color, double x, double y) => AsOne(() =>
+    {
+        // A text string in UTF-16BE with its byte order mark, written in hexadecimal.
+        _sb.Append("/Span <</ActualText <FEFF");
+        foreach (char c in actual) _sb.Append(((int)c).ToString("X4", System.Globalization.CultureInfo.InvariantCulture));
+        _sb.Append(">>> BDC\n");
+        DrawString(text, font, color, x, y);
+        Op("EMC");
+        return 0;
+    });
+
+    /// <summary>
+    /// The room that a text takes as <see cref="DrawString"/> draws it, on one line: its width, and the height of a line
+    /// of the font. Nothing is drawn.
+    /// </summary>
+    /// <remarks>
+    /// <para>The width is that of <see cref="PdfFont.MeasureWidth"/>. Each line break and each tab is as wide as the
+    /// space it is drawn as.</para>
+    /// <para>The height is <see cref="PdfFont.LineHeight"/>, the distance from one line to the next. It is the same for
+    /// every text in the font, also for an empty one and for one with line breaks, and it is what <see cref="DrawText"/>
+    /// returns for one line. It is not the height of the letters themselves: "." is as high as "Ag" here. From its
+    /// baseline a text can reach <see cref="PdfFont.Ascent"/> up and <see cref="PdfFont.Descent"/> down. For the height
+    /// of a text of several lines take what <see cref="DrawText"/> returns.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> or <paramref name="font"/> is null.</exception>
+    /// <example>
+    /// <code>
+    /// // using NuxPdf;
+    /// var pdf = new PdfDocument();
+    /// var g = pdf.AddPage().Graphics;
+    /// var font = new PdfFont(PdfFontFamily.Arimo.Regular, 12);
+    /// double y = 100;
+    /// foreach (string amount in new[] { "1,200.00", "80.00" })
+    /// {
+    ///     // Each amount ends at 540 points from the left, one line beneath the other.
+    ///     PdfSize size = g.MeasureString(amount, font);
+    ///     g.DrawString(amount, font, PdfColor.Black, 540 - size.Width, y);
+    ///     y += size.Height;
+    /// }
+    /// pdf.Save("amounts.pdf");
+    /// </code>
+    /// </example>
+    public PdfSize MeasureString(string text, PdfFont font)
+    {
+        ArgumentNullException.ThrowIfNull(font);
+        return new PdfSize(font.MeasureWidth(text), font.LineHeight);
+    }
+
+    /// <summary>Draws word-wrapped text inside a rectangle and returns the height the text occupies.</summary>
+    /// <remarks>Lines break where the lines of a paragraph do; a word wider than the rectangle is cut, so that a line is wider than it only where a single character is.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> or <paramref name="font"/> is null. Nothing is drawn.</exception>
+    public double DrawText(string text, PdfFont font, PdfColor color, PdfRect bounds, TextAlignment alignment = TextAlignment.Left, VerticalAlignment verticalAlignment = VerticalAlignment.Top)
+    {
+        CheckOpen();
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(font);
+        return AsOne(() => DrawLines(text, font, color, bounds, alignment, verticalAlignment));
+    }
+
+    private double DrawLines(string text, PdfFont font, PdfColor color, PdfRect bounds, TextAlignment align, VerticalAlignment verticalAlign)
+    {
+        // Where the area is, is written, even for no text. Its width and height are for the layout: an infinite or a
+        // very large one is no limit, and only what is drawn by them is checked. One that is not a number lays out nothing.
+        Checked(bounds.X); Checked(bounds.Y);
+        if (double.IsNaN(bounds.Width)) Checked(bounds.Width);
+        if (double.IsNaN(bounds.Height)) Checked(bounds.Height);
+        var style = new Layout.ResolvedStyle(new PdfFontFamily(font.Face), font.Size, color, false, false, false);
+        var para = new Layout.Paragraph(text) { Alignment = align, SpaceAfter = 0 };
+        var lines = Layout.LayoutEngine.LayoutParagraph(para, bounds.Width, new Layout.LayoutContext(), style);
+        double total = 0;
+        for (int i = 0; i < lines.Count; i++) total += (i == 0 ? 0 : lines[i].TopSpace) + lines[i].Height;
+        double y = verticalAlign switch
+        {
+            VerticalAlignment.Center => bounds.Y + (bounds.Height - total) / 2,
+            VerticalAlignment.Bottom => bounds.Bottom - total,
+            _ => bounds.Y,
+        };
+        foreach (var line in lines)
+        {
+            line.Draw(this, bounds.X, y, null);
+            y += line.Height;
+        }
+        return total;
+    }
+
+    // ---- images ---------------------------------------------------------------------------
+
+    /// <summary>
+    /// Draws an image stretched to a rectangle, given by its top-left corner, width and height in points. The
+    /// overload without a height keeps the shape of the image.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="image"/> is null. Nothing is drawn.</exception>
+    public void DrawImage(PdfImage image, double x, double y, double width, double height)
+    {
+        CheckOpen();
+        ArgumentNullException.ThrowIfNull(image);
+        // Refused before the picture is registered on the page, so that one that is not drawn is not saved with it.
+        Checked(width); Checked(-height); Checked(x); Checked(y + height);
+        string name = _page.Document.BindImage(_page, image);
+        _sb.Append("q ");
+        Num(width); _sb.Append("0 0 "); Num(-height); Num(x); Num(y + height);
+        _sb.Append("cm ");
+        if (image.OrientationMatrix is { } turn) { foreach (double v in turn) Num(v); _sb.Append("cm "); }
+        _sb.Append(PdfName.Token(name)).Append(" Do Q\n");
+    }
+
+    /// <summary>Draws the image at the given width, keeping its aspect ratio: that of its pixels, or, where the file states another resolution down than across, that of the picture. Returns the height used.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="image"/> is null. Nothing is drawn.</exception>
+    public double DrawImage(PdfImage image, double x, double y, double width)
+    {
+        CheckOpen();
+        ArgumentNullException.ThrowIfNull(image);
+        double h = image.HeightAt(width);
+        DrawImage(image, x, y, width, h);
+        return h;
+    }
+
+    // ---- pages ----------------------------------------------------------------------------
+
+    /// <summary>
+    /// Draws a page, of another document or of this one, stretched to a rectangle, given by its top-left corner, width
+    /// and height in points: a letterhead under a letter, or two pages on a sheet. The overload without a height keeps
+    /// the shape of the page.
+    /// </summary>
+    /// <remarks>
+    /// <para>The page is drawn as a viewer shows it: turned by its <see cref="PdfPage.Rotation"/>, and only the part
+    /// that its crop box leaves. It has no paper of its own, so what is beneath it shows where nothing is on it. Its
+    /// text stays text, and its pictures and fonts are in the file once, as is the page itself on however many pages it
+    /// is drawn. What is drawn on it afterwards does not show here: call this again for that. The call ends every
+    /// <see cref="PdfGraphics"/> that is open on the page, as saving does.</para>
+    /// <para>Only what is on the page is drawn. Its links, comments, stamps and form fields are not, nor its tags and
+    /// their reading order. When something that can be seen is left out, a stamp or the value of a field,
+    /// <see cref="PdfDocument.Warnings"/> of the document that is drawn on says so once for each document that pages
+    /// come from (<see cref="PdfWarningKind.AnnotationsNotDrawn"/>). <see cref="PdfDocument.ImportPages"/> copies a page
+    /// with all of them, and <see cref="PdfForm.Flatten"/> makes fields part of the page first. A page that states a
+    /// unit of its own (<c>/UserUnit</c>) has the size that <see cref="PdfPage.Width"/> gives, as everywhere in NuxPdf.</para>
+    /// <para>Screen readers skip it, unless it is drawn between <see cref="BeginMarkedContent"/> and
+    /// <see cref="EndMarkedContent"/>: for a figure with <see cref="PdfStructureElement.AltText"/> it is one picture
+    /// with that text.</para>
+    /// <para>A page of a protected document has to be allowed out, and the document that is drawn on asks when it is
+    /// saved how it is to be protected, both as with <see cref="PdfDocument.ImportPages"/>.</para>
+    /// </remarks>
+    /// <param name="page">The page to draw. It is not changed, but that a box no page can be drawn by is put right, as <see cref="PdfPage.CreateGraphics"/> does.</param>
+    /// <param name="x">The left edge, in points from the left.</param>
+    /// <param name="y">The top edge, in points from the top.</param>
+    /// <param name="width">How wide the page is drawn.</param>
+    /// <param name="height">How high the page is drawn.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="page"/> is null. Nothing is drawn.</exception>
+    /// <exception cref="ArgumentException"><paramref name="page"/> is the page that is drawn on.</exception>
+    /// <exception cref="PdfPasswordException">The page is of a protected document that was opened without its owner password.</exception>
+    /// <exception cref="PdfNotSupportedException">
+    /// The content of the page cannot be unpacked, or is more than 64 MB. <see cref="PdfDocument.ImportPages"/> copies such a page as it is.
+    /// </exception>
+    /// <exception cref="PdfFormatException">
+    /// The document of the page was opened with <see cref="PdfOpenOptions.Strict"/> and what the page needs is damaged, or
+    /// something unpacks to more than its <see cref="PdfOpenOptions.MaxDecodedSize"/> allows. Without Strict, damage is
+    /// added to the <see cref="PdfDocument.Warnings"/> of that document.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">The page needs a dictionary or an array that holds itself, or a value that is inside 200 or more of them.</exception>
+    /// <example>
+    /// <code>
+    /// // using NuxPdf;
+    /// var letter = PdfDocument.Open("a.pdf");
+    /// var paper = PdfDocument.Open("letterhead.pdf").Pages[0];
+    /// foreach (var page in letter.Pages)
+    /// {
+    ///     using var g = page.CreateGraphics(PdfContentLayer.Under);
+    ///     // As large as fits, in its own shape: a letterhead of another size is not stretched, and nothing of it is cut off.
+    ///     double width = Math.Min(page.Width, paper.Width * page.Height / paper.Height);
+    ///     g.DrawPage(paper, (page.Width - width) / 2, 0, width);
+    /// }
+    /// letter.Save("on-letterhead.pdf");
+    /// </code>
+    /// </example>
+    public void DrawPage(PdfPage page, double x, double y, double width, double height)
+    {
+        CheckOpen();
+        CheckSource(page);
+        // Refused before anything of the page is copied.
+        Checked(width); Checked(-height); Checked(x); Checked(y + height);
+        AsOne(() =>
+        {
+            string name = PdfDocument.Register(_page, "XObject", "UbP", _page.Document.FormOf(page));
+            bool skipped = _openTag is null && _artifactDepth == 0 && !_foreignArtifact;
+            if (skipped) _sb.Append("/Artifact BMC\n");
+            _sb.Append("q ");
+            Num(width); _sb.Append("0 0 "); Num(-height); Num(x); Num(y + height);
+            _sb.Append("cm ").Append(PdfName.Token(name)).Append(" Do Q\n");
+            if (skipped) Op("EMC");
+            return true;
+        });
+    }
+
+    /// <summary>Draws a page at the given width, keeping its shape. Returns the height used.</summary>
+    /// <remarks>
+    /// <see cref="DrawPage(PdfPage, double, double, double, double)"/> says what is drawn of the page and what is not, and
+    /// what it throws, this throws too.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="page"/> is null. Nothing is drawn.</exception>
+    /// <exception cref="ArgumentException"><paramref name="page"/> is the page that is drawn on.</exception>
+    public double DrawPage(PdfPage page, double x, double y, double width)
+    {
+        CheckOpen();
+        CheckSource(page);
+        // The size is that of the page as it is drawn, so a box that cannot be drawn by is put right first.
+        page.CheckSize();
+        double height = width * page.Height / page.Width;
+        DrawPage(page, x, y, width, height);
+        return height;
+    }
+
+    private void CheckSource(PdfPage page)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+        if (ReferenceEquals(page, _page))
+            throw new ArgumentException($"A page cannot be drawn on itself. To repeat what is on it, draw it on a new page: {nameof(Page)}.{nameof(PdfPage.Document)}.{nameof(PdfDocument.AddPage)}().Graphics.{nameof(DrawPage)}(...).", nameof(page));
+    }
+
+    // ---- lifetime -------------------------------------------------------------------------
+
+    /// <summary>
+    /// Ends the drawing and puts it on the page, closing every <see cref="Save"/> and marked content still open.
+    /// Drawing with this object afterwards throws <see cref="ObjectDisposedException"/>. Saving the document does
+    /// this for every graphics object still open.
+    /// </summary>
+    public void Dispose()
+    {
+        if (_closed) return;
+        CloseTag();
+        while (_artifactDepth > 0) EndMarkedContent();
+        while (_saveDepth > 0) Restore();
+        if (_foreignArtifact) Op("EMC");
+        Op("Q");
+        _closed = true;
+        _page.Commit(this, _layer, Encoding.Latin1.GetBytes(_sb.ToString()));
+    }
+}
+
+/// <summary>Builds a path out of lines and Bezier curves.</summary>
+public sealed class PdfPathBuilder
+{
+    private readonly PdfGraphics _graphics;
+    private readonly StringBuilder _sb;
+    internal PdfPathBuilder(PdfGraphics graphics, StringBuilder sb) { _graphics = graphics; _sb = sb; }
+
+    /// <summary>The call that the builder was given to has ended: the path is drawn or taken back.</summary>
+    internal bool Done;
+    /// <summary>What was refused first, which the call throws again even if the callback caught it.</summary>
+    internal Exception? Refused;
+    // Whether the path has a point that a line or a curve can go on from.
+    private bool _started;
+
+    private PdfPathBuilder Emit(string op, params double[] v)
+    {
+        if (Done) throw new InvalidOperationException($"A path builder draws only while the callback of the {nameof(PdfGraphics.DrawPath)} call that gave it runs.");
+        // After something was refused the path is not drawn, so what follows it is not written either.
+        if (Refused is not null) return this;
+        foreach (var n in v)
+            if (!(Math.Abs(n) <= PdfGraphics.MaxNumber)) throw Refused = PdfGraphics.Refusal(n);
+        // MoveTo and Rectangle give the path a point to go on from (ISO 32000-1, 8.5.2).
+        if (op is "m" or "re") _started = true;
+        else if (!_started && op is "l" or "c")
+            throw Refused = new InvalidOperationException($"A path starts with {nameof(MoveTo)} (or {nameof(Rectangle)}): {nameof(LineTo)} and {nameof(CurveTo)} go on from a point, and the path has none yet. Nothing of this call was drawn.");
+        foreach (var n in v) _graphics.Num(n);
+        _sb.Append(op).Append(' ');
+        return this;
+    }
+    /// <summary>
+    /// Starts a new line or shape at a point, in points on the page, without drawing anything to it. Every path
+    /// begins with this or with <see cref="Rectangle"/>. Returns the builder, so that calls can be chained.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// // using NuxPdf;
+    /// var pdf = new PdfDocument();
+    /// var g = pdf.AddPage().Graphics;
+    /// g.DrawPath(PdfPen.Black(2), null, path => path
+    ///     .MoveTo(72, 200)
+    ///     .LineTo(144, 200)
+    ///     .CurveTo(200, 200, 200, 100, 256, 100));
+    /// pdf.Save("path.pdf");
+    /// </code>
+    /// </example>
+    public PdfPathBuilder MoveTo(double x, double y) => Emit("m", x, y);
+    /// <summary>
+    /// Adds a straight line from where the path has got to, to a point, in points on the page. Returns the builder,
+    /// so that calls can be chained.
+    /// </summary>
+    public PdfPathBuilder LineTo(double x, double y) => Emit("l", x, y);
+    /// <summary>
+    /// Adds a cubic Bézier curve from where the path has got to, to (<paramref name="x3"/>, <paramref name="y3"/>).
+    /// It leaves in the direction of (<paramref name="x1"/>, <paramref name="y1"/>) and arrives from that of
+    /// (<paramref name="x2"/>, <paramref name="y2"/>). Returns the builder, so that calls can be chained.
+    /// </summary>
+    public PdfPathBuilder CurveTo(double x1, double y1, double x2, double y2, double x3, double y3) => Emit("c", x1, y1, x2, y2, x3, y3);
+    /// <summary>
+    /// Adds a closed rectangle as a shape of its own, given by its top-left corner, width and height in points.
+    /// Returns the builder, so that calls can be chained.
+    /// </summary>
+    public PdfPathBuilder Rectangle(double x, double y, double width, double height) => Emit("re", x, y, width, height);
+    /// <summary>
+    /// Closes the shape with a straight line back to where its <see cref="MoveTo"/> began it. Without it an outline
+    /// stays open, while a fill is closed in any case. Returns the builder, so that calls can be chained.
+    /// </summary>
+    public PdfPathBuilder Close() => Emit("h");
+}

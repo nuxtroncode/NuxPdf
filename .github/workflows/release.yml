@@ -1,0 +1,139 @@
+name: Release
+# Pushing a tag such as v1.2.3 or v1.2.3-preview.4 on a commit that main itself was at builds,
+# tests and packs that version, and makes a draft GitHub release that holds the packages. Nothing
+# goes to NuGet from here: that is publish.yml, which a maintainer starts by hand.
+# docs/releasing.md has the whole procedure.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+env:
+  # The branch releases are made from.
+  RELEASE_BRANCH: main
+
+jobs:
+  version:
+    name: Version from the tag
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: The tag must be a version
+        id: version
+        # The rule is tools/release-version.sh, which CI tests. Only that file is fetched, as it is
+        # in this commit, so that a tag that is not a version fails here, before anything else runs.
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/contents/tools/release-version.sh?ref=$GITHUB_SHA" \
+            -H "Accept: application/vnd.github.raw+json" > "$RUNNER_TEMP/release-version.sh"
+          if ! version=$(bash "$RUNNER_TEMP/release-version.sh" "$TAG" 2> "$RUNNER_TEMP/refused"); then
+            echo "::error title=Not a release tag::$(cat "$RUNNER_TEMP/refused")"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "The tag $TAG gives the packages the version $version."
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the whole history: the next step asks what main itself was at
+          persist-credentials: false # no later step talks to the repository through git
+      - name: The tagged commit must be on main
+        # A tag can be put on any commit. One on a branch would build that branch, with that
+        # branch's copy of the workflows, and look like a release. And "in the history of main" is
+        # not enough: a merge brings the commits of a pull request into that history, and main was
+        # never at one of them. tools/commit-on-branch.sh says whether main itself was at the
+        # commit, and CI tests it. The branch is named in full: git would take the short name
+        # origin/main for a tag of that name, if someone pushed one, before the branch.
+        #
+        # This check is in a file that a branch can change, so it stops mistakes, not intent. What
+        # stops intent is in the repository's settings; docs/releasing.md lists them.
+        run: |
+          if ! tools/commit-on-branch.sh "$GITHUB_SHA" "refs/remotes/origin/$RELEASE_BRANCH" 2> "$RUNNER_TEMP/refused"; then
+            echo "::error title=Not a commit $RELEASE_BRANCH was at::The tag $TAG is not released. $(paste -sd' ' "$RUNNER_TEMP/refused") A release is made from a commit that $RELEASE_BRANCH itself was at. Delete the tag, and tag such a commit."
+            exit 1
+          fi
+
+  build:
+    name: Build, test and pack
+    needs: version
+    # The CI workflow itself, on Linux and Windows, told the version. Its job "packages" packs both
+    # packages, checks them and uploads them as the artifact "nuget-package".
+    uses: ./.github/workflows/ci.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+
+  draft-release:
+    name: Draft release
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # to make the draft release and attach the packages to it
+      actions: read # to take the packages from this run
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the release notes list the commits since the tag before this one
+          persist-credentials: false # the token of this job may write; no later step needs it in git
+      - name: Get the packages that were built and tested
+        # The artifact "nuget-package" of this run. When the run was run again, GitHub keeps the
+        # newest one under that name.
+        run: gh run download "$GITHUB_RUN_ID" --name nuget-package --dir packages
+      - name: Find the tagged commit
+        # A tag made with "git tag -a" is an object of its own; this is the commit it names. The
+        # tag is named in full, and show-ref --verify looks for exactly that ref: nothing named like
+        # it can stand in for it. It has to be the commit this run was started for, which is the
+        # one the first job asked main about and the one that was built.
+        run: |
+          git show-ref --verify --quiet "refs/tags/$TAG"
+          commit=$(git rev-parse --verify "refs/tags/$TAG^{commit}")
+          if [ "$commit" != "$GITHUB_SHA" ]; then
+            echo "::error title=The tag is on another commit::The tag $TAG is on commit $commit here, and this run was started for commit $GITHUB_SHA. Nothing is released."
+            exit 1
+          fi
+          echo "COMMIT=$commit" >> "$GITHUB_ENV"
+      - name: Check the packages against the tag
+        # The tag's version in both packages and in the dependency between them, the symbols
+        # packages, the tagged commit recorded in each, and no file or element in them that does
+        # not belong there. The check is a small program that the runner's own dotnet builds here.
+        run: tools/check-packages.sh packages --version "$VERSION" --commit "$COMMIT"
+      - name: Write the release notes
+        # What was built, and the commits since the release before this one.
+        run: |
+          echo "NuxPdf $VERSION and NuxPdf.Fonts $VERSION, built from commit $COMMIT by [this workflow run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)." > "$RUNNER_TEMP/notes.md"
+          echo >> "$RUNNER_TEMP/notes.md"
+          tools/release-notes.sh "$TAG" >> "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
+      - name: Make the draft release
+        run: |
+          # GitHub lets several draft releases carry one tag name, so the question is asked of the
+          # whole list, not of "the" release of the tag.
+          existing=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.tag_name == env.TAG) | .id')
+          if [ -n "$existing" ]; then
+            echo "::error::There is a release for $TAG already, and this workflow never changes one. If it is a draft that an earlier run for this tag left behind, see docs/releasing.md, 'When a step fails'."
+            exit 1
+          fi
+          options=(--draft --verify-tag --target "$COMMIT" --title "NuxPdf $VERSION" --notes-file "$RUNNER_TEMP/notes.md")
+          case "$VERSION" in *-*) options+=(--prerelease) ;; esac
+          url=$(gh release create "$TAG" "${options[@]}" \
+            "packages/NuxPdf.$VERSION.nupkg" "packages/NuxPdf.$VERSION.snupkg" \
+            "packages/NuxPdf.Fonts.$VERSION.nupkg" "packages/NuxPdf.Fonts.$VERSION.snupkg")
+          {
+            echo "### Draft release for $TAG"
+            echo
+            echo "$url"
+            echo
+            echo "It holds these files. Nothing has been sent to NuGet; docs/releasing.md says what comes next."
+            echo
+            echo '```'
+            (cd packages && sha256sum -- *.nupkg *.snupkg)
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

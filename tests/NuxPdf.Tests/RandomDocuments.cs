@@ -1,0 +1,223 @@
+using System.Text;
+using NuxPdf;
+using NuxPdf.Layout;
+
+/// <summary>
+/// Builds random flow documents from a seeded generator: extreme sizes, spans, spacing and nesting.
+/// Shared by the test suite and tools/LayoutFuzzer.
+/// </summary>
+internal static class RandomDocuments
+{
+    static string RandomText(Random r, int words)
+    {
+        var sb = new StringBuilder();
+        for (int i = 0; i < words; i++)
+        {
+            switch (r.Next(14))
+            {
+                case 0: sb.Append(new string('W', 1 + r.Next(80))); break;
+                case 1: sb.Append(new string(' ', r.Next(40))); break;
+                case 2: sb.Append('\n'); break;
+                case 3: sb.Append('\t'); break;
+                default: sb.Append("word" + r.Next(1000)); break;
+            }
+            sb.Append(' ');
+        }
+        return sb.ToString();
+    }
+
+    static void RandomBlock(BlockContainer c, Random r, int depth, PdfImage image)
+    {
+        switch (r.Next(depth == 0 ? 11 : 9))
+        {
+            case 0: case 1: case 2:
+                var p = c.AddParagraph();
+                for (int k = 1 + r.Next(3); k > 0; k--)
+                    p.AddText(RandomText(r, r.Next(25)), new TextStyle { Size = r.Next(5) == 0 ? 4 + r.Next(60) : null, Bold = r.Next(2) == 0, Underline = r.Next(4) == 0, Superscript = r.Next(8) == 0 ? true : null, Subscript = r.Next(8) == 0 ? true : null });
+                p.Alignment = (TextAlignment)r.Next(4);
+                p.LeftIndent = r.Next(4) == 0 ? r.Next(700) : 0;
+                p.RightIndent = r.Next(6) == 0 ? r.Next(400) : 0;
+                p.FirstLineIndent = r.Next(5) == 0 ? r.Next(-100, 300) : 0;
+                p.SpaceBefore = r.Next(5) == 0 ? r.Next(900) : r.Next(12);
+                p.SpaceAfter = r.Next(5) == 0 ? r.Next(900) : r.Next(12);
+                p.LineSpacing = 0.5 + r.NextDouble() * 2.5;
+                if (r.Next(6) == 0) p.LineHeight = r.Next(4) == 0 ? r.Next(-5, 400) : 1 + r.Next(30);
+                p.KeepWithNext = r.Next(3) == 0;
+                p.WidowControl = r.Next(2) == 0;
+                p.PageBreakBefore = depth == 0 && r.Next(12) == 0;
+                if (r.Next(5) == 0) p.ListMarker = "•";
+                if (r.Next(4) == 0) { p.TabStops.Add(new TabStop(r.Next(500), (TabAlignment)r.Next(3), (TabLeader)r.Next(2))); p.TabStops.Add(TabStop.RightEdge(TabLeader.Dots)); p.AddTab().AddText("x").AddTab().AddPageNumber(); }
+                if (r.Next(8) == 0) p.AddText(" ").AddPageCount();
+                break;
+            case 3: c.AddHeading(RandomText(r, 1 + r.Next(6)), 1 + r.Next(4)); break;
+            case 4: c.AddSpacer(r.Next(3) == 0 ? r.Next(2000) : r.Next(40)); break;
+            case 5: c.AddImage(image, r.Next(3) == 0 ? 5 + r.Next(1500) : null, r.Next(2) == 0 ? "alt" : null).Alignment = (TextAlignment)r.Next(3); break;
+            case 6:
+                if (depth >= 2 || r.Next(2) == 0) { c.AddHorizontalLine(); break; }
+                var frame = c.AddTextFrame(r.Next(-200, 700), r.Next(-200, 900), r.Next(3) == 0 ? null : r.Next(0, 600));
+                frame.HorizontalReference = (FrameReference)r.Next(2); frame.VerticalReference = (FrameReference)r.Next(2);
+                frame.Padding = r.Next(4) == 0 ? r.Next(-5, 400) : r.Next(6);
+                if (r.Next(2) == 0) frame.Background = PdfColor.FromGray(0.9);
+                if (r.Next(2) == 0) frame.Border = new PdfPen(PdfColor.Black, 0.5);
+                if (r.Next(3) == 0) frame.Height = r.Next(500);
+                for (int k = r.Next(4); k > 0; k--) RandomBlock(frame.Content, r, depth + 1, image);
+                break;
+            case 7: case 8:
+                if (depth >= 2) { c.AddParagraph("deep"); break; }
+                var t = c.AddTable();
+                t.AllowRowsToSplit = r.Next(2) != 0;
+                t.CellPadding = r.Next(4) == 0 ? r.Next(40) : 3;
+                if (r.Next(4) == 0) t.Border = null;
+                int cols = 1 + r.Next(6);
+                for (int k = 0; k < cols; k++) t.AddColumn(r.Next(3) == 0 ? 2 + r.Next(300) : null);
+                if (r.Next(2) == 0) t.AddHeaderRow(Enumerable.Range(0, cols).Select(k => "H" + k).ToArray());
+                if (r.Next(6) == 0) t.HeaderRowCount = r.Next(4);
+                for (int rows = r.Next(30); rows > 0; rows--)
+                {
+                    var row = t.AddRow();
+                    row.MinHeight = r.Next(8) == 0 ? r.Next(1200) : 0;
+                    for (int k = r.Next(cols + 2); k > 0; k--)
+                    {
+                        var cell = row.AddCell("", 1 + (r.Next(4) == 0 ? r.Next(4) : 0), 1 + (r.Next(5) == 0 ? r.Next(5) : 0));
+                        cell.VerticalAlignment = (VerticalAlignment)r.Next(3);
+                        if (r.Next(6) == 0) cell.Borders = new Borders { Bottom = PdfPen.Black(), Left = r.Next(2) == 0 ? PdfPen.Black() : null };
+                        for (int b = r.Next(4); b > 0; b--) RandomBlock(cell, r, depth + 1, image);
+                    }
+                }
+                break;
+            case 9: c.AddPageBreak(); break;
+            case 10: c.AddTableOfContents(); break;
+        }
+    }
+
+    /// <param name="r">Where the numbers come from. The same numbers are drawn whatever the last argument is.</param>
+    /// <param name="image">The picture in the documents.</param>
+    /// <param name="withoutRoom">Keeps headers and footers that leave no room for the text: see <see cref="LeaveOutFurnitureWithoutRoom"/>.</param>
+    public static Document Create(Random r, PdfImage image, bool withoutRoom = false)
+    {
+        var doc = new Document { Tagged = r.Next(2) == 0, FontSize = 5 + r.Next(16) };
+        for (int s = 1 + r.Next(2); s > 0; s--)
+        {
+            var section = doc.AddSection();
+            section.PageSetup = new PageSetup
+            {
+                Size = new PageSize(60 + r.Next(700), 60 + r.Next(900)),
+                Margins = new Margins(r.Next(6) == 0 ? r.Next(500) : r.Next(90)),
+                Landscape = r.Next(4) == 0, HeaderDistance = r.Next(80), FooterDistance = r.Next(80),
+            };
+            if (r.Next(2) == 0) section.Header.AddParagraph(RandomText(r, 1 + r.Next(40)));
+            if (r.Next(2) == 0) section.Footer.AddParagraph().AddText("Page ").AddPageNumber().AddText(" of ").AddPageCount();
+            if (r.Next(10) == 0) for (int k = 0; k < 6; k++) section.Footer.AddParagraph(RandomText(r, 30));
+            for (int b = 2 + r.Next(18); b > 0; b--) RandomBlock(section, r, 0, image);
+        }
+        LeaveOutCellsWithoutAColumn(doc);
+        return withoutRoom ? doc : LeaveOutFurnitureWithoutRoom(doc);
+    }
+
+    /// <summary>
+    /// Keeps rows of the tables with the next row (<see cref="TableRow.KeepWithNext"/>): in a table none, some, or all. It
+    /// takes numbers of its own, so that a document made without it stays the same. Returns how many rows it kept.
+    /// </summary>
+    public static int KeepRows(Document doc, Random r)
+    {
+        int kept = 0;
+        foreach (var section in doc.Sections) { In(section); In(section.Header); In(section.Footer); }
+        return kept;
+
+        void In(BlockContainer container)
+        {
+            foreach (var block in container.Blocks)
+            {
+                if (block is TextFrame frame) In(frame.Content);
+                if (block is not Table table) continue;
+                int often = r.Next(5); // of four rows
+                foreach (var row in table.Rows)
+                {
+                    if (r.Next(4) < often) { row.KeepWithNext = true; kept++; }
+                    foreach (var cell in row.Cells) In(cell);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Empties the header and the footer of each section where they leave no room for the text. The text then gets
+    /// a third of the page (NUXPDF-117), and the large tables of these documents come to 50,000 pages and more, which
+    /// take a minute each. LayoutTests keeps the headers in some documents that are shorter.
+    /// </summary>
+    public static Document LeaveOutFurnitureWithoutRoom(Document doc)
+    {
+        foreach (var section in doc.Sections)
+        {
+            var alone = new Document { FontSize = doc.FontSize, PageSetup = section.PageSetup ?? doc.PageSetup };
+            var copy = alone.AddSection();
+            foreach (var block in section.Header.Blocks) copy.Header.Blocks.Add(block);
+            foreach (var block in section.Footer.Blocks) copy.Footer.Blocks.Add(block);
+            alone.Render();
+            if (alone.Warnings.All(w => w.Kind != LayoutWarningKind.HeaderOrFooterTooTall)) continue;
+            section.Header.Blocks.Clear();
+            section.Footer.Blocks.Clear();
+        }
+        return doc;
+    }
+
+    /// <summary>
+    /// Removes the cells that a cell spanning rows from above leaves no column for. A document is refused with
+    /// one that has content (NUXPDF-95); before, such cells were dropped. What they held goes on at the end of the
+    /// cell before them, so that a test that changes the blocks of a document at random, in the order they come,
+    /// draws for the same blocks as before and makes the documents it made before, with that text shown.
+    /// </summary>
+    public static Document LeaveOutCellsWithoutAColumn(Document doc)
+    {
+        static void In(BlockContainer container)
+        {
+            foreach (var block in container.Blocks)
+            {
+                if (block is TextFrame frame) In(frame.Content);
+                if (block is not Table table) continue;
+                LeaveOut(table);
+                foreach (var row in table.Rows) foreach (var cell in row.Cells) In(cell);
+            }
+        }
+        foreach (var section in doc.Sections) { In(section); In(section.Header); In(section.Footer); }
+        return doc;
+    }
+
+    // The cells are placed on the grid as the layout places them: each in the first column that no cell from
+    // above covers, as wide as its span or the columns free beside it; rows spanned end with the header rows.
+    private static void LeaveOut(Table table)
+    {
+        int columns = table.Columns.Count;
+        foreach (var row in table.Rows) columns = Math.Max(columns, row.Cells.Sum(cell => cell.ColumnSpan));
+        int headerRows = Math.Clamp(table.HeaderRowCount, 0, table.Rows.Count);
+        var covered = new int[columns];
+        TableCell? last = null;
+        for (int r = 0; r < table.Rows.Count; r++)
+        {
+            var coveredNow = (int[])covered.Clone();
+            for (int k = 0; k < columns; k++) if (covered[k] > 0) covered[k]--;
+            var cells = table.Rows[r].Cells;
+            int col = 0;
+            for (int c = 0; c < cells.Count; c++)
+            {
+                while (col < columns && coveredNow[col] > 0) col++;
+                if (col >= columns)
+                {
+                    // Their blocks go on at the end of the cell before them, so that a test that walks the blocks
+                    // of the document to change them at random meets the same blocks in the same order as before.
+                    if (last != null) foreach (var block in cells.Skip(c).SelectMany(left => left.Blocks).ToList()) last.Add(block);
+                    while (cells.Count > c) cells.RemoveAt(c);
+                    break;
+                }
+                last = cells[c];
+                int span = 1;
+                while (col + span < columns && span < cells[c].ColumnSpan && coveredNow[col + span] == 0) span++;
+                int rowSpan = Math.Clamp(cells[c].RowSpan, 1, (r < headerRows ? headerRows : table.Rows.Count) - r);
+                if (rowSpan > 1) for (int k = col; k < col + span; k++) covered[k] = rowSpan - 1;
+                col += span;
+            }
+        }
+        // The table keeps as many columns as before, which the cells left out may have counted for.
+        while (table.Columns.Count < columns) table.AddColumn();
+    }
+}

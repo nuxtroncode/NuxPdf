@@ -1,0 +1,242 @@
+---
+title: Images
+description: Put PNG and JPEG images in a document, from a file, a stream or bytes, with the description a screen reader needs.
+order: 50
+---
+
+# Images
+
+## Images in a document
+
+```csharp sample=ImagesInADocument
+using NuxPdf;
+using NuxPdf.Layout;
+
+var doc = new Document { Title = "Images" };
+var section = doc.AddSection();
+
+// PNG or JPEG. The height follows from the width.
+var logo = PdfImage.FromFile("logo.png");
+section.AddImage(logo, width: 150, altText: "Northwind Traders logo");
+
+var harbour = PdfImage.FromFile("photo.jpg");
+var photo = section.AddImage(harbour, width: 300, altText: "The harbour at sunrise");
+photo.Alignment = TextAlignment.Center;
+photo.SpaceBefore = 12;
+
+doc.Save("images.pdf");
+```
+
+- PNG and JPEG are read. PNG transparency is kept, and a photo is turned upright when the camera
+  recorded that it was held sideways.
+- `width` is in points and the height follows from it. A `width` wider than the space there is is made
+  to fit, and the height follows.
+- Without a width the image has the size its file asks for: 600 pixels at 300 to the inch are 2 inches.
+  Where the file states no resolution, it is shown at 96 pixels to the inch. It is never wider than the
+  space there is.
+- The resolution is read from the `pHYs` chunk of a PNG file, and from the JFIF or else the Exif data of
+  a JPEG file. A file that gives only the shape of its pixels states no resolution, and neither does Exif
+  data with 72 to the inch, which is what cameras write when they do not know. A resolution below 10 or
+  above 10,000 to the inch is not used, nor one that is more than four times as much one way as the
+  other. Many programs write 72 or 96 to the inch without thinking, so give a `width` where the size
+  matters.
+- Where a file states another resolution across than down, as a fax does, the image gets the shape it is
+  meant to have, with a width or without one. When a photo is turned upright, its resolution is turned
+  with it: what the file states across then counts down.
+- In the text and in a table cell, an image that would end below the bottom margin even on a page
+  of its own, between the header and the footer, is made smaller, in proportion, so that the image
+  itself is above that margin. In a cell, the cell padding above the image counts; the padding
+  beneath it may run over. Where a page leaves less than 36 points for the image, it keeps its size.
+  Header rows that a table repeats are not counted. This is in the PDF; an RTF file keeps the height
+  that follows from the width. In a text frame, a header or a footer the image keeps its size, also
+  where it runs off the paper: give it a smaller `width` there.
+- `altText` is what a screen reader says in place of the picture. Leave it out only for decoration.
+- `AddImage` returns the image block, which has `Alignment`, `SpaceBefore` and `SpaceAfter`.
+
+## From bytes or a stream
+
+```csharp sample=ImagesFromBytes
+using NuxPdf;
+using NuxPdf.Layout;
+
+// From a database, an upload or a web request.
+// For a stream there is PdfImage.FromStream.
+byte[] data = File.ReadAllBytes("logo.png");
+var image = PdfImage.FromBytes(data);
+
+var doc = new Document { Title = "Letter" };
+var section = doc.AddSection();
+section.Header.AddImage(image, width: 90, altText: "Northwind Traders logo");
+section.AddParagraph("One image can be used many times. It is stored once.");
+section.AddImage(image, width: 40, altText: "Northwind Traders logo");
+
+doc.Save("letter.pdf");
+```
+
+Load an image once and keep the `PdfImage`. It can be used on any number of pages and in any number
+of documents, and by several requests at the same time. Documents that you make with it and then
+[merge](existing-pdfs.md#merge-documents-you-just-made) store it once.
+
+## What a picture's file holds beside the picture
+
+A photo's file can say where and when it was taken, with which camera, and by whom. None of that goes into the
+document: only the picture does, in a PDF and in an RTF file.
+
+- Left out of a JPEG file: Exif data (the place, the time, the camera, a description), XMP and IPTC data,
+  comments, what other programs keep in it, previews, further pictures, and everything after the end of the picture.
+- Left out of a PNG file: texts, the time, Exif and XMP data, the further pictures of an animation, and
+  everything after the end of the picture.
+- **That includes a copyright note and the name of the photographer.** Where they have to be in the document,
+  write them in the text, or beneath the picture.
+- The visible picture is unchanged. A JPEG picture is not decoded and not compressed again. The direction
+  and the resolution are read from the file first, so a photo is still turned upright. In an RTF file, a
+  JPEG picture still says which way up it is.
+- What says how the picture looks stays, such as a colour profile in a JPEG file, or in the PNG file of an RTF
+  document. A profile can name the device or the program it was made for.
+- A damaged JPEG file is the exception. What cameras and programs do beyond the rules is no damage here: bytes of 0
+  behind a part, a length that is two too short, a picture without its end. But where a part gives a wrong
+  length and covers what is needed to show the picture, or where the file goes on with something unknown,
+  that part and everything behind it can go in as they are, with what is hidden in them, so that no
+  picture is lost. A part that stands behind the data of the picture, or within it, stays too where other bytes than 0
+  follow it, and so do bytes that belong to no part, behind a table or within the data. Where that
+  matters, open such a photo in an image program and save it again.
+- In a damaged JPEG file, bytes of the picture that stand behind something that looks like the start of a part can be
+  left out, and an end can be written where there was none. An undamaged picture is never cut.
+- In an RTF file, bytes that a program put behind the picture's data within a data chunk of a PNG file stay.
+- What is seen in the picture is not looked at, such as a name on a sign.
+- This is about pictures you add. A PDF that exists keeps its pictures as they are: see
+  [Before you pass a file on](existing-pdfs.md#before-you-pass-a-file-on).
+
+To place an image at an exact position on a page, see [Drawing on a page](drawing.md). To put an image
+beside text, use a table without lines: see [Tables](tables.md).
+
+## An image you do not trust
+
+An image file says in its header how large the picture is, and a small file can claim, or hold, a very
+large one. `FromFile`, `FromStream` and `FromBytes` take limits for that:
+
+```csharp sample=AnImageYouDoNotTrust
+using NuxPdf;
+using NuxPdf.Layout;
+
+// What this application takes from people it does not know: pictures of up to 8 million
+// pixels, and 32 MB when decoded, which is that many pixels in colour with transparency.
+// Without limits of your own, NuxPdf allows 100 million pixels and 128 MB.
+var limits = new PdfImageOptions { MaxPixels = 8_000_000, MaxDecodedSize = 32 * 1024 * 1024 };
+try
+{
+    var image = PdfImage.FromFile("upload.png", limits);
+    Console.WriteLine($"The image is {image.PixelWidth} by {image.PixelHeight} pixels.");
+}
+catch (PdfNotSupportedException e)
+{
+    // Not a PNG or JPEG image, damaged, or beyond a limit. The message says which.
+    Console.WriteLine(e.Message);
+}
+```
+
+For a file of a hundred bytes whose header claims 30,000 by 30,000 pixels, it prints:
+
+```text output=AnImageYouDoNotTrust
+The image claims to be 30,000 by 30,000 pixels, 900,000,000 in all. Images of more than 8,000,000 pixels are not loaded. Raise PdfImageOptions.MaxPixels if this image is one you trust.
+```
+
+- A file that is not a PNG or JPEG image, that is damaged, or that is beyond a limit throws a
+  `PdfNotSupportedException` when it is loaded. The message says what was found and, for a limit, which
+  property to raise. An image that loads does not fail later, when it is drawn or the document is saved.
+- The limits, and what they are when you give none (`PdfImageOptions.Default`):
+
+  | Property | Default | What it counts |
+  |---|---|---|
+  | `MaxPixels` | 100,000,000 pixels | Width times height. |
+  | `MaxDecodedSize` | 134,217,728 bytes (128 MB) | A PNG image when it is decoded: its rows as the file stores them, or its samples as they go into the PDF, whichever is more. |
+
+  Both are checked against the header of the file, before anything is decoded. A megabyte is
+  1,048,576 bytes, here and in the messages.
+
+  100 million pixels are more than a sheet of A3 paper scanned at 600 dots per inch (70 million) and
+  than most photos (12 to 100 million). 128 MB are the colour scan of an A4 sheet at 600 dots per inch
+  (100 MB), the grey scan of an A3 sheet (66 MB), or a colour picture of 44 million pixels. Larger
+  pictures need a limit raised: the colour scan of an A3 sheet at 600 dots per inch is 199 MB when
+  decoded, and a colour PNG photo of 48 million pixels is 137 MB.
+- To allow more, or less, pass limits of your own:
+  `PdfImage.FromFile(path, new PdfImageOptions { MaxPixels = 250_000_000, MaxDecodedSize = 1024 * 1024 * 1024 })`.
+  A property you leave out keeps the value above. Limits cannot be changed once they are made, so one
+  object can be kept and shared.
+- Three limits are fixed. No side of an image is longer than 1,000,000 pixels. A PNG image of more than
+  2,000,000,000 bytes when decoded cannot be put into a PDF. And a file cannot claim more than its
+  data can hold: compressed PNG data expands to 1,032 times its length at most, and a JPEG file holds
+  1,024 pixels at most for each of its bytes. A file that claims more is refused as cut short, before
+  anything is read for the picture.
+- Which PNG images are cheap to load: a grey picture of 1 to 8 bits or an RGB picture of 8 bits a channel
+  that has no transparency channel and is not interlaced. Its compressed data goes into the PDF as the file
+  has it, after one pass that checks it: the checksum of every data chunk, the filter of every row, that the
+  data holds exactly the picture, and that nothing follows it. The cost goes with the file and not with the
+  picture: files of 140 KB to 1 MB that hold pictures as large as the default limits allow each loaded in
+  0.02 to 0.05 seconds of processor time on one laptop PC. The limits count such a picture as they count
+  every other.
+- Such a picture, when it is small (its rows are 256 KB or less in all), and one of up to 16 MB whose file is
+  poorly compressed or at most an eighth of its rows, is compressed again, and the shorter data is kept. So
+  such a picture takes no more room in the PDF than in its file. The file of a megabyte that was made to cost
+  the most that way took 0.77 seconds and 40 MB.
+- Such a picture with one transparent colour also gets its opacity made and compressed, a byte for each pixel.
+- Such a picture whose data is not in order in one of those ways is read as every other PNG image is, at the
+  cost the table below gives. So a file from a stranger can always cost that much.
+- A PNG image with a palette that gives no colour an opacity, and that is not interlaced, is read as every other
+  PNG image is, at the cost of the table below. Its own data goes into the PDF where that is shorter than what
+  was made. A colour that the file's palette does not have is black.
+- What every other PNG image costs: one with a transparency channel, with a palette that has opacity, of 16
+  bits, or interlaced. It is decoded a few rows at a time and compressed again for the PDF, and compressed data
+  is never expanded beyond what the header says the picture has. A small file can hold a large picture. The
+  limits bound how many pixels and how much memory one picture may take, and with them the time. Every sample
+  of the picture is compressed once at a quick setting, and a second time, more thoroughly, only when the
+  first pass has shown that the picture compresses to three eighths of its size or less. These are
+  measurements of PNG files of 65 KB to 500 KB, made as large as the limits allow, on one laptop PC of 2022,
+  which used one of its cores. They are measurements, not a promise:
+
+  | | With the default limits | With `MaxPixels = 8_000_000` and `MaxDecodedSize` of 32 MB, as in the example |
+  |---|---|---|
+  | Time to load a picture of noise: with transparency, interlaced | about 2.5 to 3.5 seconds | about 0.5 to 1 second |
+  | Time to load the slowest picture found so far | about 7 to 8.5 seconds | about 1.5 seconds |
+  | Memory allocated while a picture of noise loads | 159 MB | 37 MB |
+  | Memory the image of noise holds afterwards, which is its size in the PDF | 128 MB | 30 MB |
+
+  The slowest picture found so far was made for the purpose, and is not known to be the slowest there can
+  be. It allocates up to twice as much as the noise over the whole load, 333 MB at the default limits.
+  Loading cannot be cancelled once it has started. An ordinary picture takes far less: a blank page of 45
+  million pixels, in a file of 130 KB, loads in about a tenth of a second and 1 MB.
+- Some pictures take more room in the PDF than they need, as the next two points say.
+- A photo in a PNG file with a transparency channel or 16 bits a channel takes up to twice the room it
+  could. Save a photo as JPEG, or as a PNG file of 8 bits a channel without transparency.
+- A picture whose file was compressed at a quick setting can be kept at that size, and so is a picture whose
+  rows are longer than about 85 KB, which is colour wider than about 29,000 pixels, unless its file is at
+  most an eighth of its rows. Save the file at your program's usual or best compression first.
+- The sizes given here were measured with Microsoft's build of .NET. Another .NET build may
+  compress differently: the sizes in the PDF then differ, and the pixels are the same.
+- So a service that takes pictures from strangers should lower the limits, as the example above
+  does: the time a picture can take goes with the limits. The slowest picture found so far took about
+  65 nanoseconds for each byte of `MaxDecodedSize` on the laptop above. It should still bound how many
+  pictures it loads at once, because each one takes a core for that time and loading cannot be
+  cancelled.
+- `Save(Stream)` writes each image out as it is held, and adds no memory to speak of. `Save(path)`
+  and `ToArray` both build the whole PDF in memory first. `Save(path)` holds it once. `ToArray`
+  allocates several times that, because the file is copied as it grows. Save a document of large images
+  to a stream, such as a `FileStream` or the stream it is sent on.
+- A JPEG image is not decoded. Its header is read, and the picture goes into the PDF as the file has it, without
+  the hidden data. So `MaxDecodedSize` does not apply to it, loading takes the memory of the file and no
+  time to speak of, and damage after the header is not found by NuxPdf: the program that shows the PDF finds it.
+- A JPEG image of four colour components is taken as CMYK. Adobe's software stores such a picture
+  with its values turned round, 255 for no ink, and marks the file with a segment of its own
+  (APP14, "Adobe"): for a file with that segment the PDF says that the values are turned round. A
+  file without it is put in as it is, 0 for no ink, which is how a PDF reads four components. Either
+  way the picture keeps its colours. A file whose values are turned round and whose segment was taken
+  out by another program cannot be told from one that is not, and comes out as its negative.
+- Baseline, extended and progressive JPEG images of 8 bits a sample are supported. A lossless, a
+  hierarchical or an arithmetic-coded JPEG image is a kind that a PDF cannot hold, and one of 12 bits
+  a sample is not read. Each is refused with a `PdfNotSupportedException` that says which it is.
+
+## Not supported
+
+- Keeping the hidden data of a picture's file, such as its Exif data. There is no option for it.
+- Other formats, such as GIF, TIFF, WebP, BMP and SVG.
+- Text does not flow around an image.

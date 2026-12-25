@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The code samples that the guide pages in docs/guide show. Each sample is the code between
+    "#region Sample: Name" and "#endregion". The tests run every sample and check what it makes, and they
+    check that each page shows its samples exactly as they are here. See "Guide pages and samples" in
+    CONTRIBUTING.md.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <AssemblyName>NuxPdf.DocSamples</AssemblyName>
+    <RootNamespace>NuxPdf.DocSamples</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/NuxPdf/NuxPdf.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!--
+      The fonts that the sample "FontsInsideTheApplication" registers. They are files of tests/assets, embedded
+      under the names that the files of a folder "fonts" of this project would get.
+    -->
+    <EmbeddedResource Include="../../tests/assets/DejaVuSans.ttf" LogicalName="NuxPdf.DocSamples.fonts.DejaVuSans.ttf" />
+    <EmbeddedResource Include="../../tests/assets/DejaVuSans-Bold.ttf" LogicalName="NuxPdf.DocSamples.fonts.DejaVuSans-Bold.ttf" />
+  </ItemGroup>
+</Project>

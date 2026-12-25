@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Makes the files the tasks start from, and right and wrong PDFs for trial.sh self-test. In the
+       solution, so that a change to a public name of NuxPdf cannot leave it behind. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>NuxPdf.Tools.AgentTrial.Answers</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The code two of the tasks start from. Here so that it is built with the solution too. -->
+    <Compile Include="../projects/model/Orders.cs" Link="Projects/Orders.cs" />
+    <Compile Include="../projects/change/StockReport.cs" Link="Projects/StockReport.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/NuxPdf/NuxPdf.csproj" />
+  </ItemGroup>
+</Project>

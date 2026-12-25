@@ -1,0 +1,320 @@
+using System.Text;
+using NuxPdf;
+using NuxPdf.Objects;
+
+/// <summary>
+/// Damaged copies of PDF files, and one way to put a file through everything a program does with a file it was
+/// given: open it, read it, change it, save it and open what was saved. The test suite makes a short run of it
+/// and <c>tools/PdfFuzzer</c> a long one, so this file uses the public API only.
+/// </summary>
+internal static class DamagedPdfs
+{
+    // Words that mean something to a reader. Putting one where another stood damages the structure of a file,
+    // where a changed byte mostly damages its data.
+    private static readonly string[] Words =
+    {
+        "obj", "endobj", "stream", "endstream", "xref", "trailer", "startxref", "/Type", "/Pages", "/Page", "/Kids", "/Count",
+        "/Parent", "/Length", "/Filter", "/FlateDecode", "/ASCIIHexDecode", "/ASCII85Decode", "/RunLengthDecode", "/LZWDecode",
+        "/DecodeParms", "/Predictor", "/Columns", "/Colors", "/BitsPerComponent", "/W", "/Index", "/Prev", "/Size", "/XRefStm",
+        "/N", "/First", "/Root", "/Info", "/Encrypt", "/ID", "/MediaBox", "/CropBox", "/Rotate", "/Contents", "/Annots", "/Resources",
+        "/AcroForm", "/Fields", "/Metadata", "/Outlines", "/StructTreeRoot", "/ObjStm", "/XRef", "/Catalog", "/V", "/R", "/O", "/U",
+        "/P", "/CF", "/StmF", "/StrF", "/CFM", "/AESV2", "/AESV3", "/Identity", "null", "true", "<<", ">>", "[", "]", "(", ")", "<", ">", " R",
+    };
+
+    // Numbers that sit on the edges of what the reader counts with.
+    private static readonly string[] Numbers =
+    {
+        "0", "1", "-1", "2", "15", "16", "255", "65535", "65536", "2147483647", "2147483648", "4294967295", "4294967296",
+        "9223372036854775807", "9223372036854775808", "99999999999999999999", "-2147483648", "1e30", "0.5", "-0", "1.", "+", "-", ".",
+    };
+
+    private static int Find(byte[] data, string word, int from)
+    {
+        int at = data.AsSpan(Math.Min(from, data.Length)).IndexOf(Encoding.Latin1.GetBytes(word));
+        return at < 0 ? -1 : at + from;
+    }
+
+    private static byte[] Splice(byte[] data, int start, int length, ReadOnlySpan<byte> with)
+    {
+        var result = new byte[data.Length - length + with.Length];
+        data.AsSpan(0, start).CopyTo(result);
+        with.CopyTo(result.AsSpan(start));
+        data.AsSpan(start + length).CopyTo(result.AsSpan(start + with.Length));
+        return result;
+    }
+
+    /// <summary>The places where an object starts ("12 0 obj") and where it ends, after its "endobj".</summary>
+    private static List<(int Start, int End)> Objects(byte[] data)
+    {
+        var found = new List<(int, int)>();
+        int at = 0;
+        while ((at = Find(data, " obj", at)) >= 0)
+        {
+            int start = at;
+            while (start > 0 && data[start - 1] is (>= (byte)'0' and <= (byte)'9') or (byte)' ') start--;
+            int end = Find(data, "endobj", at);
+            if (end < 0) break;
+            found.Add((start, end + 6));
+            at = end + 6;
+        }
+        return found;
+    }
+
+    /// <summary>The digits of one number somewhere in the file, or (-1, 0) when a few tries find none.</summary>
+    private static (int Start, int Length) ANumber(byte[] data, Random rng)
+    {
+        for (int tries = 0; tries < 200; tries++)
+        {
+            int i = rng.Next(data.Length);
+            if (data[i] is < (byte)'0' or > (byte)'9') continue;
+            int start = i, end = i + 1;
+            while (start > 0 && data[start - 1] is >= (byte)'0' and <= (byte)'9') start--;
+            while (end < data.Length && data[end] is >= (byte)'0' and <= (byte)'9') end++;
+            return (start, end - start);
+        }
+        return (-1, 0);
+    }
+
+    /// <summary>One damaged copy of a file. The same random numbers give the same copy.</summary>
+    public static byte[] Damage(byte[] original, Random rng)
+    {
+        var data = (byte[])original.Clone();
+        switch (rng.Next(13))
+        {
+            case 0: // cut off
+                return data[..rng.Next(1, data.Length)];
+            case 1: // bytes changed
+                for (int k = rng.Next(1, 10); k > 0; k--) data[rng.Next(data.Length)] = (byte)rng.Next(256);
+                return data;
+            case 2: // digits changed: lengths, counts, offsets, object numbers
+                for (int k = rng.Next(1, 6); k > 0; k--)
+                {
+                    var (start, length) = ANumber(data, rng);
+                    if (start >= 0) data[start + rng.Next(length)] = (byte)('0' + rng.Next(10));
+                }
+                return data;
+            case 3: // a piece deleted
+            {
+                int start = rng.Next(data.Length), length = Math.Min(rng.Next(1, 400), data.Length - start);
+                return Splice(data, start, length, default);
+            }
+            case 4: // a piece of the file put in a second time, somewhere else
+            {
+                int start = rng.Next(data.Length), length = Math.Min(rng.Next(1, 400), data.Length - start);
+                return Splice(data, rng.Next(data.Length), 0, data.AsSpan(start, length));
+            }
+            case 5: // random bytes put in
+            {
+                var junk = new byte[rng.Next(1, 64)];
+                rng.NextBytes(junk);
+                return Splice(data, rng.Next(data.Length), 0, junk);
+            }
+            case 6: // a run of one extreme byte
+            {
+                int start = rng.Next(data.Length), length = Math.Min(rng.Next(1, 16), data.Length - start);
+                byte value = rng.Next(3) switch { 0 => (byte)0, 1 => (byte)0xFF, _ => (byte)'9' };
+                data.AsSpan(start, length).Fill(value);
+                return data;
+            }
+            case 7: // two pieces swapped
+            {
+                int a = rng.Next(data.Length), b = rng.Next(data.Length), length = Math.Min(rng.Next(1, 64), data.Length - Math.Max(a, b));
+                for (int i = 0; i < length; i++) (data[a + i], data[b + i]) = (data[b + i], data[a + i]);
+                return data;
+            }
+            case 8: // two objects swapped, each with its number: the cross-reference table then names the wrong places
+            {
+                var objects = Objects(data);
+                if (objects.Count < 2) goto case 1;
+                var first = objects[rng.Next(objects.Count)];
+                var second = objects[rng.Next(objects.Count)];
+                if (first.Start > second.Start) (first, second) = (second, first);
+                if (first.End > second.Start) goto case 1;
+                using var swapped = new MemoryStream(data.Length);
+                swapped.Write(data, 0, first.Start);
+                swapped.Write(data, second.Start, second.End - second.Start);
+                swapped.Write(data, first.End, second.Start - first.End);
+                swapped.Write(data, first.Start, first.End - first.Start);
+                swapped.Write(data, second.End, data.Length - second.End);
+                return swapped.ToArray();
+            }
+            case 9: // one word of the format in the place of another
+            {
+                string from = Words[rng.Next(Words.Length)], to = Words[rng.Next(Words.Length)];
+                int at = Find(data, from, rng.Next(data.Length));
+                if (at < 0) at = Find(data, from, 0);
+                if (at < 0) goto case 1;
+                return Splice(data, at, from.Length, Encoding.Latin1.GetBytes(to));
+            }
+            case 10: // a number replaced by one from the edges
+            {
+                var (start, length) = ANumber(data, rng);
+                if (start < 0) goto case 1;
+                return Splice(data, start, length, Encoding.Latin1.GetBytes(Numbers[rng.Next(Numbers.Length)]));
+            }
+            case 11: // damage inside the XMP packet, where the file has one in the clear
+            {
+                int start = Find(data, "<?xpacket begin", 0), end = start < 0 ? -1 : Find(data, "<?xpacket end", start);
+                if (start < 0 || end < 0) goto case 1;
+                string[] markup = { "<", ">", "&", "\"", "'", "/>", "</", "<!--", "-->", "<![CDATA[", "]]>", "<?", "?>", "xmlns:", "rdf:", "&#x0;", "&lt;", "<!DOCTYPE x>", "￾" };
+                for (int k = rng.Next(1, 4); k > 0; k--)
+                {
+                    int at = rng.Next(start, end);
+                    if (rng.Next(2) == 0) data[at] = (byte)rng.Next(256);
+                    else
+                    {
+                        var with = Encoding.UTF8.GetBytes(markup[rng.Next(markup.Length)]);
+                        data = Splice(data, at, Math.Min(rng.Next(0, 4), data.Length - at), with);
+                        end += with.Length;
+                    }
+                }
+                return data;
+            }
+            default: // the end of the file, where the table and the trailer are
+            {
+                int from = Math.Max(0, data.Length - 600);
+                for (int k = rng.Next(1, 6); k > 0; k--) data[rng.Next(from, data.Length)] = (byte)rng.Next(256);
+                return data;
+            }
+        }
+    }
+
+    /// <summary>The exceptions that opening, reading and saving a PDF file are documented to throw.</summary>
+    public static bool IsDocumented(Exception e) => e is PdfFormatException or PdfPasswordException or PdfNotSupportedException;
+
+    /// <summary>What became of one file.</summary>
+    /// <param name="Refused">The documented exception that stopped it, or null when everything was done.</param>
+    /// <param name="Warnings">The warnings of the document, as they stood when it ended.</param>
+    /// <param name="Reopened">True when what was saved was opened again.</param>
+    public sealed record Outcome(Exception? Refused, IReadOnlyList<PdfWarning> Warnings, bool Reopened);
+
+    private static readonly PdfFont Stamp = new(PdfFontFace.Helvetica, 9);
+
+    /// <summary>
+    /// Opens the file and does with it what a program might: reads every page and its content, the document
+    /// information and the form, changes something, copies the pages into another document, saves, and opens
+    /// what was saved. A documented exception ends it and is returned. Any other exception is a defect of the
+    /// library and is not caught here.
+    /// </summary>
+    /// <param name="data">The bytes of the file.</param>
+    /// <param name="password">The password to open it with.</param>
+    /// <param name="strict">Whether to open it with <see cref="PdfOpenOptions.Strict"/>.</param>
+    /// <param name="variant">0 to 3: what is changed before the file is saved.</param>
+    public static Outcome Exercise(byte[] data, string password, bool strict, int variant)
+    {
+        PdfDocument? doc = null;
+        bool reopened = false;
+        try
+        {
+            doc = strict
+                ? PdfDocument.Open(data, new PdfOpenOptions { Password = password, Strict = true })
+                : PdfDocument.Open(data, password);
+            foreach (var page in doc.Pages)
+            {
+                _ = page.Width; _ = page.Height; _ = page.Rotation; _ = page.Size;
+                var contents = page.Dictionary.Get("Contents");
+                if (contents is PdfStream one) _ = one.Decode();
+                else if (contents is PdfArray several)
+                    foreach (var item in several.Items)
+                        if (item.Resolve() is PdfStream part) _ = part.Decode();
+            }
+            var info = doc.Info;
+            _ = info.Title; _ = info.Author; _ = info.Subject; _ = info.Keywords; _ = info.Creator; _ = info.Producer;
+            _ = info.CreationDate; _ = info.ModificationDate; _ = doc.Language; _ = doc.PrintScaling;
+            if (doc.Form is { } form)
+            {
+                foreach (var field in form.Fields)
+                {
+                    _ = field.Name; _ = field.Value; _ = field.Type; _ = field.IsReadOnly;
+                    if (variant >= 1 && field.Type == PdfFieldType.Text) field.SetValue("Fuzz value\nsecond line");
+                    if (variant >= 1 && field.Type == PdfFieldType.CheckBox) field.SetChecked(true);
+                }
+                if (variant == 2) form.Flatten();
+            }
+            if (variant >= 1)
+                foreach (var page in doc.Pages.Take(5))
+                {
+                    using var g = page.CreateGraphics(variant == 3 ? PdfContentLayer.Under : PdfContentLayer.Over);
+                    g.DrawString("stamp", Stamp, PdfColor.Red, 10, 10);
+                }
+            // The XMP metadata is brought up to date with what was changed here.
+            if (variant == 1) { info.Title = "Changed <title> & more"; info.Author = null; info.CreationDate = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero); }
+            // Without owner access a document can be read, not copied or saved.
+            if (doc.Security.HasOwnerAccess)
+            {
+                var merged = new PdfDocument();
+                // Pages of a protected file are saved without protection only when that is asked for (NUXPDF-81).
+                merged.Security.RemoveEncryption();
+                merged.ImportPages(doc);
+                // A document without pages is not saved: one that was opened without any is given a page here.
+                if (doc.Pages.Count == 0) { merged.AddPage(); doc.AddPage(); }
+                var copied = merged.ToArray();
+                // Removing a page makes saving walk the outline, the form, the tags and every other object.
+                if (variant == 3 && doc.Pages.Count > 1) doc.RemovePage(doc.Pages.Count - 1);
+                // A protected file keeps its protection when it is saved; variant 2 takes it off.
+                if (variant == 2) doc.Security.RemoveEncryption();
+                var saved = doc.ToArray();
+                foreach (var warning in doc.Warnings)
+                    if (string.IsNullOrWhiteSpace(warning.Message) || warning.ToString() != warning.Message) throw new InvalidOperationException("A warning without a message.");
+                CheckWritten(copied, "The document that the pages were copied into", merged.Pages.Count);
+                CheckWritten(saved, "The document that was saved", doc.Pages.Count, password);
+                reopened = true;
+            }
+            return new Outcome(null, doc.Warnings, reopened);
+        }
+        catch (Exception e) when (IsDocumented(e))
+        {
+            return new Outcome(e, doc?.Warnings ?? Array.Empty<PdfWarning>(), reopened);
+        }
+    }
+
+    /// <summary>
+    /// What this library wrote is a file of its own making, whatever went in. It opens again and is saved again
+    /// without an exception, it has every page the document had, and nothing about how it is built needs repair.
+    /// Two things can still be wrong with it, because saving copies them as they are: the data of a stream, and
+    /// XMP metadata that cannot be read. A failure here is a defect of the library, so it is thrown as an
+    /// exception that is not documented.
+    /// </summary>
+    /// <param name="written">The file that was written.</param>
+    /// <param name="what">What it is, as a message starts with it.</param>
+    /// <param name="pages">How many pages the document had when it was written.</param>
+    /// <param name="password">The password the document was opened with: a file that was protected is saved protected.</param>
+    private static void CheckWritten(byte[] written, string what, int pages, string password = "")
+    {
+        PdfDocument again;
+        try
+        {
+            again = PdfDocument.Open(written, password);
+            foreach (var page in again.Pages) _ = page.Width;
+            _ = again.ToArray();
+        }
+        catch (Exception e) { throw new InvalidOperationException($"{what} could not be opened and saved again: {e.GetType().Name}: {e.Message}", e); }
+        if (again.Pages.Count != pages)
+            throw new InvalidOperationException($"{what} has {again.Pages.Count} pages when it is opened again, and the document had {pages} when it was written.");
+        foreach (var warning in again.Warnings)
+            if (warning.Kind is not (PdfWarningKind.StreamNotDecoded or PdfWarningKind.MetadataNotUpdated))
+                throw new InvalidOperationException($"{what} needs repair itself when it is opened again: {warning.Kind}: {warning.Message}");
+    }
+
+    private static bool IsNote(PdfWarningKind kind) => kind is PdfWarningKind.FieldNotDrawn or PdfWarningKind.FieldValueCut or PdfWarningKind.FieldValueNotAllowed
+        or PdfWarningKind.UsageRightsRemoved or PdfWarningKind.XfaFormNotRead or PdfWarningKind.XfaFormRemoved
+        or PdfWarningKind.MissingCharacter or PdfWarningKind.RightToLeftText or PdfWarningKind.AttachmentsNotImported
+        or PdfWarningKind.AnnotationsNotDrawn;
+
+    /// <summary>
+    /// Checks that the two ways of opening agree on one file: strict mode refuses exactly the files that the
+    /// default mode has repairs to tell of. Returns what is wrong, or null.
+    /// </summary>
+    public static string? Disagreement(Outcome lenient, Outcome strict)
+    {
+        // Notes about a sound file, or about what was drawn, are listed in strict mode too, and refuse nothing.
+        var repairs = lenient.Warnings.Where(one => !IsNote(one.Kind)).ToList();
+        if (lenient.Refused is null && repairs.Count == 0 && strict.Refused is not null)
+            return $"Strict mode refused a file that the default mode read without a warning: {strict.Refused.GetType().Name}: {strict.Refused.Message}";
+        if (lenient.Refused is null && repairs.Count > 0 && strict.Refused is not PdfFormatException)
+            return $"The default mode gave {repairs.Count} warnings, the first being \"{repairs[0].Message}\", and strict mode did not refuse the file.";
+        if (lenient.Refused is not null && strict.Refused is null)
+            return $"The default mode refused a file that strict mode read: {lenient.Refused.GetType().Name}: {lenient.Refused.Message}";
+        return null;
+    }
+}

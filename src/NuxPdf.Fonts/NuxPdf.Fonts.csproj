@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>12</LangVersion>
+    <PackageId>NuxPdf.Fonts</PackageId>
+    <Description>The fonts built into NuxPdf: Arimo, Tinos and Cousine in regular, bold, italic and bold italic, under the SIL Open Font License 1.1. Installed automatically with the NuxPdf package.</Description>
+    <!-- The font files are under the Open Font License; the few lines of code that hand them to NuxPdf are MIT. -->
+    <PackageLicenseExpression>OFL-1.1 AND MIT</PackageLicenseExpression>
+    <Copyright>Fonts: Copyright The Arimo Project Authors, The Tinos Project Authors and The Cousine Project Authors; see the licence texts. Code: Copyright (c) 2026 Nuxtron.</Copyright>
+    <PackageTags>pdf;fonts;arimo;tinos;cousine;open-font-license</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Embedded so the fonts and their licence text travel inside the assembly wherever it is copied. -->
+    <EmbeddedResource Include="fonts/*.ttf" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="fonts/licenses/*.txt" LogicalName="%(Filename)%(Extension)" />
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <None Include="fonts/licenses/*.txt" Pack="true" PackagePath="licenses/" />
+  </ItemGroup>
+</Project>

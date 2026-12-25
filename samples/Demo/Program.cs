@@ -1,0 +1,328 @@
+// Generates sample PDFs that exercise each part of the library.
+// Usage: dotnet run --project samples/Demo -- <assets dir> <output dir>
+using NuxPdf;
+using NuxPdf.Layout;
+
+string assets = args.Length > 0 ? args[0] : "tests/assets";
+string output = args.Length > 1 ? args[1] : "out";
+Directory.CreateDirectory(output);
+
+// 1. Direct drawing ---------------------------------------------------------------------------
+{
+    var doc = new PdfDocument();
+    doc.Info.Title = "Drawing sample";
+    var page = doc.AddPage(PageSize.Letter);
+    var g = page.Graphics;
+
+    var title = new PdfFont(PdfFontFace.HelveticaBold, 24);
+    var body = new PdfFont(PdfFontFace.TimesRoman, 12);
+    g.DrawString("Direct drawing", title, PdfColor.Black, 72, 90);
+    g.DrawLine(new PdfPen(PdfColor.Blue, 2), 72, 100, 540, 100);
+
+    g.DrawRectangle(PdfPen.Black(), PdfColor.FromHex("#FFE08A"), 72, 130, 120, 70);
+    g.DrawRoundedRectangle(new PdfPen(PdfColor.Red, 1.5) { DashPattern = new[] { 4.0, 2.0 } }, null, 210, 130, 120, 70, 12);
+    g.DrawEllipse(null, PdfColor.Green, 350, 130, 120, 70);
+    g.DrawPolygon(PdfPen.Black(0.5), PdfColor.LightGray, (490, 200), (515, 130), (540, 200));
+
+    g.DrawText("This paragraph is wrapped inside a rectangle by DrawText. It uses one of the standard fonts, " +
+               "so nothing is embedded: “curly quotes”, an em dash — and the € sign all come from Windows-1252.",
+        body, PdfColor.Black, new PdfRect(72, 230, 300, 100), TextAlignment.Justify);
+
+    var unicode = new PdfFont(PdfFontFace.FromFile(Path.Combine(assets, "DejaVuSans.ttf")), 12);
+    g.DrawString("Embedded TrueType: Ünïcödé, Ελληνικά, Кириллица, ≤ ≥ ✓", unicode, PdfColor.DarkGray, 72, 360);
+
+    var logo = PdfImage.FromFile(Path.Combine(assets, "logo.png"));
+    g.DrawRectangle(null, PdfColor.FromGray(0.9), 72, 390, 240, 120);
+    g.DrawImage(logo, 72, 390, 240);
+    g.DrawImage(PdfImage.FromFile(Path.Combine(assets, "photo.jpg")), 340, 390, 200, 100);
+    g.DrawImage(PdfImage.FromFile(Path.Combine(assets, "logo-palette.png")), 72, 530, 120);
+    g.DrawImage(PdfImage.FromFile(Path.Combine(assets, "logo-gray.png")), 210, 530, 120);
+
+    g.Save();
+    g.Rotate(-20, 440, 600);
+    g.SetOpacity(0.4);
+    g.DrawString("Rotated, 40% opaque", title, PdfColor.Red, 330, 610);
+    g.Restore();
+
+    doc.Save(Path.Combine(output, "1-drawing.pdf"));
+}
+
+// 2. Flow layout ------------------------------------------------------------------------------
+{
+    var doc = new Document { Title = "Enrollment report", Author = "NuxPdf demo" };
+    var s = doc.AddSection();
+    s.Header.AddParagraph("Enrollment report").TextStyle = new TextStyle { Color = PdfColor.Gray, Size = 9 };
+    s.Header.AddHorizontalLine();
+    var footer = s.Footer.AddParagraph();
+    footer.Alignment = TextAlignment.Right;
+    footer.TextStyle.Size = 9;
+    footer.AddText("Page ").AddPageNumber().AddText(" of ").AddPageCount();
+
+    s.AddHeading("Enrollment report");
+    s.AddParagraph().AddText("This document was produced by the ").AddBold("layout engine").AddText(": paragraphs are ")
+        .AddItalic("wrapped, justified and paginated").AddText(" automatically. See ")
+        .AddLink("example.org", "https://example.org/").AddText(" for nothing in particular.").Alignment = TextAlignment.Justify;
+    s.AddBullet("Bulleted items hang their text to the right of the marker, even when the item is long enough that it has to wrap onto a second line of text.");
+    s.AddBullet("Second item");
+    s.AddNumbered(1, "Numbered items work the same way");
+    s.AddImage(PdfImage.FromFile(Path.Combine(assets, "logo.png")), 120).Alignment = TextAlignment.Center;
+
+    s.AddHeading("Students by program", 2);
+    var t = s.AddTable();
+    t.AddColumn(50, TextAlignment.Right);
+    t.AddColumn();
+    t.AddColumn(90);
+    t.AddColumn(70, TextAlignment.Right);
+    t.AddHeaderRow("#", "Program", "College", "Students");
+    for (int i = 1; i <= 70; i++)
+    {
+        var row = t.AddRow(i.ToString(), i % 9 == 0 ? "A program with a deliberately long name that wraps inside its cell to show rows growing" : "Program " + i,
+            i % 2 == 0 ? "Science" : "Education", (i * 37 % 400).ToString("N0"));
+        if (i % 2 == 0) row.Background = PdfColor.FromGray(0.97);
+    }
+    var totals = t.AddRow();
+    totals.AddCell("Total", columnSpan: 3).Alignment = TextAlignment.Right;
+    totals.AddCell("12,345");
+    totals.TextStyle.Bold = true;
+
+    s.AddHeading("Closing section", 2);
+    for (int i = 0; i < 3; i++)
+        s.AddParagraph("Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. " +
+                       "Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.").Alignment = TextAlignment.Justify;
+
+    var landscape = doc.AddSection();
+    landscape.PageSetup = new PageSetup { Landscape = true, Margins = new Margins(54) };
+    landscape.AddHeading("A landscape section");
+    landscape.AddParagraph("Each section can have its own page setup, header and footer.");
+    doc.Save(Path.Combine(output, "2-report.pdf"));
+}
+
+// 3. Merge and stamp existing PDFs ------------------------------------------------------------
+{
+    var merged = PdfDocument.Merge(
+        PdfDocument.Open(Path.Combine(output, "1-drawing.pdf")),
+        PdfDocument.Open(Path.Combine(output, "2-report.pdf")),
+        PdfDocument.Open(Path.Combine(assets, "form-objstm.pdf")));
+    var stamp = new PdfFont(PdfFontFace.HelveticaBold, 60);
+    foreach (var page in merged.Pages)
+    {
+        using var g = page.CreateGraphics(PdfContentLayer.Over);
+        g.SetOpacity(0.15);
+        g.Rotate(-45, page.Width / 2, page.Height / 2);
+        g.DrawString("DRAFT", stamp, PdfColor.Red, page.Width / 2 - stamp.MeasureWidth("DRAFT") / 2, page.Height / 2 + 20);
+    }
+    merged.RemovePage(1);
+    merged.Save(Path.Combine(output, "3-merged.pdf"));
+}
+
+// 4. Fill a form created by another tool ------------------------------------------------------
+foreach (var name in new[] { "form.pdf", "form-objstm.pdf" })
+{
+    var doc = PdfDocument.Open(Path.Combine(assets, name));
+    var form = doc.Form!;
+    foreach (var f in form.Fields) Console.WriteLine($"{name}: field {f.Name} ({f.Type}) states=[{string.Join(",", f.States)}] value={f.Value}");
+    form["name"].SetValue("Zoe Fairhaven");
+    form["agree"].SetChecked(true);
+    form["color"].SetValue("blue");
+    doc.Save(Path.Combine(output, "4-filled-" + name));
+}
+
+// 5. Structured report: contents, bookmarks, tabs, spans, splitting rows, accessibility --------
+{
+    var doc = new Document { Title = "Annual summary", Author = "NuxPdf demo", Language = "en-US" };
+    doc.Font = PdfFontFamily.FromFiles(Path.Combine(assets, "DejaVuSans.ttf"), bold: Path.Combine(assets, "DejaVuSans-Bold.ttf"));
+    doc.FontSize = 10;
+    var s = doc.AddSection();
+    var foot = s.Footer.AddParagraph();
+    foot.TabStops.Add(TabStop.RightEdge());
+    foot.TextStyle.Size = 8;
+    foot.AddText("Annual summary").AddTab().AddText("Page ").AddPageNumber().AddText(" of ").AddPageCount();
+
+    s.AddHeading("Annual summary");
+    s.AddParagraph("Contents").TextStyle.Bold = true;
+    s.AddTableOfContents();
+
+    s.AddHeading("Tabs and references", 2);
+    var tabs = s.AddParagraph();
+    tabs.TabStops.Add(new TabStop(150));
+    tabs.TabStops.Add(new TabStop(300, TabAlignment.Center));
+    tabs.TabStops.Add(TabStop.RightEdge(TabLeader.Dots));
+    tabs.AddText("Left").AddTab().AddText("At 150pt").AddTab().AddText("Centred at 300").AddTab().AddText("Right edge");
+    s.AddParagraph().AddText("The fee schedule is on page ").AddPageReference("fees").AddText(" (").AddInternalLink("jump there", "fees")
+        .AddText("). Kerning check: AVATAR, To, Wave, Yo.");
+    s.AddImage(PdfImage.FromFile(Path.Combine(assets, "logo.png")), 100, altText: "Blue oval logo with a yellow square");
+
+    s.AddHeading("Spans and borders", 2);
+    var t = s.AddTable();
+    t.Border = null;
+    t.AddColumn(110); t.AddColumn(); t.AddColumn(80, TextAlignment.Right); t.AddColumn(80, TextAlignment.Right);
+    var line = new PdfPen(PdfColor.DarkGray, 0.75);
+    var head = t.AddHeaderRow("College", "Program", "Fall", "Spring");
+    foreach (var c in head.Cells) c.Borders = new Borders { Bottom = new PdfPen(PdfColor.Black, 1.5) };
+    string[][] data = { new[] { "Science", "Biology", "412", "398" }, new[] { "", "Chemistry", "187", "175" }, new[] { "", "Physics", "96", "101" },
+                        new[] { "Education", "Elementary", "530", "512" }, new[] { "", "Secondary", "244", "239" } };
+    for (int i = 0; i < data.Length; i++)
+    {
+        var row = t.AddRow();
+        if (data[i][0].Length > 0)
+        {
+            var group = row.AddCell(data[i][0], rowSpan: i == 0 ? 3 : 2);
+            group.VerticalAlignment = VerticalAlignment.Center;
+            group.TextStyle.Bold = true;
+            group.Background = PdfColor.FromGray(0.94);
+            group.Borders = Borders.Horizontal(line);
+        }
+        for (int c = 1; c < 4; c++) row.AddCell(data[i][c]).Borders = new Borders { Bottom = new PdfPen(PdfColor.LightGray, 0.5) };
+    }
+
+    s.AddHeading("Rows that continue on the next page", 2);
+    var notes = s.AddTable();
+    notes.AllowRowsToSplit = true;
+    notes.AddColumn(90); notes.AddColumn();
+    notes.AddHeaderRow("Topic", "Notes");
+    for (int i = 1; i <= 4; i++)
+    {
+        var row = notes.AddRow("Topic " + i);
+        var cell = row.AddCell();
+        for (int k = 1; k <= 6; k++)
+            cell.AddParagraph($"Note {i}.{k}: Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris.").SpaceAfter = 4;
+    }
+
+    var fees = s.AddHeading("Fee schedule", 2);
+    fees.Bookmark = "fees";
+    var serif = new PdfFontFamily(PdfFontFace.FromFile(Path.Combine(assets, "lmroman10-regular.otf")));
+    s.AddParagraph("This paragraph is set in an OpenType font with CFF outlines (Latin Modern Roman). AVATAR, To, Wave.").TextStyle = new TextStyle { Font = serif, Size = 12 };
+    s.AddHeading("Details", 3);
+    for (int i = 0; i < 9; i++)
+        s.AddParagraph("Widow and orphan control keeps at least two lines of a paragraph together on either side of a page break. " +
+                       "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. " +
+                       "Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.").Alignment = TextAlignment.Justify;
+
+    s.AddHeading("Borders around a paragraph", 3);
+    var boxed = s.AddParagraph("A paragraph can have a line on any of its sides, each with a pen of its own. This one has the same pen on all four " +
+                               "and six points of padding, so its text is wrapped inside the box.");
+    boxed.Borders = Borders.All(new PdfPen(PdfColor.DarkGray, 0.75)); boxed.Padding = 6; boxed.SpaceAfter = 12;
+    // A long paragraph with a bar on its left: where it continues on the next page, the bar is on both pages.
+    var barred = s.AddParagraph(string.Join(" ", Enumerable.Repeat("A bar beside the text marks all of this paragraph, on every page it is on.", 60)));
+    barred.Borders = new Borders { Left = new PdfPen(PdfColor.FromRgb(0, 104, 71), 3) }; barred.Padding = 8; barred.SpaceAfter = 36;
+    var signature = s.AddParagraph("Signature");
+    signature.Borders = new Borders { Top = PdfPen.Black(0.75) }; signature.Padding = 2; signature.RightIndent = 250;
+
+    doc.Save(Path.Combine(output, "5-structured.pdf"));
+    doc.SaveRtf(Path.Combine(output, "5-structured.rtf"));
+
+    var locked = doc.Render();
+    locked.Security.Encrypt(userPassword: "", ownerPassword: "owner", PdfPermissions.Print | PdfPermissions.ExtractForAccessibility);
+    locked.Save(Path.Combine(output, "6-protected.pdf"));
+}
+
+// 7. Flatten a filled form ---------------------------------------------------------------------
+{
+    var doc = PdfDocument.Open(Path.Combine(assets, "form.pdf"));
+    doc.Form!["name"].SetValue("Flattened value");
+    doc.Form["agree"].SetChecked(true);
+    doc.Form["color"].SetValue("red");
+    doc.Form.Flatten();
+    doc.Save(Path.Combine(output, "7-flattened.pdf"));
+}
+// 8. Positioned frames, exact line spacing, superscripts, exact-size printing --------------------
+{
+    var doc = new Document { Title = "Frames and labels", PrintScaling = false, PageSetup = new PageSetup { Margins = new Margins(36) } };
+    var green = PdfColor.FromRgb(0, 104, 71);
+    var s = doc.AddSection();
+
+    // A form header assembled from boxes at fixed positions, the way pre-printed forms are laid out.
+    var title = s.AddTextFrame(162, 108, 225);
+    title.VerticalReference = FrameReference.Page;
+    var tt = title.AddTable();
+    tt.Border = null;
+    foreach (var text in new[] { "Registration Form", "Fall 2027" })
+    {
+        var para = tt.AddRow()[0].AddParagraph(text);
+        para.Alignment = TextAlignment.Center; para.SpaceAfter = 0;
+        para.TextStyle = new TextStyle { Bold = true, Size = 14, Color = green };
+    }
+    var box = s.AddTextFrame(36, 72, 135);
+    box.VerticalReference = FrameReference.Page;
+    box.Border = new PdfPen(PdfColor.Gray, 0.75); box.Background = PdfColor.FromGray(0.95); box.Padding = 6;
+    box.AddParagraph("Office use only").TextStyle.Bold = true;
+    box.AddParagraph("Received: ________").SpaceAfter = 0;
+    var corner = s.AddTextFrame(430, 36, 110);
+    corner.HorizontalReference = FrameReference.Page; corner.VerticalReference = FrameReference.Page;
+    corner.AddParagraph("Page corner, measured from the page edges").TextStyle = new TextStyle { Size = 8, Italic = true };
+
+    s.AddSpacer(130);
+    var body = s.AddParagraph("The frames above take no room in the flow, so this paragraph is placed by a spacer. Due on the 1");
+    body.AddText("st", new TextStyle { Superscript = true }).AddText(" and 22").AddText("nd", new TextStyle { Superscript = true })
+        .AddText(" of the month. Water is H").AddText("2", new TextStyle { Subscript = true }).AddText("O; area is in m").AddText("2", new TextStyle { Superscript = true }).AddText(".");
+
+    // Address labels: three across, every line on an exact pitch so nothing drifts down the sheet.
+    s.AddHeading("Labels with exact line pitch", 3);
+    var labels = s.AddTable();
+    labels.Border = new PdfPen(PdfColor.FromGray(0.8), 0.25); labels.CellPadding = 6;
+    for (int c = 0; c < 3; c++) labels.AddColumn(180);
+    for (int r = 0; r < 4; r++)
+    {
+        var row = labels.AddRow();
+        row.MinHeight = 72;
+        for (int c = 0; c < 3; c++)
+        {
+            var cell = row[c];
+            var name = cell.AddParagraph($"Recipient {r * 3 + c + 1}");
+            name.TextStyle = new TextStyle { Bold = true, Size = 11 }; name.LineHeight = 14; name.SpaceAfter = 0;
+            var addr = cell.AddParagraph("100 Example Street\nSpringfield, PA 16000");
+            addr.TextStyle.Size = 10; addr.LineHeight = 12; addr.SpaceAfter = 0;
+        }
+    }
+
+    // A grid to fill in by hand: every row is exactly 20 points high, so its lines are in the same place whatever
+    // is in the cells. The second name has two lines; it is cut off at its cell, and the document says so.
+    s.AddHeading("A grid with rows of an exact height", 3);
+    var grid = s.AddTable();
+    grid.AddColumn(30, TextAlignment.Right); grid.AddColumn(); grid.AddColumn(160);
+    grid.AddHeaderRow("#", "Name", "Signature").Height = 20;
+    string[] names = { "Ada Lovelace", "Grace Hopper\nUnited States Navy", "", "", "" };
+    for (int r = 0; r < names.Length; r++) grid.AddRow((r + 1).ToString(), names[r]).Height = 20;
+
+    doc.Save(Path.Combine(output, "8-frames-labels.pdf"));
+    foreach (var warning in doc.Warnings) Console.WriteLine("8-frames-labels.pdf: " + warning.Message);
+    doc.SaveRtf(Path.Combine(output, "8-frames-labels.rtf"));
+}
+
+// 9 to 13. Reference documents ----------------------------------------------------------------
+// Documents of the kinds that applications make: sheets of labels, a report, a page to sign, a fixed-width
+// listing and a filled-in form. Their builders are the files of samples/Reference, which this project compiles
+// as they are. The tests build the same documents and check where everything is on the paper.
+{
+    var references = new (string File, Document Doc)[]
+    {
+        ("9-mailing-labels.pdf", MailingLabels.Build()),
+        ("10-directory-report.pdf", DirectoryReport.Build(Path.Combine(assets, "logo.png"))),
+        ("11-signature-page.pdf", SignaturePage.Build()),
+        ("12-score-listing.pdf", ScoreListing.Build()),
+        ("13-filled-form.pdf", FilledForm.Build()),
+    };
+    foreach (var (file, doc) in references)
+    {
+        doc.Save(Path.Combine(output, file));
+        // One address of the labels is too long for its label on purpose, and the document says so.
+        foreach (var warning in doc.Warnings) Console.WriteLine(file + ": " + warning.Message);
+    }
+}
+
+// 14 and 15. Merged files ---------------------------------------------------------------------
+// The two ways applications merge: their own output, built in parallel, and files that people uploaded. Their
+// builders are in samples/Reference too.
+{
+    BulkForms.Build(File.ReadAllBytes(Path.Combine(assets, "form.pdf"))).Save(Path.Combine(output, "14-bulk-forms.pdf"));
+
+    // The files are of three versions of PDF, and the last is protected.
+    UploadPackage.Upload Upload(string file, string password = "") => new(file, File.ReadAllBytes(Path.Combine(assets, file)), password);
+    UploadPackage.Save(
+        new[] { Upload("form.pdf"), Upload("form-objstm.pdf"), Upload("enc-aes256.pdf", "owner") },
+        Path.Combine(output, "15-upload-package.pdf"));
+    // Without its password the last one stops the package, and the error names it.
+    try { UploadPackage.Save(new[] { Upload("form.pdf"), Upload("enc-aes256.pdf") }, Path.Combine(output, "not-written.pdf")); }
+    catch (UploadPackage.UploadException e) { Console.WriteLine("Refused as it should be: " + e.Message); }
+}
+Console.WriteLine("done");

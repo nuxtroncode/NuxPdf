@@ -1,0 +1,2454 @@
+using System.Text;
+using NuxPdf.Objects;
+
+namespace NuxPdf.Layout;
+
+/// <summary>State of one layout pass.</summary>
+internal sealed class LayoutContext
+{
+    public int PageNumber = 1;
+    public int PageCount = 1;
+    public bool UsedPageCount, UsedPageReferences;
+    /// <summary>Set while headers and footers are laid out; their use of the page count is tracked apart.</summary>
+    public bool InFurniture, FurnitureUsesPageCount;
+    /// <summary>
+    /// The height an image in the flow may have: the room an empty page has between header and footer, less the
+    /// padding above it of the table cells around it. No limit in a header, a footer and a text frame, whose place
+    /// the program chooses.
+    /// </summary>
+    public double ImageRoom = double.PositiveInfinity;
+    /// <summary>Set when what is laid out shows the number of its page.</summary>
+    public bool UsedPageNumber;
+    /// <summary>
+    /// Set while the cells of a table are laid out. Outside headers and footers a page number there is that of the page
+    /// its line stands on, which the passes find as they find that of a bookmark.
+    /// </summary>
+    public bool InCell;
+    /// <summary>Set when a cell of this pass shows the number of its page.</summary>
+    public bool NumbersInCells;
+    /// <summary>The page whose number the page numbers in cells show, where a paragraph is laid out again for a page (<see cref="NumberedParagraph"/>).</summary>
+    public int? NumberInCells;
+    private LayoutContext? _again;
+    /// <summary>What a paragraph with a page number needs to be laid out again when it is drawn. It does not hold what else this pass found.</summary>
+    public LayoutContext Again => _again ??= new LayoutContext { PageCount = PageCount, KnownPages = KnownPages, Document = Document, InCell = true };
+    /// <summary>The sections whose header and footer leave no room for the text, and the blocks of these that are the same on every page, laid out for a page count.</summary>
+    public readonly HashSet<Section> WithoutRoom = new();
+    public readonly Dictionary<(BlockContainer, int Index, int PageCount), List<Fragment>> SameOnEveryPage = new();
+    public Document? Document;
+    /// <summary>The named styles that paragraphs are formatted by: the document's, or the defaults where there is no document.</summary>
+    public ParagraphStyleCollection Styles => Document?.Styles ?? ParagraphStyleCollection.Default;
+    /// <summary>Page settings of the section being laid out; positioned frames are placed against them.</summary>
+    public PageSetup? Setup;
+    /// <summary>Pages on which bookmarks and headings landed in the previous pass.</summary>
+    public Dictionary<object, int> KnownPages = new();
+    public bool Tagged;
+    /// <summary>The list element each list paragraph belongs to, so neighbouring items share one list.</summary>
+    public Dictionary<Block, PdfStructureElement> Lists = new();
+    /// <summary>
+    /// The words of this pass that are the page count (Count) or a page reference to Target. Where the passes do not
+    /// settle, the last one writes into them the numbers it came to.
+    /// </summary>
+    public List<(Piece Piece, bool Count, object? Target)> Numbers = new();
+
+    /// <summary>
+    /// The tables of this pass whose columns were made narrower than they were given, by their first row, with the
+    /// width of the columns together and the room there was. Null while there is none.
+    /// </summary>
+    public Dictionary<TableRow, (Table Table, double Columns, double Room)>? Narrowed;
+    /// <summary>
+    /// The tables with a column without a width that has content and no room for it, by their first row: the number of the
+    /// first such column, its width and the width of the table.
+    /// </summary>
+    public Dictionary<TableRow, (Table Table, int Column, double Left, double Room)>? ColumnsWithoutRoom;
+
+    private List<(Paragraph Heading, int Level, bool Inside)>? _headings;
+
+    /// <summary>
+    /// The headings of the document in the order they were added, with their levels: those in the text of its
+    /// sections, and those inside the cells of tables and text frames there. A contents list names them. Found once for each pass.
+    /// </summary>
+    public List<(Paragraph Heading, int Level, bool Inside)> Headings
+    {
+        get
+        {
+            if (_headings != null) return _headings;
+            _headings = new List<(Paragraph, int, bool)>();
+            foreach (var section in Document?.SectionList ?? new List<Section>()) FindIn(section, inside: false);
+            return _headings;
+
+            void FindIn(BlockContainer container, bool inside)
+            {
+                foreach (var block in container.BlockList)
+                    switch (block)
+                    {
+                        // A paragraph is listed by the level it has, from itself or from its style.
+                        case Paragraph p: if (Styles.HeadingOf(p).OutlineLevel is > 0 and var level) _headings.Add((p, level, inside)); break;
+                        case TextFrame frame: FindIn(frame.Content, inside: true); break;
+                        case Table table: foreach (var row in table.RowList) foreach (var cell in row.CellList) FindIn(cell, inside: true); break;
+                    }
+            }
+        }
+    }
+
+    private (PdfFontFace? Face, int Left, int Right, double Value)[]? _kerning;
+
+    /// <summary>
+    /// The kerning of a font between two characters, as a fraction of the font size. A paragraph asks for it at
+    /// every word, mostly for a letter and the space beside it, and a font looks a pair up in several tables. So
+    /// the layout of a document keeps the answers that were asked for last, for as long as it takes. A paragraph
+    /// that is laid out on its own, as text drawn into a rectangle is, asks the font each time.
+    /// </summary>
+    public double Kerning(PdfFontFace face, int left, int right)
+    {
+        if (face is Fonts.StandardFontFace) return 0;
+        if (Document is null) return face.GetKerning(left, right);
+        ref var kept = ref (_kerning ??= new (PdfFontFace?, int, int, double)[256])[(left * 31 + right) & 255];
+        if (!ReferenceEquals(kept.Face, face) || kept.Left != left || kept.Right != right) kept = (face, left, right, face.GetKerning(left, right));
+        return kept.Value;
+    }
+}
+
+/// <summary>State shared by fragments while they are drawn onto pages.</summary>
+internal sealed class RenderContext
+{
+    public required PdfDocument Pdf;
+    public bool Tagged;
+    public readonly Dictionary<object, (PdfPage Page, double Top)> Targets = new();
+    public readonly List<(PdfPage.PendingLink Link, object Target, int PageNumber)> PendingLinks = new();
+    private readonly List<(int Level, PdfOutlineItem Item)> _outlineStack = new();
+    /// <summary>The number of the page that is being drawn; the first page is 1.</summary>
+    public int PageNumber;
+    /// <summary>
+    /// Set while a fragment is drawn as an artifact as a whole: "Header" or "Footer" for what is at the top and
+    /// the bottom of every page, "" for a header row that is repeated on a later page. Null for content.
+    /// </summary>
+    public string? Artifact;
+    /// <summary>"Header" or "Footer" while what is at the top or the bottom of every page is drawn, tagged or not; else null.</summary>
+    public string? Furniture;
+    /// <summary>
+    /// Set while a header row of a table is drawn again on a later page, tagged or not. What is in it leads a link
+    /// or a bookmark to the page it was drawn on first.
+    /// </summary>
+    public bool Repeated;
+    /// <summary>The tables whose columns were made narrower (<see cref="LayoutContext.Narrowed"/>).</summary>
+    public Dictionary<TableRow, (Table Table, double Columns, double Room)>? Narrowed;
+    /// <summary>The tables with a column that has no room (<see cref="LayoutContext.ColumnsWithoutRoom"/>).</summary>
+    public Dictionary<TableRow, (Table Table, int Column, double Left, double Room)>? ColumnsWithoutRoom;
+    /// <summary>
+    /// What the content that is being drawn is inside of, in the words a warning uses: "a text frame" or
+    /// "a cell of another table". Null for what is in the text of a section, a header or a footer itself.
+    /// </summary>
+    public string? Container;
+    /// <summary>Where the room for the text of the section ends on the page that is being drawn.</summary>
+    public double PageBottom = double.PositiveInfinity;
+    /// <summary>
+    /// Where what is in a table row that passes the bottom of the page has to end, for a cell that puts it in the
+    /// middle or at the bottom: at <see cref="PageBottom"/> in the text of a section. Infinite where nothing is moved
+    /// up: in a header, a footer and a text frame, and on a page whose margins leave no room. Joined rows go by
+    /// <see cref="PageBottom"/> in all of these.
+    /// </summary>
+    public double ContentEnd = double.PositiveInfinity;
+    /// <summary>The cell that content is being cut off at, in the coordinates of the page; null where nothing is cut off.</summary>
+    public PdfRect? Clip;
+    /// <summary>Frames that were met while content was being cut off. They are drawn once that has ended.</summary>
+    public List<FrameFragment> Deferred = new();
+    /// <summary>The warnings of this run, in the order of the pages.</summary>
+    public readonly List<LayoutWarning> Warnings = new();
+    private readonly Dictionary<LayoutWarningKind, HashSet<object>> _warned = new();
+
+    /// <summary>
+    /// Records a warning about a part of the document, once for each kind: what is drawn again on later pages,
+    /// as a header row is, is reported for the first of them. The message is given the number of the page.
+    /// </summary>
+    public void Warn(LayoutWarningKind kind, object source, Func<int, string> message)
+    {
+        if (!_warned.TryGetValue(kind, out var sources)) _warned[kind] = sources = new HashSet<object>(ReferenceEqualityComparer.Instance);
+        if (sources.Add(source)) Warnings.Add(new LayoutWarning(kind, message(PageNumber), PageNumber, source));
+    }
+
+    /// <summary>Where a bookmark is: the paragraph links to it lead to, and another that has it too, if one has.</summary>
+    public sealed class BookmarkPlace
+    {
+        public required object Paragraph;
+        public int Page, OtherPage;
+        public object? Other;
+        /// <summary>The page on which a second paragraph with the bookmark was met; 0 while there is none.</summary>
+        public int SecondPage;
+    }
+    private readonly Dictionary<string, BookmarkPlace> _bookmarks = new();
+    /// <summary>The bookmarks that more than one paragraph has, in the order of the pages this was found on.</summary>
+    public readonly List<(string Name, BookmarkPlace Place)> DuplicateBookmarks = new();
+
+    /// <summary>
+    /// Notes that a paragraph with a bookmark is drawn, by the rule of <see cref="Targets"/>: in the text the last one
+    /// counts, and one in a header or a footer only where there is none yet. The same paragraph drawn again is no second one.
+    /// </summary>
+    public void NoteBookmark(string name, object paragraph)
+    {
+        if (!_bookmarks.TryGetValue(name, out var place))
+        {
+            _bookmarks[name] = new BookmarkPlace { Paragraph = paragraph, Page = PageNumber };
+            return;
+        }
+        bool same = ReferenceEquals(place.Paragraph, paragraph);
+        if (!same && place.SecondPage == 0)
+        {
+            place.SecondPage = PageNumber;
+            DuplicateBookmarks.Add((name, place));
+        }
+        if (Furniture is null)
+        {
+            if (!same && (place.Other is null || ReferenceEquals(place.Other, paragraph))) (place.Other, place.OtherPage) = (place.Paragraph, place.Page);
+            (place.Paragraph, place.Page) = (paragraph, PageNumber);
+        }
+        else if (!same && place.Other is null) (place.Other, place.OtherPage) = (paragraph, PageNumber);
+    }
+
+    public void AddOutline(int level, string title, PdfPage page, double top)
+    {
+        while (_outlineStack.Count > 0 && _outlineStack[^1].Level >= level) _outlineStack.RemoveAt(_outlineStack.Count - 1);
+        var item = _outlineStack.Count > 0 ? _outlineStack[^1].Item.Add(title, page, top) : Pdf.Outline.Add(title, page, top);
+        _outlineStack.Add((level, item));
+    }
+}
+
+/// <summary>An indivisible piece of laid-out content: a line of text, a table row, an image.</summary>
+internal abstract class Fragment
+{
+    /// <summary>Space above the fragment that is dropped when it lands at the top of a page.</summary>
+    public double TopSpace;
+    public double Height;
+    /// <summary>The part of Height that is blank space below the content; it may hang off the page bottom.</summary>
+    public double TrailingSpace;
+    public bool IsPageBreak;
+    /// <summary>The fragment wants to stay on the same page as whatever follows it.</summary>
+    public bool KeepWithNext;
+    /// <summary>Split this fragment as soon as it does not fit, instead of moving it to the next page whole.</summary>
+    public bool SplitEagerly;
+    /// <summary>Fragments to repeat first when this one starts a new page (table header rows).</summary>
+    public List<Fragment>? RepeatOnNewPage;
+    public PdfStructureElement? Tag;
+
+    /// <summary>
+    /// Whether it is, or holds in a table cell, an image that was made smaller because it was taller than a page's
+    /// room. Where the fragment is as tall as that room or taller, it counts as taller than a page, which it was
+    /// before the image was made smaller.
+    /// </summary>
+    public virtual bool MadeSmaller => false;
+
+    /// <summary>The least height that must fit on a page for this fragment to start there.</summary>
+    public virtual double MinimumHeight => Height;
+
+    /// <summary>
+    /// Height needed to start a run of fragments on a page: everything chained by KeepWithNext plus the
+    /// start of the fragment that follows the chain. That fragment, or the page break there, is the last value; it is
+    /// null where the fragments end first.
+    /// </summary>
+    public static double LeadingKeepHeight(IReadOnlyList<Fragment> fragments, int from, out Fragment? end)
+    {
+        // Many headings in a cell are one run. It is not gone through again for each page.
+        var (known, needed) = from == 0 && fragments is Remainder<Fragment> rest ? rest.LongRun() : default;
+        for (int j = from + known; j < fragments.Count; j++)
+        {
+            var f = fragments[j];
+            if (f.IsPageBreak) { end = f; return needed; }
+            bool last = !f.KeepWithNext;
+            // Asked for once: a table in a cell of a table asks for that of what it holds, and so on down.
+            double least = last ? f.MinimumHeight : f.Height;
+            needed += (j == from ? 0 : f.TopSpace) + (last ? least - (least == f.Height ? f.TrailingSpace : 0) : least);
+            if (last) { end = f; return needed; }
+        }
+        end = null;
+        return needed;
+    }
+
+    /// <summary>Bookmark keys this fragment carries, for page references.</summary>
+    public virtual IEnumerable<object> Anchors => Array.Empty<object>();
+
+    /// <summary>
+    /// Divides the fragment so the first part is at most the given height, or returns null if it cannot. The rest is
+    /// null where nothing is left once the space that ends the first part is dropped.
+    /// </summary>
+    public virtual (Fragment Head, Fragment? Tail)? Split(double available) => null;
+
+    /// <summary>
+    /// A height with the space above this fragment and its own height added to it. Rows joined by a cell add
+    /// their heights one by one, as they did when each was a fragment of its own, so that the sum is the same
+    /// to the last bit.
+    /// </summary>
+    public virtual double AddTo(double sum, double lead = 0) => sum + (lead + Height);
+
+    public abstract void Draw(PdfGraphics g, double x, double y, RenderContext? rc);
+}
+
+internal sealed class GapFragment : Fragment
+{
+    public override void Draw(PdfGraphics g, double x, double y, RenderContext? rc) { }
+}
+
+/// <summary>Pieces of a header or footer beneath one another, as one that is drawn on many pages.</summary>
+internal sealed class StackFragment : Fragment
+{
+    private readonly List<Fragment> _pieces;
+    private bool _drawn;
+
+    public StackFragment(List<Fragment> pieces)
+    {
+        _pieces = pieces;
+        TopSpace = pieces[0].TopSpace;
+        Height = pieces.Sum(piece => piece.TopSpace + piece.Height) - TopSpace;
+    }
+
+    public override IEnumerable<object> Anchors => _pieces.SelectMany(piece => piece.Anchors);
+
+    // The first time all of it is drawn, so that every warning about it is given. After that a line of text that is
+    // wholly off the paper is left out: a header can be many times longer than its page. Only a line is: a table
+    // row can hold a cell that reaches over the rows beneath it, or a frame, which has a place of its own on the page.
+    public override void Draw(PdfGraphics g, double x, double y, RenderContext? rc)
+    {
+        double paper = g.Page.Box.Height;
+        y -= TopSpace;
+        foreach (var piece in _pieces)
+        {
+            y += piece.TopSpace;
+            if (!_drawn || !OffThePaper(piece, y, paper)) piece.Draw(g, x, y, rc);
+            y += piece.Height;
+        }
+        _drawn = true;
+    }
+
+    // Letters can be taller than the line they are in, where the line has an exact height: twice the size of the
+    // largest font, above and beneath the line the letters stand on, is more than any of them reaches.
+    private static bool OffThePaper(Fragment piece, double y, double paper)
+    {
+        if (piece is not LineFragment line) return false;
+        double reach = 0;
+        foreach (var part in line.Pieces) reach = Math.Max(reach, 2 * part.Font.Size + Math.Abs(part.Style.Rise));
+        if (line.Marker is { } marker) reach = Math.Max(reach, 2 * marker.Font.Size);
+        double from = Math.Min(y, y + line.Baseline - reach), to = Math.Max(y + line.Height, y + line.Baseline + reach);
+        return from > paper || to < 0;
+    }
+}
+
+internal sealed class RuleFragment : Fragment
+{
+    public required PdfPen Pen; public double Width, Offset;
+    public override void Draw(PdfGraphics g, double x, double y, RenderContext? rc)
+    {
+        if (rc?.Tagged == true) g.BeginArtifact();
+        g.DrawLine(Pen, x, y + Offset, x + Width, y + Offset);
+        if (rc?.Tagged == true) g.EndMarkedContent();
+    }
+}
+
+internal sealed class ImageFragment : Fragment
+{
+    public required PdfImage Image; public double X, W, H;
+    public bool Shrunk;
+    public override bool MadeSmaller => Shrunk;
+    public override void Draw(PdfGraphics g, double x, double y, RenderContext? rc)
+    {
+        bool tagged = rc?.Tagged == true;
+        if (tagged && Tag != null)
+        {
+            // Assistive technology uses the bounding box to locate the figure on the page.
+            var box = g.Page.Box;
+            double top = box.Y + box.Height;
+            var layout = new PdfDictionary();
+            layout.Set("O", "Layout");
+            layout["BBox"] = new PdfArray(box.X + x + X, top - (y + H), box.X + x + X + W, top - y);
+            Tag.Attributes = layout;
+            g.BeginMarkedContent(Tag);
+        }
+        else if (tagged) g.BeginArtifact();
+        g.DrawImage(Image, x + X, y, W, H);
+        if (tagged) g.EndMarkedContent();
+    }
+}
+
+/// <summary>A positioned box. It occupies no height in the flow and draws at page coordinates fixed at layout.</summary>
+internal sealed class FrameFragment : Fragment
+{
+    public double X, Y, W, H, Padding;
+    public PdfColor? Background;
+    public PdfPen? Border;
+    public List<Fragment> Children = new();
+    /// <summary>The frame in the document, where it has a height of its own; else null.</summary>
+    public TextFrame? Sized;
+    // What it is in, kept where it is drawn later than the cell it was added to.
+    private string? _within;
+
+    public override IEnumerable<object> Anchors => Children.SelectMany(c => c.Anchors);
+
+    public override void Draw(PdfGraphics g, double x, double y, RenderContext? rc)
+    {
+        // A frame is placed against the page, not in the cell it was added to. Where the content of that cell
+        // is being cut off, the frame is drawn afterwards, so that it is whole.
+        _within ??= rc?.Container;
+        if (rc is { Clip: not null }) { rc.Deferred.Add(this); return; }
+        if (Background != null || Border != null)
+        {
+            bool tagged = rc?.Tagged == true;
+            if (tagged) g.BeginArtifact();
+            g.DrawRectangle(Border, Background, X, Y, W, H);
+            if (tagged) g.EndMarkedContent();
+        }
+        string? around = rc?.Container;
+        double end = rc?.ContentEnd ?? 0;
+        if (rc != null) (rc.Container, rc.ContentEnd) = ("a text frame", double.PositiveInfinity);
+        double cy = Y + Padding, bottom = cy;
+        for (int i = 0; i < Children.Count; i++)
+        {
+            var c = Children[i];
+            if (c.IsPageBreak) continue;
+            if (i > 0) cy += c.TopSpace;
+            c.Draw(g, X + LayoutEngine.SidePadding(Padding, W), cy, rc);
+            cy += c.Height;
+            // Blank space shows nothing that could be past the edge, and neither does a line without text.
+            if (c.Height - c.TrailingSpace > 0.01 && !(c is LineFragment { Marker: null } line && line.Pieces.TrueForAll(piece => string.IsNullOrWhiteSpace(piece.Text) && !piece.IsTab)))
+                bottom = Math.Max(bottom, cy - c.TrailingSpace);
+        }
+        if (rc != null) (rc.Container, rc.ContentEnd) = (around, end);
+        if (rc != null && Sized != null && bottom > Y + H + 0.01) Warn(rc, Sized, bottom, g.Page.Height);
+    }
+
+    /// <summary>Records that the content ends at <paramref name="bottom"/>, beneath the bottom edge of the frame.</summary>
+    private void Warn(RenderContext rc, TextFrame frame, double bottom, double paper)
+    {
+        // Rounded up, so that the height named is enough.
+        double enough = Math.Ceiling((bottom - Y + Padding) * 100 - 0.0001) / 100;
+        string where = _within switch
+        {
+            null => rc.Furniture switch { "Header" => "the header", "Footer" => "the footer", _ => "the text of a section" },
+            "a text frame" => "another text frame",
+            _ => "a table cell",
+        };
+        string text = frame.FirstText();
+        bool off = bottom > paper + 0.01;
+        rc.Warn(LayoutWarningKind.TextFrameTooSmall, frame, page =>
+            $"A text frame in {where} on page {page}{(text.Length == 0 ? "" : $", the frame that begins \"{text}\",")} has a height of {RowFragment.Points(H)} points and its content needs {RowFragment.Points(enough)}, " +
+            $"so the content runs past the bottom edge of the frame{(off ? " and off the page" : "")}: it is not cut off and not carried on to another page. " +
+            (off ? "Shorten the content or place the frame higher; what is in the text of a section, and not in a frame, goes on to the next page."
+                : $"Set {nameof(TextFrame)}.{nameof(TextFrame.Height)} to {RowFragment.Points(enough)} or more, or to null for a frame as tall as its content."));
+    }
+}
+
+internal sealed class Piece
+{
+    public string Text = "";
+    public ResolvedStyle Style;
+    public PdfFont Font = null!;
+    public string? Link;
+    public object? Target;
+    public double Width, X;
+    /// <summary>The kerning between this piece and the one before it in its run, in points. It is not part of <see cref="Width"/>.</summary>
+    public double Kern;
+    public bool IsSpace, IsTab;
+    /// <summary>
+    /// The hyphen that is drawn where a line is broken at a soft hyphen. It is a run of its own, and a reader of
+    /// the file is told that it stands for the soft hyphen.
+    /// </summary>
+    public bool IsHyphen;
+    /// <summary>
+    /// For a page number in a cell of a table in the text: the number, what its page is known by in the next pass, and how
+    /// many of its digits are in the pieces before this one. A number wider than its line is cut.
+    /// </summary>
+    public OwnPage? Number;
+    public sealed record OwnPage(int Page, object Place, int DigitsBefore = 0);
+    /// <summary>A line may break after this piece, at a place inside a word (rules 2 to 5 of the guide).</summary>
+    public bool BreakAfter;
+    public TabLeader Leader;
+
+    /// <summary>Whether the line breaks after this piece at a soft hyphen, if it breaks there: a hyphen is drawn then.</summary>
+    public bool EndsWithSoftHyphen => BreakAfter && Text.Length > 0 && Text[^1] == LineBreaks.SoftHyphen;
+
+    /// <summary>
+    /// Whether this piece is in one run with the piece before it on its line: the two have the same formatting,
+    /// link and target, and neither is a tab or a hyphen drawn at a soft hyphen. A run is drawn as one string, so
+    /// it is as wide as that string is with its kerning. Fitting, placing and drawing all go by this one rule. (A
+    /// paragraph makes one font object for each run of pieces in one style, so two pieces that share theirs need
+    /// no comparing.)
+    /// </summary>
+    public bool Joins(Piece before) =>
+        !IsTab && !before.IsTab && !IsHyphen && (ReferenceEquals(Font, before.Font) || Style == before.Style) && Link == before.Link && Equals(Target, before.Target);
+
+    /// <summary>
+    /// Whether a tab or text is underlined in one stroke with this piece: the two lines are in the same place and look
+    /// the same. On a line that is raised or lowered as a whole they are where the letters are.
+    /// </summary>
+    public bool UnderlinedWith(Piece other, bool allMoved) =>
+        Style.Underline && other.Style.Underline && Style.Size == other.Style.Size && Style.Color == other.Style.Color && (!allMoved || Style.Shift == other.Style.Shift);
+
+    /// <summary>A copy of a page number that shows another one.</summary>
+    public Piece WithPageNumber(int page)
+    {
+        var copy = (Piece)MemberwiseClone();
+        copy.Text = page.ToString();
+        copy.Width = Font.MeasureWidth(copy.Text);
+        return copy;
+    }
+
+    /// <summary>The first character of a text that a face draws, or the last one; -1 where none of it is. A font kerns between these.</summary>
+    public static int Drawn(PdfFontFace face, ReadOnlySpan<char> text, bool last)
+    {
+        // Most text starts and ends with a letter, a digit or a mark of ASCII.
+        if (text.Length > 0 && (last ? text[^1] : text[0]) is >= ' ' and < '\u007F' and var plain) return plain;
+        var rest = text;
+        while (rest.Length > 0)
+        {
+            Rune rune;
+            int length;
+            if (last) { Rune.DecodeLastFromUtf16(rest, out rune, out length); rest = rest[..^length]; }
+            else { Rune.DecodeFromUtf16(rest, out rune, out length); rest = rest[length..]; }
+            int codePoint = face.Printable(rune.Value);
+            if (codePoint >= 0) return codePoint;
+        }
+        return -1;
+    }
+}
+
+/// <summary>
+/// The lines of a paragraph in a cell of a table that shows the number of its page. A row is laid out once and may be
+/// drawn on many pages, as a header row is, so each line is asked for as it is on the page it is drawn on.
+/// </summary>
+internal sealed class NumberedParagraph
+{
+    private readonly List<(List<Piece> Pieces, double SpaceExtra)> _lines;
+    private readonly Func<int, List<LineFragment>> _layOut;
+    private List<LineFragment> _again = new();
+    private int _page;
+    // How many lines may still be laid out again. All lines of the paragraph are, for each page it is drawn on, so a
+    // long one that has many pages would take a time that grows with the square of its length.
+    private long _left;
+
+    public NumberedParagraph(List<LineFragment> lines, Func<int, List<LineFragment>> layOut)
+    {
+        _lines = lines.ConvertAll(line => (line.Pieces, line.SpaceExtra));
+        _layOut = layOut;
+        _left = 10L * lines.Count + 10_000;
+    }
+
+    /// <summary>
+    /// A line with the number of the given page. Where that is not the one it was laid out with, the line is as it is
+    /// in the paragraph laid out for that page, so that what is beside the number is in its place. Where the lines
+    /// would be broken elsewhere, the line keeps its text and its places and has the number in them: the lines beside
+    /// it may be on another page, and no word may be in two of them or in none. So it does where the paragraph was laid
+    /// out again for so many pages that its lines come to ten times their number and 10,000 more.
+    /// </summary>
+    public (List<Piece> Pieces, double SpaceExtra) LineOn(int page, int index)
+    {
+        var line = _lines[index];
+        if (line.Pieces.TrueForAll(piece => piece.Number is null || piece.Number.Page == page)) return line;
+        if (_page != page && _left >= _lines.Count)
+        {
+            (_again, _page) = (_layOut(page), page);
+            _left -= Math.Max(_again.Count, _lines.Count);
+        }
+        if (_page == page && _again.Count == _lines.Count && TextBeside(_again[index].Pieces) == TextBeside(line.Pieces)) return (_again[index].Pieces, _again[index].SpaceExtra);
+        // The first piece of a number that was cut has all of it.
+        return (line.Pieces.Where(piece => piece.Number is null or { DigitsBefore: 0 }).Select(piece => piece.Number is null ? piece : piece.WithPageNumber(page)).ToList(), line.SpaceExtra);
+    }
+
+    // The text of a line with one mark for each page number that starts on it.
+    private static string TextBeside(List<Piece> pieces) =>
+        string.Concat(pieces.Select(piece => piece.Number is null ? piece.Text : piece.Number.DigitsBefore == 0 ? "\0" : ""));
+}
+
+internal sealed class LineFragment : Fragment
+{
+    public List<Piece> Pieces = new();
+    public double Baseline;
+    /// <summary>
+    /// In a justified line, what each of its spaces is wider by, in points; 0 in every other line. The spaces
+    /// the line starts with are not made wider.
+    /// </summary>
+    public double SpaceExtra;
+    public bool Justified => SpaceExtra != 0;
+    /// <summary>For a line in a cell that shows the number of its page: what is on it on a given page (<see cref="NumberedParagraph"/>).</summary>
+    public Func<int, (List<Piece> Pieces, double SpaceExtra)>? OnPage;
+    public Piece? Marker;
+    public PdfStructureElement? MarkerTag;
+    public List<object>? AnchorKeys;
+    public (int Level, string Title)? Outline;
+    /// <summary>
+    /// How far above the line a link or a bookmark to it leads: to the top of the box, for the first line of a
+    /// paragraph with a border line above it.
+    /// </summary>
+    public double TargetAbove;
+
+    /// <summary>Whether all of the line is raised or lowered: the line has no other place then than that of its letters.</summary>
+    public bool MovedAsAWhole => Pieces.Count > 0 && Pieces.TrueForAll(piece => piece.Style.Shift != 0);
+
+    public override IEnumerable<object> Anchors => AnchorKeys ?? (IEnumerable<object>)Array.Empty<object>();
+
+    public override void Draw(PdfGraphics g, double x, double y, RenderContext? rc)
+    {
+        if (rc != null)
+        {
+            if (OnPage != null) (Pieces, SpaceExtra) = OnPage(rc.PageNumber);
+            if (AnchorKeys != null && !rc.Repeated) foreach (var key in AnchorKeys)
+            {
+                // A header or a footer is drawn on every page: its bookmark is on the first, unless the text has it too.
+                if (rc.Furniture is null) rc.Targets[key] = (g.Page, y - TargetAbove);
+                else rc.Targets.TryAdd(key, (g.Page, y - TargetAbove));
+            }
+            // The paragraph itself is the first key, and its bookmark the second.
+            if (AnchorKeys is [var paragraph, string name] && !rc.Repeated) rc.NoteBookmark(name, paragraph);
+            // What is on every page is not a place in the document: a heading there is no bookmark.
+            if (Outline is { } o && rc.Furniture is null && !rc.Repeated) rc.AddOutline(o.Level, o.Title, g.Page, Math.Max(0, y - TargetAbove - 4));
+        }
+        // What goes with the letters is where they are: the strokes under them, the dots of a tab and the marker of a list.
+        bool allMoved = MovedAsAWhole;
+        if (Marker != null)
+        {
+            g.Tag(MarkerTag ?? Tag);
+            g.DrawString(Marker.Text, Marker.Font, Marker.Style.Color, x + Marker.X, y + Baseline - (allMoved ? Pieces[0].Style.Rise : 0));
+        }
+        bool tagged = rc?.Tagged == true;
+        // The underline that is being drawn: one stroke under all that is underlined alike with no gap between,
+        // text and tabs. It waits for the first text it is under and is drawn in the content of that text.
+        (PdfPen Pen, double From, double To, double At, bool HasText)? under = null;
+        int underlined = 0;         // the pieces before this one have their underline, or it waits
+        bool leading = Justified;   // still among the spaces the line starts with, which justifying leaves as they are
+        int i = 0;
+        while (i < Pieces.Count)
+        {
+            var first = Pieces[i];
+            if (first.Style.Underline && i >= underlined)
+            {
+                double length = 0, t = Math.Max(0.5, first.Style.Size / 18);
+                bool hasText = false;
+                for (underlined = i; underlined < Pieces.Count && Pieces[underlined].UnderlinedWith(first, allMoved); underlined++)
+                {
+                    length += Pieces[underlined].Kern + Pieces[underlined].Width;
+                    hasText |= !Pieces[underlined].IsTab;
+                }
+                double at = y + Baseline - (allMoved ? first.Style.Rise : 0) + t * 1.5;
+                under = (new PdfPen(first.Style.Color, t), x + first.X, x + first.X + length, at, hasText);
+            }
+            if (first.IsTab)
+            {
+                // Leader dots are decoration, and so is a line under tabs alone: both stay out of the text that
+                // screen readers speak.
+                bool line = under is { HasText: false };
+                if (first.Leader != TabLeader.None || line)
+                {
+                    if (tagged) g.BeginArtifact();
+                    DrawLeader(g, first, x, y - (allMoved ? first.Style.Rise : 0));
+                    if (line) g.DrawLine(under!.Value.Pen, under.Value.From, under.Value.At, under.Value.To, under.Value.At);
+                    if (line) under = null;
+                    if (tagged) g.EndMarkedContent();
+                }
+                i++;
+                continue;
+            }
+            if (first.IsHyphen)
+            {
+                // The hyphen at a soft hyphen where the line breaks: in the content of its paragraph, read as the
+                // soft hyphen. It is not part of a link or of a link's area.
+                g.Tag(Tag);
+                g.DrawReplacedString(first.Text, LineBreaks.SoftHyphen.ToString(), first.Font, first.Style.Color, x + first.X, y + Baseline - first.Style.Rise);
+                if (under is { } line) { g.DrawLine(line.Pen, line.From, line.At, line.To, line.At); under = null; }
+                i++;
+                continue;
+            }
+            var sb = new StringBuilder(first.Text);
+            double width = first.Width;
+            int j = i + 1;
+            // The pieces of a run are drawn as one string, so a line is usually a single text operation.
+            for (; j < Pieces.Count && Pieces[j].Joins(Pieces[j - 1]); j++)
+            {
+                sb.Append(Pieces[j].Text);
+                width += Pieces[j].Kern + Pieces[j].Width;
+            }
+            // How many characters of the run are spaces that the line starts with.
+            int kept = 0;
+            for (int k = i; leading && k < j; k++)
+            {
+                if (Pieces[k].IsSpace) kept += Pieces[k].Text.Length;
+                else leading = false;
+            }
+            string text = sb.ToString();
+            bool isLink = first.Link != null || first.Target != null;
+            var area = new PdfRect(x + first.X, y, width, Height - TrailingSpace);
+            // Where the content of a cell is cut off, a link is active only on the part of its text that is shown.
+            if (isLink && rc?.Clip is { } clip)
+            {
+                area = RowFragment.Common(area, clip);
+                if (area.Width <= 0 || area.Height <= 0) isLink = false;
+            }
+            // Nothing of a link that is blank here is shown: a space where the line was broken, for example. An area for
+            // it would have no words to describe it.
+            string label = isLink ? PdfFontFace.WithoutSteering(text).Trim() : "";
+            isLink = label.Length > 0;
+            // A link gets its own structure element so the annotation can be tied to its text.
+            PdfStructureElement? linkTag = isLink && Tag != null && tagged ? Tag.AddChild("Link") : null;
+            g.Tag(linkTag ?? Tag);
+            // Measured as it is drawn: each piece was joined when it was made.
+            g.DrawSpacedString(text, first.Font, first.Style.Color, x + first.X, y + Baseline - first.Style.Rise, SpaceExtra, kept, i > 0 && Pieces[i - 1] is { IsTab: false, IsSpace: false });
+            if (under is { } stroke)
+            {
+                g.DrawLine(stroke.Pen, stroke.From, stroke.At, stroke.To, stroke.At);
+                under = null;
+            }
+            if (isLink)
+            {
+                PdfRef? annot = null;
+                if (first.Link != null) annot = g.Page.AddUriLink(area, first.Link, label);
+                else if (rc != null)
+                {
+                    var pending = g.Page.AddPageLink(area, label);
+                    rc.PendingLinks.Add((pending, first.Target!, rc.PageNumber));
+                    annot = pending.Annot;
+                }
+                if (annot != null && linkTag != null) linkTag.AddAnnotation(g.Page, annot);
+            }
+            i = j;
+        }
+    }
+
+    /// <summary>
+    /// The narrowest dot a leader is drawn with, in points. The dots of text this small cannot be seen, and there would
+    /// be more of them than memory holds: a leader of 400 points in text of a thousandth of a point is 900,000 dots.
+    /// </summary>
+    internal const double NarrowestLeaderDot = 0.05;
+
+    /// <summary>
+    /// The most dots of one leader. Only a page far wider than any real one comes to more: the dots nearest the text
+    /// after the tab are drawn, and the start of the leader is left empty. A leader is one text operation, but it
+    /// holds the code of the dot once for each dot, one character of page content in a standard font and four in
+    /// another: this is what bounds it. On a page a million points wide a leader at 11 points would otherwise have
+    /// 200,000 dots, and a contents list of 200 entries took 213 MB to lay out instead of 10.
+    /// </summary>
+    internal const int MostLeaderDots = 2000;
+
+    private void DrawLeader(PdfGraphics g, Piece tab, double x, double y)
+    {
+        if (tab.Leader != TabLeader.Dots) return;
+        double width = tab.Font.MeasureWidth(".");
+        if (!(width >= NarrowestLeaderDot)) return;
+        double dot = width * 1.6;
+        // Snap dots to a fixed grid so leaders on consecutive lines line up.
+        double start = Math.Ceiling((tab.X + 2) / dot) * dot, end = tab.X + tab.Width - 2;
+        // The dots that fit, each ending at most 0.01 points after the end.
+        double fit = Math.Floor((end + 0.01 - start) / dot);
+        if (!(fit >= 1)) return;
+        if (fit > MostLeaderDots) start += (fit - MostLeaderDots) * dot;
+        g.DrawRow('.', (int)Math.Min(fit, MostLeaderDots), dot, tab.Font, tab.Style.Color, x + start, y + Baseline);
+    }
+}
+
+/// <summary>
+/// The lines of a paragraph that has borders, with the border lines around them, or the part of such a
+/// paragraph that is on one page. A paragraph of more lines than one that is kept with the next block is one of
+/// these too, without border lines. The top line is drawn only on the part that starts the paragraph and the
+/// bottom line only on the part that ends it; the left and right lines are drawn beside every part.
+/// </summary>
+internal sealed class BorderedParagraphFragment : Fragment
+{
+    /// <summary>The lines: a list, or a <see cref="Remainder{T}"/> of one after a page break.</summary>
+    public required IReadOnlyList<LineFragment> Lines;
+    /// <summary>The pen of each side of the paragraph; null where it has no line.</summary>
+    public PdfPen? Left, Top, Right, Bottom;
+    /// <summary>The left edge of the box, measured from where the fragment is drawn, and its width.</summary>
+    public double BoxX, BoxWidth;
+    /// <summary>The room the top line and the bottom line take, each with its padding.</summary>
+    public double TopInset, BottomInset;
+    /// <summary>Space under the paragraph, outside its bottom line.</summary>
+    public double SpaceAfter;
+    /// <summary>Whether this part holds the first line of the paragraph, and whether it holds the last.</summary>
+    public bool StartsParagraph = true, EndsParagraph = true;
+    /// <summary>Keeps two lines together at either end of a paragraph that is divided between pages.</summary>
+    public bool WidowControl;
+
+    public BorderedParagraphFragment() => SplitEagerly = true;
+
+    private PdfPen? TopPen => StartsParagraph ? Top : null;
+    private PdfPen? BottomPen => EndsParagraph ? Bottom : null;
+    private double TopRoom => StartsParagraph ? TopInset : 0;
+    private double BottomRoom => EndsParagraph ? BottomInset : 0;
+
+    /// <summary>The fewest lines that may be left on the page where this part starts, and on the one after it.</summary>
+    // A marker whose text starts on the next line is kept with that line, which its line says.
+    private int LeastBefore => StartsParagraph && (WidowControl || Lines.Count > 1 && Lines[0].KeepWithNext) ? 2 : 1;
+    private int LeastAfter => WidowControl && EndsParagraph ? 2 : 1;
+
+    public override IEnumerable<object> Anchors => Lines.SelectMany(line => line.Anchors);
+
+    /// <summary>How far beneath the top of the part its last line starts.</summary>
+    public double LastLineTop => Lines.Count == 0 ? 0 : TopRoom + HeightOfLines(0) - Lines[^1].Height;
+
+    private double HeightOfLines(double sum)
+    {
+        if (Lines is Remainder<LineFragment> { IsLong: true } rest) return sum + rest.HeightOfLong;
+        for (int i = 0; i < Lines.Count; i++) sum += Lines[i].Height;
+        return sum;
+    }
+
+    /// <summary>Sets the height from the lines, the borders this part has and the space under the paragraph.</summary>
+    public BorderedParagraphFragment Measure()
+    {
+        double height = HeightOfLines(TopRoom + BottomRoom);
+        TrailingSpace = EndsParagraph ? SpaceAfter : 0;
+        Height = height + TrailingSpace;
+        return this;
+    }
+
+    // To start on a page the paragraph needs room for its top line and for the lines that must stay together.
+    public override double MinimumHeight
+    {
+        get
+        {
+            if (Lines.Count < LeastBefore + LeastAfter) return Height;
+            double height = TopRoom;
+            for (int i = 0; i < LeastBefore; i++) height += Lines[i].Height;
+            return height;
+        }
+    }
+
+    // The second part always gets the lines that must stay together at the end, also when every line would fit
+    // in the room given. The page breaker relies on that to send the end of a paragraph on to the next block.
+    public override (Fragment Head, Fragment? Tail)? Split(double available)
+    {
+        // The first part has no bottom line, so only its top line and its lines of text have to fit.
+        double used = TopRoom;
+        int fit = 0;
+        while (fit < Lines.Count && used + Lines[fit].Height <= available + 0.01) used += Lines[fit++].Height;
+        int count = Math.Min(fit, Lines.Count - LeastAfter);
+        // Where two lines cannot stay together, a line alone is better than text below the end of the page.
+        if (count < LeastBefore) count = Math.Min(fit, Lines.Count - 1);
+        return count < 1 ? null : Divide(count);
+    }
+
+    /// <summary>
+    /// Set for paper so low that no line would be seen on it. In a cell a line to a page would only make many pages
+    /// there, each with a part of every row of the table.
+    /// </summary>
+    public bool OnNoPaper;
+    /// <summary>The height, in points, of the lowest page that a reader has to show.</summary>
+    public const double LowestPaper = 3;
+
+    /// <summary>The first line, and the lines after it: at the top of a page that has room for less than one line.</summary>
+    public (Fragment Head, Fragment? Tail)? FirstLine() => Lines.Count < 2 ? null : Divide(1);
+
+    private (Fragment Head, Fragment? Tail) Divide(int count)
+    {
+        var head = Part(Lines.Take(count).ToList(), StartsParagraph, false);
+        var tail = Part(Remainder<LineFragment>.After(Lines, count), false, EndsParagraph);
+        head.TopSpace = TopSpace;
+        tail.KeepWithNext = KeepWithNext;
+        return (head, tail);
+    }
+
+    private BorderedParagraphFragment Part(IReadOnlyList<LineFragment> lines, bool starts, bool ends) => new BorderedParagraphFragment
+    {
+        Lines = lines, Left = Left, Top = Top, Right = Right, Bottom = Bottom, BoxX = BoxX, BoxWidth = BoxWidth,
+        TopInset = TopInset, BottomInset = BottomInset, SpaceAfter = SpaceAfter, StartsParagraph = starts, EndsParagraph = ends, WidowControl = WidowControl, OnNoPaper = OnNoPaper,
+    }.Measure();
+
+    public override void Draw(PdfGraphics g, double x, double y, RenderContext? rc)
+    {
+        double left = x + BoxX, right = left + BoxWidth, top = y, bottom = y + Height - TrailingSpace;
+        PdfPen? topPen = TopPen, bottomPen = BottomPen;
+        if (Left != null || Right != null || topPen != null || bottomPen != null)
+        {
+            // The lines are decoration; a screen reader must not meet them as content of the paragraph.
+            bool tagged = rc?.Tagged == true;
+            if (tagged) g.BeginArtifact();
+            // Each line lies inside the box, its outer edge on the edge of the box.
+            if (Borders.OnePen(Left, topPen, Right, bottomPen))
+            {
+                // One pen all round: a single rectangle, so that the corners are joined.
+                double width = Paragraph.BorderWidth(Left!);
+                g.DrawRectangle(Left, null, left + width / 2, top + width / 2, BoxWidth - width, bottom - top - width);
+            }
+            else
+            {
+                if (topPen != null) { double at = top + Paragraph.BorderWidth(topPen) / 2; g.DrawLine(topPen, left, at, right, at); }
+                if (bottomPen != null) { double at = bottom - Paragraph.BorderWidth(bottomPen) / 2; g.DrawLine(bottomPen, left, at, right, at); }
+                if (Left != null) { double at = left + Paragraph.BorderWidth(Left) / 2; g.DrawLine(Left, at, top, at, bottom); }
+                if (Right != null) { double at = right - Paragraph.BorderWidth(Right) / 2; g.DrawLine(Right, at, top, at, bottom); }
+            }
+            if (tagged) g.EndMarkedContent();
+        }
+        double lineTop = y + TopRoom;
+        foreach (var line in Lines)
+        {
+            line.Draw(g, x, lineTop, rc);
+            lineTop += line.Height;
+        }
+    }
+}
+
+/// <summary>How much a row gives up of what it keeps together when it is divided: nothing, or all of it, or its first piece alone where nothing fits.</summary>
+internal enum Keeping { Kept, AsFits, Forced }
+
+/// <summary>
+/// The parts of joined rows made while one piece of a page is divided, for each room that was asked for. A cut above a
+/// row and a cut inside the row before it divide the same cells with different rooms, so tables inside cells would
+/// double the work with each depth. The rooms repeat from one depth to the next, so each part is made once. Only one
+/// of the parts made of a piece is ever placed. They are kept for one division only: the rows would otherwise hold
+/// all the parts of a table until its last page.
+/// </summary>
+internal sealed class PartsMade
+{
+    private Dictionary<(SpanGroupFragment, double, Keeping, bool), (Fragment Head, Fragment? Tail)?>? _parts;
+
+    public bool TryGet(SpanGroupFragment of, double available, Keeping keeping, bool dropSpace, out (Fragment Head, Fragment? Tail)? parts)
+    {
+        parts = null;
+        return _parts != null && _parts.TryGetValue((of, available, keeping, dropSpace), out parts);
+    }
+
+    public void Add(SpanGroupFragment of, double available, Keeping keeping, bool dropSpace, (Fragment Head, Fragment? Tail)? parts) =>
+        (_parts ??= new()).Add((of, available, keeping, dropSpace), parts);
+}
+
+/// <summary>A row of a table, or the rows that cells spanning them join: what is divided between pages by the rules of a row.</summary>
+internal abstract class TableRowsFragment : Fragment
+{
+    public bool CanSplit = true;
+    /// <summary>
+    /// The row, or the last of the joined rows, was given <see cref="TableRow.KeepWithNext"/>. Whether it is kept, which
+    /// <see cref="Fragment.KeepWithNext"/> says, is decided when the room of the page is known.
+    /// </summary>
+    public bool AskedToKeep;
+
+    // First where each cell keeps together what it keeps together. At the top of a page that may leave nothing to
+    // place, and then a cell gives as much as fits. Where not even that is anything, the first piece of a cell is
+    // placed alone, though it runs over the bottom of the page, and what follows it goes on to the next part.
+    public override (Fragment Head, Fragment? Tail)? Split(double available) => Split(available, dropSpace: false);
+
+    /// <summary>
+    /// Divides the row as <see cref="Split(double)"/> does, but where the first piece of a cell that is not space
+    /// has no room beneath the space above it and would have a line wholly beneath the part, the space is dropped
+    /// and the piece is divided as at the top of a page, if its first part then fits. The page breaker asks for that
+    /// only where the row would otherwise be placed running over the bottom of the page.
+    /// </summary>
+    public (Fragment Head, Fragment? Tail)? SplitDroppingSpace(double available)
+    {
+        // The page breaker asks beforehand whether the header rows leave room, and then for the same parts to place.
+        // They are kept until then and no longer: each rest would hold the parts of the next.
+        var made = _divided;
+        _divided = null;
+        if (made != null && Math.Abs(made.Available - available) < 1e-6) return made.Parts;
+        _divided = new Divided(available, Split(available, dropSpace: true));
+        return _divided.Parts;
+    }
+
+    private sealed record Divided(double Available, (Fragment Head, Fragment? Tail)? Parts);
+    private Divided? _divided;
+
+    // made: the parts made so far of the piece that this one is in; null for a piece of a page.
+    internal (Fragment Head, Fragment? Tail)? Split(double available, bool dropSpace, PartsMade? made = null)
+    {
+        made ??= new PartsMade();
+        return Divide(available, Keeping.Kept, dropSpace, made) ?? Divide(available, Keeping.AsFits, dropSpace, made) ?? Divide(available, Keeping.Forced, dropSpace, made);
+    }
+
+    internal abstract (Fragment Head, Fragment? Tail)? Divide(double available, Keeping keeping, bool dropSpace, PartsMade made);
+}
+
+internal sealed class RowFragment : TableRowsFragment
+{
+    public sealed class CellBox
+    {
+        public double X, Width, Height, ContentHeight;
+        public PdfColor? Background;
+        public VerticalAlignment VAlign;
+        public Borders? Borders;
+        /// <summary>What is in the cell: a list, or a <see cref="Remainder{T}"/> of one after a page break.</summary>
+        public IReadOnlyList<Fragment> Content = new List<Fragment>();
+        public PdfStructureElement? Tag;
+        public int RowSpan = 1;
+        /// <summary>The number of the first column the cell is in; the first column is 1.</summary>
+        public int Column;
+        /// <summary>The content is taller than the room between the padding of a row with an exact height.</summary>
+        public bool TooTall;
+        /// <summary>The content is so tall that it would pass the bottom edge of the cell, and is cut off there.</summary>
+        public bool Clipped;
+
+        /// <summary>How far beneath the padding the content starts, for its place at the top, in the middle or at the bottom.</summary>
+        public double Aligned(double padding)
+        {
+            double free = Height - 2 * padding - ContentHeight;
+            return VAlign switch { VerticalAlignment.Center => free / 2, VerticalAlignment.Bottom => free, _ => 0 };
+        }
+
+        // Where the last piece made smaller is, counted from the end of the content: 1 is the last piece, 0 is none,
+        // and -1 is not looked for. What is left of a divided cell ends as the cell does, so it is the same there, but
+        // for the first piece: that may be what is left of a piece that was itself divided.
+        private int _lastSmaller = -1;
+
+        /// <summary>Whether the content holds an image that was made smaller, as <see cref="Fragment.MadeSmaller"/> says.</summary>
+        public bool HoldsImageMadeSmaller
+        {
+            get
+            {
+                // The pieces after the first are pieces of the cell, and were looked at for it. The first may be what is
+                // left of a piece that was divided, and answers for itself: what is left of joined rows that all have an
+                // exact height starts with a row that has none, and then counts where the rows did not.
+                if (_lastSmaller >= 0) return Content.Count > 0 && (_lastSmaller > 0 && _lastSmaller < Content.Count || Content[0].MadeSmaller);
+                for (int i = 0; i < Content.Count; i++) if (Content[i].MadeSmaller) return true;
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Notes that this is what is left of a cell that was divided. The content of the cell is looked through for
+        /// the first of its parts, and not again for each: a cell may be divided over hundreds of pages. Joined rows
+        /// in the cell must be one piece already, as they are when anything is divided.
+        /// </summary>
+        public void GoesOnFrom(CellBox cell)
+        {
+            if (cell._lastSmaller < 0)
+            {
+                int i = cell.Content.Count;
+                while (i > 0 && !cell.Content[i - 1].MadeSmaller) i--;
+                cell._lastSmaller = i == 0 ? 0 : cell.Content.Count - i + 1;
+            }
+            _lastSmaller = cell._lastSmaller;
+        }
+    }
+
+    public List<CellBox> Cells = new();
+    public double Padding;
+    private bool? _madeSmaller;
+    // Looked at once, when the cells have their content: a table in a cell of a table asks what it holds, and so
+    // on down. A row with an exact height is as tall as it says, whatever it holds.
+    public override bool MadeSmaller => _madeSmaller ??= ExactHeight is null && HoldsImageMadeSmaller;
+    internal bool HoldsImageMadeSmaller
+    {
+        get
+        {
+            foreach (var c in Cells) if (c.HoldsImageMadeSmaller) return true;
+            return false;
+        }
+    }
+    public PdfStructureElement? RowTag;
+    /// <summary>A cell that spans rows joins this row to the next one, and neither is a header row.</summary>
+    public bool JoinedToNext;
+    /// <summary>The height the row was given, where it has an exact one (<see cref="TableRow.Height"/>).</summary>
+    public double? ExactHeight;
+    /// <summary>The exact height that the warning about content cut off names, in what is left of a row that had one.</summary>
+    public double? CutOffHeight;
+    /// <summary>The least height the row was given (<see cref="TableRow.MinHeight"/>).</summary>
+    public double LeastHeight;
+    /// <summary>The row of the document and its number in its table, header rows counted, which warnings name.</summary>
+    public TableRow? Source;
+    public int RowNumber;
+    /// <summary>The room the page had for the row. The page breaker sets it when the row did not fit on an empty page.</summary>
+    public double? RoomOnPage;
+    /// <summary>The room the page had for a row of a divided group, where not even the start of what is in the row fits there.</summary>
+    public double? RoomForStart;
+    /// <summary>
+    /// The row is one of rows joined by a cell that are one piece (<see cref="SpanGroupFragment"/>). What is in it
+    /// stays on the page (<see cref="StartOf"/>) where it has an exact height too.
+    /// </summary>
+    public bool InGroup;
+
+    public override IEnumerable<object> Anchors => Cells.SelectMany(c => c.Content).SelectMany(f => f.Anchors);
+
+    // A row that may be divided needs room for the start of each cell: its first piece of content with what that
+    // is kept with (two lines of a paragraph, the header rows of a table and its first row). A row that has no
+    // place to be divided at needs all of its height.
+    public override double MinimumHeight
+    {
+        get
+        {
+            if (!SplitEagerly || !CanSplit) return Height;
+            double first = 0;
+            bool divisible = false;
+            foreach (var c in Cells)
+            {
+                if (c.Content.Count == 0) continue;
+                double start = LeadingKeepHeight(c.Content, 0, out _);
+                first = Math.Max(first, start);
+                divisible |= start < c.ContentHeight - 0.01;
+            }
+            return divisible ? Math.Min(Height, first + 2 * Padding) : Height;
+        }
+    }
+
+    /// <summary>
+    /// How much more room the row needs to start than <see cref="MinimumHeight"/> says, where the page has the given
+    /// room for it. A row whose content all fits in the room is not divided there: it needs room for its least height.
+    /// </summary>
+    public double MoreToStart(double room)
+    {
+        double least = MinimumHeight;
+        if (least >= Height || Height <= room + 0.01) return 0;
+        foreach (var c in Cells)
+        {
+            // Space at the end does not count: where only that does not fit, it is dropped and the row is not divided.
+            int count = c.Content.Count;
+            while (count > 0 && c.Content[count - 1] is GapFragment) count--;
+            if (count > 0 && ContentHeightOf(count == c.Content.Count ? c.Content : c.Content.Take(count).ToList()) + 2 * Padding > room + 0.01) return 0;
+        }
+        return Height - least;
+    }
+
+    internal override (Fragment Head, Fragment? Tail)? Divide(double available, Keeping keeping, bool dropSpace, PartsMade made)
+    {
+        if (!CanSplit) return null;
+        double room = available - 2 * Padding;
+        var head = Clone();
+        var tail = Clone();
+        bool moved = false, left = false;
+        foreach (var c in Cells)
+        {
+            var hc = CloneBox(c);
+            var tc = CloneBox(c);
+            (hc.Content, tc.Content) = DivideCell(c.Content, room, keeping, dropSpace, Padding, made);
+            // Blank space is no part of its own: a part holds more than space, and space left at the foot of a
+            // part ends there. Where only space is left, nothing goes on to a next part.
+            if (tc.Content.All(f => f is GapFragment)) tc.Content = [];
+            tc.GoesOnFrom(c);
+            moved |= hc.Content.Any(f => f is not GapFragment);
+            left |= tc.Content.Count > 0;
+            head.Cells.Add(hc);
+            tail.Cells.Add(tc);
+        }
+        if (!moved) return null;
+        // Where all of the row fits, it is not divided: it keeps the height it was given. Only space dropped at
+        // its foot is taken from it, never its least height.
+        if (!left && head.Cells.Select((c, n) => c.Content.Count == Cells[n].Content.Count).All(same => same)) return null;
+        head.Finish(left ? 0 : LeastHeight);
+        head.TopSpace = TopSpace;
+        if (!left) return (head, null);
+        tail.Finish(0);
+        tail.RepeatOnNewPage = RepeatOnNewPage;
+        tail.SplitEagerly = SplitEagerly;
+        return (head, tail);
+    }
+
+    /// <summary>The content of a cell divided into what is on this page and what goes on to the next.</summary>
+    internal static (IReadOnlyList<Fragment> Head, IReadOnlyList<Fragment> Tail) DivideCell(IReadOnlyList<Fragment> content, double room, Keeping keeping, bool dropSpace, double padding, PartsMade made)
+    {
+        double used = 0;
+        int k = 0;
+        for (; k < content.Count; k++)
+        {
+            var f = content[k];
+            double h = (k == 0 ? 0 : f.TopSpace) + f.Height - f.TrailingSpace;
+            if (used + h > room + 0.01) break;
+            used += (k == 0 ? 0 : f.TopSpace) + f.Height;
+        }
+        if (k == content.Count) return (content, []);
+        // The piece that does not fit is divided where it can be: a paragraph between its lines, a table between
+        // its rows or inside one. Kept together are a piece that is kept with the next, and a row of a table that
+        // keeps its rows together unless it starts the part, as it does at the top of a page.
+        var next = content[k];
+        bool kept = keeping == Keeping.Kept;
+        (Fragment Head, Fragment? Tail)? part = null, first = null;
+        if (!kept || !next.KeepWithNext && (k == 0 || next.SplitEagerly || next is not TableRowsFragment))
+        {
+            double rest = room - used - (k == 0 ? 0 : next.TopSpace);
+            part = next is TableRowsFragment row ? (keeping == Keeping.Forced && k == 0 ? row.Split(rest, dropSpace, made) : row.Divide(rest, keeping == Keeping.Kept ? Keeping.Kept : Keeping.AsFits, false, made)) : next.Split(rest);
+            first = part;
+            // A first part kept as tall as its row's least height that does not fit here goes on whole to the
+            // next part, as such a row does on a page.
+            if (part is { } over && next is TableRowsFragment && !(keeping == Keeping.Forced && k == 0) && over.Head.Height - over.Head.TrailingSpace > rest + 0.01) part = null;
+        }
+        if (part is { } divided)
+        {
+            var head = new List<Fragment>(k + 1);
+            for (int i = 0; i < k; i++) head.Add(content[i]);
+            head.Add(divided.Head);
+            return (head, Remainder<Fragment>.After(content, k + 1, divided.Tail));
+        }
+        // Not after a piece that is kept with the next: two lines of a paragraph stay together at either end.
+        if (kept) while (k > 0 && content[k - 1].KeepWithNext) k--;
+        var placed = content.Take(k).ToList();
+        // Space that does not fit where the part ends is dropped there: it starts no part.
+        int resume = k;
+        while (resume < content.Count && content[resume] is GapFragment) resume++;
+        // Nothing fits, and nothing else of the row is placed: the first piece that is not space, alone.
+        if (keeping == Keeping.Forced && placed.All(f => f is GapFragment) && resume < content.Count)
+        {
+            // Where the space above it leaves it no room, the space is dropped and the piece starts the part. Where
+            // the row would otherwise run over the bottom of the page with a line of the piece wholly beneath it,
+            // the piece is divided as at the top of a page, where its first part then fits on the page. Otherwise
+            // it is placed whole.
+            var piece = content[resume];
+            // A piece that starts the cell was divided for this room above. Doing it again at every depth of tables
+            // inside cells would double the work with each.
+            bool again = k == 0 && resume == 0;
+            bool shorten = dropSpace && LastShown(piece, room + padding + 0.01) > room + padding + 0.01;
+            if (!again && (shorten || piece is SpanGroupFragment)) first = piece is TableRowsFragment row ? row.Split(room, dropSpace, made) : piece.Split(room);
+            if (shorten && first is { } started
+                && started.Head.Height - started.Head.TrailingSpace <= room + 0.01)
+                return (new List<Fragment> { started.Head }, Remainder<Fragment>.After(content, resume + 1, started.Tail));
+            // Where the page has room for less than its first line, a paragraph goes on a line to a page, as it does
+            // outside a table: it never runs whole over the bottom, but on paper that would show no line.
+            if (piece is BorderedParagraphFragment { OnNoPaper: false } lines && (again || shorten ? first : lines.Split(room)) is null && lines.FirstLine() is { } line)
+                return (new List<Fragment> { line.Head }, Remainder<Fragment>.After(content, resume + 1, line.Tail));
+            // Of rows joined by a cell no more than the first is placed so, as of rows that nothing joins.
+            if (piece is SpanGroupFragment && first is { } begun)
+                return (new List<Fragment> { begun.Head }, Remainder<Fragment>.After(content, resume + 1, begun.Tail));
+            placed = [content[resume++]];
+        }
+        return (placed, Remainder<Fragment>.After(content, resume));
+    }
+
+    /// <summary>
+    /// How far beneath the top of a piece the last of what it shows starts: the top of its last line of text, and
+    /// the bottom of anything else. Where that is beneath the bottom of the page, something of the piece is wholly
+    /// off the page. Blank space and padding show nothing. What is asked is whether that is farther down than the
+    /// limit, so the search ends at the first thing that is, and does not go through all that is left of a long cell.
+    /// </summary>
+    internal static double LastShown(Fragment f, double limit)
+    {
+        switch (f)
+        {
+            case SpanGroupFragment group: return group.LastShown(limit);
+            case GapFragment: return 0;
+            case LineFragment: return 0;
+            case BorderedParagraphFragment p when p.Lines.Count > 0: return p.LastLineTop;
+            // Inside it the limit is a point farther down, so that the last bits of the sums do not count.
+            case RowFragment row:
+                double most = 0;
+                foreach (var c in row.Cells)
+                {
+                    double y = 0;
+                    for (int i = 0; i < c.Content.Count && row.Padding + most <= limit; i++)
+                    {
+                        var piece = c.Content[i];
+                        if (i > 0) y += piece.TopSpace;
+                        if (piece is not GapFragment) most = Math.Max(most, y + LastShown(piece, limit - row.Padding - y + 1));
+                        y += piece.Height;
+                    }
+                }
+                return row.Padding + most;
+            default: return f.Height - f.TrailingSpace;
+        }
+    }
+
+    /// <summary>
+    /// How far beneath the padding of its cell the content starts, where the page ends as far beneath the top of the
+    /// row as the room says. A row that is not divided keeps its least height, though it passes the bottom of the page
+    /// with it: what a cell puts in the middle or at the bottom is then moved up as far as it takes to be on the page,
+    /// and never above the place of content at the top. So it is in rows joined by a cell. Another row shows its content
+    /// where its height puts it; where that is an exact height, a warning says that it passes the page.
+    /// </summary>
+    internal double StartOf(CellBox c, double room)
+    {
+        // Content that is too tall for a row with an exact height starts at the top, wherever the cell puts its content.
+        double start = c.TooTall ? 0 : c.Aligned(Padding);
+        bool moves = InGroup || ExactHeight is null && LeastHeight > 0;
+        if (!moves || c.Height <= room + 0.01) return start;
+        return Math.Max(0, Math.Min(start, room - 2 * Padding - c.ContentHeight));
+    }
+
+    /// <summary>
+    /// How far beneath the top of a piece its text and its pictures reach, where the page ends as far beneath that top
+    /// as the room says. Blank space and empty rows show neither.
+    /// </summary>
+    internal static double Reach(Fragment f, double room) => f switch
+    {
+        GapFragment or FrameFragment => 0,
+        SpanGroupFragment group => group.Reach(room),
+        RowFragment row => row.Cells.Select(c => Reach(c, row.Padding, row.StartOf(c, room), room)).DefaultIfEmpty(0).Max(),
+        _ => f.Height - f.TrailingSpace,
+    };
+
+    /// <summary>The same for a cell whose content starts as far beneath its padding as the third argument says.</summary>
+    internal static double Reach(CellBox c, double padding, double start, double room)
+    {
+        double most = 0, y = padding + start;
+        for (int i = 0; i < c.Content.Count; i++)
+        {
+            if (i > 0) y += c.Content[i].TopSpace;
+            double reach = Reach(c.Content[i], room - y);
+            if (reach > 0) most = Math.Max(most, y + reach);
+            y += c.Content[i].Height;
+        }
+        // What is cut off is not shown.
+        return c.Clipped ? Math.Min(most, c.Height) : most;
+    }
+
+    // The parts of a row are the row the warnings name.
+    internal RowFragment Clone() => new() { Padding = Padding, RowTag = RowTag, CanSplit = CanSplit, Tag = Tag, Source = Source, RowNumber = RowNumber, CutOffHeight = CutOffHeight, InGroup = InGroup };
+
+    /// <summary>The row once more, with a list of cells of its own that holds the same cells.</summary>
+    internal RowFragment Copy() => new()
+    {
+        Padding = Padding, RowTag = RowTag, CanSplit = CanSplit, Tag = Tag, Source = Source, RowNumber = RowNumber, ExactHeight = ExactHeight, LeastHeight = LeastHeight, CutOffHeight = CutOffHeight,
+        SplitEagerly = SplitEagerly, Height = Height, InGroup = InGroup, Cells = new List<CellBox>(Cells),
+    };
+
+    internal static CellBox CloneBox(CellBox c) => new() { X = c.X, Width = c.Width, Background = c.Background, VAlign = VerticalAlignment.Top, Borders = c.Borders, Tag = c.Tag };
+
+    /// <summary>Computes the row height from its cells (used for rows without row spans).</summary>
+    public void Finish(double minHeight)
+    {
+        double max = 0;
+        foreach (var c in Cells)
+        {
+            c.ContentHeight = ContentHeightOf(c.Content);
+            max = Math.Max(max, c.ContentHeight);
+        }
+        Height = Math.Max(minHeight, max + 2 * Padding);
+        foreach (var c in Cells) c.Height = Height;
+    }
+
+    public static double ContentHeightOf(IReadOnlyList<Fragment> content)
+    {
+        double h = 0;
+        if (content is Remainder<Fragment> { IsLong: true } rest) h = rest.HeightOfLong;
+        else for (int i = 0; i < content.Count; i++) h = content[i].AddTo(h, i == 0 ? 0 : content[i].TopSpace);
+        // Blank space under the last block is not needed inside a cell.
+        if (content.Count > 0) h -= content[^1].TrailingSpace;
+        return h;
+    }
+
+    /// <summary>The part that two rectangles have in common. It has no width or no height where they do not meet.</summary>
+    public static PdfRect Common(PdfRect a, PdfRect b)
+    {
+        double left = Math.Max(a.X, b.X), top = Math.Max(a.Y, b.Y);
+        return new PdfRect(left, top, Math.Max(0, Math.Min(a.Right, b.Right) - left), Math.Max(0, Math.Min(a.Bottom, b.Bottom) - top));
+    }
+
+    internal static string Points(double value) => Math.Round(value, 2).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>How the text of the row begins, for a warning: about 30 characters of it. Empty for a row without text.</summary>
+    private string TextStart()
+    {
+        const int length = 30;
+        var sb = new StringBuilder();
+        foreach (var c in Cells)
+        {
+            foreach (var f in c.Content)
+            {
+                if (f is not LineFragment line) continue;
+                sb.Append(' ');
+                foreach (var piece in line.Pieces) sb.Append(piece.IsTab ? " " : piece.Text);
+            }
+            if (sb.Length > 4 * length) break;
+        }
+        string text = string.Join(' ', sb.ToString().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (text.Length <= length) return text;
+        int cut = char.IsHighSurrogate(text[length - 1]) ? length - 1 : length;
+        return text[..cut].TrimEnd() + "...";
+    }
+
+    /// <summary>
+    /// The start of a warning about this row, enough to find the row: its number, where its table is, the page
+    /// and how its text begins. What happened follows it in the same sentence.
+    /// </summary>
+    private string Named(RenderContext rc, int page, bool first = false)
+    {
+        string text = TextStart();
+        return $"{(first ? "Row" : "row")} {RowNumber} (header rows counted) of a table in {Where(rc)} on page {page}" + (text.Length == 0 ? "" : $", the row that begins \"{text}\",");
+    }
+
+    /// <summary>What the table is in, in the words a warning uses.</summary>
+    private static string Where(RenderContext rc) =>
+        rc.Container ?? rc.Furniture switch { "Header" => "the header", "Footer" => "the footer", _ => "the text of a section" };
+
+    /// <summary>Records that the columns of the table this row is the first of were made narrower than they were given.</summary>
+    private static void WarnOfWidth(RenderContext rc, Table table, double columns, double room)
+    {
+        rc.Warn(LayoutWarningKind.TableMadeNarrower, table, page =>
+            $"The columns of a table in {Where(rc)} on page {page}{TableStart(table)} are {Points(columns)} points wide together and there is room for {Points(room)}, " +
+            $"so each was made narrower, to {Points(room / columns * 100)} % of its width{(table.ColumnList.Any(c => c.Width is null) || table.ColumnCount() > table.ColumnList.Count ? ", and nothing was left for a column without a width" : "")}.");
+    }
+
+    private static string TableStart(Table table)
+    {
+        string text = table.FirstText();
+        return text.Length == 0 ? "" : $", the table that begins \"{text}\",";
+    }
+
+    /// <summary>
+    /// Records what went wrong with a row that has an exact height, or with a cell that spans rows. A row that
+    /// is drawn again is reported once.
+    /// </summary>
+    private void Warn(RenderContext rc, double y)
+    {
+        if (Source is null) return;
+        if (rc.Narrowed != null && rc.Narrowed.TryGetValue(Source, out var narrowed)) WarnOfWidth(rc, narrowed.Table, narrowed.Columns, narrowed.Room);
+        if (rc.ColumnsWithoutRoom != null && rc.ColumnsWithoutRoom.TryGetValue(Source, out var without))
+            rc.Warn(LayoutWarningKind.ColumnWithoutRoom, without.Table, page =>
+                $"Column {without.Column} of a table in {Where(rc)} on page {page}{TableStart(without.Table)} has no width, and the columns that have one leave it {Points(without.Left)} of the {Points(without.Room)} points " +
+                "there are, which is too little for its content: the content runs over the edge of the column.");
+        // The room beneath the header rows is known for the text of a section only, so only there is it reported.
+        bool inText = rc.Container is null && rc.Furniture is null;
+        if (inText && RoomOnPage is null)
+        {
+            foreach (var c in Cells)
+            {
+                if (c.RowSpan < 2 || !(y + c.Height > rc.PageBottom + 0.01)) continue;
+                double room = Math.Max(0, rc.PageBottom - y);
+                rc.Warn(LayoutWarningKind.SpanTallerThanPage, Source, page =>
+                    $"The cell in column {c.Column} of {Named(rc, page)} spans {c.RowSpan} rows that are {Points(c.Height)} points high together and the page has room for {Points(room)}, " +
+                    "so the cell runs over the bottom margin: rows joined by a cell are divided between pages, but not rows that are repeated at the top of each page, and nothing is divided on a page whose margins leave no room.");
+                break;
+            }
+        }
+        if (RoomForStart is { } start)
+            rc.Warn(LayoutWarningKind.SpanTallerThanPage, Source, page =>
+                $"{Named(rc, page, first: true)} is joined to other rows by a cell that spans them. Such rows are divided between pages, but the page has room for {Points(start)} points of this one, " +
+                "which is too little for the start of what is in it, so it runs over the bottom margin. Give the page more room, or put less into the row.");
+        if ((ExactHeight ?? CutOffHeight) is not { } height) return;
+        if (ExactHeight != null && RoomOnPage is { } left)
+            rc.Warn(LayoutWarningKind.RowTallerThanPage, Source, page =>
+                $"{Named(rc, page, first: true)} has an exact height of {Points(height)} points and the page has room for {Points(left)}, " +
+                $"so the row runs over the bottom margin: a row with an exact height is not divided between pages. Give the row a smaller {nameof(TableRow.Height)}, or a {nameof(TableRow.MinHeight)} instead.");
+        var columns = new List<int>();
+        double missing = 0;
+        foreach (var c in Cells)
+        {
+            if (!c.Clipped) continue;
+            columns.Add(c.Column);
+            missing = Math.Max(missing, c.ContentHeight + 2 * Padding - c.Height);
+        }
+        if (columns.Count == 0) return;
+        string cells = columns.Count == 1 ? "column " + columns[0] : "columns " + string.Join(", ", columns.Take(columns.Count - 1)) + " and " + columns[^1];
+        // Rounded up, so that the height named is enough.
+        double enough = Math.Ceiling((height + missing) * 100 - 0.0001) / 100;
+        rc.Warn(LayoutWarningKind.ContentClipped, Source, page =>
+            $"{Named(rc, page, first: true)} has an exact height of {Points(height)} points and the content in {cells} is taller, " +
+            $"so it was cut off at the bottom edge of its cell: a row height of {Points(enough)} points shows all of it.");
+    }
+
+    /// <summary>
+    /// Draws the content of a cell that is taller than the cell, cut off at the edges of the cell. The text is
+    /// all written, so it stays content of the cell for a screen reader; only what is shown of it is less.
+    /// </summary>
+    private void DrawClipped(CellBox c, PdfGraphics g, double x, double y, double cy, RenderContext? rc)
+    {
+        var cell = new PdfRect(x + c.X, y, c.Width, c.Height);
+        // A saved graphics state holds whole pieces of marked content, never a part of one: what is open ends
+        // before the state is saved, and again before it is restored. Where the row as a whole is an artifact,
+        // as a header row repeated on a later page is, that artifact ends too, and another is started inside
+        // the state and after it.
+        bool tagged = rc?.Tagged == true;
+        string? artifact = tagged ? rc!.Artifact : null;
+        if (tagged) g.EndMarkedContent();
+        g.Save();
+        g.ClipRectangle(cell.X, cell.Y, cell.Width, cell.Height);
+        if (artifact != null) g.BeginArtifact(artifact.Length == 0 ? null : artifact);
+        var outer = rc?.Clip;
+        if (rc != null) rc.Clip = outer is { } around ? Common(around, cell) : cell;
+        DrawContent(c, g, x, cy, rc);
+        if (tagged) g.EndMarkedContent();
+        g.Restore();
+        if (artifact != null) g.BeginArtifact(artifact.Length == 0 ? null : artifact);
+        if (rc is null) return;
+        rc.Clip = outer;
+        if (outer != null || rc.Deferred.Count == 0) return;
+        var frames = rc.Deferred;
+        rc.Deferred = new List<FrameFragment>();
+        foreach (var frame in frames) frame.Draw(g, 0, 0, rc);
+    }
+
+    private void DrawContent(CellBox c, PdfGraphics g, double x, double cy, RenderContext? rc)
+    {
+        // A table among the content is in a cell, whatever this table is in.
+        string? around = rc?.Container;
+        if (rc != null) rc.Container = "a cell of another table";
+        for (int i = 0; i < c.Content.Count; i++)
+        {
+            var f = c.Content[i];
+            if (i > 0) cy += f.TopSpace;
+            f.Draw(g, x + c.X + LayoutEngine.SidePadding(Padding, c.Width), cy, rc);
+            cy = f.AddTo(cy);
+        }
+        if (rc != null) rc.Container = around;
+    }
+
+    public override void Draw(PdfGraphics g, double x, double y, RenderContext? rc)
+    {
+        bool tagged = rc?.Tagged == true;
+        if (rc != null) Warn(rc, y);
+        // Attach the row and every cell in column order so empty cells still appear in the structure.
+        if (tagged && RowTag != null)
+        {
+            RowTag.Attach();
+            foreach (var c in Cells) c.Tag?.Attach();
+        }
+        if (Cells.Any(c => c.Background != null))
+        {
+            if (tagged) g.BeginArtifact();
+            foreach (var c in Cells)
+                if (c.Background is { } bg) g.DrawRectangle(null, bg, x + c.X, y, c.Width, c.Height);
+            if (tagged) g.EndMarkedContent();
+        }
+        foreach (var c in Cells)
+        {
+            // Joined rows are kept above the bottom of the page wherever they are drawn.
+            double cy = y + Padding + StartOf(c, ((InGroup ? rc?.PageBottom : rc?.ContentEnd) ?? double.PositiveInfinity) - y);
+            if (c.Clipped) DrawClipped(c, g, x, y, cy, rc);
+            else DrawContent(c, g, x, cy, rc);
+        }
+        if (Cells.Any(c => c.Borders != null))
+        {
+            if (tagged) g.BeginArtifact();
+            foreach (var c in Cells)
+            {
+                if (c.Borders is not { } b) continue;
+                double l = x + c.X, r = l + c.Width, t = y, bt = y + c.Height;
+                if (Borders.OnePen(b.Left, b.Top, b.Right, b.Bottom))
+                {
+                    g.DrawRectangle(b.Left, null, l, t, c.Width, c.Height);
+                    continue;
+                }
+                if (b.Top != null) g.DrawLine(b.Top, l, t, r, t);
+                if (b.Bottom != null) g.DrawLine(b.Bottom, l, bt, r, bt);
+                if (b.Left != null) g.DrawLine(b.Left, l, t, l, bt);
+                if (b.Right != null) g.DrawLine(b.Right, r, t, r, bt);
+            }
+            if (tagged) g.EndMarkedContent();
+        }
+    }
+}
+
+internal static class LayoutEngine
+{
+    public static List<Fragment> LayoutBlocks(IReadOnlyList<Block> blocks, double width, LayoutContext ctx, ResolvedStyle style, PdfStructureElement? parent, TextAlignment? alignOverride = null, bool mergeSingleParagraph = false)
+    {
+        // A table cell holding one plain paragraph carries its text directly; an extra P element per
+        // cell would double the size of the structure tree of large tables for no benefit.
+        if (mergeSingleParagraph && blocks.Count == 1 && blocks[0] is Paragraph only && string.IsNullOrEmpty(only.ListMarker) && ctx.Styles.HeadingOf(only) is (0, null))
+            return LayoutParagraph(only, width, ctx, style, ctx.Tagged ? parent : null, null, alignOverride, tagIsParent: true);
+        var result = new List<Fragment>();
+        for (int i = 0; i < blocks.Count; i++)
+            result.AddRange(LayoutBlock(blocks[i], width, ctx, style, parent, i > 0 ? blocks[i - 1] : null, alignOverride));
+        return result;
+    }
+
+    public static List<Fragment> LayoutBlock(Block block, double width, LayoutContext ctx, ResolvedStyle style, PdfStructureElement? parent, Block? previous, TextAlignment? alignOverride = null)
+    {
+        if (!ctx.Tagged) parent = null;
+        switch (block)
+        {
+            case Paragraph p: return LayoutParagraph(p, width, ctx, style, parent, previous, alignOverride);
+            case Table t: return LayoutTable(t, width, ctx, style, parent);
+            case TextFrame tf: return new List<Fragment> { LayoutFrame(tf, width, ctx, style, parent) };
+            case TableOfContents toc: return LayoutToc(toc, width, ctx, style, parent);
+            case PageBreak: return new List<Fragment> { new GapFragment { IsPageBreak = true } };
+            case Spacer s: return new List<Fragment> { new GapFragment { Height = s.Height, TrailingSpace = s.Height } };
+            case HorizontalLine r:
+                return new List<Fragment> { new RuleFragment { Pen = r.Pen, Width = width, TopSpace = r.SpaceBefore, Offset = r.Pen.Width / 2, Height = r.Pen.Width + r.SpaceAfter, TrailingSpace = r.SpaceAfter } };
+            case ImageBlock im:
+            {
+                var (w, h) = im.SizeIn(width);
+                // One that is taller than a page's room would run off it: it is made smaller, in proportion. Not to
+                // a speck: where the room is less than half an inch, the image keeps its size.
+                bool shrunk = !ctx.InFurniture && h > ctx.ImageRoom + 0.01 && ctx.ImageRoom >= LeastImageRoom;
+                if (shrunk)
+                {
+                    h = ctx.ImageRoom;
+                    w = im.Image.WidthAt(h);
+                }
+                double x = im.Alignment switch { TextAlignment.Center => (width - w) / 2, TextAlignment.Right => width - w, _ => 0 };
+                var frag = new ImageFragment { Image = im.Image, Shrunk = shrunk, X = x, W = w, H = h, TopSpace = im.SpaceBefore, Height = h + im.SpaceAfter, TrailingSpace = im.SpaceAfter };
+                if (parent != null && !string.IsNullOrWhiteSpace(im.AltText))
+                {
+                    frag.Tag = parent.AddChild("Figure");
+                    frag.Tag.AltText = im.AltText;
+                }
+                return new List<Fragment> { frag };
+            }
+            default: throw new NotSupportedException($"Unknown block type {block.GetType().Name}.");
+        }
+    }
+
+    /// <summary>
+    /// The padding at the left and the right of a cell or a frame of this width: what it was given, or, where that
+    /// leaves less than the one point that content is laid out for at the least, half of what is beside that point.
+    /// </summary>
+    internal static double SidePadding(double padding, double width) =>
+        width - 2 * padding < 1 ? Math.Min(padding, Math.Max(0, (width - 1) / 2)) : padding;
+
+    /// <summary>The least height, in points, that an image too tall for its page is made smaller to.</summary>
+    private const double LeastImageRoom = 36;
+
+    private static FrameFragment LayoutFrame(TextFrame tf, double flowWidth, LayoutContext ctx, ResolvedStyle style, PdfStructureElement? parent)
+    {
+        var setup = ctx.Setup ?? ctx.Document?.PageSetup ?? new PageSetup();
+        var size = setup.Effective;
+        double x = tf.Left + (tf.HorizontalReference == FrameReference.Margin ? setup.Margins.Left : 0);
+        double y = tf.Top + (tf.VerticalReference == FrameReference.Margin ? setup.Margins.Top : 0);
+        double pad = Math.Max(0, tf.Padding);
+        double w = tf.Width ?? Math.Max(1, size.Width - setup.Margins.Right - x);
+        double room = ctx.ImageRoom;
+        ctx.ImageRoom = double.PositiveInfinity;
+        var children = LayoutBlocks(tf.Content.BlockList, Math.Max(1, w - 2 * pad), ctx, tf.TextStyle.ApplyTo(style), parent);
+        ctx.ImageRoom = room;
+        double content = 0;
+        for (int i = 0; i < children.Count; i++) content += (i > 0 ? children[i].TopSpace : 0) + children[i].Height;
+        if (children.Count > 0) content -= children[^1].TrailingSpace;
+        return new FrameFragment { X = x, Y = y, W = w, H = tf.Height ?? content + 2 * pad, Padding = pad, Background = tf.Background, Border = tf.Border, Children = children, Sized = tf.Height is null ? null : tf };
+    }
+
+    // ---- table of contents ----------------------------------------------------------------
+
+    /// <summary>
+    /// The room in points an entry of a contents list needs beside its indent for a heading inside a cell or a frame to
+    /// be listed. A table can hold thousands of headings. With hardly any room each of them would be set letter by
+    /// letter, on a page for each letter where the page is as small, and a short document would become one of tens of
+    /// thousands of pages.
+    /// </summary>
+    private const double RoomForInsideEntries = 36;
+
+    private static List<Fragment> LayoutToc(TableOfContents toc, double width, LayoutContext ctx, ResolvedStyle style, PdfStructureElement? parent)
+    {
+        var result = new List<Fragment>();
+        var tocTag = parent?.AddChild("TOC");
+        foreach (var (heading, level, inside) in ctx.Headings)
+        {
+            if (level > toc.MaxLevel || inside && width - EntryIndent(level) < RoomForInsideEntries) continue;
+            // An entry has the look of the contents list, whatever the base style says of paragraphs.
+            var entry = new Paragraph { LeftIndent = EntryIndent(level), SpaceAfter = 3, WidowControl = false, OwnFormatOnly = true };
+            entry.TabStopList.Add(TabStop.RightEdge(TabLeader.Dots));
+            entry.Inlines.Add(new Inline(InlineKind.Text, heading.PlainText, null, null, heading));
+            entry.Inlines.Add(new Inline(InlineKind.Tab, "", null, null));
+            entry.Inlines.Add(new Inline(InlineKind.PageReference, "", null, null, heading));
+            result.AddRange(LayoutParagraph(entry, width, ctx, style, tocTag?.AddChild("TOCI"), null));
+        }
+        if (result.Count > 0) { result[^1].Height += 8; result[^1].TrailingSpace += 8; }
+        return result;
+
+        static double EntryIndent(int level) => 16 * (level - 1);
+    }
+
+    // ---- paragraphs -----------------------------------------------------------------------
+
+    private enum TokenKind { Word, Space, Break, Tab }
+    /// <summary>A word of the text; <paramref name="Field"/> says whether it is the page count or a page reference, which the last pass may write again.</summary>
+    private readonly record struct Token(TokenKind Kind, string Text, ResolvedStyle Style, string? Link, object? Target, InlineKind Field = InlineKind.Text);
+
+    private static IEnumerable<Token> Tokenize(Paragraph p, LayoutContext ctx, ResolvedStyle baseStyle)
+    {
+        // A carriage return breaks the line, and is one break with what it may be the start of: a line feed, also at the
+        // start of the next text, or a line break that was added after it. So it waits for what follows.
+        bool returned = false;
+        int taken = 0; // the marks an inline starts with that went to the word before it
+        for (int n = 0; n < p.Inlines.Count; n++)
+        {
+            var inline = p.Inlines[n];
+            var style = inline.Style?.ApplyTo(baseStyle) ?? baseStyle;
+            string text = inline.Text;
+            object? target = inline.Target;
+            switch (inline.Kind)
+            {
+                case InlineKind.LineBreak: returned = false; yield return new Token(TokenKind.Break, "", style, null, null); continue;
+                case InlineKind.Tab:
+                    if (returned) { returned = false; yield return new Token(TokenKind.Break, "", style, null, null); }
+                    yield return new Token(TokenKind.Tab, "", style, null, null); continue;
+                case InlineKind.PageNumber:
+                    ctx.UsedPageNumber = true;
+                    int number = ctx.PageNumber;
+                    if (ctx.InCell && !ctx.InFurniture)
+                    {
+                        ctx.UsedPageReferences = ctx.NumbersInCells = true;
+                        number = ctx.NumberInCells ?? (ctx.KnownPages.TryGetValue(target!, out int own) ? own : number);
+                    }
+                    text = number.ToString();
+                    break;
+                case InlineKind.PageCount:
+                    if (ctx.InFurniture) ctx.FurnitureUsesPageCount = true; else ctx.UsedPageCount = true;
+                    text = ctx.PageCount.ToString();
+                    break;
+                case InlineKind.PageReference:
+                    ctx.UsedPageReferences = true;
+                    text = target != null && ctx.KnownPages.TryGetValue(target, out int page) ? page.ToString() : "0";
+                    break;
+            }
+            int i = taken;
+            taken = 0;
+            while (i < text.Length)
+            {
+                char c = text[i];
+                if (returned)
+                {
+                    returned = false;
+                    yield return new Token(TokenKind.Break, "", style, null, null);
+                    if (c == '\n') { i++; continue; }
+                }
+                if (c == '\r') { returned = true; i++; continue; }
+                // The line and paragraph separators (U+2028, U+2029) break the line as a line end does.
+                if (c is '\n' or LineBreaks.LineSeparator or LineBreaks.ParagraphSeparator) { yield return new Token(TokenKind.Break, "", style, null, null); i++; continue; }
+                if (c == '\t') { yield return new Token(TokenKind.Tab, "", style, null, null); i++; continue; }
+                int start = i;
+                if (c == ' ')
+                {
+                    while (i < text.Length && text[i] == ' ') i++;
+                    yield return new Token(TokenKind.Space, text[start..i], style, inline.Link, target);
+                }
+                else
+                {
+                    while (i < text.Length && text[i] is not (' ' or '\t' or '\n' or '\r' or LineBreaks.LineSeparator or LineBreaks.ParagraphSeparator)) i++;
+                    string word = text[start..i];
+                    string? marks = i == text.Length && inline.Kind == InlineKind.Text ? MarksAfter(p, ref n, ref taken, style, inline, baseStyle) : null;
+                    // Only now, with its marks: how many of them were taken is counted in the text as it is.
+                    word = LineBreaks.WithoutHidden(word + marks);
+                    if (word.Length > 0) yield return new Token(TokenKind.Word, word, style, inline.Link, target, inline.Kind);
+                    if (marks is not null) break;
+                }
+            }
+        }
+        if (returned) yield return new Token(TokenKind.Break, "", baseStyle, null, null);
+    }
+
+    /// <summary>
+    /// The marks that the text after an inline starts with, where it has the same formatting: they belong to the last letter
+    /// of the inline and are measured with it, as they are drawn. Null where there are none. <paramref name="n"/> becomes
+    /// the last inline that was used up, and <paramref name="taken"/> how much of the one after it was.
+    /// </summary>
+    private static string? MarksAfter(Paragraph p, ref int n, ref int taken, ResolvedStyle style, Inline inline, ResolvedStyle baseStyle)
+    {
+        StringBuilder? marks = null;
+        while (n + 1 < p.Inlines.Count && p.Inlines[n + 1] is { Kind: InlineKind.Text } next)
+        {
+            int count = 0;
+            while (count < next.Text.Length && Fonts.JoinedCharacters.IsMark(next.Text[count])) count++;
+            if (count == 0 && next.Text.Length > 0) break;
+            if (next.Link != inline.Link || !Equals(next.Target, inline.Target) || (next.Style?.ApplyTo(baseStyle) ?? baseStyle) != style) break;
+            if (count > 0) (marks ??= new StringBuilder()).Append(next.Text, 0, count);
+            if (count < next.Text.Length) { taken = count; break; }
+            n++;
+        }
+        return marks?.ToString();
+    }
+
+    private const double DefaultTabInterval = 36;
+
+    /// <summary>
+    /// Where a tab ends that starts at <paramref name="x"/> and has text of the given width after it: where that
+    /// text starts. That is the tab stop for a left stop, and for the others the place from which the text ends
+    /// at the stop or has it in its middle, or, where that would pass the right edge, from which it ends there. A tab
+    /// ends at the right edge at the latest, and never before it starts.
+    /// </summary>
+    private static double TabEnd(IReadOnlyList<TabStop> tabStops, double x, double following, double rightEdge, out TabLeader leader)
+    {
+        TabStop? stop = null;
+        for (int k = 0; k < tabStops.Count; k++)
+        {
+            var s = tabStops[k];
+            double pos = Math.Min(s.Position, rightEdge);
+            if (pos > x + 0.01 && (stop is null || pos < Math.Min(stop.Position, rightEdge))) stop = s;
+        }
+        // After the last stop a tab goes to the next half inch.
+        double position = Math.Min(stop?.Position ?? (Math.Floor((x + 0.01) / DefaultTabInterval) + 1) * DefaultTabInterval, rightEdge);
+        leader = stop?.Leader ?? TabLeader.None;
+        double target = (stop?.Alignment ?? TabAlignment.Left) switch
+        {
+            TabAlignment.Right => position - following,
+            // Text in the middle of a stop near the right edge ends there at the latest, as long as the line has room for it.
+            TabAlignment.Center => Math.Min(position - following / 2, rightEdge - following),
+            _ => position,
+        };
+        return Math.Max(x, target);
+    }
+
+    /// <summary>The gap between a list marker and the text after it, as a part of the size of the text.</summary>
+    private const double MarkerGap = 0.4;
+    /// <summary>
+    /// The least gap at which a marker still stands clear of its text, which then stays where its indents put it. It is
+    /// narrow, and can be seen: a dot has space around it too. "10." has 0.11 of the size in Helvetica at 12 points in
+    /// an indent of 18, and such lists are common.
+    /// </summary>
+    private const double LeastMarkerGap = 0.1;
+
+    // "besideMarker" is set by the method itself, where the marker of a list turned out to reach into the text of the
+    // first line: that text starts after it.
+    public static List<Fragment> LayoutParagraph(Paragraph p, double width, LayoutContext ctx, ResolvedStyle inherited, PdfStructureElement? parent = null, Block? previous = null, TextAlignment? alignOverride = null, bool tagIsParent = false, bool besideMarker = false)
+    {
+        var format = ctx.Styles.FormatOf(p, inherited, alignOverride);
+        var style = format.Text;
+        var align = format.Alignment;
+        // Border lines and their padding lie inside the indents and take their room from the text.
+        var insets = format.BorderInsets(width);
+        double insetLeft = insets?.Left ?? 0, insetRight = insets?.Right ?? 0;
+        double left = format.LeftIndent + insetLeft, lineWidth = Math.Max(1, width - format.LeftIndent - format.RightIndent - insetLeft - insetRight);
+        double rightEdge = left + lineWidth;
+
+        var lines = new List<LineFragment>();
+        var current = new List<Piece>();
+        // Spaces are kept wherever they are. Those that follow the last word wait here: where the line is broken
+        // before the next word they are on neither line, and at the end of a line they are not drawn or counted.
+        var pendingSpaces = new List<Piece>();
+        // The text between two runs of spaces, tabs or line ends: a piece for each run it was given in. Where a line
+        // may break inside it depends on the text on both sides of a place, in other runs too, so the pieces are
+        // divided at those places when all of it is known. Most words have no character that makes one.
+        var group = new List<Piece>();
+        bool groupMayBreak = false;
+        List<int>? places = null;
+        bool numbered = false;  // a page number of a paragraph in a cell
+        // Where a word that is cut may be cut on the line that is being filled: after which piece and character, and the width up to there.
+        List<(int Piece, int At, double Width)>? cutPlaces = null;
+
+        // Where the first line starts. It is further right where the marker of a list would reach into its text.
+        double firstStart = left + format.FirstLineIndent;
+        double Indent() => lines.Count == 0 ? firstStart : left;
+        // Beside a marker the first line can have no room at all: its text is on the next line then.
+        bool NextHasMore() => besideMarker && lines.Count == 0 && firstStart > left + 0.01;
+        double Available() => NextHasMore() ? rightEdge - firstStart : Math.Max(1, rightEdge - Indent());
+
+        // Most pieces of a paragraph share one style; reuse its font object.
+        ResolvedStyle cachedStyle = default;
+        PdfFont? cachedFont = null;
+        // The width of the pieces in "current" after its last tab, the kerning between them included; of all of
+        // them where it has no tab. A piece adds its width and one kerning value, and no line is measured twice.
+        double usedWidth = 0;
+        Piece? lastTab = null;  // the last tab in "current", and where it starts
+        double tabStart = 0;
+        Piece? before = null;   // the piece made last, which the next one follows
+        int drawnBefore = -1;   // the last character drawn of the run that "before" is in; -1 where the run has none yet
+
+        PdfFont FontOf(ResolvedStyle s)
+        {
+            if (cachedFont is null || s != cachedStyle) { cachedFont = s.ToFont(); cachedStyle = s; }
+            return cachedFont;
+        }
+
+        Piece? marker = null;
+        double clearOfMarker = double.NegativeInfinity; // text that starts left of this would touch the marker
+        if (p.ListMarker is { Length: > 0 } shown)
+        {
+            var font = FontOf(style);
+            marker = new Piece { Text = shown, Style = style, Font = font, Width = font.MeasureWidth(shown) };
+            // The marker stays in the indent, left of a border line on that side.
+            marker.X = Math.Max(0, format.LeftIndent - marker.Width - style.Size * MarkerGap);
+            // The spaces a marker ends with are not seen, and one that shows nothing is in nobody's way.
+            string seen = shown.TrimEnd();
+            double seenWidth = seen.Length == shown.Length ? marker.Width : font.MeasureWidth(seen);
+            if (seenWidth > 0) clearOfMarker = marker.X + seenWidth + style.Size * LeastMarkerGap;
+            // Text that starts with a word at the left starts where the line does, so it need not be laid out to see
+            // whether it is clear of the marker. Other text is looked at below, when its first line is known. What shows
+            // nothing is not what a text starts with.
+            if (!besideMarker && firstStart < clearOfMarker && align is TextAlignment.Left or TextAlignment.Justify
+                && p.Inlines.Count > 0 && p.Inlines[0] is { Kind: InlineKind.Text, Text: [> ' ' and var starts, ..] text }
+                && (starts < '\u034F' || LineBreaks.WithoutHidden(text) is [> ' ', ..])) besideMarker = true;
+            // The lines beneath start at the left indent, and so does the first one where the marker leaves it free: with
+            // a first line that hangs out to the left, over the marker.
+            if (besideMarker) firstStart = Math.Max(firstStart, left >= clearOfMarker ? left : marker.X + seenWidth + style.Size * MarkerGap);
+        }
+
+        // A piece of text that follows the piece made before it. Where the two are in one run, the font's
+        // kerning between them is measured, as it is drawn.
+        Piece MakePiece(string text, ResolvedStyle s, string? link, object? target, bool space)
+        {
+            var font = FontOf(s);
+            text = font.Face.Joined(text);
+            var pc = new Piece { Text = text, Style = s, Font = font, Link = link, Target = target, Width = font.MeasureWidth(text), IsSpace = space };
+            if (before is null || !pc.Joins(before)) drawnBefore = -1;
+            int first = Piece.Drawn(font.Face, text, last: false);
+            if (first >= 0)
+            {
+                if (drawnBefore >= 0) pc.Kern = ctx.Kerning(font.Face, drawnBefore, first) * font.Size;
+                drawnBefore = Piece.Drawn(font.Face, text, last: true);
+            }
+            before = pc;
+            return pc;
+        }
+
+        // Where the line ends when text of the given width is added to it, from the left edge of the paragraph's
+        // room. The text after a tab decides where the tab ends.
+        double EndWith(double more) =>
+            lastTab is null ? Indent() + usedWidth + more : TabEnd(format.TabStops, tabStart, usedWidth + more, rightEdge, out _) + usedWidth + more;
+
+        // The last tab of the line has all the text that follows it: its width and its leader are known.
+        void SettleTab()
+        {
+            if (lastTab is null) return;
+            lastTab.Width = TabEnd(format.TabStops, tabStart, usedWidth, rightEdge, out var leader) - tabStart;
+            lastTab.Leader = leader;
+        }
+
+        // Ends the line. Where it is broken at a soft hyphen, the hyphen is drawn at its end, in the style of the
+        // text the soft hyphen is in.
+        void FinishLine(bool hardBreak, Piece? softHyphen = null)
+        {
+            // A font without "-" draws no hyphen there: the soft hyphen is a place to break, not a character of the text.
+            if (softHyphen != null && softHyphen.Font.Face.Has('-'))
+            {
+                var hyphen = new Piece { Text = "-", Style = softHyphen.Style, Font = softHyphen.Font, Width = HyphenWidth(softHyphen), IsHyphen = true };
+                current.Add(hyphen);
+                usedWidth += hyphen.Width;
+            }
+            SettleTab();
+            var line = new LineFragment();
+            double avail = Available(), indent = Indent();
+            // The spaces that justifying makes wider: all but those the line starts with.
+            int stretched = 0;
+            bool started = false;
+            double used = 0;
+            foreach (var pc in current)
+            {
+                if (!pc.IsSpace) started = true;
+                else if (started) stretched += pc.Text.Length;
+                used += pc.Kern + pc.Width;
+            }
+            double extra = avail - used;
+            // Tabs position text explicitly, so alignment and justification do not apply to such lines.
+            var lineAlign = lastTab != null ? TextAlignment.Left : align;
+            if (lineAlign == TextAlignment.Justify && !hardBreak && stretched > 0 && extra > 0) line.SpaceExtra = extra / stretched;
+            double x = indent + lineAlign switch { TextAlignment.Center => extra / 2, TextAlignment.Right => extra, _ => 0 };
+            started = false;
+            foreach (var pc in current)
+            {
+                if (!pc.IsSpace) started = true;
+                else if (started) pc.Width += line.SpaceExtra * pc.Text.Length;
+                pc.X = x + pc.Kern;
+                x = pc.X + pc.Width;
+            }
+            // Line metrics come from the tallest font on the line (or the paragraph font when empty).
+            double natural = 0, ascent = 0, descent = 0;
+            PdfFont? lastFont = null;
+            foreach (var pc in current)
+            {
+                if (ReferenceEquals(pc.Font, lastFont)) continue;
+                lastFont = pc.Font;
+                natural = Math.Max(natural, lastFont.LineHeight);
+                ascent = Math.Max(ascent, lastFont.Ascent);
+                descent = Math.Max(descent, lastFont.Descent);
+            }
+            // Where all of the line is raised or lowered, its place is that of its letters: beside no other text it would
+            // only run into the line above or beneath it. The line is as high as before, unless it has both.
+            if (current.Count > 0 && current.TrueForAll(pc => pc.Style.Shift != 0))
+            {
+                double up = current.Max(pc => pc.Font.Ascent + pc.Style.Rise), down = current.Max(pc => pc.Font.Descent - pc.Style.Rise);
+                natural += Math.Max(0, up + down - ascent - descent);
+                (ascent, descent) = (up, down);
+            }
+            if (lastFont is null)
+            {
+                var own = style.ToFont();
+                natural = own.LineHeight; ascent = own.Ascent; descent = own.Descent;
+            }
+            line.Height = format.LineHeight is > 0 ? format.LineHeight.Value : natural * format.LineSpacing;
+            line.Baseline = (line.Height - (ascent + descent)) / 2 + ascent;
+            line.Pieces = current;
+            lines.Add(line);
+            current = new List<Piece>();
+            usedWidth = 0;
+            lastTab = null;
+            pendingSpaces.Clear();
+        }
+
+        // The width of the hyphen that is drawn where the line breaks at the soft hyphen that ends a piece.
+        static double HyphenWidth(Piece pc) => pc.Font.Face.Has('-') ? pc.Font.MeasureWidth("-") : 0;
+
+        double Spaces()
+        {
+            double w = 0;
+            foreach (var sp in pendingSpaces) w += sp.Kern + sp.Width;
+            return w;
+        }
+
+        // How far the line reaches from its indent with text of the given width added to what it holds.
+        double Reach(double more) => lastTab != null ? EndWith(more) - Indent() : usedWidth + more;
+
+        // Puts the spaces that wait and the pieces of the group from "from" up to "to" on the line.
+        void Place(int from, int to)
+        {
+            foreach (var sp in pendingSpaces) { current.Add(sp); usedWidth += sp.Kern + sp.Width; }
+            pendingSpaces.Clear();
+            for (int k = from; k < to; k++) { current.Add(group[k]); usedWidth += group[k].Kern + group[k].Width; }
+        }
+
+        // Nothing is kerned across the end of a line: not the first character a line starts with.
+        void StartsLine(int from)
+        {
+            for (int k = from; k < group.Count; k++)
+            {
+                group[k].Kern = 0;
+                if (Piece.Drawn(group[k].Font.Face, group[k].Text, last: false) >= 0) break;
+            }
+        }
+
+        // Divides the pieces of the group at the places where a line may break, so that each place is the end of a
+        // piece. A part of a piece is kerned with the part before it as the run is drawn: as one string.
+        void DivideGroup()
+        {
+            if (!groupMayBreak) return;
+            groupMayBreak = false;
+            string text = group.Count == 1 ? group[0].Text : string.Concat(group.Select(piece => piece.Text));
+            (places ??= new List<int>()).Clear();
+            LineBreaks.Find(text, places);
+            if (places.Count == 0) return;
+            var divided = new List<Piece>(group.Count + places.Count);
+            int at = 0, next = 0, drawnBefore = -1;
+            Piece? previousPiece = null;
+            foreach (var pc in group)
+            {
+                int end = at + pc.Text.Length, from = 0;
+                var face = pc.Font.Face;
+                // The last character drawn before the piece in its run, as MakePiece found it.
+                if (previousPiece is null || !pc.Joins(previousPiece)) drawnBefore = -1;
+                previousPiece = pc;
+                while (true)
+                {
+                    bool place = next < places.Count && places[next] <= end;
+                    int to = place ? places[next++] - at : pc.Text.Length;
+                    var part = pc;
+                    if (from > 0 || to < pc.Text.Length)
+                    {
+                        string sub = pc.Text[from..to];
+                        part = new Piece { Text = sub, Style = pc.Style, Font = pc.Font, Link = pc.Link, Target = pc.Target, IsSpace = pc.IsSpace, Width = pc.Font.MeasureWidth(sub), Kern = pc.Kern };
+                        int first = Piece.Drawn(face, sub, last: false);
+                        if (first < 0) part.Kern = 0;
+                        else if (from > 0) part.Kern = drawnBefore >= 0 ? ctx.Kerning(face, drawnBefore, first) * pc.Font.Size : 0;
+                        if (first >= 0) drawnBefore = Piece.Drawn(face, sub, last: true);
+                    }
+                    else if (Piece.Drawn(face, pc.Text, last: true) is int last && last >= 0) drawnBefore = last;
+                    part.BreakAfter = place;
+                    divided.Add(part);
+                    from = to;
+                    if (to >= pc.Text.Length) break;
+                }
+                at = end;
+            }
+            group.Clear();
+            group.AddRange(divided);
+        }
+
+        void PlaceGroup()
+        {
+            if (group.Count == 0) return;
+            DivideGroup();
+            int s = 0;
+            while (s < group.Count)
+            {
+                // What the line holds, and the spaces that wait, come before the group on this line.
+                bool behind = current.Count > 0 || pendingSpaces.Count > 0;
+                if (!behind) StartsLine(s);
+                double room = Available() + 0.01, w = Spaces();
+                // The furthest place to break at which the line fits, with the hyphen where it is a soft hyphen; or the end of the group.
+                int fit = s;
+                for (int k = s; k < group.Count; k++)
+                {
+                    w += group[k].Kern + group[k].Width;
+                    if (Reach(w) > room) break;
+                    if (k == group.Count - 1) fit = group.Count;
+                    else if (group[k].BreakAfter && (!group[k].EndsWithSoftHyphen || Reach(w + HyphenWidth(group[k])) <= room)) fit = k + 1;
+                }
+                if (fit == group.Count) { Place(s, fit); break; }
+                if (fit > s)
+                {
+                    Place(s, fit);
+                    FinishLine(false, group[fit - 1].EndsWithSoftHyphen ? group[fit - 1] : null);
+                    s = fit;
+                }
+                else if (behind)
+                {
+                    // Nothing of the group fits after what the line holds: the line is broken at the spaces before
+                    // it. That holds for the spaces a paragraph starts with too, though no line ends there: the
+                    // word starts the line instead.
+                    if (current.Count > 0) FinishLine(false);
+                    pendingSpaces.Clear();
+                }
+                // Nor does it fit after the marker of a list, which then has the first line to itself.
+                else if (NextHasMore()) FinishLine(false);
+                else s = Cut(s);
+            }
+            pendingSpaces.Clear();
+            group.Clear();
+        }
+
+        // A piece made of a part of another, which keeps its kerning where it starts with the other's start.
+        Piece Part(Piece pc, int from, int to) => new()
+        {
+            Text = pc.Text[from..to], Style = pc.Style, Font = pc.Font, Link = pc.Link, Target = pc.Target, IsSpace = pc.IsSpace,
+            Number = pc.Number is { } own ? own with { DigitsBefore = own.DigitsBefore + from } : null,
+            Width = pc.Font.MeasureWidth(pc.Text[from..to]), Kern = from == 0 ? pc.Kern : 0, BreakAfter = to == pc.Text.Length && pc.BreakAfter,
+        };
+
+        // Rule 8. The group from piece "s" on starts a line and has no place to break at which the line fits. It is
+        // cut, a line at a time, after the last of the characters that end the pieces of an address or a number in
+        // the second half of what fits, else after the last character that fits: at least one to a line, never
+        // inside a surrogate pair and never before a combining mark. That goes on until what is left has a place
+        // to break on its line, or ends there. Returns the piece that what is left starts with.
+        int Cut(int s)
+        {
+            int k = s, c = 0;   // where the line starts: in piece k, at character c
+            bool cutOnce = false;
+            while (true)
+            {
+                double room = Available() + 0.01, w = 0, fitWidth = 0;
+                int fitPiece = k, fitAt = c, fitted = 0, previousBase = -1, j = k;
+                bool drawn = false, rest = false, over = false;
+                var cuts = cutPlaces ??= new();
+                cuts.Clear();
+                for (; j < group.Count && !over; j++)
+                {
+                    var pc = group[j];
+                    var face = pc.Font.Face;
+                    string text = pc.Text;
+                    int i = j == k ? c : 0, previous = -1;
+                    if (i == 0 && drawn) w += pc.Kern;
+                    while (i < text.Length)
+                    {
+                        // A character with the combining marks after it, which stay with it.
+                        Rune.DecodeFromUtf16(text.AsSpan(i), out var rune, out int length);
+                        int end = i + length, first = rune.Value;
+                        double width = 0;
+                        while (true)
+                        {
+                            int cp = face.Printable(rune.Value);
+                            if (cp >= 0)
+                            {
+                                width += ((previous >= 0 ? face.GetKerning(previous, cp) : 0) + face.GetAdvance(cp)) * pc.Font.Size;
+                                previous = cp;
+                            }
+                            if (end >= text.Length || Rune.DecodeFromUtf16(text.AsSpan(end), out rune, out length) != System.Buffers.OperationStatus.Done || !LineBreaks.IsMark(rune)) break;
+                            end += length;
+                        }
+                        // Two slashes stay together.
+                        if (first is '/' or '\\' && first == previousBase) cuts.RemoveAt(cuts.Count - 1);
+                        if (w + width > room && fitted > 0) { over = true; break; }
+                        w += width;
+                        drawn |= previous >= 0;
+                        (fitPiece, fitAt, fitWidth) = (j, end, w);
+                        fitted++;
+                        if (LineBreaks.IsCutAfter(first)) cuts.Add((j, end, w));
+                        previousBase = first;
+                        i = end;
+                    }
+                    if (over) break;
+                    // What is left ends on this line, or has a place to break on it. The first line is cut whatever
+                    // the measuring of the group said, so that every call makes a line.
+                    if (j == group.Count - 1) rest = true;
+                    else if (cutOnce && pc.BreakAfter && (!pc.EndsWithSoftHyphen || w + HyphenWidth(pc) <= room)) rest = true;
+                    if (rest) break;
+                }
+                if (rest && cutOnce)
+                {
+                    if (c > 0) group[k] = Part(group[k], c, group[k].Text.Length);
+                    return k;
+                }
+                // The place to cut: where the last such character ends, if it is in the second half, else where what fits ends.
+                var (cutPiece, cutAt) = !rest && cuts.Count > 0 && cuts[^1].Width >= fitWidth / 2 ? (cuts[^1].Piece, cuts[^1].At) : (fitPiece, fitAt);
+                bool started = false;
+                for (int n = k; n <= cutPiece; n++)
+                {
+                    int from = n == k ? c : 0, to = n == cutPiece ? cutAt : group[n].Text.Length;
+                    if (to <= from) continue;
+                    var part = from == 0 && to == group[n].Text.Length ? group[n] : Part(group[n], from, to);
+                    if (!started) part.Kern = 0;
+                    started |= Piece.Drawn(part.Font.Face, part.Text, last: false) >= 0;
+                    current.Add(part);
+                    usedWidth += part.Kern + part.Width;
+                }
+                if (rest) return group.Count;
+                FinishLine(false);
+                cutOnce = true;
+                (k, c) = cutAt >= group[cutPiece].Text.Length ? (cutPiece + 1, 0) : (cutPiece, cutAt);
+                if (k >= group.Count) return k;
+            }
+        }
+
+        foreach (var t in Tokenize(p, ctx, style))
+        {
+            switch (t.Kind)
+            {
+                case TokenKind.Space: PlaceGroup(); pendingSpaces.Add(MakePiece(t.Text, t.Style, t.Link, t.Target, true)); break;
+                case TokenKind.Word:
+                    bool ownPage = t.Field == InlineKind.PageNumber;
+                    group.Add(MakePiece(t.Text, t.Style, t.Link, ownPage ? null : t.Target, false));
+                    if (ownPage && ctx.InCell && !ctx.InFurniture)
+                    {
+                        group[^1].Number = new(int.Parse(t.Text), t.Target!);
+                        numbered = true;
+                    }
+                    if (t.Field is InlineKind.PageCount or InlineKind.PageReference) ctx.Numbers.Add((group[^1], t.Field == InlineKind.PageCount, t.Target));
+                    groupMayBreak |= LineBreaks.MayBreak(t.Text);
+                    break;
+                case TokenKind.Break: PlaceGroup(); FinishLine(true); before = null; break;
+                case TokenKind.Tab:
+                    PlaceGroup();
+                    // The spaces before a tab stay on its line.
+                    foreach (var sp in pendingSpaces) { current.Add(sp); usedWidth += sp.Kern + sp.Width; }
+                    pendingSpaces.Clear();
+                    double start = EndWith(0);
+                    SettleTab();
+                    current.Add(before = lastTab = new Piece { Style = t.Style, Font = FontOf(t.Style), IsTab = true });
+                    tabStart = start;
+                    usedWidth = 0;
+                    break;
+            }
+        }
+        PlaceGroup();
+        if (current.Count > 0 || lines.Count == 0) FinishLine(true);
+
+        // The first thing the first line shows, wherever the alignment, spaces or a tab put it, has to be clear of the marker.
+        if (!besideMarker && marker != null && lines[0].Pieces.Find(static pc => pc.Style.Underline || (pc.IsTab ? pc.Leader != TabLeader.None : !pc.IsSpace)) is { } first && first.X < clearOfMarker)
+            return LayoutParagraph(p, width, ctx, inherited, parent, previous, alignOverride, tagIsParent, besideMarker: true);
+
+        // Structure: list items become L > LI > (Lbl, LBody); everything else is a P or heading.
+        PdfStructureElement? tag = null, markerTag = null;
+        if (parent != null)
+        {
+            if (p.ListMarker is { Length: > 0 })
+            {
+                if (!ctx.Lists.TryGetValue(p, out var list))
+                {
+                    if (previous is not Paragraph { ListMarker.Length: > 0 } || !ctx.Lists.TryGetValue(previous, out list)) list = parent.AddChild("L");
+                    ctx.Lists[p] = list;
+                }
+                var item = list.AddChild("LI");
+                markerTag = item.AddChild("Lbl");
+                tag = item.AddChild("LBody");
+            }
+            else tag = tagIsParent ? parent : parent.AddChild(format.StructureType ?? "P");
+        }
+
+        lines[0].Marker = marker;
+        lines[0].MarkerTag = markerTag;
+        foreach (var l in lines) l.Tag = tag;
+        if (p.Bookmark != null) lines[0].AnchorKeys = new List<object> { p, p.Bookmark };
+        else if (format.OutlineLevel > 0) lines[0].AnchorKeys = new List<object> { p };
+        if (format.OutlineLevel > 0) lines[0].Outline = (format.OutlineLevel, PdfFontFace.WithoutSteering(p.PlainText));
+
+        // A marker whose text starts on the next line is not left alone at the end of a page.
+        if (besideMarker && lines.Count > 1 && lines[0].Pieces.Count == 0) lines[0].KeepWithNext = true;
+        if (numbered && ctx.NumberInCells is null) NumberLines(lines, p, width, ctx.Again, inherited, alignOverride);
+
+        var result = new List<Fragment>();
+        if (format.PageBreakBefore) result.Add(new GapFragment { IsPageBreak = true });
+        // One fragment holds the lines of a paragraph with borders, so that each part of it draws its border lines
+        // whole. So it does for a paragraph of more lines than one that is kept with the next block: it is divided
+        // between pages by the same rule, which the guide gives under KeepWithNext.
+        if (insets is { } || format.KeepWithNext && lines.Count > 1)
+        {
+            var inset = insets ?? default;
+            var pens = insets is null ? null : format.Borders;
+            lines[0].TargetAbove = inset.Top;
+            double boxLeft = format.LeftIndent + Math.Min(0, format.FirstLineIndent);
+            result.Add(new BorderedParagraphFragment
+            {
+                Lines = lines, Left = pens?.Left, Top = pens?.Top, Right = pens?.Right, Bottom = pens?.Bottom,
+                BoxX = boxLeft, BoxWidth = rightEdge + insetRight - boxLeft, TopInset = inset.Top, BottomInset = inset.Bottom,
+                SpaceAfter = format.SpaceAfter, WidowControl = format.WidowControl, TopSpace = format.SpaceBefore, KeepWithNext = format.KeepWithNext,
+                OnNoPaper = ctx.Setup?.Effective.Height < BorderedParagraphFragment.LowestPaper,
+            }.Measure());
+            return result;
+        }
+        lines[0].TopSpace = format.SpaceBefore;
+        lines[^1].Height += format.SpaceAfter;
+        lines[^1].TrailingSpace = format.SpaceAfter;
+        if (format.KeepWithNext) foreach (var l in lines) l.KeepWithNext = true;
+        if (format.WidowControl && lines.Count >= 2)
+        {
+            // Keep at least two lines together at either end of a paragraph that crosses a page.
+            lines[0].KeepWithNext = true;
+            if (lines.Count >= 3) lines[^2].KeepWithNext = true;
+        }
+        result.AddRange(lines);
+        return result;
+    }
+
+    // Lets each line of a paragraph in a cell that shows the number of its page be drawn with that of the page it is
+    // drawn on, and be found by the next pass. A method of its own: what it keeps costs other paragraphs nothing.
+    private static void NumberLines(List<LineFragment> lines, Paragraph p, double width, LayoutContext again, ResolvedStyle inherited, TextAlignment? alignOverride)
+    {
+        var paragraph = new NumberedParagraph(lines, page =>
+        {
+            again.NumberInCells = page;
+            return LayoutParagraph(p, width, again, inherited, alignOverride: alignOverride)
+                .SelectMany(f => f is BorderedParagraphFragment box ? box.Lines : f is LineFragment line ? [line] : new List<LineFragment>()).ToList();
+        });
+        for (int k = 0; k < lines.Count; k++)
+            foreach (var pc in lines[k].Pieces)
+            {
+                if (pc.Number is null) continue;
+                int index = k;
+                lines[k].OnPage ??= page => paragraph.LineOn(page, index);
+                if (pc.Number.DigitsBefore == 0) (lines[k].AnchorKeys ??= new()).Add(pc.Number.Place);
+            }
+    }
+
+    // ---- tables ---------------------------------------------------------------------------
+
+    private static PdfDictionary? TableAttributes(bool header, int colSpan, int rowSpan)
+    {
+        if (!header && colSpan == 1 && rowSpan == 1) return null;
+        var a = new PdfDictionary();
+        a.Set("O", "Table");
+        if (header) a.Set("Scope", "Column");
+        if (colSpan > 1) a.Set("ColSpan", (long)colSpan);
+        if (rowSpan > 1) a.Set("RowSpan", (long)rowSpan);
+        return a;
+    }
+
+    private static List<Fragment> LayoutTable(Table t, double width, LayoutContext ctx, ResolvedStyle inherited, PdfStructureElement? parent)
+    {
+        var result = new List<Fragment>();
+        int columnCount = t.ColumnCount();
+        if (columnCount == 0 || t.RowList.Count == 0) return result;
+        var columns = new List<TableColumn>(t.ColumnList);
+        while (columns.Count < columnCount) columns.Add(new TableColumn());
+
+        // Fixed columns first, the rest share what is left; shrink everything if the table is too wide.
+        var widths = new double[columnCount];
+        double fixedTotal = columns.Sum(c => c.Width ?? 0), weightTotal = columns.Where(c => c.Width is null).Sum(c => Math.Max(0.0001, c.Weight));
+        double remaining = Math.Max(0, width - fixedTotal);
+        for (int i = 0; i < columnCount; i++)
+            widths[i] = columns[i].Width ?? remaining * Math.Max(0.0001, columns[i].Weight) / weightTotal;
+        double total = widths.Sum();
+        if (total > width && total > 0)
+        {
+            for (int i = 0; i < columnCount; i++) widths[i] *= width / total;
+            // Not for a difference that adding the widths up can make, nor for one that the message, which has two
+            // decimals, would give as "to 100 % of its width".
+            if (total > width + 0.01 && width < total * 0.9999) (ctx.Narrowed ??= new(ReferenceEqualityComparer.Instance))[t.RowList[0]] = (t, total, width);
+        }
+        var offsets = new double[columnCount + 1];
+        for (int i = 0; i < columnCount; i++) offsets[i + 1] = offsets[i] + widths[i];
+
+        // A header count larger than the table would send spans past the last row.
+        int headerRows = Math.Clamp(t.HeaderRowCount, 0, t.RowList.Count);
+        var tableTag = parent?.AddChild("Table");
+        var tableStyle = t.TextStyle.ApplyTo(inherited);
+        var defaultBorders = t.Border is null ? null : Borders.All(t.Border);
+        var rows = new List<RowFragment>();
+        var minHeights = new double[t.RowList.Count];
+        var exact = new double?[t.RowList.Count]; // the height of each row that has an exact one
+        var covered = new int[columnCount]; // rows still covered by a span from above, per column
+        var spanning = new List<(int Row, RowFragment.CellBox Box)>();
+
+        for (int r = 0; r < t.RowList.Count; r++)
+        {
+            var row = t.RowList[r];
+            bool isHeader = r < headerRows;
+            var rowStyle = row.TextStyle.ApplyTo(tableStyle);
+            var frag = new RowFragment { Padding = t.CellPadding, RowTag = tableTag?.AddChild("TR"), SplitEagerly = t.AllowRowsToSplit };
+            minHeights[r] = row.MinHeight;
+            frag.LeastHeight = row.MinHeight;
+            frag.Source = row;
+            frag.RowNumber = r + 1;
+            if ((exact[r] = row.ExactHeight) != null)
+            {
+                frag.ExactHeight = exact[r];
+                // A row of a set height is placed whole: divided, its parts would not have that height.
+                frag.CanSplit = false;
+            }
+            var coveredNow = (int[])covered.Clone();
+            for (int k = 0; k < columnCount; k++) if (covered[k] > 0) covered[k]--;
+            int col = 0;
+
+            static bool Shows(Fragment f) => f switch { LineFragment line => line.Pieces.Count > 0, GapFragment or FrameFragment => false, _ => true };
+
+            void AddBox(TableCell? cell)
+            {
+                int span = cell is null ? 1 : Math.Max(1, cell.ColumnSpan);
+                // A cell cannot run into a column that a row span from above already occupies.
+                int maxSpan = 1;
+                while (col + maxSpan < columnCount && maxSpan < span && coveredNow[col + maxSpan] == 0) maxSpan++;
+                span = maxSpan;
+                int limit = isHeader ? headerRows : t.RowList.Count;
+                int rowSpan = cell is null ? 1 : Math.Clamp(cell.RowSpan, 1, limit - r);
+                var box = new RowFragment.CellBox
+                {
+                    X = offsets[col], Width = offsets[col + span] - offsets[col],
+                    Background = cell?.Background ?? row.Background,
+                    VAlign = cell?.VerticalAlignment ?? VerticalAlignment.Top,
+                    Borders = cell?.Borders ?? defaultBorders,
+                    RowSpan = rowSpan,
+                    Column = col + 1,
+                    Tag = frag.RowTag?.AddChild(isHeader ? "TH" : "TD"),
+                };
+                if (box.Tag != null) box.Tag.Attributes = TableAttributes(isHeader, span, rowSpan);
+                if (cell != null)
+                {
+                    var align = cell.AlignmentIn(columns[col]);
+                    double room = ctx.ImageRoom;
+                    bool inCell = ctx.InCell;
+                    ctx.InCell = true;
+                    // What runs over beneath the image is blank: only the padding above it takes from its room.
+                    ctx.ImageRoom = room - t.CellPadding;
+                    box.Content = LayoutBlocks(cell.BlockList, Math.Max(1, box.Width - 2 * t.CellPadding), ctx, cell.TextStyle.ApplyTo(rowStyle), box.Tag, align, mergeSingleParagraph: true);
+                    ctx.ImageRoom = room;
+                    ctx.InCell = inCell;
+                }
+                box.ContentHeight = RowFragment.ContentHeightOf(box.Content);
+                // Content is laid out for a width of one point at least. Where a column that was given no width has less,
+                // what it shows runs over its edge. A table made narrower has a warning that says so.
+                if (cell != null && fixedTotal > 0 && columns[col].Width is null && box.Width - 2 * t.CellPadding < 1 && ctx.Narrowed?.ContainsKey(t.RowList[0]) != true && box.Content.Any(Shows))
+                    (ctx.ColumnsWithoutRoom ??= new(ReferenceEqualityComparer.Instance)).TryAdd(t.RowList[0], (t, col + 1, box.Width, width));
+                if (rowSpan > 1)
+                {
+                    spanning.Add((r, box));
+                    for (int k = 0; k < span; k++) covered[col + k] = rowSpan - 1;
+                }
+                frag.Cells.Add(box);
+                col += span;
+            }
+
+            foreach (var cell in row.CellList)
+            {
+                while (col < columnCount && coveredNow[col] > 0) col++;
+                if (col >= columnCount) break;
+                AddBox(cell);
+            }
+            // Pad short rows so the grid stays complete.
+            while (true)
+            {
+                while (col < columnCount && coveredNow[col] > 0) col++;
+                if (col >= columnCount) break;
+                AddBox(null);
+            }
+            rows.Add(frag);
+        }
+
+        // Row heights: single-row cells first, then stretch the last row of each span if its cell needs more.
+        var heights = new double[rows.Count];
+        for (int r = 0; r < rows.Count; r++)
+        {
+            double max = 0;
+            foreach (var c in rows[r].Cells) if (c.RowSpan == 1) max = Math.Max(max, c.ContentHeight);
+            // An exact height is the height, whatever the content and the least height are.
+            heights[r] = exact[r] ?? Math.Max(minHeights[r], max + 2 * t.CellPadding);
+        }
+        foreach (var (r, box) in spanning)
+        {
+            double have = 0;
+            for (int k = r; k < r + box.RowSpan; k++) have += heights[k];
+            double need = box.ContentHeight + 2 * t.CellPadding;
+            if (!(need > have)) continue;
+            // A row with an exact height is not stretched: the last row of the span that has none takes the
+            // difference. Where every row has one, the cell keeps their height and its content is cut off.
+            int stretched = r + box.RowSpan - 1;
+            while (stretched >= r && exact[stretched] != null) stretched--;
+            if (stretched >= r) heights[stretched] += need - have;
+        }
+        var headers = new List<Fragment>();
+        for (int r = 0; r < rows.Count; r++)
+        {
+            var frag = rows[r];
+            frag.Height = heights[r];
+            foreach (var c in frag.Cells)
+            {
+                c.Height = 0;
+                for (int k = r; k < r + c.RowSpan; k++) c.Height += heights[k];
+                // Only a cell whose rows all have an exact height can hold more than it has room for.
+                if (exact[r] is null || c.Content.Count == 0) continue;
+                c.TooTall = c.ContentHeight > c.Height - 2 * t.CellPadding + 0.01;
+                c.Clipped = c.TooTall && c.ContentHeight > c.Height - t.CellPadding + 0.01;
+            }
+            if (r < headerRows) { headers.Add(frag); frag.KeepWithNext = true; frag.CanSplit = false; }
+            else if (headers.Count > 0) frag.RepeatOnNewPage = headers;
+        }
+        foreach (var (r, box) in spanning)
+        {
+            // Rows joined by a span stay on one page where they fit on one. The page breaker makes one piece of
+            // those that do not, and divides that (SpanGroupFragment).
+            for (int k = r; k < r + box.RowSpan; k++)
+            {
+                rows[k].CanSplit = false;
+                if (k < r + box.RowSpan - 1) { rows[k].KeepWithNext = true; rows[k].JoinedToNext = r >= headerRows; }
+            }
+        }
+        // The last row has no row after it, and a header row is kept in any case.
+        for (int r = headerRows; r < rows.Count - 1; r++)
+            if (t.RowList[r].KeepWithNext) rows[r].KeepWithNext = rows[r].AskedToKeep = true;
+        result.AddRange(rows);
+        result[0].TopSpace = t.SpaceBefore;
+        result.Add(new GapFragment { Height = t.SpaceAfter, TrailingSpace = t.SpaceAfter });
+        return result;
+    }
+}

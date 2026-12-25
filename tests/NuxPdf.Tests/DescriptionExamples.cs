@@ -1,0 +1,275 @@
+using NuxPdf;
+using NuxPdf.Layout;
+
+/// <summary>
+/// The examples in the descriptions of NuxPdf's public classes and methods, compiled. Each method holds, between
+/// <c>#region Example</c> and <c>#endregion</c>, the text of one <c>&lt;example&gt;</c> in src/NuxPdf.
+/// <see cref="DescriptionExampleTests"/> compares the two and runs every one, so an example is changed in both places.
+/// </summary>
+public static class DescriptionExamples
+{
+    public static void NewPdfDocument()
+    {
+        #region Example
+        // using NuxPdf;
+        var pdf = new PdfDocument();
+        var page = pdf.AddPage(PageSize.A4);
+        var font = new PdfFont(PdfFontFamily.Arimo.Regular, 12);
+        page.Graphics.DrawString("Hello", font, PdfColor.Black, 72, 72);
+        pdf.Save("hello.pdf");
+        #endregion
+    }
+
+    public static void CatchPdfException()
+    {
+        #region Example
+        // using NuxPdf;
+        try
+        {
+            var pdf = PdfDocument.Open("a.pdf");
+            pdf.Save("copy.pdf");
+        }
+        catch (PdfException e)
+        {
+            Console.WriteLine("The file cannot be used: " + e.Message);
+        }
+        #endregion
+    }
+
+    public static void MovePage()
+    {
+        #region Example
+        // using NuxPdf;
+        var pdf = PdfDocument.Open("a.pdf");
+        // The last page becomes the first.
+        pdf.MovePage(pdf.Pages.Count - 1, 0);
+        pdf.Save("reordered.pdf");
+        #endregion
+    }
+
+    public static void ImportPages()
+    {
+        #region Example
+        // using NuxPdf;
+        var merged = PdfDocument.Open("a.pdf");
+        merged.ImportPages(PdfDocument.Open("b.pdf"));
+        merged.Save("merged.pdf");
+        #endregion
+    }
+
+    public static void Encrypt()
+    {
+        #region Example
+        // using NuxPdf;
+        var pdf = PdfDocument.Open("a.pdf");
+        pdf.Security.Encrypt("open-me", "change-me", PdfPermissions.Print | PdfPermissions.ExtractForAccessibility);
+        pdf.Save("protected.pdf");
+        #endregion
+    }
+
+    public static void FindField()
+    {
+        #region Example
+        // using NuxPdf;
+        var pdf = PdfDocument.Open("form.pdf");
+        // Form is null when the file has no form.
+        if (pdf.Form?.FindField("name") is { } field) field.SetValue("Ada Lovelace");
+        pdf.Save("filled.pdf");
+        #endregion
+    }
+
+    public static void SaveAndRestore()
+    {
+        #region Example
+        // using NuxPdf;
+        var pdf = PdfDocument.Open("a.pdf");
+        var g = pdf.Pages[0].Graphics;
+        var font = new PdfFont(PdfFontFamily.Arimo.Bold, 60);
+
+        g.Save();
+        g.SetOpacity(0.3);
+        g.Rotate(-45, 306, 396);
+        g.DrawString("DRAFT", font, PdfColor.Red, 200, 416);
+        g.Restore();
+        // Upright and opaque again.
+        g.DrawLine(PdfPen.Black(), 72, 740, 540, 740);
+
+        pdf.Save("draft.pdf");
+        #endregion
+    }
+
+    public static void MeasureString()
+    {
+        #region Example
+        // using NuxPdf;
+        var pdf = new PdfDocument();
+        var g = pdf.AddPage().Graphics;
+        var font = new PdfFont(PdfFontFamily.Arimo.Regular, 12);
+        double y = 100;
+        foreach (string amount in new[] { "1,200.00", "80.00" })
+        {
+            // Each amount ends at 540 points from the left, one line beneath the other.
+            PdfSize size = g.MeasureString(amount, font);
+            g.DrawString(amount, font, PdfColor.Black, 540 - size.Width, y);
+            y += size.Height;
+        }
+        pdf.Save("amounts.pdf");
+        #endregion
+    }
+
+    public static void DrawPage()
+    {
+        #region Example
+        // using NuxPdf;
+        var letter = PdfDocument.Open("a.pdf");
+        var paper = PdfDocument.Open("letterhead.pdf").Pages[0];
+        foreach (var page in letter.Pages)
+        {
+            using var g = page.CreateGraphics(PdfContentLayer.Under);
+            // As large as fits, in its own shape: a letterhead of another size is not stretched, and nothing of it is cut off.
+            double width = Math.Min(page.Width, paper.Width * page.Height / paper.Height);
+            g.DrawPage(paper, (page.Width - width) / 2, 0, width);
+        }
+        letter.Save("on-letterhead.pdf");
+        #endregion
+    }
+
+    public static void DrawPolygon()
+    {
+        #region Example
+        // using NuxPdf;
+        var pdf = new PdfDocument();
+        var g = pdf.AddPage().Graphics;
+        // A triangle with a black outline.
+        g.DrawPolygon(PdfPen.Black(), PdfColor.LightGray, (100, 200), (150, 100), (200, 200));
+        pdf.Save("triangle.pdf");
+        #endregion
+    }
+
+    public static void DrawPath()
+    {
+        #region Example
+        // using NuxPdf;
+        var pdf = new PdfDocument();
+        var g = pdf.AddPage().Graphics;
+        g.DrawPath(PdfPen.Black(2), null, path => path
+            .MoveTo(72, 200)
+            .LineTo(144, 200)
+            .CurveTo(200, 200, 200, 100, 256, 100));
+        pdf.Save("path.pdf");
+        #endregion
+    }
+
+    public static void FontFromFiles()
+    {
+        #region Example
+        // using NuxPdf; using NuxPdf.Layout;
+        var family = PdfFontFamily.FromFiles("fonts/DejaVuSans.ttf", bold: "fonts/DejaVuSans-Bold.ttf");
+        var doc = new Document { Font = family };
+        doc.AddSection().AddParagraph("Regular and ").AddBold("bold");
+        doc.Save("own-font.pdf");
+        #endregion
+    }
+
+    public static void PageSetup()
+    {
+        #region Example
+        // using NuxPdf; using NuxPdf.Layout;
+        var doc = new Document();
+        doc.PageSetup = new PageSetup { Size = PageSize.A4, Landscape = true, Margins = new Margins(PdfUnit.Mm(20)) };
+        doc.AddSection().AddParagraph("A4, landscape, with margins of 20 mm.");
+        doc.Save("landscape.pdf");
+        #endregion
+    }
+
+    public static void AddSection()
+    {
+        #region Example
+        // using NuxPdf.Layout;
+        var doc = new Document { Title = "Report" };
+        var section = doc.AddSection();
+        section.AddHeading("Summary");
+        section.AddParagraph("Text is broken into lines and pages by itself.");
+        doc.Save("report.pdf");
+        #endregion
+    }
+
+    public static void KeepWithNext()
+    {
+        #region Example
+        // using NuxPdf.Layout;
+        var doc = new Document();
+        var table = doc.AddSection().AddTable();
+        table.AddHeaderRow("Item", "Amount");
+        for (int i = 1; i <= 30; i++) table.AddRow("Item " + i, "10.00");
+        // The last item is on the same page as the total.
+        table.Rows[^1].KeepWithNext = true;
+        table.AddRow("Total", "300.00");
+        doc.Save("item-total.pdf");
+        #endregion
+    }
+
+    public static void HeaderAndFooter()
+    {
+        #region Example
+        // using NuxPdf.Layout;
+        var doc = new Document();
+        var section = doc.AddSection();
+        section.Header.AddParagraph("Annual report");
+        section.Footer.AddParagraph("Page ").AddPageNumber().AddText(" of ").AddPageCount();
+        section.AddParagraph("The text of the report.");
+        doc.Save("numbered.pdf");
+        #endregion
+    }
+
+    public static void AddText()
+    {
+        #region Example
+        // using NuxPdf; using NuxPdf.Layout;
+        var doc = new Document();
+        doc.AddSection().AddParagraph()
+            .AddText("Total: ")
+            .AddBold("1,200.00")
+            .AddText(" (overdue)", new TextStyle { Color = PdfColor.Red });
+        doc.Save("total.pdf");
+        #endregion
+    }
+
+    public static void AddNumbered()
+    {
+        #region Example
+        // using NuxPdf.Layout;
+        var doc = new Document();
+        var section = doc.AddSection();
+        string[] steps = ["Open the file.", "Fill in the form.", "Save it."];
+        for (int i = 0; i < steps.Length; i++) section.AddNumbered(i + 1, steps[i]);
+        doc.Save("steps.pdf");
+        #endregion
+    }
+
+    public static void AddTable()
+    {
+        #region Example
+        // using NuxPdf; using NuxPdf.Layout;
+        var doc = new Document();
+        var table = doc.AddSection().AddTable();
+        // One column takes the width that is left, the other is 80 points wide.
+        table.AddColumn();
+        table.AddColumn(80, TextAlignment.Right);
+        table.AddHeaderRow("Item", "Amount");
+        table.AddRow("Consulting", "1,200.00");
+        doc.Save("table.pdf");
+        #endregion
+    }
+
+    public static void AddImage()
+    {
+        #region Example
+        // using NuxPdf; using NuxPdf.Layout;
+        var doc = new Document();
+        var logo = PdfImage.FromFile("logo.png");
+        doc.AddSection().AddImage(logo, width: 120, altText: "Northwind Traders");
+        doc.Save("logo.pdf");
+        #endregion
+    }
+}

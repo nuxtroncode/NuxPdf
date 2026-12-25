@@ -1,0 +1,28 @@
+<Project>
+  <PropertyGroup>
+    <!-- One version for every package in src/, so NuxPdf and NuxPdf.Fonts are always released together.
+         A release takes its version from its git tag: for the tag v1.2.3 the release workflow passes
+         -p:Version=1.2.3 to dotnet (docs/releasing.md). Every other build is 0.0.0-dev. That is lower
+         than any release, so a package manager never prefers it to one, and no tag can ask for it:
+         tools/release-version.sh refuses v0.0.0-dev. -->
+    <Version Condition="'$(Version)' == ''">0.0.0-dev</Version>
+
+    <!-- What every package says about where it comes from and how it was built. -->
+    <Authors>Nuxtron</Authors>
+    <Copyright>Copyright (c) 2026 Nuxtron</Copyright>
+    <PackageIcon>nux-pdf-icon-128.png</PackageIcon>
+    <PackageProjectUrl>https://github.com/nuxtroncode/NuxPdf</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/nuxtroncode/NuxPdf</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)nux-pdf-icon-128.png" Pack="true" PackagePath="/" Visible="false" />
+    <!-- The text of the MIT licence, which has to stay with the code. -->
+    <None Include="$(MSBuildThisFileDirectory)../LICENSE" Pack="true" PackagePath="/" Visible="false" />
+  </ItemGroup>
+</Project>

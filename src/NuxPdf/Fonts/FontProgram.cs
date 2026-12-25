@@ -1,0 +1,148 @@
+using System.Buffers.Binary;
+using System.Text;
+using NuxPdf.IO;
+using NuxPdf.Objects;
+
+namespace NuxPdf.Fonts;
+
+/// <summary>A TrueType font file whose glyph index was checked: a font as it was loaded, or one that NuxPdf embedded.</summary>
+internal readonly struct FontProgram(byte[] data, IReadOnlyDictionary<string, (int Offset, int Length)> tables, int glyphs, bool longIndex)
+{
+    // The tables of an embedded font, and those of them that it cannot do without.
+    private static readonly string[] Needed = ["head", "loca", "glyf", "hhea", "maxp", "hmtx"], Instructions = ["cvt ", "fpgm", "prep"];
+
+    /// <summary>A font that NuxPdf embedded, or null for a file that is not as <see cref="Subset"/> writes one.</summary>
+    public static FontProgram? Embedded(byte[] data)
+    {
+        var d = data.AsSpan();
+        if (d.Length < 12 || BinaryPrimitives.ReadUInt32BigEndian(d) != 0x00010000) return null;
+        int n = BinaryPrimitives.ReadUInt16BigEndian(d[4..]);
+        if (d.Length < 12 + n * 16) return null;
+        var tables = new Dictionary<string, (int Offset, int Length)>();
+        for (int at = 12; at < 12 + n * 16; at += 16)
+        {
+            string tag = Encoding.ASCII.GetString(d.Slice(at, 4));
+            uint offset = BinaryPrimitives.ReadUInt32BigEndian(d[(at + 8)..]), length = BinaryPrimitives.ReadUInt32BigEndian(d[(at + 12)..]);
+            if ((long)offset + length > d.Length || !(Needed.Contains(tag) || Instructions.Contains(tag)) || !tables.TryAdd(tag, ((int)offset, (int)length))) return null;
+        }
+        if (!Needed.All(tables.ContainsKey) || tables["head"].Length < 54 || tables["maxp"].Length < 6) return null;
+        if (BinaryPrimitives.ReadInt16BigEndian(d[(tables["head"].Offset + 50)..]) != 1) return null;
+        int glyphs = BinaryPrimitives.ReadUInt16BigEndian(d[(tables["maxp"].Offset + 4)..]);
+        var (index, bytes) = tables["loca"];
+        if (bytes != (glyphs + 1) * 4) return null;
+        try { GlyphIndex.Check(d.Slice(index, bytes), glyphs, longFormat: true); }
+        catch (PdfNotSupportedException) { return null; }
+        if (BinaryPrimitives.ReadUInt32BigEndian(d[(index + glyphs * 4)..]) > tables["glyf"].Length) return null;
+        return new FontProgram(data, tables, glyphs, longIndex: true);
+    }
+
+    private ushort U16(int o) => BinaryPrimitives.ReadUInt16BigEndian(data.AsSpan(o));
+    private short S16(int o) => BinaryPrimitives.ReadInt16BigEndian(data.AsSpan(o));
+    private uint U32(int o) => BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(o));
+
+    public (int Offset, int Length) GlyphLocation(int gid)
+    {
+        int loca = tables["loca"].Offset, glyf = tables["glyf"].Offset;
+        long a, b;
+        if (!longIndex) { a = U16(loca + gid * 2) * 2L; b = U16(loca + gid * 2 + 2) * 2L; }
+        else { a = U32(loca + gid * 4); b = U32(loca + gid * 4 + 4); }
+        // The glyphs follow one another, as was checked. One that would end outside the file is taken to be empty.
+        if (b <= a || glyf + b > data.Length) return (0, 0);
+        return ((int)(glyf + a), (int)(b - a));
+    }
+
+    /// <summary>Builds a font program that keeps glyph ids but only carries outlines for the given glyphs.</summary>
+    /// <remarks>
+    /// A glyph can be put together from other glyphs, and those from others. Each glyph is followed once,
+    /// however often and by whatever it is named, so glyphs that name each other in a circle end the walk
+    /// like any others. The glyphs do not share bytes (whoever made this has checked the glyph index), so the
+    /// walk reads no more than the outlines are long, and the subset is no longer than they are.
+    /// </remarks>
+    public byte[] Subset(IEnumerable<int> usedGlyphs)
+    {
+        var keep = new SortedSet<int> { 0 };
+        var todo = new Stack<int>(usedGlyphs);
+        // Glyph 0, which is drawn for a character the font does not have, is always kept. Its parts are
+        // followed when it is used, and like those of every glyph only once.
+        bool followedGlyph0 = false;
+        while (todo.Count > 0)
+        {
+            int g = todo.Pop();
+            if (g < 0 || g >= glyphs) continue;
+            if (g == 0)
+            {
+                if (followedGlyph0) continue;
+                followedGlyph0 = true;
+            }
+            else if (!keep.Add(g)) continue;
+            var (off, len) = GlyphLocation(g);
+            if (len < 10 || S16(off) >= 0) continue;
+            int p = off + 10; // composite glyph: follow its components
+            while (p + 4 <= off + len)
+            {
+                int flags = U16(p);
+                todo.Push(U16(p + 2));
+                p += 4 + ((flags & 1) != 0 ? 4 : 2);
+                if ((flags & 8) != 0) p += 2; else if ((flags & 0x40) != 0) p += 4; else if ((flags & 0x80) != 0) p += 8;
+                if ((flags & 0x20) == 0) break;
+            }
+        }
+
+        using var glyf = new MemoryStream();
+        var loca = new byte[(glyphs + 1) * 4];
+        for (int g = 0; g < glyphs; g++)
+        {
+            BinaryPrimitives.WriteUInt32BigEndian(loca.AsSpan(g * 4), (uint)glyf.Length);
+            if (!keep.Contains(g)) continue;
+            var (off, len) = GlyphLocation(g);
+            glyf.Write(data, off, len);
+            while (glyf.Length % 4 != 0) glyf.WriteByte(0);
+        }
+        BinaryPrimitives.WriteUInt32BigEndian(loca.AsSpan(glyphs * 4), (uint)glyf.Length);
+
+        var head = data.AsSpan(tables["head"].Offset, tables["head"].Length).ToArray();
+        BinaryPrimitives.WriteUInt32BigEndian(head.AsSpan(8), 0);  // checkSumAdjustment, patched below
+        BinaryPrimitives.WriteInt16BigEndian(head.AsSpan(50), 1);  // long loca offsets
+
+        var kept = new SortedDictionary<string, byte[]>(StringComparer.Ordinal)
+        {
+            ["head"] = head, ["loca"] = loca, ["glyf"] = glyf.ToArray(),
+        };
+        foreach (var tag in new[] { "hhea", "maxp", "hmtx", "cvt ", "fpgm", "prep" })
+            if (tables.TryGetValue(tag, out var t)) kept[tag] = data.AsSpan(t.Offset, t.Length).ToArray();
+
+        int n = kept.Count;
+        int pow = 1, log = 0;
+        while (pow * 2 <= n) { pow *= 2; log++; }
+        int headerLen = 12 + n * 16;
+        int total = headerLen + kept.Values.Sum(t => (t.Length + 3) & ~3);
+        var font = new byte[total];
+        var span = font.AsSpan();
+        BinaryPrimitives.WriteUInt32BigEndian(span, 0x00010000);
+        BinaryPrimitives.WriteUInt16BigEndian(span[4..], (ushort)n);
+        BinaryPrimitives.WriteUInt16BigEndian(span[6..], (ushort)(pow * 16));
+        BinaryPrimitives.WriteUInt16BigEndian(span[8..], (ushort)log);
+        BinaryPrimitives.WriteUInt16BigEndian(span[10..], (ushort)(n * 16 - pow * 16));
+        int pos = headerLen, recAt = 12, headAt = 0;
+        foreach (var (tag, bytes) in kept)
+        {
+            bytes.CopyTo(font, pos);
+            if (tag == "head") headAt = pos;
+            Encoding.ASCII.GetBytes(tag).CopyTo(font, recAt);
+            BinaryPrimitives.WriteUInt32BigEndian(span[(recAt + 4)..], Checksum(font, pos, (bytes.Length + 3) & ~3));
+            BinaryPrimitives.WriteUInt32BigEndian(span[(recAt + 8)..], (uint)pos);
+            BinaryPrimitives.WriteUInt32BigEndian(span[(recAt + 12)..], (uint)bytes.Length);
+            pos += (bytes.Length + 3) & ~3;
+            recAt += 16;
+        }
+        BinaryPrimitives.WriteUInt32BigEndian(span[(headAt + 8)..], 0xB1B0AFBA - Checksum(font, 0, font.Length));
+        return font;
+    }
+
+    private static uint Checksum(byte[] d, int offset, int length)
+    {
+        uint sum = 0;
+        for (int i = offset; i + 4 <= offset + length; i += 4) sum += BinaryPrimitives.ReadUInt32BigEndian(d.AsSpan(i));
+        return sum;
+    }
+}

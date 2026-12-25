@@ -1,0 +1,1126 @@
+using System.Collections.ObjectModel;
+
+namespace NuxPdf.Layout;
+
+/// <summary>
+/// A flow document: describe sections, paragraphs and tables, and the layout engine
+/// breaks them into lines and pages when the document is rendered.
+/// </summary>
+public sealed class Document
+{
+    /// <summary>
+    /// The sections in the order they are laid out, each starting on a new page. Add one with
+    /// <see cref="AddSection"/>: in a section put into this list directly, a paragraph is laid out the same but reads
+    /// as if the document had no styles of its own.
+    /// </summary>
+    public Collection<Section> Sections => _sections ?? Interlocked.CompareExchange(ref _sections, new(SectionList), null) ?? _sections;
+    private Collection<Section>? _sections;
+    internal readonly List<Section> SectionList = new();
+    /// <summary>
+    /// Paper size, orientation and margins for every section that has no <see cref="Section.PageSetup"/> of its own.
+    /// The default is US Letter, portrait, with margins of 72 points.
+    /// </summary>
+    public PageSetup PageSetup { get; set; } = new();
+    /// <summary>
+    /// The font for text that does not name one. The default is <see cref="PdfFontFamily.Arimo"/>, which comes with
+    /// the library and is embedded in the PDF. Set <see cref="PdfFontFamily.Helvetica"/>, <see cref="PdfFontFamily.Times"/>
+    /// or <see cref="PdfFontFamily.Courier"/> for the standard PDF fonts, which are not embedded.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// No font was set and NuxPdf.Fonts.dll, which holds the default font, is not deployed with the application.
+    /// </exception>
+    public PdfFontFamily Font
+    {
+        // Read on first use, so a document that sets its own font never loads the built-in one.
+        get => Styles.Normal.Font ?? PdfFontFamily.Arimo;
+        set => Styles.Normal.Font = value ?? throw new ArgumentNullException(nameof(value));
+    }
+    /// <summary>The size in points of text that does not name one. The default is 11.</summary>
+    public double FontSize { get => Styles.Normal.Size ?? DefaultFontSize; set => Styles.Normal.Size = value; }
+    /// <summary>The colour of text that does not name one. The default is black.</summary>
+    public PdfColor TextColor { get => Styles.Normal.Color ?? PdfColor.Black; set => Styles.Normal.Color = value; }
+    private const double DefaultFontSize = 11;
+
+    /// <summary>
+    /// The named styles of the document: formatting that paragraphs share under a name. There is the base
+    /// style, <c>Styles.Normal</c>, a style for each level of heading that
+    /// <see cref="BlockContainer.AddHeading"/> uses, <c>Styles.Heading1</c> to <c>Styles.Heading6</c>, and the
+    /// styles the document was given with <c>Styles.Add("Label")</c>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <see cref="Font"/>, <see cref="FontSize"/> and <see cref="TextColor"/> are the font, size and colour of
+    /// the base style: <c>document.FontSize = 10</c> and <c>document.Styles.Normal.Size = 10</c> set the same
+    /// value.
+    /// </para>
+    /// <para>
+    /// Styles are read when the document is laid out, so a style can be changed, or added, after the
+    /// paragraphs that use it. A paragraph that names a style the document does not have then, or uses the
+    /// style of another document, makes <see cref="Render"/>, the Save methods and <see cref="ToRtf"/> throw.
+    /// </para>
+    /// </remarks>
+    public ParagraphStyleCollection Styles { get; } = new();
+
+    /// <summary>
+    /// The text formatting that everything in the document starts from: that of the base style, with the
+    /// defaults for what it does not set.
+    /// </summary>
+    internal ResolvedStyle BaseTextStyle()
+    {
+        var normal = Styles.Normal;
+        return new ResolvedStyle(Font, FontSize, TextColor, normal.Bold ?? false, normal.Italic ?? false, normal.Underline ?? false);
+    }
+    /// <summary>
+    /// The title, written into the document information: a tagged document, as this one is unless
+    /// <see cref="Tagged"/> is false, asks viewers to show it in place of the file name. Null, the default, writes
+    /// none.
+    /// </summary>
+    public string? Title { get; set; }
+    /// <summary>
+    /// The name of the author, written into the document information. Null, the default, writes none.
+    /// </summary>
+    public string? Author { get; set; }
+    /// <summary>
+    /// What the document is about, written into the document information. Null, the default, writes none.
+    /// </summary>
+    public string? Subject { get; set; }
+    /// <summary>Natural language of the text as a BCP 47 tag; screen readers use it to pick a voice.</summary>
+    public string? Language { get; set; } = "en-US";
+    /// <summary>
+    /// Writes the logical structure (headings, paragraphs, lists, tables, figures) that assistive
+    /// technology relies on. On by default.
+    /// </summary>
+    public bool Tagged { get; set; } = true;
+    /// <summary>
+    /// When false, asks the viewer's print dialog not to shrink or enlarge pages to fit the paper. Turn it
+    /// off for output that must print at exact size, such as label sheets.
+    /// </summary>
+    public bool PrintScaling { get; set; } = true;
+
+    /// <summary>
+    /// What went wrong, without stopping it, the last time the document was laid out by <see cref="Render"/> or
+    /// one of the Save methods: content that was cut off, for one. The list is empty when nothing did, and before
+    /// the document has been laid out. The warnings are in the order of the pages. A warning is given once, also
+    /// for something that is drawn again on later pages, as a header row is. <see cref="ToRtf"/> does no layout
+    /// and leaves the list as it is.
+    /// <para>
+    /// Each run makes a list of its own and puts it here whole when it ends, also when nothing went wrong. Until
+    /// then the list of the run before stays: a run never empties the list while it works, and a list read
+    /// earlier is not changed by a later run. A run that fails with an exception leaves an empty list.
+    /// </para>
+    /// <para>
+    /// Runs of a document that is not changed between them give equal lists: the same warnings in the same
+    /// order (<see cref="LayoutWarning"/> says when two are equal). So while several threads render one finished
+    /// document, a thread that reads this after the first run has ended always gets the warnings of the
+    /// document, whichever run ended last.
+    /// </para>
+    /// </summary>
+    public IReadOnlyList<LayoutWarning> Warnings => _warnings;
+    // Volatile: a list is written here once, complete, and read by other threads.
+    private volatile IReadOnlyList<LayoutWarning> _warnings = Array.Empty<LayoutWarning>();
+
+    /// <summary>
+    /// Adds a section, which starts on a new page, and returns it to be filled with paragraphs, tables and images. A
+    /// section that is left empty is one page with its header and footer. A document without a section is one empty
+    /// page of the size in <see cref="PageSetup"/>.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// // using NuxPdf.Layout;
+    /// var doc = new Document { Title = "Report" };
+    /// var section = doc.AddSection();
+    /// section.AddHeading("Summary");
+    /// section.AddParagraph("Text is broken into lines and pages by itself.");
+    /// doc.Save("report.pdf");
+    /// </code>
+    /// </example>
+    public Section AddSection()
+    {
+        var s = new Section { Document = this };
+        SectionList.Add(s);
+        return s;
+    }
+
+    /// <summary>
+    /// Lays the document out and writes it to a PDF file, replacing a file that is there. A layout or a save that
+    /// fails leaves that file as it was. <see cref="Warnings"/> then lists what did not fit.
+    /// </summary>
+    /// <remarks>
+    /// The file is written under a temporary name in the same folder and then renamed over the target, as
+    /// <see cref="PdfDocument.Save(string)"/> does it. So the folder must allow new files, also when the file is
+    /// there already, and on Windows a file that another program has open is not replaced. A pipe or a
+    /// device, and <c>/dev/stdout</c> when it leads to a pipe or a terminal, is written straight into.
+    /// </remarks>
+    /// <param name="path">The file to write. Its folder has to exist.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="path"/> is empty or not a valid path.</exception>
+    /// <exception cref="IOException">
+    /// The file cannot be written, because its folder does not exist or, on Windows, another program has it open,
+    /// for example. Or a font file that was registered in a <see cref="PdfFontCollection"/> is gone, cut short or another
+    /// font by the time its font is first used.
+    /// </exception>
+    /// <exception cref="PdfNotSupportedException">
+    /// A font file that was registered in a <see cref="PdfFontCollection"/> is damaged by the time its font is first used.
+    /// </exception>
+    /// <exception cref="UnauthorizedAccessException">
+    /// The file is read-only, <paramref name="path"/> is a folder, or the program may not create a file in the folder.
+    /// </exception>
+    public void Save(string path) => SaveToFile(path, wrap: null);
+
+    /// <summary><see cref="Save(string)"/>, with a way for the tests to wrap the file.</summary>
+    internal void SaveToFile(string path, Func<Stream, Stream>? wrap)
+    {
+        string fullPath = PdfDocument.FullPath(path);
+        PdfDocument.WriteFile(fullPath, Render().Serialize().Chunks, wrap);
+    }
+
+    /// <summary>
+    /// Lays the document out and writes the PDF to a stream, which is left open, at the end of what was written. The
+    /// writing is synchronous; for the body of a response in ASP.NET Core use
+    /// <see cref="SaveAsync(Stream, CancellationToken)"/>.
+    /// </summary>
+    /// <param name="stream">The stream to write to.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
+    /// <exception cref="IOException">
+    /// A font file that was registered in a <see cref="PdfFontCollection"/> is gone, cut short or another font by
+    /// the time its font is first used.
+    /// </exception>
+    /// <exception cref="PdfNotSupportedException">
+    /// A font file that was registered in a <see cref="PdfFontCollection"/> is damaged by the time its font is first used.
+    /// </exception>
+    public void Save(Stream stream) => Render().Save(stream);
+
+    /// <summary>
+    /// Lays the document out and returns it as the bytes of a PDF file. <see cref="Warnings"/> then lists what did not
+    /// fit.
+    /// </summary>
+    /// <remarks>
+    /// Each call lays the document out again. The whole file is in memory: for a large document use
+    /// <see cref="Save(string)"/> or <see cref="Save(Stream)"/>.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The document cannot be laid out as it is: see <see cref="Render"/>.</exception>
+    /// <exception cref="KeyNotFoundException">A paragraph names a style the document does not have.</exception>
+    /// <exception cref="IOException">
+    /// A font file that was registered in a <see cref="PdfFontCollection"/> is gone, cut short or another font by
+    /// the time its font is first used.
+    /// </exception>
+    /// <exception cref="PdfNotSupportedException">
+    /// A font file that was registered in a <see cref="PdfFontCollection"/> is damaged by the time its font is first used.
+    /// </exception>
+    public byte[] ToArray() => Render().ToArray();
+
+    /// <summary>
+    /// Returns the document as Rich Text Format, which word processors open for further editing.
+    /// The word processor does its own line and page breaking, so pagination can differ from the PDF.
+    /// RTF export is experimental: it has not been checked in a word processor, so what one shows may differ from
+    /// the PDF, and the output may change between versions.
+    /// </summary>
+    public string ToRtf() => new RtfWriter(this).Write();
+
+    /// <summary>
+    /// Saves the document as Rich Text Format to a file: the text that <see cref="ToRtf"/> gives.
+    /// RTF export is experimental: it has not been checked in a word processor, so what one shows may differ from
+    /// the PDF, and the output may change between versions.
+    /// </summary>
+    /// <remarks>
+    /// The file is put in place as <see cref="Save(string)"/> puts it in place, and what is said there holds here: a
+    /// save that fails leaves an existing file as it was, the folder must allow new files, and on Windows a file that
+    /// another program has open is not replaced.
+    /// </remarks>
+    /// <param name="path">The file to write. Its folder has to exist.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="path"/> is empty or not a valid path.</exception>
+    /// <exception cref="IOException">The file cannot be written.</exception>
+    /// <exception cref="UnauthorizedAccessException">
+    /// The file is read-only, <paramref name="path"/> is a folder, or the program may not create a file in the folder.
+    /// </exception>
+    public void SaveRtf(string path) => SaveRtfToFile(path, wrap: null);
+
+    /// <summary><see cref="SaveRtf"/>, with a way for the tests to wrap the file.</summary>
+    internal void SaveRtfToFile(string path, Func<Stream, Stream>? wrap)
+    {
+        string fullPath = PdfDocument.FullPath(path);
+        PdfDocument.WriteFile(fullPath, RtfInChunks(), wrap);
+    }
+
+    /// <summary>The bytes of <see cref="ToRtf"/>, as a save to a file writes them.</summary>
+    private IEnumerable<ReadOnlyMemory<byte>> RtfInChunks()
+    {
+        var text = new ChunkedBuffer();
+        text.Write(System.Text.Encoding.ASCII.GetBytes(ToRtf()));
+        return text.Chunks;
+    }
+
+    /// <summary>
+    /// Lays the document out and saves it to a stream that is written asynchronously, such as the body of a
+    /// response in ASP.NET Core, where <see cref="Save(Stream)"/> is refused because it writes synchronously.
+    /// </summary>
+    /// <remarks>
+    /// Layout and the making of the file run on the calling thread, as in <see cref="Save(Stream)"/>: only the
+    /// writing is asynchronous. It is done as <see cref="PdfDocument.SaveAsync(Stream, CancellationToken)"/> does
+    /// it: in chunks with asynchronous writes, then an asynchronous flush. The stream is left open, positioned at
+    /// the end of what was written; the caller disposes of it. <see cref="Warnings"/> is set as by
+    /// <see cref="Render"/>.
+    /// </remarks>
+    /// <param name="stream">The stream to write to. It is not closed.</param>
+    /// <param name="cancellationToken">Checked before layout starts and between chunks, and passed to each write.
+    /// Cancelled before the call, nothing is written. Cancelled while writing, the writing stops, and the stream
+    /// holds the chunks written so far: a part of a file, not a whole one.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="stream"/> cannot be written to.</exception>
+    /// <exception cref="IOException">
+    /// A font file that was registered in a <see cref="PdfFontCollection"/> is gone, cut short or another font by
+    /// the time its font is first used.
+    /// </exception>
+    /// <exception cref="PdfNotSupportedException">
+    /// A font file that was registered in a <see cref="PdfFontCollection"/> is damaged by the time its font is first used.
+    /// </exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public Task SaveAsync(Stream stream, CancellationToken cancellationToken = default)
+    {
+        PdfDocument.RequireWritable(stream);
+        return SaveCoreAsync(stream, cancellationToken);
+
+        async Task SaveCoreAsync(Stream stream, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await Render().SaveAsync(stream, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Lays the document out and saves it to a file, writing it asynchronously. Layout and the making of the file
+    /// run on the calling thread: only the writing is asynchronous.
+    /// </summary>
+    /// <remarks>
+    /// <para>The file is written as <see cref="PdfDocument.SaveAsync(string, CancellationToken)"/> writes it, and
+    /// everything said there holds here. In short: the bytes go to a new file beside the target, named
+    /// <c>nuxpdf-</c>, 16 hexadecimal digits and <c>.tmp</c>, which is then renamed over the target with one call.
+    /// A save that is cancelled or fails leaves an existing file exactly as it was and removes the temporary file.
+    /// On Linux the file keeps its group when the account saving it is a member of that group, and then keeps its
+    /// permission bits. On macOS, and on Linux when the group cannot be kept, the access of the group and of everyone
+    /// else is reduced to what both had, and never widened. On Windows the new file takes over the Hidden and System attributes of the
+    /// old one, its creation time and its access rules: the same accounts have access to the file after a save as
+    /// before. The owner becomes the account that saves.</para>
+    /// <para>The file after a save is a new file under the old name: other hard links to the old file keep the old
+    /// content, and alternate data streams are gone. When a file is replaced, the save waits until the new content is
+    /// on the disk. On Windows the save
+    /// fails with an <see cref="IOException"/> when a program still has the target open after about one second of
+    /// tries. <see cref="Save(string)"/> follows the same rule. A relative path is resolved against the current
+    /// directory once, when the method is called.</para>
+    /// </remarks>
+    /// <param name="path">The file to write.</param>
+    /// <param name="cancellationToken">Checked before layout starts, between chunks, before the temporary file is
+    /// renamed over the target and between the tries of that rename, and passed to each write.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="path"/> is empty or not a valid path. Thrown by the call itself.</exception>
+    /// <exception cref="DirectoryNotFoundException">The folder of the file does not exist. The message names
+    /// <paramref name="path"/> in full. Found when the temporary file is made, after layout.</exception>
+    /// <exception cref="IOException">The file cannot be written; or, on Windows, the file is in use, or its access
+    /// rules cannot be read.</exception>
+    /// <exception cref="UnauthorizedAccessException">The target is read-only or is a folder; or no file may be
+    /// created in its folder: this method needs to create a file beside the target; or, on Windows, the new file
+    /// cannot be given the access rules of the old one.</exception>
+    /// <exception cref="IOException">
+    /// A font file that was registered in a <see cref="PdfFontCollection"/> is gone, cut short or another font by
+    /// the time its font is first used.
+    /// </exception>
+    /// <exception cref="PdfNotSupportedException">
+    /// A font file that was registered in a <see cref="PdfFontCollection"/> is damaged by the time its font is first used.
+    /// </exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public Task SaveAsync(string path, CancellationToken cancellationToken = default) => SaveToFileAsync(path, cancellationToken, wrap: null);
+
+    /// <summary><see cref="SaveAsync(string, CancellationToken)"/>, with a way for the tests to wrap the file.</summary>
+    internal Task SaveToFileAsync(string path, CancellationToken cancellationToken, Func<Stream, Stream>? wrap)
+    {
+        string fullPath = PdfDocument.FullPath(path);
+        return SaveCoreAsync(fullPath, cancellationToken);
+
+        async Task SaveCoreAsync(string fullPath, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var file = Render().Serialize();
+            await PdfDocument.WriteFileAsync(fullPath, file.Chunks, cancellationToken, wrap).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Saves the document as Rich Text Format to a file, writing it asynchronously: the same bytes as
+    /// <see cref="SaveRtf"/>. Making the text runs on the calling thread: only the writing is asynchronous.
+    /// RTF export is experimental: it has not been checked in a word processor, so what one shows may differ from
+    /// the PDF, and the output may change between versions.
+    /// </summary>
+    /// <remarks>
+    /// The file is put in place as <see cref="SaveAsync(string, CancellationToken)"/> puts it in place, and what is
+    /// said there and at <see cref="PdfDocument.SaveAsync(string, CancellationToken)"/> holds here: a temporary file
+    /// beside the target, named <c>nuxpdf-</c>, 16 hexadecimal digits and <c>.tmp</c>, is renamed over the target
+    /// with one call, and a save that is cancelled or fails leaves an existing file exactly as it was.
+    /// <see cref="SaveRtf"/> follows the same rule. There is no method that writes RTF to
+    /// a stream; <see cref="ToRtf"/> gives the text. A relative path is resolved against the current directory
+    /// once, when the method is called.
+    /// </remarks>
+    /// <param name="path">The file to write.</param>
+    /// <param name="cancellationToken">Checked before the text is made, between chunks, before the temporary file
+    /// is renamed over the target and between the tries of that rename, and passed to each write.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="path"/> is empty or not a valid path. Thrown by the call itself.</exception>
+    /// <exception cref="DirectoryNotFoundException">The folder of the file does not exist. The message names
+    /// <paramref name="path"/> in full.</exception>
+    /// <exception cref="IOException">The file cannot be written; or, on Windows, the file is in use, or its access
+    /// rules cannot be read.</exception>
+    /// <exception cref="UnauthorizedAccessException">The target is read-only or is a folder; or no file may be
+    /// created in its folder: this method needs to create a file beside the target; or, on Windows, the new file
+    /// cannot be given the access rules of the old one.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public Task SaveRtfAsync(string path, CancellationToken cancellationToken = default) => SaveRtfToFileAsync(path, cancellationToken, wrap: null);
+
+    /// <summary><see cref="SaveRtfAsync"/>, with a way for the tests to wrap the file.</summary>
+    internal Task SaveRtfToFileAsync(string path, CancellationToken cancellationToken, Func<Stream, Stream>? wrap)
+    {
+        string fullPath = PdfDocument.FullPath(path);
+        return SaveCoreAsync(fullPath, cancellationToken);
+
+        async Task SaveCoreAsync(string fullPath, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await PdfDocument.WriteFileAsync(fullPath, RtfInChunks(), cancellationToken, wrap).ConfigureAwait(false);
+        }
+    }
+
+    private sealed class PageRecord
+    {
+        public PageSize Size;
+        public List<(Fragment Fragment, double X, double Y, string? Artifact)> Items = new();
+        // What is needed to lay the header and footer out again once the page count is known.
+        public Section Section = null!;
+        public PageSetup Setup = null!;
+        public int PageNumber, FurnitureCount;
+        public double Top, Bottom;
+        public Squeeze? Squeezed;
+    }
+
+    /// <summary>
+    /// The height the text of a section gets on a page with this much room between its margins, where the header and
+    /// the footer leave no line for it: a third of the room.
+    /// </summary>
+    private static double LeastBody(double room) => room > 0 ? room / 3 : room;
+
+    /// <summary>
+    /// For a page whose header or footer would leave the text too little: how tall each is and how much of that has
+    /// room. Null for one that keeps the room it needs.
+    /// </summary>
+    private sealed record Squeeze((double Height, double Room)? Header, (double Height, double Room)? Footer, PageSetup Setup, double Line)
+    {
+        public string Message(int section)
+        {
+            static string Points(double value) => Math.Round(value, 2).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+            static string Of((double Height, double Room) one, double distance) =>
+                $"{Points(one.Height)} points tall and starts {Points(distance)} points from the edge of the page, where there is room for {Points(one.Room)} points";
+            var margins = Setup.Margins;
+            double own = Math.Max(0, Setup.Effective.Height - margins.Top - margins.Bottom);
+            if (own < Line - 0.01)
+                return $"The margins of section {section} leave its text {Points(own)} points of height, less than the {Points(Line)} of a line, and {(Header is null ? "the footer reaches" : Footer is null ? "the header reaches" : "the header and the footer reach")} into that. The text is drawn over what has no room. Set smaller margins or a larger page.";
+            string what = Header is { } header
+                ? $"The header of section {section} is too tall: it is {Of(header, Setup.HeaderDistance)}{(Footer is { } both ? $"; and so is the footer, which is {Of(both, Setup.FooterDistance)}" : "")}."
+                : $"The footer of section {section} is too tall: it is {Of(Footer!.Value, Setup.FooterDistance)}.";
+            return what + " The text of the section keeps its place and is drawn over what has no room. Make it shorter, or set a smaller distance or a larger page.";
+        }
+    }
+
+    /// <summary>
+    /// Lays out the header and footer of one page and returns where the body may go. While they leave a line of the
+    /// base text, as on many labels, that is what they leave. Where they leave less, they are overlapped: the body
+    /// gets what <see cref="LeastBody"/> says.
+    /// </summary>
+    private static (List<(Fragment, double, double, string?)> Items, double Top, double Bottom, Squeeze? Squeezed) LayoutFurniture(Section section, PageSetup setup, LayoutContext ctx, ResolvedStyle style)
+    {
+        var size = setup.Effective;
+        ctx.Setup = setup;
+        double contentWidth = Math.Max(1, size.Width - setup.Margins.Left - setup.Margins.Right), left = setup.Margins.Left;
+        double top = setup.Margins.Top, bottom = size.Height - setup.Margins.Bottom;
+        var items = new List<(Fragment, double, double, string?)>();
+        ctx.InFurniture = true;
+
+        // Headers and footers are page furniture: they are laid out without structure and drawn as artifacts.
+        var header = LayoutFurnitureBlocks(section, section.Header, contentWidth, ctx, style);
+        double hy = setup.HeaderDistance;
+        foreach (var f in header) { hy += f.TopSpace; items.Add((f, left, hy, "Header")); hy += f.Height; }
+        if (header.Count > 0) top = Math.Max(top, hy + 4);
+
+        var footer = LayoutFurnitureBlocks(section, section.Footer, contentWidth, ctx, style);
+        double footerHeight = footer.Sum(f => f.TopSpace + f.Height);
+        double fy = size.Height - setup.FooterDistance - footerHeight;
+        if (footer.Count > 0) bottom = Math.Min(bottom, fy - 4);
+        foreach (var f in footer) { fy += f.TopSpace; items.Add((f, left, fy, "Footer")); fy += f.Height; }
+
+        ctx.InFurniture = false;
+
+        double marginTop = setup.Margins.Top, marginBottom = size.Height - setup.Margins.Bottom, own = marginBottom - marginTop;
+        double least = LeastBody(own);
+        // A distance that is no number is not less either, and is refused where the header is drawn.
+        double line = style.ToFont().LineHeight;
+        if (!(bottom - top < least - 0.01) || bottom - top >= line - 0.01) return (items, top, bottom, null);
+
+        // What each takes beyond the margins has to fit in what the body can spare. One that takes less than half of
+        // that keeps it all, so that a tall header does not cost an ordinary footer its place.
+        double above = top - marginTop, below = marginBottom - bottom, spare = own - least;
+        double keptBelow = Math.Min(below, Math.Max(spare / 2, spare - above)), keptAbove = Math.Min(above, spare - keptBelow);
+        double headerHeight = header.Sum(f => f.TopSpace + f.Height);
+        ctx.WithoutRoom.Add(section);
+        (top, bottom) = (marginTop + keptAbove, marginBottom - keptBelow);
+        return (items, top, bottom, new Squeeze(
+            keptAbove < above - 0.004 ? (headerHeight, Math.Max(0, top - 4 - setup.HeaderDistance)) : null,
+            keptBelow < below - 0.004 ? (footerHeight, Math.Max(0, size.Height - bottom - 4 - setup.FooterDistance)) : null, setup, line));
+    }
+
+    /// <summary>
+    /// Lays out the blocks of a header or a footer. In a section where they leave no room for the text they can be
+    /// longer than the paper, and there are many pages: a block that does not show the number of its page is laid
+    /// out once there, and drawn on all of them.
+    /// </summary>
+    private static List<Fragment> LayoutFurnitureBlocks(Section section, BlockContainer container, double width, LayoutContext ctx, ResolvedStyle style)
+    {
+        if (!ctx.WithoutRoom.Contains(section)) return LayoutEngine.LayoutBlocks(container.BlockList, width, ctx, style, null);
+        var result = new List<Fragment>();
+        for (int i = 0; i < container.BlockList.Count; i++)
+        {
+            var key = (container, i, ctx.PageCount);
+            if (!ctx.SameOnEveryPage.TryGetValue(key, out var fragments))
+            {
+                ctx.UsedPageNumber = false;
+                fragments = LayoutEngine.LayoutBlock(container.BlockList[i], width, ctx, style, null, i > 0 ? container.BlockList[i - 1] : null);
+                // As one piece, so that a page does not hold a list of all its lines.
+                if (fragments.Count > 1) fragments = [new StackFragment(fragments)];
+                if (!ctx.UsedPageNumber) ctx.SameOnEveryPage[key] = fragments;
+            }
+            result.AddRange(fragments);
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// How far beneath its top the letters and the pictures of a piece reach. Of a line that is less than its
+    /// height, which has the space between lines in it. The page ends as far beneath that top as the room says.
+    /// </summary>
+    private static double Reach(Fragment f, double room) => f is LineFragment line
+        ? line.Pieces.Count == 0 ? line.Marker is { } marker ? line.Baseline + marker.Font.Descent : 0 : line.Baseline + line.Pieces.Max(line.MovedAsAWhole ? piece => piece.Font.Descent - piece.Style.Rise : piece => piece.Font.Descent)
+        : RowFragment.Reach(f, room);
+
+    /// <summary>
+    /// Updates "page X of Y" in headers and footers without repeating the whole layout. Returns false
+    /// if a header or footer changed size, in which case the body has to be laid out again.
+    /// </summary>
+    private static bool RefreshFurniture(List<PageRecord> pages, LayoutContext ctx, ResolvedStyle style)
+    {
+        ctx.PageCount = pages.Count;
+        foreach (var record in pages)
+        {
+            ctx.PageNumber = record.PageNumber;
+            var (items, top, bottom, squeezed) = LayoutFurniture(record.Section, record.Setup, ctx, style);
+            if (Math.Abs(top - record.Top) > 0.01 || Math.Abs(bottom - record.Bottom) > 0.01) return false;
+            record.Items.RemoveRange(0, record.FurnitureCount);
+            record.Items.InsertRange(0, items);
+            record.FurnitureCount = items.Count;
+            record.Squeezed = squeezed ?? record.Squeezed;
+        }
+        return true;
+    }
+
+    /// <summary>Lays the document out and returns it as a <see cref="PdfDocument"/>.</summary>
+    /// <exception cref="InvalidOperationException">
+    /// The document cannot be laid out as it is: a table or a text frame holds itself, directly or through others, or
+    /// they are nested more than 100 deep; a paragraph uses a style of another document; or a table has more
+    /// than 1,000 columns, or a cell without a column. The message says which and where. The Save methods,
+    /// <see cref="ToArray"/> and <see cref="ToRtf"/> throw it too.
+    /// </exception>
+    /// <exception cref="KeyNotFoundException">
+    /// A paragraph names a style the document does not have. The message says which, and the same methods throw it.
+    /// </exception>
+    /// <exception cref="IOException">
+    /// A font file that was registered in a <see cref="PdfFontCollection"/> is gone, cut short or another font by
+    /// the time its font is first used.
+    /// </exception>
+    /// <exception cref="PdfNotSupportedException">
+    /// A font file that was registered in a <see cref="PdfFontCollection"/> is damaged by the time its font is first used.
+    /// </exception>
+    public PdfDocument Render()
+    {
+        // The warnings of this run. They take the place of those of the run before when this one ends, and not
+        // before, so that another thread never reads an empty list while this one works.
+        IReadOnlyList<LayoutWarning> warnings = Array.Empty<LayoutWarning>();
+        try
+        {
+            return RenderAndCollect(out warnings);
+        }
+        finally
+        {
+            _warnings = warnings;
+        }
+    }
+
+    private PdfDocument RenderAndCollect(out IReadOnlyList<LayoutWarning> warnings)
+    {
+        warnings = Array.Empty<LayoutWarning>();
+        ContentNesting.Check(this);
+        var pdf = new PdfDocument();
+        pdf.Info.Title = Title;
+        pdf.Info.Author = Author;
+        pdf.Info.Subject = Subject;
+        pdf.Language = Language;
+        if (!PrintScaling) pdf.PrintScaling = false;
+        var root = Tagged ? pdf.Structure.Root : null;
+        var style = BaseTextStyle();
+
+        // Page counts and page references are only known after layout, so repeat until they settle.
+        int guess = 1;
+        var known = new Dictionary<object, int>();
+        List<PageRecord> pages;
+        Dictionary<TableRow, (Table Table, double Columns, double Room)>? narrowed;
+        Dictionary<TableRow, (Table Table, int Column, double Left, double Room)>? withoutRoom;
+        for (int attempt = 0; ; attempt++)
+        {
+            var ctx = new LayoutContext { PageCount = guess, KnownPages = known, Document = this, Tagged = Tagged };
+            pages = Paginate(ctx, style, root, out var landed);
+            narrowed = ctx.Narrowed;
+            withoutRoom = ctx.ColumnsWithoutRoom;
+            bool countStable = !ctx.UsedPageCount || pages.Count == guess;
+            // The usual case: only the footer shows the total. Redo just the footers instead of everything.
+            if (countStable && ctx.FurnitureUsesPageCount && pages.Count != guess && !RefreshFurniture(pages, ctx, style)) countStable = false;
+            bool refsStable = !ctx.UsedPageReferences || (landed.Count == known.Count && landed.All(kv => known.TryGetValue(kv.Key, out int pg) && pg == kv.Value));
+            if (countStable && refsStable) break;
+            if (attempt == 5)
+            {
+                // Six passes and still no rest: the numbers move the pages they are on, back and forth. The numbers
+                // this pass came to are written where it put the ones it guessed, so that what is saved says what it
+                // is. It guessed the larger of the last two page counts, so the true count has room enough.
+                foreach (var (piece, count, target) in ctx.Numbers)
+                    piece.Text = (count ? pages.Count : target != null && landed.TryGetValue(target, out int page) ? page : 0).ToString();
+                break;
+            }
+            guess = attempt == 4 ? Math.Max(guess, pages.Count) : pages.Count;
+            known = landed;
+        }
+
+        // Warnings are gathered here, where each fragment is drawn once, and not in the layout passes above.
+        var rc = new RenderContext { Pdf = pdf, Tagged = Tagged, Narrowed = narrowed, ColumnsWithoutRoom = withoutRoom };
+        // Only for this render: what is drawn on the document afterwards is listed in its own warnings alone.
+        using var listed = pdf.ListTextWarnings((kind, message) => rc.Warnings.Add(new LayoutWarning(
+            kind == PdfWarningKind.RightToLeftText ? LayoutWarningKind.RightToLeftText : LayoutWarningKind.MissingCharacter, message, rc.PageNumber, null)));
+        foreach (var record in pages)
+        {
+            var page = pdf.AddLaidOutPage(record.Size);
+            using var g = page.CreateGraphics();
+            rc.PageNumber = record.PageNumber;
+            rc.PageBottom = record.Bottom;
+            if (record.Squeezed is { } squeezed)
+                rc.Warn(LayoutWarningKind.HeaderOrFooterTooTall, record.Section, _ => squeezed.Message(SectionList.IndexOf(record.Section) + 1));
+            foreach (var (fragment, x, y, artifact) in record.Items)
+            {
+                rc.ContentEnd = string.IsNullOrEmpty(artifact) && record.Bottom - record.Top > 0.01 ? record.Bottom : double.PositiveInfinity;
+                bool wrap = Tagged && artifact != null;
+                if (wrap) g.BeginArtifact(artifact!.Length == 0 ? null : artifact);
+                rc.Artifact = wrap ? artifact : null;
+                rc.Furniture = string.IsNullOrEmpty(artifact) ? null : artifact;
+                rc.Repeated = artifact is { Length: 0 };
+                fragment.Draw(g, x, y, rc);
+                if (wrap) g.EndMarkedContent();
+            }
+        }
+        var missing = new HashSet<string>();
+        var unknown = new List<LayoutWarning>();
+        foreach (var (link, target, onPage) in rc.PendingLinks)
+        {
+            if (rc.Targets.TryGetValue(target, out var where)) link.SetTarget(where.Page, Math.Max(0, where.Top - 4));
+            else if (target is string name && missing.Add(name))
+                unknown.Add(new LayoutWarning(LayoutWarningKind.MissingBookmark,
+                    $"Text on page {onPage} refers to the bookmark \"{name}\", and no paragraph of the document that is shown has that bookmark, so a link to it leads nowhere and a page reference shows 0.", onPage, null));
+        }
+        foreach (var (name, place) in rc.DuplicateBookmarks)
+            unknown.Add(new LayoutWarning(LayoutWarningKind.DuplicateBookmark,
+                $"More than one paragraph has the bookmark \"{name}\": " + (place.Page == place.OtherPage
+                    ? $"two of them are on page {place.Page}, and links and page references lead to only one of the two."
+                    : $"one is on page {place.OtherPage} and one on page {place.Page}, and links and page references lead to the one on page {place.Page}.")
+                + " Give each paragraph a bookmark of its own.", place.SecondPage, null));
+        if (rc.DuplicateBookmarks.Count > 0) unknown = unknown.OrderBy(warning => warning.PageNumber).ToList();
+        if (unknown.Count > 0)
+        {
+            // These are found when every page has been drawn, and listed after the other warnings of their page. Both
+            // lists were filled while the pages were drawn in order, so one pass joins them, however many there are.
+            var others = rc.Warnings.ToArray();
+            rc.Warnings.Clear();
+            int next = 0;
+            foreach (var warning in unknown)
+            {
+                while (next < others.Length && others[next].PageNumber <= warning.PageNumber) rc.Warnings.Add(others[next++]);
+                rc.Warnings.Add(warning);
+            }
+            rc.Warnings.AddRange(others[next..]);
+        }
+        if (rc.Warnings.Count > 0) warnings = rc.Warnings.AsReadOnly();
+        return pdf;
+    }
+
+    private List<PageRecord> Paginate(LayoutContext ctx, ResolvedStyle style, PdfStructureElement? root, out Dictionary<object, int> landed)
+    {
+        var pages = new List<PageRecord>();
+        var landedOn = new Dictionary<object, int>();
+        landed = landedOn;
+        // A PDF file has at least one page: a document without a section is an empty one of its page setup.
+        IReadOnlyList<Section> sections = SectionList.Count > 0 ? SectionList : [new Section()];
+        foreach (var section in sections)
+        {
+            var setup = section.OwnPageSetup ?? PageSetup;
+            var size = setup.Effective;
+            ctx.Setup = setup;
+            double contentWidth = Math.Max(1, size.Width - setup.Margins.Left - setup.Margins.Right);
+            double left = setup.Margins.Left;
+            PageRecord page = null!;
+            double top = 0, bottom = 0, y = 0;
+
+            // Whether a fragment fills a page because an image in it was made smaller to do so. It is treated as
+            // what is taller than a page, which it was: blank space that stands alone above it is dropped, and blank
+            // space beneath it is too.
+            bool PageTall(Fragment f) => f.MadeSmaller && f.Height - f.TrailingSpace >= bottom - top - 0.01;
+
+            void Place(Fragment f, string? artifact = null)
+            {
+                // What starts a page beneath a header that reaches past its margin, and would pass the edge of the
+                // paper there, starts higher, over the header, where the paper is high enough for it.
+                if (artifact is null && y <= top + 0.01 && top > setup.Margins.Top + 0.01 && y + Reach(f, bottom - y) - size.Height is > 0.01 and var over && over <= y)
+                {
+                    y -= over;
+                    page.Squeezed ??= new Squeeze((top - 4 - setup.HeaderDistance, Math.Max(0, y - 4 - setup.HeaderDistance)), null, setup, style.ToFont().LineHeight);
+                }
+                page.Items.Add((f, left, y, artifact));
+                if (artifact is null) foreach (var key in f.Anchors) landedOn[key] = pages.Count;
+                // A page number in a header row is laid out with room for that of the last page the row is repeated on, the widest.
+                else if (artifact.Length == 0 && ctx.NumbersInCells)
+                    foreach (var key in f.Anchors) if (key is PageNumberPlace) landedOn[key] = pages.Count;
+                y += f.Height;
+                // As beneath what runs over the bottom of the page.
+                if (artifact is null && PageTall(f)) y = Math.Max(y, bottom + 0.02);
+            }
+
+            void NewPage()
+            {
+                page = new PageRecord { Size = size, Section = section, Setup = setup, PageNumber = pages.Count + 1 };
+                pages.Add(page);
+                ctx.PageNumber = pages.Count;
+                var (items, bodyTop, bodyBottom, squeezed) = LayoutFurniture(section, setup, ctx, style);
+                page.Items.AddRange(items);
+                page.FurnitureCount = items.Count;
+                page.Squeezed = squeezed;
+                page.Top = top = bodyTop;
+                page.Bottom = bottom = bodyBottom;
+                y = top;
+                ctx.ImageRoom = bottom - top;
+                // A header and a footer are the same on every page of the section: a bookmark in one is on the first.
+                if (page.PageNumber == 1 || pages[^2].Section != section)
+                    foreach (var (f, _, _, _) in items) foreach (var key in f.Anchors) landedOn.TryAdd(key, pages.Count);
+            }
+
+            NewPage();
+            var blocks = section.BlockList;
+            // Blocks laid out ahead of where the page is filled, with the page they were laid out on. A block is used
+            // as it was laid out ahead when it comes to be placed on that page, so each is laid out once or twice.
+            var ahead = new Dictionary<int, (int Page, List<Fragment> Fragments)>();
+            // For tables that a heading is kept with: the height kept above their first rows (NextBlocksStart).
+            Dictionary<int, double>? keptAbove = null;
+
+            List<Fragment> Layout(int b, bool keep)
+            {
+                if (ahead.Remove(b, out var known) && known.Page == pages.Count)
+                {
+                    if (keep) ahead[b] = known;
+                    return known.Fragments;
+                }
+                var fragments = LayoutEngine.LayoutBlock(blocks[b], contentWidth, ctx, style, root, b > 0 ? blocks[b - 1] : null);
+                // A row taller than the room an empty page has for it, beneath its header rows, is divided in any
+                // case: it starts where it is, as a long paragraph does, and what is kept with it needs only its start.
+                // So is a row of a table inside a cell that is taller than the room of an empty page. Where the margins
+                // leave no room nothing is divided, and rows joined by a cell stay as they are.
+                MarkTall(fragments, divided: bottom - top > 0.01);
+                if (blocks[b] is Table) MarkKept(fragments, inCell: false, bottom - top, keptAbove?.GetValueOrDefault(b) ?? 0);
+                if (keep) ahead[b] = (pages.Count, fragments);
+                return fragments;
+            }
+
+            // Rows joined by a cell that spans them become one piece that is divided between pages: in the text of a
+            // section where they are taller together than the room an empty page has for them beneath their header
+            // rows, and in a cell that may be divided in any case, where they stay together as long as they fit.
+            // Rows that fit on a page in the text of a section stay as they are, and stay together.
+            // Around: what the rows and tables that the fragments are in take of the height of a page.
+            void MarkTall(List<Fragment> fragments, bool inCell = false, bool divided = true, double around = 0)
+            {
+                List<Fragment>? joined = null;
+                for (int i = 0; divided && i < fragments.Count; i++)
+                {
+                    if (fragments[i] is not RowFragment { JoinedToNext: true } first)
+                    {
+                        joined?.Add(fragments[i]);
+                        continue;
+                    }
+                    int end = LastJoined(fragments, i);
+                    double height = 0;
+                    bool shrunk = false;
+                    for (int k = i; k <= end; k++)
+                    {
+                        height += fragments[k].Height;
+                        shrunk |= fragments[k].MadeSmaller;
+                    }
+                    // In a cell the header rows are not repeated, so there the rows have all of a page.
+                    bool tall = height > bottom - top - (inCell ? 0 : HeaderHeight(first)) + 0.01 || shrunk && height >= bottom - top - 0.01;
+                    if (inCell || tall)
+                    {
+                        joined ??= fragments.GetRange(0, i);
+                        joined.Add(Joined(fragments, i, end, tall));
+                    }
+                    else joined?.AddRange(fragments.GetRange(i, end - i + 1));
+                    i = end;
+                }
+                if (joined != null)
+                {
+                    fragments.Clear();
+                    fragments.AddRange(joined);
+                }
+                foreach (var f in fragments)
+                {
+                    if (f is SpanGroupFragment group) foreach (var row in group.Rows) Mark(row, inGroup: true);
+                    else if (f is RowFragment row) Mark(row, inGroup: false);
+                }
+
+                void Mark(RowFragment row, bool inGroup)
+                {
+                    if (row is { CanSplit: true, SplitEagerly: false } && (row.Height > bottom - top - HeaderHeight(row) + 0.01 || PageTall(row))) row.SplitEagerly = true;
+                    // A cell is divided with its row, or, where it spans rows of one piece, between two of them.
+                    double inside = around + 2 * row.Padding + (inCell ? 0 : HeaderHeight(row));
+                    foreach (var c in row.Cells)
+                    {
+                        var content = (List<Fragment>)c.Content; // as it was laid out: nothing is divided yet
+                        MarkTall(content, inCell: true, divided && (row.CanSplit || inGroup && c.RowSpan > 1), inside);
+                        MarkKept(content, inCell: true, room: bottom - top - inside);
+                    }
+                }
+            }
+
+            // Decides which rows that were given KeepWithNext are kept with the next row. All of a run of them are where
+            // they fit on a page together, beneath the header rows and what is kept above those. Of a longer run only the
+            // first two rows and the last two are: the pages are filled, and neither a row that starts a group nor its total
+            // is alone. Rows joined by a cell count as one row. A row taller than a page is divided in any case and ends a run
+            // with its start: what is left of it is at the top of a page, so the next row is there too where it has room.
+            // No run is longer than a page, which bounds what the page breaker looks through for each row of it.
+            void MarkKept(List<Fragment> fragments, bool inCell, double room, double above = 0)
+            {
+                if (!fragments.Exists(static f => f is TableRowsFragment { AskedToKeep: true })) return;
+                var links = new List<(int First, int Last)>(); // the rows of the run that are kept with the next, each with the rows it is joined to
+                double needed = 0, taken = 0;                  // the height of the run up to its start of the last row; what its first page has above it
+                for (int i = 0; i < fragments.Count; i++)
+                {
+                    if (fragments[i] is not TableRowsFragment first) continue;
+                    int end = LastJoined(fragments, i);
+                    var last = (TableRowsFragment)fragments[end];
+                    if (links.Count == 0)
+                    {
+                        // In a cell the header rows are above the first row alone, and are not repeated.
+                        bool begins = i == 0 || fragments[i - 1] is not TableRowsFragment before || !ReferenceEquals(before.RepeatOnNewPage, first.RepeatOnNewPage);
+                        taken = (inCell && !begins ? 0 : HeaderHeight(first)) + (begins ? above : 0);
+                        needed = taken;
+                    }
+                    double all = needed;
+                    for (int k = i; k <= end; k++) all += (k == i && links.Count == 0 ? 0 : fragments[k].TopSpace) + fragments[k].Height;
+                    // A row that is divided in any case. Its height has nothing to do with what is above the first run.
+                    bool tall = last.AskedToKeep && (PageTall(last) || i == end && last.Height > room - (inCell ? 0 : HeaderHeight(last)) + 0.01);
+                    if (last.AskedToKeep) last.KeepWithNext = !tall;
+                    if (last.AskedToKeep && !tall)
+                    {
+                        needed = all;
+                        links.Add((i, end));
+                    }
+                    else
+                    {
+                        if (links.Count > 0 && needed + fragments[i].TopSpace + Fragment.LeadingKeepHeight(fragments, i, out _) > room + 0.01) Divide();
+                        links.Clear();
+                    }
+                    i = end;
+                }
+
+                void Divide()
+                {
+                    for (int k = 0; k < links.Count; k++) fragments[links[k].Last].KeepWithNext = links.Count > 2 && k == 0 || k == links.Count - 1;
+                    foreach (int k in new[] { 0, links.Count - 1 })
+                    {
+                        if (fragments[links[k].Last].KeepWithNext && (k == 0 ? taken : inCell ? 0 : HeaderHeight(fragments[links[k].First])) + Fragment.LeadingKeepHeight(fragments, links[k].First, out _) > room + 0.01)
+                            fragments[links[k].Last].KeepWithNext = false;
+                    }
+                }
+            }
+
+            // The last of the rows from index first on that cells spanning rows join to the one before.
+            static int LastJoined(List<Fragment> fragments, int first)
+            {
+                int last = first;
+                while (last + 1 < fragments.Count && fragments[last] is RowFragment { JoinedToNext: true }) last++;
+                return last;
+            }
+
+            // The rows from index first to index last, joined by cells that span them, as one piece. Each row may then
+            // be divided where it has no exact height; the piece keeps them together.
+            static SpanGroupFragment Joined(List<Fragment> fragments, int first, int last, bool tall)
+            {
+                var rows = new List<RowFragment>(last - first + 1);
+                for (int k = first; k <= last; k++)
+                {
+                    var row = (RowFragment)fragments[k];
+                    row.CanSplit = row.ExactHeight is null;
+                    rows.Add(row);
+                }
+                return new SpanGroupFragment(rows) { TopSpace = rows[0].TopSpace, RepeatOnNewPage = rows[0].RepeatOnNewPage, SplitEagerly = tall, KeepWithNext = rows[^1].KeepWithNext, AskedToKeep = rows[^1].AskedToKeep };
+            }
+
+            // The rows of a table share one list of header rows. It is added up once, as each header row asks for it.
+            (List<Fragment>? Of, double Height) headers = default;
+            double HeaderHeight(Fragment f)
+            {
+                if (f.RepeatOnNewPage is not { } rows) return 0;
+                if (!ReferenceEquals(rows, headers.Of)) headers = (rows, rows.Sum(h => h.Height));
+                return headers.Height;
+            }
+
+            // Whether the body of the page holds blank space and nothing else.
+            static bool OnlySpace(PageRecord page)
+            {
+                if (page.Items.Count == page.FurnitureCount) return false;
+                for (int k = page.FurnitureCount; k < page.Items.Count; k++)
+                    if (page.Items[k].Fragment is not GapFragment) return false;
+                return true;
+            }
+
+            // Whether the body of the page holds a text frame that shows something.
+            static bool ShowsFrame(PageRecord page)
+            {
+                for (int k = page.FurnitureCount; k < page.Items.Count; k++)
+                    if (page.Items[k].Fragment is FrameFragment frame && (frame.Children.Count > 0 || frame.Background != null || frame.Border != null)) return true;
+                return false;
+            }
+
+            // How much more a run of fragments needs to start than LeadingKeepHeight says, where the row it ends with
+            // is as tall as it is by its least height and would not be divided in the room it has there: the room
+            // beneath the run, with that of the row's own start. Such a row starts the next page instead, with the
+            // rows above it that it is kept with, if it fits on a page beneath its header rows. A taller one starts
+            // where it is.
+            double MoreToStart(Fragment? last, double beneath) =>
+                last is RowFragment { SplitEagerly: true, CanSplit: true, LeastHeight: > 0 } row && row.Height <= bottom - top - HeaderHeight(row) + 0.01
+                    ? row.MoreToStart(beneath + row.MinimumHeight) : 0;
+
+            // Height the blocks after index b need in order to begin on the same page: the start of the next block,
+            // and where all of that is kept with the block after it, the start of that one too, and so on, as far
+            // as they fit on one page together. The last of the fragments that takes is the second value.
+            // Above is the height of what these blocks are kept with, for the rows of a table (TableRow.KeepWithNext). Kept rows
+            // that would fit on a page, but not beneath a heading that is kept with them, are divided there, so that the
+            // heading is not alone.
+            (double Height, Fragment? Last) NextBlocksStart(int b, double above)
+            {
+                double total = 0;
+                Fragment? last = null;
+                for (int n = b + 1; n < blocks.Count; n++)
+                {
+                    var next = Layout(n, keep: true);
+                    if (next.Count == 0 || next[0].IsPageBreak) break;
+                    double start = next[0].TopSpace + Fragment.LeadingKeepHeight(next, 0, out var end);
+                    double reach = above + total + start, room = bottom - top;
+                    if (reach > room && above + total < room && blocks[n] is Table && keptAbove?.ContainsKey(n) != true
+                        && next.Exists(static f => f is TableRowsFragment { AskedToKeep: true }))
+                    {
+                        (keptAbove ??= new())[n] = above + total + next[0].TopSpace;
+                        MarkKept(next, inCell: false, room, keptAbove[n]);
+                        double divided = next[0].TopSpace + Fragment.LeadingKeepHeight(next, 0, out var dividedEnd);
+                        if (above + total + divided <= room) (start, end) = (divided, dividedEnd);
+                        else
+                        {
+                            keptAbove.Remove(n);
+                            MarkKept(next, inCell: false, room);
+                        }
+                    }
+                    if (n > b + 1 && total + start > bottom - top + 0.01) break;
+                    total += start;
+                    last = end;
+                    if (end != null) break;
+                }
+                return (total, last);
+            }
+
+            // A new page for the fragment, with the header rows it repeats. Above a row that may be divided they are
+            // repeated where they leave room for its start: otherwise the row starts the page without them. Above rows
+            // joined by a cell they are repeated where anything of the rows can be shown beneath them, and, as above a
+            // row of its own, where the first row has an exact height and runs over the page without them too.
+            // Not so where a cell that was divided goes on in that row: its lines would run over the page with it.
+            // They are repeated too where no part of the rows fits on a page, as with a least height that is more than
+            // the page, and all that is shown of what is placed fits beneath them.
+            Fragment? openedFor = null;
+            void NewPageFor(Fragment f)
+            {
+                NewPage();
+                openedFor = f;
+                if (f.RepeatOnNewPage != null && LeaveRoom()) foreach (var h in f.RepeatOnNewPage) Place(h, "");
+
+                bool LeaveRoom()
+                {
+                    double room = bottom - top, beneath = room - HeaderHeight(f);
+                    if (f is SpanGroupFragment group)
+                        return group.StartsIn(beneath) || group.StartsWithExactRowTallerThan(room) || (!group.StartsIn(room) && group.PlacedIn(beneath).Reach(beneath) <= beneath + 0.01);
+                    if (f is not RowFragment { CanSplit: true } row) return true;
+                    if (row.MinimumHeight > beneath + 0.01) return false;
+                    // That height counts no space at the start of a cell, and the space may leave no room for what
+                    // follows it. So a row that is divided there is divided to see where what it shows ends.
+                    return row.Height <= beneath + 0.01 || RowFragment.Reach(row.SplitDroppingSpace(beneath)?.Head ?? row, beneath) <= beneath + 0.01;
+                }
+            }
+
+            // Whether the fragment is rows joined by a cell, taller than a page, of which something can be shown right
+            // beneath their header rows, where these stand on the page already. The rows start there then, so that
+            // the header rows are not alone on the page.
+            bool StartsBeneathHeader(List<Fragment> fragments, int i) =>
+                i > 0 && fragments[i] is SpanGroupFragment { SplitEagerly: true, RepeatOnNewPage: { Count: > 0 } heads } group
+                && ReferenceEquals(fragments[i - 1], heads[^1]) && group.StartsIn(bottom - y);
+
+            for (int b = 0; b < blocks.Count; b++)
+            {
+                var fragments = Layout(b, keep: false);
+                (double Height, Fragment? Last)? nextStart = null;
+                bool laidOutAgain = false, placedAny = false;
+                // Rows that were given KeepWithNext and fill a page to the last point fit on it, whatever adding up makes of them.
+                double slack = fragments.Exists(static f => f is TableRowsFragment { AskedToKeep: true }) ? 0.01 : 0;
+                for (int i = 0; i < fragments.Count; i++)
+                {
+                    var f = fragments[i];
+                    if (f.IsPageBreak)
+                    {
+                        // A text frame takes no room in the text, but a page that shows one is not empty.
+                        if (y > top + 0.01 || ShowsFrame(page)) NewPage();
+                        continue;
+                    }
+                    // Blank space beneath content that ran over the bottom of the page ends there.
+                    if (f is GapFragment && y > bottom + 0.01) continue;
+                    bool atTop = y <= top + 0.01;
+                    double lead = atTop ? 0 : f.TopSpace;
+                    double own = lead + f.Height - f.TrailingSpace;
+                    // Room needed to start here: this fragment plus whatever it must stay with.
+                    double run = Fragment.LeadingKeepHeight(fragments, i, out var last);
+                    bool keepsWithNextBlock = last is null && b + 1 < blocks.Count;
+                    if (keepsWithNextBlock)
+                    {
+                        nextStart ??= NextBlocksStart(b, run);
+                        run += nextStart.Value.Height;
+                        last = nextStart.Value.Last;
+                    }
+                    double more = MoreToStart(last, bottom - y - lead - run);
+                    run += more;
+                    double needed = lead + run;
+                    // What it must stay with can never be on one page with it, though the space above it is dropped
+                    // at the top of a page: give up keeping them together.
+                    // A fragment that can be divided then needs room only to start, as it does without keeping.
+                    bool divisible = f.MinimumHeight < f.Height;
+                    bool gaveUp = run > bottom - top + slack || PageTall(f);
+                    // Rows joined by a cell that spans them, which fit on a page but are kept with more than a page
+                    // holds, would be placed one by one from here and part from their cell or run over the bottom.
+                    // Where they do not fit beneath what the page holds they become one piece, which moves to the
+                    // next page whole.
+                    if (gaveUp && bottom - top > 0.01 && f is RowFragment { JoinedToNext: true } && (i == 0 || fragments[i - 1] is not RowFragment { JoinedToNext: true }))
+                    {
+                        int lastRow = LastJoined(fragments, i);
+                        double height = lead;
+                        for (int k = i; k <= lastRow; k++) height += fragments[k].Height;
+                        if (y + height > bottom + 0.01)
+                        {
+                            var group = Joined(fragments, i, lastRow, tall: false);
+                            fragments.RemoveRange(i, lastRow - i + 1);
+                            fragments.Insert(i, group);
+                            i--;
+                            continue;
+                        }
+                    }
+                    if (gaveUp) needed = divisible ? lead + f.MinimumHeight : own;
+
+                    // Space that would be alone on its page is dropped there when what does not fit beneath it is
+                    // taller than a page with the space above it, or counts as that, or is a row that could start
+                    // beneath the space but for its least height: that starts the page instead. Anything else that
+                    // fits on a page still moves to the next one and leaves the space behind, and so does a page break.
+                    if ((lead + run > bottom - top || more > 0 || PageTall(f)) && !atTop && y + needed > bottom + 0.01 && OnlySpace(page))
+                    {
+                        page.Items.RemoveRange(page.FurnitureCount, page.Items.Count - page.FurnitureCount);
+                        y = top;
+                        atTop = true;
+                    }
+                    if (!atTop && y + needed > bottom + 0.01 && StartsBeneathHeader(fragments, i)) openedFor = f;
+                    else if (!atTop && y + needed > bottom + 0.01)
+                    {
+                        // Page-number fields inside the block must reflect the page it actually lands on.
+                        if (i == 0 && !placedAny && !laidOutAgain)
+                        {
+                            NewPage();
+                            laidOutAgain = true;
+                            fragments = Layout(b, keep: false);
+                            i = -1;
+                            continue;
+                        }
+                        NewPageFor(f);
+                        atTop = true;
+                    }
+                    if (!atTop) y += f.TopSpace;
+                    bool fits = y + f.Height - f.TrailingSpace <= bottom + 0.01;
+                    // It starts here but does not fit entirely: continue it on the next page. That happens
+                    // for rows that may break anywhere, and for anything taller than a whole page.
+                    bool continues = !fits && (atTop || f.SplitEagerly);
+                    // It fits here, but the block it must stay with cannot start beneath it, and the two are
+                    // too tall for one page: its last part goes over to that block, if they fit there together.
+                    bool endGoesOver = fits && gaveUp && divisible && keepsWithNextBlock && i == fragments.Count - 1
+                        && nextStart!.Value is { Height: > 0 } next && y + f.Height + next.Height + MoreToStart(next.Last, bottom - y - f.Height - next.Height) > bottom + 0.01;
+                    // On a page whose margins leave no room for content nothing is divided: it is
+                    // placed as it is, and the page count does not grow with the number of its lines.
+                    // A row placed where it may run over the bottom of the page (at the top, or beneath the header rows
+                    // it repeats) is divided so that a piece of a cell with no room beneath the space above it drops
+                    // that space and is divided instead. That division differs from the other only where the row
+                    // would run over the bottom with a line wholly beneath it, so the row is divided once.
+                    bool placedHere = continues && (atTop || ReferenceEquals(openedFor, f));
+                    var part = (continues || endGoesOver) && bottom - top > 0.01
+                        ? placedHere && f is TableRowsFragment spaced ? spaced.SplitDroppingSpace(bottom - y) : f.Split(bottom - y)
+                        : null;
+                    // Where the page has room for less than one line, a paragraph goes on a line to a page, kept
+                    // or not, as its lines would one by one, and never runs whole over the bottom.
+                    if (part is null && continues && atTop && f is BorderedParagraphFragment lines) part = lines.FirstLine();
+                    // A first part that does not fit beneath what the page holds, a piece that cannot be divided,
+                    // starts the next page instead: only there, beneath the header rows it repeats, is it placed
+                    // though it runs over the bottom.
+                    if (part is { } over && !atTop && !ReferenceEquals(openedFor, f) && y + over.Head.Height - over.Head.TrailingSpace > bottom + 0.01)
+                    {
+                        NewPageFor(f);
+                        i--;
+                        continue;
+                    }
+                    if (part is { } piece && (continues || piece.Tail is { } end && end.Height + nextStart!.Value.Height + MoreToStart(nextStart.Value.Last, bottom - top - end.Height - nextStart.Value.Height) <= bottom - top + 0.01))
+                    {
+                        if (piece.Head is SpanGroupFragment started) started.NoteRoom(Math.Max(0, bottom - y));
+                        else if (piece.Head is RowFragment begun && y + begun.Height > bottom + 0.01) SpanGroupFragment.NoteRoomInside(begun, bottom - y);
+                        Place(piece.Head);
+                        placedAny = true;
+                        // The page ends with the first part; space dropped at its foot goes no further.
+                        y = Math.Max(y, bottom);
+                        if (piece.Tail is null) continue;
+                        fragments[i] = piece.Tail;
+                        i--;
+                        continue;
+                    }
+                    // A row with an exact height is placed whole where it does not fit either: at the top of a
+                    // page, beneath the header rows that are repeated there. The warnings say so.
+                    if (!fits && f is RowFragment { ExactHeight: not null } tall) tall.RoomOnPage = Math.Max(0, bottom - y);
+                    if (!fits && f is SpanGroupFragment whole) whole.NoteRoom(Math.Max(0, bottom - y));
+                    if (!fits && f is RowFragment { ExactHeight: null } one) SpanGroupFragment.NoteRoomInside(one, bottom - y);
+                    Place(f);
+                    placedAny = true;
+                }
+            }
+        }
+        return pages;
+    }
+}

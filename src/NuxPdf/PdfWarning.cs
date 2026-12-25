@@ -1,0 +1,435 @@
+using System.Globalization;
+
+namespace NuxPdf;
+
+/// <summary>What a <see cref="PdfWarning"/> is about.</summary>
+public enum PdfWarningKind
+{
+    /// <summary>
+    /// The file does not start with its header: other bytes come before <c>%PDF-</c>, as when a web response
+    /// was saved with its headers. They were passed over, and the places the file gives for its objects are
+    /// counted from the header, as they were before those bytes were put in front. Where the table leads to
+    /// more of its objects when the places are counted from the first byte of the file, they are taken as
+    /// written. The message says which of the two it was.
+    /// </summary>
+    HeaderMisplaced,
+    /// <summary>
+    /// The cross-reference table, which says where each object is in the file, could not be used. The objects
+    /// were found by reading through the whole file instead, those in object streams too. Where the file has an
+    /// object several times, from earlier saves, the one that was saved last is used. Or the last save of the
+    /// file has lost only the line that says where its table is: the table was found by the one before it
+    /// that it names, and the file is read as it was saved last.
+    /// </summary>
+    CrossReferenceRebuilt,
+    /// <summary>
+    /// Something about the trailer of the file, which names the document catalog and the document
+    /// information, was put right. The file has no trailer that could be read, or its trailer does not lead
+    /// to the document catalog, so the catalog was looked for among the objects of the file; where the
+    /// trailer is missing, what only it names is not available: the document information (title, author and
+    /// so on) and the file identifier. Or the trailer holds the catalog or the information itself, where it
+    /// has to name an object: that was made an object. Or what it names as the information is no dictionary:
+    /// the document then has none. Or the file has no trailer and may be protected with a password: dates,
+    /// document information, titles of bookmarks or streams of it are noise, as encryption leaves them, and
+    /// others are not, or it is one object only, so it is not certain. If the file is protected, its text and the data of its streams are noise. A
+    /// file where that is certain is refused with a <see cref="PdfFormatException"/>.
+    /// </summary>
+    TrailerRepaired,
+    /// <summary>
+    /// The document is shown as it was before it was saved the last time. The file was saved again after the
+    /// save that is read, and the end of that later save is lost, with the table that says which objects it
+    /// changed. Whether all its objects are there cannot be told, so none of them is used: what was changed
+    /// in that save, a page that was added or a form that was filled in for example, is not in the document.
+    /// A program that needs the last state asks for the file again, or tells its user that this is an earlier one.
+    /// </summary>
+    LastSaveNotRead,
+    /// <summary>
+    /// An object could not be read and is treated as null: what it held, a page's content or a font for
+    /// example, is missing from the document. Or an object is only a reference to another object, which is one
+    /// again, through 64 objects or more or round in a circle: it leads to no object and is treated as null.
+    /// Or the version of an object that was saved last could not be read, or is not the document catalog it
+    /// should be, and an earlier version in the file is used. Or an object is missing, and only a protected PDF
+    /// that is attached to the file has one with its number, which cannot be read without that protection.
+    /// Or objects were taken from an attached PDF, and whether it is protected could not be found out.
+    /// </summary>
+    ObjectUnreadable,
+    /// <summary>
+    /// Part of an object was not written by the rules and was read as well as it could be: a number that is
+    /// no number is read as 0, a whole number beyond what 64 bits hold (-9,223,372,036,854,775,808 to
+    /// 9,223,372,036,854,775,807) is read as a real number and saved as one, with a decimal point, a number with an
+    /// exponent, which PDF does not have, is read as the number it stands for and saved without the exponent, a
+    /// real number beyond the largest that the format allows (3403 followed by 35 noughts either way, ISO 32000-1,
+    /// annex C) is read as the largest number that 32 bits hold, 340282346638528859811704183484516925440, and so is
+    /// a number of the other two kinds that comes to more than that limit (what is written as more than about 1.8
+    /// times 10 to the power of 308 is read as 0), a string that has no end is read up to the end of the file,
+    /// encrypted data of
+    /// a length that cannot be right is cut, a reference that gives the wrong generation for an object is
+    /// followed all the same, an object in an object stream is used under the number the cross-reference
+    /// table has for it when the stream gives another, a date that is no date is left out, an encryption
+    /// dictionary that leaves out an entry or contradicts itself is read by what its other entries say. Or,
+    /// when a protected file is saved: a stream that the file had readable without a password, because it
+    /// says it is metadata, is encrypted in the saved file, because it is not certain that it is metadata, or the file's
+    /// word on its metadata does not count.
+    /// Or what a page names as its content (<c>/Contents</c>) is not a stream or an array of streams: the page
+    /// is left without content, or an array without its entries that are no streams, and is saved so. That is
+    /// looked at when the page is drawn on, imported into another document, flattened as part of a form or saved,
+    /// not when the file is opened. Null in such an array, also as a reference to an object the file does not
+    /// have, is no fault and no warning: it is taken out of the array without a word.
+    /// Or, in a form: several fields have one name and are read as one field, or what the text of a field is drawn by
+    /// has a fault, so that the field is left to the viewer (see <see cref="PdfFormField.SetValue"/>).
+    /// Or, when pages with layers are imported: the settings that say how layers are shown are damaged, which both
+    /// documents list, or not all of them could be carried over, which the document the pages come into lists, also
+    /// when the source was opened with <see cref="PdfOpenOptions.Strict"/>. See <see cref="PdfDocument.ImportPages"/>.
+    /// </summary>
+    ObjectRepaired,
+    /// <summary>
+    /// A stream does not end where its <c>/Length</c> says, or has none. Its end was found by looking for the
+    /// next <c>endstream</c>.
+    /// </summary>
+    StreamLengthRepaired,
+    /// <summary>
+    /// The data of a stream is damaged or cannot be unpacked, and what could be unpacked is used, which may
+    /// be part of it or nothing. Or what the stream says about how its data was prepared for compression
+    /// (<c>/DecodeParms</c>) cannot be read and was passed over, so the data may not be what the file meant.
+    /// Saving copies a stream as it is, so the file that is saved has the same damage.
+    /// <para>Also: pages share one list of pictures, forms and fonts, some of them were removed or not imported, and
+    /// NuxPdf could not tell what the others use of it. Everything in the list was kept, so what the pages that are not
+    /// there showed may still be in the file.</para>
+    /// </summary>
+    StreamNotDecoded,
+    /// <summary>
+    /// Something in the page tree is not a page or a group of pages, or is there twice, or beneath itself,
+    /// and was skipped: the document catalog or another kind of object where a page should be, for example.
+    /// The document may have fewer pages than the file was meant to have.
+    /// </summary>
+    PageTreeNodeSkipped,
+    /// <summary>
+    /// A page has no usable size: no <c>/MediaBox</c>, or one that is not four numbers or spans no area. The
+    /// size of US Letter is used for it, and the page is saved with that size. Where such a page does have a
+    /// <c>/CropBox</c> that can be used, which says what part of it is shown, that box is used as its
+    /// <c>/MediaBox</c> as well and saved as such: the page is shown as before.
+    /// Or, when a page of a file is first drawn on (<see cref="PdfPage.CreateGraphics"/>): its <c>/MediaBox</c> or
+    /// <c>/CropBox</c> has a corner beyond 2,147,483,647 either way, or is wider or higher than that, which what is
+    /// drawn on a page cannot hold. Of the <c>/MediaBox</c>, the part within 1,073,741,823 of the origin either way
+    /// is kept; of one that lies beyond that altogether, the part within 2,147,483,647 either way where that can be
+    /// drawn on; any other is replaced by the <c>/CropBox</c> where that can be drawn on, and else by the size of
+    /// US Letter. Of the <c>/CropBox</c>, the part that lies on the sheet is kept, and
+    /// where there is none the box is taken off the page. So is any <c>/CropBox</c> that lies beside the sheet
+    /// altogether, with which viewers show nothing. A page that is only saved or copied keeps its boxes.
+    /// </summary>
+    PageSizeAssumed,
+    /// <summary>
+    /// A page says how far it is turned when it is shown (<c>/Rotate</c>) with something that is not a multiple
+    /// of 90 degrees, or not a number. The nearest multiple of 90 is used for it, or none, and the page is
+    /// saved with what was used. A viewer may show the page of the file as it was turned another way.
+    /// </summary>
+    PageRotationAssumed,
+    /// <summary>
+    /// The XMP metadata of the file could not be read when the document was saved. It was written back as it
+    /// was, so it does not have the changes that the document information has, and may have what was cleared there.
+    /// Or a value of <see cref="PdfDocument.Info"/> was changed or cleared, and the file has its form as an XFA form too
+    /// (<c>/XFA</c>), which NuxPdf does not change and which still has the old value, or cannot be read. The message
+    /// names what was changed, such as Author, and never gives the value. The warning about an XFA form is no damage
+    /// of the file, so a document opened with <see cref="PdfOpenOptions.Strict"/> lists it too.
+    /// </summary>
+    MetadataNotUpdated,
+    /// <summary>
+    /// The bookmarks of the file are not linked as they have to be, and were read as well as they can be: an
+    /// entry that leads from one bookmark to the next, to the one before, to those beneath it or to the one
+    /// above it is missing or leads elsewhere, a list of bookmarks goes round in a circle, a number that says
+    /// how many bookmarks show (<c>/Count</c>) is not the number there is, a bookmark says it is another kind
+    /// of object, or bookmarks are nested more than 100 levels deep and are shown at level 100. The bookmarks
+    /// are saved linked and counted as <see cref="PdfDocument.Outline"/> shows them. The warning is given when
+    /// the bookmarks are read: when <see cref="PdfDocument.Outline"/> is first used or the document is saved.
+    /// </summary>
+    OutlineRepaired,
+    /// <summary>
+    /// Something among the bookmarks of the file was left out, with whatever only it led to: a page, the
+    /// document catalog, a stream or a number where a bookmark should be, what the catalog names as the
+    /// bookmarks when that is no list of bookmarks, or the bookmarks after the first 1,000,000. It is not in
+    /// <see cref="PdfDocument.Outline"/> and is not saved.
+    /// </summary>
+    OutlineItemSkipped,
+    /// <summary>
+    /// There were more warnings than the list keeps. This one is the last in the list and says how many were
+    /// left out.
+    /// </summary>
+    WarningsOmitted,
+    /// <summary>
+    /// A text was drawn into the document with a character its font cannot show: it is drawn as the font's box
+    /// for a missing character, or as '?' in a standard font. Or with a mark, such as U+0301, that the font has no one
+    /// character for together with its letter and draws beside the letter instead of on it. The message
+    /// names the character, the font and the page it is first drawn on. Listed once for each font and character, for the first 100; one more warning of
+    /// this kind then says there are more. It is not about the file, so a document opened with
+    /// <see cref="PdfOpenOptions.Strict"/> lists it too. <see cref="PdfFontFace.CanDisplay"/> tells beforehand.
+    /// </summary>
+    MissingCharacter,
+    /// <summary>
+    /// Pages were imported from a document that has files attached to it as a whole, and the files stayed behind:
+    /// <see cref="PdfDocument.ImportPages"/> and <see cref="PdfDocument.Merge"/> copy pages. The warning is in the
+    /// document that received the pages, once for each document they came from, and says how many files there are.
+    /// To keep them, open the file that has them and import the pages of the others into it. It is not about damage,
+    /// so a document opened with <see cref="PdfOpenOptions.Strict"/> lists it too.
+    /// </summary>
+    AttachmentsNotImported,
+    /// <summary>
+    /// The file has its form as an XFA form (<c>/XFA</c>), which NuxPdf does not read, and
+    /// <see cref="PdfDocument.Form"/> may not have all of it: the form has no ordinary fields, so
+    /// <see cref="PdfForm.Fields"/> is empty, or the file asks viewers to make its pages from the XFA form
+    /// (<c>/NeedsRendering</c>). The pages in such a file often only say that the viewer cannot show the form. Listed
+    /// when <see cref="PdfDocument.Form"/> is first used. For a form without ordinary fields of its own it is listed too
+    /// when fields are imported beside it, and when the document is saved after pages were removed: what they showed may
+    /// still be in the XFA form. Nothing is changed. It is no damage, so a document opened with
+    /// <see cref="PdfOpenOptions.Strict"/> lists it too.
+    /// </summary>
+    XfaFormNotRead,
+    /// <summary>
+    /// The form was in the file twice, as fields and as an XFA form (<c>/XFA</c>), from which some viewers show it, and
+    /// the XFA form was taken out because it no longer has what the fields have: a field was set
+    /// (<see cref="PdfFormField.SetValue"/>, <see cref="PdfFormField.SetChecked"/>), went with a page that was removed, or
+    /// came with an imported one. The message says which. Every viewer shows the fields now. What only
+    /// the XFA form had is gone, such as its calculations and its checks of what is typed in. Where the file asked
+    /// viewers to make its pages from the XFA form (<c>/NeedsRendering</c>), that is taken out too, and the message says
+    /// so. Listed at the first such change, for removed pages when the document is saved, and also for a document
+    /// opened with <see cref="PdfOpenOptions.Strict"/>.
+    /// </summary>
+    XfaFormRemoved,
+    /// <summary>
+    /// The document had usage rights: a signature of its publisher over the whole file that lets Adobe Reader offer
+    /// more than it does otherwise, such as saving a filled-in form (<c>/Perms</c> with <c>/UR3</c> or <c>/UR</c> in
+    /// the document catalog). NuxPdf writes a file anew when it saves, so the signature no longer fits whatever was
+    /// changed, and Adobe Reader tells its reader that the document was changed when it finds one that does not fit.
+    /// So the usage rights are taken out when the document is saved, and the saved file is an ordinary one: every
+    /// viewer opens it, and what the rights added in Adobe Reader is no longer offered. A certification of the
+    /// document (<c>/DocMDP</c>) beside them is not touched. Listed once, at the first save that writes a file,
+    /// and also for a document opened with <see cref="PdfOpenOptions.Strict"/>; never for a document without
+    /// usage rights, and not by a save that was refused.
+    /// </summary>
+    UsageRightsRemoved,
+    /// <summary>
+    /// A value of a form field was drawn and does not show in full, as the field has no room for it at the size of its
+    /// text: a line runs over the edge, or lines are below it. What has no room is cut off, so an amount can read as
+    /// another. <see cref="PdfFormField.SetValue"/> stores the whole value; after <see cref="PdfForm.Flatten"/> the
+    /// page shows the same, and the rest can still be read out of the file. The message names the field and never gives the value. Listed once for a field, however many places
+    /// it has, and no longer once the field is set to a value that shows in full. Blanks at the end of a line do not
+    /// count, nor do the options of a list that are not chosen. Not listed for a drawing that another program made. It is
+    /// no damage of the file, so a document opened with <see cref="PdfOpenOptions.Strict"/> lists it too.
+    /// </summary>
+    FieldValueCut,
+    /// <summary>
+    /// A text was drawn into the document with characters of a script that is written from right to left, such as
+    /// Hebrew or Arabic. NuxPdf draws every text from left to right, so they read backwards, unless the program has put
+    /// them in the order they are shown in. The message says how the text begins and which page it is on. Listed for
+    /// the first such text of each page, and not again for one that begins alike apart from its numbers, as a footer with
+    /// the page number does, for the first 100; one more warning of this kind then says there are more. One such character
+    /// alone reads the same either way and gives no warning, and those the font cannot show give a
+    /// <see cref="MissingCharacter"/> warning instead, which says so of them. It is not about the file, so a document opened with <see cref="PdfOpenOptions.Strict"/> lists it too.
+    /// </summary>
+    RightToLeftText,
+    /// <summary>
+    /// <see cref="PdfFormField.SetValue"/> stored a value that it could not draw, neither in the field's own font nor in
+    /// a built-in one, and left the field to the viewer: the file asks viewers to draw its fields
+    /// (<c>/NeedAppearances</c>). The message names the field, says why, and never gives the value. A viewer may leave
+    /// characters out, and many draw all other fields anew too, which can change how they look. It is no damage of the
+    /// file, so a document opened with <see cref="PdfOpenOptions.Strict"/> lists it too.
+    /// </summary>
+    FieldNotDrawn,
+    /// <summary>
+    /// <see cref="PdfFormField.SetValue"/> stored a value that the form does not allow the field: one that is none of the
+    /// <see cref="PdfFormField.Options"/> of a list, or of a drop-down that cannot be typed in, or one with more
+    /// characters than the <see cref="PdfFormField.MaxLength"/> of a text field. A viewer would not let a person enter it, and a
+    /// program that reads the form may refuse it. The message names the field and never gives the value. Listed once
+    /// for a field, and no longer once it is set to a value that is allowed; an empty one always is. Not listed for a
+    /// value that was in the file. It is no damage of the file, so a document opened with
+    /// <see cref="PdfOpenOptions.Strict"/> lists it too.
+    /// </summary>
+    FieldValueNotAllowed,
+    /// <summary>
+    /// <see cref="PdfGraphics.DrawPage(PdfPage, double, double, double, double)"/> drew a page without something that a
+    /// viewer shows on it: a stamp, a comment or a shape, or a form field that shows a value. They lie on top of a page and are no part
+    /// of its content. <see cref="PdfForm.Flatten"/> makes the fields part of it, and <see cref="PdfDocument.ImportPages"/> copies
+    /// a page with all of them. Listed once for each document that pages come from, in the document that is drawn on,
+    /// and not for links, whose frame is not drawn either, or for anything that is hidden. It is no damage of a file, so a document opened with
+    /// <see cref="PdfOpenOptions.Strict"/> lists it too.
+    /// </summary>
+    AnnotationsNotDrawn,
+}
+
+/// <summary>
+/// Something that was wrong with a PDF file and did not stop it from being read: NuxPdf repaired it, or went on
+/// without the part it could not read. Or a character drawn into the document that its font cannot show
+/// (<see cref="PdfWarningKind.MissingCharacter"/>), or a text that reads backwards
+/// (<see cref="PdfWarningKind.RightToLeftText"/>), or files that an import left behind
+/// (<see cref="PdfWarningKind.AttachmentsNotImported"/>), or stamps and fields of a page that was drawn on another
+/// (<see cref="PdfWarningKind.AnnotationsNotDrawn"/>), or an XFA form that NuxPdf does not read or took out
+/// (<see cref="PdfWarningKind.XfaFormNotRead"/>, <see cref="PdfWarningKind.XfaFormRemoved"/>), or usage rights that
+/// a save took out (<see cref="PdfWarningKind.UsageRightsRemoved"/>), or a value of a form
+/// field that was not drawn, or not in full (<see cref="PdfWarningKind.FieldNotDrawn"/>,
+/// <see cref="PdfWarningKind.FieldValueCut"/>), or that the form does not allow
+/// (<see cref="PdfWarningKind.FieldValueNotAllowed"/>). <see cref="PdfDocument.Warnings"/> lists them. Two warnings are equal
+/// when they have the same kind, message, object number and offset, so the lists of two documents can be
+/// compared.
+/// </summary>
+public sealed class PdfWarning : IEquatable<PdfWarning>
+{
+    internal PdfWarning(PdfWarningKind kind, string message, int? objectNumber, long? offset)
+    {
+        Kind = kind;
+        Message = message;
+        ObjectNumber = objectNumber;
+        Offset = offset;
+    }
+
+    /// <summary>What the warning is about. Code that decides what to do with a file goes by this, not by the message.</summary>
+    public PdfWarningKind Kind { get; }
+    /// <summary>
+    /// What was wrong, where, and what NuxPdf did about it, in full sentences, for a log or for the developer.
+    /// Numbers are written the same way whatever the culture of the thread. The wording may change between
+    /// versions.
+    /// </summary>
+    public string Message { get; }
+    /// <summary>
+    /// The number of the object the warning is about, as the file numbers its objects, or null when it is not
+    /// about one object or the number is not known. It is the number in the file the document was opened
+    /// from. A warning about a page that was imported from another file has none: the number the object has
+    /// in that other file is in the message.
+    /// </summary>
+    public int? ObjectNumber { get; }
+    /// <summary>
+    /// Where in the file the problem is, in bytes from its start, or null when that is not known. For an
+    /// object stored inside a compressed object stream it is null.
+    /// </summary>
+    public long? Offset { get; }
+
+    /// <summary>Whether the other warning has the same kind, message, object number and offset.</summary>
+    public bool Equals(PdfWarning? other) =>
+        other is not null && Kind == other.Kind && ObjectNumber == other.ObjectNumber && Offset == other.Offset && Message == other.Message;
+
+    /// <summary>
+    /// Whether the other object is a <see cref="PdfWarning"/> that is equal to this one, as
+    /// <see cref="Equals(PdfWarning?)"/> says.
+    /// </summary>
+    public override bool Equals(object? obj) => Equals(obj as PdfWarning);
+
+    /// <summary>
+    /// A hash code made from the kind, object number, offset and message: warnings that are equal have the same one.
+    /// </summary>
+    public override int GetHashCode() => HashCode.Combine(Kind, ObjectNumber, Offset, Message);
+
+    /// <summary>The <see cref="Message"/>.</summary>
+    public override string ToString() => Message;
+}
+
+/// <summary>
+/// Collects the warnings of one document. In strict mode it refuses instead: what would be a warning is thrown
+/// as a <see cref="PdfFormatException"/> at the moment it is found.
+/// </summary>
+internal sealed class PdfWarningLog
+{
+    /// <summary>How many warnings the list keeps. One more, the last, says how many were left out.</summary>
+    public const int Limit = 1000;
+
+    /// <summary>What a strict refusal adds to the message of the warning: there is something the developer can do.</summary>
+    public const string StrictAdvice =
+        $" The file was opened with {nameof(PdfOpenOptions)}.{nameof(PdfOpenOptions.Strict)}, which refuses a file that needs repair. Open it without {nameof(PdfOpenOptions.Strict)} to let NuxPdf repair it, and read {nameof(PdfDocument)}.{nameof(PdfDocument.Warnings)} to see what was repaired.";
+
+    private readonly bool _strict;
+    private List<PdfWarning>? _kept;
+    // What is in the list, so that damage which is met again, when a stream is unpacked a second time for
+    // one, is listed once.
+    private HashSet<PdfWarning>? _known;
+    // The warnings that were left out, each by a number made from what it says, so that one which is met
+    // again is not counted again. A number takes far less room than the warning: a file made to do harm can
+    // have a million of them.
+    private HashSet<ulong>? _omitted;
+    // What Warnings hands out. It is made anew after a warning has come in, so a list that was read earlier
+    // does not change.
+    private IReadOnlyList<PdfWarning> _snapshot = Array.Empty<PdfWarning>();
+    private bool _stale;
+
+    public PdfWarningLog(bool strict) => _strict = strict;
+
+    public bool Strict => _strict;
+
+    /// <summary>Text with its numbers written the same way under every culture.</summary>
+    public static string Say(FormattableString text) => FormattableString.Invariant(text);
+
+    /// <summary>Records a warning, or in strict mode throws it. A warning that is in the list already is not added again.</summary>
+    /// <param name="kind">What the warning is about.</param>
+    /// <param name="message">What was wrong, where, and what was done about it, in full sentences.</param>
+    /// <param name="objectNumber">The number of the object it is about, when it is about one.</param>
+    /// <param name="offset">Where in the file the problem is, when that is known.</param>
+    /// <param name="cause">The exception that told of the problem, if one did. A strict refusal carries it as its inner exception.</param>
+    /// <param name="repair">False where nothing of the file is read or saved differently for what the warning tells: see <see cref="FirstRepair"/>.</param>
+    public void Add(PdfWarningKind kind, string message, int? objectNumber = null, long? offset = null, Exception? cause = null, bool repair = true)
+    {
+        if (_strict) throw PdfFormatException.Refusal(message + StrictAdvice, cause);
+        if (repair) FirstRepair ??= message;
+        Note(kind, message, objectNumber, offset);
+    }
+
+    /// <summary>
+    /// The first warning that told of something repaired, left out or read by a guess, or null: the document then
+    /// holds what its file holds. A file opened without its owner password is saved only so (NUXPDF-142). Every
+    /// warning counts unless the caller says that nothing of the file is read differently for it.
+    /// </summary>
+    public string? FirstRepair { get; private set; }
+
+    /// <summary>Records a warning also in strict mode: one that is about what was drawn into the document, about a form that it changed or cannot draw, and not about a fault of the file.</summary>
+    public void Note(PdfWarningKind kind, string message, int? objectNumber = null, long? offset = null)
+    {
+        var warning = new PdfWarning(kind, message, objectNumber, offset);
+        if (_kept is { Count: >= Limit })
+        {
+            // A hostile file can have a million broken objects. The first ones say what is wrong with it.
+            if (_known!.Contains(warning)) return;
+            if ((_omitted ??= new HashSet<ulong>()).Add(Mark(warning))) _stale = true;
+            return;
+        }
+        _kept ??= new List<PdfWarning>();
+        if (!(_known ??= new HashSet<PdfWarning>()).Add(warning)) return;
+        _kept.Add(warning);
+        _stale = true;
+    }
+
+    /// <summary>
+    /// Takes a warning out of the list again: what it told of was set aside before anybody was given the list,
+    /// and is read anew, or is no longer so, as a value that was cut off and has been replaced. If it is still so
+    /// then, it is warned of again.
+    /// </summary>
+    public void Withdraw(PdfWarningKind kind, string message, int? objectNumber, long? offset = null)
+    {
+        var warning = new PdfWarning(kind, message, objectNumber, offset);
+        if (_omitted is not null && _omitted.Remove(Mark(warning))) _stale = true;
+        if (_known is null || !_known.Remove(warning)) return;
+        _kept!.Remove(warning);
+        _stale = true;
+    }
+
+    /// <summary>
+    /// A number that stands for a warning: the same for equal warnings, and for two that differ the same only
+    /// once in many billions of times, which would make the count of those left out one too low.
+    /// </summary>
+    private static ulong Mark(PdfWarning warning)
+    {
+        // FNV-1a, 64 bits. Not the hash code of the string, which has 32 bits and is another in every process.
+        ulong hash = 14695981039346656037;
+        void Mix(ulong value) { for (int i = 0; i < 8; i++) { hash = (hash ^ (value & 0xFF)) * 1099511628211; value >>= 8; } }
+        Mix((ulong)warning.Kind);
+        Mix(warning.ObjectNumber is { } number ? (ulong)number + 1 : 0);
+        Mix(warning.Offset is { } offset ? (ulong)offset + 1 : 0);
+        foreach (char c in warning.Message) hash = (hash ^ c) * 1099511628211;
+        return hash;
+    }
+
+    public IReadOnlyList<PdfWarning> Snapshot()
+    {
+        if (!_stale) return _snapshot;
+        var list = new List<PdfWarning>(_kept!.Count + 1);
+        list.AddRange(_kept);
+        if (_omitted is { Count: > 0 })
+            list.Add(new PdfWarning(PdfWarningKind.WarningsOmitted,
+                Say($"{_omitted.Count.ToString("N0", CultureInfo.InvariantCulture)} more warnings were left out: the list keeps the first {Limit.ToString("N0", CultureInfo.InvariantCulture)}. A file with this many is damaged throughout."), null, null));
+        _stale = false;
+        return _snapshot = list.AsReadOnly();
+    }
+}

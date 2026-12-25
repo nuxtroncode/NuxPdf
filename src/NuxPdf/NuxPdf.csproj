@@ -1,0 +1,70 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- 13 for OverloadResolutionPriority on the Open overloads that take PdfOpenOptions (NUXPDF-77). -->
+    <LangVersion>13</LangVersion>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- The descriptions ship in the package, where an editor and an AI assistant read them. A public class,
+         method, property or value without one fails the build. -->
+    <WarningsAsErrors>$(WarningsAsErrors);CS1591</WarningsAsErrors>
+    <!-- The low-level objects are marked with NUXPDF001 for the programs that use NuxPdf, not for NuxPdf. -->
+    <NoWarn>$(NoWarn);NUXPDF001</NoWarn>
+    <PackageId>NuxPdf</PackageId>
+    <Description>MIT-licensed PDF library for .NET without third-party dependencies: drawing, document layout, tagged (accessible) output, merging, forms, password protection and RTF export (experimental).</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageTags>pdf;layout;tagged-pdf;accessibility;forms;encryption;rtf</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+    <!-- The guide, for people and for AI assistants that read the files of an installed package: every
+         page of docs/guide, and AGENTS.md at the root, which says where to start. They lie in the
+         package's folder only. Nothing here is content or a build file, so nothing is copied into a
+         project that installs the package. tools/check-packages.sh holds the package to this. -->
+    <None Include="../../docs/guide/*.md" Pack="true" PackagePath="docs/guide/" />
+    <None Include="../../docs/package/AGENTS.md" Pack="true" PackagePath="/" />
+    <!-- The assembly holds character widths taken from Adobe's font metrics and tables made from Unicode's data.
+         The terms of both ask that the copyright notice stays with them. -->
+    <None Include="../../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="/" />
+    <!-- Inside the assembly too, with the MIT licence: a program is shipped with NuxPdf.dll and not with the
+         package, and so the notices go along by themselves. -->
+    <EmbeddedResource Include="../../LICENSE" LogicalName="LICENSE" />
+    <EmbeddedResource Include="../../THIRD-PARTY-NOTICES.md" LogicalName="THIRD-PARTY-NOTICES.md" />
+    <!-- The built-in font files. Packed as a dependency, so installing NuxPdf brings them. -->
+    <ProjectReference Include="../NuxPdf.Fonts/NuxPdf.Fonts.csproj" />
+    <!-- Used by the build only, in the target below. NuxPdf does not refer to it and the package does not name it. -->
+    <ProjectReference Include="../../tools/PublicDescriptions/PublicDescriptions.csproj" ReferenceOutputAssembly="false" OutputItemType="PublicDescriptionsTool" Private="false" PrivateAssets="all" />
+  </ItemGroup>
+  <!-- The compiler checks and writes the comments of everything, internal and private members too. What lies
+       beside the assembly and in the package describes only what a program can use. -->
+  <Target Name="DescribeOnlyWhatIsPublic" AfterTargets="CoreCompile" DependsOnTargets="ResolveReferences"
+          Inputs="@(IntermediateAssembly);@(DocFileItem);@(PublicDescriptionsTool)" Outputs="$(IntermediateOutputPath)public/$(AssemblyName).xml">
+    <PropertyGroup>
+      <!-- The dotnet that runs this build. A build started by Visual Studio may not say which that is. -->
+      <_DotNetToDescribeWith>$(DOTNET_HOST_PATH)</_DotNetToDescribeWith>
+      <_DotNetToDescribeWith Condition="'$(_DotNetToDescribeWith)' == ''">dotnet</_DotNetToDescribeWith>
+    </PropertyGroup>
+    <MakeDir Directories="$(IntermediateOutputPath)public" />
+    <Exec Command="&quot;$(_DotNetToDescribeWith)&quot; &quot;@(PublicDescriptionsTool)&quot; &quot;@(IntermediateAssembly)&quot; &quot;@(DocFileItem)&quot; &quot;$(IntermediateOutputPath)public/$(AssemblyName).xml&quot; &quot;@(ReferencePath->WithMetadataValue('Filename', 'NuxPdf.Fonts'))&quot;" />
+  </Target>
+  <Target Name="ShipOnlyWhatIsPublic" AfterTargets="DescribeOnlyWhatIsPublic">
+    <ItemGroup>
+      <!-- The compiler's file stays where the next build looks for it; the other is copied and packed. -->
+      <FileWrites Include="@(DocFileItem);$(IntermediateOutputPath)public/$(AssemblyName).xml" />
+      <DocFileItem Remove="@(DocFileItem)" />
+      <DocFileItem Include="$(IntermediateOutputPath)public/$(AssemblyName).xml" />
+    </ItemGroup>
+  </Target>
+  <!-- NuxPdf reads the font files through a class that NuxPdf.Fonts keeps internal, so it works only
+       with the NuxPdf.Fonts it was built with. Pack writes the dependency on a referenced project as
+       "that version or later"; this makes it "exactly that version", [1.2.3] in the package. The
+       target it follows is one of NuGet's own with no promise that it stays, so
+       tools/check-packages.sh fails the build if the package does not say [version]. -->
+  <Target Name="DependOnExactlyTheFontsBuiltWith" AfterTargets="_GetProjectReferenceVersions">
+    <ItemGroup>
+      <_ProjectReferencesWithVersions Update="@(_ProjectReferencesWithVersions)" ProjectVersion="[%(ProjectVersion)]" />
+    </ItemGroup>
+  </Target>
+</Project>

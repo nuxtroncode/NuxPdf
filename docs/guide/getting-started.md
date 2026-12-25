@@ -1,0 +1,85 @@
+---
+title: Getting started
+description: Install NuxPdf, tell your AI assistant what PDF you want, and it writes the C#. Or write it yourself.
+order: 6
+---
+
+# Getting started
+
+Install NuxPdf, then tell your AI assistant what you want. It writes the C# in your project.
+
+## 1. Install
+
+In a .NET 10 project:
+
+```text
+dotnet add package NuxPdf --prerelease
+```
+
+That is all: no licence key and no setup. `--prerelease` takes the newest version, pre-releases included.
+
+The package brings its own guide for assistants. If yours asks for permission to read it, allow it.
+
+## 2. Say what you want
+
+Open the project with your assistant, such as Claude Code or Codex, and type:
+
+> Use NuxPdf to write a method that makes a PDF with a table of our four offices: name, city and phone number.
+
+Run the program and look at the PDF. Then say what to change:
+
+> Make the heading dark green, and put "Page 1 of 2" at the bottom of every page.
+
+**Have a PDF you like, or a screenshot of one?** Give it to your assistant:
+
+> Here is our invoice, sample.pdf. Use NuxPdf to write a method that makes this from our Order class, looking the same.
+
+An assistant can be wrong, so look at the result, and try it with your own data. More examples:
+[Describe your PDF](describe-your-pdf.md) and [Rebuild a PDF from an example](rebuild-from-an-example.md).
+
+## What can I ask for?
+
+Anything in this table. Each page also shows the code, if you want to read it or change it yourself.
+
+| You want | Read |
+|---|---|
+| A report, a letter or an invoice | [Text and paragraphs](text-and-paragraphs.md), [Tables](tables.md) |
+| Headers, footers and page numbers | [Page setup](page-setup.md) |
+| Pictures, or your own fonts | [Images](images.md), [Fonts](fonts.md) |
+| Labels, or things at exact places | [Labels](labels-and-fixed-positions.md), [Drawing](drawing.md) |
+| To merge, split or stamp PDFs | [Existing PDFs](existing-pdfs.md) |
+| To fill in a form | [Forms](forms.md) |
+| To protect a PDF with a password | [Password protection](password-protection.md) |
+| A PDF that works with a screen reader | [Accessibility](accessibility.md) |
+| To send a PDF from a web application | [Saving](saving.md) |
+
+## Or write it yourself
+
+Put this in `Program.cs`, run it, and open `hello.pdf`:
+
+```csharp sample=Hello
+using NuxPdf;
+using NuxPdf.Layout;
+
+var doc = new Document { Title = "Hello", Language = "en-US" };
+var section = doc.AddSection();
+
+section.AddHeading("Hello, PDF");
+section.AddParagraph().AddText("Made with ").AddBold("NuxPdf").AddText(".");
+
+var table = section.AddTable();
+table.AddColumn();
+table.AddColumn(80, TextAlignment.Right);
+table.AddHeaderRow("Item", "Total");
+table.AddRow("Widgets", "42");
+
+doc.Save("hello.pdf");
+```
+
+## What NuxPdf does not do
+
+It does not turn HTML into PDF, read the text of a PDF, turn pages into pictures, make charts or barcodes, add new form
+fields, or sign files. PDF/A is not supported, and no conformance to PDF/UA is claimed.
+
+Text written from right to left, such as Hebrew and Arabic, [comes out backwards](fonts.md#text-written-from-right-to-left),
+with a warning. Scripts whose letters change shape or place, such as Arabic and Hindi, come out wrong too.

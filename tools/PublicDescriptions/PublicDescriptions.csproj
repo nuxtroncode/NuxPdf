@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Part of the build of src/NuxPdf, which starts it after the compiler: see Program.cs. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <UseAppHost>false</UseAppHost>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <RootNamespace>NuxPdf.Tools.PublicDescriptions</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../PackageCheck/PublicMembers.cs" />
+  </ItemGroup>
+</Project>

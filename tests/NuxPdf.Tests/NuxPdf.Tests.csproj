@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <!-- The tests look into files with the low-level objects, which are marked for programs that use NuxPdf. -->
+    <NoWarn>$(NoWarn);NUXPDF001</NoWarn>
+    <!--
+      Several cores collect the memory of the tests, each for its own, instead of one core for all of them while the
+      others wait. The tests over random documents keep gigabytes in use, and without this those that run at the
+      same time (SharedDocuments.cs) mostly waited for each other: four at a time kept little more than one core busy.
+    -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/NuxPdf/NuxPdf.csproj" />
+    <ProjectReference Include="../../tools/TestParts/TestParts.csproj" />
+    <ProjectReference Include="../../tools/ValidatorBaseline/ValidatorBaseline.csproj" />
+    <ProjectReference Include="../../samples/Docs/Docs.csproj" />
+    <None Include="../assets/**" CopyToOutputDirectory="PreserveNewest" LinkBase="assets" />
+    <None Include="../validation/**" CopyToOutputDirectory="PreserveNewest" LinkBase="validation" />
+  </ItemGroup>
+  <ItemGroup>
+    <!--
+      The builders of the reference documents, which samples/Demo compiles too. The tests whose names start with
+      "Reference" build the documents with them and check what is in the saved files.
+    -->
+    <Compile Include="../../samples/Reference/*.cs" LinkBase="Reference" />
+    <!-- What the build and the package check hold for public; PublicDescriptionsTests tests it. -->
+    <Compile Include="../../tools/PackageCheck/PublicMembers.cs" LinkBase="Tools" />
+  </ItemGroup>
+  <ItemGroup>
+    <!--
+      Resources for the tests of PdfFontCollection.AddResources, under the names a project's own fonts get: the
+      default namespace, the folder and the file name. They are files of tests/assets; the one that is "not a
+      font" is a picture under a font's name.
+    -->
+    <EmbeddedResource Include="../assets/DejaVuSans-Bold.ttf" LogicalName="NuxPdf.Tests.fonts.DejaVuSans-Bold.ttf" />
+    <EmbeddedResource Include="../assets/DejaVuSubset.ttc" LogicalName="NuxPdf.Tests.fonts.DejaVuSubset.ttc" />
+    <EmbeddedResource Include="../assets/logo.png" LogicalName="NuxPdf.Tests.fonts.NotAFont.ttf" />
+    <EmbeddedResource Include="../assets/lmroman10-regular.otf" LogicalName="NuxPdf.Tests.more.lmroman10-regular.otf" />
+    <EmbeddedResource Include="../assets/photo.jpg" LogicalName="NuxPdf.Tests.more.photo.jpg" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" Version="4.0.3" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,476 @@
+using System.Buffers.Binary;
+using System.Text;
+using NuxPdf.Objects;
+
+namespace NuxPdf.Fonts;
+
+/// <summary>A TrueType font that is embedded as a subset (CIDFontType2, Identity-H).</summary>
+/// <remarks>
+/// <para>
+/// One face serves every document and thread that uses the font, so nothing a document does changes it. All
+/// that is written after the constructor has run is what is worked out of the file the first time it is asked
+/// for, the same for every thread: glyphs in the <see cref="CharacterMap"/>, kerned pairs in the
+/// <see cref="KerningData"/>, the CIDs in the <see cref="CidCharset"/>, and the same font with the other
+/// setting of <see cref="PdfFontFace.Kerning"/>. What a document adds to a font, the glyphs it uses, is kept
+/// in that document's <see cref="Binding"/>.
+/// </para>
+/// <para>
+/// The constructor checks everything of the file that is read later: the list of tables, the header tables,
+/// the names, the character map, the glyph index, the kerning and the character identifiers. A file that
+/// fails a check is refused there with <see cref="PdfNotSupportedException"/>. So a face that exists can be
+/// measured with, drawn with and embedded without any of that throwing for a reason that lies in the file.
+/// The outlines of the glyphs are not read: they are copied into the document as they are.
+/// </para>
+/// </remarks>
+internal sealed class TrueTypeFontFace : PdfFontFace
+{
+    // The face's own copy of the file. It is only ever read.
+    private readonly byte[] _data;
+    private readonly Dictionary<string, (int Offset, int Length)> _tables = new();
+    private readonly CharacterMap _cmap;
+    private readonly int _unitsPerEm, _numGlyphs, _numHMetrics;
+    private readonly bool _longGlyphIndex;
+    private readonly short _ascender, _descender, _lineGap;
+    private readonly short _xMin, _yMin, _xMax, _yMax;
+    private readonly int _capHeight;
+    private readonly double _italicAngle;
+    private readonly bool _fixedPitch;
+    private readonly string _psName, _familyName;
+    private readonly bool _cff;
+    private readonly bool _symbol;
+    private readonly KerningData _kerning;
+    // Null for a font whose glyphs a PDF names by their numbers, which every font but a CID-keyed one is.
+    private readonly CidCharset? _charset;
+
+    /// <param name="data">The font file. The face keeps this array, so the caller must not hold on to it.</param>
+    /// <param name="faceIndex">Which font of a collection to load.</param>
+    /// <exception cref="PdfNotSupportedException">The file is not a font that can be used. The message is the reason.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The file has no font of that index: a collection has the indexes from 0 on, a file of one font the index 0 only.</exception>
+    public TrueTypeFontFace(byte[] data, int faceIndex = 0)
+    {
+        _data = data;
+        // The structure of the file is read by the code that reads it when a font is registered in a
+        // PdfFontCollection, so that the two refuse the same files.
+        var bytes = new FontBytes.InMemory(data);
+        long fonts = FontFileReader.FontsOfCollection(bytes);
+        long directory = 0;
+        if (fonts >= 0)
+        {
+            if (faceIndex < 0 || faceIndex >= fonts) throw new ArgumentOutOfRangeException(nameof(faceIndex), faceIndex, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"The collection contains {(fonts == 1 ? "one font" : $"{fonts} fonts")}, so {nameof(faceIndex)} is {(fonts == 1 ? "0" : $"0 to {fonts - 1}")}."));
+            directory = U32(12 + 4 * faceIndex);
+        }
+        // A file of one font has the index 0 and no other. Asking for another is a mistake in the call, and
+        // loading the one font all the same would hide it.
+        else if (faceIndex != 0)
+            throw new ArgumentOutOfRangeException(nameof(faceIndex), faceIndex, "The file holds one font, which has the index 0. Only a font collection (.ttc, .otc) has fonts with other indexes.");
+        ulong fingerprint = 0;
+        var font = FontFileReader.ReadStructure(bytes, directory, collection: fonts >= 0, ref fingerprint, listsSeen: null)!;
+        _cff = font.Cff;
+        // Every table lies inside the file, and the file is an array, so their places are whole numbers of 31 bits.
+        foreach (var (tag, table) in font.Tables) _tables[tag] = ((int)table.Offset, (int)table.Length);
+        _unitsPerEm = font.UnitsPerEm;
+        _numHMetrics = font.NumHMetrics;
+        _numGlyphs = font.NumGlyphs;
+        _longGlyphIndex = font.LongGlyphIndex;
+
+        int head = _tables["head"].Offset;
+        _xMin = S16(head + 36); _yMin = S16(head + 38); _xMax = S16(head + 40); _yMax = S16(head + 42);
+        int hhea = _tables["hhea"].Offset;
+        _ascender = S16(hhea + 4); _descender = S16(hhea + 6); _lineGap = S16(hhea + 8);
+        _capHeight = _ascender;
+        // The height of capital letters is in the OS/2 table from its version 2 on, which is 96 bytes long.
+        if (_tables.TryGetValue("OS/2", out var os2) && os2.Length >= 90 && U16(os2.Offset) >= 2) _capHeight = S16(os2.Offset + 88);
+        if (_tables.TryGetValue("post", out var post) && post.Length >= 16)
+        {
+            _italicAngle = S16(post.Offset + 4) + U16(post.Offset + 6) / 65536.0;
+            _fixedPitch = U32(post.Offset + 12) != 0;
+        }
+
+        var names = _tables.ContainsKey("name") ? FontFileReader.ReadNames(bytes, font.Tables["name"], ref fingerprint) : new FontFileReader.Names();
+        // A PostScript name goes into the PDF as a name, so only the characters that can stand in one are kept.
+        string postScript = new((names.Best(6) ?? "").Where(c => c > 32 && c < 127 && "()<>[]{}/%".IndexOf(c) < 0).ToArray());
+        _psName = postScript.Length > 0 ? postScript : "EmbeddedFont";
+        _familyName = names.Best(16) ?? names.Best(1) ?? _psName;
+
+        var cmap = _tables["cmap"];
+        _cmap = CharacterMap.Read(data, cmap.Offset, cmap.Length, _numGlyphs, keep: true)!;
+        _symbol = _cmap.Symbol;
+        if (!_cff)
+        {
+            var loca = _tables["loca"];
+            GlyphIndex.Check(data.AsSpan(loca.Offset, loca.Length), _numGlyphs, _longGlyphIndex);
+        }
+        else _charset = CidCharset.Read(bytes, font.Tables["CFF "], _numGlyphs);
+        _kerning = new KerningData(_data, _tables.TryGetValue("GPOS", out var gpos) ? gpos : null, _tables.TryGetValue("kern", out var kern) ? kern : null);
+        _hasAscii = true;
+        for (int c = ' '; c < 0x7F && _hasAscii; c++) _hasAscii = GlyphFor(c) != 0;
+    }
+
+    // Whether the font has a glyph for every printable ASCII character: a text of those alone lacks none.
+    private readonly bool _hasAscii;
+
+    private ushort U16(int o) => BinaryPrimitives.ReadUInt16BigEndian(_data.AsSpan(o));
+    private short S16(int o) => BinaryPrimitives.ReadInt16BigEndian(_data.AsSpan(o));
+    private uint U32(int o) => BinaryPrimitives.ReadUInt32BigEndian(_data.AsSpan(o));
+
+    public override string Name => _psName;
+    public override double Ascent => (double)_ascender / _unitsPerEm;
+    internal override double CapHeight => (double)_capHeight / _unitsPerEm;
+    public override double Descent => (double)-_descender / _unitsPerEm;
+    public override double LineHeightFactor => Math.Max(1.0, (double)(_ascender - _descender + _lineGap) / _unitsPerEm);
+
+    // Symbol fonts such as Wingdings map their glyphs at U+F000 plus the character code.
+    internal int GlyphFor(int codePoint)
+    {
+        int glyph = _cmap.GlyphOf(codePoint);
+        return glyph == 0 && _symbol && codePoint < 256 ? _cmap.GlyphOf(0xF000 + codePoint) : glyph;
+    }
+
+    /// <summary>
+    /// The code that stands for a glyph in the text of a PDF, in the widths and in the map to Unicode. It is the number of the
+    /// glyph, but the character identifier of a glyph that has one: see <see cref="CidCharset"/>. Everything that is
+    /// read from the font file, such as widths and kerning, goes by the glyph.
+    /// </summary>
+    internal int CodeOf(int gid) => _charset?.CidOf(gid) ?? gid;
+
+    internal int GlyphAdvanceUnits(int gid)
+    {
+        int hmtx = _tables["hmtx"].Offset;
+        return U16(hmtx + Math.Min(gid, _numHMetrics - 1) * 4);
+    }
+
+    internal override double GetKerning(int leftCodePoint, int rightCodePoint)
+    {
+        if (!Kerning) return 0;
+        return (double)KernUnits(GlyphFor(leftCodePoint), GlyphFor(rightCodePoint)) / _unitsPerEm;
+    }
+
+    private int KernUnits(int leftGlyph, int rightGlyph) => _kerning.IsEmpty ? 0 : _kerning.Get(leftGlyph, rightGlyph);
+
+    internal override bool Has(int codePoint) => GlyphFor(codePoint) != 0;
+    internal override bool HasAscii => _hasAscii;
+
+    /// <summary>
+    /// By the glyph's own place: one after the other from the left, a mark is on its letter only where its outline reaches
+    /// back over it. The middle of the outline has to lie at least 0.15 of the font size before the place the letter ends
+    /// at, about the middle of a narrow letter. Marks that belong at the right of a letter, or over two letters,
+    /// are where they should be. Outlines in CFF are not read: there a mark is beside its letter when it has a width.
+    /// </summary>
+    internal override bool PlacesBeside(int mark)
+    {
+        int gid = GlyphFor(mark);
+        if (gid == 0 || mark is 0x315 or 0x31A or 0x31B or 0x358 or (>= 0x35C and <= 0x362) or 0x1DCD or 0x1DFC or (>= 0xFE20 and <= 0xFE2F)) return false;
+        if (_cff) return GlyphAdvanceUnits(gid) > 0;
+        var (offset, length) = GlyphLocation(gid);
+        return length >= 10 && S16(offset + 2) + S16(offset + 6) > -0.3 * _unitsPerEm;
+    }
+
+    public override double GetAdvance(int codePoint) => codePoint < 32 ? 0 : (double)GlyphAdvanceUnits(GlyphFor(codePoint)) / _unitsPerEm;
+
+    /// <summary>The width of a glyph as the font's /W writes it, in thousandths of the font size: to two decimals.</summary>
+    private double WidthInFile(int gid) => Math.Round(GlyphAdvanceUnits(gid) * (1000.0 / _unitsPerEm), 2);
+
+    internal override double WrittenAdvance(int codePoint) => codePoint < 32 ? 0 : WidthInFile(GlyphFor(codePoint)) / 1000;
+
+    public override string FamilyName => _familyName;
+
+    private (int Offset, int Length) GlyphLocation(int gid) => Program.GlyphLocation(gid);
+
+    private FontProgram Program => new(_data, _tables, _numGlyphs, _longGlyphIndex);
+
+    internal byte[] BuildSubset(IEnumerable<int> usedGlyphs) => Program.Subset(usedGlyphs);
+
+    /// <summary>The tag of a subset: six uppercase letters derived from its codes, in their order.</summary>
+    internal static string TagOf(IEnumerable<int> codes)
+    {
+        uint hash = 2166136261;
+        foreach (int code in codes) hash = (hash ^ (uint)code) * 16777619;
+        var tag = new char[6];
+        for (int i = 0; i < 6; i++) { tag[i] = (char)('A' + hash % 26); hash /= 26; }
+        return new string(tag);
+    }
+
+    /// <summary>The map from the codes to the text they stand for.</summary>
+    internal static string BuildToUnicode(SortedDictionary<int, (int Glyph, string Text)> used)
+    {
+        var sb = new StringBuilder();
+        sb.Append("/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n");
+        sb.Append("/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n");
+        sb.Append("/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n");
+        sb.Append("1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n");
+        var entries = used.Where(e => e.Key != 0).ToList();
+        for (int i = 0; i < entries.Count; i += 100)
+        {
+            int n = Math.Min(100, entries.Count - i);
+            sb.Append(n).Append(" beginbfchar\n");
+            for (int j = i; j < i + n; j++)
+            {
+                sb.Append('<').Append(entries[j].Key.ToString("X4")).Append("> <");
+                foreach (char c in entries[j].Value.Text) sb.Append(((int)c).ToString("X4"));
+                sb.Append(">\n");
+            }
+            sb.Append("endbfchar\n");
+        }
+        sb.Append("endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n");
+        return sb.ToString();
+    }
+
+    internal override FontBinding Bind(PdfDocument doc) => new Binding(this);
+
+    private sealed class Binding : FontBinding
+    {
+        private readonly TrueTypeFontFace _f;
+        private SortedDictionary<int, (int Glyph, string Text)> _used = new(); // code -> the glyph and the text it stands for
+        private readonly List<int> _given = new(); // the codes of _used in the order they were given
+
+        public Binding(TrueTypeFontFace f) => _f = f;
+
+        // How often glyphs were given or taken back, and what Version was when _objects was last made.
+        private long _changes;
+        private long _madeFor = -1;
+        private Objects? _objects;
+
+        public override long Version => _changes * 2 + (ForTyping ? 1 : 0);
+
+        public override int Mark() => _given.Count;
+
+        public override void Forget(int mark)
+        {
+            for (int i = mark; i < _given.Count; i++) _used.Remove(_given[i]);
+            if (mark < _given.Count) _changes++;
+            _given.RemoveRange(mark, _given.Count - mark);
+        }
+
+        private void Add(int code, int glyph, string text)
+        {
+            if (!_used.TryAdd(code, (glyph, text))) return;
+            _given.Add(code);
+            _changes++;
+        }
+
+        private SortedDictionary<int, (int Glyph, string Text)> Saved => ForTyping ? WithLetters(_f, _used) : _used;
+
+        public override FontBinding ForMerged() => new Binding(_f);
+
+        public override bool Fits(FontBinding other)
+        {
+            // Code 0 is the glyph for whatever the face lacks. The file does not say what it stands for.
+            foreach (var (code, (_, text)) in ((Binding)other).Saved)
+                if (code != 0 && _used.TryGetValue(code, out var here) && here.Text != text) return false;
+            return true;
+        }
+
+        public override void Take(FontBinding other)
+        {
+            foreach (var (code, (glyph, text)) in ((Binding)other).Saved) Add(code, glyph, text);
+        }
+
+        /// <remarks>The two have one list of glyphs, so nothing is drawn with a copy and nothing is added to it.</remarks>
+        public override void BecomeCopyOf(FontBinding other)
+        {
+            var from = (Binding)other;
+            from.FinishWhenAsked();
+            var objects = from._objects!;
+            (_objects, _used) = (objects, objects.Used);
+            ForTyping = from.ForTyping;
+            _changes++;
+            _madeFor = Version;
+            Ref.IsMadeWhenAsked(objects.Copy);
+        }
+
+        // Until somebody asked for the objects nobody can have changed them.
+        public override bool IsAsMade => Ref.AsRead is not { } asked || (_objects?.Print is { } print && PdfDocument.PrintOf(asked) == print);
+
+        public override object Glyphs
+        {
+            get
+            {
+                FinishWhenAsked();
+                return _objects!;
+            }
+        }
+
+        public override void Encode(string text, StringBuilder sb, bool kerning)
+        {
+            // Kerned text needs a TJ array of strings and adjustments; plain text a single Tj string.
+            var run = new StringBuilder();
+            StringBuilder? array = null;
+            int previous = -1;
+            foreach (var rune in text.EnumerateRunes())
+            {
+                int cp = _f.Printable(rune.Value);
+                if (cp < 0) continue;
+                int gid = _f.GlyphFor(cp), code = _f.CodeOf(gid);
+                // A glyph stands for the character it is drawn for: a space for a tab, "-" for a hyphen the face lacks.
+                if (!_used.ContainsKey(code)) Add(code, gid, cp == rune.Value ? rune.ToString() : char.ConvertFromUtf32(cp));
+                // The setting of the face the text is drawn with. This binding serves both settings of the font.
+                if (previous >= 0 && kerning)
+                {
+                    int kern = _f.KernUnits(previous, gid);
+                    if (kern != 0)
+                    {
+                        array ??= new StringBuilder("[");
+                        array.Append('<').Append(run).Append("> ").Append(PdfNumber.Format(-kern * 1000.0 / _f._unitsPerEm)).Append(' ');
+                        run.Clear();
+                    }
+                }
+                run.Append(code.ToString("X4"));
+                previous = gid;
+            }
+            if (array is null) sb.Append('<').Append(run).Append("> Tj");
+            else sb.Append(array).Append('<').Append(run).Append(">] TJ");
+        }
+
+        // Nothing here can fail for a reason that lies in the font file: the constructor of the face has
+        // checked every table that is read.
+        public override void Finish()
+        {
+            _madeFor = -1;
+            FinishWhenAsked();
+        }
+
+        public override void FinishWhenAsked()
+        {
+            if (_madeFor == Version) return;
+            _madeFor = Version;
+            if (_objects is null || _objects.Version != Version) _objects = new Objects(this);
+            Ref.IsMadeWhenAsked(_objects.Copy);
+        }
+
+        /// <summary>
+        /// The objects of the font with the glyphs it had at one time. They are made once, when they are first asked for,
+        /// and each document that has the font gets a copy.
+        /// </summary>
+        private sealed class Objects
+        {
+            // Documents with one thread each can have the same objects, as they imported from the same source.
+            private readonly Lazy<(PdfDictionary Font, ulong? Print)> _made;
+
+            public Objects(Binding of)
+            {
+                var (face, forTyping, used) = (of._f, of.ForTyping, new SortedDictionary<int, (int Glyph, string Text)>(of._used));
+                (Version, Used) = (of.Version, used);
+                _made = new(() =>
+                {
+                    var font = Make(face, forTyping ? WithLetters(face, used) : used);
+                    return (font, PdfDocument.PrintOf(font));
+                });
+            }
+
+            public readonly long Version;
+            public readonly SortedDictionary<int, (int Glyph, string Text)> Used;
+
+            public ulong? Print => _made.Value.Print;
+
+            public PdfObject Copy() => Of(_made.Value.Font);
+
+            // The data of a stream is not copied: nobody can write to it.
+            private static PdfObject Of(PdfObject o)
+            {
+                switch (o)
+                {
+                    case PdfRef r: return new PdfRef(Of(r.Value));
+                    case PdfArray a: return new PdfArray(a.Items.Select(Of));
+                    case PdfString t: return new PdfString((byte[])t.Bytes.Clone(), t.Hex);
+                    case PdfStream s: return new PdfStream((PdfDictionary)Of(s.Dictionary), s.RawData);
+                    case PdfDictionary d:
+                        var copy = new PdfDictionary();
+                        foreach (var (key, value) in d.Entries) copy[key] = Of(value);
+                        return copy;
+                    default: return o;
+                }
+            }
+        }
+
+        private static PdfDictionary Make(TrueTypeFontFace _f, SortedDictionary<int, (int Glyph, string Text)> used)
+        {
+            double k = 1000.0 / _f._unitsPerEm;
+            string baseFont = TagOf(used.Keys) + "+" + _f._psName;
+
+            PdfStream fontFile;
+            if (_f._cff)
+            {
+                // CFF outlines are embedded whole (no subsetting yet).
+                baseFont = _f._psName;
+                if (_f._charset is null)
+                {
+                    // In their OpenType wrapper.
+                    fontFile = PdfStream.Create(_f._data);
+                    fontFile.Dictionary.Set("Subtype", "OpenType");
+                }
+                else
+                {
+                    // Where the codes are CIDs, only the 'CFF ' table, byte for byte. In the wrapper the glyphs have
+                    // numbers of their own besides, and viewers are known that go by those there, against the
+                    // standard: they would show other characters. In a CFF font alone there is nothing but the CID to go by.
+                    var (offset, length) = _f._tables["CFF "];
+                    fontFile = PdfStream.Create(_f._data.AsSpan(offset, length).ToArray());
+                    fontFile.Dictionary.Set("Subtype", "CIDFontType0C");
+                }
+            }
+            else
+            {
+                var subset = _f.BuildSubset(used.Values.Select(one => one.Glyph));
+                fontFile = PdfStream.Create(subset);
+                fontFile.Dictionary.Set("Length1", (long)subset.Length);
+            }
+
+            var desc = new PdfDictionary();
+            desc.Set("Type", "FontDescriptor");
+            desc.Set("FontName", baseFont);
+            desc.Set("Flags", (long)(4 | (_f._fixedPitch ? 1 : 0) | (_f._italicAngle != 0 ? 64 : 0)));
+            desc["FontBBox"] = new PdfArray(_f._xMin * k, _f._yMin * k, _f._xMax * k, _f._yMax * k);
+            desc.Set("ItalicAngle", _f._italicAngle);
+            desc.Set("Ascent", _f._ascender * k);
+            desc.Set("Descent", _f._descender * k);
+            desc.Set("CapHeight", _f._capHeight * k);
+            desc.Set("StemV", 80L);
+            desc[_f._cff ? "FontFile3" : "FontFile2"] = new PdfRef(fontFile);
+
+            var widths = new PdfArray();
+            foreach (var (code, (glyph, _)) in used)
+            {
+                widths.Add(new PdfNumber((long)code));
+                widths.Add(new PdfArray(_f.WidthInFile(glyph)));
+            }
+            var cid = new PdfDictionary();
+            cid.Set("Type", "Font");
+            cid.Set("Subtype", _f._cff ? "CIDFontType0" : "CIDFontType2");
+            cid.Set("BaseFont", baseFont);
+            // Codes that are CIDs keep the registry and ordering of codes that are glyph numbers. The encoding Identity-H goes with a
+            // font of any character collection (ISO 32000-1, 9.7.5.2), and the viewer finds the glyph by the CID and
+            // the charset of the embedded font alone. What each code means as text is in the map to Unicode, so nothing
+            // is left for the name of a collection to say.
+            var sys = new PdfDictionary();
+            sys["Registry"] = new PdfString(Encoding.ASCII.GetBytes("Adobe"));
+            sys["Ordering"] = new PdfString(Encoding.ASCII.GetBytes("Identity"));
+            sys.Set("Supplement", 0L);
+            cid["CIDSystemInfo"] = sys;
+            cid["FontDescriptor"] = new PdfRef(desc);
+            cid.Set("DW", 1000L);
+            cid["W"] = widths;
+            if (!_f._cff) cid.Set("CIDToGIDMap", "Identity");
+
+            var font = new PdfDictionary();
+            font.Set("Type", "Font");
+            font.Set("Subtype", "Type0");
+            font.Set("BaseFont", baseFont);
+            font.Set("Encoding", "Identity-H");
+            font["DescendantFonts"] = new PdfArray(new PdfObject[] { new PdfRef(cid) });
+            font["ToUnicode"] = new PdfRef(PdfStream.Create(Encoding.ASCII.GetBytes(BuildToUnicode(used))));
+            return font;
+        }
+
+        /// <summary>What was drawn, and the letters, digits and signs of the European languages that the face has.</summary>
+        private static SortedDictionary<int, (int Glyph, string Text)> WithLetters(TrueTypeFontFace _f, SortedDictionary<int, (int Glyph, string Text)> _used)
+        {
+            var all = new SortedDictionary<int, (int Glyph, string Text)>(_used);
+            // Latin with its extensions for Europe and Turkey, Romanian, Greek, Cyrillic, the capital sharp s, dashes, quotes, euro.
+            foreach (var (first, last) in ((int, int)[])[(0x20, 0x7E), (0xA0, 0x17F), (0x218, 0x21B), (0x384, 0x3CE), (0x400, 0x45F), (0x490, 0x491), (0x1E9E, 0x1E9E), (0x2010, 0x2026), (0x2030, 0x2030), (0x2039, 0x203A), (0x20AC, 0x20AC), (0x2116, 0x2116), (0x2122, 0x2122)])
+                for (int c = first; c <= last; c++)
+                    if (_f.Printable(c) == c && _f.GlyphFor(c) is > 0 and int gid) all.TryAdd(_f.CodeOf(gid), (gid, char.ConvertFromUtf32(c)));
+            return all;
+        }
+    }
+}

@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: A security fault
+    url: https://github.com/nuxtroncode/NuxPdf/security/advisories/new
+    about: Report it in private. Only you and the maintainers can read it.
+  - name: The guide
+    url: https://www.nuxpdf.com/docs
+    about: How to do the usual things, with programs you can copy.

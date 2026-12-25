@@ -1,0 +1,75 @@
+namespace NuxPdf.Layout;
+
+/// <summary>
+/// Refuses content that is inside itself, and content nested so deep that laying it out could use up the stack,
+/// which ends the process and cannot be caught. The lists of blocks, rows and cells can be changed by anyone
+/// at any time, so this is looked at when the document is laid out and not when something is added.
+/// </summary>
+internal static class ContentNesting
+{
+    /// <summary>
+    /// How many tables and text frames may be in one another. On a thread with 1 MB of stack, laying out ends the
+    /// process at about 300 tables, and at about 200 with a debug build (measured for NUXPDF-117).
+    /// </summary>
+    internal const int MaxDepth = 100;
+
+    /// <exception cref="InvalidOperationException">Something holds itself, or is nested too deep.</exception>
+    public static void Check(Document document)
+    {
+        for (int i = 0; i < document.SectionList.Count; i++)
+        {
+            // A null is left for the layout to refuse, as it always did.
+            if (document.SectionList[i] is not { } section) continue;
+            if (TooDeep(section.Header.BlockList, 0)) throw Refusal(section.Header, "header", i + 1);
+            if (TooDeep(section.BlockList, 0)) throw Refusal(section, "text", i + 1);
+            if (TooDeep(section.Footer.BlockList, 0)) throw Refusal(section.Footer, "footer", i + 1);
+        }
+    }
+
+    // What holds itself is without end, so it is always too deep.
+    private static bool TooDeep(List<Block> blocks, int depth)
+    {
+        foreach (var block in blocks)
+        {
+            if (block is Table table)
+            {
+                if (depth == MaxDepth) return true;
+                foreach (var row in table.RowList)
+                {
+                    if (row is null) continue;
+                    foreach (var cell in row.CellList)
+                        if (cell is not null && TooDeep(cell.BlockList, depth + 1)) return true;
+                }
+            }
+            else if (block is TextFrame frame && (depth == MaxDepth || TooDeep(frame.Content.BlockList, depth + 1))) return true;
+        }
+        return false;
+    }
+
+    private static InvalidOperationException Refusal(BlockContainer root, string part, int section)
+    {
+        if (HoldsItself.Find(root, Held) is not var (_, ring))
+            return new InvalidOperationException(PdfWarningLog.Say(
+                $"The {part} of section {section} has tables or text frames nested more than {MaxDepth} deep, which no sound document has. Laying them out could end the program, so it is refused. Put the inner ones after one another instead."));
+        // Every ring has a table or a frame in it: a cell can hold itself only through one.
+        int first = ring.FindIndex(one => one.What is Block);
+        var table = ring[first].What as Table;
+        string kind = table is null ? "text frame" : "table", text = table?.FirstText() ?? "";
+        var way = Enumerable.Range(1, ring.Count - 1).Select(k => ring[(first + k) % ring.Count].Step).Append($"the {kind} again");
+        return new InvalidOperationException(PdfWarningLog.Say(
+            $"A {kind}{(text.Length > 0 ? $" that begins \"{text}\"" : "")} in the {part} of section {section} holds itself: {HoldsItself.Way(way, " > ")}. That has no end, so it cannot be laid out. Take it out of there, or make a new {kind} for that place."));
+    }
+
+    private static IEnumerable<(object Held, string Step)> Held(object what)
+    {
+        if (what is Table table)
+        {
+            for (int r = 0; r < table.RowList.Count; r++)
+                for (int c = 0; c < (table.RowList[r]?.CellList.Count ?? 0); c++)
+                    if (table.RowList[r].CellList[c] is { } cell) yield return (cell, PdfWarningLog.Say($"row {r + 1}, cell {c + 1}"));
+        }
+        else if (what is TextFrame frame) yield return (frame.Content, "");
+        else foreach (var block in ((BlockContainer)what).BlockList)
+            if (block is Table or TextFrame) yield return (block, block is Table ? "a table" : "a text frame");
+    }
+}

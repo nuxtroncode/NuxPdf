@@ -1,0 +1,181 @@
+---
+title: Accessibility
+description: What NuxPdf does to make a PDF readable with a screen reader, what you have to supply, and what is not claimed.
+order: 120
+---
+
+# Accessibility
+
+A PDF is accessible when it carries tags: a hidden structure that tells a screen reader what is a
+heading, a paragraph, a table cell or a picture, and in which order to read them. NuxPdf writes these
+tags for every flowing `Document` unless you switch them off.
+
+## What you have to supply
+
+```csharp sample=AnAccessibleDocument
+using NuxPdf;
+using NuxPdf.Layout;
+
+var doc = new Document
+{
+    // What a screen reader announces first.
+    Title = "Enrollment report",
+    // So the text is read in the right language.
+    Language = "en-US",
+};
+var section = doc.AddSection();
+
+// Real headings, not paragraphs in bold.
+section.AddHeading("Enrollment report");
+section.AddHeading("By college", level: 2);
+
+// Say what the picture tells, not what it is.
+section.AddImage(PdfImage.FromFile("chart.png"), width: 200,
+    altText: "Bar chart: Engineering has 412 students and Science has 187.");
+
+var table = section.AddTable();
+table.AddColumn();
+table.AddColumn(80, TextAlignment.Right);
+// A header row is marked as header cells for a screen reader.
+table.AddHeaderRow("College", "Students");
+table.AddRow("Engineering", "412");
+table.AddRow("Science", "187");
+
+doc.Save("accessible.pdf");
+```
+
+- A `Title`, and the `Language` of the text when it is not American English.
+- Real headings, made with `AddHeading`, in order: level 2 beneath level 1.
+- An `altText` for every picture that tells the reader something. A picture without one counts as
+  decoration: it gets no tag, a screen reader skips it, and nothing warns of it. A document that
+  holds nothing but such pictures is still saved with tags.
+- A header row for every table of data, made with `AddHeaderRow`.
+- An embedded font. The built-in fonts and fonts from your own files are embedded. The standard
+  `Helvetica`, `Times` and `Courier` are not.
+
+## What NuxPdf does
+
+- Headings, paragraphs, lists, tables with their header cells, pictures with their descriptions, links
+  and a table of contents are tagged, in reading order.
+- List items that follow each other, of every level, are tagged as one list. Anything between two items, such as
+  a paragraph without a marker, starts another.
+- Each cell of a header row is tagged as the header of its column (`Scope`). A cell cannot be marked as the
+  header of its row.
+- Headers, footers, borders, backgrounds and the dots before a page number are marked as decoration,
+  so a screen reader skips them.
+- The language, the title and the metadata of the document are written.
+
+## A table that is only layout
+
+A table that only puts things side by side, such as a picture beside text or a sheet of labels, holds
+no data in rows and columns. NuxPdf has no setting that says so: every table is tagged as a table, and
+a screen reader announces it as one, with its rows and cells. What you can do:
+
+- Put the content in the order in which it is to be read. A table is read row by row, and each row from
+  the first cell to the last, so the text must make sense in that order without the grid.
+- Do not use `AddHeaderRow` in such a table. It tells a screen reader that the row names the columns.
+- Where you can, use what is not tagged as a table. For two or three pieces of text on one line, use a
+  paragraph with tab stops. For a box at a fixed place on the page, use a text frame: its paragraphs
+  are read where the frame was added. For lines around text, use the `Borders` of a paragraph.
+- For output that is only printed, such as labels, `Tagged = false` leaves out all tags of the document.
+
+## Without tags
+
+```csharp sample=WithoutTags
+using NuxPdf;
+using NuxPdf.Layout;
+
+// Smaller and faster to make, but a screen reader gets no structure from it.
+var doc = new Document { Title = "Scratch", Tagged = false };
+doc.AddSection().AddParagraph("A file that only a program will read.");
+doc.Save("untagged.pdf");
+```
+
+## Tag what you draw yourself
+
+```csharp sample=TagWhatYouDraw
+using NuxPdf;
+using NuxPdf.Layout;
+
+var pdf = new PdfDocument { Language = "en-US" };
+pdf.Info.Title = "Certificate";
+var g = pdf.AddPage(PageSize.Letter).Graphics;
+
+// An element of the structure, and what is drawn between Begin and End belongs to it.
+var heading = pdf.Structure.Root.AddChild("H1");
+g.BeginMarkedContent(heading);
+g.DrawString("Certificate", new PdfFont(PdfFontFamily.Arimo.Bold, 24), PdfColor.Black, 72, 90);
+g.EndMarkedContent();
+
+// Decoration, which a screen reader skips.
+g.BeginArtifact();
+g.DrawLine(PdfPen.Black(), 72, 100, 540, 100);
+g.EndMarkedContent();
+
+// A picture needs a description.
+var figure = pdf.Structure.Root.AddChild("Figure");
+figure.AltText = "Seal of the association";
+g.BeginMarkedContent(figure);
+g.DrawImage(PdfImage.FromFile("logo.png"), 72, 120, width: 120);
+g.EndMarkedContent();
+
+pdf.Save("certificate.pdf");
+```
+
+- An element is added with `AddChild` and the name of its type in the PDF standard, such as `H1`, `P` or
+  `Figure`, in the order in which it is to be read. Every `BeginMarkedContent` and `BeginArtifact` needs an
+  `EndMarkedContent`.
+- Set the `Title` and the `Language` of the `PdfDocument` yourself: it starts without them.
+- For text in another language than that of the document, set the `Language` of its element:
+  `element.Language = "es"`. A flowing `Document` has one `Language` for all of its text and no way to give a
+  paragraph another.
+
+## Say that a file is PDF/UA
+
+NuxPdf writes no PDF/UA identifier, the entry in the metadata by which a file says that it conforms. It is your
+statement, not NuxPdf's: add it to a file that you have checked with a validator and read through yourself, and
+have the validator check the new file too. Without the identifier a validator reports at least that it is missing.
+
+```csharp sample=SayThatItIsPdfUa
+using System.Text;
+using NuxPdf;
+using NuxPdf.Objects;
+
+#pragma warning disable NUXPDF001
+// A file that you have checked.
+var pdf = PdfDocument.Open("accessible.pdf");
+
+const string Identifier = """
+    <rdf:Description rdf:about="" xmlns:pdfuaid="http://www.aiim.org/pdfua/ns/id/">
+      <pdfuaid:part>1</pdfuaid:part>
+    </rdf:Description>
+    """;
+var metadata = (PdfStream)pdf.Catalog.Get("Metadata")!;
+string xmp = Encoding.UTF8.GetString(metadata.Decode());
+xmp = xmp.Replace("</rdf:RDF>", Identifier + "\n</rdf:RDF>");
+var entries = new PdfDictionary();
+entries.Set("Type", "Metadata");
+entries.Set("Subtype", "XML");
+pdf.Catalog["Metadata"] = new PdfRef(PdfStream.Create(Encoding.UTF8.GetBytes(xmp), compress: false, entries));
+
+pdf.Save("accessible-ua.pdf");
+```
+
+## What is not claimed
+
+- NuxPdf does not claim that its output conforms to PDF/UA, the accessibility standard for PDF. Its
+  sample files are checked against the PDF/UA-1 rules with veraPDF on every change, and they do not
+  pass all of them.
+- A table cannot be marked as layout only: see [above](#a-table-that-is-only-layout).
+- PDF/A, the standard for archiving, is not supported.
+- When a header row holds a picture with an `altText`, a screen reader reads what follows the picture in that row again
+  on each page that repeats the row. Put the picture above the table.
+- A program can only check part of what makes a document accessible. Whether a description fits its
+  picture, and whether the headings make sense, is for a person to judge.
+- What you draw yourself with `page.Graphics` is not tagged unless you tag it. A picture drawn with
+  `g.DrawImage` is tagged only inside `g.BeginMarkedContent` for an element you made, and its
+  description is that element's `AltText`. Nothing warns when it is missing. A `PdfDocument`
+  whose `Structure` you have used is saved with tags, even when nothing in it got one. The element has to
+  come from the `Structure` of the document you draw on: one of another document throws
+  `ArgumentException`. Elements can be in one another 500 deep.
+- Tags of pages imported from another PDF are not carried over.

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Extended fuzzing of the code that reads and saves PDF files. Uses the same damaged files as the test suite. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <!-- It damages files through the low-level objects, which are marked for programs that use NuxPdf. -->
+    <NoWarn>$(NoWarn);NUXPDF001</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/NuxPdf/NuxPdf.csproj" />
+    <Compile Include="../../tests/NuxPdf.Tests/DamagedPdfs.cs" Link="DamagedPdfs.cs" />
+    <None Include="../../tests/assets/*.pdf" CopyToOutputDirectory="PreserveNewest" Link="assets/%(Filename)%(Extension)" />
+    <None Include="../../tests/assets/logo.png" CopyToOutputDirectory="PreserveNewest" Link="assets/logo.png" />
+  </ItemGroup>
+</Project>

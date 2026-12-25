@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The program behind tools/check-packages.sh, which builds it when it is first needed. It is
+       not in the solution: the release and publish workflows run it in jobs that build nothing
+       else, with the dotnet the runner has. So it targets the framework of whichever SDK builds
+       it, uses no package, and needs nothing fetched. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net$(BundledNETCoreAppTargetFrameworkVersion)</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <UseAppHost>false</UseAppHost>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <RootNamespace>NuxPdf.Tools.PackageCheck</RootNamespace>
+  </PropertyGroup>
+</Project>

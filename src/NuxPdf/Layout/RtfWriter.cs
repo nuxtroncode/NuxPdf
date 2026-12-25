@@ -1,0 +1,521 @@
+using System.Globalization;
+using System.Text;
+
+namespace NuxPdf.Layout;
+
+/// <summary>Writes a flow document as Rich Text Format for word processors.</summary>
+internal sealed class RtfWriter
+{
+    private readonly Document _doc;
+    private readonly List<string> _fonts = new();
+    private readonly Dictionary<string, string> _fontSubstitutes = new(); // family name -> font to use when it is missing
+    private readonly List<PdfColor> _colors = new();
+    private readonly Dictionary<object, string> _bookmarks = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<string, string> _namedBookmarks = new();
+
+    public RtfWriter(Document doc) => _doc = doc;
+
+    /// <summary>
+    /// The text of the file while it is written. A whole number appended to it is written in ASCII digits with
+    /// an ASCII minus sign, whatever the culture of the thread. A StringBuilder writes the minus sign of the
+    /// current culture, which in some cultures is U+2212, and a word processor does not read that as part of
+    /// the number. Text, a character and a whole number are all that can be appended: every method that writes
+    /// to the file takes this type, so a number cannot reach the file in the form of a culture by oversight.
+    /// </summary>
+    private sealed class RtfText
+    {
+        private readonly StringBuilder _text = new();
+
+        public RtfText Append(string? text) { _text.Append(text); return this; }
+        public RtfText Append(char character) { _text.Append(character); return this; }
+        public RtfText Append(string text, int start, int count) { _text.Append(text, start, count); return this; }
+        public RtfText Append(RtfText text) { _text.Append(text._text); return this; }
+        public RtfText Append(int number)
+        {
+            Span<char> digits = stackalloc char[11];   // room for -2147483648
+            number.TryFormat(digits, out int written, default, CultureInfo.InvariantCulture);
+            _text.Append(digits[..written]);
+            return this;
+        }
+        public bool IsEmpty => _text.Length == 0;
+        public override string ToString() => _text.ToString();
+    }
+
+    private static int Twips(double points) => (int)Math.Round(points * 20);
+
+    private int Font(PdfFontFamily f)
+    {
+        int i = _fonts.IndexOf(f.Name);
+        if (i < 0)
+        {
+            _fonts.Add(f.Name); i = _fonts.Count - 1;
+            if (f.RtfSubstitute != null) _fontSubstitutes[f.Name] = f.RtfSubstitute;
+        }
+        return i;
+    }
+
+    private int Color(PdfColor c)
+    {
+        int i = _colors.IndexOf(c);
+        if (i < 0) { _colors.Add(c); i = _colors.Count - 1; }
+        return i + 1; // index 0 is the "automatic" colour
+    }
+
+    // RTF bookmark names are limited to letters, digits and underscores.
+    private string BookmarkFor(object target)
+    {
+        if (target is string name)
+        {
+            if (!_namedBookmarks.TryGetValue(name, out var id))
+                _namedBookmarks[name] = id = "bm_" + new string(name.Select(c => char.IsAsciiLetterOrDigit(c) ? c : '_').ToArray()) + "_" + _namedBookmarks.Count.ToString(CultureInfo.InvariantCulture);
+            return id;
+        }
+        if (!_bookmarks.TryGetValue(target, out var auto)) _bookmarks[target] = auto = "_Toc" + (_bookmarks.Count + 1).ToString("D6", CultureInfo.InvariantCulture);
+        return auto;
+    }
+
+    /// <summary>
+    /// A text as RTF holds it. A carriage return is a line break and one with a line feed after it. One that ends the
+    /// text is left out: it is the rest of a line end whose line feed the text was divided at, as nearly always, and
+    /// what follows it in a paragraph is looked at there.
+    /// </summary>
+    internal static string Escape(string text)
+    {
+        var sb = new StringBuilder(text.Length + 8);
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            switch (c)
+            {
+                case '\\': sb.Append("\\\\"); break;
+                case '{': sb.Append("\\{"); break;
+                case '}': sb.Append("\\}"); break;
+                case '\n': sb.Append("\\line "); break;
+                case '\r': if (i + 1 < text.Length && text[i + 1] != '\n') sb.Append("\\line "); break;
+                case '\t': sb.Append("\\tab "); break;
+                case '\v' or '\f': sb.Append(' '); break; // as the PDF draws them
+                default:
+                    if (c >= 32 && c < 127) sb.Append(c);
+                    else sb.Append("\\u").Append(((short)c).ToString(CultureInfo.InvariantCulture)).Append('?');
+                    break;
+            }
+        }
+        return sb.ToString();
+    }
+
+    public string Write()
+    {
+        ContentNesting.Check(_doc);
+        var baseStyle = _doc.BaseTextStyle();
+        Font(baseStyle.Font);
+        var body = new RtfText();
+        bool anyHeader = false, anyFooter = false; // a section before this one wrote one
+        for (int i = 0; i < _doc.SectionList.Count; i++)
+        {
+            var section = _doc.SectionList[i];
+            var setup = section.OwnPageSetup ?? _doc.PageSetup;
+            var size = setup.Effective;
+            double width = size.Width - setup.Margins.Left - setup.Margins.Right;
+            _rightEdge = width;
+            // In RTF a section that has no header takes over the one of the section before it. In the PDF it has none,
+            // so an empty one is written there, which ends the one before. The same goes for the footer.
+            RtfText header = HeaderOrFooter(section.Header, baseStyle, width), footer = HeaderOrFooter(section.Footer, baseStyle, width);
+            bool endsHeader = anyHeader && header.IsEmpty, endsFooter = anyFooter && footer.IsEmpty;
+            anyHeader |= !header.IsEmpty;
+            anyFooter |= !footer.IsEmpty;
+            if (i > 0) body.Append("\\sect\n");
+            body.Append("\\sectd\\sbkpage\\pgwsxn").Append(Twips(size.Width)).Append("\\pghsxn").Append(Twips(size.Height));
+            if (setup.Landscape) body.Append("\\lndscpsxn");
+            body.Append("\\marglsxn").Append(Twips(setup.Margins.Left)).Append("\\margrsxn").Append(Twips(setup.Margins.Right))
+                .Append("\\margtsxn").Append(Twips(setup.Margins.Top)).Append("\\margbsxn").Append(Twips(setup.Margins.Bottom))
+                .Append("\\headery").Append(Twips(endsHeader ? DistanceOfNothing(setup.HeaderDistance, setup.Margins.Top) : setup.HeaderDistance))
+                .Append("\\footery").Append(Twips(endsFooter ? DistanceOfNothing(setup.FooterDistance, setup.Margins.Bottom) : setup.FooterDistance)).Append('\n');
+            if (endsHeader) body.Append("{\\header ").Append(EmptyParagraph).Append("}\n");
+            else if (section.Header.BlockList.Count > 0) body.Append("{\\header ").Append(header).Append("}\n");
+            if (endsFooter) body.Append("{\\footer ").Append(EmptyParagraph).Append("}\n");
+            else if (section.Footer.BlockList.Count > 0) body.Append("{\\footer ").Append(footer).Append("}\n");
+            Blocks(body, section.BlockList, baseStyle, width, false, null);
+        }
+
+        // The styles the document was given, so that a word processor lists them by name and shows each as it
+        // looks. An entry holds the formatting of a paragraph that is in the style and sets nothing itself,
+        // written as a paragraph writes it. This comes before the tables of fonts and colours are written, for
+        // a style can have a font or a colour that no paragraph uses. A tab stop at the right edge is written
+        // for the text width of the first section, whose page is the page of the file.
+        var first = (_doc.SectionList.FirstOrDefault()?.OwnPageSetup ?? _doc.PageSetup);
+        _rightEdge = first.Effective.Width - first.Margins.Left - first.Margins.Right;
+        var sheet = new RtfText();
+        foreach (var added in _doc.Styles.Added)
+        {
+            var format = _doc.Styles.FormatOf(added, baseStyle);
+            sheet.Append("{\\s").Append(ParagraphStyleCollection.RtfNumber(added)).Append("\\sbasedon").Append(ParagraphStyleCollection.RtfNumber(added.BasedOn!));
+            if (format.OutlineLevel > 0) sheet.Append("\\outlinelevel").Append(format.OutlineLevel - 1);
+            ParagraphFormat(sheet, format, list: false);
+            RunFormat(sheet, format.Text);
+            // No name holds a semicolon, which would end it here: a style cannot be added under such a name.
+            sheet.Append(Escape(added.Name)).Append(";}");
+        }
+
+        var sb = new RtfText();
+        sb.Append("{\\rtf1\\ansi\\ansicpg1252\\deff0\\uc1\n{\\fonttbl");
+        for (int i = 0; i < _fonts.Count; i++)
+        {
+            sb.Append("{\\f").Append(i).Append("\\fnil ").Append(Escape(_fonts[i]));
+            // A word processor that does not have the font uses the named alternative, which has the same widths.
+            if (_fontSubstitutes.TryGetValue(_fonts[i], out var substitute)) sb.Append("{\\*\\falt ").Append(Escape(substitute)).Append('}');
+            sb.Append(";}");
+        }
+        sb.Append("}\n{\\colortbl;");
+        foreach (var c in _colors)
+            sb.Append("\\red").Append((int)Math.Round(c.R * 255)).Append("\\green").Append((int)Math.Round(c.G * 255)).Append("\\blue").Append((int)Math.Round(c.B * 255)).Append(';');
+        sb.Append("}\n{\\stylesheet{\\s0 Normal;}");
+        // The seven styles every document has are written as they always were: by name, and each heading
+        // style with the outline level it has, which is that of its number unless the document changed it.
+        for (int level = 1; level <= ParagraphStyleCollection.HeadingLevels; level++)
+        {
+            int outline = _doc.Styles.FormatOf(_doc.Styles.Heading(level), baseStyle).OutlineLevel;
+            sb.Append("{\\s").Append(level);
+            if (outline > 0) sb.Append("\\outlinelevel").Append(outline - 1);
+            sb.Append(' ').Append(ParagraphStyleCollection.RtfHeadingName(level)).Append(";}");
+        }
+        sb.Append(sheet).Append("}\n{\\info");
+        if (_doc.Title != null) sb.Append("{\\title ").Append(Escape(_doc.Title)).Append('}');
+        if (_doc.Author != null) sb.Append("{\\author ").Append(Escape(_doc.Author)).Append('}');
+        if (_doc.Subject != null) sb.Append("{\\subject ").Append(Escape(_doc.Subject)).Append('}');
+        sb.Append("}\n");
+        var firstSize = first.Effective;
+        sb.Append("\\paperw").Append(Twips(firstSize.Width)).Append("\\paperh").Append(Twips(firstSize.Height));
+        if (first.Landscape) sb.Append("\\landscape");
+        sb.Append("\\margl").Append(Twips(first.Margins.Left)).Append("\\margr").Append(Twips(first.Margins.Right))
+          .Append("\\margt").Append(Twips(first.Margins.Top)).Append("\\margb").Append(Twips(first.Margins.Bottom)).Append("\\widowctrl\n");
+        sb.Append(body).Append("}\n");
+        return sb.ToString();
+    }
+
+    private RtfText HeaderOrFooter(BlockContainer content, ResolvedStyle style, double width)
+    {
+        var text = new RtfText();
+        Blocks(text, content.BlockList, style, width, false, null);
+        return text;
+    }
+
+    /// <summary>
+    /// What an empty header or footer holds: one paragraph, as every header in RTF has at least one, without text and
+    /// on a line of exactly one point, so that it takes next to no room.
+    /// </summary>
+    private const string EmptyParagraph = "\\pard\\plain\\sb0\\sa0\\sl-20\\slmult0\\fs2\\par\n";
+
+    /// <summary>
+    /// The distance from the edge of the page to an empty header or footer. A word processor may move the text of a
+    /// page away from a header that reaches beyond the margin; this keeps the empty one inside the margin.
+    /// </summary>
+    private static double DistanceOfNothing(double distance, double margin) => Math.Max(0, Math.Min(distance, margin - 1));
+
+    // The paragraphs of the blocks of a nested cell, in order, those of tables and frames inside it included: the
+    // text of a table nested two deep is written as well (NUXPDF-95).
+    private static IEnumerable<Paragraph> ParagraphsIn(IEnumerable<Block> blocks)
+    {
+        foreach (var block in blocks)
+        {
+            if (block is Paragraph p) yield return p;
+            else if (block is TextFrame frame) foreach (var inner in ParagraphsIn(frame.Content.BlockList)) yield return inner;
+            else if (block is Table table)
+            {
+                // A table that has a cell without a column is refused here as it is in the PDF.
+                table.ColumnCount();
+                foreach (var row in table.RowList)
+                    foreach (var cell in row.CellList)
+                        foreach (var inner in ParagraphsIn(cell.BlockList)) yield return inner;
+            }
+        }
+    }
+
+    // cellEnd: the blocks fill a table cell, so the last one ends with \cell instead of \par.
+    private void Blocks(RtfText sb, IReadOnlyList<Block> blocks, ResolvedStyle style, double width, bool inTable, TextAlignment? align, bool cellEnd = false)
+    {
+        for (int i = 0; i < blocks.Count; i++)
+        {
+            bool last = cellEnd && i == blocks.Count - 1;
+            switch (blocks[i])
+            {
+                case Paragraph p: Paragraph(sb, p, style, inTable, align, last ? "\\cell" : "\\par"); break;
+                case Table t when !inTable: Table(sb, t, style, width); break;
+                case Table t:
+                    // Word processors need special markup for nested tables; write the cells as plain lines instead.
+                    // A table the PDF refuses, the RTF refuses as well.
+                    t.ColumnCount();
+                    foreach (var row in t.RowList)
+                    {
+                        var line = new Paragraph();
+                        for (int c = 0; c < row.CellList.Count; c++)
+                        {
+                            if (c > 0) line.AddTab();
+                            foreach (var cp in ParagraphsIn(row.CellList[c].BlockList))
+                            {
+                                // Only the text of these paragraphs is written. A style that one of them
+                                // names and the document does not have is an error here as it is in the PDF.
+                                _doc.Styles.FormatOf(cp, style);
+                                line.Inlines.AddRange(cp.Inlines);
+                            }
+                        }
+                        Paragraph(sb, line, style, true, align, "\\par");
+                    }
+                    if (last) sb.Append("\\pard\\intbl\\cell\n");
+                    break;
+                case TextFrame tf:
+                    // RTF output keeps the frame's content in the text flow at the point where it was added.
+                    Blocks(sb, tf.Content.BlockList, tf.TextStyle.ApplyTo(style), tf.Width ?? width, inTable, align, last);
+                    break;
+                case TableOfContents toc:
+                    sb.Append("\\pard").Append(inTable ? "\\intbl" : "").Append("{\\field\\flddirty{\\*\\fldinst TOC \\\\o \"1-").Append(toc.MaxLevel)
+                      .Append("\" \\\\h \\\\u}{\\fldrslt Update this field to build the table of contents.}}").Append(last ? "\\cell" : "\\par").Append('\n');
+                    break;
+                case PageBreak:
+                    sb.Append(inTable ? "" : "\\pard\\page\\par\n");
+                    if (last) sb.Append("\\pard\\intbl\\cell\n");
+                    break;
+                case Spacer s:
+                    sb.Append("\\pard").Append(inTable ? "\\intbl" : "").Append("\\sb0\\sa0\\sl-").Append(Math.Max(1, Twips(s.Height))).Append("\\slmult0\\fs2 ").Append(last ? "\\cell" : "\\par").Append('\n');
+                    break;
+                case HorizontalLine r:
+                    sb.Append("\\pard").Append(inTable ? "\\intbl" : "").Append("\\sb").Append(Twips(r.SpaceBefore)).Append("\\sa").Append(Twips(r.SpaceAfter))
+                      .Append("\\sl-20\\slmult0\\brdrb\\brdrs\\brdrw").Append(Math.Max(1, Twips(r.Pen.Width))).Append("\\brdrcf").Append(Color(r.Pen.Color))
+                      .Append("\\fs2 ").Append(last ? "\\cell" : "\\par").Append('\n');
+                    break;
+                case ImageBlock im:
+                {
+                    var (w, h) = im.SizeIn(width);
+                    sb.Append("\\pard").Append(inTable ? "\\intbl" : "").Append(AlignWord(im.Alignment)).Append("\\sb").Append(Twips(im.SpaceBefore)).Append("\\sa").Append(Twips(im.SpaceAfter))
+                      .Append("{\\pict").Append(im.Image.IsJpeg ? "\\jpegblip" : "\\pngblip")
+                      .Append("\\picw").Append(im.Image.PixelWidth).Append("\\pich").Append(im.Image.PixelHeight)
+                      .Append("\\picwgoal").Append(Twips(w)).Append("\\pichgoal").Append(Twips(h)).Append('\n');
+                    var hex = Convert.ToHexString(im.Image.ToFile().Span);
+                    for (int k = 0; k < hex.Length; k += 128) sb.Append(hex, k, Math.Min(128, hex.Length - k)).Append('\n');
+                    sb.Append('}').Append(last ? "\\cell" : "\\par").Append('\n');
+                    break;
+                }
+            }
+        }
+        if (cellEnd && blocks.Count == 0) sb.Append("\\pard\\intbl\\cell\n");
+    }
+
+    private static string AlignWord(TextAlignment a) => a switch { TextAlignment.Center => "\\qc", TextAlignment.Right => "\\qr", TextAlignment.Justify => "\\qj", _ => "\\ql" };
+
+    private void RunFormat(RtfText sb, ResolvedStyle s)
+    {
+        sb.Append("\\f").Append(Font(s.Font)).Append("\\fs").Append((int)Math.Round(s.Size * 2)).Append("\\cf").Append(Color(s.Color));
+        if (s.Bold) sb.Append("\\b");
+        if (s.Italic) sb.Append("\\i");
+        if (s.Underline) sb.Append("\\ul");
+        if (s.Shift > 0) sb.Append("\\super"); else if (s.Shift < 0) sb.Append("\\sub");
+        sb.Append(' ');
+    }
+
+    private void Paragraph(RtfText sb, Paragraph p, ResolvedStyle inherited, bool inTable, TextAlignment? alignOverride, string terminator)
+    {
+        // The formatting with the paragraph's named style filled in. All of it is written with the paragraph.
+        var format = _doc.Styles.FormatOf(p, inherited, alignOverride);
+        var style = format.Text;
+        bool list = p.ListMarker is { Length: > 0 };
+        if (format.PageBreakBefore && !inTable) sb.Append("\\pard\\page\\par\n");
+        sb.Append("\\pard\\plain");
+        if (inTable) sb.Append("\\intbl");
+        // The paragraph is written in the style it was given, by the number of that style, and with the
+        // outline level it has, which makes it a heading for the word processor. A paragraph that was given
+        // its level by hand, or has it from the base style, is written as it always was: in the heading style
+        // of that level, and in none without a level.
+        int number = format.Style is { } used ? ParagraphStyleCollection.RtfNumber(used) : 0;
+        if (number == 0 || (number <= ParagraphStyleCollection.HeadingLevels && p.OwnOutlineLevel != null)) number = format.OutlineLevel;
+        if (number > 0) sb.Append("\\s").Append(number);
+        if (format.OutlineLevel > 0) sb.Append("\\outlinelevel").Append(format.OutlineLevel - 1);
+        ParagraphFormat(sb, format, list);
+        sb.Append(' ');
+        if (format.OutlineLevel > 0 || p.Bookmark != null)
+        {
+            var names = new List<string> { BookmarkFor(p) };
+            if (p.Bookmark != null) names.Add(BookmarkFor(p.Bookmark));
+            foreach (var n in names) sb.Append("{\\*\\bkmkstart ").Append(n).Append("}{\\*\\bkmkend ").Append(n).Append('}');
+        }
+        if (list) { sb.Append('{'); RunFormat(sb, style); sb.Append(Escape(p.ListMarker!)).Append("\\tab }"); }
+        bool returned = false; // the text before ended with a carriage return, which is not written yet
+        foreach (var inline in p.Inlines)
+        {
+            var s = inline.Style?.ApplyTo(style) ?? style;
+            if (inline is { Kind: not InlineKind.Text } or { Text.Length: > 0 })
+            {
+                if (returned && inline.Kind != InlineKind.LineBreak && !(inline.Kind == InlineKind.Text && inline.Text[0] == '\n')) sb.Append("\\line ");
+                returned = inline.Kind == InlineKind.Text && inline.Text[^1] == '\r';
+            }
+            switch (inline.Kind)
+            {
+                case InlineKind.LineBreak: sb.Append("\\line "); break;
+                case InlineKind.Tab: sb.Append("\\tab "); break;
+                case InlineKind.PageNumber: Field(sb, "PAGE", "1", s); break;
+                case InlineKind.PageCount: Field(sb, "NUMPAGES", "1", s); break;
+                case InlineKind.PageReference: Field(sb, "PAGEREF " + BookmarkFor(inline.Target!) + " \\\\h", "0", s); break;
+                default:
+                    // The address stands in quotes in the field instruction. Percent-encoded as a URI, it holds no
+                    // quote, backslash or brace that could end the quotes, the instruction or the group.
+                    if (inline.Link != null) Field(sb, "HYPERLINK \"" + Escape(Objects.LinkAddress.Encode(inline.Link)) + "\"", Escape(inline.Text), s);
+                    else if (inline.Target != null) Field(sb, "HYPERLINK \\\\l \"" + BookmarkFor(inline.Target) + "\"", Escape(inline.Text), s);
+                    else { sb.Append('{'); RunFormat(sb, s); sb.Append(Escape(inline.Text)).Append('}'); }
+                    break;
+            }
+        }
+        sb.Append(terminator).Append('\n');
+    }
+
+    /// <summary>
+    /// Writes the formatting of a paragraph, from its alignment to its tab stops: for a paragraph, and for the
+    /// entry of a style in the style sheet, which holds what a paragraph in that style has.
+    /// </summary>
+    /// <param name="sb">The text of the file.</param>
+    /// <param name="format">The formatting, with every value decided.</param>
+    /// <param name="list">Whether the paragraph has a list marker, which hangs in the indent.</param>
+    private void ParagraphFormat(RtfText sb, ParagraphFormat format, bool list)
+    {
+        sb.Append(AlignWord(format.Alignment));
+        // A word processor draws the border lines of a paragraph outside its indents, and NuxPdf inside them.
+        // With the indents moved in by the room the lines take, lines and text are where the PDF has them.
+        var insets = format.BorderInsets(_rightEdge);
+        double leftIndent = format.LeftIndent + (insets?.Left ?? 0), rightIndent = format.RightIndent + (insets?.Right ?? 0);
+        sb.Append("\\li").Append(Twips(leftIndent)).Append("\\ri").Append(Twips(rightIndent));
+        // A list marker hangs in the indent, followed by a tab to the text position.
+        double marker = list ? Math.Min(format.LeftIndent, 18) : 0;
+        sb.Append("\\fi").Append(Twips(list ? -marker : format.FirstLineIndent));
+        sb.Append("\\sb").Append(Twips(format.SpaceBefore)).Append("\\sa").Append(Twips(format.SpaceAfter));
+        // A negative \sl value means "exactly" in RTF.
+        if (format.LineHeight is > 0) sb.Append("\\sl-").Append(Math.Max(1, Twips(format.LineHeight.Value))).Append("\\slmult0");
+        else if (Math.Abs(format.LineSpacing - 1) > 0.001) sb.Append("\\sl").Append((int)Math.Round(240 * format.LineSpacing)).Append("\\slmult1");
+        if (format.KeepWithNext) sb.Append("\\keepn");
+        sb.Append(format.WidowControl ? "\\widctlpar" : "\\nowidctlpar");
+        if (insets is { } inset)
+        {
+            ParagraphBorder(sb, "t", format.Borders!.Top, inset.Top);
+            ParagraphBorder(sb, "l", format.Borders.Left, inset.Left);
+            ParagraphBorder(sb, "b", format.Borders.Bottom, inset.Bottom);
+            ParagraphBorder(sb, "r", format.Borders.Right, inset.Right);
+        }
+        if (list) sb.Append("\\tx").Append(Twips(leftIndent));
+        foreach (var stop in format.TabStops)
+        {
+            if (stop.Alignment == TabAlignment.Right) sb.Append("\\tqr");
+            else if (stop.Alignment == TabAlignment.Center) sb.Append("\\tqc");
+            if (stop.Leader == TabLeader.Dots) sb.Append("\\tldot");
+            // A stop at the right edge has no fixed position; a generous one lets the word processor clamp it.
+            sb.Append("\\tx").Append(double.IsInfinity(stop.Position) ? Twips(_rightEdge) : Twips(stop.Position));
+        }
+    }
+
+    private double _rightEdge = 468;
+
+    private void Field(RtfText sb, string instruction, string result, ResolvedStyle s)
+    {
+        sb.Append("{\\field{\\*\\fldinst ").Append(instruction).Append("}{\\fldrslt {");
+        RunFormat(sb, s);
+        sb.Append(result).Append("}}}");
+    }
+
+    /// <summary>Writes one border line of a paragraph. The inset is the width of the line plus its padding.</summary>
+    private void ParagraphBorder(RtfText sb, string edge, PdfPen? pen, double inset)
+    {
+        if (pen is null) return;
+        // RTF allows a line of 75 twips at most, and word processors a space of 31 points at most.
+        int width = Math.Clamp(Twips(Layout.Paragraph.BorderWidth(pen)), 1, 75);
+        int space = Math.Clamp(Twips(inset - Layout.Paragraph.BorderWidth(pen)), 0, 620);
+        sb.Append("\\brdr").Append(edge).Append("\\brdrs\\brdrw").Append(width).Append("\\brsp").Append(space).Append("\\brdrcf").Append(Color(pen.Color));
+    }
+
+    private void Border(RtfText sb, string edge, PdfPen? pen)
+    {
+        if (pen is null) return;
+        sb.Append("\\clbrdr").Append(edge).Append("\\brdrs\\brdrw").Append(Math.Max(1, Twips(pen.Width))).Append("\\brdrcf").Append(Color(pen.Color));
+    }
+
+    private void Table(RtfText sb, Table t, ResolvedStyle inherited, double width)
+    {
+        int columnCount = t.ColumnCount();
+        if (columnCount == 0) return;
+        var columns = new List<TableColumn>(t.ColumnList);
+        while (columns.Count < columnCount) columns.Add(new TableColumn());
+        var widths = new double[columnCount];
+        double fixedTotal = columns.Sum(c => c.Width ?? 0), weightTotal = columns.Where(c => c.Width is null).Sum(c => Math.Max(0.0001, c.Weight));
+        double remaining = Math.Max(0, width - fixedTotal);
+        for (int i = 0; i < columnCount; i++) widths[i] = columns[i].Width ?? remaining * Math.Max(0.0001, columns[i].Weight) / weightTotal;
+        double total = widths.Sum();
+        if (total > width && total > 0) for (int i = 0; i < columnCount; i++) widths[i] *= width / total;
+        var offsets = new double[columnCount + 1];
+        for (int i = 0; i < columnCount; i++) offsets[i + 1] = offsets[i] + widths[i];
+
+        int headerRows = Math.Clamp(t.HeaderRowCount, 0, t.RowList.Count);
+        var tableStyle = t.TextStyle.ApplyTo(inherited);
+        var defaultBorders = t.Border is null ? null : Borders.All(t.Border);
+        // For each column: the cell that started a vertical merge still covering this row, and rows left.
+        var mergeLeft = new int[columnCount];
+        var mergeSource = new TableCell?[columnCount];
+        double savedRight = _rightEdge;
+        if (t.SpaceBefore > 0) sb.Append("\\pard\\sb0\\sa0\\sl-").Append(Math.Max(1, Twips(t.SpaceBefore))).Append("\\slmult0\\fs2\\par\n");
+        for (int r = 0; r < t.RowList.Count; r++)
+        {
+            var row = t.RowList[r];
+            var rowStyle = row.TextStyle.ApplyTo(tableStyle);
+            // Lay the row out on the grid: real cells, continuation cells of vertical merges, and fillers.
+            var slots = new List<(int Col, int Span, TableCell? Cell, bool Start, bool Continues)>();
+            int col = 0, next = 0;
+            while (col < columnCount)
+            {
+                if (mergeLeft[col] > 0)
+                {
+                    var src = mergeSource[col]!;
+                    int span = 1;
+                    while (col + span < columnCount && mergeLeft[col + span] > 0 && ReferenceEquals(mergeSource[col + span], src)) span++;
+                    slots.Add((col, span, src, false, true));
+                    for (int k = 0; k < span; k++) mergeLeft[col + k]--;
+                    col += span;
+                    continue;
+                }
+                var cell = next < row.CellList.Count ? row.CellList[next++] : null;
+                int cs = cell is null ? 1 : Math.Max(1, cell.ColumnSpan);
+                int fit = 1;
+                while (col + fit < columnCount && fit < cs && mergeLeft[col + fit] == 0) fit++;
+                int limit = r < headerRows ? headerRows : t.RowList.Count;
+                int rs = cell is null ? 1 : Math.Clamp(cell.RowSpan, 1, limit - r);
+                if (rs > 1) for (int k = 0; k < fit; k++) { mergeLeft[col + k] = rs - 1; mergeSource[col + k] = cell; }
+                slots.Add((col, fit, cell, rs > 1, false));
+                col += fit;
+            }
+
+            sb.Append("\\trowd\\trgaph").Append(Twips(t.CellPadding)).Append("\\trpaddl").Append(Twips(t.CellPadding)).Append("\\trpaddr").Append(Twips(t.CellPadding))
+              .Append("\\trpaddt").Append(Twips(t.CellPadding)).Append("\\trpaddb").Append(Twips(t.CellPadding)).Append("\\trpaddfl3\\trpaddfr3\\trpaddft3\\trpaddfb3");
+            if (r < headerRows) sb.Append("\\trhdr");
+            if (!t.AllowRowsToSplit) sb.Append("\\trkeep");
+            if (row.KeepWithNext && r + 1 < t.RowList.Count) sb.Append("\\trkeepfollow");
+            // A negative row height is an exact one: the word processor keeps it whatever the content needs.
+            if (row.ExactHeight is { } exact) sb.Append("\\trrh").Append(-Math.Max(1, Twips(exact)));
+            else if (row.MinHeight > 0) sb.Append("\\trrh").Append(Twips(row.MinHeight));
+            sb.Append('\n');
+            foreach (var slot in slots)
+            {
+                if (slot.Start) sb.Append("\\clvmgf");
+                else if (slot.Continues) sb.Append("\\clvmrg");
+                var cell = slot.Cell;
+                sb.Append(cell?.VerticalAlignment switch { VerticalAlignment.Center => "\\clvertalc", VerticalAlignment.Bottom => "\\clvertalb", _ => "\\clvertalt" });
+                var borders = cell?.Borders ?? defaultBorders;
+                if (borders != null) { Border(sb, "t", borders.Top); Border(sb, "l", borders.Left); Border(sb, "b", borders.Bottom); Border(sb, "r", borders.Right); }
+                if ((cell?.Background ?? row.Background) is { } bg) sb.Append("\\clcbpat").Append(Color(bg));
+                sb.Append("\\cellx").Append(Twips(offsets[slot.Col + slot.Span])).Append('\n');
+            }
+            foreach (var slot in slots)
+            {
+                if (slot.Cell is null || slot.Continues) { sb.Append("\\pard\\intbl\\cell\n"); continue; }
+                double cellWidth = offsets[slot.Col + slot.Span] - offsets[slot.Col];
+                cellWidth -= 2 * LayoutEngine.SidePadding(t.CellPadding, cellWidth);
+                _rightEdge = cellWidth;
+                Blocks(sb, slot.Cell.BlockList, slot.Cell.TextStyle.ApplyTo(rowStyle), cellWidth, true, slot.Cell.AlignmentIn(columns[slot.Col]), cellEnd: true);
+            }
+            sb.Append("\\row\n");
+        }
+        _rightEdge = savedRight;
+        sb.Append("\\pard\\sb0\\sa0\\sl-").Append(Math.Max(1, Twips(t.SpaceAfter))).Append("\\slmult0\\fs2\\par\n");
+    }
+}

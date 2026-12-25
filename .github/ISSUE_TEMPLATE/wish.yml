@@ -1,0 +1,26 @@
+name: A wish
+description: Something NuxPdf cannot do yet, or that is harder than it should be.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please look first whether it is under [known limits](https://github.com/nuxtroncode/NuxPdf#known-limits), or whether there is an issue
+        for it already.
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you want to make?
+      description: The document or the task, more than the method you have in mind.
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: How do you do it today with NuxPdf?
+      description: A few lines of code, or "not at all".
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could it look in code?
+      description: Leave it empty if you have no idea. Please copy nothing from another PDF library.

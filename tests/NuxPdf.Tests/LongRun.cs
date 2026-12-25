@@ -1,0 +1,144 @@
+using NuxPdf.Tools.TestParts;
+using Xunit;
+
+/// <summary>
+/// How much of a long test a run does. The tests that lay out random documents take about four fifths of the
+/// suite's time, and what they check does not depend on the system. A run that sets
+/// <c>NUXPDF_QUICK_RUN</c> to 1 lays out an eighth of the documents: the run of a pull request, which is
+/// there for a clean machine and the independent checkers, and the run on Windows before a merge. They run in
+/// full everywhere else: on a developer's machine, on Linux after a merge, and on both systems for a release.
+/// The workflow sets the variable; docs/working-agreement.md, "CI", says why. The longest of these tests are
+/// divided over the cores, in a full run and in a quick one: see <see cref="SharedDocuments{T}"/>.
+/// </summary>
+internal static class LongRun
+{
+    public const string QuickVariable = "NUXPDF_QUICK_RUN";
+
+    /// <summary>True for a run that does a part of each long test.</summary>
+    public static bool Quick { get; } = IsQuick(Environment.GetEnvironmentVariable(QuickVariable));
+
+    /// <summary>The number of cases this run does: all of them, or the first eighth and never fewer than two.</summary>
+    public static int Cases(int full) => Cases(full, Quick);
+
+    internal static bool IsQuick(string? value) => value?.Trim() is "1" or "true";
+
+    internal static int Cases(int full, bool quick) => quick ? Math.Min(full, Math.Max(2, full / 8)) : full;
+}
+
+public static class LongRunTests
+{
+    [Fact]
+    public static void AQuickRunDoesTheFirstEighthAndNeverFewerThanTwo()
+    {
+        Assert.Equal(15, LongRun.Cases(120, quick: true));
+        Assert.Equal(3, LongRun.Cases(24, quick: true));
+        Assert.Equal(2, LongRun.Cases(12, quick: true));
+        Assert.Equal(2, LongRun.Cases(2, quick: true));
+        Assert.Equal(1, LongRun.Cases(1, quick: true));
+        Assert.Equal(0, LongRun.Cases(0, quick: true));
+    }
+
+    [Fact]
+    public static void AFullRunDoesEveryCase()
+    {
+        foreach (int full in new[] { 0, 1, 2, 12, 24, 120 }) Assert.Equal(full, LongRun.Cases(full, quick: false));
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData("0", false)]
+    [InlineData("no", false)]
+    [InlineData("1", true)]
+    [InlineData(" 1 ", true)]
+    [InlineData("true", true)]
+    public static void OnlyOneOrTrueAsksForAQuickRun(string? value, bool quick) => Assert.Equal(quick, LongRun.IsQuick(value));
+
+    [Fact]
+    public static void ARunWithoutTheVariableIsAFullRun()
+    {
+        Assert.Equal(LongRun.IsQuick(Environment.GetEnvironmentVariable(LongRun.QuickVariable)), LongRun.Quick);
+        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable(LongRun.QuickVariable))) Assert.Equal(120, LongRun.Cases(120));
+    }
+
+    [Fact]
+    public static void AReleaseIsNeverQuick()
+    {
+        // GitHub Actions says what started the run. A release is the push of a tag; nothing that is released
+        // may have skipped a case. It is also the only run that is sure to lay out every document on Windows.
+        Assert.SkipUnless(Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true", "This is not GitHub Actions.");
+        bool tag = Environment.GetEnvironmentVariable("GITHUB_REF_TYPE") == "tag";
+        Assert.SkipUnless(tag, "This run is not a release.");
+        Assert.False(LongRun.Quick, $"{LongRun.QuickVariable} is set in a run that must be a full one.");
+    }
+
+    [Fact]
+    public static void TheLinuxRunOfAMergeIsNeverQuick()
+    {
+        // The run of the pull request was a quick one, so this is the full run on a clean Linux machine.
+        Assert.SkipUnless(Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true", "This is not GitHub Actions.");
+        bool linuxMerge = Environment.GetEnvironmentVariable("GITHUB_EVENT_NAME") == "push"
+            && Environment.GetEnvironmentVariable("GITHUB_REF") == "refs/heads/main"
+            && Environment.GetEnvironmentVariable("RUNNER_OS") == "Linux";
+        Assert.SkipUnless(linuxMerge, "This run is not the Linux run of a merge.");
+        Assert.False(LongRun.Quick, $"{LongRun.QuickVariable} is set in the Linux run of a merge, which must be a full one.");
+    }
+
+    [Fact]
+    public static void TheWorkflowSetsTheVariableOnlyForAPullRequestAndARunByHand()
+    {
+        // The two tests above see only the run they are in. This one reads the line of the workflow that sets the
+        // variable, so that a change which makes the Linux run of a merge, a release or a run by hand that asks
+        // for every document quick fails in the pull request that makes it.
+        Assert.Equal(LongRun.QuickVariable + ": ${{ (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && !inputs.full)) && '1' || '' }}", LineOfTheWorkflow(LongRun.QuickVariable + ":"));
+    }
+
+    [Fact]
+    public static void TheWorkflowRunsWindowsBeforeAMergeLinuxAfterItAndBothForARelease()
+    {
+        // A pull request and a push to main: Linux. A run started by hand: Windows. Anything else, which is the tag
+        // of a release: both. No run sees more than its own systems, so a change to these two lines shows here first.
+        const string expected = "os: ${{ fromJSON((github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && '[\"ubuntu-latest\"]'"
+            + " || github.event_name == 'workflow_dispatch' && '[\"windows-latest\"]' || '[\"ubuntu-latest\", \"windows-latest\"]') }}";
+        Assert.Equal(expected, LineOfTheWorkflow("os:"));
+        string workflow = Workflow();
+        Assert.Contains("    runs-on: ${{ matrix.os }}\n", workflow);
+    }
+
+    [Fact]
+    public static void TheWorkflowRunsEachPartOfTheTestsOnceOnEachSystemAndAllOfThemHaveToPass()
+    {
+        // tools/TestParts sees to it that each test is in one part, and this that each part is run: the parts of
+        // the workflow are those of Parts.cs, and the job of the packages, which Windows is without.
+        Assert.Equal($"part: [{string.Join(", ", Parts.All.Select(part => part.Name))}, packages]", LineOfTheWorkflow("part: ["));
+        string workflow = Workflow();
+        Assert.Contains("        exclude:\n          # The packages are made and checked once, where the independent checkers are.\n          - os: windows-latest\n            part: packages\n    runs-on:", workflow);
+        Assert.Contains("      - name: Tests\n        if: matrix.part != 'packages'\n", workflow);
+        Assert.EndsWith(" -- run ${{ matrix.part }}", LineOfTheWorkflow("run: dotnet run --project tools/TestParts"));
+        // One job says whether all of them passed. It runs whatever became of them, and a part that was skipped or
+        // cancelled has not passed. No step and no part is allowed to fail unseen.
+        Assert.Equal("name: All checks${{ github.event_name == 'workflow_dispatch' && ' on Windows' || '' }}", LineOfTheWorkflow("name: All checks"));
+        Assert.Contains("    if: always()\n    needs: build\n", workflow);
+        Assert.Equal("RESULT: ${{ needs.build.result }}", LineOfTheWorkflow("RESULT:"));
+        Assert.Equal("if [ \"$RESULT\" != \"success\" ]; then", LineOfTheWorkflow("if [ \"$RESULT\""));
+        Assert.DoesNotContain("continue-on-error", workflow);
+        // One job makes the package that a release publishes.
+        Assert.Equal("name: nuget-package", LineOfTheWorkflow("name: nuget-package"));
+        Assert.Contains("      - name: Upload package\n        if: matrix.part == 'packages'\n", workflow);
+    }
+
+    [Fact]
+    public static void TheseTestsRunInTheJobOfTheRandomDocuments()
+    {
+        // The tests above that look at the run they are in belong where a quick run and a full one differ.
+        Assert.Contains(nameof(LongRunTests), Parts.All.Single(part => part.Name == "random").Classes);
+    }
+
+    /// <summary>The one line of ci.yml that starts with this, without the space around it.</summary>
+    private static string LineOfTheWorkflow(string start)
+    {
+        return Assert.Single(Workflow().Split('\n').Select(line => line.Trim()), line => line.StartsWith(start, StringComparison.Ordinal));
+    }
+
+    private static string Workflow() => File.ReadAllText(Path.Combine(GuideSamples.RepositoryRoot, ".github", "workflows", "ci.yml")).ReplaceLineEndings("\n");
+}

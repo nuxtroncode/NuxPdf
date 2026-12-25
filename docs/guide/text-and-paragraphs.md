@@ -1,0 +1,704 @@
+---
+title: Text and paragraphs
+description: Headings, paragraphs, bold and italic text, alignment, indents, borders, lists, links, tab stops and named styles in a NuxPdf document.
+order: 20
+---
+
+# Text and paragraphs
+
+## Headings and formatted text
+
+```csharp sample=HeadingsAndParagraphs
+using NuxPdf;
+using NuxPdf.Layout;
+
+var doc = new Document { Title = "Field guide" };
+var section = doc.AddSection();
+
+// Level 1 is the largest. Levels go down to 6.
+section.AddHeading("Field guide");
+section.AddHeading("Before you leave", level: 2);
+section.AddParagraph("Check the weather and tell someone where you are going.");
+
+var paragraph = section.AddParagraph();
+paragraph.AddText("Mix ").AddBold("bold").AddText(", ").AddItalic("italic");
+paragraph.AddText(" and ");
+var styled = new TextStyle { Color = PdfColor.Red, Underline = true, Size = 14 };
+paragraph.AddText("styled", styled);
+paragraph.AddText(" text in one paragraph. Water is H");
+paragraph.AddText("2", new TextStyle { Subscript = true }).AddText("O.");
+
+doc.Save("text.pdf");
+```
+
+- `AddHeading(text, level)` takes a level from 1 to 6; another number counts as the nearest of them. A heading is bold, stays on the same page as the
+  paragraph after it, shows as a bookmark in the viewer and is a real heading for a screen reader.
+  Level 1 is 20 points, level 2 is 15, level 3 is 12, and levels 4 to 6 are 11. That look is the style
+  of its level, `doc.Styles.Heading1` to `Heading6`, which you can change: see
+  [Headings and their styles](#headings-and-their-styles).
+- `AddText`, `AddBold` and `AddItalic` return the paragraph, so they can be chained.
+- A `TextStyle` can set `Font`, `Size`, `Color`, `Bold`, `Italic`, `Underline`, `Superscript` and
+  `Subscript`. What it leaves unset comes from the paragraph's `TextStyle`, then from the named style of
+  the paragraph if it has one, then from the `TextStyle` of the table cell, the row and the table or of
+  the text frame that the paragraph is in, and in the end from the document's `Font`, `FontSize` and
+  `TextColor`.
+- `Superscript` and `Subscript` do not change the height of a line, unless a whole line is raised or lowered and has
+  both, or sizes that differ: then it is as high as its letters need. Such a line has no other text to be above or
+  beneath, so it is placed as a line of small letters.
+- A line end in the text (`"\n"`, `"\r\n"` or `"\r"`) or `AddLineBreak()` starts a new line in the same paragraph.
+  In a heading, its bookmark and its entry in a table of contents stay on one line, with a space there.
+- Every space in the text is kept: the spaces that a paragraph starts with, those after a line end, and
+  several spaces in a row. In a font whose characters all have one width, `"  7 points"` beneath
+  `"100 points"` has its 7 under the last 0. Spaces are left out in two places only. Where a word does
+  not fit after the spaces before it, it starts a line and those spaces are in neither line. And spaces
+  at the end of a paragraph or before a line end are not drawn, so right-aligned text ends at the right
+  edge. This suits a listing, and it shows every stray space in your data: trim text that should not
+  start with spaces.
+- Formatting that many paragraphs share goes into a named style: see [Styles](#styles).
+
+## Where a line breaks
+
+A line breaks at the last place where the text still fits. These are the places, and the rules that
+keep text together:
+
+1. After a run of spaces (U+0020 only). The spaces at the break are not drawn. Every other space
+   character holds its neighbours together.
+2. After `-`, U+2010, `/` or `\` that has two letters directly before it and two letters directly
+   after it. A letter with its combining marks is one letter.
+3. After an en dash or em dash that a letter follows.
+4. At a soft hyphen (U+00AD). If the break is taken, a hyphen is drawn and must fit on the line; a
+   font without `-` draws nothing there. Otherwise nothing is drawn and it has no width.
+5. At a zero-width space (U+200B). Nothing is drawn, taken or not.
+6. Never beside U+00A0, U+202F, U+2011 or U+2060. The word joiner is never drawn. Other
+   characters that show nothing, such as the zero-width joiner and the marks of direction, are not drawn
+   either, and lines break as if they were not there.
+7. The rules hold across runs of different formatting and across fields. A page number counts as
+   digits.
+8. A part with no break place that is wider than a whole line starts a line and is cut after the
+   last of `/ \ - . , : ; @ _ ? & = #` in the second half of what fits, else after the last
+   character that fits. At least one character to a line, never inside a surrogate pair, never
+   before a combining mark. No hyphen, no warning.
+9. A font without U+2010 or U+2011 draws `-`. One without U+202F draws its no-break space, and one
+   without U+00A0 a space. The line and paragraph separators (U+2028, U+2029) break the line as a
+   line end does; `DrawString`, one line, draws a space for each.
+10. Everything else stays together: digits beside a hyphen or slash, a hyphen that starts a word, two
+   slashes, a dash before a closing mark.
+
+What that means in practice:
+
+- There is no break before a digit: "555-0100", "2026-12-13", "COVID-19" and "12/13/2026" stay whole.
+  So do short words such as "e-mail", "T-shirt", "km/h" and "I/O", which have fewer than two letters
+  on one side. "state-of-the-art" and "and/or" may break after the hyphen or the slash.
+- A word wider than its cell or its column, such as a long address, is cut and never runs over the
+  edge: `https://example.org/` on one line and `reports/2026/` on the next. The first of two slashes is
+  no place to cut, so the slashes of an address stay together: where both fit, `ab//cd` is cut after
+  `ab//` and not after `ab/`.
+- Use U+2011, the non-breaking hyphen, where a hyphen must not break, and U+00A0 where a space must
+  not. Put a soft hyphen (U+00AD) where a long word may be hyphenated: `"co\u00ADoperation"` is
+  drawn as "cooperation", or as "co-" at the end of one line and "operation" on the next. A reader of
+  the file is told that the hyphen stands for the soft hyphen, so it can tell it from a real hyphen.
+- A character that holds its neighbours together forbids a break beside itself only. A space next to
+  it is still a place to break: `"ab\u2011 cd"` breaks at the space.
+- A soft hyphen, a zero-width space and a word joiner are left out of bookmark titles and of the
+  labels of links. The lines of a form field of several lines break by the same rules.
+
+## Alignment, indents and spacing
+
+```csharp sample=ParagraphFormatting
+using NuxPdf;
+using NuxPdf.Layout;
+
+var doc = new Document { Title = "Paragraph formatting" };
+var section = doc.AddSection();
+
+// Sizes are in points: 72 to the inch.
+var centered = section.AddParagraph("Centered, with space above and below.");
+centered.Alignment = TextAlignment.Center;
+centered.SpaceBefore = 12;
+centered.SpaceAfter = 12;
+
+var justified = section.AddParagraph(
+    "Justified text is stretched so that both of its edges are straight. " +
+    "It takes a few lines to show, so this paragraph goes on for a little " +
+    "longer than the others on the page do.");
+justified.Alignment = TextAlignment.Justify;
+justified.LeftIndent = 36;
+justified.RightIndent = 36;
+justified.FirstLineIndent = 18;
+// One and a half times the font's own line height.
+justified.LineSpacing = 1.5;
+
+var small = section.AddParagraph("Small grey text for a whole paragraph.");
+small.TextStyle = new TextStyle { Size = 9, Color = PdfColor.Gray };
+
+section.AddPageBreak();
+section.AddParagraph("This paragraph starts the second page.");
+
+doc.Save("paragraphs.pdf");
+```
+
+| Property of a paragraph | What it does | Default |
+|---|---|---|
+| `Alignment` | `Left`, `Center`, `Right` or `Justify` | `Left` |
+| `SpaceBefore`, `SpaceAfter` | Space above and below, in points. The space above is left out at the top of a page | 0 and 6 |
+| `LeftIndent`, `RightIndent`, `FirstLineIndent` | Indents, in points | 0 |
+| `LineSpacing` | A multiple of the font's own line height | 1 |
+| `LineHeight` | An exact distance from line to line, in points. Replaces `LineSpacing`. Where it is much smaller than the text, the area of a link does not cover all of its text | not set |
+| `KeepWithNext` | Keeps the paragraph on the page of the block after it | off |
+| `PageBreakBefore` | Starts the paragraph on a new page | off |
+| `WidowControl` | Never leaves one line of the paragraph alone on a page | on |
+| `TextStyle` | A `TextStyle` for the whole paragraph | the document's |
+| `ParagraphStyle`, `Style` | A named style for the paragraph, as an object or by its name: see [Styles](#styles) | none |
+
+Between paragraphs, a section also takes `AddPageBreak()`, `AddSpacer(height)` and `AddHorizontalLine()`, which
+draws a horizontal line. Each returns what it added, as `AddParagraph` does.
+
+`Justify` makes the spaces of a full line wider, so that the line ends at the right edge. The spaces a
+line starts with keep their width. The last line of a paragraph is not justified, and nor is a line that
+ends with a line end or has a tab in it.
+
+Where pages break around a paragraph:
+
+- `WidowControl` keeps two lines together at each end of a paragraph that is divided between pages, in
+  the text of a section and in a table cell alike. One line can stay alone where the paragraph follows an
+  `AddSpacer` in a table cell.
+- `KeepWithNext` puts the paragraph on the page where the next block starts. The start of a paragraph
+  is its first two lines (one, if its `WidowControl` is off), the start of a table its header rows and
+  its first row. When the next block is kept with the one after it, all of it counts, and so does the
+  start of the block after it, as far as they fit on one page together.
+- A kept paragraph that fits on one page with that start moves to the next page whole when it does
+  not fit beneath what is on the page.
+- A longer one fills each page. When the next block cannot start beneath its end, its last two lines go
+  to the next page with that block (its last line, if `WidowControl` is off).
+- Kept paragraphs that are taller than a page together are kept two at a time: a paragraph that does
+  not fit on a page with the whole of the next sends its last two lines over with it. A page of such a
+  chain can end with room to spare.
+
+## Borders and padding
+
+A paragraph can have a line on any of its four sides: a box around a notice, or a rule to sign on.
+
+```csharp sample=ParagraphBorders
+using NuxPdf;
+using NuxPdf.Layout;
+
+var doc = new Document { Title = "Consent form" };
+var section = doc.AddSection();
+
+// A box: the same pen on all four sides, and 6 points between the lines and the text.
+var notice = section.AddParagraph(
+    "Read this form before you sign it. Ask us about anything that is not clear.");
+notice.Borders = Borders.All(new PdfPen(PdfColor.Gray, 0.75));
+notice.Padding = 6;
+// The space after the paragraph is outside the box.
+notice.SpaceAfter = 48;
+
+// A rule to sign on: a line above the text only. The text area of this page is
+// 6.5 inches wide, so a right indent of 3.5 inches leaves a rule of 3 inches.
+var signature = section.AddParagraph("Signature");
+signature.Borders = new Borders { Top = new PdfPen(PdfColor.Black, 1) };
+signature.Padding = 2;
+signature.RightIndent = PdfUnit.Inch(3.5);
+
+doc.Save("borders.pdf");
+```
+
+| Property of a paragraph | What it does | Default |
+|---|---|---|
+| `Borders` | A `Borders` with a pen for each side: `Left`, `Top`, `Right`, `Bottom` | no lines |
+| `Padding` | Space between each line and the text, in points | 0 |
+
+- `Borders` is the class a table cell uses for its own lines. `Borders.All(pen)` puts one pen on
+  all four sides and `Borders.Horizontal(pen)` on the top and the bottom. A side without a pen has no
+  line.
+- The lines form a box from the paragraph's left indent to its right indent, and they are drawn inside
+  it. A side with a line moves the text in by the width of its pen plus `Padding`, so the text area gets
+  narrower and the paragraph taller.
+- Four sides with the same pen, or with pens that are equal, are drawn as one rectangle with joined
+  corners. Otherwise each side is a line of its own.
+- Where the padding at the left and the right would leave the text no room, as in a narrow table column,
+  it is made smaller there, so that the box is not wider than its column.
+- A link, a bookmark or a contents entry that leads to a paragraph with a line above it leads to the top
+  of the box.
+- A first line that hangs left of the left indent (a negative `FirstLineIndent`) is inside the box: the
+  box starts where that line does.
+- Only a side that has a line gets padding. That is why "Signature" starts where its rule does.
+- `SpaceBefore` and `SpaceAfter` stay outside the box.
+- A paragraph that continues on the next page has its left and right lines on both pages. The top line
+  is only above its first line of text, and the bottom line only beneath its last.
+- With `KeepWithNext`, a paragraph that fits on a page stays whole and on the page of the next block. A
+  longer one fills each page. When the next block cannot start beneath its end, its last two lines go to
+  the next page with that block (its last line, if `WidowControl` is off).
+- The lines are marked as decoration, so a screen reader skips them.
+
+## Lists and links
+
+```csharp sample=ListsAndLinks
+using NuxPdf;
+using NuxPdf.Layout;
+
+var doc = new Document { Title = "Lists and links" };
+var section = doc.AddSection();
+
+section.AddBullet("First point");
+section.AddBullet("A point beneath it", level: 1);
+section.AddNumbered(1, "Step one");
+section.AddNumbered(2, "Step two");
+
+section.AddParagraph()
+    .AddText("Read more at ")
+    .AddLink("nuxpdf.com", "https://www.nuxpdf.com")
+    .AddText(".");
+
+// A link inside the document leads to the paragraph that has the bookmark.
+section.AddParagraph()
+    .AddInternalLink("Jump to the appendix", "appendix")
+    .AddText(", which is on page ")
+    .AddPageReference("appendix")
+    .AddText(".");
+
+section.AddPageBreak();
+section.AddHeading("Appendix", level: 2).Bookmark = "appendix";
+
+doc.Save("lists-and-links.pdf");
+```
+
+- `AddBullet(text, level)` and `AddNumbered(number, text, level)` each add one item. You give the number
+  yourself. Level 0 is the outer list.
+- The text of an item is indented by 18 points, and by 18 more for each level. The bullet or the number stands
+  in that indent. At the usual size of 11 points, level 0 has room for numbers up to 99. A wider number
+  pushes the first line of its text to the right; the lines beneath it stay at the indent. Larger
+  text needs more room: above 12 points, "10." is already too wide for the indent.
+- For a long list, set `LeftIndent` of every item to a width that its widest number fits in, as below. The
+  numbers then end in one column and all the text starts in another. A number with its dot and the gap
+  after it takes about 0.68 of the text size, plus 0.56 for each digit: 26 points for three digits at 11 points,
+  32 for four.
+- `ListMarker` of any paragraph is the text of its bullet or number, for markers such as `"a)"` or `"Article 12"`.
+  Set `LeftIndent` with it. The same rule holds: text that would touch the marker starts after it, and on
+  the next line where no word has room there. A marker is one line and is not broken.
+- A paragraph with a border line at its left has the marker left of that line. A marker wider than the
+  indent runs over the line, so give such a list a `LeftIndent` that is wide enough.
+- `AddLink(text, url)` is blue and underlined unless you pass a `TextStyle`. The address may be relative.
+  A character a web address cannot hold, such as `ü`, a space or a double quote, is written as
+  percent-encoded UTF-8 (`%C3%BC`). In the PDF an absolute address is also written in its standard
+  form (lower-case scheme and host, `.` and `..` parts removed, a backslash as a slash); RTF keeps the
+  address as given, with only those characters encoded. Every scheme is written as it is given,
+  `javascript:` and `file:` too, so a program that takes an address from a user checks the scheme itself
+  first, and lets through `http`, `https` and `mailto`, for example.
+- Any paragraph can have a `Bookmark`. `AddInternalLink(text, bookmark)` jumps to it, and
+  `AddPageReference(bookmark)` writes the number of the page it is on. That number is a link as well.
+  A bookmark in a header or a footer is on the first page of its section, unless a paragraph of the text has
+  the same one.
+  Where no paragraph has the bookmark, the link leads nowhere and the number is 0, and `doc.Warnings` has a
+  warning of the kind `MissingBookmark` that names it.
+  Give each paragraph a bookmark of its own. Where two have the same one, links and numbers lead to the last of
+  them in the text, and `doc.Warnings` has a warning of the kind `DuplicateBookmark` with the name and both pages.
+- A link on spaces alone, or on characters that show nothing, is no link in the file.
+- `section.AddTableOfContents()` lists the headings of the document, down to level 3, with their page
+  numbers. Set `MaxLevel` on what it returns to list more levels or fewer. Headings in table cells and
+  text frames are in it too, unless the list itself is in a column that leaves an entry less than half
+  an inch. Those in headers and footers are not. An entry is indented by its level, so in a very narrow
+  column the list can name such headings of one level and leave out those of a deeper one, and no
+  warning says so.
+
+A long numbered list with an indent of its own:
+
+```csharp sample=LongNumberedList
+using NuxPdf;
+using NuxPdf.Layout;
+
+var doc = new Document { Title = "References" };
+var section = doc.AddSection();
+
+for (int i = 1; i <= 120; i++)
+{
+    var entry = section.AddNumbered(i, $"Entry {i} of the list of references.");
+    // Room for a number of three digits and the gap after it, for every entry of the list.
+    entry.LeftIndent = 26;
+}
+
+doc.Save("references.pdf");
+```
+
+## Tab stops
+
+```csharp sample=TabStops
+using NuxPdf;
+using NuxPdf.Layout;
+
+var doc = new Document { Title = "Price list" };
+var section = doc.AddSection();
+
+foreach (var (item, price) in new[] { ("Coffee", "3.50"), ("Sandwich", "8.25") })
+{
+    var line = section.AddParagraph();
+    // A stop at the right margin: the price ends there, led up to by dots.
+    line.TabStops.Add(TabStop.RightEdge(TabLeader.Dots));
+    line.AddText(item).AddTab().AddText(price);
+}
+
+var columns = section.AddParagraph();
+// 150 points from the left margin.
+columns.TabStops.Add(new TabStop(150));
+columns.TabStops.Add(new TabStop(300, TabAlignment.Center));
+columns.AddText("Left").AddTab().AddText("At 150").AddTab();
+columns.AddText("Centered on 300");
+
+doc.Save("tab-stops.pdf");
+```
+
+A tab stop is measured from the left edge of the text area. `TabStop.RightEdge()` is a right-aligned
+stop at its right edge, whatever the width of the page. After the last stop you set, a tab moves to the
+next half inch. A tab stops at the right edge of its paragraph at the furthest, and a tab that starts at
+or past that edge has no width. Spaces are kept, so spaces that follow a tab at the edge on the same line
+are drawn past it, each as wide as a space, and so is an underline under them. Text that has no room
+after a tab starts a new line.
+
+- A tab ends where the text after it starts. At a left stop that is the stop itself. At a centered or a
+  right-aligned stop it is the place from which that text has the stop in its middle or at its end. Text at
+  a centered stop that would pass the right edge ends there instead. Text that is too wide for the room
+  before its stop starts where the tab starts.
+- A line with a tab in it is left-aligned and is not justified, whatever the `Alignment` of its
+  paragraph: its tabs say where its text goes. The other lines of the paragraph keep their alignment.
+- A stop is left-aligned, centered or right-aligned. There is no decimal tab stop, which would line
+  numbers up at their decimal point: use a right-aligned stop and give the numbers the same number of
+  decimal places.
+- The dots of a leader are periods of the font of the tab. Where a period is narrower than 0.05 points,
+  in Helvetica text smaller than 0.18 points, the leader has no dots. The dots are 1.6 times the width
+  of a period apart, and a leader has 2,000 dots at most. In Helvetica that is a leader of about 890
+  times the font size in points, 8,900 points at 10 points. A longer leader keeps the 2,000 dots
+  nearest the text after the tab and leaves a gap after the text before it.
+- Each dot is a whole number of these distances from the left margin, or from the left edge of the
+  content of the table cell or text frame the paragraph is in, whatever the paragraph's indent. So the
+  dots of lines one under another line up, as in a table of contents.
+- A leader is one run of text in the file, whatever its number of dots: a reader that takes the text
+  out of the file gets the periods, and the page holds one character of the font for each dot, before
+  compression 1 byte in a standard font and 4 in one that is embedded. A thousand lines in Helvetica
+  with a leader of 2,000 dots each make a file of under 200 KB.
+
+## A line to write on
+
+A line to write on, as a form has it, is an underlined tab. The underline of a tab runs from where the
+tab starts to where it ends.
+
+```csharp sample=LinesToWriteOn
+using NuxPdf;
+using NuxPdf.Layout;
+
+var doc = new Document { Title = "Sign-up sheet" };
+var section = doc.AddSection();
+var underlined = new TextStyle { Underline = true };
+
+// The underline of a tab runs as far as the tab does: here from
+// the end of "Name: " to the stop, 300 points from the left margin.
+var name = section.AddParagraph();
+name.TabStops.Add(new TabStop(300));
+name.AddText("Name: ").AddText("\t", underlined);
+
+// Two lines side by side. The tab between them is not underlined,
+// so it leaves a gap, and the second line ends at the right margin.
+var signed = section.AddParagraph();
+signed.SpaceBefore = 24;
+signed.TabStops.Add(new TabStop(200));
+signed.TabStops.Add(new TabStop(240));
+signed.TabStops.Add(TabStop.RightEdge());
+signed.AddText("\t", underlined).AddTab().AddText("\t", underlined);
+
+doc.Save("lines.pdf");
+```
+
+- An underlined tab is text that is one tab, `"\t"`, in a `TextStyle` with `Underline`. `AddTab()`
+  adds a tab in the style of its paragraph, so it is underlined where the whole paragraph is.
+- The line has the place, the width and the color that the underline of text of that size has. Next to
+  underlined text of the same size and color it is one line with the underline of that text.
+- The space above the paragraph is the room to write in: set `SpaceBefore`.
+- A tab stop with `TabLeader.Dots` whose tab is underlined has both the dots and the line.
+- A line under tabs alone is marked as decoration, so a screen reader skips it.
+
+## Styles
+
+A style is formatting with a name. Define it once on the document, and every paragraph that uses it
+looks the same. Change the style, and all of them change.
+
+```csharp sample=NamedStyles
+using NuxPdf;
+using NuxPdf.Layout;
+
+var doc = new Document { Title = "Trail notes" };
+
+// Every document has the styles Normal and Heading1 to Heading6. Normal
+// is the base style: what it sets holds for the whole document.
+doc.Styles.Normal.Size = 10;
+doc.Styles.Heading1.Size = 18;
+doc.Styles.Heading1.Color = PdfColor.FromRgb(0, 70, 140);
+
+// A style of your own, for the text beneath the headings.
+var body = doc.Styles.Add("Body");
+body.Alignment = TextAlignment.Justify;
+body.FirstLineIndent = 18;
+body.SpaceAfter = 0;
+
+// This one takes everything it does not set from the style Body.
+var note = doc.Styles.Add("Note", basedOn: body);
+note.Italic = true;
+note.LeftIndent = 36;
+note.SpaceBefore = 6;
+
+var section = doc.AddSection();
+section.AddHeading("The ridge trail");
+section.AddParagraph(
+    "The trail leaves the car park at its north end and climbs through " +
+    "the wood for the first hour. It is steep in places and wet after " +
+    "rain, so wear boots.",
+    body);
+// A paragraph takes a style as an object, or by its name.
+section.AddParagraph(
+    "Past the second gate the path divides. Keep to the left, along the " +
+    "wall, until the ridge comes into view above the trees.",
+    "Body");
+section.AddParagraph(
+    "The gate is locked from November to March. Ask for the key at the " +
+    "farm before you set out, and bring it back the same day.",
+    note);
+
+section.AddHeading("The way back");
+// What is set on a paragraph wins over its style.
+var last = section.AddParagraph("Return the way you came.", body);
+last.FirstLineIndent = 0;
+
+doc.Save("styles.pdf");
+```
+
+- Every document has seven styles from the start: `doc.Styles.Normal`, the base style, and
+  `doc.Styles.Heading1` to `Heading6`, which `AddHeading` uses. `doc.Styles.Add("Body")` adds a style of
+  your own and returns it. `doc.Styles["Body"]` finds any style by its name. Upper and lower case make
+  no difference in a name.
+- A paragraph takes a style when it is added, `AddParagraph(text, style)` or
+  `AddParagraph(text, "Body")`, or later through its `ParagraphStyle` or `Style` property.
+- Every value of a style is optional. One that is not set (`null`) comes from the style it is based on,
+  then from the style that one is based on, and in the end from `Normal`. A style you add is based on
+  `Normal` unless you say otherwise, with `Add(name, basedOn: other)` or its `BasedOn` property. Styles
+  cannot be based on each other in a circle, and a chain of styles, each based on the next, can be 100
+  styles long. The call that would close a circle or make a longer chain throws, and its message names
+  the styles.
+- What is set on a paragraph itself wins over its style, value by value. The `TextStyle` of a run of
+  text inside the paragraph wins over both.
+- `Normal` holds for the whole document: text in tables, headers, footers and text frames as well. Its
+  `Font`, `Size` and `Color` are the document's `Font`, `FontSize` and `TextColor` under another name.
+  Set either and you have set both.
+- Styles are read when the document is saved, by `Save`, `Render` and `ToRtf`. So the order does not
+  matter: a style that you change after its paragraphs were added still applies to all of them, and a
+  paragraph can name a style that is added later.
+- A name that the document does not have is an error, not a paragraph in the wrong look.
+  `doc.Styles["Bodi"]` throws a `KeyNotFoundException` at once, and a paragraph that names such a style
+  makes `Save`, `Render` and `ToRtf` throw it, with the start of the paragraph's text. The message
+  lists the names the document has, the first ten of its own if there are more, and asks "Did you mean"
+  when one of them is close to the name.
+
+| Property of a style | What it sets |
+|---|---|
+| `Font`, `Size`, `Color`, `Bold`, `Italic`, `Underline` | The text of the paragraph |
+| `Alignment`, `SpaceBefore`, `SpaceAfter`, `LineSpacing`, `LineHeight` | As on a paragraph |
+| `LeftIndent`, `RightIndent`, `FirstLineIndent` | As on a paragraph |
+| `KeepWithNext`, `PageBreakBefore`, `WidowControl` | As on a paragraph |
+| `Borders`, `Padding` | As on a paragraph |
+| `TabStops` | Tab stops. A paragraph or a style with stops of its own uses those and none of its style's |
+| `ClearTabStops()` | Says that there are no tab stops, whatever the style has. A paragraph has the method too |
+| `OutlineLevel` | 1 to 6 makes the paragraphs headings of that level, and 0 plain paragraphs |
+| `BasedOn` | The style that every value comes from that this one does not set |
+| `Name` | The name it was added under. It cannot be changed |
+
+Where a value comes from, for a paragraph in a table cell or a text frame. The first of these that sets
+the value decides it:
+
+1. The paragraph itself.
+2. The style the paragraph was given, and then the styles that one is based on, as far as `Normal` but
+   without it.
+3. What the paragraph is in. For its text, that is the `TextStyle` of its cell, its row and its table, or
+   of its text frame. For its alignment, the `Alignment` of its cell or its column.
+4. `Normal`.
+5. What a paragraph has when nothing is set: left-aligned, 6 points beneath it, the document's font.
+
+So `doc.Styles.Normal.Alignment = TextAlignment.Justify` leaves a right-aligned column right-aligned, and
+a paragraph in a style that says `Center` is centred in that column. Two cases are
+different. A paragraph whose own `Alignment` is `Left` has the alignment of its cell. And a
+column says nothing while it is left-aligned, which every column is from the start, so `Normal` decides
+there; set `Alignment = TextAlignment.Left` on the cells to keep them left-aligned whatever `Normal` says.
+
+- Reading a property of a paragraph that was added with one of the `Add...` methods (`AddParagraph`,
+  `AddHeading`, `Add` and the others) gives the value it is laid out with: what was set on it, or else
+  what its style says, or the styles that one is based on, or else `Normal`.
+  `section.AddHeading("Title").SpaceAfter` is 8, from the heading style. Setting a property sets it
+  for that paragraph alone. Two properties read only what the paragraph itself holds: `TextStyle`, where
+  `null` means "not set here", and `TabStops`, which is the paragraph's own list. The `Alignment` of a
+  cell or a column is not read through the paragraph either.
+- A paragraph that is in no document yet, or that was put into a list directly
+  (`section.Blocks.Add(paragraph)`), does not know its document. It reads its own value or else the
+  built-in default, whatever the styles of the document say, and is laid out with the styles of the
+  document all the same: where `Normal` has a `SpaceAfter` of 30, it reads 6 and gets 30. It reads a
+  heading style as every document starts with it, and other names as no style. Add paragraphs with the
+  `Add...` methods, and what you read is what you get.
+- A paragraph belongs to one document. One that is added to a second document reads the styles of the
+  document it was added to last.
+- A paragraph cannot set a value back to "not set". To take an exact line height or the border lines
+  away from a paragraph whose style has them, set its `LineHeight` or its `Borders` to `null`, and to
+  take the tab stops away, call its `ClearTabStops()`. In a style, `LineHeight = 0`,
+  `Borders = Borders.None` and `ClearTabStops()` do the same to what the style is based on.
+  `TabStops.Clear()` only empties the list, which then stands for "not set" again.
+- The name of a style cannot be empty, start or end with a space, or hold a semicolon or a line break.
+  `heading 1` to `heading 6`, written with the space, are not names of your own: RTF has them for the
+  heading styles.
+- A style belongs to the document it was added to. A paragraph that is given a style object of another
+  document makes `Save` throw an `InvalidOperationException` that says so. For the same styles in many
+  documents, write a method that adds them to a document, and call it for each one.
+- A style is for paragraphs. Tables, rows, cells and text frames have none: the look of their text is set
+  with their `TextStyle` property. A paragraph inside a cell or a text frame can use a style, and so
+  can a list item, which is a paragraph.
+- In [RTF output](#rtf-output-is-experimental) each paragraph is written with the formatting of its
+  style and names the style. The styles you added are in the file's list of styles under their names,
+  each with its formatting. A table inside a table cell is written there as plain lines of text, so its
+  paragraphs lose their styles and list markers, and its pictures are left out.
+
+## Headings and their styles
+
+A heading is a paragraph in the heading style of its level, and it is the style that makes it a
+heading.
+
+```csharp sample=HeadingStyles
+using NuxPdf;
+using NuxPdf.Layout;
+
+var doc = new Document { Title = "Handbook" };
+
+// The look of all headings of a level is in the style of that level.
+doc.Styles.Heading1.Size = 16;
+
+var section = doc.AddSection();
+// One heading larger than the rest: set the size on that heading.
+// It stays bold, as its style says. The size of the others is
+// read from their style. A heading's own TextStyle holds only what
+// was set on that heading: title.TextStyle.Size is null before this.
+var title = section.AddHeading("Handbook");
+title.TextStyle.Size = doc.Styles.Heading1.Size + 12;
+
+// What is set on a heading adds to its style, a whole TextStyle
+// too: this heading is italic, and still bold and 16 points.
+var hours = section.AddHeading("Opening hours");
+hours.TextStyle = new TextStyle { Italic = true };
+section.AddParagraph("Monday to Friday, 9 to 17.");
+
+// A property reads what the heading is laid out with. Here that is
+// the 14 points of its style, so the heading gets 24.
+var contact = section.AddHeading("Contact");
+contact.SpaceBefore += 10;
+section.AddParagraph("Ask at the front desk.");
+
+// A paragraph in a heading style is a heading, as with AddHeading.
+section.AddParagraph("Visitors", "Heading1");
+section.AddParagraph("Sign in when you arrive.");
+
+// The look of a heading on a paragraph that is none: a style that
+// is based on the heading style and has the outline level 0.
+var banner = doc.Styles.Add("Banner", basedOn: doc.Styles.Heading1);
+banner.OutlineLevel = 0;
+section.AddParagraph("Welcome!", banner);
+
+doc.Save("heading-styles.pdf");
+```
+
+- `AddHeading("Scope", level: 2)` and `AddParagraph("Scope", "Heading2")` make the same paragraph: a
+  bookmark in the viewer, an entry for the table of contents and a heading for a screen reader. The
+  heading styles have an `OutlineLevel` of 1 to 6, and a paragraph in a style with such a level is a
+  heading, however it got the style.
+- To change all headings of a level, change their style: `doc.Styles.Heading2.Color = PdfColor.Gray`.
+- To change one heading, set the value on that heading: `heading.TextStyle.Size = 28`,
+  `heading.SpaceBefore += 10`. What you do not set stays as the style has it. A whole `TextStyle`
+  given to a heading adds to its style in the same way, value by value: in the sample,
+  `hours.TextStyle = new TextStyle { Italic = true }` makes that heading italic and leaves it bold and 16
+  points.
+- The look of a heading is in its style, and the heading's own `TextStyle` holds only what your code set on
+  that heading: on a new heading `heading.TextStyle.Size` reads `null`, and `other.TextStyle = heading.TextStyle`
+  gives the other paragraph what was set on the heading and not the look of a heading. Read or change
+  the look through the style of the document, as the sample does with `doc.Styles.Heading1.Size`, and
+  give a paragraph the look of a heading without making it one through a style that is based on the
+  heading style and has the outline level 0, as the sample does with `Banner`.
+- A style that is based on a heading style makes headings too:
+  `doc.Styles.Add("Chapter", basedOn: doc.Styles.Heading1)`. For a style that has the look of a heading
+  and makes plain paragraphs, set its `OutlineLevel` to 0. A style of your own that is based on `Normal`
+  makes headings once you give it an `OutlineLevel` from 1 to 6.
+- A heading that is given another style afterwards is what that style says.
+  `section.AddHeading("Appendix").Style = "Body"` is a plain paragraph in the style `Body`.
+- On a single paragraph, `OutlineLevel` changes the bookmark and the entry in the table of contents,
+  and `StructureType` changes what a screen reader is told. Both win over the style. The level is 1 to
+  6, or 0 for no heading: another number throws `ArgumentOutOfRangeException`.
+- A heading in a header or a footer only looks like one. It is on every page, so it is no bookmark, is
+  not in the table of contents, and is skipped by a screen reader with the rest of the header or footer.
+
+## RTF output is experimental
+
+`ToRtf`, `SaveRtf` and `SaveRtfAsync` of a `Document` write it as Rich Text Format. This output is
+experimental: it has been checked as text only, not in a word processor. What a word processor shows
+may differ from the PDF, and the output may change between versions of NuxPdf. Look at the result in the
+word processors your users have before you rely on it.
+
+It writes sections, headers and footers with page-number fields, formatting, lists, tab stops, paragraph
+borders, tables with spans and borders, images, links and bookmarks. Known limits:
+
+- **Layout.** The word processor does its own line and page breaking, so pagination can differ from
+  the PDF. The content of a text frame is not at the frame's position: it is in the text flow, where
+  the frame was added.
+- **Page breaks.** The PDF leaves out a page break where the page is still empty: `PageBreakBefore` on the
+  first paragraph of a section or after `AddPageBreak()`, `AddPageBreak()` at the start of a section, or two of
+  them in a row. The RTF has every one of them, so a word processor is expected to show an empty page there.
+  This has not been looked at in a word processor.
+- **Fields.** Page numbers, page references and the table of contents are fields that the word
+  processor has to fill in. Until it does, a page number or page count reads 1, a page reference 0,
+  and the table of contents only says to update the field.
+- **Fonts** are named in the file, not embedded. A computer without a font shows the text in another. A
+  built-in family is named together with Arial, Times New Roman or Courier New, whose characters have the same
+  widths, as the font to use when it is not installed.
+- **A table inside a table cell** is written as plain lines, one for each of its rows, with a tab
+  between cells. Only what is in its paragraphs' runs is kept: text, tabs, line breaks, fields and
+  links, with the formatting given to a run. Its pictures, horizontal lines, spacers and tables of
+  contents are left out, and so are list bullets and numbers, the formatting and styles of its
+  paragraphs, their bookmarks (a link or page reference to one leads nowhere), and the text style, borders and
+  backgrounds of the table, its rows and its cells. Two paragraphs in one of its cells are written with
+  nothing between them, so their words run together.
+- **Border lines** are all solid, whatever the dash pattern of the pen. A paragraph's line is at most
+  3.75 points thick and at most 31 points from its text; a larger pen or padding is reduced to that.
+  A horizontal line or a cell border is written with the width of its pen, also above the 3.75 points that RTF
+  allows.
+- **Paragraph borders in a word processor.** The marker of a list item with borders is expected to be
+  inside the box, where in the PDF it is outside. Neighbouring paragraphs with the same borders may be
+  joined into one box.
+- **Styles.** Each paragraph carries its own formatting, and the styles you add are in the file's list
+  of styles with theirs. The entries for `Normal` and the six heading styles hold no formatting, so
+  text that is given one of them in the word processor does not take the look it has in NuxPdf.
+- **Accessibility.** The alternative text of pictures and the document's language are not written, so
+  the RTF is not the tagged output that the PDF is.
+
+## Not supported
+
+- Text written from right to left, such as Hebrew and Arabic. It is drawn from left to right, so it reads
+  backwards, and `doc.Warnings` has a warning of the kind `RightToLeftText`: see
+  [Fonts](fonts.md#text-written-from-right-to-left).
+- Scripts that need shaping, such as Arabic and the Indic scripts.
+- Ligatures, and hyphenation by dictionary: a word is hyphenated only at a soft hyphen you put in it.
+- The line-breaking rules of Chinese, Japanese and Korean. Text in those languages breaks only where
+  the rules above allow, and is otherwise cut where the line is full.
+- Footnotes and text in several columns.
+- A decimal tab stop, and a tab leader other than dots.
+- A background color behind a paragraph, a border with rounded corners or a double line, and a padding
+  that differs from side to side. For a box with a background, use a table with one cell, or a text
+  frame where the box has a fixed place on the page.
+- A character that the font does not have is not taken from another font. It is drawn as the font's box
+  for a missing character, or as `?` in the standard fonts, and `doc.Warnings` names it: see
+  [Fonts](fonts.md#a-character-the-font-does-not-have).
+- Character styles, which format a run of text and not a paragraph. Keep a `TextStyle` object and pass
+  it to `AddText`.
+- Named styles for tables, rows and cells. They have a `TextStyle` for the text inside
+  them.
+- Predefined styles for the text of headers and footers, of links and of the entries of a table of
+  contents. Text in a header or a footer is in `Normal` unless you give it a style, a link is blue and
+  underlined unless you pass `AddLink` a `TextStyle`, and the entries of a table of contents have no
+  style of their own: in a PDF they are drawn in the text style of what holds the list.

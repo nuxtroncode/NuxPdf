@@ -1,0 +1,206 @@
+# NuxPdf
+
+A free, MIT-licensed PDF library for .NET 10. Describe the PDF you want to the AI coding assistant in your project,
+and it writes the C# with NuxPdf; or write it by hand. NuxPdf makes documents with paragraphs and tables, tagged for
+screen readers, and merges, splits, stamps, fills in and protects PDFs that exist. It has no third-party dependencies.
+
+The guide ships inside the NuGet package, so it matches the version you install and needs no
+network: every page is in the `docs/guide` folder of the package, for people and for AI assistants.
+An assistant starts with `docs/guide/ai-assistants.md`
+([the same page on the website](https://www.nuxpdf.com/docs/ai-assistants)), which also says how to find that
+folder on any machine. It leaves the program that makes the PDF in the project, unless the user wants otherwise.
+
+**Status: new.** What this page describes is implemented and covered by tests, and has not been used in
+production yet. Below version 1.0, names of classes and methods can change from one version to the next. Read
+[Known limits](#known-limits) first.
+
+## Describe your PDF
+
+1. Install the package. `--prerelease` takes the newest version, pre-releases included:
+
+```text
+dotnet add package NuxPdf --prerelease
+```
+
+2. Describe the PDF to your assistant:
+
+> Use NuxPdf to write a method that makes an invoice from our class `Invoice`. A4, British English. At the top `Number`
+> and `Customer`, then a table of `Lines` with the amounts at the right, then the total in bold. Money in pounds. At the
+> foot of every page "Page 1 of 2".
+
+[Describe your PDF](https://www.nuxpdf.com/docs/describe-your-pdf) says what a good description holds, and has three
+with their programs: from classes, from JSON, and into a form.
+
+NuxPdf itself contains no AI. With only the installed package to go by, Claude and OpenAI Codex each passed 14 of
+14 tasks of a trial. Of 60 results for other requests, 59 were right with the data given and 49 with new data. An assistant can
+be wrong, so look at the PDF.
+
+## Write it yourself
+
+The fonts come along in a second package, `NuxPdf.Fonts`. There is nothing to set up, and no native library to install.
+
+```csharp sample=Hello
+using NuxPdf;
+using NuxPdf.Layout;
+
+var doc = new Document { Title = "Hello", Language = "en-US" };
+var section = doc.AddSection();
+
+section.AddHeading("Hello, PDF");
+section.AddParagraph().AddText("Made with ").AddBold("NuxPdf").AddText(".");
+
+var table = section.AddTable();
+table.AddColumn();
+table.AddColumn(80, TextAlignment.Right);
+table.AddHeaderRow("Item", "Total");
+table.AddRow("Widgets", "42");
+
+doc.Save("hello.pdf");
+```
+
+Text flows onto as many pages as it needs, header rows repeat, and headings become bookmarks. The font is
+embedded, and the file is tagged for screen readers.
+
+## Open, change and merge
+
+> Use NuxPdf to write a C# program in this project that removes the first page of `a.pdf`, writes "DRAFT" in red on the
+> next one, appends `b.pdf`, and saves it as `draft-and-b.pdf`.
+
+Or by hand:
+
+```csharp sample=OpenChangeAndMerge
+using NuxPdf;
+using NuxPdf.Layout;
+
+var report = PdfDocument.Open("a.pdf");
+// Pages are counted from 0. The page is not in the saved file.
+report.RemovePage(0);
+
+// Drawn over what is on the page, in points from its top-left corner.
+using (var layer = report.Pages[0].CreateGraphics(PdfContentLayer.Over))
+{
+    layer.DrawString("DRAFT", new PdfFont(PdfFontFamily.Arimo.Bold, 48), PdfColor.Red, 72, 60);
+}
+
+var merged = PdfDocument.Merge(report, PdfDocument.Open("b.pdf"));
+merged.Save("draft-and-b.pdf");
+```
+
+Pages can also be taken out, moved and turned, forms filled in and flattened, and files protected with a password.
+
+## Where to read on
+
+Each page of the guide is about one task, with whole programs that the tests run:
+
+| To do this | Read |
+|---|---|
+| Have an assistant write the program | [Describe your PDF](https://www.nuxpdf.com/docs/describe-your-pdf) |
+| Install NuxPdf and make a first PDF | [Getting started](https://www.nuxpdf.com/docs/getting-started) |
+| Save to a stream, use NuxPdf in a web application, share objects between threads | [Saving](https://www.nuxpdf.com/docs/saving), [How NuxPdf works](https://www.nuxpdf.com/docs/how-nuxpdf-works) |
+| Write text, lists, links and styles | [Text and paragraphs](https://www.nuxpdf.com/docs/text-and-paragraphs) |
+| Make tables over many pages | [Tables](https://www.nuxpdf.com/docs/tables) |
+| Set paper size, headers and footers | [Page setup](https://www.nuxpdf.com/docs/page-setup) |
+| Use pictures, or your own fonts | [Images](https://www.nuxpdf.com/docs/images), [Fonts](https://www.nuxpdf.com/docs/fonts) |
+| Print labels, or place things exactly | [Labels](https://www.nuxpdf.com/docs/labels-and-fixed-positions), [Drawing](https://www.nuxpdf.com/docs/drawing) |
+| Merge, split and stamp, or open a file you do not trust | [Existing PDFs](https://www.nuxpdf.com/docs/existing-pdfs) |
+| Take comments, attached files and hidden data out of a file | [Before you pass a file on](https://www.nuxpdf.com/docs/existing-pdfs#before-you-pass-a-file-on) |
+| Fill in a form, or protect a file | [Forms](https://www.nuxpdf.com/docs/forms), [Passwords](https://www.nuxpdf.com/docs/password-protection) |
+| Make a PDF that a screen reader can read | [Accessibility](https://www.nuxpdf.com/docs/accessibility) |
+
+## Known limits
+
+**Not in NuxPdf:** HTML to PDF, reading the text of a PDF, turning a page into a picture, digital signatures, making
+new form fields, PDF/A, charts, barcodes, footnotes, and text in several columns.
+
+**Text**
+
+- Hebrew, Arabic and other scripts written from right to left are drawn from left to right, so they read backwards.
+  `doc.Warnings` says where. Scripts that need shaping, such as Arabic and the Indic scripts, come out wrong.
+- Chinese, Japanese and Korean need a font file of yours that has the characters.
+- A character the font does not have is drawn as a box or `?`, and `doc.Warnings` names it. No other font is tried.
+- Words are hyphenated only where you put a soft hyphen (U+00AD).
+- Tinos, Cousine and some other fonts have one glyph for the space and the no-break space. In a document that uses both
+  in such a font, text copied from the PDF has the one that was drawn first in place of the other.
+
+**Pages and tables**
+
+- A section has one header and one footer, the same on all of its pages. Start a new section for another one.
+- Text does not flow around a text frame. Content too tall for the `Height` of a frame runs past its bottom edge, and
+  `doc.Warnings` gives the height it needs.
+- Rows joined by a cell that spans them are kept together on a page. When a picture makes them a few points taller than
+  a page, each row can take a page of its own: make the picture a little smaller.
+
+**Existing files**
+
+- Merging leaves out bookmarks, accessibility tags, page labels and attached files. Only the attached files give a
+  warning. The guide has a program that
+  [copies the bookmarks](https://www.nuxpdf.com/docs/existing-pdfs#bookmarks-of-a-file). A file made with
+  `PdfDocument.Merge` has no title and no language until you set them.
+- Saving a signed PDF makes its signature invalid. Usage rights, a signature that lets Adobe Reader offer more for a
+  form, are taken out when a file is saved, and `pdf.Warnings` says so (`UsageRightsRemoved`): the list is not empty for
+  every file that is in order, and `Kind` tells a note from a repair.
+- A protected file opened without its owner password can be read, and not saved or merged. One exception: a file that
+  permits filling in its form is saved with its fields filled in and nothing else changed. For many people, one
+  open document can be set and saved for each: a value stays until it is set again.
+- Files larger than 2 GB cannot be opened.
+- Text that is on a page cannot be changed or taken out. A box drawn over it only hides it: it is still in the file.
+- A form value that NuxPdf cannot draw, such as Chinese or Hebrew, is stored and not drawn, and `pdf.Warnings` names the
+  field. `Flatten()` refuses a form with such a value.
+- A form value too long for its field at the size the form sets is cut off on the page. `pdf.Warnings` names the field:
+  look there before you call `Flatten()`.
+- Forms that exist only as XFA cannot be filled in.
+
+**Pictures and fonts**
+
+- A font installed on the computer is not found by its name. Register its file: the guide
+  [says how](https://www.nuxpdf.com/docs/fonts#a-font-of-your-own).
+- Pictures are JPEG or PNG. Save others as one of these first.
+- A photo in a PNG file with transparency or 16 bits a channel takes up to twice the room it needs. Use JPEG, or PNG
+  with 8 bits and no transparency.
+- The outlines of OpenType fonts with CFF outlines (most `.otf` files) are embedded whole. A `.ttf` font is cut down to
+  the characters used.
+
+**Threads and streams**
+
+- Use a document on one thread at a time, its pages included. Two threads that draw on pages of one document can get an
+  exception, a saved file in which some of the text is missing, or a call that never returns. Many documents
+  at the same time are fine.
+- `Save(stream)` does not shorten a file that is there already. Open it with `File.Create`, not `File.OpenWrite`, or
+  call `Save(path)`.
+
+**Accessibility:** NuxPdf does not claim conformance to PDF/UA. The guide says what
+[you have to supply](https://www.nuxpdf.com/docs/accessibility).
+
+Most pages of the guide end with the limits of their subject.
+
+## RTF
+
+**RTF export is experimental.** `doc.SaveRtf("report.rtf")` writes a flowing document as Rich Text Format. It has
+been checked as text only, not in a word processor. Tables inside table cells lose their pictures, list markers and
+paragraph formatting, and the paragraphs of one cell run together. The guide has the
+[other limits](https://www.nuxpdf.com/docs/text-and-paragraphs).
+
+## How it is checked
+
+Before a change is merged, the tests run on Linux and on Windows, and three tools that share no code with NuxPdf look at its
+output: qpdf checks the structure of files, veraPDF checks the samples against the PDF/UA-1 rules (they do not pass all
+of them, and a recorded baseline must not get worse), and Apache PDFBox reads text back.
+
+NuxPdf can be given damaged and hostile files. `tools/PdfFuzzer` damages PDF files, and opens, changes and saves each;
+the tests do the same with a smaller number, and with fonts and pictures. That is evidence, not a guarantee: the guide
+says how to [open a file you do not trust](https://www.nuxpdf.com/docs/existing-pdfs#open-a-file-you-do-not-trust).
+
+`tools/Benchmark` measures speed and memory. On four cores of a cloud server, a tagged table of 10,000 rows
+(295 pages) in a standard font took 0.9 seconds and allocated 300 MB, and in an embedded one 0.8 seconds and 350 MB.
+Merging 200 files of three pages took 0.04 seconds. A document is held in memory as a whole, so memory grows with its
+length.
+
+## License
+
+[MIT](https://github.com/nuxtroncode/NuxPdf/blob/main/LICENSE), for the library. The built-in fonts and other notices are in
+[THIRD-PARTY-NOTICES.md](https://github.com/nuxtroncode/NuxPdf/blob/main/THIRD-PARTY-NOTICES.md). Both texts are also inside
+`NuxPdf.dll`, and the licences of the fonts inside `NuxPdf.Fonts.dll`, so they go along with a program that is shipped with
+the two files. NuxPdf is written from scratch against the PDF, OpenType and RTF specifications and contains no code from
+any other PDF library.
+[CONTRIBUTING.md](https://github.com/nuxtroncode/NuxPdf/blob/main/CONTRIBUTING.md) says why the license cannot be changed later,
+how the repository is laid out, and how to build and test it.

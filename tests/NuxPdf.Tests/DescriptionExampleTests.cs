@@ -1,0 +1,139 @@
+using System.Globalization;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
+using NuxPdf;
+using Xunit;
+using static TestSupport;
+
+/// <summary>
+/// The descriptions of NuxPdf's public classes and methods, as they ship beside the assembly in NuxPdf.xml. The
+/// build refuses a public member without one (CS1591). These tests check the examples in them, which the compiler
+/// does not read, and the members that it passes over.
+/// </summary>
+[Collection(GuideCollection.Name)]
+public static class DescriptionExampleTests
+{
+    private static readonly Lazy<XDocument> Descriptions = new(() => XDocument.Load(Path.ChangeExtension(typeof(PdfDocument).Assembly.Location, ".xml")));
+
+    /// <summary>The lines of a piece of code without the indent they share and without blank lines at either end.</summary>
+    private static string Plain(string code)
+    {
+        var lines = code.ReplaceLineEndings("\n").Split('\n').Select(line => line.TrimEnd()).ToList();
+        int indent = lines.Where(line => line.Length > 0).Min(line => line.Length - line.TrimStart().Length);
+        return string.Join('\n', lines.Select(line => line.Length == 0 ? "" : line[indent..])).Trim('\n');
+    }
+
+    private static Dictionary<string, string> Compiled([CallerFilePath] string thisFile = "") =>
+        Regex.Matches(File.ReadAllText(Path.Combine(Path.GetDirectoryName(thisFile)!, "DescriptionExamples.cs")),
+                @"public static void (\w+)\(\)(?:(?!public static).)*?#region Example\r?\n(.*?)\r?\n\s*#endregion", RegexOptions.Singleline)
+            .ToDictionary(match => match.Groups[1].Value, match => Plain(match.Groups[2].Value));
+
+    [Fact]
+    public static void EveryExampleIsOneThatIsCompiled()
+    {
+        var compiled = Compiled();
+        var written = Descriptions.Value.Descendants("member").SelectMany(member => member.Descendants("example")
+            .Select(example => (Member: (string)member.Attribute("name")!, Code: Plain(example.Element("code")!.Value)))).ToList();
+        True(written.Count > 0, "NuxPdf.xml has no example");
+        foreach (var (member, code) in written)
+            True(compiled.ContainsValue(code), $"The example of {member} is not a region of DescriptionExamples.cs, word for word:\n{code}");
+        foreach (var (name, code) in compiled)
+            True(written.Any(example => example.Code == code), $"The example {name} of DescriptionExamples.cs is in no description.");
+        Equal(typeof(DescriptionExamples).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly).Length, compiled.Count, "examples with a region");
+    }
+
+    /// <summary>What each example saves, and what has to be true of the file.</summary>
+    private static readonly Dictionary<string, (string File, string Password, Func<PdfDocument, bool> Holds)> Made = new()
+    {
+        [nameof(DescriptionExamples.NewPdfDocument)] = ("hello.pdf", "", pdf => pdf.Pages.Single().Size == PageSize.A4
+            && Texts(pdf) is [{ Value: "Hello", X: 72, Y: 72 }]),
+        // The pages of a.pdf are 100, 200 and 300 points wide, the one of b.pdf 400.
+        [nameof(DescriptionExamples.CatchPdfException)] = ("copy.pdf", "", pdf => Widths(pdf) is [100, 200, 300]),
+        [nameof(DescriptionExamples.MovePage)] = ("reordered.pdf", "", pdf => Widths(pdf) is [300, 100, 200]),
+        [nameof(DescriptionExamples.ImportPages)] = ("merged.pdf", "", pdf => Widths(pdf) is [100, 200, 300, 400]),
+        [nameof(DescriptionExamples.Encrypt)] = ("protected.pdf", "open-me", pdf => !pdf.Security.HasOwnerAccess
+            && pdf.Security.Permissions == (PdfPermissions.Print | PdfPermissions.ExtractForAccessibility)),
+        [nameof(DescriptionExamples.FindField)] = ("filled.pdf", "", pdf => pdf.Form!["name"].Value == "Ada Lovelace"),
+        [nameof(DescriptionExamples.SaveAndRestore)] = ("draft.pdf", "", pdf => !ContentOf(pdf.Pages[1]).Contains(" gs\n")
+            // The line is drawn after the Q that ends the opacity and the turn.
+            && Regex.IsMatch(ContentOf(pdf.Pages[0]), @"\nq\n/\S+ gs\n[^Q]* Tj ET\nQ\n[^Q]*72 740 m 540 740 l S\n")),
+        [nameof(DescriptionExamples.MeasureString)] = ("amounts.pdf", "", pdf => Texts(pdf) is [{ Value: "1,200.00", Y: 100 } first, { Value: "80.00" } second]
+            && Math.Abs(first.Right - 540) < 0.01 && Math.Abs(second.Right - 540) < 0.01 && Math.Abs(second.Y - 113.8) < 0.01),
+        [nameof(DescriptionExamples.DrawPage)] = ("on-letterhead.pdf", "", pdf => pdf.Pages.All(page =>
+            // The letterhead is wider than each page: as wide as the page, and as much less high.
+            Regex.Match(ContentOf(page), @"q (\S+) 0 0 -(\S+) 0 (\S+) cm /UbP1 Do Q") is { Success: true } drawn
+            && double.Parse(drawn.Groups[1].Value, CultureInfo.InvariantCulture) == page.Width
+            && Math.Abs(double.Parse(drawn.Groups[2].Value, CultureInfo.InvariantCulture) - page.Width * 500 / 595) < 0.01
+            && drawn.Groups[2].Value == drawn.Groups[3].Value)),
+        [nameof(DescriptionExamples.DrawPolygon)] = ("triangle.pdf", "", pdf => ContentOf(pdf.Pages[0]).Contains("100 200 m 150 100 l 200 200 l h B")),
+        [nameof(DescriptionExamples.DrawPath)] = ("path.pdf", "", pdf => ContentOf(pdf.Pages[0]).Contains("72 200 m 144 200 l 200 200 200 100 256 100 c S")),
+        [nameof(DescriptionExamples.FontFromFiles)] = ("own-font.pdf", "", pdf => FontPrograms(pdf.ToArray()).Count == 2),
+        [nameof(DescriptionExamples.PageSetup)] = ("landscape.pdf", "", pdf => pdf.Pages.Single().Size == PageSize.A4.Landscape()
+            && Math.Abs(Texts(pdf).Single().X - PdfUnit.Mm(20)) < 0.001),
+        [nameof(DescriptionExamples.AddSection)] = ("report.pdf", "", pdf => pdf.Info.Title == "Report" && pdf.Outline.Items.Single().Title == "Summary"),
+        [nameof(DescriptionExamples.HeaderAndFooter)] = ("numbered.pdf", "", pdf => Texts(pdf).Any(text => text is { Value: "Annual report", Artifact: "Header" })
+            && Texts(pdf).Any(text => text is { Value: "Page 1 of 1", Artifact: "Footer" })),
+        [nameof(DescriptionExamples.KeepWithNext)] = ("item-total.pdf", "", pdf => PageContent.OfAll(pdf.ToArray())[^1].Texts.Select(text => text.Value)
+            .SequenceEqual(["Item", "Amount", "Item 30", "10.00", "Total", "300.00"])),
+        [nameof(DescriptionExamples.AddText)] = ("total.pdf", "", pdf => ContentOf(pdf.Pages.Single()).Contains("0.8 0 0 rg") && FontPrograms(pdf.ToArray()).Count == 2),
+        [nameof(DescriptionExamples.AddNumbered)] = ("steps.pdf", "", pdf => Regex.Matches(ContentOf(pdf.Pages.Single()), "/Lbl ").Count == 3),
+        [nameof(DescriptionExamples.AddTable)] = ("table.pdf", "", pdf => Texts(pdf).Select(text => text.Tag).Order().SequenceEqual(["TD", "TD", "TH", "TH"])
+            // The second column ends at the right margin, 540, less the 4 points of padding.
+            && Texts(pdf).Where(text => text.Value is "Amount" or "1,200.00").All(text => Math.Abs(text.Right - 536) < 0.001)
+            && PageContent.Of(pdf.Pages.Single()).Fills.Select(fill => fill.Area.Width) is var widths && widths.SequenceEqual([388, 80])),
+        [nameof(DescriptionExamples.AddImage)] = ("logo.pdf", "", pdf => ContentOf(pdf.Pages.Single()).Contains("q 120 0 0 -60 72 ")),
+    };
+
+    private static List<PageContent.Text> Texts(PdfDocument pdf) => PageContent.Of(pdf.Pages.Single()).Texts;
+
+    private static double[] Widths(PdfDocument pdf) => pdf.Pages.Select(page => page.Width).ToArray();
+
+    [Fact]
+    public static void EveryExampleMakesWhatItSays()
+    {
+        string folder = Directory.CreateTempSubdirectory("nuxpdf-examples-").FullName;
+        string before = Directory.GetCurrentDirectory();
+        try
+        {
+            Directory.SetCurrentDirectory(folder);
+            Directory.CreateDirectory("fonts");
+            foreach (string font in new[] { "DejaVuSans.ttf", "DejaVuSans-Bold.ttf" }) File.Copy(Asset(font), Path.Combine("fonts", font));
+            foreach (string file in new[] { "form.pdf", "logo.png" }) File.Copy(Asset(file), file);
+            foreach (var (file, widths) in new[] { ("a.pdf", new[] { 100, 200, 300 }), ("b.pdf", new[] { 400 }), ("letterhead.pdf", new[] { 595 }) })
+            {
+                var pdf = new PdfDocument();
+                foreach (int width in widths) pdf.AddPage(new PageSize(width, 500));
+                pdf.Save(file);
+            }
+            foreach (var example in typeof(DescriptionExamples).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly))
+            {
+                True(Made.TryGetValue(example.Name, out var made), $"The example {example.Name} has no check.");
+                example.Invoke(null, null);
+                True(made.Holds(PdfDocument.Open(made.File, made.Password)), $"The example {example.Name} did not make in {made.File} what it says.");
+            }
+        }
+        finally
+        {
+            Directory.SetCurrentDirectory(before);
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// The compiler makes the properties of a record from its parameters and gives no warning when they have no
+    /// description: each needs a <c>param</c> beside the summary of the record.
+    /// </summary>
+    [Fact]
+    public static void EveryPropertyAndValueHasADescription()
+    {
+        var described = Descriptions.Value.Descendants("member").Where(member => !string.IsNullOrWhiteSpace(member.Value))
+            .Select(member => ((string)member.Attribute("name")!).Split('(')[0]).ToHashSet();
+        const BindingFlags Own = BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+        var missing = typeof(PdfDocument).Assembly.GetExportedTypes().SelectMany(type => type.GetProperties(Own).Select(property => "P:" + type.FullName + "." + property.Name)
+                .Concat(type.GetFields(Own).Where(field => !field.IsSpecialName).Select(field => "F:" + type.FullName + "." + field.Name)))
+            .Where(name => !described.Contains(name.Replace('+', '.'))).ToList();
+        True(missing.Count == 0, "Without a description: " + string.Join(", ", missing));
+    }
+}

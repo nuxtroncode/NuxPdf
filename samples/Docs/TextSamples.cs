@@ -1,0 +1,275 @@
+using NuxPdf;
+using NuxPdf.Layout;
+
+public static class TextSamples
+{
+    public static void HeadingsAndParagraphs()
+    {
+        #region Sample: HeadingsAndParagraphs
+        var doc = new Document { Title = "Field guide" };
+        var section = doc.AddSection();
+
+        // Level 1 is the largest. Levels go down to 6.
+        section.AddHeading("Field guide");
+        section.AddHeading("Before you leave", level: 2);
+        section.AddParagraph("Check the weather and tell someone where you are going.");
+
+        var paragraph = section.AddParagraph();
+        paragraph.AddText("Mix ").AddBold("bold").AddText(", ").AddItalic("italic");
+        paragraph.AddText(" and ");
+        var styled = new TextStyle { Color = PdfColor.Red, Underline = true, Size = 14 };
+        paragraph.AddText("styled", styled);
+        paragraph.AddText(" text in one paragraph. Water is H");
+        paragraph.AddText("2", new TextStyle { Subscript = true }).AddText("O.");
+
+        doc.Save("text.pdf");
+        #endregion
+    }
+
+    public static void ParagraphFormatting()
+    {
+        #region Sample: ParagraphFormatting
+        var doc = new Document { Title = "Paragraph formatting" };
+        var section = doc.AddSection();
+
+        // Sizes are in points: 72 to the inch.
+        var centered = section.AddParagraph("Centered, with space above and below.");
+        centered.Alignment = TextAlignment.Center;
+        centered.SpaceBefore = 12;
+        centered.SpaceAfter = 12;
+
+        var justified = section.AddParagraph(
+            "Justified text is stretched so that both of its edges are straight. " +
+            "It takes a few lines to show, so this paragraph goes on for a little " +
+            "longer than the others on the page do.");
+        justified.Alignment = TextAlignment.Justify;
+        justified.LeftIndent = 36;
+        justified.RightIndent = 36;
+        justified.FirstLineIndent = 18;
+        // One and a half times the font's own line height.
+        justified.LineSpacing = 1.5;
+
+        var small = section.AddParagraph("Small grey text for a whole paragraph.");
+        small.TextStyle = new TextStyle { Size = 9, Color = PdfColor.Gray };
+
+        section.AddPageBreak();
+        section.AddParagraph("This paragraph starts the second page.");
+
+        doc.Save("paragraphs.pdf");
+        #endregion
+    }
+
+    public static void ParagraphBorders()
+    {
+        #region Sample: ParagraphBorders
+        var doc = new Document { Title = "Consent form" };
+        var section = doc.AddSection();
+
+        // A box: the same pen on all four sides, and 6 points between the lines and the text.
+        var notice = section.AddParagraph(
+            "Read this form before you sign it. Ask us about anything that is not clear.");
+        notice.Borders = Borders.All(new PdfPen(PdfColor.Gray, 0.75));
+        notice.Padding = 6;
+        // The space after the paragraph is outside the box.
+        notice.SpaceAfter = 48;
+
+        // A rule to sign on: a line above the text only. The text area of this page is
+        // 6.5 inches wide, so a right indent of 3.5 inches leaves a rule of 3 inches.
+        var signature = section.AddParagraph("Signature");
+        signature.Borders = new Borders { Top = new PdfPen(PdfColor.Black, 1) };
+        signature.Padding = 2;
+        signature.RightIndent = PdfUnit.Inch(3.5);
+
+        doc.Save("borders.pdf");
+        #endregion
+    }
+
+    public static void ListsAndLinks()
+    {
+        #region Sample: ListsAndLinks
+        var doc = new Document { Title = "Lists and links" };
+        var section = doc.AddSection();
+
+        section.AddBullet("First point");
+        section.AddBullet("A point beneath it", level: 1);
+        section.AddNumbered(1, "Step one");
+        section.AddNumbered(2, "Step two");
+
+        section.AddParagraph()
+            .AddText("Read more at ")
+            .AddLink("nuxpdf.com", "https://www.nuxpdf.com")
+            .AddText(".");
+
+        // A link inside the document leads to the paragraph that has the bookmark.
+        section.AddParagraph()
+            .AddInternalLink("Jump to the appendix", "appendix")
+            .AddText(", which is on page ")
+            .AddPageReference("appendix")
+            .AddText(".");
+
+        section.AddPageBreak();
+        section.AddHeading("Appendix", level: 2).Bookmark = "appendix";
+
+        doc.Save("lists-and-links.pdf");
+        #endregion
+    }
+
+    public static void LongNumberedList()
+    {
+        #region Sample: LongNumberedList
+        var doc = new Document { Title = "References" };
+        var section = doc.AddSection();
+
+        for (int i = 1; i <= 120; i++)
+        {
+            var entry = section.AddNumbered(i, $"Entry {i} of the list of references.");
+            // Room for a number of three digits and the gap after it, for every entry of the list.
+            entry.LeftIndent = 26;
+        }
+
+        doc.Save("references.pdf");
+        #endregion
+    }
+
+    public static void TabStops()
+    {
+        #region Sample: TabStops
+        var doc = new Document { Title = "Price list" };
+        var section = doc.AddSection();
+
+        foreach (var (item, price) in new[] { ("Coffee", "3.50"), ("Sandwich", "8.25") })
+        {
+            var line = section.AddParagraph();
+            // A stop at the right margin: the price ends there, led up to by dots.
+            line.TabStops.Add(TabStop.RightEdge(TabLeader.Dots));
+            line.AddText(item).AddTab().AddText(price);
+        }
+
+        var columns = section.AddParagraph();
+        // 150 points from the left margin.
+        columns.TabStops.Add(new TabStop(150));
+        columns.TabStops.Add(new TabStop(300, TabAlignment.Center));
+        columns.AddText("Left").AddTab().AddText("At 150").AddTab();
+        columns.AddText("Centered on 300");
+
+        doc.Save("tab-stops.pdf");
+        #endregion
+    }
+
+    public static void LinesToWriteOn()
+    {
+        #region Sample: LinesToWriteOn
+        var doc = new Document { Title = "Sign-up sheet" };
+        var section = doc.AddSection();
+        var underlined = new TextStyle { Underline = true };
+
+        // The underline of a tab runs as far as the tab does: here from
+        // the end of "Name: " to the stop, 300 points from the left margin.
+        var name = section.AddParagraph();
+        name.TabStops.Add(new TabStop(300));
+        name.AddText("Name: ").AddText("\t", underlined);
+
+        // Two lines side by side. The tab between them is not underlined,
+        // so it leaves a gap, and the second line ends at the right margin.
+        var signed = section.AddParagraph();
+        signed.SpaceBefore = 24;
+        signed.TabStops.Add(new TabStop(200));
+        signed.TabStops.Add(new TabStop(240));
+        signed.TabStops.Add(TabStop.RightEdge());
+        signed.AddText("\t", underlined).AddTab().AddText("\t", underlined);
+
+        doc.Save("lines.pdf");
+        #endregion
+    }
+
+    public static void NamedStyles()
+    {
+        #region Sample: NamedStyles
+        var doc = new Document { Title = "Trail notes" };
+
+        // Every document has the styles Normal and Heading1 to Heading6. Normal
+        // is the base style: what it sets holds for the whole document.
+        doc.Styles.Normal.Size = 10;
+        doc.Styles.Heading1.Size = 18;
+        doc.Styles.Heading1.Color = PdfColor.FromRgb(0, 70, 140);
+
+        // A style of your own, for the text beneath the headings.
+        var body = doc.Styles.Add("Body");
+        body.Alignment = TextAlignment.Justify;
+        body.FirstLineIndent = 18;
+        body.SpaceAfter = 0;
+
+        // This one takes everything it does not set from the style Body.
+        var note = doc.Styles.Add("Note", basedOn: body);
+        note.Italic = true;
+        note.LeftIndent = 36;
+        note.SpaceBefore = 6;
+
+        var section = doc.AddSection();
+        section.AddHeading("The ridge trail");
+        section.AddParagraph(
+            "The trail leaves the car park at its north end and climbs through " +
+            "the wood for the first hour. It is steep in places and wet after " +
+            "rain, so wear boots.",
+            body);
+        // A paragraph takes a style as an object, or by its name.
+        section.AddParagraph(
+            "Past the second gate the path divides. Keep to the left, along the " +
+            "wall, until the ridge comes into view above the trees.",
+            "Body");
+        section.AddParagraph(
+            "The gate is locked from November to March. Ask for the key at the " +
+            "farm before you set out, and bring it back the same day.",
+            note);
+
+        section.AddHeading("The way back");
+        // What is set on a paragraph wins over its style.
+        var last = section.AddParagraph("Return the way you came.", body);
+        last.FirstLineIndent = 0;
+
+        doc.Save("styles.pdf");
+        #endregion
+    }
+
+    public static void HeadingStyles()
+    {
+        #region Sample: HeadingStyles
+        var doc = new Document { Title = "Handbook" };
+
+        // The look of all headings of a level is in the style of that level.
+        doc.Styles.Heading1.Size = 16;
+
+        var section = doc.AddSection();
+        // One heading larger than the rest: set the size on that heading.
+        // It stays bold, as its style says. The size of the others is
+        // read from their style. A heading's own TextStyle holds only what
+        // was set on that heading: title.TextStyle.Size is null before this.
+        var title = section.AddHeading("Handbook");
+        title.TextStyle.Size = doc.Styles.Heading1.Size + 12;
+
+        // What is set on a heading adds to its style, a whole TextStyle
+        // too: this heading is italic, and still bold and 16 points.
+        var hours = section.AddHeading("Opening hours");
+        hours.TextStyle = new TextStyle { Italic = true };
+        section.AddParagraph("Monday to Friday, 9 to 17.");
+
+        // A property reads what the heading is laid out with. Here that is
+        // the 14 points of its style, so the heading gets 24.
+        var contact = section.AddHeading("Contact");
+        contact.SpaceBefore += 10;
+        section.AddParagraph("Ask at the front desk.");
+
+        // A paragraph in a heading style is a heading, as with AddHeading.
+        section.AddParagraph("Visitors", "Heading1");
+        section.AddParagraph("Sign in when you arrive.");
+
+        // The look of a heading on a paragraph that is none: a style that
+        // is based on the heading style and has the outline level 0.
+        var banner = doc.Styles.Add("Banner", basedOn: doc.Styles.Heading1);
+        banner.OutlineLevel = 0;
+        section.AddParagraph("Welcome!", banner);
+
+        doc.Save("heading-styles.pdf");
+        #endregion
+    }
+}
