@@ -76,11 +76,8 @@ Choosing the version:
 - The commit you release is one that `main` itself was at, and CI is green on it: the commit a
   pull request became when it was merged, not a commit from inside the pull request. The Release
   workflow refuses a tag on any other commit; step 2 says how it tells.
-- CI on `main` is a Linux run. The commit's Windows run was the one of its pull request, or of the
-  group it was merged with, before the merge, with an eighth of the random documents. The release runs Windows again, with all
-  of them, before it makes the draft, so a failure there means deleting the tag, fixing `main` and
-  tagging the new commit. To see it before tagging, run
-  `gh workflow run ci.yml --ref main -f full=true`.
+- CI on `main` runs every test in full, on Linux and on Windows. The release runs all of it again before it
+  makes the draft, so a failure there means deleting the tag, fixing `main` and tagging the new commit.
 - The names of public classes, methods and properties have the maintainer's sign-off, as the
   working agreement asks before a release.
 - The README is right for this version, its status line and "Known limits" above all. It is packed in the
@@ -388,7 +385,8 @@ status Active.
 
 **For everybody**, with an empty bypass list. Select at least: "Restrict deletions", "Block force
 pushes", "Require a pull request before merging" with no approval, and "Require status checks to pass"
-with the job a pull request runs, `All checks`, which is green only when every other job is.
+with the job a pull request runs, `All checks`, which is green only when every other job is, on Linux and
+on Windows.
 
 **For everybody but the maintainers.** Select "Require a pull request before merging" with one approval
 and "Require review from Code Owners": the approval of somebody named in
@@ -397,9 +395,10 @@ requests only. The maintainers have that role and nobody else does. So they merg
 without waiting for each other, and never past a red check, because the first rule set has no bypass.
 The two rule sets have not been tried together yet.
 
-The Windows jobs run when they are started by hand before a merge and for a release, not by themselves
-on a pull request, so requiring one of them, or their `All checks on Windows`, would block a pull request until someone starts it.
-Then what is on `main`, and so what a release and a publish run, went through a pull request that a
+Do not require `All checks on Windows`: that is the job of a run started by hand, and GitHub does not count
+such a run for a pull request, so nothing could be merged.
+
+With these rules, what is on `main`, and so what a release and a publish run, went through a pull request that a
 maintainer merged or approved.
 
 ### 3. Merge pull requests by squashing only
