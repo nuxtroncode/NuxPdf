@@ -18,7 +18,9 @@ namespace NuxPdf.Imaging;
 /// the bytes the picture has, and nothing after the end of the compressed data. That pass holds one piece of
 /// the picture, so such a picture costs what its file is long, not what it expands to. A small picture, one whose
 /// file is a small part of it, or one whose first rows compress here to clearly less than they take in the file, is
-/// compressed here without its filters, and the shorter data is kept (<see cref="BoundedUpTo"/>). Where that is
+/// compressed here without its filters, and the shorter data is kept (<see cref="BoundedUpTo"/>). A file that says it was
+/// compressed quickly gets a second trial, against what the file took for the same rows (<see cref="Places"/>,
+/// NUXPDF-115). Where that is
 /// known before the pass, or a part of the way through it, the picture is read as it was before NUXPDF-68, and its
 /// data looked at on the way, or afterwards if it is the shorter: it is not expanded twice to begin with (NUXPDF-99). Data
 /// that is not in order is read as it was before, at what that costs, and so is every other kind of picture,
@@ -92,8 +94,8 @@ internal static class PngReader
     /// <summary>
     /// A picture of more than <see cref="BoundedUpTo"/> is compressed here only when its first rows say that its
     /// file compressed it poorly and its rows are at most this many times its compressed data: who sends a file
-    /// buys at most this many bytes of compressing for each byte sent. The shorter data is kept, as for a
-    /// smaller picture.
+    /// buys at most this many bytes of compressing for each byte sent (<see cref="RowsForAByteOfQuickFile"/> with a file that
+    /// says it was compressed quickly). The shorter data is kept, as for a smaller picture.
     /// </summary>
     internal const int RowsForAByteOfFile = 32;
 
@@ -109,6 +111,30 @@ internal static class PngReader
 
     /// <summary>See <see cref="SampleLength"/>.</summary>
     internal const int SampleWinsAtTenths = 9;
+
+    /// <summary>
+    /// Compressed data says in its second byte how hard its compressor tried, and a file that says "quickly" (the two
+    /// settings below the usual one, which is also what a file says that is not compressed at all) gets a second trial in the
+    /// checking pass (NUXPDF-115). Rows are taken at this many places, <see cref="SampleLength"/> bytes in all and one row a
+    /// place at least: the first rows after the first place of the first trial, and the rows that are reached when the file's
+    /// data is used up to a quarter, a half and three quarters, so that the places lie where the file's bytes are and not in the margins of a page. How many bytes of the
+    /// file those rows took is counted, and they are compressed here: when that comes to less than
+    /// <see cref="SampleWinsAtTenths"/> tenths of what the file took for the same rows, the whole picture is compressed
+    /// here. A row longer than a quarter of <see cref="SampleLength"/> leaves fewer places, and one longer than all of it none.
+    /// </summary>
+    /// <remarks>
+    /// A file that says "usual" or "best" is read step for step as it was before, at the cost of before. The first trial
+    /// compares its rows with the file's average, which misleads where a picture is not alike all over, such as a page with
+    /// margins; it is kept as it is, so that no picture that it finds is missed.
+    /// </remarks>
+    internal const int Places = 4;
+
+    /// <summary>
+    /// What <see cref="RowsForAByteOfFile"/> is for a file that says it was compressed quickly, in the second trial. A page of
+    /// text is some 30 to 60 times its data when it is compressed at a quick setting. It is no more than a picture of any
+    /// other kind gets, with a transparency channel for one: that is compressed here whatever its file is long.
+    /// </summary>
+    internal const int RowsForAByteOfQuickFile = 128;
 
     /// <summary>
     /// A picture whose rows are compressed here keeps its file's own data when that is shorter by more than this. To say
@@ -549,7 +575,13 @@ internal static class PngReader
             bool asked = whole || stored <= BoundedUpTo || stored <= RowsForAByteOfFile * compressed;
             // How many rows a place has: none when a row is longer than a third of SampleLength, and there is no trial then.
             int each = whole ? height : asked ? SampleLength / 3 / rowLength : 0, middle = (height - each) / 2, at = 0;
-            byte[] row = new byte[each > 0 ? rowLength : 0], previous = new byte[row.Length];
+            // The second trial, of a file that says it was compressed quickly (Places): how many rows a place has, and how many places there are.
+            bool quick = !whole && (data[0].Length > 1 ? file[data[0].At + 1] : file[data[1].At]) >> 6 <= 1 && (stored <= BoundedUpTo || stored <= RowsForAByteOfQuickFile * compressed);
+            int counted = quick ? Math.Max(1, SampleLength / Places / rowLength) : 0, places = quick ? Math.Min(Places, SampleLength / counted / rowLength) : 0;
+            byte[] taken = [];
+            int place = 0, left = 0, takenTo = 0;
+            long from = 0, ofTheFile = 0;
+            byte[] row = new byte[each > 0 || places > 0 ? rowLength : 0], previous = new byte[row.Length];
             // (Most files that were not compressed need the first place only, so there is no room for more until it is needed.)
             int sampled = whole ? height * rowLength : 3 * each * rowLength;
             byte[] first = new byte[each * rowLength], rest = [];
@@ -560,15 +592,37 @@ internal static class PngReader
             {
                 for (int y = 0; y < height; y++)
                 {
+                    // A place of the second trial starts with the row before which the next part of the file's data has been handed
+                    // over; the first after the first place of the first trial, which settles most files that are not compressed, so
+                    // that those cost what they did.
+                    if (left == 0 && place < places && y >= each && chunks.Given >= compressed * place / places)
+                    {
+                        // From here on the file's data is handed to the inflater in portions of a thirty-second of what a place takes in
+                        // a file that is alike all over, so that how much has been handed over says how much the rows so far took, to a portion.
+                        if (place++ == 0)
+                        {
+                            chunks.Most = (int)Math.Max(16, compressed * counted * (rowLength + 1L) / stored / 32);
+                            taken = new byte[places * counted * rowLength];
+                        }
+                        left = Math.Min(counted, height - y);
+                        from = chunks.Given;
+                    }
                     int filter = source.ReadByte();
                     if (filter > 4) return Seen.Faulty;
-                    if (each == 0)
+                    if (row.Length == 0)
                     {
                         source.Skip(rowLength);
                         continue;
                     }
                     source.Read(row);
                     Unfilter(row, previous, filter, bytesPerPixel);
+                    if (left > 0)
+                    {
+                        row.CopyTo(taken, takenTo);
+                        takenTo += rowLength;
+                        // What these rows took, to a portion: the inflater has used all that it was handed but for a part of the last portion.
+                        if (--left == 0) ofTheFile += chunks.Given - from;
+                    }
                     if (y < each || (y >= middle && y < middle + each) || y >= height - each)
                     {
                         if (at == first.Length) rest = new byte[sampled - at];
@@ -586,14 +640,23 @@ internal static class PngReader
                 if (!source.Ends(chunks)) return Seen.Faulty;
             }
             catch (PdfNotSupportedException) { return Seen.Faulty; }
-            if (sampled == 0) return Seen.InOrder;
-            // What is made of all rows is of use when it is no longer than the file's data, with what that takes besides. It is
-            // never longer than the samples and a little either, which is far less where every row is a few bytes and its filter.
-            int room = whole ? (int)Math.Min(compressed + PredictorTakes, CompressedBytes.Most(sampled)) : 0;
-            var packed = new Packed(first, rest, room);
-            if (whole ? packed.Data.Length > room : packed.Data.Length * stored * 10 >= compressed * sampled * SampleWinsAtTenths) return Seen.InOrder;
-            if (whole) here = packed;
-            return Seen.InOrderAndPoor;
+            if (sampled > 0)
+            {
+                // What is made of all rows is of use when it is no longer than the file's data, with what that takes besides. It is
+                // never longer than the samples and a little either, which is far less where every row is a few bytes and its filter.
+                int room = whole ? (int)Math.Min(compressed + PredictorTakes, CompressedBytes.Most(sampled)) : 0;
+                var packed = new Packed(first, rest, room);
+                if (whole ? packed.Data.Length <= room : packed.Data.Length * stored * 10 < compressed * sampled * SampleWinsAtTenths)
+                {
+                    if (whole) here = packed;
+                    return Seen.InOrderAndPoor;
+                }
+            }
+            // The second trial: the rows of its places as they are compressed here, against what the file took for the same rows.
+            // (Both are under 2^31, so the products are within 63 bits.)
+            if (takenTo == 0) return Seen.InOrder;
+            // (Where the picture ended within a place, the rest of the room is empty and comes to next to nothing.)
+            return new Packed(taken, [], 0).Data.Length * 10 < ofTheFile * SampleWinsAtTenths ? Seen.InOrderAndPoor : Seen.InOrder;
         }
 
         // The checking pass that does nothing else, over the chunks of the picture as they lie in the file: true when each
@@ -1236,6 +1299,12 @@ internal static class PngReader
         private int _chunk, _at, _toSkip = skip;
         private bool _askedForMore;
 
+        /// <summary>How many bytes have been given so far.</summary>
+        public long Given { get; private set; }
+
+        /// <summary>No more bytes than this are given at once. Whoever reads then asks again when it has used them, so <see cref="Given"/> says how far it is, to this many bytes.</summary>
+        public int Most { get; set; } = int.MaxValue;
+
         /// <summary>True when every byte was asked for and nothing after the last.</summary>
         public bool AllWasNeededAndNoMore => _chunk == chunks.Count && !_askedForMore;
 
@@ -1250,6 +1319,7 @@ internal static class PngReader
         public override int Read(Span<byte> buffer)
         {
             int given = 0;
+            if (buffer.Length > Most) buffer = buffer[..Most];
             while (_chunk < chunks.Count)
             {
                 var (at, length) = chunks[_chunk];
@@ -1274,6 +1344,7 @@ internal static class PngReader
                 file.AsSpan(at + _at, n).CopyTo(buffer);
                 _at += n;
                 given += n;
+                Given += n;
                 if (_at == length && last) _chunk++;
                 if (!lastByteAlone || last || n == buffer.Length) return given;
                 buffer = buffer[n..];

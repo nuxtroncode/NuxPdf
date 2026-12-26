@@ -677,23 +677,23 @@ public static class ImageCostTests
 
     /// <summary>
     /// Two files of one picture with padding that differs by one empty block: the first with compressed data of a
-    /// 32nd of the rows or a little more, the second of a little less.
+    /// 32nd of the rows or a little more, the second of a little less; or with another part of the rows than a 32nd.
     /// </summary>
-    private static (byte[] Paid, byte[] NotPaid) AtTheEdgeOf32Times(Func<int, byte[]> padded, long stored)
+    private static (byte[] Paid, byte[] NotPaid) AtTheEdgeOf32Times(Func<int, byte[]> padded, long stored, int times = 32)
     {
         long Data(byte[] png) => HostileFiles.DataOf(png).Length;
         long none = Data(padded(0)), some = Data(padded(10_000));
         double each = (some - none) / 10_000.0;
-        int blocks = (int)((stored / 32.0 - none) / each);
+        int blocks = (int)((stored / (double)times - none) / each);
         var made = new Dictionary<int, byte[]>();
         for (int tried = 0; tried < 60; tried++)
         {
             if (!made.TryGetValue(blocks, out byte[]? png)) made[blocks] = png = padded(blocks);
-            long short_ = (stored + 31) / 32 - Data(png);
+            long short_ = (stored + times - 1) / times - Data(png);
             // Far off: a step of what is missing. Close: a block at a time, until the two sides of the edge are both made.
             if (Math.Abs(short_) > 4 * each) { blocks += (int)(short_ / each); continue; }
             bool paid = short_ <= 0;
-            if (made.TryGetValue(paid ? blocks - 1 : blocks + 1, out byte[]? other) && Data(other) * 32 >= stored != paid)
+            if (made.TryGetValue(paid ? blocks - 1 : blocks + 1, out byte[]? other) && Data(other) * times >= stored != paid)
                 return paid ? (png, other) : (other, png);
             blocks += paid ? -1 : 1;
         }
@@ -778,6 +778,54 @@ public static class ImageCostTests
         True(HostileFiles.DataOf(less).Length * 32 < stored, "a file of less than a 32nd of its rows");
         var (image, thrown) = AtTheCostOfTheFile("a megabyte that asks for more than it paid for", less, AQuarterAsNoise());
         True(thrown is null && StreamOf(image!).Dictionary.GetDict("DecodeParms") is not null, $"is loaded with its own data: {thrown?.Message}");
+        InTime(seconds <= once * 1.5 + 0.1, $"{seconds:F2} s of processor time, and compressing the rows once takes {once:F2} s");
+    }
+
+    /// <summary>The same picture with compressed data that says of itself that it was compressed at the quickest setting (78 01).</summary>
+    private static byte[] SayingQuick(byte[] png, int width, int height)
+    {
+        byte[] data = HostileFiles.DataOf(png);
+        data[1] = 0x01;
+        return HostileFiles.Png(width, height, 2, 8, false, data);
+    }
+
+    [Fact]
+    public static void AFileThatSaysItWasCompressedQuicklyBuysAtMost128BytesOfCompressingForEachOfItsOwn()
+    {
+        Equal((128, 4), (PngReader.RowsForAByteOfQuickFile, PngReader.Places));
+        // The rows of NUXPDF-85 again, 32 MB of them, in a file padded to a 128th of the rows, 250 KB, or one empty block
+        // less. The padding lies in the first rows, which are flat, and the places of the second trial lie where the file's
+        // bytes are: so it says "compress it here", which is done only for the file that is long enough, and only when it
+        // says that it was compressed quickly. Then every row is given to the compressor once, at the time and the memory of that:
+        // what a picture of this size with a transparency channel costs whatever its file says or is long.
+        byte[] slow = HostileFiles.RowOfFewPlaces(38_727, 300, new Random(28));
+        byte[] firstRow = [0, .. slow], same = new byte[38_728], flat = new byte[38_728];
+        same[0] = 2;
+        const int width = 12_909, height = 826;
+        long stored = height * 38_728L;
+        byte[] Row(int y) => y < 8 ? flat : y == 8 ? firstRow : same;
+        var (usual, usualLess) = AtTheEdgeOf32Times(blocks => Padded(width, height, Row, blocks, 0), stored, 128);
+        byte[] png = SayingQuick(usual, width, height), less = SayingQuick(usualLess, width, height);
+        long file = HostileFiles.DataOf(png).Length;
+        True(file * 128 >= stored && file * 127 < stored && HostileFiles.DataOf(less).Length * 128 < stored, $"a file of {file:N0} bytes for rows of {stored:N0}, and one of {HostileFiles.DataOf(less).Length:N0}");
+        PngReader.Picture? picture = null;
+        var (seconds, allocated) = ThreadCpu.Cost(() => picture = PngReader.Read(png, PdfImageOptions.Default));
+        byte[] rows = HostileImageTests.Stored(PdfImage.FromBytes(png)).Samples;
+        double once = ThreadCpu.Cost(() => HostileFiles.Zlib(rows, PngReader.QuickLevel)).Seconds;
+        if (Environment.GetEnvironmentVariable("NUXPDF_COST_REPORT") is { Length: > 0 } report)
+            File.AppendAllText(report, $"a quarter of a megabyte that says quick and asks for 32 MB\tfile {png.Length:N0}\t{seconds:F3} s\tallocated {allocated:N0}\tcompressing its rows once {once:F3} s\n");
+        // (The rows do not compress, so the file's own data is the shorter, and is what is kept.)
+        True(picture!.Own && picture.PixelsHow.Given == picture.PixelsHow.Samples && rows.Length == height * 38_727L, $"every row is given to the compressor once: {picture.PixelsHow}");
+        True(allocated <= rows.Length * 5L / 4 + (2 << 20), $"{allocated:N0} bytes allocated for rows of {rows.Length:N0}: what holds them compressed, and no more");
+        // One block of padding less, or the same file saying "usual": its own data, at the cost of the file.
+        double quarter = AQuarterAsNoise();
+        foreach (var (what, kept) in new[] { ("a file that says quick and is less than a 128th of its rows", less), ("a file of a 128th of its rows that says usual", usual) })
+        {
+            var read = PngReader.Read(kept, PdfImageOptions.Default);
+            True(read.Own && read.PixelsHow.Given == 0 && read.Pixels.Span.SequenceEqual(HostileFiles.DataOf(kept)), $"{what}: its own data, and nothing compressed here: {read.PixelsHow}");
+            var (image, thrown) = AtTheCostOfTheFile(what, kept, quarter);
+            True(thrown is null && StreamOf(image!).Dictionary.GetDict("DecodeParms") is not null, $"{what} is loaded with its own data: {thrown?.Message}");
+        }
         InTime(seconds <= once * 1.5 + 0.1, $"{seconds:F2} s of processor time, and compressing the rows once takes {once:F2} s");
     }
 

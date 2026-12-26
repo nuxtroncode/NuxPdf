@@ -363,25 +363,120 @@ public static class PlainPngCostTests
         }
     }
 
+    /// <summary>The same compressed data, saying of itself that it was compressed at the usual setting (78 9C), whatever it was compressed at.</summary>
+    private static byte[] SayingUsual(byte[] data) => [0x78, 0x9C, .. data[2..]];
+
     [Fact]
-    public static void AWidePictureOfAFewRowsIsKeptWithoutCompressingItHere()
+    public static void AWidePictureOfAFewRowsIsKeptWithoutCompressingItHereUnlessItsFileSaysItWasCompressedQuickly()
     {
-        // Rows longer than a third of 256 KB have no trial: the file's data is checked and taken, whatever its rows come to in all. The
-        // compressor is given nothing, and what is allocated is the data put together, a row or a piece, and a little.
-        foreach (var (width, height, channels) in new[] { (87_382, 2, 1), (131_071, 2, 1), (262_143, 1, 1), (262_144, 1, 1), (100_000, 9, 1), (29_128, 2, 3), (30_000, 2, 3), (30_000, 9, 3) })
+        // Rows longer than a third of 256 KB have no trial in a file that says it was compressed at the usual setting: its data is
+        // checked and taken, whatever its rows come to in all. The compressor is given nothing, and what is allocated is the data
+        // put together, a row or a piece, and a little. (Levels 0 and 1 say "quickly" of themselves; here they are made to say otherwise.)
+        foreach (var (width, height, channels) in new[] { (87_382, 2, 1), (131_071, 2, 1), (262_143, 1, 1), (262_144, 1, 1), (262_145, 2, 1), (100_000, 9, 1), (29_128, 2, 3), (30_000, 2, 3), (30_000, 9, 3) })
             foreach (string kind in new[] { "scan", "photo", "noise" })
                 foreach (int level in new[] { 0, 1, 6 })
                 {
-                    byte[] data = HostileFiles.Zlib(Rows(Samples(kind, width, height, channels), height, 0, channels), level), png = Png(width, height, channels, data);
+                    byte[] samples = Samples(kind, width, height, channels), quick = HostileFiles.Zlib(Rows(samples, height, 0, channels), level), data = SayingUsual(quick);
                     if (data.Length * 8 <= width * height * channels) continue;
+                    string what = $"{kind}, {width} by {height}, {channels} channels, level {level}";
+                    byte[] png = Png(width, height, channels, data);
                     PngReader.Picture? picture = null;
                     long bytes = ThreadCpu.Cost(() => picture = PngReader.Read(png, PdfImageOptions.Default)).Bytes;
-                    True(picture!.Own && picture.PixelsHow.Given == 0 && picture.Pixels.Span.SequenceEqual(data), $"{kind}, {width} by {height}, {channels} channels, level {level}: {picture.PixelsHow}");
-                    True(bytes <= data.Length + (200 << 10), $"{kind}, {width} by {height}, {channels} channels, level {level}: {bytes:N0} bytes allocated for {data.Length:N0}");
+                    True(picture!.Own && picture.PixelsHow.Given == 0 && picture.Pixels.Span.SequenceEqual(data), $"{what}, says usual: {picture.PixelsHow}");
+                    True(bytes <= data.Length + (200 << 10), $"{what}: {bytes:N0} bytes allocated for {data.Length:N0}");
+                    if (level == 6) continue;
+                    // The same file saying "quickly", as it did (NUXPDF-115): a row or more of it is compressed here to see, where a row is
+                    // 256 KB at most. A scan gains more than a tenth, and is compressed here whole; noise gains nothing, and is kept.
+                    picture = PngReader.Read(Png(width, height, channels, quick), PdfImageOptions.Default);
+                    True(Unfiltered(picture, channels).SequenceEqual(samples) && picture.Pixels.Length <= quick.Length, $"{what}, says quick: the pixels, in {picture.Pixels.Length:N0} bytes for {quick.Length:N0}");
+                    bool tried = width * channels <= PngReader.SampleLength;
+                    if (kind == "scan" && tried) True(!picture.Own && picture.Pixels.Length * 10L < quick.Length * 8L, $"{what}, says quick: compressed here, {picture.Pixels.Length:N0} bytes for {quick.Length:N0}");
+                    if (kind == "noise" || !tried) True(picture.Own && picture.PixelsHow.Given == 0 && picture.Pixels.Span.SequenceEqual(quick), $"{what}, says quick: kept, {picture.PixelsHow}");
                 }
-        // Rows of just that length: two of them are compressed here, whole, and the shorter is taken.
+        // Rows of just a third: two of them are compressed here, whole, and the shorter is taken.
         var most = PngReader.Read(Png(87_381, 2, 1, HostileFiles.Zlib(Rows(Samples("scan", 87_381, 2, 1), 2, 0, 1), 0)), PdfImageOptions.Default);
         True(!most.Own && most.PixelsHow.Given >= 2 * 87_381, $"rows of 87,381 bytes: {most.PixelsHow}");
+    }
+
+    [Fact]
+    public static void APageThatSaysItWasCompressedQuicklyIsCompressedHereThoughItsRowsAreOver32TimesItsData()
+    {
+        // 17.3 MB of rows, more than is compressed here unasked, flat but for marks, as a page drawn as a picture is: its file,
+        // compressed at the quickest level, is between a 128th and a 32nd of them. Before NUXPDF-115 such a file was kept as it
+        // is, at 1.8 times what its rows come to here. It still is when it says that it was compressed at the usual setting:
+        // then nothing is looked at but that the data is in order.
+        const int side = 2_400;
+        byte[] samples = Samples("screenshot", side, side, 3), quick = HostileFiles.Zlib(Rows(samples, side, 1, 3), 1);
+        long stored = side * (side * 3 + 1L);
+        if (PinnedCompression.Matches) True(quick.Length * 32L < stored && quick.Length * 128L >= stored, $"a file of {quick.Length:N0} bytes for rows of {stored:N0}");
+        var picture = PngReader.Read(Png(side, side, 3, quick), PdfImageOptions.Default);
+        True(!picture.Own && picture.PixelsHow.Given >= samples.Length && ImageWorkTests.Inflated(picture.Pixels.ToArray()).SequenceEqual(samples), $"says quick: compressed here: {picture.PixelsHow}");
+        True(picture.Pixels.Length * 10L < quick.Length * 7L, $"says quick: {picture.Pixels.Length:N0} bytes in the PDF for a file of {quick.Length:N0}");
+        byte[] usual = SayingUsual(quick);
+        picture = PngReader.Read(Png(side, side, 3, usual), PdfImageOptions.Default);
+        True(picture.Own && picture.PixelsHow.Given == 0 && picture.Pixels.Span.SequenceEqual(usual), $"says usual: its own data, unseen: {picture.PixelsHow}");
+        PinnedCompression.Require(); // for the length of the file, passed over with another compressor
+    }
+
+    [Fact]
+    public static void APageWithEmptyStretchesThatSaysItWasCompressedQuicklyIsJudgedByTheRowsItsFileIsLongFor()
+    {
+        // 3 MB of grey: a scan's grain in the first, the middle and the last 400 rows of 3,000, where the first trial looks, and
+        // nothing between. The first trial holds what those rows come to here, 49 % of their length, against what the file
+        // takes for an average row, 31 %, and keeps the file. The second holds it against what the file took for those very
+        // rows, 77 %, and so the picture is compressed here, to under two thirds of its file.
+        const int width = 1_000, height = 3_000;
+        byte[] samples = Samples("scan", width, height, 1);
+        samples.AsSpan(400 * width, 900 * width).Clear();
+        samples.AsSpan(1_700 * width, 900 * width).Clear();
+        byte[] quick = HostileFiles.Zlib(Rows(samples, height, 0, 1), 1);
+        True(quick.Length * 8L > samples.Length, $"a file of {quick.Length:N0} bytes: more than an eighth of its rows, so nothing but a trial has it compressed here");
+        var picture = PngReader.Read(Png(width, height, 1, quick), PdfImageOptions.Default);
+        True(!picture.Own && ImageWorkTests.Inflated(picture.Pixels.ToArray()).SequenceEqual(samples), $"says quick: compressed here: {picture.PixelsHow}");
+        True(picture.Pixels.Length * 3L < quick.Length * 2L || !PinnedCompression.Matches, $"says quick: {picture.Pixels.Length:N0} bytes in the PDF for a file of {quick.Length:N0}");
+        // Saying "usual", it is read as before NUXPDF-115, step for step: the first trial alone, which keeps it.
+        byte[] usual = SayingUsual(quick);
+        picture = PngReader.Read(Png(width, height, 1, usual), PdfImageOptions.Default);
+        True(picture.Own && picture.PixelsHow.Given == 0 && picture.Pixels.Span.SequenceEqual(usual) && Unfiltered(picture, 1).SequenceEqual(samples), $"says usual: its own data: {picture.PixelsHow}");
+        // And noise in those rows, which no compressor shortens, is kept though it says "quickly": the second trial compresses its rows, and no more.
+        new Random(99).NextBytes(samples.AsSpan(0, 400 * width));
+        new Random(98).NextBytes(samples.AsSpan(1_300 * width, 400 * width));
+        new Random(97).NextBytes(samples.AsSpan(2_600 * width, 400 * width));
+        quick = HostileFiles.Zlib(Rows(samples, height, 0, 1), 1);
+        picture = PngReader.Read(Png(width, height, 1, quick), PdfImageOptions.Default);
+        True(picture.Own && picture.PixelsHow.Given == 0 && picture.Pixels.Span.SequenceEqual(quick), $"noise that says quick: its own data: {picture.PixelsHow}");
+        // Noise in the first 400 rows and where else the first trial looks, and grain in all the others: the places of the second are
+        // a quarter of the file's data apart, so two of them at least lie in the grain, and the picture is compressed here. Four places
+        // one after another from the start would see noise alone.
+        samples = Samples("scan", width, height, 1);
+        new Random(99).NextBytes(samples.AsSpan(0, 400 * width));
+        new Random(98).NextBytes(samples.AsSpan(1_456 * width, 88 * width));
+        new Random(97).NextBytes(samples.AsSpan(2_913 * width, 87 * width));
+        quick = HostileFiles.Zlib(Rows(samples, height, 0, 1), 1);
+        picture = PngReader.Read(Png(width, height, 1, quick), PdfImageOptions.Default);
+        True(!picture.Own && ImageWorkTests.Inflated(picture.Pixels.ToArray()).SequenceEqual(samples), $"noise first, says quick: compressed here: {picture.PixelsHow}");
+        usual = SayingUsual(quick);
+        picture = PngReader.Read(Png(width, height, 1, usual), PdfImageOptions.Default);
+        True(picture.Own && picture.PixelsHow.Given == 0 && picture.Pixels.Span.SequenceEqual(usual), $"noise first, says usual: its own data: {picture.PixelsHow}");
+    }
+
+    [Fact]
+    public static void DataIsHandedOverInPortionsOfNoMoreThanIsSetAndCounted()
+    {
+        // What the second trial counts with: with portions of at most 100 bytes, whoever reads has used all but the last 100 of what it was given.
+        byte[] bytes = new byte[3_000];
+        new Random(99).NextBytes(bytes);
+        foreach (bool lastByteAlone in new[] { false, true })
+        {
+            var chunks = new PngReader.Chunks(bytes, [(10, 700), (800, 1), (900, 2_000)], 0, lastByteAlone);
+            byte[] read = new byte[5_000];
+            int got = chunks.Read(read, 0, 250);
+            True(got is > 0 and <= 250 && chunks.Given == got, $"last byte alone {lastByteAlone}: {got} bytes of 250 asked for, {chunks.Given} counted");
+            chunks.Most = 100;
+            for (int n; (n = chunks.Read(read, got, read.Length - got)) > 0; got += n)
+                True(n <= 100 && chunks.Given == got + n, $"last byte alone {lastByteAlone}: {n} bytes at once, {chunks.Given} counted after {got}");
+            True(got == 2_701 && read.AsSpan(0, 700).SequenceEqual(bytes.AsSpan(10, 700)) && read[700] == bytes[800] && read.AsSpan(701, 2_000).SequenceEqual(bytes.AsSpan(900, 2_000)), $"last byte alone {lastByteAlone}: all {got} bytes, in order");
+        }
     }
 
     [Fact]

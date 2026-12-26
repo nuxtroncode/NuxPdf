@@ -179,6 +179,15 @@ The image claims to be 30,000 by 30,000 pixels, 900,000,000 in all. Images of mo
   poorly compressed or at most an eighth of its rows, is compressed again, and the shorter data is kept. So
   such a picture takes no more room in the PDF than in its file. The file of a megabyte that was made to cost
   the most that way took 0.77 seconds and 40 MB.
+- A PNG file says how hard its compressor tried. One that says "quickly", which a file that is not compressed
+  says too, is looked at more closely: rows from four places, where the file is longest for its rows, are
+  compressed to see, and where that gains more than a tenth the picture is compressed again. That is done for
+  rows of up to 256 KB each, which is colour up to about 87,000 pixels wide, in a picture of up to 16 MB or
+  of up to 128 times its file. So a page of text or a wide plot that a program saved quickly comes out at
+  about the size it has when it is saved well, and takes as long to load as a picture that is compressed
+  again: a colour page of A4 at 300 dots per inch took 0.08 seconds in place of 0.004 on one server. A file
+  of a megabyte that says "quickly" can so have a picture as large as the default limits allow compressed
+  again, at the cost the table below gives for the slowest picture.
 - Such a picture with one transparent colour also gets its opacity made and compressed, a byte for each pixel.
 - Such a picture whose data is not in order in one of those ways is read as every other PNG image is, at the
   cost the table below gives. So a file from a stranger can always cost that much.
@@ -208,9 +217,11 @@ The image claims to be 30,000 by 30,000 pixels, 900,000,000 in all. Images of mo
 - Some pictures take more room in the PDF than they need, as the next two points say.
 - A photo in a PNG file with a transparency channel or 16 bits a channel takes up to twice the room it
   could. Save a photo as JPEG, or as a PNG file of 8 bits a channel without transparency.
-- A picture whose file was compressed at a quick setting can be kept at that size, and so is a picture whose
-  rows are longer than about 85 KB, which is colour wider than about 29,000 pixels, unless its file is at
-  most an eighth of its rows. Save the file at your program's usual or best compression first.
+- A picture whose file was compressed at a quick setting and does not say so can be kept at that size: a
+  page of text of more than 16 MB whose file is under a 32nd of its rows, a picture whose rows are longer than
+  about 85 KB, which is colour wider than about 29,000 pixels, and one that is not alike all over. So is
+  any picture whose rows are longer than 256 KB, unless its file is at most an eighth of its rows, and one
+  that would be a tenth smaller at most. Save the file at your program's usual or best compression first.
 - The sizes given here were measured with Microsoft's build of .NET. Another .NET build may
   compress differently: the sizes in the PDF then differ, and the pixels are the same.
 - So a service that takes pictures from strangers should lower the limits, as the example above
