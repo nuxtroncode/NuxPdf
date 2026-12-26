@@ -796,9 +796,10 @@ Repair, TrailerRepaired: The file has no trailer that could be read, which is wh
   look for `pdf.Warnings.Any(warning => warning.Kind == PdfWarningKind.EntryLost)`, and then ask for the file
   again, or leave the page that the warning names alone, since what you draw on a page whose size or rotation
   is lost can land in the wrong place. The warning for the catalog and for the pages is there when the file is
-  open. The one for a field comes when `pdf.Form` is first asked for: until then a field that was read for
-  another reason, as what lies on its page, has an `ObjectRepaired` for the entry, and `EntryLost` takes its
-  place. An entry of a dictionary inside a page, of its resources for one, stays `ObjectRepaired`, and so does
+  open. The one for a field is there once the field has been read, as for everything that is wrong with one
+  object: ask for `pdf.Form` before you look at `pdf.Warnings` if you fill in the form. Its kind does not
+  change: a field that was read for another reason, as what lies on its page, is told of as `EntryLost` too,
+  never as `ObjectRepaired` first. An entry of a dictionary inside a page, of its resources for one, stays `ObjectRepaired`, and so does
   an entry of a field that only a page names and the form does not list.
 - An object stream starts with a list that says where each of its objects starts. Where the list gives a
   place and the objects of the stream, which stand one after the other, show that the object does not start

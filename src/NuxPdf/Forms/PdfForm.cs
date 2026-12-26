@@ -511,16 +511,44 @@ public sealed partial class PdfForm
     // NUXPDF-210. The entries of a field whose loss changes what the form holds: see PdfWarningKind.EntryLost.
     private static readonly string[] LostFromAField = { "V", "Kids", "FT" };
 
+    private static readonly Func<string, string> OfAField = entry => "The object is a form field, and this entry is " + entry switch
+    {
+        "V" => "its value: what was filled in is not in the document.",
+        "Kids" => "the list of what is beneath it, the places where it is shown or other fields: those are not in the form.",
+        _ => "what says which kind of field it is.",
+    };
+
+    /// <summary>
+    /// NUXPDF-210. Tells of the entries that were left out of fields of this form, without making the form: for a
+    /// file whose warnings are asked for, with an object in it that was read without an entry. It goes the way
+    /// <see cref="Collect"/> goes, to the same objects and no others. Each list is gone through once, which also
+    /// ends a circle, so a form costs what its lists have in them, once.
+    /// </summary>
+    internal static void TellOfLostEntries(PdfDocument doc, PdfDictionary acro)
+    {
+        if (acro.GetArray("Fields") is not { } roots) return;
+        var done = new Collected();
+        foreach (var f in roots.Items)
+            if (f.Resolve() is PdfDictionary d) Tell(f, d, 0);
+
+        void Tell(PdfObject reference, PdfDictionary node, int depth)
+        {
+            if (depth > 100) return;
+            doc.EntryLost(reference, node, LostFromAField, OfAField);
+            if (node.GetArray("Kids") is not { } kids) return;
+            if (!done.Lists.TryGetValue(kids, out bool hasFieldKids))
+                done.Lists[kids] = hasFieldKids = kids.Items.Exists(k => k.Resolve() is PdfDictionary kd && kd.ContainsKey("T"));
+            if (hasFieldKids && depth < 100 && done.Walked.Add(kids))
+                foreach (var k in kids.Items)
+                    if (k.Resolve() is PdfDictionary kd) Tell(k, kd, depth + 1);
+        }
+    }
+
     private void Collect(PdfObject reference, PdfDictionary node, string prefix, Collected done, int depth = 0)
     {
         if (depth > 100 || !done.Nodes.Add(node)) return;
         string name = Texts.Of(node.Get("T") as PdfString) is { } t ? (prefix.Length > 0 ? prefix + "." + t : t) : prefix;
-        _doc.EntryLost(reference, node, LostFromAField, entry => "The object is a form field, and this entry is " + entry switch
-        {
-            "V" => "its value: what was filled in is not in the document.",
-            "Kids" => "the list of what is beneath it, the places where it is shown or other fields: those are not in the form.",
-            _ => "what says which kind of field it is.",
-        });
+        _doc.EntryLost(reference, node, LostFromAField, OfAField);
         // Also one that is only its parent's: the name of every entry is looked up.
         done.OfNames += name.Length;
         if (done.OfNames > MostOfAllNames + MoreForEachEntry * done.Nodes.Count)

@@ -689,8 +689,26 @@ public sealed partial class PdfDocument : IDisposable
             // Where the fields of a removed page cannot be read, whoever asks for the fields or saves is told.
             try { FollowRemovedPages(); }
             catch (PdfFormatException) { }
+            TellOfLostFieldEntries();
             return _log.Snapshot();
         }
+    }
+
+    /// <summary>
+    /// NUXPDF-210. An object that was read without an entry is told of as a repair of the object until something
+    /// knows what the object is. Whether it is a form field is looked up here, before the warnings are handed
+    /// out, which nothing but <see cref="Warnings"/> does: so a program that looks at them right after
+    /// <c>Open</c>, or at any time later, never sees the repair first and an
+    /// <see cref="PdfWarningKind.EntryLost"/> in its place afterwards. Only where an object was read so since the
+    /// last time: a file with nothing left out pays one comparison. The form itself is not made by this, and
+    /// what cannot be read on the way is left to <see cref="Form"/>, which says or throws it as it would have.
+    /// </summary>
+    private void TellOfLostFieldEntries()
+    {
+        if (_file is null || !_file.TakeLeftOutSince()) return;
+        try { if (CatalogAsItIs.GetDict("AcroForm") is { } acro) PdfForm.TellOfLostEntries(this, acro); }
+        catch (PdfFormatException) { }
+        catch (PdfNotSupportedException) { }
     }
 
     /// <summary>The fields that were only on removed pages leave the form, and what was said of their values goes with them.</summary>

@@ -286,11 +286,12 @@ public enum PdfWarningKind
     /// <see cref="ObjectRepaired"/>, also one of a dictionary inside a page, its resources for one, and of a
     /// field that only a page names and the form does not. A program that must not go on with a wrong page or a
     /// lost value asks for the file again, or leaves the page alone; one that only reads can go on.
-    /// It is given where the object is found to be a page, the catalog or a field: for the catalog and the pages
-    /// when the file is opened, for a field when <see cref="PdfDocument.Form"/> is first asked for. Until then a
-    /// field that was read for another reason has an <see cref="ObjectRepaired"/> for the entry, which this
-    /// takes the place of: there is one warning for one entry. An object that nothing in the document leads to
-    /// has none. With <see cref="PdfOpenOptions.Strict"/> the file is refused where the entry is found, as for
+    /// For the catalog and the pages it is in <see cref="PdfDocument.Warnings"/> when the file is opened. For a
+    /// field it is there once the field has been read, as for everything that is wrong with one object: when
+    /// <see cref="PdfDocument.Form"/> is asked for, the page it is on is drawn on or imported, or the document
+    /// is saved. Whenever the list is looked at, the entry of a field that has been read is in it as this kind
+    /// and never as an <see cref="ObjectRepaired"/> first: there is one warning for one entry, and its kind does
+    /// not change. An object that nothing in the document leads to has none. With <see cref="PdfOpenOptions.Strict"/> the file is refused where the entry is found, as for
     /// <see cref="ObjectRepaired"/>, with what the message says of the entry.
     /// </summary>
     EntryLost,

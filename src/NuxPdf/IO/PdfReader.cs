@@ -807,8 +807,22 @@ internal sealed partial class PdfReader
     // entry can have had, and the warning that told of it. Whoever knows what the object is asks: see EntryLost.
     private Dictionary<int, (PdfDictionary Dictionary, string[] Names, Held Said)>? _leftOut;
 
+    // Whether an object has come to _leftOut since the form was last looked through for it.
+    private bool _leftOutSince;
+
     /// <summary>Whether any object was read without an entry and has not been told of as one that lost it.</summary>
     internal bool AnEntryWasLeftOut => _leftOut is { Count: > 0 };
+
+    /// <summary>
+    /// Whether an object was read without an entry since this was last asked, and is not yet told of as one that
+    /// lost it: the form is then looked through for it, once. False for every file with nothing left out.
+    /// </summary>
+    internal bool TakeLeftOutSince()
+    {
+        if (!_leftOutSince) return false;
+        _leftOutSince = false;
+        return AnEntryWasLeftOut;
+    }
 
     /// <summary>
     /// NUXPDF-210. Says that an entry which was left out of an object is one that changes what the document shows
@@ -1333,7 +1347,7 @@ internal sealed partial class PdfReader
             if (mended != null) foreach (var w in mended) Warn(w.Kind, w.Message, w.ObjectNumber, w.Offset, w.Cause);
             generation = p.Generation;
             if (_decryptor != null) value = _decryptor.DecryptObject(value, num, p.LastGeneration, this);
-            if (leftOut != null && value is PdfDictionary without) (_leftOut ??= new(ByNumber.Instance))[num] = (without, leftOut, mended![^1]);
+            if (leftOut != null && value is PdfDictionary without) { (_leftOut ??= new(ByNumber.Instance))[num] = (without, leftOut, mended![^1]); _leftOutSince = true; }
             return value;
         }
         if (e.A <= 0 || e.A > int.MaxValue)

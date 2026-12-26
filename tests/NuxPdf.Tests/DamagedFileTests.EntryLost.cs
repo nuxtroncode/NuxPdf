@@ -161,10 +161,10 @@ public static partial class DamagedFileTests
     [InlineData("/Kids []", "the list of what is beneath it, the places where it is shown or other fields: those are not in the form.")]
     [InlineData("/Rect [10 10 90 30]", null)]
     [InlineData("/F 4", null)]
-    public static void AnEntryOfAFormFieldIsToldOfAsLostWhenTheFormIsAskedFor(string entry, string? without)
+    public static void AnEntryOfAFormFieldIsToldOfAsLostAsSoonAsTheFieldIsRead(string entry, string? without)
     {
         byte[] file = WithField(Field.Replace(entry, "x" + entry[1..], StringComparison.Ordinal));
-        // Nothing has read the field when the file is open.
+        // Nothing has read the field when the file is open: what is wrong with one object is known when it is read.
         var doc = PdfDocument.Open(file);
         Equal(0, doc.Warnings.Count);
         _ = doc.Form;
@@ -173,16 +173,99 @@ public static partial class DamagedFileTests
         Equal(without is null ? PdfWarningKind.ObjectRepaired : PdfWarningKind.EntryLost, one.Kind);
         if (without != null) Assert.EndsWith(" The other entries are read. The object is a form field, and this entry is " + without, one.Message, StringComparison.Ordinal);
 
-        // The page reads it first, as what lies on the page: it is a repair of the object until the form says
-        // that it is a field. Then that warning is gone, and there is one for the entry.
+        // The page reads it first, as what lies on the page. Whoever looks at the warnings then is told at once
+        // that the entry is lost: no program sees a repair of the object first and this in its place later.
         doc = PdfDocument.Open(file);
         _ = doc.Pages[0].Dictionary.GetArray("Annots")![0];
-        Equal(PdfWarningKind.ObjectRepaired, Assert.Single(doc.Warnings).Kind);
+        Equal(one, Assert.Single(doc.Warnings));
         _ = doc.Form;
-        Equal(one.Kind, Assert.Single(doc.Warnings).Kind);
-        Equal(one.Message, doc.Warnings[0].Message);
+        Equal(one, Assert.Single(doc.Warnings));
         doc.ToArray();
-        Equal(1, doc.Warnings.Count, "after a save:");
+        Equal(one, Assert.Single(doc.Warnings));
+    }
+
+    // What the form gives: its fields with their values, and every warning in its order.
+    private static string FormOf(PdfDocument doc) =>
+        string.Join("; ", doc.Form!.Fields.Select(f => $"{f.Name} {f.Type} '{f.Value}'")) + " | " + string.Join("; ", doc.Warnings.Select(w => $"{w.Kind} {w.ObjectNumber} {w.Offset} {w.Message}"));
+
+    [Theory]
+    [InlineData("/V (filled in)", PdfWarningKind.EntryLost)]
+    [InlineData("/FT /Tx", PdfWarningKind.EntryLost)]
+    [InlineData("/Kids []", PdfWarningKind.EntryLost)]
+    [InlineData("/F 4", PdfWarningKind.ObjectRepaired)]
+    public static void AFieldThatIsReadWhenTheFileIsOpenedHasItsWarningThenAndTheFormIsWhatItWouldHaveBeen(string entry, PdfWarningKind kind)
+    {
+        string field = Field.Replace(entry, "x" + entry[1..], StringComparison.Ordinal);
+        // The same field twice: one that the opening reads, because the trailer names it where the information
+        // of the document should be, and one that nothing reads before the form.
+        byte[] early = RawPdf.Build("/Root 1 0 R /Info 4 0 R", "<</Type /Catalog /Pages 2 0 R /AcroForm <</Fields [4 0 R 5 0 R 5 0 R]>>>>", Pages,
+            "<</Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Annots [4 0 R]>>", field, "<</T (name) /FT /Tx /V (other)>>");
+        byte[] late = Edit(early, "/Info 4 0 R", "/Inf0 4 0 R");
+        var doc = PdfDocument.Open(early);
+        var one = Assert.Single(doc.Warnings);
+        Equal(kind, one.Kind);
+        Equal(4, one.ObjectNumber);
+        var other = PdfDocument.Open(late);
+        Equal(0, other.Warnings.Count);
+        Equal(FormOf(other), FormOf(doc));
+        Equal(one, Assert.Single(doc.Warnings, w => w.ObjectNumber == 4));
+        doc.ToArray();
+        Equal(one, Assert.Single(doc.Warnings, w => w.ObjectNumber == 4));
+    }
+
+    [Fact]
+    public static void WhatLiesBeneathAFieldAndIsNoFieldIsNotToldOfAsOneWhenTheFileIsOpenedEither()
+    {
+        // The place where a field is shown, with an entry /V that means nothing there: the form does not take it
+        // for a field, so it is a repair of the object, whether the opening reads it or the form does.
+        byte[] early = RawPdf.Build("/Root 1 0 R /Info 5 0 R", "<</Type /Catalog /Pages 2 0 R /AcroForm <</Fields [4 0 R]>>>>", Pages, PageOf(200),
+            "<</T (name) /FT /Tx /V (filled in) /Kids [5 0 R]>>", "<</Type /Annot /Subtype /Widget /Parent 4 0 R xV (other) /Rect [10 10 90 30]>>");
+        var doc = PdfDocument.Open(early);
+        Equal(PdfWarningKind.ObjectRepaired, Assert.Single(doc.Warnings).Kind);
+        var other = PdfDocument.Open(Edit(early, "/Info 5 0 R", "/Inf0 5 0 R"));
+        Equal(0, other.Warnings.Count);
+        Equal(FormOf(other), FormOf(doc));
+        Equal(PdfWarningKind.ObjectRepaired, Assert.Single(doc.Warnings).Kind);
+    }
+
+    [Fact]
+    public static void AFormThatCannotBeReadIsNotRefusedWhenTheFileIsOpenedButWhenTheFormIsAskedFor()
+    {
+        // A hundred fields, each beneath the one before, with names of ten thousand characters: the full names are
+        // more than the form may have, and asking for the form says so. The first field has lost its value, and is
+        // read when the file is opened.
+        var objects = new List<string> { "<</Type /Catalog /Pages 2 0 R /AcroForm <</Fields [4 0 R]>>>>", Pages, PageOf(200) };
+        string name = new('n', 10_000);
+        for (int i = 0; i < 100; i++) objects.Add($"<</T ({name}) {(i == 0 ? "xV (filled in) " : "")}/Kids [{5 + i} 0 R]>>");
+        objects.Add($"<</T ({name}) /FT /Tx>>");
+        var doc = PdfDocument.Open(RawPdf.Build("/Root 1 0 R /Info 4 0 R", objects.ToArray()));
+        Equal(PdfWarningKind.EntryLost, Assert.Single(doc.Warnings).Kind);
+        Assert.Contains("the full names of its fields", Assert.Throws<PdfFormatException>(() => doc.Form).Message, StringComparison.Ordinal);
+        Equal(PdfWarningKind.EntryLost, Assert.Single(doc.Warnings).Kind);
+    }
+
+    [Fact]
+    public static void AFormWhoseListsLeadInCirclesOrNameOneFieldManyTimesIsLookedThroughOnce()
+    {
+        // The first field names itself and its parent beneath it, the second is beneath itself two hundred deep by
+        // way of others, and one list names one field a hundred thousand times, as do two thousand fields that
+        // share that list. Each object and each list is looked at once, whatever leads to it.
+        var objects = new List<string> { "", Pages, PageOf(200), "<</T (a) xV (filled in) /Kids [4 0 R 5 0 R]>>", "<</T (b) /Parent 4 0 R /Kids [4 0 R 5 0 R 6 0 R]>>" };
+        for (int i = 0; i < 200; i++) objects.Add($"<</T (c{i}) /Kids [{(i < 199 ? 7 + i : 6)} 0 R]>>");
+        int shared = objects.Count + 1, leaf = shared + 1;
+        objects.Add("[" + string.Concat(Enumerable.Repeat(leaf + " 0 R ", 100_000)) + "]");
+        objects.Add("<</T (leaf) /FT /Tx xV (filled in)>>");
+        int first = objects.Count + 1;
+        for (int i = 0; i < 2_000; i++) objects.Add($"<</T (d{i}) /Kids {shared} 0 R>>");
+        objects[0] = $"<</Type /Catalog /Pages 2 0 R /AcroForm <</Fields [4 0 R {string.Concat(Enumerable.Range(first, 2_000).Select(n => n + " 0 R "))}]>>>>";
+        byte[] late = RawPdf.Build("/Root 1 0 R", objects.ToArray()), early = Edit(late, "/Root 1 0 R", "/Root 1 0 R /Info 4 0 R");
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var doc = PdfDocument.Open(early);
+        Equal("EntryLost 4, EntryLost " + leaf, string.Join(", ", doc.Warnings.Select(w => $"{w.Kind} {w.ObjectNumber}")));
+        True(clock.Elapsed < TimeSpan.FromSeconds(20), $"opening took {clock.Elapsed}");
+        var other = PdfDocument.Open(late);
+        Equal(0, other.Warnings.Count);
+        Equal(FormOf(other), FormOf(doc));
     }
 
     [Fact]
