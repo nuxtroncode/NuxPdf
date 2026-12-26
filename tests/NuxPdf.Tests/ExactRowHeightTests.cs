@@ -1383,7 +1383,7 @@ public static class ExactRowHeightTests
             foreach (var page in pdf.Pages) _ = Runs(ContentOf(page));
 
             // The columns of these tables have widths of any size: that they were made narrower is said of the table.
-            True(doc.Warnings.All(w => (w.Kind is LayoutWarningKind.TableMadeNarrower or LayoutWarningKind.ColumnWithoutRoom) == w.Source is Table), $"a warning of document {i} about a width is about a table, and no other is");
+            True(doc.Warnings.All(w => (w.Kind is LayoutWarningKind.TableMadeNarrower or LayoutWarningKind.ColumnWithoutRoom or LayoutWarningKind.WordCut) == w.Source is Table), $"a warning of document {i} about a width is about a table, and no other is");
             // The frames have heights of any size too: that one is too small is said of the frame, once, and only of one with a height.
             var frames = doc.Warnings.Where(w => w.Kind == LayoutWarningKind.TextFrameTooSmall || w.Source is TextFrame).ToList();
             True(frames.All(w => w is { Kind: LayoutWarningKind.TextFrameTooSmall, Source: TextFrame { Height: not null } } && w.PageNumber >= 1 && w.PageNumber <= pdf.Pages.Count && w.Message.Contains(" on page " + w.PageNumber)), $"the warnings of document {i} about a frame name one with a height and its page");

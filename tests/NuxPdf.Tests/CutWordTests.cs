@@ -97,6 +97,7 @@ public static class CutWordTests
     }
 
     [Theory]
+    [InlineData("AB12-3456", 5, false)]   // a part number, not a date
     [InlineData("数量数量数量数量数量数量数量", 2, false)]     // no spaces between words: any place will do
     [InlineData("รายการสินค้าทั้งหมดของเรา", 2, false)]
     [InlineData("共1597655039元", 5, true)]                     // a number in such a text is a number all the same
@@ -267,5 +268,25 @@ public static class CutWordTests
         var item = table.AddRow()[0].AddParagraph("12,345,678.00");
         (item.ListMarker, item.LeftIndent, item.Alignment) = ("1000.", 10, TextAlignment.Right);
         Assert.Single(Cuts(doc));
+    }
+
+    [Fact]
+    public static void ANumberAfterAnAddressInTheSameParagraphIsReported() =>
+        Assert.StartsWith("\"1,597,655,039.41\"", Assert.Single(Cuts(InColumn(70, "www.example.com/a/long/address 1,597,655,039.41"))).Message);
+
+    [Fact]
+    public static void AColumnAndACellAcrossItAndTheNextAreTwoWarningsWithTheirOwnWidths()
+    {
+        var doc = NewDocument();
+        var table = doc.AddSection().AddTable();
+        table.AddColumn(40);
+        table.AddColumn(40);
+        table.AddRow("12345678901", "x");
+        table.AddRow().AddCell("12345678901234567890123", columnSpan: 2);
+        var cuts = Cuts(doc);
+        Assert.Equal(2, cuts.Count);
+        Assert.Contains("The column is 40 points wide", cuts[0].Message);
+        Assert.Contains("These columns are 80 points wide", cuts[1].Message);
+        True(WidthNamed(cuts[0]) < 80 && WidthNamed(cuts[1]) > 100, "each names the width for its own words");
     }
 }
