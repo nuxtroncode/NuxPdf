@@ -241,8 +241,88 @@ public static partial class DamagedFileTests
         Assert.StartsWith($"The file was saved again after the save that is read, and the end of that later save is lost. It begins at byte {first.Length}. Its table, at byte {first.Length + objects.Length}, cannot be used: Byte {first.Length + objects.Length}, where the table should be, has an object that is not a cross-reference stream.", doc.Warnings[0].Message);
     }
 
+    /// <summary>
+    /// A file as it is written for old and new readers: the page tree and the page are in an object stream, object 4,
+    /// and the table has them as free. A cross-reference stream, object 5, lists them, and a second table at the end,
+    /// which has no entries, names that stream and the first table.
+    /// </summary>
+    /// <param name="secondTable">Where the second table begins.</param>
+    /// <param name="stream">Where the cross-reference stream is.</param>
+    private static byte[] ForOldAndNewReaders(out int secondTable, out int stream)
+    {
+        var sb = new StringBuilder("%PDF-1.5\n");
+        var at = new int[6];
+        void Put(int number, string body) { at[number] = sb.Length; sb.Append(CultureInfo.InvariantCulture, $"{number} 0 obj\n{body}\nendobj\n"); }
+        Put(1, Catalog);
+        string list = $"2 0 3 {Pages.Length + 1} ";
+        Put(4, RawPdf.Stream($"/Type /ObjStm /N 2 /First {list.Length}", Encoding.Latin1.GetBytes($"{list}{Pages} {PageOf(200)} ")));
+        Put(5, RawPdf.Stream("/Type /XRef /Size 6 /W [1 2 1] /Index [2 2] /Root 1 0 R", [2, 0, 4, 0, 2, 0, 4, 1]));
+        int table = sb.Length;
+        sb.Append(CultureInfo.InvariantCulture, $"xref\n0 6\n0000000000 65535 f \n{at[1]:D10} 00000 n \n0000000000 65535 f \n0000000000 65535 f \n{at[4]:D10} 00000 n \n{at[5]:D10} 00000 n \ntrailer\n<</Size 6 /Root 1 0 R>>\nstartxref\n{table}\n%%EOF\n");
+        (secondTable, stream) = (sb.Length, at[5]);
+        sb.Append(CultureInfo.InvariantCulture, $"xref\n0 0\ntrailer\n<</Size 6 /Root 1 0 R /Prev {table} /XRefStm {at[5]}>>\nstartxref\n{secondTable}\n%%EOF\n");
+        return Encoding.Latin1.GetBytes(sb.ToString());
+    }
+
+    [Fact]
+    public static void AFileForOldAndNewReadersThatIsCutOffInItsLastTableStillHasItsPages()
+    {
+        // NUXPDF-140. The table that names the cross-reference stream is lost, and the table before it has every
+        // object of the object stream as free: the document opened with no pages.
+        byte[] whole = ForOldAndNewReaders(out int second, out int stream);
+        Equal("200", Widths(Sound(whole)));
+        string text = Text(whole);
+        int trailer = text.LastIndexOf("trailer", StringComparison.Ordinal), line = text.LastIndexOf("startxref", StringComparison.Ordinal);
+        foreach (int cut in new[] { second + 1, second + 4, second + 9, trailer, trailer + 20, line - 3 })
+        {
+            string added = $" That save was a table and no more. The table that is read has objects as free that the cross-reference stream at byte {stream} lists, which no table names: a file written for old and new readers has such a stream, and the table that is lost named it. The stream was read for those objects.";
+            var doc = Repaired(whole[..cut], Nothing, W(PdfWarningKind.LastSaveNotRead, LaterSaveNotUsed(second, 0) + added, offset: second));
+            Equal("200", Widths(doc));
+        }
+        // With the whole table and without the line after it, the table is found, as that of any save is.
+        Equal("200", Widths(Repaired(whole[..line], Nothing, W(PdfWarningKind.CrossReferenceRebuilt, LineLost(second), offset: second))));
+    }
+
+    [Fact]
+    public static void ACrossReferenceStreamThatChangesNothingIsNotSpokenOfWhereALaterTableIsLost()
+    {
+        // A file whose table is a cross-reference stream, and one that has such a stream which only names objects the table has in use.
+        byte[] modern = PackedWithList(ListOf());
+        Equal("200", Widths(Repaired(modern.Then("xref\n0 0\n"), Nothing, W(PdfWarningKind.LastSaveNotRead, LaterSaveNotUsed(modern.Length, 0), offset: modern.Length))));
+        byte[] first = RawPdf.Build("/Root 1 0 R", Catalog, Pages, PageOf(300), RawPdf.Stream("/Type /XRef /Size 4 /W [1 2 1] /Index [3 1] /Root 1 0 R", [1, 0, 9, 0]));
+        Equal("300", Widths(Repaired(first.Then("xref\n0 0\n"), Nothing, W(PdfWarningKind.LastSaveNotRead, LaterSaveNotUsed(first.Length, 0), offset: first.Length))));
+    }
+
+    [Theory]
+    // NUXPDF-140. The file ends within the first bytes of the later save: before the word 'obj' is whole, or the word 'xref'.
+    [InlineData("3")]
+    [InlineData("3 ")]
+    [InlineData("12 0")]
+    [InlineData("3 0\n")]
+    [InlineData("3 0 o")]
+    [InlineData("12 0 ob")]
+    [InlineData("% saved again\n3 0 ob")]
+    [InlineData("x")]
+    [InlineData("xre")]
+    public static void ALaterSaveThatIsCutOffInItsFirstBytesIsToldOfToo(string later)
+    {
+        byte[] first = SavedOnce;
+        int begins = first.Length + (later[0] == '%' ? 14 : 0);
+        var doc = Repaired(first.Then(later), Nothing, W(PdfWarningKind.LastSaveNotRead, LaterSaveNotUsed(begins, 0), offset: begins));
+        Equal("300", Widths(doc));
+        Equal("300", Widths(Sound(doc.ToArray())));
+    }
+
     [Theory]
     [InlineData("")]
+    // What only starts like a save and goes on as something else.
+    [InlineData("3 0 x")]
+    [InlineData("3 0 0")]
+    [InlineData("3.0")]
+    [InlineData("3 0 obx")]
+    [InlineData("xr ")]
+    [InlineData("xyz")]
+    [InlineData("-3 0")]
     [InlineData("\r\n\r\n   \n")]
     [InlineData("%%EOF\n%%EOF\n")]
     [InlineData("% a comment and nothing after it\n")]

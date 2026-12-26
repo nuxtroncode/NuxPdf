@@ -180,7 +180,7 @@ internal sealed class PdfParser
                 }
             }
             case (byte)'<':
-                if (Pos + 1 < _d.Length && _d[Pos + 1] == '<') { Pos += 2; return ReadDictionary(); }
+                if (Pos + 1 < _d.Length && _d[Pos + 1] == '<') { Pos += 2; return Mends ? ReadMended() : ReadDictionary(); }
                 Pos++;
                 return new PdfString(ReadHexString(), hex: true);
         }
@@ -369,6 +369,132 @@ internal sealed class PdfParser
         }
     }
 
+    // ---- a dictionary with an entry that cannot be read (NUXPDF-140) ---------------------------------
+
+    /// <summary>
+    /// Whether a dictionary with an entry that cannot be read is read without that entry. The reader sets this to
+    /// read an object a second time that could not be read: one damaged byte in the dictionary of a page lost the
+    /// whole page. What was left out is in <see cref="Mended"/>, and <see cref="ParseIndirect"/> then takes only a
+    /// dictionary that ends as an object does.
+    /// </summary>
+    public bool Mends;
+
+    /// <summary>What was left out, and where, or null when nothing was.</summary>
+    public List<(string Message, int At)>? Mended { get; private set; }
+
+    // One damaged byte makes one fault, or two where the key of an entry is damaged and its value is passed over.
+    private const int MostMended = 2;
+
+    private bool MayMend => (Mended?.Count ?? 0) < MostMended;
+
+    private void Mend(string message, int at) => (Mended ??= new()).Add((message, at));
+
+    /// <summary><see cref="ReadDictionary"/> for <see cref="Mends"/>.</summary>
+    private PdfDictionary ReadMended()
+    {
+        int start = Pos - 2;
+        var dict = new PdfDictionary();
+        Values += 2;
+        string? last = null;
+        while (true)
+        {
+            SkipWs();
+            if (Eof) throw new PdfFormatException(Say($"The dictionary that starts at {At(start)}{InObject} has no closing '>>' before the end of the data."));
+            if (_d[Pos] == '>' && Pos + 1 < _d.Length && _d[Pos + 1] == '>') { Pos += 2; return dict; }
+            int at = Pos;
+            if (_d[Pos] != '/')
+            {
+                var noKey = new PdfFormatException(Say($"The dictionary that starts at {At(start)}{InObject} should have a name as its next key at {At(Pos)}, and has {Quoted(((char)_d[Pos]).ToString(), "another character")} there."));
+                if (!MayMend) throw noKey;
+                if (IsDelim(_d[Pos]) || _d[Pos] is (>= (byte)'0' and <= (byte)'9') or (byte)'+' or (byte)'-' or (byte)'.')
+                {
+                    // More of a value than was read as one, as the rest of a reference whose 'R' is damaged.
+                    bool number = !IsDelim(_d[Pos]);
+                    if (!SkipToTheNextKey()) throw noKey;
+                    if (number && last != null) dict.Remove(last);
+                    Mend(Say($"The dictionary that starts at {At(start)}{InObject} has something at {At(at)} that is neither the name of an entry nor its end. It was passed over up to {At(Pos)}") + (number && last != null
+                        ? Say($", and the entry before it, /{Shown(last)}, was left out, because what was passed over looks like the rest of its value. The other entries are read.")
+                        : ". The other entries are read."), at);
+                }
+                else
+                {
+                    // A word where the name of an entry should stand: a name that lost its '/'. The value after it is that of the entry.
+                    string word = ReadKeyword();
+                    ParseObject();
+                    Mend(Say($"The dictionary that starts at {At(start)}{InObject} has the word '{Shown(word)}' at {At(at)}, where the name of an entry should stand. The entry was left out, with its value, up to {At(Pos)}. The other entries are read."), at);
+                }
+                last = null;
+                continue;
+            }
+            Pos++;
+            string key = ReadName();
+            int valueAt = Pos;
+            try
+            {
+                dict[key] = ParseObject();
+                last = key;
+            }
+            catch (PdfFormatException e) when (!e.IsRefusal && MayMend)
+            {
+                Pos = valueAt;
+                if (!SkipToTheNextKey()) throw;
+                Mend(Say($"The entry /{Shown(key)} of the dictionary that starts at {At(start)}{InObject} has a value that cannot be read: ") + e.Message + Say($" The entry was left out, up to {At(Pos)}. The other entries are read."), at);
+                last = null;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Passes over what stands at the position, up to the next name or '>>' that is not inside an array or a
+    /// dictionary that starts on the way. Nothing is read as a value. False at the end of the data and at a word
+    /// that ends an object or starts a stream: what was looked for is not in this object.
+    /// </summary>
+    private bool SkipToTheNextKey()
+    {
+        int depth = 0;
+        for (bool first = true; ; first = false)
+        {
+            SkipWs();
+            if (Eof) return false;
+            byte b = _d[Pos];
+            bool pair = Pos + 1 < _d.Length && _d[Pos + 1] == b;
+            if (b == '/')
+            {
+                if (depth == 0 && !first) return true;
+                Pos++;
+                while (Pos < _d.Length && !IsWs(_d[Pos]) && !IsDelim(_d[Pos])) Pos++;
+            }
+            else if (b == '>' && pair)
+            {
+                if (depth == 0) return true;
+                depth--;
+                Pos += 2;
+            }
+            else if (b == '<' && pair) { depth++; Pos += 2; }
+            else if (b == '<') { while (Pos < _d.Length && _d[Pos] != '>') Pos++; }
+            else if (b == '(')
+            {
+                int open = 0;
+                for (; Pos < _d.Length; Pos++)
+                {
+                    if (_d[Pos] == '\\') Pos++;
+                    else if (_d[Pos] == '(') open++;
+                    else if (_d[Pos] == ')' && --open == 0) { Pos++; break; }
+                }
+            }
+            else if (b == '[') { depth++; Pos++; }
+            else if (b == ']') { if (depth > 0) depth--; Pos++; }
+            else if (IsDelim(b)) Pos++;
+            else
+            {
+                int word = Pos;
+                while (Pos < _d.Length && !IsWs(_d[Pos]) && !IsDelim(_d[Pos])) Pos++;
+                var text = _d.AsSpan(word, Pos - word);
+                if (text.SequenceEqual("endobj"u8) || text.SequenceEqual("obj"u8) || text.SequenceEqual("stream"u8) || text.SequenceEqual("endstream"u8)) return false;
+            }
+        }
+    }
+
     /// <summary>
     /// The generation of the object most recently read by <see cref="ParseIndirect"/>, as the key of an
     /// encrypted object takes it: its low 16 bits.
@@ -429,6 +555,10 @@ internal sealed class PdfParser
         Generation = gen;
         value = ParseObject();
         SkipWs();
+        // What was read without an entry is taken only where it is a dictionary and the object ends after it: the
+        // dictionary of a stream may have lost what says how its data is packed, and damage to a bracket moves the end.
+        if (Mended != null && !(value is PdfDictionary && Match("endobj")))
+            throw new PdfFormatException(Say($"{Who()} is not a dictionary that ends where it should once what cannot be read in it is left out."));
         if (withData && value is PdfDictionary dict && Match("stream"))
         {
             if (Pos < _d.Length && _d[Pos] == '\r') Pos++;
@@ -1062,11 +1192,21 @@ internal sealed partial class PdfReader
             if (e.A <= 0 || e.A >= _d.Length)
                 throw new PdfFormatException(Say($"The table gives byte {(e.A > 0 ? e.A - _placesFrom : e.A)} for it{FromTheHeader}, and the file has {_d.Length} bytes."));
             var p = new PdfParser(_d, this, (int)e.A);
-            int actual = p.ParseIndirect(out var value);
+            int actual;
+            PdfObject value;
+            List<Held>? mended = null;
+            try { actual = p.ParseIndirect(out value); }
+            // What says how the file is encrypted is used whole or not at all.
+            catch (PdfFormatException failure) when (!failure.IsRefusal && !_settingUpEncryption)
+            {
+                if (ReadMended((int)e.A, out p, out mended) is not { } read) throw;
+                (actual, value) = (p.ObjectNumber == num ? num : -1, read);
+            }
             if (actual != num)
                 throw new PdfFormatException(actual < 0
                     ? Say($"At byte {e.A}, where the table has it, the file has an object with a number that no object can have.")
                     : Say($"At byte {e.A}, where the table has it, the file has object {actual}."));
+            foreach (var w in mended ?? []) Warn(w.Kind, w.Message, w.ObjectNumber, w.Offset, w.Cause);
             generation = p.Generation;
             return _decryptor is null ? value : _decryptor.DecryptObject(value, num, p.LastGeneration, this);
         }
@@ -1125,6 +1265,31 @@ internal sealed partial class PdfReader
         // An object in an object stream has generation 0: there is nowhere to write another.
         generation = 0;
         return stream.Objects[e.B];
+    }
+
+    /// <summary>
+    /// NUXPDF-140. Reads an object that could not be read a second time, as a dictionary without the entries that
+    /// cannot be read: one or two, as one damaged byte makes them. An object in an object stream is not read so.
+    /// This takes as long again as the first reading did, once for each time the object is read.
+    /// </summary>
+    /// <param name="at">Where the object is.</param>
+    /// <param name="p">What read it.</param>
+    /// <param name="said">What there is to report: what was left out, and what else reading it had to say.</param>
+    /// <returns>The dictionary, or null when the object cannot be read so either.</returns>
+    private PdfDictionary? ReadMended(int at, out PdfParser p, out List<Held> said)
+    {
+        p = new PdfParser(_d, this, at) { Mends = true };
+        var outer = _holding;
+        _holding = said = new List<Held>();
+        try
+        {
+            p.ParseIndirect(out var value);
+            if (p.Mended is null) return null;
+            foreach (var (message, where) in p.Mended) said.Add(new Held(PdfWarningKind.ObjectRepaired, message, p.ObjectNumber > 0 ? p.ObjectNumber : null, where, null));
+            return (PdfDictionary)value;
+        }
+        catch (PdfFormatException e) when (!e.IsRefusal) { return null; }
+        finally { _holding = outer; }
     }
 
     /// <summary>

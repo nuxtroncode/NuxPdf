@@ -83,6 +83,7 @@ public enum PdfWarningKind
     /// Or, when pages with layers are imported: the settings that say how layers are shown are damaged, which both
     /// documents list, or not all of them could be carried over, which the document the pages come into lists, also
     /// when the source was opened with <see cref="PdfOpenOptions.Strict"/>. See <see cref="PdfDocument.ImportPages"/>.
+    /// Or one or two entries of a dictionary could not be read and were left out, so that the other entries are not lost with them.
     /// </summary>
     ObjectRepaired,
     /// <summary>

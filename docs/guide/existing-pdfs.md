@@ -714,6 +714,17 @@ TrailerRepaired: The file has no trailer that could be read, which is where a PD
   `CrossReferenceRebuilt` says so. Where the objects have to be looked for, as above, in a file whose last save
   is cut off, the objects of that save that are still there are used with those of the save before it: the
   document can be a mix of two states, and a warning of the kind `CrossReferenceRebuilt` says that.
+- A file that is written for old and new readers keeps objects in object streams, has them as free in its
+  table, and names the cross-reference stream that lists them in a last table of its own. Where the file is
+  cut off in that last table, the stream is read all the same, so the document keeps its pages, and
+  `LastSaveNotRead` says so. Where it is cut off exactly before that table, nothing in the file shows that
+  something is missing: the objects in object streams are missing from the document then.
+- One entry of a dictionary that cannot be read, a value that is no value or a name that lost its `/`, no
+  longer loses the whole object, a page for one. The dictionary is read without that entry, and
+  `ObjectRepaired` says which entry was left out. This is done for a dictionary that stands by itself as an
+  object, and for two entries at the most. The object is still lost, with `ObjectUnreadable`, where a byte
+  is damaged that opens or closes a string, an array or a dictionary, where the object is a stream or is in
+  an object stream, and where it says how the file is encrypted.
 - An object stream starts with a list that says where each of its objects starts. Where the list gives a
   place and the objects of the stream, which stand one after the other, show that the object does not start
   there, that object is not used: it is missing, and `ObjectUnreadable` says so. A stream in which something

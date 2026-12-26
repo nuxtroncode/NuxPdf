@@ -59,7 +59,41 @@ internal sealed partial class PdfReader
         // Set before the table is read: where that one cannot be used either, the objects are looked for, and what is said of the later save is said then.
         _laterSave = (PdfWarningKind.LastSaveNotRead, Say($"The file was saved again after the save that is read, and the end of that later save is lost. It begins at byte {begins}. ") + lost
             + Say($" Whether all its objects are there cannot be told without the table, so the {whole} that are whole are not used: the document is shown as it was before that save."), begins);
-        ReadTablesFrom(offset, out _);
+        var tables = ReadTablesFrom(offset, out _);
+        // Nothing but a table follows the word, so that save has no objects of its own.
+        if (_d[begins] == 'x' && StreamThatTheLostTableNamed(begins, tables) is { } stream)
+            _laterSave = (PdfWarningKind.LastSaveNotRead, _laterSave.Value.Message + Say($" That save was a table and no more. The table that is read has objects as free that the cross-reference stream at byte {stream} lists, which no table names: a file written for old and new readers has such a stream, and the table that is lost named it. The stream was read for those objects."), begins);
+    }
+
+    /// <summary>
+    /// NUXPDF-140. A file that is written for old and new readers has objects in object streams, which its table
+    /// has as free, and a cross-reference stream that lists them. A table names that stream (/XRefStm), and it can
+    /// be a table of its own at the end of the file, with no entries. Where that one is cut off, the table before
+    /// it is read, and every object in an object stream is missing: the page tree for one, so the document has no
+    /// pages. So the last cross-reference stream before the table that is lost is looked for. One that no table
+    /// names is read as the lost table would have had it read: for the objects that the tables have as free, and
+    /// those they do not have.
+    /// </summary>
+    /// <param name="begins">Where the table that is lost begins.</param>
+    /// <param name="read">Where the tables are that were read.</param>
+    /// <returns>Where the stream is, or null when there is none or it changes nothing.</returns>
+    private int? StreamThatTheLostTableNamed(int begins, HashSet<long> read)
+    {
+        int stream = LastTable(0, begins, d => true, table: false);
+        if (stream < 0 || read.Contains(stream)) return null;
+        var entries = _xref.ToArray();
+        var free = new HashSet<int>(ByNumber.Instance);
+        foreach (var (number, entry) in entries) if (entry.Type == 0) free.Add(number);
+        try
+        {
+            ReadXrefSection(stream, free, out _, out _);
+            if (_xref.Count > entries.Length || free.Any(number => _xref[number].Type != 0)) return stream;
+        }
+        catch (PdfFormatException e) when (!e.IsRefusal) { }
+        catch (PdfNotSupportedException) { }
+        _xref.Clear();
+        foreach (var (number, entry) in entries) _xref[number] = entry;
+        return null;
     }
 
     /// <summary>
@@ -107,7 +141,30 @@ internal sealed partial class PdfReader
         if (rest.StartsWith("xref"u8) && (rest.Length == 4 || PdfParser.IsWs(rest[4]))) return at;
         // The two numbers and the word 'obj' that an object begins with, and the word ends there.
         var p = new PdfParser(_d, null, at);
-        return p.StartsAnObject() && (p.Pos >= _d.Length || PdfParser.IsWs(_d[p.Pos]) || PdfParser.IsDelim(_d[p.Pos])) ? at : -1;
+        if (p.StartsAnObject()) return p.Pos >= _d.Length || PdfParser.IsWs(_d[p.Pos]) || PdfParser.IsDelim(_d[p.Pos]) ? at : -1;
+        return IsCutOffWhereASaveBegins(rest) ? at : -1;
+    }
+
+    /// <summary>
+    /// NUXPDF-140. Whether the file ends within the first bytes of a save: in the word 'xref', or in the two numbers
+    /// and the word 'obj' that an object begins with, as '12 0 ob' does. Nothing else follows the end of a file and reads so.
+    /// </summary>
+    private static bool IsCutOffWhereASaveBegins(ReadOnlySpan<byte> rest)
+    {
+        if (rest.Length < 4) { if ("xref"u8.StartsWith(rest)) return true; }
+        int at = 0;
+        for (int number = 0; number < 2; number++)
+        {
+            int digits = at;
+            while (at < rest.Length && rest[at] is >= (byte)'0' and <= (byte)'9') at++;
+            if (at == digits) return false;
+            if (at == rest.Length) return true;
+            int space = at;
+            while (at < rest.Length && PdfParser.IsWs(rest[at])) at++;
+            if (at == space) return false;
+            if (at == rest.Length) return true;
+        }
+        return "ob"u8.StartsWith(rest[at..]);
     }
 
     /// <summary>
