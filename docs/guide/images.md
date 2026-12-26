@@ -184,9 +184,9 @@ The image claims to be 30,000 by 30,000 pixels, 900,000,000 in all. Images of mo
   says too, is looked at more closely: rows from four places, where the file is longest for its rows, are
   compressed to see, and where that gains more than a tenth the picture is compressed again. That is done for
   rows of up to 256 KB each, which is colour up to about 87,000 pixels wide, in a picture of up to 16 MB or
-  of up to 128 times its file. So a page of text or a wide plot that a program saved quickly comes out at
-  about the size it has when it is saved well, and takes as long to load as a picture that is compressed
-  again: a colour page of text of A4 at 300 dots per inch, in a file of 280 KB, came to 131 KB and took 0.04
+  of up to 128 times its file. So a page of text or a wide plot that a program saved quickly comes out much
+  smaller, though not always as small as when it is saved well, and takes as long to load as a picture that is
+  compressed again: a colour page of text of A4 at 300 dots per inch, in a file of 280 KB, came to 131 KB and took 0.04
   seconds in place of 0.001 on one server. A file
   of a megabyte that says "quickly" can so have a picture as large as the default limits allow compressed
   again, at the cost the table below gives for the slowest picture.
