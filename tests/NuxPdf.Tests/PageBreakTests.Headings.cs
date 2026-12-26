@@ -311,6 +311,27 @@ public static partial class PageBreakTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public static void WhatFollowsEndlessSpaceInACellStartsTheNextPage(bool twoCells)
+    {
+        // Endless space ends the page of its cell, as it ends the page in the text of a section.
+        var doc = Doc(out var s);
+        s.AddParagraph("A001");
+        var row = s.AddTable().AddRow();
+        var cell = row.AddCell();
+        cell.AddSpacer(double.PositiveInfinity);
+        cell.AddParagraph("C001");
+        if (twoCells) row.AddCell("D001");
+        s.AddParagraph("N001");
+        var pages = Pages(doc);
+        Equal(twoCells ? "A001 D001 | C001 N001" : "A001 | C001 N001", string.Join(" | ", pages.Select(page => page.AllText)));
+        True(pages[1].Texts.Single(t => t.Shown == "C001").Y < 100, "the text is at the top of its page");
+        // The part of the row with the space reaches the bottom margin: so do the lines around its cells.
+        Near(Bottom, pages[0].Lines.Max(line => Math.Max(line.Y1, line.Y2)), "where the lines of the first part of the row end:");
+    }
+
     [Fact]
     public static void RtfKeepsBlankSpaceAndARuleAfterAHeadingWithTheNext()
     {

@@ -347,6 +347,12 @@ internal abstract class Fragment
 
 internal sealed class GapFragment : Fragment
 {
+    /// <summary>
+    /// The space was asked for as endless space in a cell. Where its row is divided, the part ends with it, though
+    /// it then holds nothing but space: what follows the space in the cell starts the next page.
+    /// </summary>
+    public bool Endless;
+
     public override void Draw(PdfGraphics g, double x, double y, RenderContext? rc) { }
 }
 
@@ -1199,7 +1205,7 @@ internal sealed class RowFragment : TableRowsFragment
         double room = available - 2 * Padding;
         var head = Clone();
         var tail = Clone();
-        bool moved = false, left = false;
+        bool moved = false, left = false, endless = false;
         foreach (var c in Cells)
         {
             var hc = CloneBox(c);
@@ -1209,7 +1215,9 @@ internal sealed class RowFragment : TableRowsFragment
             // part ends there. Where only space is left, nothing goes on to a next part.
             if (tc.Content.All(f => f is GapFragment)) tc.Content = [];
             tc.GoesOnFrom(c);
-            moved |= hc.Content.Any(f => f is not GapFragment);
+            bool ends = tc.Content.Count > 0 && hc.Content.Count > 0 && hc.Content[^1] is GapFragment { Endless: true };
+            endless |= ends;
+            moved |= ends || hc.Content.Any(f => f is not GapFragment);
             left |= tc.Content.Count > 0;
             head.Cells.Add(hc);
             tail.Cells.Add(tc);
@@ -1218,7 +1226,8 @@ internal sealed class RowFragment : TableRowsFragment
         // Where all of the row fits, it is not divided: it keeps the height it was given. Only space dropped at
         // its foot is taken from it, never its least height.
         if (!left && head.Cells.Select((c, n) => c.Content.Count == Cells[n].Content.Count).All(same => same)) return null;
-        head.Finish(left ? 0 : LeastHeight);
+        // A part that ends with endless space is as tall as the room it was given.
+        head.Finish(left ? endless && !double.IsInfinity(available) ? Math.Max(0, available) : 0 : LeastHeight);
         head.TopSpace = TopSpace;
         if (!left) return (head, null);
         tail.Finish(0);
@@ -1726,7 +1735,7 @@ internal static class LayoutEngine
             {
                 // In a cell endless space is as tall as the paper: the row has a height that can be divided and drawn.
                 double space = ctx.InCell && double.IsPositiveInfinity(s.Height) ? (ctx.Setup ?? ctx.Document?.PageSetup ?? new PageSetup()).Effective.Height : s.Height;
-                return new List<Fragment> { new GapFragment { Height = space, TrailingSpace = space } };
+                return new List<Fragment> { new GapFragment { Height = space, TrailingSpace = space, Endless = space != s.Height } };
             }
             case HorizontalLine r:
                 return new List<Fragment> { new RuleFragment { Pen = r.Pen, Width = width, TopSpace = r.SpaceBefore, Offset = r.Pen.Width / 2, Height = r.Pen.Width + r.SpaceAfter, TrailingSpace = r.SpaceAfter } };
