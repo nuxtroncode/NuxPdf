@@ -74,6 +74,7 @@ public static class GuideExceptionTests
         ("forms DBF2339F", nameof(Forms_FlattenInStrictModeRefusesAPageWhoseContentIsNoStreamAndChangesNothing)),
         ("forms 9DD77789", nameof(Forms_AfterFlattenThePdfHasNoFormAndAFormKeptFromBeforeHasNoFields)),
         ("forms 7DD1A607", nameof(Forms_SettingAFieldKeptFromBeforeFlattenThrowsInvalidOperation)),
+        ("forms 7379433E", nameof(Forms_AFieldOfARemovedPageIsNotThereAndIsNotSet)),
         ("forms 0B984F3A", nameof(Forms_SavingAFormOpenedWithoutItsOwnerPasswordThrowsPdfPasswordExceptionUnlessOnlyValuesWereChangedAndTheFilePermitsIt)),
         ("forms 18945D83", nameof(Forms_AReadOnlyFieldSetWithoutTheOwnerPasswordIsRefusedWhenTheFileIsSaved)),
         ("forms 209F6E9E", nameof(Forms_SavingIntoAFolderThatDoesNotExistThrowsDirectoryNotFound)),
@@ -329,6 +330,21 @@ public static class GuideExceptionTests
         Assert.Null(pdf.Form);
         Assert.Equal(PdfWarningKind.ObjectRepaired, Assert.Single(pdf.Warnings).Kind);
         Assert.Contains(" Do", TestSupport.ContentOf(pdf.Pages[0]));
+    }
+
+    /// <summary>A field that was only on a page that was removed.</summary>
+    [Fact]
+    public static void Forms_AFieldOfARemovedPageIsNotThereAndIsNotSet()
+    {
+        var pdf = PdfDocument.Open(TestSupport.Asset("form.pdf"));
+        var kept = pdf.Form!.Fields.First(field => field.Type == PdfFieldType.Text);
+        var box = pdf.Form.Fields.First(field => field.Type == PdfFieldType.CheckBox);
+        pdf.AddPage();
+        pdf.RemovePage(0);
+        Assert.Null(pdf.Form.FindField(kept.Name));
+        Assert.Contains("removed", Assert.Throws<KeyNotFoundException>(() => pdf.Form[kept.Name]).Message);
+        Assert.Contains("removed", Assert.Throws<InvalidOperationException>(() => kept.SetValue("x")).Message);
+        Assert.Contains("removed", Assert.Throws<InvalidOperationException>(() => box.SetChecked(true)).Message);
     }
 
     [Fact]

@@ -551,7 +551,7 @@ public sealed class PdfGraphics : IDisposable
         {
             Setup(pen, fill);
             var builder = new PdfPathBuilder(this, _sb);
-            try { build(builder); }
+            try { _page.Document.RunOfTheProgram(() => build(builder)); }
             finally { builder.Done = true; }
             if (builder.Refused is { } refused) throw refused;
             Paint(pen, fill);

@@ -183,4 +183,5 @@ doc.Save("attendance.pdf");
 ## Not supported
 
 - Text does not flow around a frame, and content that is taller than a frame is not carried on to the
-  next page. A frame without a `Height` whose content runs off the paper is not warned about.
+  next page. A frame without a `Height` whose content runs off the paper is not warned about, and nor is a frame
+  that is placed off the paper.
