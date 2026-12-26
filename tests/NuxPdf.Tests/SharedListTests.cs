@@ -549,9 +549,9 @@ public static class SharedListTests
         var other = source.AddPage();
         _ = source.Catalog;
         Equal("00", Marks(Part(source, 0).ToArray()));
-        // The added page alone has this one, until the first page gets it too.
+        // The added page alone has this one, until the first page gets it too. It shows nothing, and what its list names is of the other pages (NUXPDF-174).
         other.Dictionary["Resources"] = new PdfRef(new PdfDictionary { ["XObject"] = new PdfDictionary(source.Pages[1].Dictionary.GetDict("Resources")!.GetDict("XObject")!) });
-        Equal(2, Lists(Part(source, 2), "XObject")[0], "a list of its own, whole:");
+        Equal(0, Lists(Part(source, 2), "XObject")[0], "a list of its own:");
         source.Pages[0].Dictionary["Resources"] = other.Dictionary["Resources"];
         Equal("00", Marks(Part(source, 0).ToArray()), "shared now:");
     }
@@ -726,8 +726,9 @@ public static class SharedListTests
     /// Two pages. Something of the first has the list of the second as its own, and draws under a name that this list lacks:
     /// viewers take that from the page. What is drawn so has no list, and takes its picture from the list it is drawn within.
     /// </summary>
-    private static byte[] DrawnUnderALackingName(string way, string ofSecond = "/Resources @l2")
+    private static byte[] DrawnUnderALackingName(string way, bool copy)
     {
+        const string ofSecond = "/Resources @l2";
         string list = "", content = "", ofPage = "";
         var objects = new List<(string, string)> { ("g", Stream(Form, "/Im1 Do")) };
         switch (way)
@@ -742,35 +743,342 @@ public static class SharedListTests
         return Make([("catalog", "<</Type /Catalog /Pages @pages>>"), ("pages", "<</Type /Pages /Count 2 /Kids [@p0 @p1]>>"),
             ("p0", $"<</Type /Page /Parent @pages /MediaBox [0 0 100 100] /Resources <<{list}>> /Contents @c0 {ofPage}>>"), ("c0", Stream("", content)),
             ("p1", $"<</Type /Page /Parent @pages /MediaBox [0 0 100 100] {ofSecond} /Contents @c1>>"), ("c1", Stream("", "/Y Do")),
-            ("l2", "<</XObject <</Im1 @x /Y @y>>>>"), ("x", Stream(Form, "% MARK00\n0 0 1 rg 10 10 60 40 re f")), ("y", Stream(Form, "% MARK01\n1 0 0 rg 0 0 9 9 re f")), .. objects]);
+            ("l2", "<</XObject <</Im1 @x /Y @y>>>>"), ("x", Stream(Form, "% MARK00\n0 0 1 rg 10 10 60 40 re f")), ("y", Stream(Form, "% MARK01\n1 0 0 rg 0 0 9 9 re f")),
+            .. objects.Select(one => (one.Item1, copy ? one.Item2.Replace("/Resources @l2", "/Resources <</XObject <</Im1 @x /Y @y>>>>") : one.Item2))]);
     }
 
     /// <summary>
-    /// A list of a form, a font or an appearance stays whole where its content draws under a name that the list lacks and that
-    /// other content has: the picture that is shown through it was lost, without a word (NUXPDF-174).
+    /// The list of a form, a font or an appearance keeps what is drawn with it by content that has no list, where its own content
+    /// draws that under a name which the list lacks and a page has: the picture that is shown so was lost, without a word (NUXPDF-174).
     /// </summary>
     [Theory, InlineData("form"), InlineData("glyph of the page"), InlineData("appearance"), InlineData("font")]
-    public static void AListStaysWholeWhereItsContentDrawsUnderANameItLacks(string way)
+    [InlineData("form", true), InlineData("glyph of the page", true), InlineData("appearance", true), InlineData("font", true)]
+    public static void AListKeepsWhatIsDrawnWithItUnderANameItLacks(string way, bool copy = false)
     {
-        byte[] file = DrawnUnderALackingName(way);
-        void Told(PdfDocument by, string after) => True(by.Warnings.Count(warning => warning.Kind == PdfWarningKind.StreamNotDecoded && warning.Message.Contains("cannot tell")) == 1, $"one warning after {after}: {string.Join(" / ", by.Warnings)}");
+        // The list of the second page itself, or a list of its own that names the same.
+        byte[] file = DrawnUnderALackingName(way, copy);
         var part = Part(PdfDocument.Open(file), 0);
-        Equal("00 01", Marks(part.ToArray()), "imported:");
-        Told(part, "an import");
+        Equal("00", Marks(part.ToArray()), "imported:");
         var pdf = PdfDocument.Open(file);
         pdf.RemovePage(1);
-        Equal("00 01", Marks(pdf.ToArray()), "removed:");
-        Told(pdf, "a save");
-        if (way != "appearance")
+        Equal("00", Marks(pdf.ToArray()), "removed:");
+        var target = new PdfDocument();
+        target.AddPage().Graphics.DrawPage(PdfDocument.Open(file).Pages[0], 0, 0, 100);
+        if (way != "appearance") Equal("00", Marks(target.ToArray()), "drawn:");
+        Equal(0, part.Warnings.Count + pdf.Warnings.Count + target.Warnings.Count(warning => warning.Kind != PdfWarningKind.AnnotationsNotDrawn), "warnings:");
+        Equal("00", Marks(Part(PdfDocument.Open(file, new PdfOpenOptions { Strict = true }), 0).ToArray()), "imported in strict mode:");
+    }
+
+    /// <summary>A name that leads to more than a few things in the lists of the pages is not followed: all of the list is kept, with a warning, and strict mode refuses.</summary>
+    [Fact]
+    public static void AListStaysWholeWhereANameItLacksLeadsToMany()
+    {
+        string file0 = Encoding.Latin1.GetString(DrawnUnderALackingName("form", copy: false));
+        var pages = Simple(12);
+        byte[] file = Make([("catalog", "<</Type /Catalog /Pages @pages>>"), ("pages", $"<</Type /Pages /Count 12 /Kids [{string.Join(' ', Enumerable.Range(0, 12).Select(i => $"@page{i}"))}]>>"),
+            ("list", "<</XObject <</Im1 @shown /Y @x1>>>>"), ("shown", Stream(Form, "% MARK99\n")), ("f", Stream(Form + " /Resources @list", "/G Do")),
+            .. Enumerable.Range(0, 12).SelectMany(i => new[]
+            {
+                ($"page{i}", $"<</Type /Page /Parent @pages /MediaBox [0 0 100 100] /Resources {(i == 1 ? "@list" : $"<</XObject <</F @f /G @g{i}>>>>")} /Contents @c{i}>>"), ($"c{i}", Stream("", i == 1 ? "/Y Do" : "/F Do")),
+                ($"g{i}", Stream(Form, "/Im1 Do")), pages[i].Objects[0],
+            })]);
+        var part = Part(PdfDocument.Open(file), 0);
+        Equal("01 99", Marks(part.ToArray()), "imported:");
+        Equal(1, part.Warnings.Count(warning => warning.Kind == PdfWarningKind.StreamNotDecoded && warning.Message.Contains("cannot tell")), "told:");
+        Assert.Throws<PdfFormatException>(() => Part(PdfDocument.Open(file, new PdfOpenOptions { Strict = true }), 0));
+        var pdf = PdfDocument.Open(file);
+        pdf.RemovePage(1);
+        True(Marks(pdf.ToArray()).Contains("01 "), "removed: everything of the list is kept");
+        Equal(1, pdf.Warnings.Count(warning => warning.Message.Contains("cannot tell")), "told after a save:");
+    }
+
+    // ---- lists of the pages' own that name what all pages show (NUXPDF-174) ---------------------------------------
+
+    /// <summary>
+    /// The pages as some programs write them: each with a list of its own that names what all pages show, written into the
+    /// page ("own") or as an object ("object").
+    /// </summary>
+    private static byte[] ListsOfTheirOwn(IReadOnlyList<Shown> pages, string how = "own", params (string Name, string Body)[] objects)
+    {
+        string all = "<<" + string.Concat(pages.SelectMany(page => page.Lists).GroupBy(list => list.Kind, list => list.Entries).Select(kind => $"/{kind.Key} <<{string.Join(' ', kind)}>> ")) + ">>";
+        return Make([("catalog", "<</Type /Catalog /Pages @pages>>"), ("pages", $"<</Type /Pages /Count {pages.Count} /Kids [{string.Join(' ', pages.Select((_, i) => $"@page{i}"))}]>>"),
+            .. pages.SelectMany((page, i) => page.Objects.Append(($"page{i}", $"<</Type /Page /Parent @pages /MediaBox [0 0 100 100] /Resources {(how == "own" ? all : $"@list{i}")} {page.OfPage} /Contents [{string.Join(' ', page.Content.Select((_, part) => $"@c{i}_{part}"))}]>>"))
+                .Concat(how == "own" ? [] : [($"list{i}", all)])
+                .Concat(page.Content.Select((content, part) => ($"c{i}_{part}", Stream("", content))))),
+            .. objects]);
+    }
+
+    /// <summary>
+    /// For every way that content leads to something, with a list of its own for each page that names what all pages show: a
+    /// page takes along the pictures, forms and patterns that it shows and not those of the others, and looks as it did.
+    /// What a font, a graphics state written into the list or a layer holds comes along as before.
+    /// </summary>
+    [Theory, InlineData("own"), InlineData("object")]
+    public static void APageWithAListOfItsOwnTakesAlongWhatItShows(string how)
+    {
+        var ways = Ways().Where(way => !way.What.Contains("shared list")).ToList();
+        // Marks are numbered as in Ways, so the pages are told by their place there.
+        var marks = Ways().Select((way, i) => (way, i)).Where(one => !one.way.What.Contains("shared list")).Select(one => one.i).ToList();
+        byte[] file = ListsOfTheirOwn(ways, how);
+        int[] all = [.. Enumerable.Range(0, ways.Count)];
+        // Not in a list as a reference to a picture, form or pattern, so in every page's list for good.
+        int[] always = [.. all.Where(page => ways[page].What is "mask" or "glyph" or "layer")];
+        string Of(IEnumerable<int> pages) => Marks(pages.Union(always).Order().Select(page => marks[page]));
+        var source = PdfDocument.Open(file);
+        foreach (int page in all)
         {
-            var target = new PdfDocument();
-            target.AddPage().Graphics.DrawPage(PdfDocument.Open(file).Pages[0], 0, 0, 100);
-            Equal("00 01", Marks(target.ToArray()), "drawn:");
-            Told(target, "drawing");
+            var part = Part(source, page);
+            Equal(Of([page]), Marks(part.ToArray()), $"imported: {ways[page].What};");
+            Equal("", string.Join(" / ", part.Warnings), $"warnings: {ways[page].What};");
+            var without = PdfDocument.Open(file);
+            without.RemovePage(page);
+            Equal(Of(all.Where(other => other != page)), Marks(without.ToArray()), $"removed: {ways[page].What};");
+            Equal("", string.Join(" / ", without.Warnings), $"warnings after it was removed: {ways[page].What};");
         }
-        var strict = PdfDocument.Open(file, new PdfOpenOptions { Strict = true });
-        Assert.Throws<PdfFormatException>(() => new PdfDocument().ImportPages(strict, 0, 1));
-        // The second page has nothing of that kind.
-        Equal(0, Part(PdfDocument.Open(file), 1).Warnings.Count, "warnings for the other page:");
+        True(source.AsOpened && source.Warnings.Count == 0, "nothing was done to the source");
+        var together = Part(source, all);
+        var half = PdfDocument.Open(file);
+        int[] even = [.. all.Where(page => page % 2 == 0)];
+        foreach (int page in all.Except(even).Reverse()) half.RemovePage(page);
+        Equal(Of(even), Marks(half.ToArray()), "half of it:");
+        var (was, parts, left) = (IndependentReader.RenderAll(file), IndependentReader.RenderAll(together.ToArray()), IndependentReader.RenderAll(half.ToArray()));
+        foreach (int page in all) True(SameLook(was[page], parts[page]), $"{ways[page].What} looks as it did, imported");
+        for (int i = 0; i < even.Length; i++) True(SameLook(was[even[i]], left[i]), $"{ways[even[i]].What} looks as it did, after its neighbours were removed");
+        // All pages in one call, and a save without a removal: nothing is of others, and nothing is looked at.
+        var whole = new PdfDocument();
+        var again = PdfDocument.Open(file);
+        whole.ImportPages(again, 0, all.Length);
+        Equal(Marks(marks), Marks(whole.ToArray()), "all pages in a call:");
+        Equal(0L, again.ListEntriesCounted, "entries gone through:");
+    }
+
+    /// <summary>Pages that each show a form by way of something with a full copy of the page's list, which names the forms of all pages, and a form with such a copy that nothing draws.</summary>
+    private static byte[] CopiesOfTheList(string holder, int count = 3)
+    {
+        // A form that no page draws is kept with what it draws, so the forms around the marks are named only where pages draw them.
+        string list = $"/XObject <<{string.Concat(Enumerable.Range(0, count).Select(i => $"/X{i} @x{i} " + (holder == "form" ? $"/W{i} @w{i} " : "")))}/Junk @junk>>";
+        // Fonts stay in a list, so each page has its own font alone.
+        return Make([("catalog", "<</Type /Catalog /Pages @pages>>"), ("pages", $"<</Type /Pages /Count {count} /Kids [{string.Join(' ', Enumerable.Range(0, count).Select(i => $"@page{i}"))}]>>"),
+            ("junk", Stream(Form + $" /Resources <<{list}>>", "")),
+            .. Enumerable.Range(0, count).SelectMany(i => new[]
+            {
+                ($"page{i}", $"<</Type /Page /Parent @pages /MediaBox [0 0 100 100] /Resources <<{list} /Font <</T @t{i}>>>> /Contents @c{i}>>"),
+                ($"c{i}", Stream("", holder == "form" ? $"/W{i} Do" : "BT /T 1 Tf 10 10 Td (A) Tj ET")),
+                ($"x{i}", Stream(Form, $"% MARK{i:00}\n0 0 1 rg {i} 10 60 40 re f")), ($"w{i}", Stream(Form + $" /Resources <<{list}>>", $"/X{i} Do")),
+                ($"g{i}", Stream("", $"100 0 d0 /X{i} Do")), ($"t{i}", Type3($"@g{i}", $"/Resources <<{list}>>")),
+            })]);
+    }
+
+    /// <summary>
+    /// A form or a Type 3 font that carries a full copy of the page's list brings what its own content names of it. That holds for one
+    /// that nothing draws too, which stays because its page's list names it.
+    /// </summary>
+    [Theory, InlineData("form"), InlineData("font")]
+    public static void WhatCarriesACopyOfThePagesListTakesAlongWhatItShows(string holder)
+    {
+        byte[] file = CopiesOfTheList(holder);
+        Equal("00 01 02", Marks(file), "the file:");
+        for (int page = 0; page < 3; page++)
+        {
+            var part = Part(PdfDocument.Open(file), page);
+            Equal(Marks([page]), Marks(part.ToArray()), "imported:");
+            var target = new PdfDocument();
+            target.AddPage(new PageSize(100, 100)).Graphics.DrawPage(PdfDocument.Open(file).Pages[page], 0, 0, 100);
+            Equal(Marks([page]), Marks(target.ToArray()), "drawn:");
+            var without = PdfDocument.Open(file);
+            without.RemovePage(page);
+            byte[] saved = without.ToArray();
+            Equal(Marks(new[] { 0, 1, 2 }.Where(other => other != page)), Marks(saved), "removed:");
+            Equal(0, part.Warnings.Count + target.Warnings.Count + without.Warnings.Count, "warnings:");
+            var (was, now, drawn) = (IndependentReader.RenderAll(file), IndependentReader.RenderAll(saved), IndependentReader.Render(target.ToArray()));
+            True(SameLook(was[page], IndependentReader.Render(part.ToArray())) && SameLook(was[page], drawn), "the page looks as it did");
+            True(SameLook(was[page == 0 ? 1 : 0], now[0]), "the first page that stays looks as it did");
+        }
+    }
+
+    /// <summary>
+    /// Fonts are not taken out of a list of its own: the settings of a field (/DA) can name one that no content names, and a
+    /// viewer that draws the field anew may look for it there.
+    /// </summary>
+    [Fact]
+    public static void FontsStayInAListOfItsOwn()
+    {
+        byte[] file = Make([("catalog", "<</Type /Catalog /Pages @pages /AcroForm <</Fields [@field] /DA (/Helv 9 Tf) /NeedAppearances true>>>>"), ("pages", "<</Type /Pages /Count 2 /Kids [@p0 @p1]>>"),
+            ("p0", "<</Type /Page /Parent @pages /MediaBox [0 0 100 100] /Resources <</Font <</Helv @font /Other @other>>>> /Contents @c0 /Annots [@field]>>"), ("c0", Stream("", "")),
+            ("field", "<</Type /Annot /Subtype /Widget /FT /Tx /T (t) /V (text) /Rect [10 10 90 30] /P @p0 /AP <</N @look>>>>"), ("look", Stream(Form + " /Resources <</Font <</Helv @font /Other @other>>>>", "")),
+            ("p1", "<</Type /Page /Parent @pages /MediaBox [0 0 100 100] /Resources <</Font <</Helv @font /Other @other>>>> /Contents @c1>>"), ("c1", Stream("", "BT /Helv 9 Tf (a) Tj /Other 9 Tf (b) Tj ET")),
+            ("font", "<</Type /Font /Subtype /Type1 /BaseFont /Helvetica>>"), ("other", "<</Type /Font /Subtype /Type1 /BaseFont /Courier>>")]);
+        var part = Part(PdfDocument.Open(file), 0);
+        var page = PdfDocument.Open(part.ToArray()).Pages[0].Dictionary;
+        Equal("Helv Other", string.Join(' ', page.GetDict("Resources")!.GetDict("Font")!.Entries.Keys), "the page:");
+        var look = (PdfStream)((PdfDictionary)page.GetArray("Annots")!.Items[0].Resolve()).GetDict("AP")!.Get("N")!;
+        Equal("Helv Other", string.Join(' ', look.Dictionary.GetDict("Resources")!.GetDict("Font")!.Entries.Keys), "the appearance:");
+        var without = PdfDocument.Open(file);
+        without.RemovePage(1);
+        Equal("Helv Other", string.Join(' ', PdfDocument.Open(without.ToArray()).Pages[0].Dictionary.GetDict("Resources")!.GetDict("Font")!.Entries.Keys), "after the other page was removed:");
+    }
+
+    /// <summary>
+    /// Where the content of a page cannot be read, all of its list is kept, with a warning, and strict mode refuses: as for a list
+    /// that pages share. A list that names nothing of other pages is not asked what is used of it, so damage in the content of
+    /// its page changes nothing, in strict mode either: also where the lists are too many to look at all of them before
+    /// the content is read.
+    /// </summary>
+    [Theory, InlineData(true, 3), InlineData(false, 3), InlineData(false, 60)]
+    public static void AListOfItsOwnIsKeptWholeAndToldWhereItCannotBeTold(bool namesOthers, int count)
+    {
+        var pages = Simple(count);
+        // More names for the page's own form: 6,000 entries in the lists of the 60 pages.
+        string More(int i) => count == 3 ? "" : string.Concat(Enumerable.Range(0, 99).Select(k => $" /N{k} @x{i}"));
+        // Each page with a list of its own: of all three forms, or of its own form alone.
+        string all = "<</XObject <</X0 @x0 /X1 @x1 /X2 @x2>>>>";
+        byte[] file = Make([("catalog", "<</Type /Catalog /Pages @pages>>"), ("pages", $"<</Type /Pages /Count {count} /Kids [{string.Join(' ', Enumerable.Range(0, count).Select(i => $"@page{i}"))}]>>"),
+            .. Enumerable.Range(0, count).SelectMany(i => pages[i].Objects.Concat([($"page{i}", $"<</Type /Page /Parent @pages /MediaBox [0 0 100 100] /Resources {(namesOthers ? all : $"<</XObject <</X{i} @x{i}{More(i)}>>>>")} /Contents @c{i}>>"),
+                ($"c{i}", i == 1 ? Stream(" /Filter /FlateDecode", "no such data") : Stream("", $"/X{i} Do"))]))]);
+        PdfDocument Open(bool strict = false) => PdfDocument.Open(file, new PdfOpenOptions { Strict = strict });
+        var part = Part(Open(), 1);
+        Equal(namesOthers ? "00 01 02" : "01", Marks(part.ToArray()), "imported:");
+        Equal(namesOthers ? 1 : 0, part.Warnings.Count(warning => warning.Kind == PdfWarningKind.StreamNotDecoded && warning.Message.Contains("cannot tell")), "told:");
+        if (namesOthers) Assert.Throws<PdfFormatException>(() => Part(Open(strict: true), 1));
+        else Equal("01", Marks(Part(Open(strict: true), 1).ToArray()), "imported in strict mode:");
+        // The other pages are in order.
+        Equal("00", Marks(Part(Open(strict: true), 0).ToArray()), "the first page:");
+        if (count > 3)
+        {
+            // Lists that name nothing of each other tell nothing however many are gone through: after 2,000 entries the content is read instead.
+            var source = Open();
+            for (int i = 2; i < count; i++) Equal(i.ToString("00"), Marks(Part(source, i).ToArray()), "a page a call:");
+            True(source.ListEntriesCounted <= 2_200, $"{source.ListEntriesCounted} entries were gone through");
+        }
+        var pdf = Open();
+        pdf.RemovePage(0);
+        Equal(namesOthers ? "00 01 02" : string.Join(' ', Enumerable.Range(1, count - 1).Select(i => i.ToString("00"))), Marks(pdf.ToArray()), "removed:");
+        Equal(namesOthers ? 1 : 0, pdf.Warnings.Count(warning => warning.Message.Contains("cannot tell")), "told after a save:");
+    }
+
+    /// <summary>
+    /// What an annotation of a removed page looks like can have a copy of the list too. What it shows goes with the page, from
+    /// the lists of the pages that stay and from the copy that their annotations have.
+    /// </summary>
+    [Fact]
+    public static void WhatAnAnnotationOfARemovedPageShowsGoesWithIt()
+    {
+        var pages = Simple(3);
+        string all = "<</XObject <</X0 @x0 /X1 @x1 /X2 @x2>>>>";
+        byte[] file = Make([("catalog", "<</Type /Catalog /Pages @pages>>"), ("pages", "<</Type /Pages /Count 3 /Kids [@page0 @page1 @page2]>>"),
+            .. Enumerable.Range(0, 3).SelectMany(i => pages[i].Objects.Concat([
+                ($"page{i}", $"<</Type /Page /Parent @pages /MediaBox [0 0 100 100] /Resources {all} /Contents @c{i} /Annots [<</Type /Annot /Subtype /Stamp /Rect [0 0 100 100] /F 4 /AP <</N @look{i}>>>>]>>"),
+                ($"look{i}", Stream($"{Form} /Resources {all}", $"/X{i} Do")), ($"c{i}", Stream("", "0 g"))]))]);
+        var pdf = PdfDocument.Open(file);
+        pdf.RemovePage(1);
+        Equal("00 02", Marks(pdf.ToArray()), "removed:");
+        Equal(0, pdf.Warnings.Count, "warnings:");
+        Equal("02", Marks(Part(PdfDocument.Open(file), 2).ToArray()), "imported:");
+    }
+
+    // ---- what lists of their own cost -----------------------------------------------------------------------
+
+    /// <summary>
+    /// Five thousand pages, each with a list of its own, an object, that names the same 200 forms. A page a call looks at the
+    /// lists of two pages to see that what a list names is of others, not at all 5,000, and takes along one form.
+    /// </summary>
+    [Fact]
+    public static void APageACallOfListsOfTheirOwnLooksAtFewLists()
+    {
+        const int Pages = 5_000, Names = 200;
+        string names = string.Concat(Enumerable.Range(0, Names).Select(i => $"/X{i} @x{i} "));
+        byte[] file = Make([("catalog", "<</Type /Catalog /Pages @pages>>"), ("pages", $"<</Type /Pages /Count {Pages} /Kids [{string.Join(' ', Enumerable.Range(0, Pages).Select(i => $"@page{i}"))}]>>"),
+            .. Enumerable.Range(0, Names).Select(i => ($"x{i}", Stream(Form, $"% MARK{i:00}\n"))),
+            .. Enumerable.Range(0, Pages).SelectMany(i => new[] { ($"page{i}", $"<</Type /Page /Parent @pages /MediaBox [0 0 100 100] /Resources <</XObject @list{i}>> /Contents @c{i}>>"), ($"list{i}", $"<<{names}>>"), ($"c{i}", Stream("", $"/X{i % Names} Do")) })]);
+        var source = PdfDocument.Open(file);
+        var one = Part(source, 2_700);
+        Assert.Equal([1], Lists(one, "XObject"));
+        True(source.ListEntriesCounted <= 3 * (Names + 1), $"{source.ListEntriesCounted} entries were gone through for one page");
+        for (int attempt = 1; ; attempt++)
+        {
+            source = PdfDocument.Open(file);
+            var (seconds, bytes) = ThreadCpu.Cost(() => { for (int i = 0; i < Pages; i++) Assert.Equal([1], Lists(Part(source, i), "XObject")); });
+            True(source.ListEntriesCounted <= 3 * (Names + 1), $"{source.ListEntriesCounted} entries were gone through for all pages");
+            True(bytes < Pages * (256L << 10), $"{bytes >> 20} MB");
+            if (seconds < 20) break;
+            InTime(attempt < 3, $"a page a call took {seconds:0.00} s, measured three times");
+        }
+    }
+
+    /// <summary>
+    /// A file can pack long lists into little: 300 pages that each name one form 5,000 times, in 100 KB or so. To see that
+    /// the form of the first page is not of others, all would have to be gone through. That ends at 100,000 entries and one for every two
+    /// bytes of the file: the list comes whole, as it always did, with a warning, and strict mode refuses.
+    /// </summary>
+    [Fact]
+    public static void ListsThatNameMoreThanTheFileHasBytesAreNotGoneThrough()
+    {
+        var made = new PdfDocument();
+        PdfRef Shows(string mark) => new(PdfStream.Create(Encoding.Latin1.GetBytes($"% {mark}\n"), dict: new PdfDictionary { ["Type"] = new PdfName("XObject"), ["Subtype"] = new PdfName("Form"), ["BBox"] = new PdfArray(0, 0, 9, 9) }));
+        var (first, other, unused) = (Shows("MARK00"), Shows("MARK01"), Shows("MARK02"));
+        string Short(int i) => string.Concat((char)('a' + i % 26), (char)('a' + i / 26 % 26), (char)('a' + i / 676));
+        for (int page = 0; page < 300; page++)
+        {
+            var names = new PdfDictionary();
+            if (page == 0) (names["A"], names["B"]) = (first, unused);
+            else for (int i = 0; i < 5_000; i++) names[Short(i)] = other;
+            var added = made.AddPage();
+            added.Dictionary["Resources"] = new PdfDictionary { ["XObject"] = names };
+            added.Dictionary["Contents"] = new PdfRef(PdfStream.Create(Encoding.Latin1.GetBytes(page == 0 ? "/A Do" : "/bbb Do")));
+        }
+        byte[] file = made.ToArray();
+        True(300 * 5_000 > PdfDocument.ListEntriesFree + file.Length / PdfDocument.BytesPerListEntry + 100_000, $"the file has {file.Length} bytes");
+        var source = PdfDocument.Open(file);
+        var part = new PdfDocument();
+        var (seconds, _) = ThreadCpu.Cost(() => part.ImportPages(source, 0, 1));
+        Equal("00 02", Marks(part.ToArray()), "imported:");
+        Equal(1, part.Warnings.Count(warning => warning.Kind == PdfWarningKind.StreamNotDecoded && warning.Message.Contains("cannot tell")), "told:");
+        True(source.ListEntriesCounted <= PdfDocument.ListEntriesFree + file.Length / PdfDocument.BytesPerListEntry + 5_001, $"{source.ListEntriesCounted} entries were gone through");
+        InTime(seconds < 5, $"it took {seconds:0.00} s");
+        Assert.Throws<PdfFormatException>(() => new PdfDocument().ImportPages(PdfDocument.Open(file, new PdfOpenOptions { Strict = true }), 0, 1));
+        // A page whose list names what the next page names is told at once.
+        Equal("01", Marks(Part(PdfDocument.Open(file), 7).ToArray()), "another page:");
+    }
+
+    /// <summary>
+    /// A cover is removed whose picture every page names in a list of its own and none shows: the picture leaves the file, each list
+    /// is written back where it stood, so that no object is added, and the pages look as they did. A cover whose picture no other
+    /// page names costs no reading of content at all.
+    /// </summary>
+    [Theory, InlineData(true), InlineData(false)]
+    public static void ACoverIsRemovedWithItsPictureThatEveryPageNames(bool named)
+    {
+        byte[] File(int count)
+        {
+            var pages = Simple(count);
+            string list(int i) => $"<</XObject <<{(named || i == 0 ? "/X0 @x0 " : "")}{(i > 0 ? $"/X{i} @x{i}" : "")}>> /ExtGState <</G <</LW 1>>>>>>";
+            return Make([("catalog", "<</Type /Catalog /Pages @pages>>"), ("pages", $"<</Type /Pages /Count {count} /Kids [{string.Join(' ', Enumerable.Range(0, count).Select(i => $"@page{i}"))}]>>"),
+                .. Enumerable.Range(0, count).SelectMany(i => pages[i].Objects.Concat([($"page{i}", $"<</Type /Page /Parent @pages /MediaBox [0 0 100 100] /Resources {list(i)} /Contents @c{i}>>"), ($"c{i}", Stream("", $"/G gs /X{i} Do"))]))]);
+        }
+        int Objects(byte[] pdf) => Regex.Matches(Encoding.Latin1.GetString(pdf), @"\d+ 0 obj").Count;
+        byte[] Saved(PdfDocument pdf) { pdf.CompressObjects = false; return pdf.ToArray(); }
+        byte[] file = File(40);
+        var without = PdfDocument.Open(file);
+        without.RemovePage(0);
+        byte[] saved = Saved(without);
+        Equal(Marks(Enumerable.Range(1, 39)), Marks(saved), "removed:");
+        Equal(0, without.Warnings.Count, "warnings:");
+        // The page, its content and its picture are gone, and nothing came for them.
+        Equal(Objects(Saved(PdfDocument.Open(file))) - 3, Objects(saved), "objects:");
+        True(PdfDocument.Open(saved).Pages.All(page => page.Dictionary.GetDict("Resources")!.GetDict("XObject")!.Entries.Count == 1), "each list names what its page shows");
+        var (was, now) = (IndependentReader.RenderAll(file), IndependentReader.RenderAll(saved));
+        for (int page = 1; page < 40; page += 13) True(SameLook(was[page], now[page - 1]), $"page {page + 1} looks as it did");
+        for (int attempt = 1; ; attempt++)
+        {
+            double Cost(int count)
+            {
+                var pdf = PdfDocument.Open(File(count));
+                pdf.RemovePage(0);
+                return ThreadCpu.Cost(() => pdf.ToArray()).Seconds;
+            }
+            var (few, many) = (Cost(1_000), Cost(8_000));
+            if (many < 24 * Math.Max(few, 0.02)) break;
+            InTime(attempt < 3, $"8,000 pages took {many:0.00} s and 1,000 took {few:0.00} s, measured three times");
+        }
     }
 }

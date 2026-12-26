@@ -250,15 +250,27 @@ the pages that share a list for this and looks for the names in it:
   fields: they do not make a page doubtful, so with `Strict` that is a warning too.
 - When no page is left out, as in `Merge`, the list is copied as it is, and content is not read.
 
-One case is not seen: pages that each have a list of their own, in which a producer names the pictures of
-other pages too. Everything in a page's own list comes along with the page, and so does what form objects of
-different pages share among themselves, and what a form object's own list names of other pages: some programs
-give each form object a full copy of the page's list. `RemovePage` leaves such pictures of a removed page in
-the file as well.
+Some programs give each page a list of its own that names the pictures of all pages, and some give each form
+object a full copy of that list. NuxPdf sees that too:
 
-To pass on one page without them, draw it on a page of a new document with `DrawPage`, which takes along only
-what the page shows. Two things to know: what form objects with a full copy of the list name still comes along,
-and links and form fields are not drawn.
+- From such a list, a picture, form object or pattern is left out when the content does not name it and a page
+  that is left out names it as well. After `RemovePage`, what only removed pages showed leaves the lists of the
+  pages and form objects that stay. Everything else in the list stays as it is.
+- Fonts stay in such a list, and so do layers and property lists. Of graphics states, only one that is an
+  object of its own in the file can be left out; most are written into the list, and those stay.
+- Where the content of such a page cannot be read, everything in its list is kept, with the same warning, and
+  a document opened with `Strict` is refused. So with `Strict`, a part of a file whose pages all name one logo
+  is refused when the content of one of its pages is damaged. The list of a page that names nothing of other
+  pages is copied as it is, whether its content can be read or not.
+- A file can pack very long lists into few bytes. Lists that name more than 100,000 things and one for every
+  two bytes of the file are not gone through: such a list is kept whole, with the warning.
+
+Still kept, without a warning: what form objects of different pages share only among themselves, when no
+page's own list names it; a form object that a list names and no page shows, with what it shows; and what
+the settings of form fields name in a list of their own.
+
+To pass on one page without any of that, draw it on a page of a new document with `DrawPage`, which takes
+along only what the page shows. Links and form fields are not drawn.
 
 ## Remove and move pages
 

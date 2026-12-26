@@ -152,7 +152,8 @@ public static class PlacedPageEntriesTests
         string kinds = $"/Pattern {List("7 0 R")} /Shading {List("10 0 R")} /Properties {List("8 0 R")} /ExtGState {List($"<</LW 1 /HT {halftone}>>")}";
         o.Add($"<</Font {List("5 0 R")} /XObject {List("6 0 R")} /ColorSpace {List("/DeviceGray")} {kinds}>>");
         string inner = R(o.Count);
-        o.Add(S($"/Type /XObject /Subtype /Form /BBox [0 0 9 9] /Resources {inner}", ""));
+        // The form names them all too: of a list of its own, what its content does not name and the page has as well would stay behind (NUXPDF-174).
+        o.Add(S($"/Type /XObject /Subtype /Form /BBox [0 0 9 9] /Resources {inner}", $"% /{string.Join(" /", names)}"));
         // The page has them all by way of a form, and itself those that show and those in a font or a color space.
         o[2] = $"<</Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Contents 4 0 R /Resources <</Font <</T3 {type3} /C0 {cid}>> {kinds} /ColorSpace <</Inks {inks}>> /XObject <</Fm {R(o.Count)}>>>>>>";
         byte[] file = RawPdf.Build("/Root 1 0 R", [.. o]);

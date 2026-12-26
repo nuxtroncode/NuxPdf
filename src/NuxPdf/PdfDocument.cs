@@ -240,7 +240,7 @@ public sealed partial class PdfDocument : IDisposable
     private (DrawingNames Names, int Touches, bool AsOpened)? _namesThatDraw;
 
     /// <summary>
-    /// The names under which the lists of the pages, those that were removed too, have something that can draw, for a state of the
+    /// What the lists of the pages, those that were removed too, have under the names of what can draw, for a state of the
     /// document as <see cref="PagesOfLists"/>. The lists of a file may name about as much as the file has bytes: a file can pack
     /// long lists into little, and then all of a list is kept, as where its content cannot be read.
     /// </summary>
@@ -253,6 +253,20 @@ public sealed partial class PdfDocument : IDisposable
         return names;
     }
     internal const long ListEntriesFree = 100_000, BytesPerListEntry = 2;
+
+    private (NamedByPages Named, int Touches, bool AsOpened)? _namedByPages;
+    /// <summary>For the tests of what an import costs: how many entries of the lists of the pages were gone through to see what they name.</summary>
+    internal long ListEntriesCounted => _namedByPages?.Named.Steps ?? 0;
+
+    /// <summary>What the lists of the pages name, those of removed pages too, for a state of the document as <see cref="PagesOfLists"/>, and within the same bound as <see cref="NamesThatDraw"/>.</summary>
+    private NamedByPages NamedByItsPages()
+    {
+        if (_namedByPages is { } known && known.Touches == Touches && known.AsOpened == AsOpened) return known.Named;
+        var pages = _pages.Select(page => page.Dict).Concat(_removedPages).Distinct<PdfDictionary>(ReferenceEqualityComparer.Instance).ToList();
+        var named = new NamedByPages(pages, PagesOfLists(), _file is null ? long.MaxValue : ListEntriesFree + _file.Length / BytesPerListEntry);
+        _namedByPages = (named, Touches, AsOpened);
+        return named;
+    }
 
     /// <summary>How often imports from this document have asked one of its pages something, whatever was imported. For tests of what an import costs.</summary>
     internal long PagesAskedByImports;

@@ -562,6 +562,10 @@ public sealed partial class PdfDocument
         private readonly LongLists _long = new(shareInner: false);
         // The lists of the forms, fonts and appearances that were copied: see DrawingNames.
         private readonly DrawingNames _met = new();
+        // What the lists of the pages of the source name, and what those lists name that only pages of the call have.
+        private NamedByPages? _named;
+        private readonly Dictionary<PdfObject, int> _namedHere = new(ReferenceEqualityComparer.Instance);
+        private bool _toldOfLists;
         // The lists that were made in this call for fonts. A font can be in the very list that it names, and be no object of its own: the reference ends that ring.
         private readonly Dictionary<PdfObject, PdfRef> _listsOfFonts = new(ReferenceEqualityComparer.Instance);
 
@@ -576,7 +580,68 @@ public sealed partial class PdfDocument
             // What one call may read and look up is limited, and it reads anew what the program can have changed since the last one.
             _used = _source.ContentRead();
             _listsOfFonts.Clear();
-            foreach (var page in pages.Select(page => page.Dict).Distinct(ReferenceEqualityComparer.Instance)) UsedResources.Count((PdfDictionary)page!, _listsHere);
+            var here = pages.Select(page => page.Dict).Distinct<PdfDictionary>(ReferenceEqualityComparer.Instance).ToList();
+            foreach (var page in here) UsedResources.Count(page, _listsHere);
+            // A page can also have a list of its own that names what other pages show. With every page of the source in the call, nothing is of others.
+            _namedHere.Clear();
+            _toldOfLists = false;
+            _named = _source.NamedByItsPages();
+            if (here.Count >= _named.Pages) _named = null;
+            else if (here.Count > 0)
+            {
+                // Only the lists that no other page has are gone through: they are copied whole anyway. What the others name is of other pages.
+                var seen = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
+                long steps = 0;
+                foreach (var page in here) NamedByPages.Count(page, _lists, _namedHere, seen, ref steps, list => _listsHere.GetValueOrDefault(list) >= _lists.GetValueOrDefault(list));
+            }
+        }
+
+        /// <summary>
+        /// Whether a page that is not in the call names something in a list. Null when that is not known: after a look that was to
+        /// end, or because it cannot be told, which is said once for a call.
+        /// </summary>
+        private bool? IsNamedElsewhere(PdfRef what, long until = long.MaxValue)
+        {
+            if (_named is null) return false;
+            var named = _named.ByMoreThan(what, _namedHere.GetValueOrDefault(what), until);
+            if (named is null && _named.Spent && !_toldOfLists)
+            {
+                _toldOfLists = true;
+                _source.CannotTell(DrawingNames.Doubt(spent: true), _target);
+            }
+            return named;
+        }
+
+        // How much of the lists of the pages of a source is gone through, in all its calls, before the content is read instead: see NamesWhatOthersName.
+        private const int Glance = 2_000;
+
+        /// <summary>The kinds of a list that are the own of what draws with it and name something by a reference: only that can be of another page too.</summary>
+        private List<string>? KindsOfItsOwn(PdfDictionary list)
+        {
+            List<string>? kinds = null;
+            if (_named is null || IsElsewhere(list)) return null;
+            foreach (string kind in NamedByPages.Kinds)
+                if (list[kind] is { } entry && !IsElsewhere(entry) && list.GetDict(kind) is { } names && names.Entries.Values.Any(value => value is PdfRef)) (kinds ??= []).Add(kind);
+            return kinds;
+        }
+
+        /// <summary>
+        /// Whether a list of its own names something that a page which does not come names too: the pictures of all pages, in the
+        /// files of some programs. Null when that is not known.
+        /// </summary>
+        /// <param name="list">The list.</param>
+        /// <param name="kinds">Its kinds: see <see cref="KindsOfItsOwn"/>.</param>
+        /// <param name="glance">
+        /// Whether to look at a few lists only. Where the pages name the same, the second list tells. Where they name nothing of each other,
+        /// every list would be read for the first page, and it is less work to see that the page uses all that it names.
+        /// </param>
+        private bool? NamesWhatOthersName(PdfDictionary list, List<string> kinds, bool glance)
+        {
+            long until = glance ? Glance : long.MaxValue;
+            foreach (string kind in kinds)
+                foreach (var value in list.GetDict(kind)!.Entries.Values)
+                    if (value is PdfRef named && IsNamedElsewhere(named, until) is not false and var elsewhere) return elsewhere;
+            return false;
         }
 
         /// <summary>Whether a page that is not in the call that is running has a list of resources. It is given as it stands where it is named.</summary>
@@ -610,7 +675,12 @@ public sealed partial class PdfDocument
             {
                 var list = entry.Resolve() as PdfDictionary ?? (entry.Resolve() as PdfStream)?.Dictionary;
                 if (!page) first._met.Add(list);
-                if (list is null || !(first.IsElsewhere(list) || UsedResources.Kinds.Any(kind => list[kind] is { } names && first.IsElsewhere(names)))) { refused = false; return entry; }
+                if (list is null) { refused = false; return entry; }
+                // Whether a page that does not come has the list, or one kind of it; and for a list of its own, whether one names something in it.
+                bool shared = first.IsElsewhere(list) || UsedResources.Kinds.Any(kind => list[kind] is { } names && first.IsElsewhere(names));
+                var own = first.KindsOfItsOwn(list);
+                bool? ofOthers = own is null ? false : first.NamesWhatOthersName(list, own, glance: true);
+                if (!shared && ofOthers == false) { refused = false; return entry; }
                 UsedResources.Users Find()
                 {
                     var users = first._used.Of(list);
@@ -618,17 +688,29 @@ public sealed partial class PdfDocument
                     else
                     {
                         users.Holder(by);
-                        // What it draws under a name that the list lacks can draw with the list, unseen: then all of it stays.
-                        if (users.Doubt is null && users.MissingNameDraws(first._met, _source.NamesThatDraw()) is not false and var has)
-                            users.Doubt = DrawingNames.Doubt(has);
+                        // What it draws under a name that the list lacks can draw with the list.
+                        users.Doubt ??= users.FollowMissingNames(first._met, _source.NamesThatDraw());
                     }
                     return users;
                 }
                 var names = page ? _source.UsedBy((PdfDictionary)by, list, annotations: true, Find) : new UsedNames(Find());
+                // A list that names nothing of other pages comes as it is, whatever its content is like: that is known before a doubt is told.
+                if (!shared && names.Doubt is not null && (ofOthers ??= first.NamesWhatOthersName(list, own!, glance: false)) != true) { refused = false; return entry; }
                 if (names.Doubt is { } doubt) _source.CannotTell(doubt, _target);
-                refused = false;
                 // Only from the kinds that other pages have too: what is unused in one that only this page has is its own, and stays as it is.
                 var used = names.Doubt is null ? UsedResources.Without(list, names, first.IsElsewhere) : null;
+                if (names.Doubt is null && own is not null)
+                {
+                    // From a list of its own, only what a page that does not come names too: the rest is its own, used or not.
+                    // What is used under another name comes along in any case, so nothing is asked about it.
+                    var named = new HashSet<string>(names.Names, StringComparer.Ordinal);
+                    var inUse = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
+                    foreach (string kind in own)
+                        foreach (var (name, value) in list.GetDict(kind)!.Entries) if (value is PdfRef && named.Contains(name)) inUse.Add(value);
+                    foreach (string kind in own)
+                        if (NamedByPages.Without(list.GetDict(kind)!, named, one => !inUse.Contains(one) && first.IsNamedElsewhere(one) == true) is { } some) (used ??= new PdfDictionary(list))[kind] = some;
+                }
+                refused = false;
                 if (used is null) return entry;
                 // Other pages may take the same of it.
                 foreach (var (kind, some) in used.Entries.ToList()) if (some is not PdfRef) used[kind] = first._long.Once(list[kind]!.Resolve(), some, _source.Touches, _source.AsOpened);
