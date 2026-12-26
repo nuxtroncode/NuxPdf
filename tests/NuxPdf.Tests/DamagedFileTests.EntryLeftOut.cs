@@ -51,7 +51,9 @@ public static partial class DamagedFileTests
         var doc = PdfDocument.Open(file);
         Equal("200", Widths(doc));
         var warning = Assert.Single(doc.Warnings);
-        Equal(PdfWarningKind.ObjectRepaired, warning.Kind);
+        // NUXPDF-210. How the page is turned and what is on it are entries whose loss changes what it shows.
+        bool matters = lost is "Rotate" or "Contents";
+        Equal(matters ? PdfWarningKind.EntryLost : PdfWarningKind.ObjectRepaired, warning.Kind);
         Equal(3, warning.ObjectNumber);
         if (message != null)
         {
@@ -59,7 +61,8 @@ public static partial class DamagedFileTests
             if (lost == "Contents") value = At(file, "0 x");
             if (lost == "Parent") value = At(file, "R /MediaBox");
             int end = At(file, lost == "Contents" ? "/Rotate" : ">>\nendobj\n4 0 obj");
-            Equal(message.Replace("START", $"{start}", StringComparison.Ordinal).Replace("VALUE", $"{value}", StringComparison.Ordinal).Replace("END", $"{end}", StringComparison.Ordinal), warning.Message);
+            Equal(message.Replace("START", $"{start}", StringComparison.Ordinal).Replace("VALUE", $"{value}", StringComparison.Ordinal).Replace("END", $"{end}", StringComparison.Ordinal)
+                + (matters ? $" The object is page 1 of the document as the file was opened, which without this entry {(lost == "Rotate" ? "can be shown turned another way" : "is empty")}." : ""), warning.Message);
         }
         var page = doc.Pages[0].Dictionary;
         foreach (string key in new[] { "Type", "Parent", "MediaBox", "Resources", "Contents", "Rotate" })
@@ -168,7 +171,7 @@ public static partial class DamagedFileTests
         byte[] file = WithPage(WholePage.Replace("/Rotate 180", rotate, StringComparison.Ordinal) + "\nendobjstream\nabc\nendstream");
         var doc = PdfDocument.Open(file);
         Equal("200", Widths(doc));
-        Equal(rotate == "/Rotate 180" ? "" : "ObjectRepaired", string.Join(",", doc.Warnings.Select(w => w.Kind)));
+        Equal(rotate == "/Rotate 180" ? "" : "EntryLost", string.Join(",", doc.Warnings.Select(w => w.Kind)));
         Equal(rotate == "/Rotate 180", doc.Pages[0].Dictionary.ContainsKey("Rotate"));
         Equal("200", Widths(Sound(doc.ToArray())));
     }
