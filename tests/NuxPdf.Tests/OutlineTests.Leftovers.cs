@@ -464,6 +464,27 @@ public static partial class OutlineTests
         Assert.DoesNotContain("SECRET", saved.Text);
     }
 
+    /// <summary>
+    /// NUXPDF-119, point 2. A damaged file can list a bookmark among the annotations of a page. When that page is removed, the
+    /// bookmark is no annotation that goes with it: it stays where it leads to a page that stays, and the list says how many it has.
+    /// </summary>
+    [Theory]
+    [InlineData("/Dest [3 0 R /Fit]")]
+    [InlineData("/A <</Type /Action /S /GoTo /D [3 0 R /FitH 77]>>")]
+    public static void ABookmarkThatARemovedPageListsAsAnAnnotationStaysWithItsCount(string target)
+    {
+        var doc = PdfDocument.Open(WithASecondPageToLookFor("/Outlines 6 0 R", "/Annots [7 0 R 8 0 R]",
+            "<</Type /Outlines /First 7 0 R /Last 7 0 R /Count 2>>", $"<</Title (Stays) /Parent 6 0 R {target} /First 8 0 R /Last 8 0 R /Count 1>>",
+            $"<</Title (SECRET) /Parent 7 0 R {To(3)}>>"));
+        doc.RemovePage(2);
+        var saved = new Saved(doc);
+        Equal("Stays@1", saved.Tree);
+        Assert.DoesNotContain("SECRET", saved.Text);
+        var again = PdfDocument.Open(Encoding.Latin1.GetBytes(saved.Text));
+        Equal("", string.Join(' ', again.Warnings.Select(warning => warning.Kind)), "warnings when it is opened again:");
+        Equal(1, again.Outline.Items.Count, "bookmarks:");
+    }
+
     [Fact]
     public static void WhatAPageThatStaysShowsOrIsStaysWhateverTitleAndTargetItHas()
     {

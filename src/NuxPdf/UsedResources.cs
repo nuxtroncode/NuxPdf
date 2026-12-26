@@ -151,6 +151,35 @@ internal sealed class UsedResources
         /// <summary>A form, a pattern, an appearance or a Type 3 font that has these resources.</summary>
         public void Holder(PdfObject holder) => Visit(holder, 0);
 
+        /// <summary>
+        /// Goes on with the names that content draws with and that neither this list has nor a list of its own. For a form, a font or an
+        /// appearance, a viewer takes such a name from what it is drawn by, a page for one. A form found there that has no list
+        /// draws with the names of this one, which its own content does not show. So what lists of pages, and of what was met,
+        /// have under such a name is looked at as if this drew it: see <see cref="DrawingNames"/>.
+        /// </summary>
+        /// <returns>Why it cannot be told what is used, where a name leads to more than is looked at, or null.</returns>
+        public string? FollowMissingNames(DrawingNames met, DrawingNames? ofPages = null)
+        {
+            for (; _asked < _lackingInOrder.Count && Doubt is null; _asked++)
+            {
+                string name = _lackingInOrder[_asked];
+                if (_asked % 8 == 0 && !Goes(1)) break;
+                bool here = false;
+                foreach (var kind in _kinds) here |= Has(kind, name);
+                if (here) continue;
+                for (var from = met; from is not null; from = ReferenceEquals(from, met) ? ofPages : null)
+                {
+                    if (from.Under(name) is not { } found) return DrawingNames.Doubt(from.Spent);
+                    foreach (var one in found) Visit(one, 1);
+                }
+            }
+            return null;
+        }
+        private int _asked;
+
+        /// <summary>The names that content which draws with the list has in no list of its own.</summary>
+        public IReadOnlyList<string> Lacking => _lackingInOrder;
+
         /// <summary>Content that was read already.</summary>
         public void Content(ReadOnlySpan<byte> content) => Take(read.Scan(content) is var (all, cost) ? (all, cost, null) : ([], 0, "The content of a page names more than NuxPdf keeps here."));
 
@@ -432,4 +461,217 @@ internal sealed class UsedResources
         int brace = name.IndexOfAny((byte)'{', (byte)'}');
         return brace >= 0 && all.Add(NameText.Written(name[..brace])) ? cost + 1 + brace / 32 : cost;
     }
+}
+
+/// <summary>
+/// Which pictures, forms, patterns and graphics states the lists of the pages of a document name, and how many pages
+/// name each (NUXPDF-174). Some programs give every page a list of its own that names what all pages show: a page then
+/// has what another page shows in a list that is no one else's.
+/// </summary>
+/// <remarks>
+/// Only what a list names by a reference counts: what stands in the list itself is in no other. The pages are gone through
+/// one after the other, and only as far as a question needs it, so a page of a file whose pages name the same things is
+/// answered after two lists. The lists of a file may name about as much as the file has bytes. A file can pack long lists
+/// into little; then it is not told, and the caller keeps everything.
+/// </remarks>
+internal sealed class NamedByPages(IReadOnlyList<PdfDictionary> pages, Dictionary<PdfObject, int> lists, long most)
+{
+    /// <summary>
+    /// The kinds of resources that are looked at. Not fonts: the settings of a field can name one that no content names.
+    /// Not layers and lists of properties, which hang on the settings of the document.
+    /// </summary>
+    public static readonly string[] Kinds = ["XObject", "Pattern", "ExtGState"];
+
+    private readonly Dictionary<PdfObject, int> _named = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<PdfObject> _seen = new(ReferenceEqualityComparer.Instance);
+    private int _next;
+
+    /// <summary>How many entries of lists were gone through. For the tests of what it costs, too.</summary>
+    internal long Steps;
+
+    /// <summary>How many pages there are.</summary>
+    public int Pages => pages.Count;
+
+    /// <summary>Whether the lists name more than may be gone through.</summary>
+    public bool Spent => Steps > most;
+
+    /// <summary>
+    /// Whether more pages name something than a number of them. Null when that is not known: because the lists name more than may be
+    /// gone through (<see cref="Spent"/>), or because the look was to end at some number of <see cref="Steps"/>.
+    /// </summary>
+    public bool? ByMoreThan(PdfRef what, int here, long until = long.MaxValue)
+    {
+        while (_named.GetValueOrDefault(what) <= here)
+        {
+            if (_next == pages.Count) return false;
+            if (Spent || Steps > until) return null;
+            Count(pages[_next++], lists, _named, _seen, ref Steps);
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Counts what the lists of a page name, each list once, for as many pages as have it.
+    /// </summary>
+    /// <param name="page">The page.</param>
+    /// <param name="lists">How many pages have each list: see <see cref="UsedResources.Count"/>.</param>
+    /// <param name="named">The count.</param>
+    /// <param name="seen">The lists that were counted.</param>
+    /// <param name="steps">Grows by what was gone through.</param>
+    /// <param name="only">Which lists count, each given as it stands in the page's resources, or null for all.</param>
+    public static void Count(PdfDictionary page, Dictionary<PdfObject, int> lists, Dictionary<PdfObject, int> named, HashSet<PdfObject> seen, ref long steps, Func<PdfObject, bool>? only = null)
+    {
+        steps++;
+        if (page.GetDict("Resources") is not { } resources) return;
+        foreach (string kind in Kinds)
+        {
+            if (resources[kind] is not { } entry || only?.Invoke(entry) == false || resources.GetDict(kind) is not { } names || !seen.Add(names)) continue;
+            int has = Math.Max(1, lists.GetValueOrDefault(entry));
+            steps += names.Entries.Count;
+            foreach (var value in names.Entries.Values) if (value is PdfRef) named[value] = named.GetValueOrDefault(value) + has;
+        }
+    }
+
+    /// <summary>
+    /// The entries of a list without those that are not used and that a page which is not there names too, in their order.
+    /// Null when none of that kind is in it.
+    /// </summary>
+    public static PdfDictionary? Without(PdfDictionary entries, HashSet<string> used, Func<PdfRef, bool> ofOthers)
+    {
+        PdfDictionary? kept = null;
+        int at = 0;
+        foreach (var (name, value) in entries.Entries)
+        {
+            bool goes = value is PdfRef named && !used.Contains(name) && ofOthers(named);
+            if (goes && kept is null)
+            {
+                kept = new PdfDictionary();
+                kept.Entries.EnsureCapacity(entries.Entries.Count - 1);
+                foreach (var (before, its) in entries.Entries.Take(at)) kept[before] = its;
+            }
+            else if (!goes && kept is not null) kept[name] = value;
+            at++;
+        }
+        return kept;
+    }
+}
+
+/// <summary>
+/// What lists of resources have under each name that can draw: a form, a pattern, a font or a graphics state.
+/// </summary>
+/// <remarks>
+/// A form, a font or an appearance with a list of its own can draw under a name that this list lacks. Viewers then look in
+/// the list of what it is drawn by. A form found there that has no list draws with the names of the list it was
+/// drawn within, so that list is used in a way that its own content does not show. What a name can lead to is asked here:
+/// whatever a list of a page, of anything that the pages draw, or of something met so far has under it. The lists are gone
+/// through only when the first name is asked for, and all of them before it is answered. A name that leads to more than a few different things is not followed: then all of the list is kept.
+/// </remarks>
+/// <param name="most">How much of the lists is gone through.</param>
+/// <param name="below">Whether the lists of what a list names, and of what the annotations of a page look like, are gone through with it.</param>
+internal sealed class DrawingNames(long most = long.MaxValue, bool below = true)
+{
+    private static readonly string[] Drawing = ["XObject", "Pattern", "Font", "ExtGState"];
+    private const int Few = 8;
+    private static readonly PdfObject[] None = [];
+
+    private readonly List<PdfDictionary> _lists = [];
+    private readonly List<PdfDictionary> _pages = [];
+    private readonly HashSet<PdfDictionary> _known = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<string, List<PdfObject>?> _names = new(StringComparer.Ordinal);
+    private int _read, _pagesRead;
+    private long _steps;
+    private bool _deep;
+
+    /// <summary>A list of resources that content can be drawn with. The lists of what it names are found with it.</summary>
+    public void Add(PdfDictionary? list) { if (list is not null) _lists.Add(list); }
+
+    /// <summary>A page: its list, which can come from a node above it, and those of what its annotations look like.</summary>
+    public void AddPage(PdfDictionary page) => _pages.Add(page);
+
+    /// <summary>Whether the lists name more than may be gone through.</summary>
+    public bool Spent => _steps > most;
+
+    /// <summary>
+    /// What the lists have under a name, each thing once. Null when that is more than a few, or when the lists name more than may be gone through.
+    /// Every list that was added is gone through before the first answer, and every list that a form, a pattern, a font or a
+    /// graphics state named there has: an answer does not depend on which of them was met first.
+    /// </summary>
+    public IReadOnlyList<PdfObject>? Under(string name)
+    {
+        while (!Spent && !_deep)
+        {
+            if (_read < _lists.Count) Take(_lists[_read++]);
+            else if (_pagesRead < _pages.Count) OfPage(_pages[_pagesRead++]);
+            else break;
+        }
+        if (Spent || _deep) return null;
+        return _names.TryGetValue(name, out var found) ? found : None;
+    }
+
+    /// <summary>Every name that the lists have something under, or null where they name more than may be gone through.</summary>
+    public IReadOnlyCollection<string>? Names() => Under("") is null ? null : _names.Keys;
+
+    private void Take(PdfDictionary list)
+    {
+        if (!_known.Add(list)) return;
+        foreach (string kind in Drawing)
+        {
+            if (list.GetDict(kind) is not { } entries || !_known.Add(entries)) continue;
+            _steps += 1 + entries.Entries.Count;
+            foreach (var (key, value) in entries.Entries)
+            {
+                if (!_names.TryGetValue(key, out var those)) _names[key] = [value];
+                else if (those is not null && !those.Exists(one => ReferenceEquals(one, value))) { if (those.Count < Few) those.Add(value); else _names[key] = null; }
+                if (below) Below(value, 0);
+            }
+        }
+    }
+
+    private void OfPage(PdfDictionary page)
+    {
+        _steps++;
+        var list = page.GetDict("Resources");
+        for (var (up, steps) = (page.GetDict("Parent"), 0); up is not null && list is null && steps < 32; up = up.GetDict("Parent"), steps++) list = up.GetDict("Resources");
+        Add(list);
+        if (!below || page.GetArray("Annots") is not { } annotations) return;
+        _steps += annotations.Count;
+        foreach (var item in annotations.Items)
+        {
+            if (item.Resolve() is not PdfDictionary annotation || !_known.Add(annotation)) continue;
+            foreach (string key in Looks)
+                foreach (var (_, look) in annotation.GetDict(key)?.Entries ?? [])
+                {
+                    if (look.Resolve() is PdfDictionary states) foreach (var state in states.Entries.Values) Below(state, 0);
+                    else Below(look, 0);
+                }
+        }
+    }
+    private static readonly string[] Looks = ["AP", "MK"];
+
+    /// <summary>The lists of something that a list names, and of what it draws by itself: the glyphs of a font, the mask and the font of a graphics state.</summary>
+    private void Below(PdfObject value, int depth)
+    {
+        _steps++;
+        switch (value.Resolve())
+        {
+            case PdfStream drawn when drawn.Dictionary.GetName("Subtype") != "Image": Add(drawn.Dictionary.GetDict("Resources")); break;
+            case PdfDictionary font when font.GetDict("CharProcs") is { } glyphs:
+                if (!_known.Add(font)) break;
+                Add(font.GetDict("Resources"));
+                _steps += glyphs.Entries.Count;
+                foreach (var glyph in glyphs.Entries.Values) if (glyph.Resolve() is PdfStream drawing) Add(drawing.Dictionary.GetDict("Resources"));
+                break;
+            case PdfDictionary state when state.ContainsKey("SMask") || state.ContainsKey("ExtGState") || state.ContainsKey("Font"):
+                if (depth > Few) { _deep = true; break; }
+                if (state.Get("SMask") is PdfDictionary mask && mask["G"] is { } group) Below(group, depth + 1);
+                if (state.Get("ExtGState") is PdfDictionary inner) Below(inner, depth + 1);
+                if (state.GetArray("Font") is { Count: > 0 } set) Below(set.Items[0], depth + 1);
+                break;
+        }
+    }
+
+    /// <summary>Why everything of a list is kept where <see cref="Under"/> gives nothing to follow.</summary>
+    public static string Doubt(bool spent) => spent
+        ? "The lists of resources of the pages name more than NuxPdf looks up here."
+        : "A form, a font or an appearance draws under a name that its own list of resources lacks, and the pages have more under that name than NuxPdf looks at.";
 }

@@ -803,10 +803,11 @@ public static class LayerImportTests
     public static void AfterALayerWentWithItsPageNoImportGoesThroughSharedObjectsAgain()
     {
         const int Count = 60, Shared = 100;
-        // Page 1 has a layer. The others share objects, and the last leads to the layer through one of its own.
-        string shared = string.Join(' ', Enumerable.Range(0, Shared).Select(i => $"/G{i} {{{i}}}"));
-        var pages = Enumerable.Range(0, Count).Select(i => i == 0 ? Page("A") : $"/Resources <</ExtGState <<{shared}>> {(i == Count - 1 ? "/Properties <</P {A}>>" : "")}>>").ToArray();
-        var source = PdfDocument.Open(Source(Settings("/OFF [{A}]"), Abc, pages, Enumerable.Repeat("<</Type /ExtGState /CA 1>>", Shared).ToArray()));
+        // Page 1 has a layer. The others share objects, and the last leads to the layer through one of its own. The objects are
+        // colour spaces, which come along with a page whether it uses them or not.
+        string shared = string.Join(' ', Enumerable.Range(0, Shared).Select(i => $"/C{i} {{{i}}}"));
+        var pages = Enumerable.Range(0, Count).Select(i => i == 0 ? Page("A") : $"/Resources <</ColorSpace <<{shared}>> {(i == Count - 1 ? "/Properties <</P {A}>>" : "")}>>").ToArray();
+        var source = PdfDocument.Open(Source(Settings("/OFF [{A}]"), Abc, pages, Enumerable.Repeat("[/CalGray <</WhitePoint [1 1 1]>>]", Shared).ToArray()));
         var target = new PdfDocument();
         target.AddPage();
         target.ImportPages(source, 0, 1);

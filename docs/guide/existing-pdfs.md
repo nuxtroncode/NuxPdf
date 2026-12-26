@@ -236,6 +236,11 @@ things above was done to the document, when pages of two files come in turn, and
 imported twice in turn: 2,000 such calls take 0.6 GB of memory in passing, and 4,000 take 2.3 GB and
 16 seconds.
 
+A call that is refused brings no page and leaves no field in the form of the document, so no field is filled
+and exported that no page shows. When what stood in the way is put right, the page comes with its field. A font
+or another resource of the form the pages came from that cannot be copied, and that no field which came names,
+is left out, with a warning of the kind `ObjectUnreadable`.
+
 ### Pages that share one list of pictures and fonts
 
 In some files every page names the same list of pictures, form objects, layers and fonts, so that list
@@ -258,15 +263,37 @@ the pages that share a list for this and looks for the names in it:
   fields: they do not make a page doubtful, so with `Strict` that is a warning too.
 - When no page is left out, as in `Merge`, the list is copied as it is, and content is not read.
 
-One case is not seen: pages that each have a list of their own, in which a producer names the pictures of
-other pages too. Everything in a page's own list comes along with the page, and so does what form objects of
-different pages share among themselves, and what a form object's own list names of other pages: some programs
-give each form object a full copy of the page's list. `RemovePage` leaves such pictures of a removed page in
-the file as well.
+Some programs give each page a list of its own that names the pictures of all pages, and some give each form
+object a full copy of that list. NuxPdf sees that too:
 
-To pass on one page without them, draw it on a page of a new document with `DrawPage`, which takes along only
-what the page shows. Two things to know: what form objects with a full copy of the list name still comes along,
-and links and form fields are not drawn.
+- From such a list, a picture, form object or pattern is left out when the content does not name it and a page
+  that is left out names it as well. After `RemovePage`, what only removed pages showed leaves the lists of the
+  pages and form objects that stay. Everything else in the list stays as it is.
+- Fonts stay in such a list, and so do layers and property lists. Of graphics states, only one that is an
+  object of its own in the file can be left out; most are written into the list, and those stay.
+- Where the content of such a page cannot be read, everything in its list is kept, with the same warning, and
+  a document opened with `Strict` is refused. So with `Strict`, a part of a file whose pages all name one logo
+  is refused when the content of one of its pages is damaged. The list of a page that names nothing of other
+  pages is copied as it is, whether its content can be read or not.
+- A file can pack very long lists into few bytes. The lists of its pages are gone through until they have
+  named 100,000 things and one for every two bytes of the file, and no further. A list whose entries are not
+  all told by then is kept whole, with the warning, and a document opened with `Strict` is refused. A list
+  whose entries the first lists tell is not: in a file whose pages all name the same, that is every list.
+- A form object can draw under a name that its own list lacks; a viewer then takes the name from the page
+  that draws it. NuxPdf follows such a name through the lists of all pages. Once your program has taken a page
+  or another object from the source, it does so anew in every call, as the program can have put something else
+  under the name. In a file of thousands of pages that each draw such a form object, importing page by page
+  from such a source took about seven times as long when we measured it as it would without following the
+  names, and four times the memory. And where a later call into the
+  same document brings a page whose list has such a name, a form object that an earlier call brought gets back
+  everything its list names.
+
+Still kept, without a warning: what form objects of different pages share only among themselves, when no
+page's own list names it; a form object that a list names and no page shows, with what it shows; and what
+the settings of form fields name in a list of their own.
+
+To pass on one page without any of that, draw it on a page of a new document with `DrawPage`, which takes
+along only what the page shows. Links and form fields are not drawn.
 
 ## Remove and move pages
 

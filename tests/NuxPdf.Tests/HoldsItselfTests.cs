@@ -397,6 +397,91 @@ public static class HoldsItselfTests
         Assert.Equal("Helvetica", LastFont(RoundTrip(target)));
     });
 
+    /// <summary>
+    /// NUXPDF-137. A page that is refused for a font of its form leaves no field in the form of the target: none that no page
+    /// shows, which would be filled and exported with the form. When the font is put right, the field comes once.
+    /// </summary>
+    [Theory]
+    [InlineData("new", false), InlineData("another F1", false), InlineData("no resources", false), InlineData("no fonts, F1 missing", false), InlineData("another F1", true)]
+    public static void APageThatIsRefusedForAFontOfItsFormLeavesNoField(string place, bool withAPageBefore) => WithOneMegabyte(() =>
+    {
+        var font = Font("Helvetica");
+        font["X"] = Deep(230, true);
+        var source = WithFont("refused", font);
+        if (withAPageBefore)
+        {
+            // A page of the same call that comes first, with a field of its own that takes nothing from the form.
+            var before = new PdfRef(new PdfDictionary { ["FT"] = new PdfName("Btn"), ["T"] = new PdfString("button"u8.ToArray()), ["Subtype"] = new PdfName("Widget"), ["Rect"] = new PdfArray(0, 0, 9, 9) });
+            source.InsertPage(0, PageSize.A4).Dictionary["Annots"] = new PdfArray(new PdfObject[] { before });
+            source.Catalog.GetDict("AcroForm")!.GetArray("Fields")!.Items.Insert(0, before);
+        }
+        PdfDocument target;
+        if (place == "new") (target = new PdfDocument()).AddPage(); else target = WithResources(place, "");
+        string Fields(PdfDocument doc) => string.Join(' ', doc.Form?.Fields.Select(field => field.Name) ?? []);
+        string had = Fields(target);
+        for (int call = 0; call < 2; call++)
+        {
+            Assert.Contains("so its page cannot be imported", Assert.Throws<InvalidOperationException>(() => target.ImportPages(source)).Message);
+            Equal(had, Fields(target), "fields after the refusal:");
+            Equal(had, Fields(RoundTrip(target)), "fields that are saved:");
+        }
+        font["X"] = new PdfArray(1);
+        target.ImportPages(source);
+        Equal((had + (withAPageBefore ? " button" : "") + " refused").Trim(), Fields(RoundTrip(target)), "fields once the font is right:");
+    });
+
+    /// <summary>
+    /// NUXPDF-137. A resource of the source's form that cannot be copied and that no field names is left out, and the
+    /// document that received the pages says so: a program that adds a field with it later would find nothing.
+    /// </summary>
+    [Fact]
+    public static void AResourceOfAFormThatIsLeftOutIsToldOf() => WithOneMegabyte(() =>
+    {
+        var source = WithFont("f", Font("Helvetica"));
+        var unused = Font("Courier");
+        unused["X"] = Deep(230, true);
+        source.Catalog.GetDict("AcroForm")!.GetDict("DR")!.GetDict("Font")!["Unused"] = unused;
+        var target = new PdfDocument();
+        target.ImportPages(source);
+        var warning = Assert.Single(target.Warnings);
+        Equal(PdfWarningKind.ObjectUnreadable, warning.Kind);
+        Assert.Contains("/Font /Unused", warning.Message);
+        var fonts = RoundTrip(target).Catalog.GetDict("AcroForm")!.GetDict("DR")!.GetDict("Font")!;
+        Equal("F1", string.Join(' ', fonts.Entries.Keys), "fonts of the form:");
+        // Nothing is said where all of it comes.
+        unused["X"] = new PdfArray(1);
+        var whole = new PdfDocument();
+        whole.ImportPages(source);
+        Assert.Empty(whole.Warnings);
+    });
+
+    /// <summary>
+    /// NUXPDF-137. The same for a font that is an object of its own in a file opened in strict mode: it is refused when its turn
+    /// comes, after its entry was copied. The entry is left out and told of too, and a page whose field names the font is refused.
+    /// </summary>
+    [Theory, InlineData(true), InlineData(false)]
+    public static void AResourceOfAFormThatIsAnObjectOfItsOwnAndLeftOutIsToldOf(bool byReference)
+    {
+        string deep = string.Concat(Enumerable.Repeat("[", 230)) + "1" + string.Concat(Enumerable.Repeat("]", 230));
+        const string widget = "/Type /Annot /Subtype /Widget /FT /Tx /Rect [10 10 90 30]";
+        byte[] file = RawPdf.Build("/Root 1 0 R",
+            $"<</Type /Catalog /Pages 2 0 R /AcroForm <</Fields [5 0 R 8 0 R] /DR {(byReference ? "9 0 R" : "<</Font <</Good 6 0 R /Unused 7 0 R>>>>")} /DA (/Good 0 Tf 0 g)>>>>",
+            "<</Type /Pages /Count 2 /Kids [3 0 R 4 0 R]>>", "<</Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Annots [5 0 R]>>", "<</Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Annots [8 0 R]>>",
+            $"<<{widget} /T (a) /P 3 0 R /DA (/Good 0 Tf 0 g)>>", "<</Type /Font /Subtype /Type1 /BaseFont /Helvetica>>", $"<</Type /Font /Subtype /Type1 /BaseFont /Courier /X {deep}>>",
+            $"<<{widget} /T (b) /P 4 0 R /DA (/Unused 0 Tf 0 g)>>", "<</Font 10 0 R>>", "<</Good 6 0 R /Unused 7 0 R>>");
+        var source = PdfDocument.Open(file, new PdfOpenOptions { Strict = true });
+        var target = new PdfDocument();
+        target.ImportPages(source, 0, 1);
+        var warning = Assert.Single(target.Warnings);
+        Equal(PdfWarningKind.ObjectUnreadable, warning.Kind);
+        Assert.Contains("/Font /Unused", warning.Message);
+        Equal("Good", string.Join(' ', RoundTrip(target).Catalog.GetDict("AcroForm")!.GetDict("DR")!.GetDict("Font")!.Entries.Keys), "fonts of the form:");
+        Assert.Throws<PdfFormatException>(() => target.ImportPages(source, 1, 1));
+        Equal(1, target.Pages.Count, "pages:");
+        Assert.Single(target.Warnings);
+        Equal("a", string.Join(' ', RoundTrip(target).Form!.Fields.Select(field => field.Name)), "fields:");
+    }
+
     /// <summary>The font was refused for a page that draws with it, and then a page comes whose field names it in the form.</summary>
     [Fact]
     public static void AFontThatWasRefusedForAPageIsRefusedForAField() => WithOneMegabyte(() =>
