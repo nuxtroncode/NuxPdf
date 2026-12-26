@@ -284,6 +284,22 @@ public static partial class DamagedFileTests
     }
 
     [Fact]
+    public static void AnObjectThatASaveInBetweenRemovedIsNotBroughtBackByTheStreamThatWasRead()
+    {
+        // The table of the file is a cross-reference stream, a save after it removed the page, and a third save is
+        // cut off in its table. The stream has been read, and the page is free by the save after it: the stream is
+        // not read a second time to say otherwise.
+        byte[] whole = PackedWithList(ListOf());
+        byte[] removed = whole.Then($"xref\n3 1\n0000000000 00001 f \ntrailer\n<</Size 6 /Root 1 0 R /Prev {LastTableOf(whole)}>>\nstartxref\n{whole.Length}\n%%EOF\n");
+        var before = PdfDocument.Open(removed);
+        Equal(0, before.Pages.Count);
+        var doc = PdfDocument.Open(removed.Then("xref\n0 0\n"));
+        Equal(0, doc.Pages.Count);
+        Assert.Contains(doc.Warnings, w => w.Kind == PdfWarningKind.LastSaveNotRead && w.Message == LaterSaveNotUsed(removed.Length, 0));
+        Equal(before.Warnings.Count + 1, doc.Warnings.Count);
+    }
+
+    [Fact]
     public static void ACrossReferenceStreamThatChangesNothingIsNotSpokenOfWhereALaterTableIsLost()
     {
         // A file whose table is a cross-reference stream, and one that has such a stream which only names objects the table has in use.
