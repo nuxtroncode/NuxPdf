@@ -36,10 +36,13 @@ internal sealed record ContentEnd(int Unclosed, byte[] Closing, List<int> ExtraR
     public List<int> Artifacts { get; private init; } = [];
 
     /// <summary>
-    /// Where each number of marked content (/MCID) stands in a dictionary in the content: from its slash, and as far as the end of the number.
-    /// Not one that may be data of an inline image.
+    /// Where each number of marked content (/MCID) stands: from its slash, and as far as the end of the number. It is one in the dictionary
+    /// right before BDC or DP, and not in a dictionary within that. Not one that may be data of an inline image: see <see cref="NumbersInDoubt"/>.
     /// </summary>
     public List<(int From, int To)> Numbers { get; private init; } = [];
+
+    /// <summary>Whether there are numbers, or what looks like them, that are not among the <see cref="Numbers"/>, as they may be data of an inline image.</summary>
+    public bool NumbersInDoubt { get; private init; }
 
     /// <summary>Puts white space in the place of the <see cref="Numbers"/>, in as many bytes: every other place stays what it was.</summary>
     public void TakeNumbersOut(Span<byte> content)
@@ -87,11 +90,15 @@ internal sealed record ContentEnd(int Unclosed, byte[] Closing, List<int> ExtraR
         int operands = 0, before = -1, last = -1;
         // Where the /MCID stands that the next object is the number of.
         int mcid = -1;
+        // The numbers in the last operand, and whether the last object is one of them: a number after it makes it part of something else.
+        var given = new List<(int From, int To)>();
+        bool justGiven = false, numbersInDoubt = false;
         bool inText = false, path = false, lost = false, perhapsText = false, doubtsImages = false;
         void Item(bool name = false)
         {
             mcid = -1;
-            if (within.Count == 0) { operands++; (before, last) = (last, -1); }
+            justGiven = false;
+            if (within.Count == 0) { given.Clear(); operands++; (before, last) = (last, -1); }
             if (within.Count > 0 && (name || (within[^1] & Odd) != 0)) within[^1] ^= Odd;
         }
         // Behind the last EI, and which of the restores too many come right after one.
@@ -123,6 +130,7 @@ internal sealed record ContentEnd(int Unclosed, byte[] Closing, List<int> ExtraR
             perhapsSaved += Math.Max(0, depth - was.Depth);
             extra.RemoveRange(was.Extra, extra.Count - was.Extra);
             artifacts.RemoveRange(was.Artifacts, artifacts.Count - was.Artifacts);
+            numbersInDoubt |= numbers.Count > was.Numbers;
             numbers.RemoveRange(was.Numbers, numbers.Count - was.Numbers);
             depth = was.Depth;
             marked = Math.Max(marked, was.Marked);
@@ -139,12 +147,13 @@ internal sealed record ContentEnd(int Unclosed, byte[] Closing, List<int> ExtraR
             {
                 while (++i < d.Length && IsOfNumber(d[i])) { }
                 int numbered = mcid;
+                if (justGiven) given.RemoveAt(given.Count - 1);
                 Item();
                 // "1q" is a number and an operator to one viewer, and a word that means nothing to another.
                 int from = i;
                 while (i < d.Length && kinds[d[i]] == 0) i++;
                 if (i > from) Perhaps(Operator(d[from..i]));
-                else if (numbered >= 0) numbers.Add((numbered, i));
+                else if (numbered >= 0) { given.Add((numbered, i)); justGiven = true; }
                 continue;
             }
             if (c == '%') { while (i < d.Length && d[i] != '\n' && d[i] != '\r') i++; continue; }
@@ -190,7 +199,8 @@ internal sealed record ContentEnd(int Unclosed, byte[] Closing, List<int> ExtraR
                 Item(name: true);
                 if (within.Count == 0 && !lost && d[start..i].SequenceEqual("Artifact"u8)) last = start;
                 // Behind a key, the dictionary is odd.
-                else if (within.Count > 0 && within[^1] == (Dictionary | Odd) && !lost && IsMcid(d[start..i])) mcid = start - 1;
+                else if (lost) numbersInDoubt |= IsMcid(d[start..i]);
+                else if (within.Count == 1 && within[0] == (Dictionary | Odd) && IsMcid(d[start..i])) mcid = start - 1;
                 continue;
             }
             // No operator that counts here has more than three characters.
@@ -217,6 +227,9 @@ internal sealed record ContentEnd(int Unclosed, byte[] Closing, List<int> ExtraR
             {
                 int tag = (op, operands) switch { ('B' | 'M' << 8 | 'C' << 16, 1) => last, ('B' | 'D' << 8 | 'C' << 16, 2) => before, _ => -1 };
                 if (tag >= 0) artifacts.Add(tag);
+                if (op is ('B' | 'D' << 8 | 'C' << 16) or ('D' | 'P' << 8)) numbers.AddRange(given);
+                given.Clear();
+                justGiven = false;
                 (operands, before, last) = (0, -1, -1);
             }
             switch (op)
@@ -277,6 +290,7 @@ internal sealed record ContentEnd(int Unclosed, byte[] Closing, List<int> ExtraR
         {
             Artifacts = artifacts,
             Numbers = numbers,
+            NumbersInDoubt = numbersInDoubt,
             DoubtsImages = doubtsImages,
             Settled = closing.Length == 0 && perhapsSaved == 0 && perhapsRestored == 0 && operands == 0 && !afterImage && !doubtsImages,
         };

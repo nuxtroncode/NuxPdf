@@ -141,45 +141,81 @@ public sealed partial class PdfDocument
     // the standard each content stream counts its own, but there are readers that take those in a form for numbers of the page, and give
     // its text to the tag of other content. Content that is drawn can come before what has the tag or after it, so they are left out of it.
 
-    // Forms that drawn pages draw: what each was when it was read, and its data without numbers, packed. Null where it has none.
-    private readonly Dictionary<PdfStream, ((ReadOnlyMemory<byte>, PdfObject?, PdfObject?) Of, byte[]? Without)> _withoutNumbers = new(ReferenceEqualityComparer.Instance);
+    // Forms that drawn pages draw: what each was when it was read, and its data without numbers, packed. Null where it has none, or where they stay in it, and why.
+    private readonly Dictionary<PdfStream, ((ReadOnlyMemory<byte>, PdfObject?, PdfObject?) Of, byte[]? Without, string? Left)> _withoutNumbers = new(ReferenceEqualityComparer.Instance);
     // Copies in this document of forms, of properties of marked content and of lists of these, and what each was made from.
     private readonly Dictionary<PdfObject, (List<object?> Made, PdfRef Copy)> _copiesWithoutNumbers = new(ReferenceEqualityComparer.Instance);
     // Content with marks unpacks to 5 or 10 times its size.
     private const long FormBytesPerByte = 20;
     private long _formBytes, _mayReadForms = FreeMarkBytes, _formSteps;
     private const int MostFormsInOneAnother = 100;
+    private const string InDoubt = "it has a picture in its content of which NuxPdf cannot tell where it ends.";
+    private const string TooMuch = "the forms in it hold more than NuxPdf reads here.";
+
+    // While a page is drawn: what was read of the names in its forms, and why numbers may have stayed in one.
+    private UsedResources? _namesInForms;
+    private string? _numbersLeft;
+
+    private void BeginNumbers() => (_namesInForms, _numbersLeft) = (AsOpened ? _contentRead?.Read : null, null);
+
+    private string? EndNumbers()
+    {
+        string? left = _numbersLeft;
+        (_namesInForms, _numbersLeft) = (null, null);
+        return left;
+    }
 
     /// <summary>The data of a form without the numbers of its marked content, packed anew (/FlateDecode), or null when it stays as it is: it has none, or it cannot be read whole.</summary>
     private byte[]? WithoutNumbers(PdfStream form)
     {
         var entries = form.Dictionary;
         // A pattern has a box too, and is no content of the page. With /F the data is in another file.
-        if (!entries.ContainsKey("BBox") || entries.ContainsKey("PatternType") || entries.ContainsKey("F") || entries.GetName("Subtype") is "Image" or "PS") return null;
+        if (!entries.ContainsKey("BBox") || entries.ContainsKey("PatternType") || entries.GetName("Subtype") is "Image" or "PS") return null;
+        // Most forms were read for their names already.
+        if (_namesInForms?.CanName(form, "MCID") == false) return null;
         var state = StateOf(form);
-        if (_withoutNumbers.TryGetValue(form, out var known) && known.Of.Equals(state)) return known.Without;
+        if (_withoutNumbers.TryGetValue(form, out var known) && known.Of.Equals(state))
+        {
+            _numbersLeft ??= known.Left;
+            return known.Without;
+        }
         byte[]? without = null;
+        string? left = null;
         _mayReadForms += FormBytesPerByte * form.RawData.Length;
-        if (_formBytes <= _mayReadForms)
+        if (entries.ContainsKey("F")) left = $"{Filters.Describe(form)} has its data in another file.";
+        else if (_formBytes > _mayReadForms) left = TooMuch;
+        else
         {
             var limit = DecodeLimit.Here(form, MostInOneStream);
             try
             {
                 byte[] data = Filters.Decode(form, limit, out string? damage, out string? passedOver);
-                _formBytes += data.Length;
+                // What unpacks to far more than text does counts for more.
+                _formBytes += CostOfReadingAgain(form, data.Length);
+                if ((damage ?? passedOver) is { } wrong) left = $"the data of {Filters.Describe(form)} is damaged: {wrong}.";
                 // Any letter of the name can be written as #4x.
-                if (damage is null && passedOver is null && (data.AsSpan().IndexOf("MCID"u8) >= 0 || data.AsSpan().IndexOf("#4"u8) >= 0)
-                    && ContentEnd.Of(data) is { Numbers.Count: > 0 } end)
+                else if ((data.AsSpan().IndexOf("MCID"u8) >= 0 || data.AsSpan().IndexOf("#4"u8) >= 0)
+                    && ContentEnd.Of(data) is var end)
                 {
-                    end.TakeNumbersOut(data);
-                    without = Filters.Deflate(data);
+                    if (end.NumbersInDoubt) left = InDoubt;
+                    if (end.Numbers.Count > 0)
+                    {
+                        end.TakeNumbersOut(data);
+                        without = Filters.Deflate(data);
+                    }
                 }
             }
-            // It is drawn as it is, as far as a viewer can. Whoever needs its data says what is wrong with it.
-            catch (PdfFormatException) { _formBytes += Math.Min(limit.Bytes, 1100L * form.RawData.Length); }
-            catch (PdfNotSupportedException) { _formBytes += Math.Min(limit.Bytes, 1100L * form.RawData.Length); }
+            // It is drawn as it is, as far as a viewer can.
+            catch (PdfFormatException e) { left = Unread(e); }
+            catch (PdfNotSupportedException e) { left = Unread(e); }
+            string Unread(Exception e)
+            {
+                _formBytes += Math.Min(limit.Bytes, 1100L * form.RawData.Length);
+                return e.Message;
+            }
         }
-        _withoutNumbers[form] = (state, without);
+        _withoutNumbers[form] = (state, without, left);
+        _numbersLeft ??= left;
         return without;
     }
 
@@ -203,11 +239,14 @@ public sealed partial class PdfDocument
     /// <param name="any">Set when a number was found.</param>
     private PdfObject WithoutNumbers(string kind, PdfObject list, Dictionary<PdfObject, PdfObject> met, int depth, ref bool any)
     {
-        if (kind is not ("XObject" or "Properties") || depth > MostFormsInOneAnother) return list;
+        if (kind is not ("XObject" or "Properties") || list.Resolve() is not PdfDictionary names) return list;
         Dictionary<string, PdfObject>? changed = null;
-        if (list.Resolve() is not PdfDictionary names) return list;
         // Pages can share long lists. Beyond this the rest stays as it is.
-        if ((_formSteps += names.Entries.Count) > FreeMarkSteps + MarkStepsPerPage * _pages.Count) return list;
+        if (depth > MostFormsInOneAnother || (_formSteps += names.Entries.Count) > FreeMarkSteps + MarkStepsPerPage * _pages.Count)
+        {
+            _numbersLeft ??= TooMuch;
+            return list;
+        }
         foreach (var (name, entry) in names.Entries)
         {
             var other = entry;

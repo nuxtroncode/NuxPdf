@@ -74,7 +74,8 @@ public static class DrawnMarksTests
         foreach (bool same in new[] { false, true })
             foreach (bool steps in new[] { false, true })
             {
-                var source = PdfDocument.Open(file);
+                // In strict mode nothing is refused for this.
+                var source = PdfDocument.Open(file, new PdfOpenOptions { Strict = true });
                 var target = new PdfDocument();
                 var drawn = same ? target.ImportPages(source) : source.Pages;
                 string before = Numbers(drawn[^1]).ToString();
@@ -94,6 +95,7 @@ public static class DrawnMarksTests
                     Equal("", inForms, $"{what}, {(same ? "the same" : "another")} document;");
                     Assert.Contains(forms, form => Encoding.Latin1.GetString(form.Decode()).Contains("(DRAWN)", StringComparison.Ordinal));
                 }
+                Equal(0, target.Warnings.Count, "warnings");
                 Equal(before, Numbers(drawn[^1]).ToString(), "the page that was drawn;");
                 if (!same && !steps && IndependentReader.Name is not null) Assert.Contains("DRAWN", IndependentReader.TextOf(target.ToArray()));
             }
@@ -112,10 +114,12 @@ public static class DrawnMarksTests
         Equal("/P <</Lang (en)         /E (x)>> BDC EMC", Drawn("/P <</Lang (en) /MCID 12/E (x)>> BDC EMC"));
         Equal("/P <<               >> BDC EMC", Drawn("/P <</MCID 4 /MCID 5>> BDC EMC"));
         Equal("/X Do|/P <<       >> BDC EMC", Drawn("/X Do", "/XObject <</X 5 0 R>>", Form("/P <</MCID 0>> BDC EMC")));
+        Equal("/P <</A <</MCID 1>>        >> BDC /Q <<       >> DP EMC", Drawn("/P <</A <</MCID 1>> /MCID 0>> BDC /Q <</MCID 2>> DP EMC"), "only the number of the list itself;");
+        Equal("<</MCID 5>> /P <<       >> BDC EMC", Drawn("<</MCID 5>> /P <</MCID 0>> BDC EMC"), "only the list before the operator;");
         // In a string, as a value, of something that is no number, and in the data of a picture.
         foreach (string kept in new[]
                  {
-                     "(/P <</MCID 0>> BDC) Tj", "% <</MCID 0>>\nn", "/P <</A /MCID /B 0>> BDC EMC", "/P <</MCID /X>> BDC EMC", "/P <</MCID (0)>> BDC EMC", "/P <</MCID 0x>> BDC EMC", "/MCID 0 Td", "[/MCID 0] TJ",
+                     "(/P <</MCID 0>> BDC) Tj", "% <</MCID 0>>\nn", "/P <</A /MCID /B 0>> BDC EMC", "/P <</MCID /X>> BDC EMC", "/P <</MCID (0)>> BDC EMC", "/P <</MCID 0x>> BDC EMC", "/MCID 0 Td", "/P <</MCID 3 0 R>> BDC EMC", "/P <</MCID 3 0 R /E (x)>> BDC EMC", "/P <</A [<</MCID 1>>]>> BDC EMC", "/P <</MCID 0>> /Q BDC EMC", "<</MCID 0>> Tj", "[/MCID 0] TJ",
                      "BI /W 32 /H 1 /BPC 8 /CS /G ID \u0001 EI /P <</MCID 0>> BDC EMC abcdef EI",
                  })
         {
@@ -138,22 +142,73 @@ public static class DrawnMarksTests
             g.DrawPage(drawn, 0, 0, 100);
             var resources = ((PdfStream)g.Page.Dictionary.GetDict("Resources")!.GetDict("XObject")!.Entries.Values.Single().Resolve()).Dictionary.GetDict("Resources")!;
             True(((PdfStream)resources.GetDict("XObject")!.Get("X")!).RawData.Span.SequenceEqual(data), entries);
+            Equal(1, Left(target).Count, entries + "; warnings");
+            g.DrawPage(drawn, 0, 100, 100);
+            target.AddPage().Graphics.DrawPage(source.Pages[0], 0, 0, 100);
+            Equal(same ? 2 : 1, Left(target).Count, "once for each document;");
+            var again = new PdfDocument();
+            again.AddPage().Graphics.DrawPage(drawn, 0, 0, 100);
+            Equal(1, Left(again).Count, "and for each that is drawn into;");
             if (same) True(ReferenceEquals(resources.GetDict("Properties")!.Get("L"), drawn.Dictionary.GetDict("Resources")!.GetDict("Properties")!.Get("L")), "the layer is the same");
         }
+    }
+
+    private static List<string> Left(PdfDocument doc) =>
+        doc.Warnings.Where(warning => warning.Kind == PdfWarningKind.StreamNotDecoded && warning.Message.Contains("/MCID", StringComparison.Ordinal)).Select(warning => warning.Message).ToList();
+
+    /// <summary>What a file packs more than text is unpacked only so far. It is said that numbers stay, also of a file in strict mode, as nothing is wrong with it.</summary>
+    [Theory, InlineData(false), InlineData(true)]
+    public static void NumbersThatStayAreToldOf(bool same)
+    {
+        byte[] marks = PdfStream.Create(Encoding.Latin1.GetBytes(string.Concat(Enumerable.Repeat("/P <</MCID 0>> BDC EMC\n", 1_300_000)))).RawData.ToArray();
+        var source = PdfDocument.Open(Page("/A Do /B Do /C Do /D Do", "/XObject <</A 5 0 R /B 6 0 R /C 7 0 R /D 8 0 R>>", 1,
+            [.. Enumerable.Repeat(RawPdf.Stream("/Type /XObject /Subtype /Form /BBox [0 0 9 9] /Filter /FlateDecode", marks), 4)]), new PdfOpenOptions { Strict = true });
+        var target = new PdfDocument();
+        var drawn = same ? target.ImportPages(source)[0] : source.Pages[0];
+        var g = target.AddPage().Graphics;
+        g.DrawPage(drawn, 0, 0, 100);
+        Assert.Contains("the forms in it hold more than NuxPdf reads here", Left(target).Single());
+        int kept = Numbers(g.Page).Forms.Count(form => form.RawData.Span.SequenceEqual(marks));
+        True(kept is > 0 and < 4, $"{kept} forms with numbers");
+
+        // Data of a picture whose end is not certain, and no picture.
+        foreach (var (content, told) in new[] { ("BI /W 32 /H 1 /BPC 8 /CS /G ID \u0001 EI /P <</MCID 0>> BDC EMC abcdef EI", 1), ("BI /W 1 /H 1 /BPC 8 /CS /G ID x EI /P <</MCID 0>> BDC EMC", 0), ("(EI /MCID 0) Tj", 0) })
+            foreach (byte[] file in new[] { Page(content), Page("/X Do", "/XObject <</X 5 0 R>>", 1, Form(content)) })
+            {
+                var other = new PdfDocument();
+                other.AddPage().Graphics.DrawPage(PdfDocument.Open(file).Pages[0], 0, 0, 100);
+                Equal(told, Left(other).Count, content);
+            }
+    }
+
+    /// <summary>A file in strict mode refuses a form that is damaged, as it did, and the page can be tried again.</summary>
+    [Fact]
+    public static void AStrictFileRefusesADamagedForm()
+    {
+        byte[] packed = PdfStream.Create(Encoding.Latin1.GetBytes(string.Concat(Enumerable.Range(0, 200).Select(i => $"/P <</MCID {i}>> BDC EMC ")))).RawData.ToArray();
+        var source = PdfDocument.Open(Page("/X Do", "/XObject <</X 5 0 R>>", 1, RawPdf.Stream("/Type /XObject /Subtype /Form /BBox [0 0 9 9] /Filter /FlateDecode", packed[..(packed.Length / 2)])), new PdfOpenOptions { Strict = true });
+        var target = new PdfDocument();
+        var g = target.AddPage().Graphics;
+        for (int i = 0; i < 2; i++) Assert.Throws<PdfFormatException>(() => g.DrawPage(source.Pages[0], 0, 0, 100));
+        Equal(0, Numbers(g.Page).Forms.Count, "forms");
     }
 
     [Fact]
     public static void AlsoFromAnEncryptedFileAndInOneThatIsMade()
     {
-        var made = PdfDocument.Open(Page(Text + " /X Do", "/XObject <</X 5 0 R>>", 1, Form(Text)));
+        var made = PdfDocument.Open(Page(Text + " /X Do /P /M0 BDC EMC", "/XObject <</X 5 0 R>> /Properties <</M0 <</MCID 3 /Lang (en)>>>>", 1, Form(Text)));
         made.Security.Encrypt("user", "owner");
-        var source = PdfDocument.Open(made.ToArray(), new PdfOpenOptions { Password = "owner" });
+        var source = PdfDocument.Open(made.ToArray(), new PdfOpenOptions { Password = "owner", Strict = true });
         var target = new PdfDocument();
         target.Security.Encrypt("user", "owner");
         using (var g = target.AddPage().CreateGraphics()) { Stamp(g); g.DrawPage(source.Pages[0], 0, 0, 100); }
         var (own, inForms, forms) = Numbers(PdfDocument.Open(target.ToArray(), new PdfOpenOptions { Password = "owner" }).Pages[0]);
         Equal("0, , 2", $"{own}, {inForms}, {forms.Count}");
         True(forms.TrueForAll(form => Encoding.Latin1.GetString(form.Decode()).Contains("(DRAWN)", StringComparison.Ordinal)), "the text");
+        // And on a page of the encrypted file itself.
+        using (var g = source.AddPage().CreateGraphics()) g.DrawPage(source.Pages[0], 0, 0, 100);
+        (_, inForms, forms) = Numbers(PdfDocument.Open(source.ToArray(), new PdfOpenOptions { Password = "owner" }).Pages[1]);
+        Equal(", 2, 0", $"{inForms}, {forms.Count}, {source.Warnings.Count}");
     }
 
     /// <summary>A form that many pages draw has one copy, also in one document, until something in it changes.</summary>

@@ -16,6 +16,8 @@ public sealed partial class PdfDocument
         /// <summary>For each page its last form, and what the page was when it was made.</summary>
         public readonly Dictionary<PdfPage, (List<object?> Made, PdfRef Form)> Forms = new();
         public bool Told;
+        /// <summary>Whether it was said that numbers of marked content may have come along.</summary>
+        public bool ToldOfNumbers;
         /// <summary>How many annotations the pages that were drawn list, each page counted once.</summary>
         public long Listed;
     }
@@ -42,6 +44,7 @@ public sealed partial class PdfDocument
         bool first = !placed.Forms.ContainsKey(page);
         if (!placed.Forms.TryGetValue(page, out var last) || !last.Made.SequenceEqual(now))
         {
+            source.BeginNumbers();
             var content = ContentOfForm(page);
             var form = new PdfDictionary();
             form.Set("Type", "XObject");
@@ -58,6 +61,12 @@ public sealed partial class PdfDocument
             if (placed.Importer is { } importer) importer.BringForForm(page, form, UsedBy(page, content));
             else ShareWithForm(page, form, UsedBy(page, content));
             last = placed.Forms[page] = (now, new PdfRef(content.With(form)));
+            if (source.EndNumbers() is { } why && !placed.ToldOfNumbers)
+            {
+                placed.ToldOfNumbers = true;
+                _log.Note(PdfWarningKind.StreamNotDecoded, PdfWarningLog.Say(
+                    $"{IO.Filters.Capital(InWords(page))} was drawn on a page, and numbers of marked content (/MCID) may still be in what was drawn: {why} It looks as it should, but a screen reader may take it for other content of the page that has a tag. This is said once for each document that pages are drawn from."));
+            }
         }
         // Once the page is here: one that was refused has brought nothing, and asks for no protection.
         if (!same) Security.Receives(source.Security);
@@ -148,10 +157,10 @@ public sealed partial class PdfDocument
         if (read is not { } all)
             throw new PdfNotSupportedException(
                 $"{IO.Filters.Capital(InWords(page))} cannot be drawn on another page, because its content could not be read: {unread!.Value.Why} {nameof(ImportPages)} copies the page as it is, without reading its content.", unread.Value.Cause);
-        return Whole(all.Data);
+        return Whole(all.Data, page.Document);
     }
 
-    private static FormContent Whole(MemoryStream data)
+    private static FormContent Whole(MemoryStream data, PdfDocument source)
     {
         var d = data.GetBuffer().AsSpan(0, (int)data.Length);
         var end = ContentEnd.Of(d);
@@ -159,6 +168,7 @@ public sealed partial class PdfDocument
         // error of PDF/UA, so what the page marks as decoration is marked as nothing in particular, in as many bytes.
         foreach (int at in end.Artifacts) "Span    "u8.CopyTo(d[at..]);
         end.TakeNumbersOut(d);
+        if (end.NumbersInDoubt) source._numbersLeft ??= InDoubt;
         using var content = new MemoryStream(d.Length + end.Closing.Length + 2 * (end.Unclosed + end.Doubtful + end.ExtraRestores.Count) + 1);
         ContentEnd.Repeat(content, "q "u8, end.Doubtful);
         end.WriteBalanced(content, d, 0, d.Length);
@@ -243,7 +253,8 @@ public sealed partial class PdfDocument
         {
             // Pages can draw one form, such as a background. The names in it are read once; what they lead to is looked up for each
             // page, as a name that the form has not itself is one of the page.
-            var users = (page.Document.AsOpened ? page.Document.ContentRead() : new UsedResources()).Of(resources);
+            var read = page.Document._namesInForms = page.Document.AsOpened ? page.Document.ContentRead() : new UsedResources();
+            var users = read.Of(resources);
             users.Content(content.Data);
             foreach (var names in content.OfShared)
             {
