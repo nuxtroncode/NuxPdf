@@ -1114,7 +1114,7 @@ public static partial class DamagedFileTests
     {
         var data = new TheoryData<string, string>();
         foreach (string path in Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "assets"), "*.pdf").OrderBy(p => p, StringComparer.Ordinal))
-            data.Add(Path.GetFileName(path), Path.GetFileName(path).StartsWith("enc-", StringComparison.Ordinal) ? "owner" : "");
+            data.Add(Path.GetFileName(path), DamagedPdfs.PasswordOf(Path.GetFileName(path)));
         return data;
     }
 

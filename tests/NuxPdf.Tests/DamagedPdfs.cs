@@ -179,6 +179,10 @@ internal static class DamagedPdfs
         }
     }
 
+    /// <summary>The owner password of an asset, or nothing where it needs none.</summary>
+    public static string PasswordOf(string asset) => !asset.StartsWith("enc-", StringComparison.Ordinal) ? ""
+        : asset.Contains("-long-passwords", StringComparison.Ordinal) ? string.Concat(Enumerable.Repeat("0123456789", 20)) : "owner";
+
     /// <summary>The exceptions that opening, reading and saving a PDF file are documented to throw.</summary>
     public static bool IsDocumented(Exception e) => e is PdfFormatException or PdfPasswordException or PdfNotSupportedException;
 
