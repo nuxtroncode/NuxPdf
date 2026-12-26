@@ -109,8 +109,9 @@ internal sealed partial class PdfReader
         if (_laterSave is not { } save) return;
         if (save.Kind != PdfWarningKind.LastSaveNotRead)
         {
-            // That the file is read from a table that was found is not so, where it has not been said yet.
-            if (!_encryptionSettled) _laterSave = null;
+            // That the file is read from a table that was found is not so. Where it has been said already,
+            // because the table was set aside afterwards, it stays said, and the warning of the rebuild follows it.
+            _laterSave = null;
             return;
         }
         if (all.Count == 0 || all[^1].At < save.At) return;
