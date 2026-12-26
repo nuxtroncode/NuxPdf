@@ -130,7 +130,8 @@ internal static class PublicApi
     /// <summary>A type as C# writes it. Types of the assembly keep their namespace only where they are described themselves.</summary>
     private static string Name(Type type, NullabilityInfo? nullable = null, bool full = false)
     {
-        string mark = !type.IsValueType && nullable is not null && (nullable.ReadState == NullabilityState.Nullable || nullable.WriteState == NullabilityState.Nullable) ? "?" : "";
+        // Of a T without limits the compiler says that it may be null, whether the code has a question mark or not.
+        string mark = !type.IsValueType && !type.IsGenericParameter && nullable is not null && (nullable.ReadState == NullabilityState.Nullable || nullable.WriteState == NullabilityState.Nullable) ? "?" : "";
         if (type.IsByRef) return Name(type.GetElementType()!, nullable);
         if (type.IsArray) return Name(type.GetElementType()!, nullable?.ElementType) + $"[{new string(',', type.GetArrayRank() - 1)}]" + mark;
         if (Nullable.GetUnderlyingType(type) is { } inner) return Name(inner) + "?";

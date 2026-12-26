@@ -1031,6 +1031,12 @@ internal abstract class TableRowsFragment : Fragment
     }
 
     internal abstract (Fragment Head, Fragment? Tail)? Divide(double available, Keeping keeping, bool dropSpace, PartsMade made);
+
+    /// <summary>
+    /// Notes, before it is drawn, that no row of its table is right above it, but the top of a page or of a cell, or
+    /// repeated header rows. Its cells then have the top edge that those of the first row have.
+    /// </summary>
+    internal abstract void StartsPart();
 }
 
 internal sealed class RowFragment : TableRowsFragment
@@ -1041,6 +1047,8 @@ internal sealed class RowFragment : TableRowsFragment
         public PdfColor? Background;
         public VerticalAlignment VAlign;
         public Borders? Borders;
+        /// <summary>The borders in place of those where the row starts a part of the table (<see cref="StartsPart"/>); null for the same.</summary>
+        public Borders? BordersAtStart;
         /// <summary>What is in the cell: a list, or a <see cref="Remainder{T}"/> of one after a page break.</summary>
         public IReadOnlyList<Fragment> Content = new List<Fragment>();
         public PdfStructureElement? Tag;
@@ -1361,7 +1369,12 @@ internal sealed class RowFragment : TableRowsFragment
         SplitEagerly = SplitEagerly, Height = Height, InGroup = InGroup, Cells = new List<CellBox>(Cells),
     };
 
-    internal static CellBox CloneBox(CellBox c) => new() { X = c.X, Width = c.Width, Background = c.Background, VAlign = VerticalAlignment.Top, Borders = c.Borders, Tag = c.Tag };
+    internal static CellBox CloneBox(CellBox c) => new() { X = c.X, Width = c.Width, Background = c.Background, VAlign = VerticalAlignment.Top, Borders = c.Borders, BordersAtStart = c.BordersAtStart, Tag = c.Tag };
+
+    internal override void StartsPart()
+    {
+        foreach (var c in Cells) c.Borders = c.BordersAtStart ?? c.Borders;
+    }
 
     /// <summary>Computes the row height from its cells (used for rows without row spans).</summary>
     public void Finish(double minHeight)
@@ -1559,6 +1572,8 @@ internal sealed class RowFragment : TableRowsFragment
         {
             var f = c.Content[i];
             if (i > 0) cy += f.TopSpace;
+            // What is left of a table that was divided in the cell.
+            else if (f is TableRowsFragment rows) rows.StartsPart();
             f.Draw(g, x + c.X + LayoutEngine.SidePadding(Padding, c.Width), cy, rc);
             cy = f.AddTo(cy);
         }
@@ -2488,7 +2503,7 @@ internal static class LayoutEngine
         int headerRows = Math.Clamp(t.HeaderRowCount, 0, t.RowList.Count);
         var tableTag = parent?.AddChild("Table");
         var tableStyle = t.TextStyle.ApplyTo(inherited);
-        var defaultBorders = t.Border is null ? null : Borders.All(t.Border);
+        var defaultBorders = t.DefaultBorders();
         var rows = new List<RowFragment>();
         var minHeights = new double[t.RowList.Count];
         var exact = new double?[t.RowList.Count]; // the height of each row that has an exact one
@@ -2532,7 +2547,8 @@ internal static class LayoutEngine
                     X = offsets[col], Width = offsets[col + span] - offsets[col],
                     Background = cell?.Background ?? row.Background,
                     VAlign = cell?.VerticalAlignment ?? VerticalAlignment.Top,
-                    Borders = cell?.Borders ?? defaultBorders,
+                    Borders = cell?.Borders ?? defaultBorders[Table.BordersOf(r, headerRows)],
+                    BordersAtStart = cell?.Borders is null && r > headerRows && t.RowBorder != null ? defaultBorders[1] : null,
                     RowSpan = rowSpan,
                     Column = col + 1,
                     Tag = frag.RowTag?.AddChild(isHeader ? "TH" : "TD"),

@@ -31,16 +31,12 @@ public static class AssistantSamples
         table.AddColumn(60, TextAlignment.Right);
         // The look, for any table: no boxes, room around the text, a colored head, a thin line beneath each row.
         table.Border = null;
+        table.RowBorder = new PdfPen(PdfColor.FromHex("#D0D5D8"), 0.5);
         table.CellPadding = 6;
         var head = table.AddHeaderRow("No.", "Name", "Ext.");    // shown again at the top of every page
         head.Background = accent;
         head.TextStyle = new TextStyle { Bold = true, Color = PdfColor.White };
-        var line = new Borders { Bottom = new PdfPen(PdfColor.FromHex("#D0D5D8"), 0.5) };
-        for (int i = 1; i <= 120; i++)
-        {
-            var row = table.AddRow(i.ToString(), $"Person {i}", (2000 + i).ToString());
-            foreach (var cell in row.Cells) cell.Borders = line;
-        }
+        for (int i = 1; i <= 120; i++) table.AddRow(i.ToString(), $"Person {i}", (2000 + i).ToString());
 
         doc.Save("report.pdf");
         #endregion
