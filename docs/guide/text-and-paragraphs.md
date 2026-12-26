@@ -647,10 +647,9 @@ borders, tables with spans and borders, images, links and bookmarks. Known limit
 - **Layout.** The word processor does its own line and page breaking, so pagination can differ from
   the PDF. The content of a text frame is not at the frame's position: it is in the text flow, where
   the frame was added.
-- **Page breaks.** The PDF leaves out a page break where the page is still empty: `PageBreakBefore` on the
-  first paragraph of a section or after `AddPageBreak()`, `AddPageBreak()` at the start of a section, or two of
-  them in a row. The RTF has every one of them, so a word processor is expected to show an empty page there.
-  This has not been looked at in a word processor.
+- **Page breaks.** The RTF has those of the PDF, and one more in two rare cases: after a table of contents that
+  finds no heading, and after spacers whose heights add up to nothing. The PDF takes such a page for empty and
+  leaves the page break out.
 - **Fields.** Page numbers, page references and the table of contents are fields that the word
   processor has to fill in. Until it does, a page number or page count reads 1, a page reference 0,
   and the table of contents only says to update the field.

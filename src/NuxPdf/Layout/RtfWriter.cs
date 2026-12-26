@@ -41,6 +41,7 @@ internal sealed class RtfWriter
             _text.Append(digits[..written]);
             return this;
         }
+        public int Length => _text.Length;
         public bool IsEmpty => _text.Length == 0;
         public override string ToString() => _text.ToString();
     }
@@ -162,7 +163,13 @@ internal sealed class RtfWriter
             else if (section.Header.BlockList.Count > 0) body.Append("{\\header ").Append(header).Append("}\n");
             if (endsFooter) body.Append("{\\footer ").Append(EmptyParagraph).Append("}\n");
             else if (section.Footer.BlockList.Count > 0) body.Append("{\\footer ").Append(footer).Append("}\n");
+            _pageIsEmpty = _pagesBreak = true;
+            int start = body.Length;
             Blocks(body, section.BlockList, baseStyle, width, 0, null);
+            _pagesBreak = false;
+            // A section has at least one paragraph in RTF. LibreOffice shows its page only when that has a character:
+            // \~ is a space.
+            if (body.Length == start) body.Append("\\pard\\plain\\sb0\\sa0\\sl-20\\slmult0\\fs2 \\~\\par\n");
         }
 
         // The styles the document was given, so that a word processor lists them by name and shows each as it
@@ -213,7 +220,8 @@ internal sealed class RtfWriter
         sb.Append("}\n");
         var firstSize = first.Effective;
         sb.Append("\\paperw").Append(Twips(firstSize.Width)).Append("\\paperh").Append(Twips(firstSize.Height));
-        if (first.Landscape) sb.Append("\\landscape");
+        // By the specification this word is not used where portrait and landscape sections are mixed: each has its own.
+        if (first.Landscape && _doc.SectionList.TrueForAll(section => (section.OwnPageSetup ?? _doc.PageSetup).Landscape)) sb.Append("\\landscape");
         sb.Append("\\margl").Append(Twips(first.Margins.Left)).Append("\\margr").Append(Twips(first.Margins.Right))
           .Append("\\margt").Append(Twips(first.Margins.Top)).Append("\\margb").Append(Twips(first.Margins.Bottom)).Append("\\widowctrl\n");
         sb.Append(body).Append("}\n");
@@ -262,14 +270,17 @@ internal sealed class RtfWriter
                 case Table t: Table(sb, t, style, width, depth, end); break;
                 case TextFrame tf:
                     // RTF output keeps the frame's content in the text flow at the point where it was added.
+                    bool pagesBreak = _pagesBreak;
+                    _pagesBreak = false;
                     Blocks(sb, tf.Content.BlockList, tf.TextStyle.ApplyTo(style), tf.Width ?? width, depth, align, last);
+                    _pagesBreak = pagesBreak;
                     break;
                 case TableOfContents toc:
                     sb.Append("\\pard").Append(inCell).Append("{\\field\\flddirty{\\*\\fldinst TOC \\\\o \"1-").Append(toc.MaxLevel)
                       .Append("\" \\\\h \\\\u}{\\fldrslt Update this field to build the table of contents.}}").Append(end).Append('\n');
                     break;
                 case PageBreak:
-                    if (depth == 0) sb.Append("\\pard\\page\\par\n");
+                    BreakPage(sb, depth);
                     if (last) sb.Append("\\pard").Append(inCell).Append(end).Append('\n');
                     break;
                 case Spacer s:
@@ -293,9 +304,37 @@ internal sealed class RtfWriter
                     break;
                 }
             }
+            if (TakesRoom(blocks[i])) _pageIsEmpty = false;
         }
         if (cellEnd && blocks.Count == 0) sb.Append("\\pard").Append(inCell).Append(CellEnd(depth)).Append('\n');
     }
+
+    private bool _pageIsEmpty; // nothing that takes room was written since the section or the page began
+    private bool _pagesBreak;  // what is written is the text of a section, and not in a header, a footer or a text frame
+
+    /// <summary>
+    /// Starts a new page, unless the page is still empty. The PDF leaves out a page break there, and one in a table
+    /// cell, a text frame, a header or a footer.
+    /// </summary>
+    private void BreakPage(RtfText sb, int depth)
+    {
+        if (!_pagesBreak || depth > 0) return;
+        if (!_pageIsEmpty) sb.Append("\\pard\\page\\par\n");
+        _pageIsEmpty = true;
+    }
+
+    /// <summary>Whether a page is no longer empty for the PDF when it has this block.</summary>
+    private static bool TakesRoom(Block block) => block switch
+    {
+        PageBreak => false,
+        Spacer spacer => spacer.Height > 0.01,
+        TextFrame frame => frame.Content.BlockList.Exists(IsLaidOut) || frame.Background != null || frame.Border != null,
+        _ => IsLaidOut(block),
+    };
+
+    /// <summary>Whether the PDF has anything for this block, be it empty: it has not for a table without a cell.</summary>
+    private static bool IsLaidOut(Block block) =>
+        block is Table table ? table.RowList.Count > 0 && (table.ColumnList.Count > 0 || table.RowList.Exists(row => row.CellList.Count > 0)) : block != null;
 
     private static string AlignWord(TextAlignment a) => a switch { TextAlignment.Center => "\\qc", TextAlignment.Right => "\\qr", TextAlignment.Justify => "\\qj", _ => "\\ql" };
 
@@ -315,7 +354,7 @@ internal sealed class RtfWriter
         var format = _doc.Styles.FormatOf(p, inherited, alignOverride);
         var style = format.Text;
         bool list = p.ListMarker is { Length: > 0 };
-        if (format.PageBreakBefore && depth == 0) sb.Append("\\pard\\page\\par\n");
+        if (format.PageBreakBefore) BreakPage(sb, depth);
         sb.Append("\\pard\\plain").Append(InCell(depth));
         // The paragraph is written in the style it was given, by the number of that style, and with the
         // outline level it has, which makes it a heading for the word processor. A paragraph that was given

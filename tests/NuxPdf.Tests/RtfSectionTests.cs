@@ -222,4 +222,131 @@ public static class RtfSectionTests
         foreach (string section in sections[1..])
             True(section.StartsWith("\\sectd\\sbkpage\\pgwsxn12240\\pghsxn15840\\marglsxn1440\\margrsxn1440\\margtsxn1440\\margbsxn1440\\headery720\\footery720\n"), "a later section: " + section[..150]);
     }
+
+    // ---- page breaks (NUXPDF-152) ----
+
+    // One character for each block: P a paragraph, B one that starts a new page, | a page break, S a spacer, s one of no
+    // height, T a table, t one without rows, r one with a row without cells, c the same with a column, F a text frame, f one
+    // that shows nothing, b one with only a border, g one with only a table without cells, x one with page breaks in it, h
+    // one with nothing but a page break. A slash starts a new section, and H puts page breaks in its header.
+    private static Document Pages(string blocks)
+    {
+        var doc = new Document();
+        var section = doc.AddSection();
+        foreach (char kind in blocks)
+            switch (kind)
+            {
+                case 'P': section.AddParagraph("p"); break;
+                case 'B': section.AddParagraph("b").PageBreakBefore = true; break;
+                case '|': section.AddPageBreak(); break;
+                case 'S': section.AddSpacer(5); break;
+                case 's': section.AddSpacer(0); break;
+                case 'T': section.AddTable().AddRow("t"); break;
+                case 't': section.AddTable().AddColumn(20); break;
+                case 'r': section.AddTable().AddRow(); break;
+                case 'c': var columns = section.AddTable(); columns.AddColumn(20); columns.AddRow(); break;
+                case 'g': section.AddTextFrame(0, 0, 50).Content.AddTable().AddRow(); break;
+                case 'h': section.AddTextFrame(0, 0, 50).Content.AddPageBreak(); break;
+                case 'x': WithBreaks(section.AddTextFrame(0, 0, 50).Content); break;
+                case 'H': WithBreaks(section.Header); break;
+                case 'F': section.AddTextFrame(0, 0, 50).Content.AddParagraph("f"); break;
+                case 'f': section.AddTextFrame(0, 0, 50); break;
+                case 'b': section.AddTextFrame(0, 0, 50).Border = new PdfPen(PdfColor.Black); break;
+                case '/': section = doc.AddSection(); break;
+            }
+        return doc;
+
+        static void WithBreaks(BlockContainer content)
+        {
+            content.AddParagraph("x");
+            content.AddPageBreak();
+            content.AddParagraph("x").PageBreakBefore = true;
+        }
+    }
+
+    /// <summary>The RTF of a document has one page for each section and one for each page break, as long as nothing fills a page.</summary>
+    private static void HasThePagesOfThePdf(string blocks)
+    {
+        var doc = Pages(blocks);
+        string rtf = doc.ToRtf();
+        Equal(doc.Render().Pages.Count, SectionsOf(rtf).Length + Regex.Matches(rtf, @"\\page(?![a-z])").Count, $"pages of \"{blocks}\"");
+    }
+
+    [Theory]
+    [InlineData("B")]
+    [InlineData("P/B")]
+    [InlineData("P|B")]
+    [InlineData("P||P")]
+    [InlineData("|P")]
+    [InlineData("P/|P")]
+    [InlineData("sB")]
+    [InlineData("SB")]
+    [InlineData("tB")]
+    [InlineData("TB")]
+    [InlineData("fB")]
+    [InlineData("FB")]
+    [InlineData("bB")]
+    [InlineData("rB")]
+    [InlineData("cB")]
+    [InlineData("gB")]
+    [InlineData("hB")]
+    [InlineData("x")]
+    [InlineData("PxP")]
+    [InlineData("Px|P")]
+    [InlineData("HP")]
+    [InlineData("P|s|S|b|P|/|/P|")]
+    public static void ThereIsNoPageBreakWhereThePageIsStillEmpty(string blocks) => HasThePagesOfThePdf(blocks);
+
+    [Fact]
+    public static void BlocksInAnyOrderHaveThePagesOfThePdf()
+    {
+        var random = new Random(152);
+        for (int n = 0; n < 1000; n++) HasThePagesOfThePdf(new string(random.GetItems("PB|SsTtrcFfbgxhH/".AsSpan(), 1 + random.Next(9))));
+    }
+
+    [Fact]
+    public static void AStyleThatStartsEachChapterOnANewPageLeavesNoPageEmpty()
+    {
+        var doc = new Document();
+        doc.Styles.Heading(1).PageBreakBefore = true;
+        var section = doc.AddSection();
+        section.AddHeading("One");
+        section.AddParagraph("text");
+        section.AddHeading("Two");
+        doc.AddSection().AddHeading("Three");
+        Equal(1, Regex.Matches(doc.ToRtf(), @"\\page(?![a-z])").Count, "the break before the second chapter only");
+    }
+
+    /// <summary>By the specification a section has one paragraph or more. LibreOffice needs a character in it as well.</summary>
+    [Theory]
+    [InlineData("/P", 0)]
+    [InlineData("P/", 1)]
+    [InlineData("P/|/P", 1)]
+    [InlineData("P/f/P", 1)]
+    public static void ASectionInWhichNothingIsWrittenHasAParagraph(string blocks, int empty)
+    {
+        var sections = SectionsOf(Pages(blocks).ToRtf());
+        for (int i = 0; i < sections.Length; i++) Equal(i == empty, sections[i].EndsWith("720\n\\pard\\plain\\sb0\\sa0\\sl-20\\slmult0\\fs2 \\~\\par\n" + (i < sections.Length - 1 ? "" : "}\n")), $"section {i} holds only the empty paragraph");
+    }
+
+    /// <summary>
+    /// The specification: "To mix portrait and landscape sections within a document, the \landscape control should not be
+    /// used so that the default for a section is portrait, which may be overridden by the \lndscpsxn control."
+    /// </summary>
+    [Theory]
+    [InlineData("L", true)]
+    [InlineData("LL", true)]
+    [InlineData("LP", false)]
+    [InlineData("LLP", false)]
+    [InlineData("PL", false)]
+    [InlineData("PP", false)]
+    public static void TheFileAsAWholeIsInLandscapeOnlyWhenEverySectionIs(string sections, bool whole)
+    {
+        var doc = Sections(sections);
+        for (int i = 0; i < sections.Length; i++) doc.Sections[i].PageSetup = new PageSetup { Landscape = sections[i] == 'L' };
+        string rtf = doc.ToRtf();
+        Equal(whole, rtf.Contains("\\landscape"), "the file as a whole");
+        var written = SectionsOf(rtf);
+        for (int i = 0; i < sections.Length; i++) Equal(sections[i] == 'L', written[i].Contains("\\lndscpsxn"), $"section {i}");
+    }
 }
