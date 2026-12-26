@@ -199,7 +199,11 @@ The image claims to be 30,000 by 30,000 pixels, 900,000,000 in all. Images of mo
   is never expanded beyond what the header says the picture has. A small file can hold a large picture. The
   limits bound how many pixels and how much memory one picture may take, and with them the time. Every sample
   of the picture is compressed once at a quick setting, and a second time, more thoroughly, only when the
-  first pass has shown that the picture compresses to three eighths of its size or less. These are
+  first pass has shown that the picture compresses to three eighths of its size or less. The colours of a
+  picture with a transparency channel or 16 bits a channel that did not compress so far, and that is not
+  interlaced, are compressed a second time another way: each row with the filter its file gave it, when a
+  trial on a 16th of the rows, 256 KB at most, says that this gains a tenth. The shorter of the two is
+  kept, and no sample is compressed more than twice. These are
   measurements of PNG files of 65 KB to 500 KB, made as large as the limits allow, on one laptop PC of 2022,
   which used one of its cores. They are measurements, not a promise:
 
@@ -215,8 +219,13 @@ The image claims to be 30,000 by 30,000 pixels, 900,000,000 in all. Images of mo
   Loading cannot be cancelled once it has started. An ordinary picture takes far less: a blank page of 45
   million pixels, in a file of 130 KB, loads in about a tenth of a second and 1 MB.
 - Some pictures take more room in the PDF than they need, as the next two points say.
-- A photo in a PNG file with a transparency channel or 16 bits a channel takes up to twice the room it
-  could. Save a photo as JPEG, or as a PNG file of 8 bits a channel without transparency.
+- A photo in a PNG file with a transparency channel or 16 bits a channel takes about the room its file
+  takes, or would take at 8 bits: a photo of 1000 by 700 pixels with a transparency channel, a file of 821 KB,
+  took 792 KB for its colours, and 1.49 MB before. It loads in about one and a half times the time it took
+  before, and one of 16 bits in up to twice. Such a picture still takes up to twice the room it could when
+  its file is interlaced or was saved without row filters, when it is a screenshot or a page with a photo
+  in it, which compresses to three eighths as it is, or when its colours are 64 KB or less. Save a photo
+  as JPEG, or as a PNG file of 8 bits a channel without transparency.
 - A picture whose file was compressed at a quick setting and does not say so can be kept at that size: a
   page of text of more than 16 MB whose file is under a 32nd of its rows, a picture whose rows are longer than
   about 85 KB, which is colour wider than about 29,000 pixels, and one that is not alike all over. So is

@@ -108,9 +108,11 @@ public static class ImageCostTests
 
         Equal((width, height), (image.PixelWidth, image.PixelHeight), $"{kind}: the size of the picture");
         True(data >= made * leastOfTheSamples, $"{kind}: the picture is one that compresses to {leastOfTheSamples:P0} of its samples or more: {data:N0} bytes for {made:N0}");
-        // The file is counted because FromBytes makes a copy of it.
-        long mayAllocate = (long)(limits.MaxDecodedSize * mostOfTheLimit) + png.Length;
-        True(allocated <= mayAllocate, $"{kind}: loading allocated {allocated:N0} bytes, and may allocate {mayAllocate:N0}: {mostOfTheLimit} times the limit on decoded bytes, and the file");
+        // The file is counted because FromBytes makes a copy of it; and for a picture whose colours may be compressed with its
+        // file's filters, the rows that the first pass takes for the trial of that (NUXPDF-123), which are a part of what a
+        // picture that does not compress may hold, and come on top for one that is held to less than that.
+        long mayAllocate = (long)(limits.MaxDecodedSize * mostOfTheLimit) + png.Length + (mostOfTheLimit < 1.25 && colorType is 4 or 6 && !interlaced ? PngReader.SampleLength : 0);
+        True(allocated <= mayAllocate, $"{kind}: loading allocated {allocated:N0} bytes, and may allocate {mayAllocate:N0}: {mostOfTheLimit} times the limit on decoded bytes, the file, and the rows of a trial");
         True(kept <= CompressedBytes.Most(made) + 2 * CompressedBytes.HeldBack + 64, $"{kind}: the image keeps {kept:N0} bytes for {made:N0} samples");
         InTime(seconds <= mostSeconds, $"{kind}: loaded in {seconds:F1} s, and may take {mostSeconds} s");
     }
@@ -941,7 +943,10 @@ public static class ImageCostTests
     }
 
     [Fact]
-    public static void AnImageWithTransparencyOfNoiseAtTheLimits() => Costs("RGBA, noise", 33_000, 6, false, 256, AtTheDefault, mostSeconds: Seconds(90));
+    public static void AnImageWithTransparencyOfNoiseAtTheLimits() =>
+        // Its file holds one row of noise and says of every other "the same as the row above". The colours go into the PDF with
+        // those filters since NUXPDF-123, which leaves next to nothing of them; the opacity, a quarter of the samples, is noise as before.
+        Costs("RGBA, noise", 33_000, 6, false, 256, AtTheDefault, mostSeconds: Seconds(90), leastOfTheSamples: 0.25);
 
     [Fact]
     public static void AnInterlacedImageOfNoiseAtTheLimits() => Costs("RGBA interlaced, noise", 33_000, 6, true, 256, AtTheDefault, mostSeconds: Seconds(90));
@@ -960,12 +965,13 @@ public static class ImageCostTests
     [Fact]
     public static void CostlyImagesUnderLimitsForStrangers()
     {
-        Costs("for strangers: RGBA, noise", 33_000, 6, false, 256, ForStrangers, mostSeconds: 30);
+        // (The colours of the first and the third go into the PDF with the file's filters, as "the same as the row above": what is left is the opacity.)
+        Costs("for strangers: RGBA, noise", 33_000, 6, false, 256, ForStrangers, mostSeconds: 30, leastOfTheSamples: 0.25);
         Costs("for strangers: RGBA, four values", 33_000, 6, false, 4, ForStrangers, mostSeconds: 30, mostOfTheLimit: 1.0, leastOfTheSamples: 0.25);
         // The slowest pictures: rows the thorough level is slow on in every row (the ticket's), and in as much of
         // the picture as still lets it be compressed again (the design's). The second lets go of a first result
         // that was gathered into an array as long as noise would have needed, and allocates that twice.
-        Costs("for strangers: RGBA, few places", 33_000, 6, false, 0, ForStrangers, mostSeconds: 30, leastOfTheSamples: 0.9, file: FewPlaces(1));
+        Costs("for strangers: RGBA, few places", 33_000, 6, false, 0, ForStrangers, mostSeconds: 30, leastOfTheSamples: 0.2, file: FewPlaces(1));
         Costs("for strangers: RGBA, few places in 36 % of the rows", 33_000, 6, false, 0, ForStrangers, mostSeconds: 30, mostOfTheLimit: 2.4, leastOfTheSamples: 0.3, file: FewPlaces(0.36));
     }
 

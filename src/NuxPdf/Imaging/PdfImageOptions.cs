@@ -20,7 +20,9 @@ namespace NuxPdf;
 /// rows at a time, and a small file can hold a picture that is as large as the limits allow. The limits
 /// bound how many pixels and how much memory one picture may take, and with them the time: every sample is
 /// compressed once at a quick setting, and once more, thoroughly, only when the first pass has shown that the
-/// picture compresses to three eighths of its size or less.
+/// picture compresses to three eighths of its size or less. The colours of a picture with a transparency channel or
+/// 16 bits a channel that did not compress so far may instead be compressed once more with the filters its file gave
+/// its rows, which is what makes a photo small; no sample is compressed more than twice.
 /// </para>
 /// <para>
 /// Measured on one laptop PC, a picture of random noise that is compressed again loads at the default limits in about 2.5 to 3.5

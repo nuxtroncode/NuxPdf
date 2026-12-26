@@ -113,7 +113,11 @@ public static class ImageWorkTests
 
     /// <summary>Holds what the counts of one kind of samples say against the design.</summary>
     /// <param name="own">True for a picture that has the file's own data: nothing need have been given to a compressor.</param>
-    private static void HoldsTheBound(PngReader.Compression how, string what, bool own = false)
+    /// <param name="rows">
+    /// For colours that may be compressed with the file's filters as well (NUXPDF-123): how many rows the picture has. Filtered, each
+    /// row is a byte longer; and the pass may be given up on the way.
+    /// </param>
+    private static void HoldsTheBound(PngReader.Compression how, string what, bool own = false, int rows = 0)
     {
         Equal(0L, how.LeftHeld, $"{what}: the result of the first pass was let go of before the second started: {how}");
         if (own && how.Given == 0)
@@ -126,7 +130,8 @@ public static class ImageWorkTests
             True(how.Level == 6 && how.Given == how.Samples, $"{what}: {how.Samples:N0} samples are few, and are compressed once at level 6: {how}");
             return;
         }
-        True(how.Given == how.Samples * (how.Level == 3 ? 1 : 2), $"{what}: given to a compressor once, or twice when compressed again: {how}");
+        True(how.Given == how.Samples * (how.Level == 3 ? 1 : 2) || (rows > 0 && how.Level == 3 && how.Given > how.Samples && how.Given <= 2 * how.Samples + rows),
+            $"{what}: given to a compressor once, or twice when compressed again or with the file's filters: {how}");
         True(how.Level is 3 or 5 or 6, $"{what}: a level of the design: {how}");
         if (how.Level == 6) True(how.First * 16 <= how.Samples, $"{what}: level 6 only for what the first pass brought to a sixteenth: {how}");
         if (how.Level == 5) True(how.First * 16 > how.Samples && how.First * 8 <= how.Samples * 3, $"{what}: level 5 only for what it brought to between a sixteenth and three eighths: {how}");
@@ -134,7 +139,7 @@ public static class ImageWorkTests
         // The work, in units of what a byte of the slowest row costs at level 3. It costs about 3 at level 5 and
         // 16 at level 6; a byte that compresses costs a unit at most; and the first pass says how many bytes do
         // not compress. At most 3.125 units a sample.
-        long work = how.Samples + (how.Level == 3 ? 0 : how.Samples + how.First * (how.Level == 6 ? 16 : 3));
+        long work = how.Level == 3 ? how.Given : 2 * how.Samples + how.First * (how.Level == 6 ? 16 : 3);
         True(work * 8 <= how.Samples * 25, $"{what}: {work:N0} units of work for {how.Samples:N0} samples");
     }
 
@@ -217,20 +222,24 @@ public static class ImageWorkTests
     }
 
     [Fact]
-    public static void ASlowPictureIsGivenToTheCompressorOnceAtTheQuickLevel()
+    public static void ASlowPictureIsGivenToTheCompressorOnceAtTheQuickLevelAndItsColoursOnceMoreWithTheFilesFilters()
     {
         foreach (var (kind, png) in SlowPictures.Value)
         {
             var picture = PngReader.Read(png, PdfImageOptions.Default);
             foreach (var how in new[] { picture.PixelsHow, picture.AlphaHow ?? picture.PixelsHow })
             {
+                // The colours of a picture with a transparency channel are compressed once more with the file's filters (NUXPDF-123).
+                // In this file every row is "the same as the row above", so that takes no time to speak of and leaves next to nothing.
+                bool filteredToo = kind == "RGBA" && how == picture.PixelsHow;
                 True(how.Samples > 4_000_000, $"{kind}: a picture of millions of samples: {how}");
-                True(how.Level == 3 && how.Given == how.Samples, $"{kind}: compressed once, at the quick level: {how}");
+                True(how.Level == 3 && how.Given == how.Samples * (filteredToo ? 2 : 1) + (filteredToo ? picture.Height : 0), $"{kind}: compressed once, at the quick level: {how}");
                 True(how.First * 10 > how.Samples * 9, $"{kind}: it does not compress: {how}");
             }
             True((kind == "RGBA") == (picture.AlphaHow is not null), $"{kind}: opacity is counted where there is some");
             // (16 MB of rows are few enough to be compressed once for the comparison, which the file's own data wins.)
-            True((kind != "RGBA") == picture.Own, $"{kind}: the file's own data is kept where a PDF can hold it");
+            True(picture.Own, $"{kind}: the file's own data is kept where a PDF can hold it, and its filters where it cannot");
+            if (kind == "RGBA") True(picture.Pixels.Length * 100L < picture.PixelsHow.Samples, $"{kind}: {picture.Pixels.Length:N0} bytes of colours with the file's filters");
         }
     }
 
@@ -256,7 +265,7 @@ public static class ImageWorkTests
             var picture = PngReader.Read(file, Large);
             foreach (var how in new[] { picture.PixelsHow, picture.AlphaHow }.OfType<PngReader.Compression>())
             {
-                HoldsTheBound(how, what, picture.Own);
+                HoldsTheBound(how, what, picture.Own, how == picture.PixelsHow ? picture.Height : 0);
                 if (how.Samples > 65_536 && how.Level != 0) kept[how.Level]++;
             }
             levelOf[what] = picture.PixelsHow.Level;

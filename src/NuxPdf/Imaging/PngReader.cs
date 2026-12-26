@@ -43,8 +43,10 @@ namespace NuxPdf.Imaging;
 /// the picture is then decoded twice. That is because a compressor at its thorough level can be made to take
 /// fifteen times as long as on noise, on rows in which nothing repeats; and such rows do not compress, so a
 /// picture can hold only a part of them and still be compressed again. Samples of one piece or fewer are
-/// compressed once, thoroughly (<see cref="SmallUpTo"/>). Nothing but the samples and the compressor of .NET
-/// decides any of this, so the same file gives the same bytes with the same .NET build.
+/// compressed once, thoroughly (<see cref="SmallUpTo"/>). Colours that are not compressed again so, of a picture with a
+/// transparency channel or 16 bits a sample, are compressed once more with the filters the file gave its rows where a
+/// trial says that gains, and the shorter data is kept (<see cref="RefilterTrialPart"/>, NUXPDF-123). Nothing but the
+/// file and the compressor of .NET decides any of this, so the same file gives the same bytes with the same .NET build.
 /// </para>
 /// <para>
 /// What the header claims is checked before anything is read or made: against the limits of the caller,
@@ -135,6 +137,23 @@ internal static class PngReader
     /// other kind gets, with a transparency channel for one: that is compressed here whatever its file is long.
     /// </summary>
     internal const int RowsForAByteOfQuickFile = 128;
+
+    /// <summary>
+    /// A picture with a transparency channel or 16 bits a sample, whose colours are made here, has them compressed a
+    /// second way where that can gain (NUXPDF-123): each row of colours filtered as the file filtered that row, which a PDF
+    /// holds as it holds a file's own rows. That is done when the picture is not interlaced, its colours are more than
+    /// <see cref="SmallUpTo"/>, the first pass did not bring them to <see cref="CloserUpToEighths"/> eighths, so that they
+    /// are not compressed again as they are, and a trial says so. The trial is on rows from <see cref="Places"/> places,
+    /// taken in the first pass where the file's data is: one part in this many of the colours, and
+    /// <see cref="SampleLength"/> bytes at most, compressed both ways. The colours are filtered when that comes to less
+    /// than <see cref="SampleWinsAtTenths"/> tenths, and the filtered rows are kept when they are the shorter.
+    /// </summary>
+    /// <remarks>
+    /// What the first pass made is held meanwhile, so that it is there when the trial was wrong. The filtered rows may
+    /// take the room that this leaves of what a picture may hold, and no more than would make them the shorter: the pass
+    /// is given up when they pass that. So no picture is compressed more than twice, and none holds more than before.
+    /// </remarks>
+    internal const int RefilterTrialPart = 16;
 
     /// <summary>
     /// A picture whose rows are compressed here keeps its file's own data when that is shorter by more than this. To say
@@ -259,7 +278,10 @@ internal static class PngReader
     /// <param name="PixelsHow">How the samples were compressed here; nothing was given to a compressor when the file's own data was taken unseen.</param>
     /// <param name="AlphaHow">How <paramref name="Alpha"/> was compressed; null when there is none.</param>
     /// <param name="Bits">The bits of a sample in <paramref name="Pixels"/>: 1, 2, 4 or 8.</param>
-    /// <param name="Own">True when <paramref name="Pixels"/> are the file's own data: every row has its filter byte in front (PNG predictor).</param>
+    /// <param name="Own">
+    /// True when every row of <paramref name="Pixels"/> has its filter byte in front (PNG predictor): they are the file's own
+    /// data, or colours made here and filtered as the file filtered their rows (<see cref="RefilterTrialPart"/>).
+    /// </param>
     /// <param name="Palette">
     /// When the samples in <paramref name="Pixels"/> name colours: three bytes, red, green and blue, for every value
     /// a sample of <paramref name="Bits"/> bits can have, or for every value up to the highest that a sample has.
@@ -272,9 +294,13 @@ internal static class PngReader
     /// <param name="Samples">How many bytes of samples there are.</param>
     /// <param name="First">How many bytes the first pass made of them.</param>
     /// <param name="Level">The level of the data that was kept.</param>
-    /// <param name="Given">How many bytes were given to a compressor in all, counted as they were given: once or twice <paramref name="Samples"/>.</param>
+    /// <param name="Given">
+    /// How many bytes were given to a compressor in all, counted as they were given: once or twice <paramref name="Samples"/>.
+    /// Colours that were compressed with the file's filters as well (<see cref="RefilterTrialPart"/>) count a byte more for
+    /// each row of that pass, and only the rows it came to when it was given up.
+    /// </param>
     /// <param name="LeftHeld">
-    /// How many bytes the result of the first pass still held when the second pass started: 0, because it is
+    /// How many bytes the result of the first pass still held when a second pass at another level started: 0, because it is
     /// let go of first, whatever the code that runs keeps of the objects that made it.
     /// </param>
     internal readonly record struct Compression(long Samples, long First, int Level, long Given, long LeftHeld = 0);
@@ -429,6 +455,14 @@ internal static class PngReader
                 $"and the file has {Number(compressed)} bytes of compressed data for them. Compressed data cannot hold more than {Number(MostExpansion)} times its length.");
 
         var samples = new Samples(file, bitDepth, colorType, palette, transparency, keyGray, keyR, keyG, keyB, hasAlpha);
+        // A picture whose colours may be compressed with its file's filters (RefilterTrialPart), and what the first pass takes for
+        // the trial: the rows of each place, as colours, and how the file filtered each. The first row of a place is taken for the
+        // row below it and not compressed itself, so a place is two rows at least, and there is none for rows of over 128 KB.
+        bool mayRefilter = interlace == 0 && !direct && colorType != 3 && !asBefore && colourSamples > SmallUpTo;
+        // (A part of the colours, so that the trial of a small picture costs a part of compressing it, as that of a large one does.)
+        int trialLength = (int)Math.Min(SampleLength, colourSamples / RefilterTrialPart);
+        int trialRows = mayRefilter ? Math.Max(1, trialLength / Places / (width * outChannels)) + 1 : 0;
+        int trialPlaces = mayRefilter ? (int)Math.Min(Places, SampleLength / ((long)trialRows * width * outChannels)) : 0;
         // What is held while the picture is read, apart from its compressed samples: two rows as they are
         // stored (and two of each pass of an interlaced picture), a row of samples, and the pieces that the
         // readers and the compressors work in. The compressed samples may take what that leaves of one and
@@ -436,6 +470,8 @@ internal static class PngReader
         // written between one look at the sum and the next.
         long working = 2L * rowLength + (long)width * (outChannels + (hasAlpha ? 1 : 0)) + (Math.Max(1, passes.Count) + 2) * 2L * PieceLength;
         foreach (var pass in passes) working += 2L * pass.RowLength;
+        // (And the rows that are taken for the trial of the file's filters.)
+        working += (long)trialPlaces * trialRows * width * outChannels;
         long forCompressed = decoded + decoded / 4 - working - (1 << 20);
         long colourMayHold = forCompressed * colourSamples / made, maskMayHold = forCompressed * maskSamples / made;
         Deflated? colour = null, mask = null;
@@ -452,6 +488,9 @@ internal static class PngReader
         // A picture of a bounded size whose file is a small part of it is compressed here in any case, to see which is shorter.
         bool smallPart = direct && !asBefore && stored <= BoundedUpTo && compressed * OwnPart <= stored;
         int highestSample = 0;
+        int tookRows = 0;
+        byte[] took = [], tookFilters = [];
+        Deflated? filtered = null;
         try
         {
             // A picture with a palette whose own data, palette and all, is no longer than the least its colours can
@@ -489,11 +528,52 @@ internal static class PngReader
             int colourLevel = colour is null ? 0 : LevelOfFirstPass(colourSamples);
             int colourAgain = colour is null ? 0 : LevelOfSecondPass(colourSamples, colourFirst);
             int maskAgain = mask is null ? 0 : LevelOfSecondPass(maskSamples, maskFirst);
+            bool refilter = tookRows > 0 && colourAgain == 0 && FiltersWin(), filteredKept = false, maskFinished = false;
             // (A plain null here would be taken for an empty array, which is a picture with an empty mask.)
-            ReadOnlyMemory<byte>? pixelData = here is not null ? here.Bytes() : colour is null ? own : colourAgain == 0 ? colour.Finish() : default(ReadOnlyMemory<byte>?);
+            ReadOnlyMemory<byte>? pixelData = here is not null ? here.Bytes() : colour is null ? own : colourAgain == 0 && !refilter ? colour.Finish() : default(ReadOnlyMemory<byte>?);
             ReadOnlyMemory<byte>? alphaData = mask is not null && maskAgain == 0 ? mask.Finish() : default(ReadOnlyMemory<byte>?);
             long colourLeft = 0, maskLeft = 0;
-            if (colourAgain != 0 || maskAgain != 0)
+            if (refilter)
+            {
+                // The colours with the file's filters (RefilterTrialPart). Opacity that is compressed again is compressed in the
+                // same pass, after what the first pass made of it has been let go of, as before any second pass.
+                if (maskAgain != 0)
+                {
+                    mask!.Dispose();
+                    maskLeft = mask.Held;
+                    mask = new Deflated(maskSamples, maskMayHold, maskAgain);
+                }
+                // What the filtered rows may come to. They are held in pieces beside what the first pass made of the colours, and
+                // at the end for a moment beside their own copy in one array, with the opacity each time (a quarter is allowed
+                // for the room its array may have); a small picture may always hold what any may hold in pieces.
+                long may = decoded + decoded / 4 - working, opacity = mask is null ? 0 : maskFirst + maskFirst / 4;
+                long room = Math.Max(CompressedBytes.Spare, Math.Min(may - colour!.Held - opacity, (may - opacity) / 2));
+                room = Math.Min(room, colourFirst - PredictorTakes - 1);
+                filtered = new Deflated(colourSamples + height, long.MaxValue, colourLevel);
+                Decode(null, maskAgain != 0 ? mask : null, filtered: filtered, room: room);
+                // (No row is filtered after the one that takes them past their room, so they are whole when they are not past it.)
+                filteredKept = filtered.Length <= room && filtered.End() <= room;
+                colourGiven += filtered.Given;
+                // (Opacity is compressed to its end also when the filtered rows were given up: there is no third pass for it.)
+                if (maskAgain != 0)
+                {
+                    mask!.End();
+                    maskGiven += mask.Given;
+                    alphaData = mask.Finish();
+                    maskFinished = true;
+                }
+                if (filteredKept)
+                {
+                    colour.Dispose();
+                    pixelData = filtered.Finish();
+                }
+                else
+                {
+                    filtered.Dispose();
+                    pixelData = colour.Finish();
+                }
+            }
+            if (colourAgain != 0 || (maskAgain != 0 && !maskFinished))
             {
                 // What the first pass made of the samples that are compressed again is let go of before the
                 // second pass starts, so that the two are never held together; the picture is decoded once more
@@ -545,12 +625,38 @@ internal static class PngReader
             }
             return new Picture(width, height, gray, ownKept ? own : pixelData!.Value, alphaData, pixelsHow,
                 hasAlpha ? new Compression(maskSamples, maskFirst, maskAgain == 0 ? LevelOfFirstPass(maskSamples) : maskAgain, maskGiven, maskLeft) : null,
-                direct ? bitDepth : 8, ownKept);
+                direct ? bitDepth : 8, ownKept || filteredKept);
         }
         finally
         {
             colour?.Dispose();
             mask?.Dispose();
+            filtered?.Dispose();
+        }
+
+        // The trial of RefilterTrialPart: the rows the first pass took, compressed as they are and then with the file's filters.
+        // They are filtered where they lie, from the last row to the first, so that each still has the row above it as it was.
+        bool FiltersWin()
+        {
+            int rowOf = width * outChannels;
+            long plain = Measured(false);
+            for (int y = tookRows - 1; y >= 0; y--)
+                if (y % trialRows != 0) Filter(took.AsSpan(y * rowOf, rowOf), took.AsSpan((y - 1) * rowOf, rowOf), tookFilters[y], outChannels, took.AsSpan(y * rowOf, rowOf));
+            return Measured(true) * 10 < plain * SampleWinsAtTenths;
+
+            // How long the rows are when they are compressed as the colours are, each with its filter in front or without.
+            long Measured(bool withFilters)
+            {
+                var counted = new UpTo(0);
+                using (var deflater = new ZLibStream(counted, new ZLibCompressionOptions { CompressionLevel = LevelOfFirstPass(colourSamples) }, leaveOpen: true))
+                    for (int y = 0; y < tookRows; y++)
+                    {
+                        if (y % trialRows == 0) continue;
+                        if (withFilters) deflater.WriteByte(Math.Min(tookFilters[y], (byte)5) == 5 ? (byte)0 : tookFilters[y]);
+                        deflater.Write(took, y * rowOf, rowOf);
+                    }
+                return counted.Length;
+            }
         }
 
         // The checking pass over the data that is to go into the PDF as it is, chunk by chunk as it lies in the file:
@@ -681,10 +787,11 @@ internal static class PngReader
         }
 
         // Decodes the picture from the start, a row at a time, and gives each row's samples to the compressors
-        // that are there: both in the first pass, those that are compressed again in the second. The first time, a
+        // that are there: both in the first pass, those that are compressed again in the second; the colours with the
+        // file's filters to "filtered", until what that has written is more than "room". The first time, a
         // picture that may keep its own data and was not checked before is checked on the way: the filters of its rows, that
         // the data ends after them, and that it ends with its last byte.
-        void Decode(Deflated? colour, Deflated? mask, bool firstTime = false)
+        void Decode(Deflated? colour, Deflated? mask, bool firstTime = false, Deflated? filtered = null, long room = long.MaxValue)
         {
             bool keepsPalette = firstTime && indexed && stored >= IndexedFrom && colourSamples > SmallUpTo && data.Count <= 1 + compressed / IndexedChunkFrom;
             bool check = keepsPalette || (firstTime && smallPart && inOrder is null);
@@ -698,8 +805,25 @@ internal static class PngReader
                     readers.Add(source);
                     int highestFilter = 0;
                     byte[] previous = new byte[row.Length];
+                    // For the file's filters on the colours (RefilterTrialPart): the colours of the row above, which the filtered
+                    // row is written over; and for the trial, which the first pass takes rows for, the place it is at and how many
+                    // rows of it are left.
+                    bool trial = firstTime && mayRefilter;
+                    byte[] pixelsAbove = new byte[filtered is not null ? pixels.Length : 0];
+                    int place = 0, left = 0;
                     for (int y = 0; y < height; y++)
                     {
+                        // A place starts with the row before which the next part of the file's data has been handed over, and is
+                        // taken whole or not at all.
+                        if (trial && left == 0 && place < trialPlaces && source.Given >= compressed * place / trialPlaces && height - y >= trialRows)
+                        {
+                            if (place++ == 0)
+                            {
+                                took = GC.AllocateUninitializedArray<byte>(trialPlaces * trialRows * pixels.Length);
+                                tookFilters = new byte[trialPlaces * trialRows];
+                            }
+                            left = trialRows;
+                        }
                         int filter = source.ReadByte();
                         if (filter > highestFilter) highestFilter = filter;
                         source.Read(row);
@@ -714,6 +838,25 @@ internal static class PngReader
                             if (keepsPalette) highestSample = samples.Highest(row, width, highestSample);
                             samples.Convert(row, width, pixels, alpha);
                             colour?.Write(pixels);
+                            if (filtered is not null)
+                            {
+                                filtered.Write([filter > 4 ? (byte)0 : (byte)filter]);
+                                Filter(pixels, pixelsAbove, filter, outChannels, pixelsAbove);
+                                filtered.Write(pixelsAbove);
+                                // Given up: the pass ends here, or goes on for the opacity alone.
+                                if (filtered.Length > room)
+                                {
+                                    if (mask is null) return;
+                                    filtered = null;
+                                }
+                                (pixels, pixelsAbove) = (pixelsAbove, pixels);
+                            }
+                            if (left > 0)
+                            {
+                                pixels.CopyTo(took, tookRows * pixels.Length);
+                                tookFilters[tookRows++] = (byte)filter;
+                                left--;
+                            }
                         }
                         mask?.Write(alpha);
                         (row, previous) = (previous, row);
@@ -1102,6 +1245,25 @@ internal static class PngReader
     }
 
     /// <summary>
+    /// Filters a row as a PNG file does: the opposite of <see cref="Unfilter"/>. It goes from the last byte to the first, so
+    /// the filtered row may be written over the row itself or over the row above.
+    /// </summary>
+    /// <param name="row">The samples of the row.</param>
+    /// <param name="above">The samples of the row above; all zeros for the first row.</param>
+    /// <param name="filter">The filter, 0 to 4. A number that is no filter is taken to mean "none", as <see cref="Unfilter"/> takes it.</param>
+    /// <param name="bytesPerPixel">How many bytes back the pixel to the left is.</param>
+    /// <param name="into">Takes the filtered row, without the byte that says the filter.</param>
+    internal static void Filter(ReadOnlySpan<byte> row, ReadOnlySpan<byte> above, int filter, int bytesPerPixel, Span<byte> into)
+    {
+        for (int i = row.Length - 1; i >= 0; i--)
+        {
+            // (The first pixel has nothing to its left.)
+            int left = i >= bytesPerPixel ? row[i - bytesPerPixel] : 0, aboveLeft = i >= bytesPerPixel ? above[i - bytesPerPixel] : 0;
+            into[i] = (byte)(row[i] - filter switch { 1 => left, 2 => above[i], 3 => (left + above[i]) >> 1, 4 => Paeth(left, above[i], aboveLeft), _ => 0 });
+        }
+    }
+
+    /// <summary>
     /// Undoes the filter of one row, in place. A filter stores each byte as its difference from bytes before
     /// it: the one a pixel to the left, the one above, or both.
     /// </summary>
@@ -1385,6 +1547,9 @@ internal static class PngReader
         private long _got;
         private int _at, _end;
 
+        /// <summary>How many bytes of the file's data have been handed to the inflater; 0 for data that is read the second way.</summary>
+        public long Given => _source?.Given ?? 0;
+
         /// <param name="file">The PNG file.</param>
         /// <param name="chunks">Where its compressed data is.</param>
         /// <param name="skip">How many decoded bytes to pass over first.</param>
@@ -1578,6 +1743,9 @@ internal static class PngReader
 
         /// <summary>How many bytes have been given to the compressor.</summary>
         public long Given { get; private set; }
+
+        /// <summary>How many bytes the compressor has written so far.</summary>
+        public long Length => _compressed.Length;
 
         public void Write(ReadOnlySpan<byte> row)
         {
