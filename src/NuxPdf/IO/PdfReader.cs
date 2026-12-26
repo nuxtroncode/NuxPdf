@@ -734,8 +734,8 @@ internal sealed partial class PdfReader
             // the encryption up from what it finds. What that throws is final.
             Rebuild();
         }
-        // The rebuild takes the object that was saved last, whatever save it is in.
-        else if (_laterSave is { } save) Warn(save.Kind, save.Message, offset: save.At);
+        // What a rebuild leaves to be said of a later save, it has said itself.
+        if (_laterSave is { } save) Warn(save.Kind, save.Message, offset: save.At);
         _encryptionSettled = true;
         if (Trailer.Get("Root") is not PdfDictionary)
         {
@@ -1148,19 +1148,25 @@ internal sealed partial class PdfReader
         _holding = held;
         _valuesByStream ??= new Dictionary<int, long>(ByNumber.Instance);
         if (!letGo && _valuesByStream.Remove(streamNum, out long before)) _packedValues -= before;
+        // Whether each object so far starts where the one before it ends, as the objects of a sound stream do.
+        bool inARow = true;
+        int ends = from.First;
         try
         {
             for (int i = 0; i < n; i++)
             {
                 held.Clear();
-                result.Objects[i] = ReadPacked(from, i, this, out var broken) ?? PdfNull.Instance;
+                result.Objects[i] = ReadPacked(from, i, this, out var broken, out int end) ?? PdfNull.Instance;
                 if (broken != null)
                 {
                     held.Clear();
                     held.Add(new Held(PdfWarningKind.ObjectUnreadable, broken.Message, null, null, broken));
                 }
                 if (held.Count > 0) (result.Held ??= new Dictionary<int, List<Held>>())[i] = new List<Held>(held);
+                inARow = inARow && broken is null && AfterSpace(from.Data, ends) == AfterSpace(from.Data, from.First + (int)from.Offsets[i]);
+                ends = end;
             }
+            if (!inARow) LeaveOutWhatStartsElsewhere(from, result);
         }
         finally
         {
@@ -1284,17 +1290,80 @@ internal sealed partial class PdfReader
         return at == data.Length;
     }
 
+    /// <summary>Where the next thing starts at a place or after it, past white space and comments.</summary>
+    private static int AfterSpace(byte[] data, int at)
+    {
+        while (at < data.Length)
+        {
+            if (PdfParser.IsWs(data[at])) at++;
+            else if (data[at] == '%') { while (at < data.Length && data[at] != '\n' && data[at] != '\r') at++; }
+            else break;
+        }
+        return at;
+    }
+
+    /// <summary>
+    /// NUXPDF-139. The list of an object stream can have a wrong digit that is still a digit. The object is then read
+    /// from a place where it does not start: from the middle of another, or from the start of another, and what is
+    /// read there can be a value like any other. This is looked at only where the objects of a stream were not found
+    /// one after the other, which they are in a sound stream.
+    ///
+    /// The data is then read once from the first object on. Where it is as many objects as the list has, one after
+    /// the other up to the end of the data, those are the places where objects start. A list that names each of them
+    /// once, in whatever order, is used as it is. In any other, an object whose entry does not name the place that
+    /// its turn in the list gives it is not used: it is null, and a warning says so when it is asked for. Where the
+    /// data does not read so, for one because an object in it is damaged too, nothing shows which place is wrong, and
+    /// the stream is used as it always was. This takes no longer than reading the objects of the stream did.
+    /// </summary>
+    private void LeaveOutWhatStartsElsewhere(PackedObjects from, ObjectStream result)
+    {
+        int n = from.Numbers.Length, at = from.First;
+        var starts = new int[n];
+        try
+        {
+            for (int i = 0; i < n; i++)
+            {
+                starts[i] = at = AfterSpace(from.Data, at);
+                if (at == from.Data.Length) return;
+                var p = new PdfParser(from.Data, null, at, from.StreamNumber) { MostValues = MostPackedValues, Secret = _decryptor != null };
+                p.ParseObject();
+                at = p.Pos;
+            }
+        }
+        // One that goes past what may be read is no reason to refuse the file here: reading it in earnest is.
+        catch (PdfFormatException) { return; }
+        if (AfterSpace(from.Data, at) != from.Data.Length) return;
+        long room = from.Data.Length - from.First;
+        var named = new int[n];
+        for (int i = 0; i < n; i++) named[i] = from.Offsets[i] >= 0 && from.Offsets[i] <= room ? AfterSpace(from.Data, from.First + (int)from.Offsets[i]) : -1;
+        var inOrder = (int[])named.Clone();
+        Array.Sort(inOrder);
+        if (inOrder.AsSpan().SequenceEqual(starts)) return;
+        for (int i = 0; i < n; i++)
+        {
+            // One that could not be read has been told of.
+            if (named[i] == starts[i] || result.Held != null && result.Held.TryGetValue(i, out var said) && said.Exists(w => w.Kind == PdfWarningKind.ObjectUnreadable)) continue;
+            var wrong = new PdfFormatException(Say($"The list of object stream {from.StreamNumber}, which says where each of its objects starts, gives byte {from.Offsets[i]} of its objects for this one. The objects of the stream stand one after the other, and by them this one starts at byte {starts[i] - from.First}: a digit of the list is wrong. Which of the two is right cannot be told, so neither is used."));
+            result.Objects[i] = PdfNull.Instance;
+            (result.Held ??= new Dictionary<int, List<Held>>())[i] = [new Held(PdfWarningKind.ObjectUnreadable, wrong.Message, null, null, wrong)];
+        }
+    }
+
     /// <summary>Reads one object of an object stream, or returns null and says why it cannot be read.</summary>
     /// <param name="from">The object stream.</param>
     /// <param name="i">Which of its objects, counted from 0.</param>
     /// <param name="file">This reader, or null to only look at the object: its references are then null, and nothing is reported.</param>
     /// <param name="broken">What is wrong with the object, or null.</param>
     /// <exception cref="PdfFormatException">Reading it goes past what <see cref="Charge"/> allows.</exception>
-    private PdfObject? ReadPacked(PackedObjects from, int i, PdfReader? file, out PdfFormatException? broken)
+    private PdfObject? ReadPacked(PackedObjects from, int i, PdfReader? file, out PdfFormatException? broken) => ReadPacked(from, i, file, out broken, out _);
+
+    /// <param name="end">Where the object ends in the data of the stream, when it was read.</param>
+    private PdfObject? ReadPacked(PackedObjects from, int i, PdfReader? file, out PdfFormatException? broken, out int end)
     {
         long room = from.Data.Length - from.First;
         PdfObject? value = null;
         broken = null;
+        end = 0;
         long deepest = 0;
         if (from.Offsets[i] == NoPlace)
             broken = new PdfFormatException(Say($"The list of object stream {from.StreamNumber}, which says where each of its objects starts, is damaged where it should say that for this one: no number stands there."));
@@ -1314,6 +1383,7 @@ internal sealed partial class PdfReader
             try { value = p.ParseObject(); }
             catch (PdfFormatException e) when (!e.IsRefusal) { broken = e; }
             deepest = p.Deepest;
+            end = p.Pos;
             from.Read += p.Pos - start;
             if (file != null) { from.Values += p.Values; _packedValues += p.Values; }
             if (from.Read > before) Charge(from.StreamNumber, ReadAgain * (from.Read - before));
@@ -1416,30 +1486,36 @@ internal sealed partial class PdfReader
         long offset = Placed(stated);
         if (offset <= 0 || offset >= _d.Length)
             throw new PdfFormatException(Say($"The 'startxref' line at byte {sx} gives byte {stated} for the table{FromTheHeader}, and the file has {_d.Length} bytes."));
-        ReadTablesOfTheLastSave(offset, line.Pos);
+        ReadTablesOfTheLastSave(offset, sx, line.Pos);
     }
 
-    private void ReadTablesFrom(long offset)
+    /// <summary>Reads the table at a place and the tables before it, each named by the one after it.</summary>
+    /// <param name="offset">Where the table is.</param>
+    /// <param name="end">Where that table ends: its trailer, or the data of the cross-reference stream.</param>
+    /// <returns>Where the tables are that were read.</returns>
+    private HashSet<long> ReadTablesFrom(long offset, out int end)
     {
         var visited = new HashSet<long>();
         bool first = true;
+        end = 0;
         // A file that was changed after it was made has a table for each change. Each names the one before it.
         // A table that names one that has been read already closes a ring: every table of the ring has been
         // read, so nothing is missing, and the reading stops there.
         while (visited.Add(offset))
         {
-            var dict = ReadXrefSection((int)offset, null, out var free);
-            if (first) { Trailer = dict; first = false; }
+            var dict = ReadXrefSection((int)offset, null, out var free, out int ends);
+            if (first) { Trailer = dict; first = false; end = ends; }
             // A file written for readers old and new has, beside a table, a cross-reference stream that the
             // trailer of the table names (/XRefStm). It lists the objects that only new readers can read,
             // those in object streams, and the table has them as free, to hide them from old readers. So
             // for those objects the stream is what counts (ISO 32000-1, 7.5.8.4): an object it has in use
             // takes the place of the free entry of this table. Everything else stays first come, first kept.
             if (dict.Get("XRefStm") is PdfNumber hybrid && visited.Add(Placed(hybrid.AsLong)))
-                ReadXrefSection(Within(hybrid, "/XRefStm", offset), free, out _);
+                ReadXrefSection(Within(hybrid, "/XRefStm", offset), free, out _, out _);
             if (dict.Get("Prev") is not PdfNumber prev) break;
             offset = Within(prev, "/Prev", offset);
         }
+        return visited;
     }
 
     // A place in the file that a cross-reference table gives for another one.
@@ -1455,10 +1531,12 @@ internal sealed partial class PdfReader
     /// <param name="offset">Where it is in the file.</param>
     /// <param name="hidden">For the stream that a table names with /XRefStm: the objects that table has as free.</param>
     /// <param name="free">For a table: the objects it added as free, or null when there are none.</param>
+    /// <param name="end">Where it ends.</param>
     /// <returns>The trailer, or the dictionary of the stream.</returns>
-    private PdfDictionary ReadXrefSection(int offset, HashSet<int>? hidden, out HashSet<int>? free)
+    private PdfDictionary ReadXrefSection(int offset, HashSet<int>? hidden, out HashSet<int>? free, out int end)
     {
         free = null;
+        end = offset;
         var p = new PdfParser(_d, this, offset);
         p.SkipWs();
         if (p.Match("xref"))
@@ -1486,7 +1564,9 @@ internal sealed partial class PdfReader
                         (free ??= new HashSet<int>(ByNumber.Instance)).Add((int)(start + i));
                 }
             }
-            return p.ParseObject() as PdfDictionary ?? throw new PdfFormatException(Say($"The trailer of the table at byte {offset} is not a dictionary."));
+            var trailer = p.ParseObject() as PdfDictionary ?? throw new PdfFormatException(Say($"The trailer of the table at byte {offset} is not a dictionary."));
+            end = p.Pos;
+            return trailer;
         }
 
         PdfObject obj;
@@ -1498,6 +1578,7 @@ internal sealed partial class PdfReader
         if (obj is not PdfStream s || s.Dictionary.GetName("Type") != "XRef")
             throw new PdfFormatException(Say($"Byte {offset}, where the table should be, has an object that is not a cross-reference stream."));
         ReadXrefStream(s, offset, hidden);
+        end = p.Pos;
         return s.Dictionary;
     }
 
@@ -1568,13 +1649,6 @@ internal sealed partial class PdfReader
     {
         _rebuilt = true;
         _rebuilds++;
-        // The rebuild takes the object that was saved last, whatever save it is in: what was said of a later
-        // save that is not read is no longer so.
-        if (_laterSave is { Kind: PdfWarningKind.LastSaveNotRead } said)
-        {
-            _log.Withdraw(said.Kind, said.Message, null, said.At);
-            _laterSave = null;
-        }
         // What is found from here on is kept as where it is in the bytes, and told so.
         _placesFrom = 0;
         _xref.Clear();
@@ -1629,6 +1703,8 @@ internal sealed partial class PdfReader
             replaced = true;
             _xref[num] = here; // later definitions win
         }
+
+        SayWhatARebuildTakesOfALaterSave(all);
 
         // Find the trailer information first: decryption depends on it.
         PdfDictionary? trailer = null;

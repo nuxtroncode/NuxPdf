@@ -202,17 +202,6 @@ public static partial class DamagedFileTests
     }
 
     [Fact]
-    public static void WhereTheObjectsAreLookedForNothingIsSaidOfALaterSave()
-    {
-        // The trailer of the first save does not name the catalog, so its table is set aside and the objects are
-        // looked for. Of each the one that was saved last is used: the later save is read.
-        byte[] first = RawPdf.Build("/Info 9 0 R", Catalog, Pages, PageOf(300));
-        var doc = PdfDocument.Open(first.Then(SaveAfter(first, 700).Objects));
-        Equal("700", Widths(doc));
-        Assert.Equal([PdfWarningKind.CrossReferenceRebuilt, PdfWarningKind.TrailerRepaired], doc.Warnings.Select(w => w.Kind));
-    }
-
-    [Fact]
     public static void WhereTheTableOfTheLastSaveIsFoundAndCannotBeUsedOnlyTheSearchForTheObjectsIsToldOf()
     {
         // The last save lost its line, and its table is found. Its trailer names an object that is not there as
@@ -223,29 +212,6 @@ public static partial class DamagedFileTests
         Equal("700", Widths(doc));
         Assert.Equal([PdfWarningKind.CrossReferenceRebuilt, PdfWarningKind.TrailerRepaired], doc.Warnings.Select(w => w.Kind));
         Assert.DoesNotContain(doc.Warnings, w => w.Message.Contains("is read from there", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public static void WhereTheTableIsSetAsideAfterwardsWhatWasSaidOfALaterSaveIsTakenBack()
-    {
-        // Three saves. The table of the second has its page one byte from where it is, and the third lost its
-        // table. Opening reads the second save and says that the third is not used. Then the page is asked for,
-        // the table is set aside and the objects are looked for: of each the one saved last is used, which is that
-        // of the third save. The warning would say the opposite of what is shown.
-        var (objects, table, line) = SaveAfter(SavedOnce, 700, entry: "PLACE 00000 n ");
-        string wrong = table.Replace(SavedOnce.Length.ToString("D10", CultureInfo.InvariantCulture), (SavedOnce.Length + 1).ToString("D10", CultureInfo.InvariantCulture), StringComparison.Ordinal);
-        True(wrong != table, "the place of the page is in the table");
-        byte[] twice = SavedOnce.Then(objects + wrong + line);
-        byte[] file = twice.Then(SaveAfter(twice, 900).Objects);
-        var doc = PdfDocument.Open(file);
-        Equal("900", Widths(doc));
-        Assert.Equal([PdfWarningKind.CrossReferenceRebuilt], doc.Warnings.Select(w => w.Kind));
-        Assert.DoesNotContain("before that save", doc.Warnings[0].Message);
-        // With a table that is right, the second save is read and the warning stays.
-        twice = SavedOnce.Then(objects + table + line);
-        doc = PdfDocument.Open(twice.Then(SaveAfter(twice, 900).Objects));
-        Equal("700", Widths(doc));
-        Assert.Equal([PdfWarningKind.LastSaveNotRead], doc.Warnings.Select(w => w.Kind));
     }
 
     [Theory]

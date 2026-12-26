@@ -18,7 +18,10 @@ public enum PdfWarningKind
     /// were found by reading through the whole file instead, those in object streams too. Where the file has an
     /// object several times, from earlier saves, the one that was saved last is used. Or the last save of the
     /// file has lost only the line that says where its table is: the table was found by the one before it
-    /// that it names, and the file is read as it was saved last.
+    /// that it names, and the file is read as it was saved last. The same is done where that line names the table
+    /// of an earlier save although a later save with its table follows. Or the objects were looked for in a file
+    /// whose last save is cut off: the objects of that save that are still there are used with those of the save
+    /// before it, so the document can be a mix of two states, and the message says so.
     /// </summary>
     CrossReferenceRebuilt,
     /// <summary>
@@ -50,6 +53,7 @@ public enum PdfWarningKind
     /// should be, and an earlier version in the file is used. Or an object is missing, and only a protected PDF
     /// that is attached to the file has one with its number, which cannot be read without that protection.
     /// Or objects were taken from an attached PDF, and whether it is protected could not be found out.
+    /// Or the list of an object stream gives a place for an object where, by the objects of the stream, it does not start.
     /// </summary>
     ObjectUnreadable,
     /// <summary>
