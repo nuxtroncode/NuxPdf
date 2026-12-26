@@ -57,8 +57,8 @@ public static class PlacedPageEntriesTests
     {
         string[] onPurpose =
         [
-            // The document: tags, files, metadata, and what programs keep for themselves.
-            "AF of Image", "ID of Image", "StructParent of Image", "StructParents of Form", "LastModified of Form", "PieceInfo of Form",
+            // The document: files, metadata, and what programs keep for themselves. The numbers of tags stay behind in both.
+            "AF of Image", "ID of Image", "LastModified of Form", "PieceInfo of Form",
             // A picture or a page in another file, to put in the place of this one.
             "OPI of Image", "OPI of Form", "Ref of Form",
             // What a map or a drawing is measured with.
