@@ -32,6 +32,8 @@ the rest out, and tell the user both. Do not make anything up: only rows marked 
   and not the one of the program you copy. Text on it is white, and everything else is black or dark gray.
 - **Three or four sizes of text:** a title of 22 to 28 points, headings of 13 to 15, text of 10 to 11.5, small print of 8.5 or more.
 - **Space instead of lines.** Rows with 6 or 7 points of padding, and a thin line or a pale color, not a box around every cell.
+- **Rows of one kind look alike.** Where a page has lines to write on, draw the line beneath every row, also beneath one that
+  has its value already: a row without its line looks like a mistake.
 - **Only what its reader needs.** A paper that leaves the company holds no cost prices, internal numbers or notes.
 - **Numbers at the right, text at the left,** each with the head of its column on the same side.
 - **The logo at the top,** 80 to 120 points wide. Without a logo, write the name in the accent color. Never draw a logo of your own.
