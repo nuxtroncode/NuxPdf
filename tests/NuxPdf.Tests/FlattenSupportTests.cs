@@ -72,7 +72,7 @@ public static class FlattenPinnedTests
     {
         ["form.pdf"] = "f36133d5531a0835b0e6f08cc21b0b0698a13dcced454d66faae60c36b31b14d",
         ["form.pdf with accents"] = "20a9db61a5cf6a830ded4c4306feaefc0a2090877e3d525aa6495c16557bf9c6",
-        ["form-multiline.pdf"] = "87959d7ae22376cca782b84f389443134779f195c8ecb683db4b2450220e1fb8",
+        ["form-multiline.pdf"] = "a489e83519fe0b3b35ca0187b7c14604654558cdde0c517cdd80381c5c897305",
         ["form-objstm.pdf"] = "cea4f1813948d0abd769480d9d391623a825d07aca66b15cd2cf2cf278383b65",
         ["left"] = "5d70f64aa640519f59bb35e5ada5a094888b3acbe9a78dcf43f5beae04a2df4e",
         ["centred"] = "ab928a229e12e3ad91397b66d98d5f215b40f38588b7f8ed8405f812b9984be1",

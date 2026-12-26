@@ -424,9 +424,9 @@ every viewer and can no longer be filled in.
   spaces is an empty line. Where the first word has no room after the spaces, the line starts with the
   word.
 - A border is drawn as the form says (`/BS`, or `/Border` where a field has only that): its width, and solid, dashed,
-  raised, sunk or as a line below. Where the form does not say it, it is 1 point wide and solid. A field without a color
-  for its border has none. The text stands beside a border of 2 points or more, unless it needs the room.
-  `SetValue` draws it so too.
+  raised, sunk or as a line below. Where the form does not say it, or gives a width of 0, it is 1 point wide and solid.
+  A field without a color for its border has none. The text moves aside for a wide border where the field has room, and
+  a border that would still touch the text is drawn thinner. `SetValue` draws it so too.
 - A field that `SetValue` emptied shows its background and border and no text. A field without a
   value and without a drawing shows nothing.
 

@@ -1217,8 +1217,9 @@ public sealed class PdfFormField
             {
                 if (w.Get("DA") is PdfString) entry.FontOf(w, out _);
                 w.Get("Q");
-                w.GetDict("BS")?.Get("W");
-                w.Get("Border");
+                BorderOf(w);
+                foreach (string color in new[] { "BG", "BC" })
+                    if (w.GetDict("MK")?.GetArray(color) is { Count: 1 or 3 or 4 } parts) for (int i = 0; i < parts.Count; i++) parts.Number(i);
             }
         }
         string? whyNot = WhyNotAllowed(value, options);
@@ -1590,32 +1591,61 @@ public sealed class PdfFormField
 
         // A character of a comb may take the whole width of its box, up to the edge of the field.
         double edge = places is null ? 1 : 0;
+        var lines = list ? rows.Select(row => Drawable(row.Text)).ToList() : multiline ? Wrapped() : [shown];
+        double baseline = (h - size) / 2 + size * 0.22, beside = 2, top = 2;
+        // What a border wider than 1 point would cover of the text: the text goes aside where it has room, and the border is
+        // drawn no wider than what is left. So all that shows with the thinnest border shows with every other.
+        if (sb.Length > 0 && lines.Count > 0)
+        {
+            const double Apart = 0.5, Tail = 0.22, Accent = 0.22;
+            double block = lines.Count * leading;
+            if (border > 1 && (list || multiline)) top = Math.Clamp((h - block) / 2, 2, border + 1);
+            double first = multiline ? h - top - size * 0.9 : baseline, last = multiline ? first - (lines.Count - 1) * leading : baseline;
+            // The row of a chosen option is coloured from one side to the other.
+            double above = list ? top : h - first - size * (Math.Max(f.Face.CapHeight, 0.72) + (lines.TrueForAll(line => Ascii.IsValid(line)) ? 0 : Accent)) - Apart;
+            double below = list ? h - top - block : last - size * Tail - Apart;
+            sb = Background(widget, w, h, out border, above, below);
+            var measure = new PdfFont(f.Face, size);
+            double sides = double.PositiveInfinity;
+            if (places is null)
+            {
+                double widest = lines.Max(measure.MeasureWidth);
+                if (border > 1) beside = Math.Clamp((w - widest) / 2, 2, border + 1);
+                double start = StartOfLine(quadding, w, beside, widest);
+                sides = Math.Min(start, w - start - widest) - Apart;
+            }
+            else
+            {
+                int i = 0;
+                foreach (var rune in shown.EnumerateRunes())
+                {
+                    double middle = places.Middle(i++);
+                    sides = Math.Min(sides, Math.Min(middle, w - middle) - measure.MeasureWidth(rune.ToString()) / 2 - Apart);
+                }
+            }
+            sb = Background(widget, w, h, out border, above, below, sides);
+        }
         sb.Append("/Tx BMC q ").Append(Num(edge)).Append(' ').Append(Num(edge)).Append(' ').Append(Num(Math.Max(0, w - 2 * edge))).Append(' ').Append(Num(Math.Max(0, h - 2 * edge))).Append(" re W n ");
         double bar = Math.Max(1, border);
         foreach (var row in rows.Where(row => choice!.Picked.Contains(row.Option)))
-            sb.Append("q 0.6 0.75 0.85 rg ").Append(Num(bar)).Append(' ').Append(Num(row.Top - leading)).Append(' ').Append(Num(Math.Max(0, w - 2 * bar)))
+            sb.Append("q 0.6 0.75 0.85 rg ").Append(Num(bar)).Append(' ').Append(Num(row.Top + 2 - top - leading)).Append(' ').Append(Num(Math.Max(0, w - 2 * bar)))
               .Append(' ').Append(Num(leading)).Append(" re f Q ");
         sb.Append("BT ").Append(f.Operators(size)).Append(' ');
-        var lines = list ? rows.Select(row => Drawable(row.Text)).ToList() : multiline ? Wrapped() : [shown];
-        // The text stands 2 points from the side of the field, and beside a border that is wider than that; but no line is
-        // cut off for the border that has room without it.
-        double beside = 2;
-        if (border > 1 && lines.Count > 0) beside = Math.Clamp(w - 2 - lines.Max(new PdfFont(f.Face, size).MeasureWidth), 2, border + 1);
         void Show(string line, double y, bool ofValue = true)
         {
             double end = ShowLine(sb, f, size, quadding, w, beside, line, y);
             if (ofValue && !IsCut) IsCut = CutOff(f, size, line, end, y, w, h, edge);
         }
         // Of a list, only the chosen options are its value: that others are cut, or are further up or down, loses nothing.
-        if (list) for (int i = 0; i < rows.Count; i++) Show(lines[i], rows[i].Top - size * 0.9, choice!.Picked.Contains(rows[i].Option));
+        if (list) for (int i = 0; i < rows.Count; i++) Show(lines[i], rows[i].Top + 2 - top - size * 0.9, choice!.Picked.Contains(rows[i].Option));
         else if (multiline)
         {
-            double y = h - 2 - size * 0.9;
+            double y = h - top - size * 0.9;
             foreach (string line in lines) { Show(line, y); y -= leading; }
         }
         else
         {
-            double y = (h - size) / 2 + size * 0.22;
+            double y = baseline;
             if (places is null) Show(shown, y);
             else
             {
@@ -2221,9 +2251,10 @@ public sealed class PdfFormField
 
     /// <summary>
     /// The widget's background and border, which the old appearance carried. <paramref name="border"/> is what the border
-    /// takes at the left and the right of the field.
+    /// takes at the left and the right of the field. Above, below and beside the text it takes no more than the room there,
+    /// but for the 1 point that it always had.
     /// </summary>
-    private static StringBuilder Background(PdfDictionary widget, double w, double h, out double border)
+    private static StringBuilder Background(PdfDictionary widget, double w, double h, out double border, double above = double.PositiveInfinity, double below = double.PositiveInfinity, double beside = double.PositiveInfinity)
     {
         border = 0;
         var sb = new StringBuilder();
@@ -2233,8 +2264,10 @@ public sealed class PdfFormField
         var (width, style, dashes) = BorderOf(widget);
         // One that is wider than the field has room for fills it.
         if (width > 1) width = Math.Min(width, Math.Max(1, Math.Min(w, h) / 2));
-        // One without a width would be written as 0, which is the thinnest line there is.
-        if (width < 0.001) return sb;
+        double room = Math.Max(1, style == "U" ? below : Math.Min(Math.Min(above, below), beside));
+        // Raised or sunk, it takes its width twice.
+        bool twice = style is "B" or "I" && Math.Min(w, h) >= 4 * width;
+        if (twice && Math.Min(width, Math.Max(1, room / 2)) is var each && 2 * each <= room) width = each; else (twice, width) = (false, Math.Min(width, room));
         string half = Num(width / 2);
         sb.Append(bc).Append(Num(width)).Append(" w ");
         if (style == "U")
@@ -2246,7 +2279,7 @@ public sealed class PdfFormField
         if (style == "D") sb.Append(dashes);
         sb.Append(half).Append(' ').Append(half).Append(' ').Append(Num(w - width)).Append(' ').Append(Num(h - width)).Append(" re S ");
         // Raised or sunk: inside the border one more of its width, light and dark, or dark and light.
-        if (style is not ("B" or "I") || Math.Min(w, h) < 4 * width) return sb;
+        if (!twice) return sb;
         border = 2 * width;
         string near = Num(width), inner = Num(2 * width), right = Num(w - width), innerRight = Num(w - 2 * width), top = Num(h - width), innerTop = Num(h - 2 * width);
         sb.Append(style == "B" ? "1 g " : "0.5 g ").Append($"{near} {near} m {near} {top} l {right} {top} l {innerRight} {innerTop} l {inner} {innerTop} l {inner} {inner} l f ");
@@ -2267,8 +2300,12 @@ public sealed class PdfFormField
         string dash = "[3] 0 d ";
         // Many widgets can share a list without end, and no border has more than a few lengths.
         if (dashes is { Count: >= 1 and <= 10 } && Enumerable.Range(0, dashes.Count).Select(i => dashes[i] is PdfNumber n ? n.Value : -1).ToList() is var lengths && lengths.TrueForAll(one => one >= 0) && lengths.Exists(one => one >= 0.01))
-            dash = "[" + string.Join(' ', lengths.Select(Num)) + "] 0 d ";
-        return (width is PdfNumber { Value: >= 0 } of ? of.Value : 1, style is not null ? style.GetName("S") ?? "S" : dashes is { Count: > 0 } ? "D" : "S", dash);
+            dash = "[" + string.Join(' ', lengths.Select(one => Num(Math.Min(one, PdfGraphics.MaxNumber)))) + "] 0 d ";
+        string kind = style is not null ? style.GetName("S") ?? "S" : dashes is { Count: > 0 } ? "D" : "S";
+        // By the format a width of 0 is no border. But public forms that say 0 beside a color for the border show a thin line
+        // in the drawings they came with, and a field that lost it when it is set would look unlike the others.
+        if (width is PdfNumber { Value: >= 0 and < 0.001 }) return (1, "S", dash);
+        return (width is PdfNumber { Value: >= 0 } of ? of.Value : 1, kind, dash);
     }
 
     /// <summary>
@@ -2313,10 +2350,13 @@ public sealed class PdfFormField
     private static double ShowLine(StringBuilder sb, FieldFont f, double size, int quadding, double width, double beside, string line, double y)
     {
         double textWidth = new PdfFont(f.Face, size).MeasureWidth(line);
-        double x = Math.Max(2, quadding switch { 1 => (width - textWidth) / 2, 2 => width - textWidth - beside, _ => beside });
+        double x = StartOfLine(quadding, width, beside, textWidth);
         ShowText(sb, f, line, x, y);
         return x + textWidth;
     }
+
+    private static double StartOfLine(int quadding, double width, double beside, double textWidth)
+        => Math.Max(2, quadding switch { 1 => (width - textWidth) / 2, 2 => width - textWidth - beside, _ => beside });
 
     /// <summary>A text in one piece that starts at a point.</summary>
     private static void ShowText(StringBuilder sb, FieldFont f, string line, double x, double y)
