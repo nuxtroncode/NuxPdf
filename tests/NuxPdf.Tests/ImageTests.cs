@@ -533,6 +533,22 @@ public static class ImageTests
         Assert.Equal(Assert.Throws<PdfNotSupportedException>(() => PdfImage.FromBytes([.. start, .. new byte[200]], limits)).Message, message);
     }
 
+    [Theory]
+    [InlineData(2, false)]
+    [InlineData(3, false)]
+    [InlineData(2, true)]
+    public static void AStreamIsToldTheSizeThatItsFileIsTold(int colorType, bool headerAgain)
+    {
+        // The transparency, which counts, is in a chunk behind the header. And of two headers the last one holds.
+        byte[] png = HostileFiles.PngOfZeros(101, 57, colorType, 8), small = HostileFiles.PngOfZeros(1, 1, colorType, 8);
+        byte[] file = headerAgain ? [.. png[..33], .. small[8..]] : [.. png[..33], 0, 0, 0, 6, .. "tRNS"u8, 0, 1, 0, 2, 0, 3, 0, 0, 0, 0, .. png[33..]];
+        var limits = new PdfImageOptions { MaxDecodedSize = 15 };
+        string? told = Record.Exception(() => PdfImage.FromBytes(file, limits))?.Message;
+        Equal(headerAgain, told is null, "loaded");
+        Equal(told, Record.Exception(() => PdfImage.FromStream(new MemoryStream(file), limits))?.Message, "at once");
+        Equal(told, Record.Exception(() => PdfImage.FromStream(new Drops(file), limits))?.Message, "in drops");
+    }
+
     /// <summary>A stream that gives one byte at a time, as a slow connection can.</summary>
     private sealed class Drops(byte[] data) : MemoryStream(data)
     {
