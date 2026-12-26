@@ -361,4 +361,69 @@ public static partial class DamagedFileTests
         Equal(0, doc.Pages.Count);
         InTime(clock.Elapsed < TimeSpan.FromSeconds(5), $"it took {clock.Elapsed.TotalSeconds:0.0} seconds");
     }
+
+    // ---- a file for old and new readers is cut off exactly before its last table ------------------------
+
+    [Fact]
+    public static void AFileForOldAndNewReadersThatIsCutOffExactlyBeforeItsLastTableStillHasItsPages()
+    {
+        // The file ends with the first table and its line, as a whole file does, and that table has the page tree
+        // as free: the document opened without pages. No file has its page tree as free, so the cross-reference
+        // stream that the lost table named is looked for.
+        byte[] whole = ForOldAndNewReaders(out int second, out int stream);
+        var doc = Repaired(whole[..second], Nothing,
+            W(PdfWarningKind.CrossReferenceRebuilt, $"The table of the file has object 2, which leads to the pages of the document, as free, and the cross-reference stream at byte {stream}, which no table names, lists it. A file written for old and new readers has such a stream and a last table of its own that names it: the file is cut off before that table. The stream was read for the objects that the tables have as free or do not have.", offset: stream));
+        Equal("200", Widths(doc));
+
+        // Without such a stream the file is one of the old kind that has no pages, as before.
+        doc = PdfDocument.Open(Edit(whole[..second], "/Type /XRef", "/Type /XReg"));
+        Equal(0, doc.Pages.Count);
+        Equal(PdfWarningKind.PageTreeNodeSkipped, Assert.Single(doc.Warnings).Kind);
+    }
+
+    /// <summary>
+    /// A file like <see cref="ForOldAndNewReaders"/> without its last table, with document information, object 6,
+    /// that only the cross-reference stream lists, as it lists the page tree, 2, and the page, 3.
+    /// </summary>
+    /// <param name="tree">The object that the catalog names as the page tree.</param>
+    /// <param name="treeInTable">Whether the page tree stands by itself as well, and the table has it.</param>
+    private static byte[] CutOffBeforeItsLastTable(int tree, bool treeInTable)
+    {
+        var sb = new StringBuilder("%PDF-1.5\n");
+        var at = new int[7];
+        void Put(int number, string body) { at[number] = sb.Length; sb.Append(CultureInfo.InvariantCulture, $"{number} 0 obj\n{body}\nendobj\n"); }
+        Put(1, Catalog.Replace("/Pages 2 0 R", $"/Pages {tree} 0 R", StringComparison.Ordinal));
+        if (treeInTable) Put(2, Pages);
+        string page = PageOf(200), list = $"2 0 3 {Pages.Length + 1} 6 {Pages.Length + page.Length + 2} ";
+        Put(4, RawPdf.Stream($"/Type /ObjStm /N 3 /First {list.Length}", Encoding.Latin1.GetBytes($"{list}{Pages} {page} {RightTitle} ")));
+        Put(5, RawPdf.Stream("/Type /XRef /Size 7 /W [1 2 1] /Index [2 2 6 1] /Root 1 0 R /Info 6 0 R", [2, 0, 4, 0, 2, 0, 4, 1, 2, 0, 4, 2]));
+        int table = sb.Length;
+        string Row(int number) => at[number] > 0 ? $"{at[number]:D10} 00000 n \n" : "0000000000 65535 f \n";
+        sb.Append(CultureInfo.InvariantCulture, $"xref\n0 7\n0000000000 65535 f \n{Row(1)}{Row(2)}{Row(3)}{Row(4)}{Row(5)}{Row(6)}trailer\n<</Size 7 /Root 1 0 R /Info 6 0 R>>\nstartxref\n{table}\n%%EOF\n");
+        return Encoding.Latin1.GetBytes(sb.ToString());
+    }
+
+    [Fact]
+    public static void TheStreamOfALastTableThatIsCutOffIsReadOnlyForAPageTreeThatTheTableLacks()
+    {
+        // The file as the cure is for: the page tree, the page and the document information come from the stream.
+        var doc = PdfDocument.Open(CutOffBeforeItsLastTable(2, treeInTable: false));
+        Equal("200", Widths(doc));
+        Equal("Right", doc.Info.Title);
+        Equal(PdfWarningKind.CrossReferenceRebuilt, Assert.Single(doc.Warnings).Kind);
+
+        // The table has the page tree. Nothing says then that the file is cut off, and a stream that no table
+        // names is not read: the file is read as it was, without its page and its title.
+        doc = PdfDocument.Open(CutOffBeforeItsLastTable(2, treeInTable: true));
+        Equal(0, doc.Pages.Count);
+        Equal(null, doc.Info.Title);
+        Equal(PdfWarningKind.PageTreeNodeSkipped, Assert.Single(doc.Warnings).Kind);
+
+        // The catalog names an object as the page tree that the stream does not have either. The stream was
+        // read to find it, and what it lists is then not used, as before: nothing says that it belongs to the table.
+        doc = PdfDocument.Open(CutOffBeforeItsLastTable(7, treeInTable: false));
+        Equal(0, doc.Pages.Count);
+        Equal(null, doc.Info.Title, "the title that only the stream leads to:");
+        Assert.DoesNotContain(doc.Warnings, w => w.Kind == PdfWarningKind.CrossReferenceRebuilt);
+    }
 }

@@ -738,8 +738,11 @@ Repair, TrailerRepaired: The file has no trailer that could be read, which is wh
 - A file that is written for old and new readers keeps objects in object streams, has them as free in its
   table, and names the cross-reference stream that lists them in a last table of its own. Where the file is
   cut off in that last table, the stream is read all the same, so the document keeps its pages, and
-  `LastSaveNotRead` says so. Where it is cut off exactly before that table, nothing in the file shows that
-  something is missing: the objects in object streams are missing from the document then.
+  `LastSaveNotRead` says so. Where it is cut off exactly before that table, the file ends as a whole one does.
+  Where the page tree is among the objects in object streams, the document would have no pages: the stream
+  is then looked for and read, and `CrossReferenceRebuilt` says so; a stream that does not list the page tree
+  either is not used. Otherwise nothing in the file shows that
+  something is missing: the objects in object streams are missing from the document, and no warning says so.
 - One entry of a dictionary that cannot be read, a value that is no value or a name that lost its `/`, no
   longer loses the whole object, a page for one. The dictionary is read without that entry, and
   `ObjectRepaired` shows what was left out, as the file has it. This is done for a dictionary that stands by

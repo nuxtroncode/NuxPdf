@@ -926,7 +926,8 @@ internal sealed partial class PdfReader
         {
             LoadXref();
             SetupEncryption();
-            if (Trailer.Get("Root") is not PdfDictionary) reason = "The trailer it leads to does not name the document catalog (/Root).";
+            if (Trailer.Get("Root") is not PdfDictionary catalog) reason = "The trailer it leads to does not name the document catalog (/Root).";
+            else ReadTheStreamOfALastTableThatIsCutOff(catalog);
         }
         catch (PdfFormatException e) when (!_encryptionRefused && !e.IsRefusal) { reason = e.Message; cause = e; }
         // A cross-reference stream, or the object stream that holds the catalog, is packed in a way NuxPdf cannot unpack.

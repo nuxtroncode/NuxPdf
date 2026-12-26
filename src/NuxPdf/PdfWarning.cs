@@ -21,7 +21,9 @@ public enum PdfWarningKind
     /// that it names, and the file is read as it was saved last. The same is done where that line names the table
     /// of an earlier save although a later save with its table follows. Or the objects were looked for in a file
     /// whose last save is cut off: the objects of that save that are still there are used with those of the save
-    /// before it, so the document can be a mix of two states, and the message says so.
+    /// before it, so the document can be a mix of two states, and the message says so. Or a file written for old
+    /// and new readers is cut off before the table that names its cross-reference stream, and the stream was found
+    /// without it.
     /// </summary>
     CrossReferenceRebuilt,
     /// <summary>

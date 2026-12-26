@@ -20,6 +20,8 @@ internal sealed partial class PdfReader
     private (PdfWarningKind Kind, string Message, int At)? _laterSave;
     // Whether that later save has its table, which only could not be used: its end is not lost.
     private bool _laterTableUnused;
+    // Where the tables are that the last line of the file led to, when nothing follows that line.
+    private HashSet<long>? _tablesRead;
 
     /// <summary>Reads the tables from the one a 'startxref' line names, or from that of a later save that lost its line.</summary>
     /// <param name="offset">Where the line says the table is.</param>
@@ -28,11 +30,12 @@ internal sealed partial class PdfReader
     private void ReadTablesOfTheLastSave(long offset, int line, int after)
     {
         _laterSave = null;
+        _tablesRead = null;
         _laterTableUnused = false;
         int begins = WhereALaterSaveBegins(after);
         if (begins < 0)
         {
-            var read = ReadTablesFrom(offset, out int end);
+            var read = _tablesRead = ReadTablesFrom(offset, out int end);
             ReadALaterSaveThatTheLineDoesNotLeadTo(offset, end, line, read);
             return;
         }
@@ -97,6 +100,34 @@ internal sealed partial class PdfReader
         _xref.Clear();
         foreach (var (number, entry) in entries) _xref[number] = entry;
         return null;
+    }
+
+    /// <summary>
+    /// NUXPDF-199. A file that is written for old and new readers and is cut off exactly before the last table, the
+    /// one that names the cross-reference stream, ends as a whole file does: with the table before it and its line.
+    /// Nothing follows that shows a loss, and every object in an object stream is missing. Where the page tree is
+    /// one of them, the document has no pages, and that is what shows it: no file has its page tree as free. Then
+    /// the stream is looked for and read as the lost table would have had it read. A file that has its page tree
+    /// costs nothing for this.
+    /// </summary>
+    /// <param name="catalog">The document catalog, as the tables lead to it.</param>
+    private void ReadTheStreamOfALastTableThatIsCutOff(PdfDictionary catalog)
+    {
+        if (_laterSave != null || _tablesRead is not { } read) return;
+        if (catalog["Pages"] is not PdfRef { Number: > 0 } pages) return;
+        bool free = _xref.TryGetValue(pages.Number, out var entry);
+        if (free && entry.Type != 0) return;
+        var before = _xref.ToArray();
+        if (StreamThatTheLostTableNamed(_d.Length, read) is not { } stream) return;
+        if (!_xref.TryGetValue(pages.Number, out entry) || entry.Type == 0)
+        {
+            // The stream does not have what was looked for either. Nothing says then that it belongs to the
+            // tables that were read, so what it lists is not used, as it was not before.
+            _xref.Clear();
+            foreach (var (number, was) in before) _xref[number] = was;
+            return;
+        }
+        _laterSave = (PdfWarningKind.CrossReferenceRebuilt, Say($"The table of the file {(free ? "has" : "does not have")} object {pages.Number}, which leads to the pages of the document{(free ? ", as free" : "")}, and the cross-reference stream at byte {stream}, which no table names, lists it. A file written for old and new readers has such a stream and a last table of its own that names it: the file is cut off before that table. The stream was read for the objects that the tables have as free or do not have."), stream);
     }
 
     /// <summary>
