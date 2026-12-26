@@ -288,7 +288,7 @@ doc.Save("lists-and-links.pdf");
 - `AddLink(text, url)` is blue and underlined unless you pass a `TextStyle`. The address may be relative.
   A character a web address cannot hold, such as `ü`, a space or a double quote, is written as
   percent-encoded UTF-8 (`%C3%BC`). In the PDF an absolute address is also written in its standard
-  form (lower-case scheme and host, `.` and `..` parts removed, a backslash as a slash); RTF keeps the
+  form (lower-case scheme and host, `.` and `..` parts removed, a backslash in the path of an `http`, `https` or `file` address as a slash); RTF keeps the
   address as given, with only those characters encoded. Every scheme is written as it is given,
   `javascript:` and `file:` too, so a program that takes an address from a user checks the scheme itself
   first, and lets through `http`, `https` and `mailto`, for example.

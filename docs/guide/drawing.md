@@ -213,7 +213,8 @@ handout.Save("two-to-a-sheet.pdf");
   character, a space or a double quote as percent-encoded UTF-8, so `docs/übersicht.pdf` becomes
   `docs/%C3%BCbersicht.pdf`. Percent codes already in it are not encoded a second time. An absolute
   address is written in its standard form: scheme and host in lower case, a default port and `.` and
-  `..` parts removed, a backslash as a slash. A relative address keeps its text: `/orders?id=7`
+  `..` parts removed. In an address with `http`, `https` or `file`, a backslash in the path becomes a slash; in a query, a
+  fragment or any other address it is percent-encoded (`%5C`). A relative address keeps its text: `/orders?id=7`
   is written so on every system. Every scheme is written as it is given, `javascript:` and `file:` too, so a
   program that takes an address from a user checks the scheme itself first, and lets through `http`,
   `https` and `mailto`, for example.
