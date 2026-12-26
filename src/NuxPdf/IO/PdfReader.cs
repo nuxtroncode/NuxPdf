@@ -1206,7 +1206,7 @@ internal sealed partial class PdfReader
                 throw new PdfFormatException(actual < 0
                     ? Say($"At byte {e.A}, where the table has it, the file has an object with a number that no object can have.")
                     : Say($"At byte {e.A}, where the table has it, the file has object {actual}."));
-            foreach (var w in mended ?? []) Warn(w.Kind, w.Message, w.ObjectNumber, w.Offset, w.Cause);
+            if (mended != null) foreach (var w in mended) Warn(w.Kind, w.Message, w.ObjectNumber, w.Offset, w.Cause);
             generation = p.Generation;
             return _decryptor is null ? value : _decryptor.DecryptObject(value, num, p.LastGeneration, this);
         }
