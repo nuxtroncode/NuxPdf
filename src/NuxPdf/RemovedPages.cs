@@ -407,6 +407,21 @@ internal sealed class RemovedPages
         }
         if (_own.Count == 0) return;
 
+        // Not what a page that stays shows: a page that does not name it in its list cannot show it. This comes first, as most
+        // files end here, with a logo that the first page that stays shows, and the removed pages are not read at all.
+        foreach (var page in _doc.Pages)
+        {
+            if (_shownByRemoved.Count == 0) break;
+            var list = page.Dictionary.GetDict("Resources");
+            if (!Named(list).Any(one => _own.Contains(one.Names) && _shownByRemoved.Contains(one.Named))) continue;
+            var users = read.Of(list!);
+            users.Page(page.Dictionary);
+            if (users.Doubt is not null) continue;
+            foreach (string name in users.Names)
+                foreach (string kind in NamedByPages.Kinds) if (list!.GetDict(kind)?[name] is PdfRef named) _shownByRemoved.Remove(named);
+        }
+        if (_shownByRemoved.Count == 0) { _own.Clear(); return; }
+
         // Of these, what the removed pages show, themselves or by a form or font with a list of its own. Where content cannot be read, that may be all that the list names.
         var shown = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
         var asked = new HashSet<(PdfObject, PdfDictionary)>();
@@ -468,18 +483,6 @@ internal sealed class RemovedPages
         }
         _shownByRemoved.IntersectWith(shown);
 
-        // And what no page that stays shows. A page that does not name it in its list cannot show it.
-        foreach (var page in _doc.Pages)
-        {
-            if (_shownByRemoved.Count == 0) break;
-            var list = page.Dictionary.GetDict("Resources");
-            if (!Named(list).Any(one => _own.Contains(one.Names) && _shownByRemoved.Contains(one.Named))) continue;
-            var users = read.Of(list!);
-            users.Page(page.Dictionary);
-            if (users.Doubt is not null) continue;
-            foreach (string name in users.Names)
-                foreach (string kind in NamedByPages.Kinds) if (list!.GetDict(kind)?[name] is PdfRef named) _shownByRemoved.Remove(named);
-        }
         _own.RemoveWhere(names => !((PdfDictionary)names).Entries.Values.Any(_shownByRemoved.Contains));
     }
 

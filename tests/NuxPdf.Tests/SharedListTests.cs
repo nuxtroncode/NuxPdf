@@ -984,8 +984,8 @@ public static class SharedListTests
     public static void AListOfItsOwnIsKeptWholeAndToldWhereItCannotBeTold(bool namesOthers, int count)
     {
         var pages = Simple(count);
-        // More names for the page's own form: 6,000 entries in the lists of the 60 pages.
-        string More(int i) => count == 3 ? "" : string.Concat(Enumerable.Range(0, 99).Select(k => $" /N{k} @x{i}"));
+        // More names for the page's own form: 240,000 entries in the lists of the 60 pages.
+        string More(int i) => count == 3 ? "" : string.Concat(Enumerable.Range(0, 3_999).Select(k => $" /N{k} @x{i}"));
         // Each page with a list of its own: of all three forms, or of its own form alone.
         string all = "<</XObject <</X0 @x0 /X1 @x1 /X2 @x2>>>>";
         byte[] file = Make([("catalog", "<</Type /Catalog /Pages @pages>>"), ("pages", $"<</Type /Pages /Count {count} /Kids [{string.Join(' ', Enumerable.Range(0, count).Select(i => $"@page{i}"))}]>>"),
@@ -1001,10 +1001,10 @@ public static class SharedListTests
         Equal("00", Marks(Part(Open(strict: true), 0).ToArray()), "the first page:");
         if (count > 3)
         {
-            // Lists that name nothing of each other tell nothing however many are gone through: after 2,000 entries the content is read instead.
+            // Lists that name nothing of each other tell nothing however many are gone through: after 200,000 entries the content is read instead.
             var source = Open();
             for (int i = 2; i < count; i++) Equal(i.ToString("00"), Marks(Part(source, i).ToArray()), "a page a call:");
-            True(source.ListEntriesCounted <= 2_200, $"{source.ListEntriesCounted} entries were gone through");
+            True(source.ListEntriesCounted is > 200_000 and <= 204_100, $"{source.ListEntriesCounted} entries were gone through");
         }
         var pdf = Open();
         pdf.RemovePage(0);
