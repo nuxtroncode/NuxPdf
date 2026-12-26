@@ -260,6 +260,10 @@ internal sealed class RemovedPages
         var todo = new Stack<PdfObject>();
         // How many names of each list were gone into.
         var taken = new Dictionary<PdfDictionary, int>(ReferenceEqualityComparer.Instance);
+        // The lists of the pages, and of what was met: see DrawingNames.
+        var drawing = new DrawingNames();
+        foreach (var page in _doc.Pages) drawing.Add(page.Dictionary.GetDict("Resources"));
+        foreach (var page in _removed) drawing.Add(page.GetDict("Resources"));
         void Visit(PdfObject reference)
         {
             if (reference is PdfRef { IsFontNotMadeYet: true }) return;
@@ -274,6 +278,7 @@ internal sealed class RemovedPages
             var holder = (PdfDictionary)next;
             foreach (var value in holder.Entries.Values) Visit(value);
             var list = holder.GetDict("Resources");
+            drawing.Add(list);
             // A page that is not among the pages of the document, a template for one, can have them from a node above it.
             if (list is null && IsPage(holder))
                 for (var (up, steps) = (holder.GetDict("Parent"), 0); up is not null && list is null && steps < MaxDepth; up = up.GetDict("Parent"), steps++) list = up.GetDict("Resources");
@@ -287,6 +292,8 @@ internal sealed class RemovedPages
             else if (holder.ContainsKey("CharProcs")) users.Holder(holder);
             // Nothing is drawn by a node above pages.
             else if (holder.GetName("Type") != "Pages") users.Doubt ??= "Something that NuxPdf does not know has the same list of resources as a page that was removed.";
+            // What a form, a font or an appearance draws under a name that the list lacks can draw with the list, unseen: then all of it stays.
+            if (!IsPage(holder) && users.Doubt is null && users.MissingNameDraws(drawing) is not false and var has) users.Doubt = DrawingNames.Doubt(has);
             int from = taken.GetValueOrDefault(list);
             taken[list] = users.Names.Count;
             foreach (string kind in UsedResources.Kinds)

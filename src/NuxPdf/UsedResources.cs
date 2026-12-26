@@ -151,6 +151,25 @@ internal sealed class UsedResources
         /// <summary>A form, a pattern, an appearance or a Type 3 font that has these resources.</summary>
         public void Holder(PdfObject holder) => Visit(holder, 0);
 
+        /// <summary>
+        /// The names that content draws with and that neither this list has nor a list of its own. For a form, a font or an
+        /// appearance, a viewer takes such a name from what it is drawn by, a page for one. What is found there can have no
+        /// list, and then draws with the names of this one, which nothing here can see: see <see cref="DrawingNames"/>.
+        /// </summary>
+        /// <returns>Whether one of them can lead to something that draws, of those not asked for before. Null when that cannot be told.</returns>
+        public bool? MissingNameDraws(DrawingNames met, DrawingNames? ofPages = null)
+        {
+            for (; _asked < _lackingInOrder.Count; _asked++)
+            {
+                string name = _lackingInOrder[_asked];
+                bool here = false;
+                foreach (var kind in _kinds) here |= Has(kind, name);
+                if (!here && (met.Has(name) is true ? true : ofPages is null ? met.Has(name) : ofPages.Has(name)) is not false and var has) return has;
+            }
+            return false;
+        }
+        private int _asked;
+
         /// <summary>Content that was read already.</summary>
         public void Content(ReadOnlySpan<byte> content) => Take(read.Scan(content) is var (all, cost) ? (all, cost, null) : ([], 0, "The content of a page names more than NuxPdf keeps here."));
 
@@ -433,3 +452,46 @@ internal sealed class UsedResources
         return brace >= 0 && all.Add(NameText.Written(name[..brace])) ? cost + 1 + brace / 32 : cost;
     }
 }
+
+/// <summary>
+/// The names under which lists of resources have something that can draw: a form, a pattern, a font or a graphics state.
+/// </summary>
+/// <remarks>
+/// A form, a font or an appearance with a list of its own can draw under a name that this list lacks. Viewers then look in
+/// the list of what it is drawn by. A form found there that has no list draws with the names of the list it was
+/// drawn within, so that list is used in a way that its own content does not show. Whether a name can lead to such a thing is
+/// asked here, by the name alone: it does, if any list of a page, or of something met so far, has it. The lists are gone
+/// through only when the first name is asked for.
+/// </remarks>
+internal sealed class DrawingNames(long most = long.MaxValue)
+{
+    private static readonly string[] Drawing = ["XObject", "Pattern", "Font", "ExtGState"];
+
+    private readonly List<PdfDictionary> _lists = [];
+    private readonly HashSet<PdfDictionary> _known = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<string> _names = new(StringComparer.Ordinal);
+    private int _read;
+    private long _steps;
+
+    /// <summary>A list of resources that content can be drawn with.</summary>
+    public void Add(PdfDictionary? list) { if (list is not null) _lists.Add(list); }
+
+    /// <summary>Whether a name can lead to something that draws. Null when the lists name more than may be gone through.</summary>
+    public bool? Has(string name)
+    {
+        for (; _read < _lists.Count && _steps <= most; _read++)
+        {
+            if (!_known.Add(_lists[_read])) continue;
+            foreach (string kind in Drawing)
+                if (_lists[_read].GetDict(kind) is { } entries && _known.Add(entries)) { _steps += 1 + entries.Entries.Count; _names.UnionWith(entries.Entries.Keys); }
+        }
+        if (_steps > most) return null;
+        return _names.Contains(name);
+    }
+
+    /// <summary>Why everything of a list is kept where <see cref="Has"/> does not say no.</summary>
+    public static string Doubt(bool? has) => has is null
+        ? "The lists of resources of the pages name more than NuxPdf looks up here."
+        : "A form, a font or an appearance draws something under a name that its own list of resources lacks, and what is drawn so can use that list.";
+}
+

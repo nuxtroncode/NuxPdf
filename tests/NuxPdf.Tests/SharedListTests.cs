@@ -719,4 +719,58 @@ public static class SharedListTests
         Equal(100_000, Lists(part, "Properties")[0]);
         Equal(left - 1, part.Warnings.Count, "warnings:");
     }
+
+    // ---- content that takes names from a list which is not its own ----------------------------------------------
+
+    /// <summary>
+    /// Two pages. Something of the first has the list of the second as its own, and draws under a name that this list lacks:
+    /// viewers take that from the page. What is drawn so has no list, and takes its picture from the list it is drawn within.
+    /// </summary>
+    private static byte[] DrawnUnderALackingName(string way, string ofSecond = "/Resources @l2")
+    {
+        string list = "", content = "", ofPage = "";
+        var objects = new List<(string, string)> { ("g", Stream(Form, "/Im1 Do")) };
+        switch (way)
+        {
+            case "form": (list, content) = ("/XObject <</F @f /G @g>>", "/F Do"); objects.Add(("f", Stream(Form + " /Resources @l2", "/G Do"))); break;
+            case "glyph of the page":
+                (list, content) = ($"/XObject <</F @f>> /Font <</T {Type3("@glyph", "")}>>", "/F Do");
+                objects.Add(("f", Stream(Form + " /Resources @l2", "BT /T 1 Tf 10 10 Td (A) Tj ET"))); objects.Add(("glyph", Stream("", "100 0 d0 /Im1 Do"))); break;
+            case "appearance": (list, ofPage) = ("/XObject <</G @g>>", "/Annots [<</Type /Annot /Subtype /Stamp /Rect [0 0 100 100] /F 4 /AP <</N @f>>>>]"); objects.Add(("f", Stream(Form + " /Resources @l2", "/G Do"))); break;
+            case "font": (list, content) = ($"/XObject <</G @g>> /Font <</T {Type3("@glyph", "/Resources @l2")}>>", "BT /T 1 Tf 10 10 Td (A) Tj ET"); objects.Add(("glyph", Stream("", "100 0 d0 /G Do"))); break;
+        }
+        return Make([("catalog", "<</Type /Catalog /Pages @pages>>"), ("pages", "<</Type /Pages /Count 2 /Kids [@p0 @p1]>>"),
+            ("p0", $"<</Type /Page /Parent @pages /MediaBox [0 0 100 100] /Resources <<{list}>> /Contents @c0 {ofPage}>>"), ("c0", Stream("", content)),
+            ("p1", $"<</Type /Page /Parent @pages /MediaBox [0 0 100 100] {ofSecond} /Contents @c1>>"), ("c1", Stream("", "/Y Do")),
+            ("l2", "<</XObject <</Im1 @x /Y @y>>>>"), ("x", Stream(Form, "% MARK00\n0 0 1 rg 10 10 60 40 re f")), ("y", Stream(Form, "% MARK01\n1 0 0 rg 0 0 9 9 re f")), .. objects]);
+    }
+
+    /// <summary>
+    /// A list of a form, a font or an appearance stays whole where its content draws under a name that the list lacks and that
+    /// other content has: the picture that is shown through it was lost, without a word (NUXPDF-174).
+    /// </summary>
+    [Theory, InlineData("form"), InlineData("glyph of the page"), InlineData("appearance"), InlineData("font")]
+    public static void AListStaysWholeWhereItsContentDrawsUnderANameItLacks(string way)
+    {
+        byte[] file = DrawnUnderALackingName(way);
+        void Told(PdfDocument by, string after) => True(by.Warnings.Count(warning => warning.Kind == PdfWarningKind.StreamNotDecoded && warning.Message.Contains("cannot tell")) == 1, $"one warning after {after}: {string.Join(" / ", by.Warnings)}");
+        var part = Part(PdfDocument.Open(file), 0);
+        Equal("00 01", Marks(part.ToArray()), "imported:");
+        Told(part, "an import");
+        var pdf = PdfDocument.Open(file);
+        pdf.RemovePage(1);
+        Equal("00 01", Marks(pdf.ToArray()), "removed:");
+        Told(pdf, "a save");
+        if (way != "appearance")
+        {
+            var target = new PdfDocument();
+            target.AddPage().Graphics.DrawPage(PdfDocument.Open(file).Pages[0], 0, 0, 100);
+            Equal("00 01", Marks(target.ToArray()), "drawn:");
+            Told(target, "drawing");
+        }
+        var strict = PdfDocument.Open(file, new PdfOpenOptions { Strict = true });
+        Assert.Throws<PdfFormatException>(() => new PdfDocument().ImportPages(strict, 0, 1));
+        // The second page has nothing of that kind.
+        Equal(0, Part(PdfDocument.Open(file), 1).Warnings.Count, "warnings for the other page:");
+    }
 }

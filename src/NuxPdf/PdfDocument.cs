@@ -237,6 +237,23 @@ public sealed partial class PdfDocument : IDisposable
         return lists;
     }
 
+    private (DrawingNames Names, int Touches, bool AsOpened)? _namesThatDraw;
+
+    /// <summary>
+    /// The names under which the lists of the pages, those that were removed too, have something that can draw, for a state of the
+    /// document as <see cref="PagesOfLists"/>. The lists of a file may name about as much as the file has bytes: a file can pack
+    /// long lists into little, and then all of a list is kept, as where its content cannot be read.
+    /// </summary>
+    internal DrawingNames NamesThatDraw()
+    {
+        if (_namesThatDraw is { } known && known.Touches == Touches && known.AsOpened == AsOpened) return known.Names;
+        var names = new DrawingNames(_file is null ? long.MaxValue : ListEntriesFree + _file.Length / BytesPerListEntry);
+        foreach (var page in _pages.Select(page => page.Dict).Concat(_removedPages)) names.Add(page.GetDict("Resources"));
+        _namesThatDraw = (names, Touches, AsOpened);
+        return names;
+    }
+    internal const long ListEntriesFree = 100_000, BytesPerListEntry = 2;
+
     /// <summary>How often imports from this document have asked one of its pages something, whatever was imported. For tests of what an import costs.</summary>
     internal long PagesAskedByImports;
     /// <summary>For the tests: how many references of this document were followed by imports in search of layers.</summary>

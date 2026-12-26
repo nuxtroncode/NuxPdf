@@ -560,6 +560,8 @@ public sealed partial class PdfDocument
         private readonly Dictionary<PdfObject, int> _listsHere = new(ReferenceEqualityComparer.Instance);
         private UsedResources _used = new();
         private readonly LongLists _long = new(shareInner: false);
+        // The lists of the forms, fonts and appearances that were copied: see DrawingNames.
+        private readonly DrawingNames _met = new();
         // The lists that were made in this call for fonts. A font can be in the very list that it names, and be no object of its own: the reference ends that ring.
         private readonly Dictionary<PdfObject, PdfRef> _listsOfFonts = new(ReferenceEqualityComparer.Instance);
 
@@ -607,11 +609,19 @@ public sealed partial class PdfDocument
             try
             {
                 var list = entry.Resolve() as PdfDictionary ?? (entry.Resolve() as PdfStream)?.Dictionary;
+                if (!page) first._met.Add(list);
                 if (list is null || !(first.IsElsewhere(list) || UsedResources.Kinds.Any(kind => list[kind] is { } names && first.IsElsewhere(names)))) { refused = false; return entry; }
                 UsedResources.Users Find()
                 {
                     var users = first._used.Of(list);
-                    if (page) users.Page((PdfDictionary)by); else users.Holder(by);
+                    if (page) users.Page((PdfDictionary)by);
+                    else
+                    {
+                        users.Holder(by);
+                        // What it draws under a name that the list lacks can draw with the list, unseen: then all of it stays.
+                        if (users.Doubt is null && users.MissingNameDraws(first._met, _source.NamesThatDraw()) is not false and var has)
+                            users.Doubt = DrawingNames.Doubt(has);
+                    }
                     return users;
                 }
                 var names = page ? _source.UsedBy((PdfDictionary)by, list, annotations: true, Find) : new UsedNames(Find());
