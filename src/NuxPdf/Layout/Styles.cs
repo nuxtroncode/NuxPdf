@@ -85,13 +85,11 @@ public sealed class ParagraphStyle
     /// is set to null. The base style itself is based on nothing and reads null.
     /// </summary>
     /// <remarks>
-    /// A chain of styles, each based on the next, can be <see cref="ParagraphStyleCollection.MaxChainLength"/>
-    /// styles long, the base style not counted.
+    /// A chain of styles, each based on the next, can be 100 styles long, the base style not counted.
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// The style given belongs to another document; or it is based on this style itself, directly or through
-    /// other styles; or the chain would be longer than <see cref="ParagraphStyleCollection.MaxChainLength"/>
-    /// styles. The message names the styles.
+    /// other styles; or the chain would be longer than 100 styles. The message names the styles.
     /// </exception>
     /// <exception cref="InvalidOperationException">This is the base style of the document, which cannot be based on another.</exception>
     public ParagraphStyle? BasedOn
@@ -318,9 +316,10 @@ public sealed class ParagraphStyleCollection : IReadOnlyCollection<ParagraphStyl
     /// <summary>
     /// The most styles a chain can have in which each is based on the next, the base style not counted. A
     /// document can have any number of styles; this is only how far one of them can be from
-    /// <see cref="Normal"/>.
+    /// <see cref="Normal"/>. The descriptions of <see cref="ParagraphStyle.BasedOn"/> and
+    /// <see cref="Add(string, ParagraphStyle?)"/> name the number.
     /// </summary>
-    public const int MaxChainLength = 100;
+    internal const int MaxChainLength = 100;
 
     /// <summary>The most names of a document's own styles that a message lists.</summary>
     private const int MostNamesListed = 10;
@@ -477,7 +476,7 @@ public sealed class ParagraphStyleCollection : IReadOnlyCollection<ParagraphStyl
     /// <exception cref="ArgumentException">
     /// The name is not one a style can have, the document already has a style of that name,
     /// <paramref name="basedOn"/> belongs to another document, or the new style would be the last of a chain
-    /// of more than <see cref="MaxChainLength"/> styles.
+    /// of more than 100 styles.
     /// </exception>
     public ParagraphStyle Add(string name, ParagraphStyle? basedOn = null)
     {
