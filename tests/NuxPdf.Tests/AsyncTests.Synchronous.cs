@@ -155,8 +155,8 @@ public static partial class AsyncTests
         Assert.Throws<PdfPasswordException>(() => asUser.Save(path));
         var broken = Flow();
         broken.Sections.Add(null!);
-        Assert.Throws<NullReferenceException>(() => broken.SaveToFile(path, noFile));
-        Assert.Throws<NullReferenceException>(() => broken.SaveRtfToFile(path, noFile));
+        Assert.Throws<InvalidOperationException>(() => broken.SaveToFile(path, noFile));
+        Assert.Throws<InvalidOperationException>(() => broken.SaveRtfToFile(path, noFile));
         Unchanged(path, old, "a save that was refused");
         Equal("report.pdf", folder.Files, "the files in the folder");
 

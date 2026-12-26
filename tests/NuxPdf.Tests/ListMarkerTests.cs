@@ -464,8 +464,59 @@ public static class ListMarkerTests
         var doc = Paper(out var s);
         s.AddTableOfContents();
         s.AddNumbered(100, "Heading").OutlineLevel = 1;
-        var texts = Page(doc).Texts.Where(t => t.Value == "Heading").ToList();
-        Near(Margin, texts[0].X, "the entry");
-        Near(AfterHundred, texts[1].X, "the item");
+        var texts = Page(doc).Texts;
+        Near(Margin, texts.First(t => t.Value.StartsWith("100.", StringComparison.Ordinal)).X, "the entry");
+        Near(AfterHundred, texts.Last(t => t.Value == "Heading").X, "the item");
+    }
+
+    // ---- the number of a heading ---------------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("2.1", "2.1 Scope")]
+    [InlineData(" Article 12 ", "Article 12 Scope")]
+    [InlineData("a)", "a) Scope")]
+    [InlineData("\u00B2", "\u00B2 Scope")]
+    [InlineData("\u2022", "Scope")]
+    [InlineData("--", "Scope")]
+    [InlineData("", "Scope")]
+    [InlineData(null, "Scope")]
+    public static void TheNumberOfAHeadingIsInItsBookmarkAndInTheContents(string? marker, string title)
+    {
+        // NUXPDF-197: both had the text alone.
+        var doc = Paper(out var s);
+        s.AddTableOfContents();
+        s.AddPageBreak();
+        var heading = s.AddHeading("Scope");
+        heading.ListMarker = marker;
+        heading.LeftIndent = 90;
+        var pdf = doc.Render();
+        Equal(title, Assert.Single(pdf.Outline.Items).Title);
+        var pages = PageContent.OfAll(pdf.ToArray());
+        True(Letters(pages[0].Texts).StartsWith(title.Replace(" ", "") + ".", StringComparison.Ordinal), "the contents: " + Letters(pages[0].Texts));
+        Equal("Scope" + (marker ?? "").Replace(" ", ""), Letters(pages[1].Texts.OrderBy(t => t.Value != "Scope")), "the page:");
+    }
+
+    [Fact]
+    public static void ANumberBelowZeroHasTheSameMinusSignInEveryCulture()
+    {
+        var before = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("en-US") { NumberFormat = { NegativeSign = "\u2212" } };
+            Equal("-3.", Paper(out _).AddSection().AddNumbered(-3, "Item").ListMarker);
+        }
+        finally { System.Globalization.CultureInfo.CurrentCulture = before; }
+    }
+
+    [Theory]
+    [InlineData("\u2460", "Scope", "\u2460 Scope")]
+    [InlineData("\u2163", "Scope", "\u2163 Scope")]
+    [InlineData("7.", "", "7.")]
+    [InlineData("7.", " ", "7.")]
+    public static void ANumberOfAnyKindIsInTheBookmark(string marker, string text, string title)
+    {
+        var doc = Paper(out var s);
+        s.AddHeading(text).ListMarker = marker;
+        Equal(title, Assert.Single(doc.Render().Outline.Items).Title);
     }
 }

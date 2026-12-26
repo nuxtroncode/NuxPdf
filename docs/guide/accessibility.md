@@ -168,8 +168,6 @@ pdf.Save("accessible-ua.pdf");
   pass all of them.
 - A table cannot be marked as layout only: see [above](#a-table-that-is-only-layout).
 - PDF/A, the standard for archiving, is not supported.
-- When a header row holds a picture with an `altText`, a screen reader reads what follows the picture in that row again
-  on each page that repeats the row. Put the picture above the table.
 - A program can only check part of what makes a document accessible. Whether a description fits its
   picture, and whether the headings make sense, is for a person to judge.
 - What you draw yourself with `page.Graphics` is not tagged unless you tag it. A picture drawn with

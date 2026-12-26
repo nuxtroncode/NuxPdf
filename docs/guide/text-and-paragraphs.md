@@ -77,7 +77,8 @@ keep text together:
 8. A part with no break place that is wider than a whole line starts a line and is cut after the
    last of `/ \ - . , : ; @ _ ? & = #` in the second half of what fits, else after the last
    character that fits. At least one character to a line, never inside a surrogate pair, never
-   before a combining mark. No hyphen, no warning.
+   before a combining mark. No hyphen is drawn. In a table, a warning tells of a word or a number cut so: see
+   [Tables](tables.md).
 9. A font without U+2010 or U+2011 draws `-`. One without U+202F draws its no-break space, and one
    without U+00A0 a space. The line and paragraph separators (U+2028, U+2029) break the line as a
    line end does; `DrawString`, one line, draws a space for each.
@@ -140,10 +141,10 @@ doc.Save("paragraphs.pdf");
 | Property of a paragraph | What it does | Default |
 |---|---|---|
 | `Alignment` | `Left`, `Center`, `Right` or `Justify` | `Left` |
-| `SpaceBefore`, `SpaceAfter` | Space above and below, in points. The space above is left out at the top of a page | 0 and 6 |
+| `SpaceBefore`, `SpaceAfter` | Space above and below, in points. The space above is left out at the top of a page, and for the first block in a table cell or a text frame: `CellPadding`, or the `Padding` of the frame, sets the space there | 0 and 6 |
 | `LeftIndent`, `RightIndent`, `FirstLineIndent` | Indents, in points | 0 |
 | `LineSpacing` | A multiple of the font's own line height | 1 |
-| `LineHeight` | An exact distance from line to line, in points. Replaces `LineSpacing`. Where it is much smaller than the text, the area of a link does not cover all of its text | not set |
+| `LineHeight` | An exact distance from line to line, in points. Replaces `LineSpacing` | not set |
 | `KeepWithNext` | Keeps the paragraph on the page of the block after it | off |
 | `PageBreakBefore` | Starts the paragraph on a new page | off |
 | `WidowControl` | Never leaves one line of the paragraph alone on a page | on |
@@ -280,13 +281,15 @@ doc.Save("lists-and-links.pdf");
   32 for four.
 - `ListMarker` of any paragraph is the text of its bullet or number, for markers such as `"a)"` or `"Article 12"`.
   Set `LeftIndent` with it. The same rule holds: text that would touch the marker starts after it, and on
-  the next line where no word has room there. A marker is one line and is not broken.
+  the next line where no word has room there. A marker is one line and is not broken. The number of a heading that is
+  set so, as in `AddHeading("Scope", 2).ListMarker = "2.1"`, is in its bookmark and in the table of contents too: "2.1 Scope".
+  For a screen reader it is a heading with its number, not an item of a list.
 - A paragraph with a border line at its left has the marker left of that line. A marker wider than the
   indent runs over the line, so give such a list a `LeftIndent` that is wide enough.
 - `AddLink(text, url)` is blue and underlined unless you pass a `TextStyle`. The address may be relative.
   A character a web address cannot hold, such as `ü`, a space or a double quote, is written as
   percent-encoded UTF-8 (`%C3%BC`). In the PDF an absolute address is also written in its standard
-  form (lower-case scheme and host, `.` and `..` parts removed, a backslash as a slash); RTF keeps the
+  form (lower-case scheme and host, `.` and `..` parts removed, a backslash in the path of an `http`, `https` or `file` address as a slash); RTF keeps the
   address as given, with only those characters encoded. Every scheme is written as it is given,
   `javascript:` and `file:` too, so a program that takes an address from a user checks the scheme itself
   first, and lets through `http`, `https` and `mailto`, for example.

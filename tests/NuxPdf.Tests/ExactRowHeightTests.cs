@@ -1382,7 +1382,7 @@ public static class ExactRowHeightTests
             foreach (var page in pdf.Pages) _ = Runs(ContentOf(page));
 
             // The columns of these tables have widths of any size: that they were made narrower is said of the table.
-            True(doc.Warnings.All(w => (w.Kind is LayoutWarningKind.TableMadeNarrower or LayoutWarningKind.ColumnWithoutRoom) == w.Source is Table), $"a warning of document {i} about a width is about a table, and no other is");
+            True(doc.Warnings.All(w => (w.Kind is LayoutWarningKind.TableMadeNarrower or LayoutWarningKind.ColumnWithoutRoom or LayoutWarningKind.ColumnTooNarrow) == w.Source is Table), $"a warning of document {i} about a width is about a table, and no other is");
             // The frames have heights of any size too: that one is too small is said of the frame, once, and only of one with a height.
             var frames = doc.Warnings.Where(w => w.Kind == LayoutWarningKind.TextFrameTooSmall || w.Source is TextFrame).ToList();
             True(frames.All(w => w is { Kind: LayoutWarningKind.TextFrameTooSmall, Source: TextFrame { Height: not null } } && w.PageNumber >= 1 && w.PageNumber <= pdf.Pages.Count && w.Message.Contains(" on page " + w.PageNumber)), $"the warnings of document {i} about a frame name one with a height and its page");
@@ -1420,4 +1420,28 @@ public static class ExactRowHeightTests
     public sealed class RandomRowHeights2 : RandomRowHeights;
     public sealed class RandomRowHeights3 : RandomRowHeights;
     public sealed class RandomRowHeights4 : RandomRowHeights;
+
+    [Theory]
+    [InlineData("Section 2 of the document")]
+    [InlineData("Block 2 of a section, a cell")]
+    [InlineData("Row 2 of a table")]
+    [InlineData("Column 1 of a table")]
+    [InlineData("Tab stop 1 of a paragraph")]
+    [InlineData("Cell 2 of row 1 of a table")]
+    public static void ANullInAListIsRefusedWithItsPlace(string message)
+    {
+        // NUXPDF-140: a NullReferenceException came from inside the layout.
+        var doc = new Document();
+        var section = doc.AddSection();
+        var table = section.AddTable();
+        table.AddRow("one");
+        if (message[0] == 'S') doc.Sections.Add(null!);
+        else if (message[0] == 'B') section.Blocks.Add(null!);
+        else if (message[0] == 'T') section.AddParagraph("x").TabStops.Add(null!);
+        else if (message.StartsWith("Column", StringComparison.Ordinal)) table.Columns.Add(null!);
+        else if (message[0] == 'R') table.Rows.Add(null!);
+        else table.Rows[0].Cells.Add(null!);
+        Assert.StartsWith(message, Assert.Throws<InvalidOperationException>(() => doc.Render()).Message);
+        Assert.StartsWith(message, Assert.Throws<InvalidOperationException>(() => doc.ToRtf()).Message);
+    }
 }

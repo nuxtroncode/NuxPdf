@@ -13,13 +13,12 @@ internal static class ContentNesting
     /// </summary>
     internal const int MaxDepth = 100;
 
-    /// <exception cref="InvalidOperationException">Something holds itself, or is nested too deep.</exception>
+    /// <exception cref="InvalidOperationException">Something holds itself, or is nested too deep, or something in a list is null.</exception>
     public static void Check(Document document)
     {
         for (int i = 0; i < document.SectionList.Count; i++)
         {
-            // A null is left for the layout to refuse, as it always did.
-            if (document.SectionList[i] is not { } section) continue;
+            if (document.SectionList[i] is not { } section) throw Missing("Section", i, $"the document");
             if (TooDeep(section.Header.BlockList, 0)) throw Refusal(section.Header, "header", i + 1);
             if (TooDeep(section.BlockList, 0)) throw Refusal(section, "text", i + 1);
             if (TooDeep(section.Footer.BlockList, 0)) throw Refusal(section.Footer, "footer", i + 1);
@@ -29,22 +28,33 @@ internal static class ContentNesting
     // What holds itself is without end, so it is always too deep.
     private static bool TooDeep(List<Block> blocks, int depth)
     {
-        foreach (var block in blocks)
+        for (int i = 0; i < blocks.Count; i++)
         {
+            var block = blocks[i] ?? throw Missing("Block", i, $"a section, a cell, a text frame, a header or a footer");
             if (block is Table table)
             {
                 if (depth == MaxDepth) return true;
-                foreach (var row in table.RowList)
+                for (int c = 0; c < table.ColumnList.Count; c++)
+                    if (table.ColumnList[c] is null) throw Missing("Column", c, $"a table");
+                for (int r = 0; r < table.RowList.Count; r++)
                 {
-                    if (row is null) continue;
-                    foreach (var cell in row.CellList)
-                        if (cell is not null && TooDeep(cell.BlockList, depth + 1)) return true;
+                    var cells = (table.RowList[r] ?? throw Missing("Row", r, $"a table")).CellList;
+                    for (int c = 0; c < cells.Count; c++)
+                        if (TooDeep((cells[c] ?? throw Missing("Cell", c, $"row {r + 1} of a table")).BlockList, depth + 1)) return true;
                 }
+            }
+            else if (block is Paragraph paragraph)
+            {
+                for (int t = 0; t < paragraph.TabStopList.Count; t++)
+                    if (paragraph.TabStopList[t] is null) throw Missing("Tab stop", t, $"a paragraph");
             }
             else if (block is TextFrame frame && (depth == MaxDepth || TooDeep(frame.Content.BlockList, depth + 1))) return true;
         }
         return false;
     }
+
+    private static InvalidOperationException Missing(string what, int index, FormattableString where) =>
+        new(FormattableString.Invariant($"{what} {index + 1} of {FormattableString.Invariant(where)} is null, so the document cannot be laid out. Take it out of the list, or put something in its place."));
 
     private static InvalidOperationException Refusal(BlockContainer root, string part, int section)
     {

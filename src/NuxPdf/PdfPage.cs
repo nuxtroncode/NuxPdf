@@ -749,8 +749,9 @@ public sealed class PdfPage
     /// <param name="url">
     /// The address, absolute or relative. A character a URI may not hold, such as ü, a space or a double quote, is
     /// written as percent-encoded UTF-8 (ü as %C3%BC). An absolute address is written in its standard form: scheme and
-    /// host in lower case, a default port and . and .. parts removed, a backslash as a slash, and a / after a bare
-    /// host. Percent codes already in it are not encoded a second time. A relative address keeps its text, with the
+    /// host in lower case, a default port and . and .. parts removed, and a / after a bare
+    /// host. In an address of the web or of a file (http, https, file) a backslash before the query and the fragment is
+    /// written as a slash; everywhere else it is percent-encoded. Percent codes already in it are not encoded a second time. A relative address keeps its text, with the
     /// characters an address may not hold percent-encoded.
     /// </param>
     /// <exception cref="ArgumentOutOfRangeException">A number of the area is infinite or not a number.</exception>
@@ -779,7 +780,16 @@ public sealed class PdfPage
         // absolute one, is encoded here.
         // On Linux .NET reads /a/b, and everywhere //host/a, \\host\a and C:\a, as the address of a file, with a scheme
         // the text does not have. Those stay the text they are.
-        string address = Uri.TryCreate(uri, UriKind.Absolute, out var parsed)
+        // http://host\a it does not read at all, though it reads http://host/a\b. Browsers read both, the backslash as a slash.
+        if (!Uri.TryCreate(uri, UriKind.Absolute, out var parsed) && uri.AsSpan().TrimStart(" \t\r\n") is var start
+            && (start.StartsWith("http:", StringComparison.OrdinalIgnoreCase) || start.StartsWith("https:", StringComparison.OrdinalIgnoreCase)))
+        {
+            int end = uri.AsSpan().IndexOfAny('?', '#');
+            if (end < 0) end = uri.Length;
+            string slashes = uri[..end].Replace('\\', '/') + uri[end..];
+            if (Uri.TryCreate(slashes, UriKind.Absolute, out parsed)) uri = slashes;
+        }
+        string address = parsed != null
             && uri.AsSpan().TrimStart(" \t\r\n").StartsWith(parsed.Scheme + ":", StringComparison.OrdinalIgnoreCase) ? parsed.AbsoluteUri : uri;
         action["URI"] = new PdfString(System.Text.Encoding.ASCII.GetBytes(LinkAddress.Encode(address)));
         return action;

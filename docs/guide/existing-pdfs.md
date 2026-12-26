@@ -98,6 +98,11 @@ So do the parts of a print job (`/DPart`): a file for a printer can divide its p
 recipient, with a record of whom each is for (`/DPM`). A page that names its part would bring the records of all,
 so the record of its own part stays behind as well.
 
+What a page itself holds comes along, whatever it does. A link or a button on it can run a script, start a program,
+send a form to an address or open another file, and so can opening the page (`/AA`). NuxPdf runs none of it, takes none
+of it out and gives no warning. Most viewers ask before they do any of it. Look at pages from someone you do not
+trust before you pass them on.
+
 ## Add a new page to an existing file
 
 Open the file and import the new page into it. The pages the file has stay as they are, with their links,
@@ -1134,7 +1139,9 @@ cannot make `OpenAsync` allocate what it claims.
 - `Info` holds the title, the author and the other document information of a file. Many files say the
   same once more in their XMP metadata. When you change any of it in a file you opened, saving changes
   it in both places. The rest of the XMP is kept as it is, the PDF/A or PDF/UA identification included.
-  `Info` gives what the document information says, not what the XMP says.
+  `Info` gives what the document information says, not what the XMP says. A document that you make with NuxPdf gets
+  its XMP from `Info` on every save, unless you put XMP of your own in its `Catalog`: that is written as it is, and
+  what you change in `Info` is not brought into it.
 - To take a value out, set it to `null`: `pdf.Info.Author = null`. An empty text does the same to the
   old value. A value that you change or clear goes from every property of the XMP that repeats it: a title
   in other languages, the keywords among the subjects (`dc:subject`), the names that old files use. It goes

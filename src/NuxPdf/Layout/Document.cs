@@ -532,8 +532,9 @@ public sealed class Document
     /// <summary>Lays the document out and returns it as a <see cref="PdfDocument"/>.</summary>
     /// <exception cref="InvalidOperationException">
     /// The document cannot be laid out as it is: a table or a text frame holds itself, directly or through others, or
-    /// they are nested more than 100 deep; a paragraph uses a style of another document; or a table has more
-    /// than 1,000 columns, or a cell without a column. The message says which and where. The Save methods,
+    /// they are nested more than 100 deep; a paragraph uses a style of another document; a table has more
+    /// than 1,000 columns, or a cell without a column; or a section, a block, a column, a row, a cell or a tab stop
+    /// in one of its lists is null. The message says which and where. The Save methods,
     /// <see cref="ToArray"/> and <see cref="ToRtf"/> throw it too.
     /// </exception>
     /// <exception cref="KeyNotFoundException">
@@ -581,12 +582,14 @@ public sealed class Document
         List<PageRecord> pages;
         Dictionary<TableRow, (Table Table, double Columns, double Room)>? narrowed;
         Dictionary<TableRow, (Table Table, int Column, double Left, double Room)>? withoutRoom;
+        Dictionary<LineFragment, CutWord>? cutLines;
         for (int attempt = 0; ; attempt++)
         {
             var ctx = new LayoutContext { KnownPages = known, Document = this, Tagged = Tagged };
             pages = Paginate(ctx, guess, style, root, out var landed, out var counts);
             narrowed = ctx.Narrowed;
             withoutRoom = ctx.ColumnsWithoutRoom;
+            cutLines = ctx.CutLines;
             bool guessed = counts.SequenceEqual(guess);
             bool countStable = !ctx.UsedPageCount || guessed;
             // The usual case: only the footer shows the total. Redo just the footers instead of everything.
@@ -607,7 +610,7 @@ public sealed class Document
         }
 
         // Warnings are gathered here, where each fragment is drawn once, and not in the layout passes above.
-        var rc = new RenderContext { Pdf = pdf, Tagged = Tagged, Narrowed = narrowed, ColumnsWithoutRoom = withoutRoom };
+        var rc = new RenderContext { Pdf = pdf, Tagged = Tagged, Narrowed = narrowed, ColumnsWithoutRoom = withoutRoom, CutLines = cutLines };
         // Only for this render: what is drawn on the document afterwards is listed in its own warnings alone.
         using var listed = pdf.ListTextWarnings((kind, message) => rc.Warnings.Add(new LayoutWarning(
             kind == PdfWarningKind.RightToLeftText ? LayoutWarningKind.RightToLeftText : LayoutWarningKind.MissingCharacter, message, rc.PageNumber, null)));
