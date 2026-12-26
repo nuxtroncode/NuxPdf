@@ -1691,11 +1691,13 @@ internal static class LayoutEngine
 
     /// <summary>
     /// The text from piece <paramref name="s"/> up to the next place where a line may break, where that is a word or a
-    /// number: it is not too long for one, and no part of an address. <paramref name="isAddress"/> is null until it is known.
+    /// number: it is not too long for one, and no part of what is an address for certain. <paramref name="address"/> is what
+    /// <see cref="LineBreaks.IsAddress"/> says of the group, once it has been asked.
     /// </summary>
-    private static string? WordFrom(List<Piece> group, int s, ref bool? isAddress)
+    private static string? WordFrom(List<Piece> group, int s, ref (bool Known, bool? Is) address)
     {
-        if (isAddress ??= LineBreaks.IsAddress(group.Count == 1 ? group[0].Text : string.Concat(group.Select(piece => piece.Text)))) return null;
+        if (!address.Known) address = (true, LineBreaks.IsAddress(group.Count == 1 ? group[0].Text : string.Concat(group.Select(piece => piece.Text))));
+        if (address.Is == true) return null;
         int length = 0, end = s;
         do length += group[end].Text.Length; while (length <= LineBreaks.LongestWord && !group[end++].BreakAfter && end < group.Count);
         return length > LineBreaks.LongestWord ? null : end == s + 1 ? group[s].Text : string.Concat(group.Skip(s).Take(end - s).Select(piece => piece.Text));
@@ -1715,15 +1717,15 @@ internal static class LayoutEngine
 
     /// <summary>
     /// Records that a word was cut after character <paramref name="cutAt"/> of piece <paramref name="cutPiece"/>, where that
-    /// does harm. The word is null afterwards when no later cut of it matters.
+    /// does harm: in what looks like an address, only inside an amount. The word is null afterwards when no later cut of it matters.
     /// </summary>
-    private static void NoteCut(LayoutContext ctx, List<Piece> group, int s, int cutPiece, int cutAt, ref string? word, LineFragment line, double beside)
+    private static void NoteCut(LayoutContext ctx, List<Piece> group, int s, int cutPiece, int cutAt, ref string? word, bool likeAnAddress, LineFragment line, double beside)
     {
         int at = cutAt;
         for (int n = s; n < cutPiece; n++) at += group[n].Text.Length;
         if (at < word!.Length)
         {
-            if (!LineBreaks.IsHarmfulCut(word, at)) return;
+            if (!LineBreaks.IsHarmfulCut(word, at) || likeAnAddress && !LineBreaks.IsInAmount(word, at)) return;
             (ctx.CutWords ??= new()).Add(new CutWord(word, word[..at], line, beside + WidthOf(group, s, word.Length)));
         }
         word = null;
@@ -1893,7 +1895,7 @@ internal static class LayoutEngine
         var group = new List<Piece>();
         bool groupMayBreak = false;
         List<int>? places = null;
-        bool? groupIsAddress = null;    // not looked at
+        (bool Known, bool? Is) address = default;    // not looked at
         bool numbered = false;  // a page number of a paragraph in a cell
         // Where a word that is cut may be cut on the line that is being filled: after which piece and character, and the width up to there.
         List<(int Piece, int At, double Width)>? cutPlaces = null;
@@ -2164,7 +2166,7 @@ internal static class LayoutEngine
             }
             pendingSpaces.Clear();
             group.Clear();
-            groupIsAddress = null;
+            address = default;
         }
 
         // A piece made of a part of another, which keeps its kerning where it starts with the other's start.
@@ -2184,7 +2186,7 @@ internal static class LayoutEngine
         {
             int k = s, c = 0;   // where the line starts: in piece k, at character c
             bool cutOnce = false;
-            string? whole = ctx.InCell ? WordFrom(group, s, ref groupIsAddress) : null;    // null once a warning of the cut is certain, or none can come
+            string? whole = ctx.InCell ? WordFrom(group, s, ref address) : null;    // null once a warning of the cut is certain, or none can come
             double start = Indent();
             while (true)
             {
@@ -2255,7 +2257,7 @@ internal static class LayoutEngine
                 }
                 if (rest) return group.Count;
                 FinishLine(false);
-                if (whole != null) NoteCut(ctx, group, s, cutPiece, cutAt, ref whole, lines[^1], start + format.RightIndent + insetRight);
+                if (whole != null) NoteCut(ctx, group, s, cutPiece, cutAt, ref whole, address.Is != null, lines[^1], start + format.RightIndent + insetRight);
                 cutOnce = true;
                 (k, c) = cutAt >= group[cutPiece].Text.Length ? (cutPiece + 1, 0) : (cutPiece, cutAt);
                 if (k >= group.Count) return k;

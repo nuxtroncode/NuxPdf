@@ -60,6 +60,8 @@ doc.Save("table.pdf");
   (`AB-` and `1234`), an address, a path, a code of letters and digits mixed that has 32 characters or more, a text
   of more than 60 without a place to break, and Chinese, Japanese, Korean, Thai and other scripts that break between any two characters. Nor does
   text outside a table.
+- An amount with separators, such as `1,597,655.41`, gives the warning also in a text that only looks like an address or a
+  path, such as `N/A/1,597,655.41`. A number without separators gives none there: `KW51/2026/1597655039` can be a path.
 
 ## Borders and colors
 

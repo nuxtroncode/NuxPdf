@@ -164,7 +164,7 @@ internal static class LineBreaks
 
     /// <summary>
     /// Whether a word or a number that is cut in two at <paramref name="at"/> can be misread, or looks like a fault, so that
-    /// a warning is due, unless it is part of an address. That is so inside a number, a date and a word. It is not so where
+    /// a warning is due, unless it is part of an address (<see cref="IsAddress"/>). That is so inside a number, a date and a word. It is not so where
     /// the text goes on after a mark that ends a piece of it, as in "AB-|1234", in a long code, beside a character of a
     /// script that is written without spaces, or in a row of dots or lines.
     /// </summary>
@@ -197,13 +197,56 @@ internal static class LineBreaks
         return !(letters && digits && text.Length >= LongCode);
     }
 
-    /// <summary>Whether the text between two runs of spaces is the address of a page or a mailbox, or a path. A date with slashes has no letters.</summary>
-    public static bool IsAddress(string text)
+    /// <summary>
+    /// Whether the text between two runs of spaces has the shape of the address of a page or a mailbox, or of a path:
+    /// null where it has not. False where it has no more than the shape, as "N/A/1,597,655.41" and "qty3@1,597,655.41"
+    /// have, so that an amount in it counts as one; true where it is nothing else. A date with slashes has no letters.
+    /// </summary>
+    public static bool? IsAddress(string text)
     {
         int at = text.IndexOf('@');
-        bool shape = at > 0 && at < text.Length - 1 || text.Contains("://", StringComparison.Ordinal) || text.Contains("www.", StringComparison.OrdinalIgnoreCase)
-            || text.AsSpan().Count('/') > 1 || text.AsSpan().Count('\\') > 1;
-        return shape && text.Any(char.IsLetter);
+        bool sure = text.Contains("://", StringComparison.Ordinal) || text.Contains("www.", StringComparison.OrdinalIgnoreCase);
+        bool shape = sure || at > 0 && at < text.Length - 1 || text.AsSpan().Count('/') > 1 || text.AsSpan().Count('\\') > 1;
+        if (!shape || !text.Any(char.IsLetter)) return null;
+        // Besides those: a path from its root, from where a program is or with a drive.
+        return sure || text[0] is '/' or '\\' or '.' or '~' || text[1] == ':' && text[2] is '/' or '\\'
+            || text.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase) || BeginsWithHost(text) || BeginsWithHost(text.AsSpan(at + 1));
+    }
+
+    private static readonly SearchValues<char> HostCharacters = SearchValues.Create("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-.");
+
+    /// <summary>Whether a text begins with the name of a computer on the internet, such as "example.com", and ends there or goes on with a path.</summary>
+    private static bool BeginsWithHost(ReadOnlySpan<char> text)
+    {
+        int end = text.IndexOfAny("/:?#");
+        if (end >= 0) text = text[..end];
+        int dot = text.LastIndexOf('.');
+        return dot > 0 && dot < text.Length - 2 && text.IndexOfAnyExcept(HostCharacters) < 0 && text[(dot + 1)..].IndexOfAnyInRange('0', '9') < 0;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="at"/> is inside an amount written with separators: three digits after each comma, with or
+    /// without decimals ("1,597,655.41"), or after each point, with decimals after a comma ("1.597.655,41"). Points alone
+    /// are none: "10.120.130.140" and "2.100.200" are an address and a version.
+    /// </summary>
+    public static bool IsInAmount(string text, int at)
+    {
+        static bool Part(char c) => char.IsAsciiDigit(c) || c is ',' or '.';
+        int from = at, to = at;
+        while (from > 0 && Part(text[from - 1])) from--;
+        while (to < text.Length && Part(text[to])) to++;
+        while (from < to && !char.IsAsciiDigit(text[from])) from++;
+        while (to > from && !char.IsAsciiDigit(text[to - 1])) to--;
+        if (at <= from || at >= to) return false;
+        var number = text.AsSpan(from, to - from);
+        int first = number.IndexOfAny(',', '.');
+        if (first is < 1 or > 3) return false;
+        char separator = number[first];
+        int k = first;
+        for (; k < number.Length && number[k] == separator; k += 4)
+            if (number.Length < k + 4 || number.Slice(k + 1, 3).IndexOfAny(',', '.') >= 0) return false;
+        if (k == number.Length) return separator == ',';
+        return number[k] is ',' or '.' && number[(k + 1)..].IndexOfAny(',', '.') < 0;
     }
 
     /// <summary>
