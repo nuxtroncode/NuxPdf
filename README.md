@@ -138,7 +138,7 @@ new form fields, PDF/A, charts, barcodes, footnotes, and text in several columns
   `PdfDocument.Merge` has no title and no language until you set them.
 - Saving a signed PDF makes its signature invalid. Usage rights, a signature that lets Adobe Reader offer more for a
   form, are taken out when a file is saved, and `pdf.Warnings` says so (`UsageRightsRemoved`): the list is not empty for
-  every file that is in order, and `Kind` tells a note from a repair.
+  every file that is in order, and `IsRepair` tells a repair of a damaged file from a note.
 - A protected file opened without its owner password can be read, and not saved or merged. One exception: a file that
   permits filling in its form is saved with its fields filled in and nothing else changed. For many people, one
   open document can be set and saved for each: a value stays until it is set again.

@@ -723,6 +723,7 @@ NuxPdf.PdfUnit: static class, in NuxPdf
 NuxPdf.PdfWarning.Equals(PdfWarning? other): bool
 NuxPdf.PdfWarning.Equals(object? obj): override bool
 NuxPdf.PdfWarning.GetHashCode(): override int
+NuxPdf.PdfWarning.IsRepair: bool { get; }
 NuxPdf.PdfWarning.Kind: PdfWarningKind { get; }
 NuxPdf.PdfWarning.Message: string { get; }
 NuxPdf.PdfWarning.ObjectNumber: int? { get; }

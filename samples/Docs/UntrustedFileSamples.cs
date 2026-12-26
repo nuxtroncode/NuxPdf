@@ -65,9 +65,10 @@ public static class UntrustedFileSamples
         pdf.Save("repaired.pdf");
 
         // Saving has read every object, so the list is complete now.
-        Console.WriteLine($"Repaired: {pdf.Pages.Count} pages, {pdf.Warnings.Count} warnings.");
+        // A repair is damage of the file. A sound file can have notes too.
+        Console.WriteLine($"{pdf.Pages.Count} pages, {pdf.Warnings.Count(warning => warning.IsRepair)} repairs.");
         foreach (PdfWarning warning in pdf.Warnings)
-            Console.WriteLine($"{warning.Kind}: {warning.Message}");
+            Console.WriteLine($"{(warning.IsRepair ? "Repair" : "Note")}, {warning.Kind}: {warning.Message}");
         #endregion
     }
 }

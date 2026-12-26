@@ -92,6 +92,7 @@ public static partial class DamagedFileTests
             Equal(expected[i].Object, got[i].ObjectNumber, $"the object number of warning {i + 1}:");
             Equal(expected[i].Offset, got[i].Offset, $"the offset of warning {i + 1}:");
             Equal(got[i].Message, got[i].ToString(), "a warning prints as its message:");
+            True(got[i].IsRepair, $"warning {i + 1} is a repair, as strict mode refuses the file for it");
         }
 
         // Strict mode: the same thing done to the same file is refused, at the moment the first damage is met.
