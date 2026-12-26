@@ -837,7 +837,7 @@ public static class ExactRowHeightTests
             Equal((1 + rows) * 2, boxes.Count, $"cells on page {p + 1}");
             Same(new PdfRect(Left, Top, 100, 30), boxes[0], $"the header on page {p + 1}");
             Same(new PdfRect(Left + 100, Top, 368, 30), Assert.Single(Clips(pages[p])), $"what the header is cut off at on page {p + 1}");
-            At(Left + 100 + Padding, Top + Padding + Baseline, runs.Single(run => run.Text == "Value"));
+            At(Left + 100 + Padding, Top + Padding + Baseline, runs.Single(run => run.Text == (tagged && p == 0 ? "Value " : "Value")));   // the space at the end of a tagged line
             for (int k = 0; k < rows; k++, row++)
             {
                 Same(new PdfRect(Left, Top + 30 + k * 40, 100, 40), boxes[2 + 2 * k], $"row {row} on page {p + 1}");
@@ -1176,7 +1176,8 @@ public static class ExactRowHeightTests
         Equal(3, Clips(content).Count, "cells whose content is cut off");
         var tags = TagOfEachRun(content);
         // Text beneath the edge of its cell is written all the same, as content of its cell or of its paragraph.
-        foreach (string cut in new[] { "Head2", "three", "four", "Third paragraph", "Fourth paragraph", " in it" })
+        // "three" is not the last line of its paragraph, so it ends with a space (NUXPDF-204).
+        foreach (string cut in new[] { "Head2", "three ", "four", "Third paragraph", "Fourth paragraph", " in it" })
             True(runs.Single(run => run.Text == cut).Clip is not null, $"\"{cut}\" is cut off");
         Equal("/TH", tags["Head2"], "the header cell");
         Equal("/TD", tags["four"], "the cell with one paragraph");

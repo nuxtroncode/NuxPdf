@@ -227,7 +227,7 @@ public static class LayoutTests
         var pdf = RoundTrip(rendered);
         Equal(2, pdf.Pages.Count);
         var first = ContentOf(pdf.Pages[0]);
-        True(first.Contains("(Second child) Tj") && first.Contains("(2) Tj"), "contents lists headings with their page");
+        True(first.Contains("(Second child ) Tj") && first.Contains("(2) Tj"), "contents lists headings with their page");
         True(first.Contains("(See page 2 or ) Tj") || first.Contains("(2)"), "page reference resolved");
         var links = pdf.Pages[0].Dictionary.GetArray("Annots")!.Items.Select(a => (PdfDictionary)a.Resolve()).ToList();
         True(links.Count >= 5, $"contents entries and inline links are clickable ({links.Count})");
@@ -392,9 +392,10 @@ public static class LayoutTests
         s.AddTextFrame(300, 300, 150).Content.AddHeading("Frame heading", 2);
         string content = ContentOf(RoundTrip(doc.Render()).Pages[0]);
         var shown = Regex.Matches(content, @"\(((?:[^()\\]|\\.)*)\)\s*Tj").Select(m => m.Groups[1].Value).ToList();
-        Equal(2, shown.Count(text => text == "Top heading"), "a heading placed directly in the section is shown in the contents list and in the text");
+        // In the contents list a heading ends with the space that its tab stands for.
+        Equal("Top heading |Top heading", string.Join("|", shown.Where(text => text.Trim() == "Top heading")), "a heading placed directly in the section is shown in the contents list and in the text");
 
-        Equal(2, shown.Count(text => text == heading), $"'{heading}' is shown in the contents list and where it was put");
+        Equal(heading + " |" + heading, string.Join("|", shown.Where(text => text.Trim() == heading)), $"'{heading}' is shown in the contents list and where it was put");
     }
 
     [Fact]

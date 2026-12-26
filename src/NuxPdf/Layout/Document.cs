@@ -636,6 +636,18 @@ public sealed class Document
                 if (wrap) g.EndMarkedContent();
             }
         }
+        // Headers and footers are decoration, and their text has no tag. A link must have one all the same (ISO 14289-1, 7.18.5),
+        // so the links follow the content of the document, each once for all the pages it is on: nobody hears them on every page.
+        if (rc.FurnitureLinks.Count > 0)
+        {
+            var paragraph = root!.AddChild("P");
+            var tags = new Dictionary<(string?, object?, string), PdfStructureElement>();
+            foreach (var (same, page, annot) in rc.FurnitureLinks)
+            {
+                if (!tags.TryGetValue(same, out var tag)) tags[same] = tag = paragraph.AddChild("Link");
+                tag.AddAnnotation(page, annot);
+            }
+        }
         // What a viewer shows as the number of a page: only where that is not its place in the file.
         if (pages.Exists(page => page.Shown != page.PageNumber))
         {

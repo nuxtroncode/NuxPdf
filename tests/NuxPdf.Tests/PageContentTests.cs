@@ -177,6 +177,21 @@ public static class PageContentTests
     }
 
     [Fact]
+    public static void WhatIsSeenOfATaggedRunIsWithoutTheSpaceItEndsWith()
+    {
+        // Each character is 6 points wide at a size of 10. The number before the last space moves it, as kerning does.
+        var texts = Page("/P <</MCID 0>> BDC BT /F1 10 Tf 72 700 Td [(one) 100 ( )] TJ 0 -12 Td (two  ) Tj 0 -12 Td (three) Tj 0 -12 Td ( ) Tj ET EMC " +
+            "/Artifact BMC BT /F1 10 Tf 72 600 Td (five ) Tj ET EMC BT /F1 10 Tf 72 500 Td (six ) Tj ET").Texts;
+
+        // One is left out, and none in decoration, without a tag, or where it is all there is.
+        Equal("one |two  |three| |five |six ", string.Join("|", texts.Select(text => text.Value)));
+        Equal("one|two  |three| |five |six ", string.Join("|", texts.Select(text => text.Shown)));
+        Near(72 + 18, texts[0].ShownRight, "where the letters end");
+        Near(72 + 23, texts[0].Right, "where the space ends");
+        Near(72 + 30, texts[1].ShownRight, "where two spaces end");
+    }
+
+    [Fact]
     public static void AnImageHasTheRectangleItIsDrawnIn()
     {
         var picture = Assert.Single(Page().Pictures);

@@ -416,6 +416,12 @@ public static class LineBreakTests
     /// <summary>The characters that are never drawn.</summary>
     private static string Visible(string text) => text.Replace("\u00AD", "").Replace("\u200B", "").Replace("\u2060", "").Replace(" ", "");
 
+    /// <summary>
+    /// A text without what is never drawn, and with one space where it has several. A no-break space counts as one: the two
+    /// have the same glyph in Arimo, which stands for the one that was drawn first.
+    /// </summary>
+    private static string Words(string text) => string.Join(" ", text.Replace("\u00AD", "").Replace("\u200B", "").Replace("\u2060", "").Split([' ', '\u00A0', '\u202F'], StringSplitOptions.RemoveEmptyEntries));
+
     /// <summary>Whether a text is no more than one character with its combining marks, as rule 8 puts on a line where nothing fits.</summary>
     private static bool OneCharacter(string text) => new StringInfo(Visible(text)).LengthInTextElements <= 1;
 
@@ -468,9 +474,11 @@ public static class LineBreakTests
             paragraph.RightIndent = 468 - width;
             doc.AddSection().Add(paragraph);
             var texts = PageContent.OfAll(TestOutput.Record(doc.Render().ToArray())).SelectMany(page => page.Texts).Where(text => text.Artifact is null).ToList();
-            foreach (var text in texts) True(text.Right <= Left + room + 0.02 || OneCharacter(text.Value), $"\"{text.Value}\" ends at {text.Right - Left:F2} on the page, {what}");
+            foreach (var text in texts) True(text.ShownRight <= Left + room + 0.02 || OneCharacter(text.Value), $"\"{text.Value}\" ends at {text.ShownRight - Left:F2} on the page, {what}");
             Assert.All(texts.Where(text => text.ActualText != null), text => Equal("-", text.Value, "what stands for a soft hyphen:"));
             Equal(Visible(input.ToString()), Visible(string.Concat(texts.Select(text => text.ActualText ?? text.Value))), $"the text read back, {what}:");
+            // By the tags the words are apart too, and none is divided (NUXPDF-204).
+            if (doc.Tagged) Equal(Words(input.ToString()), Words(string.Concat(texts.Select(text => text.Read))), $"the words by the tags, {what}:");
         }
         // A full run lays out all 3,000 (the literal is on purpose).
         Equal(LongRun.Cases(3000), laidOut, "paragraphs laid out");

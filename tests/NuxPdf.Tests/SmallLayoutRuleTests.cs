@@ -180,7 +180,7 @@ public static class SmallLayoutRuleTests
         var pdf = RoundTrip(doc.Render());
         string[] titles = ["Before", "In a cell", "In a table in a cell", "In a frame", "By its level", "After"];
         int[] pages = [2, 2, 2, 3, 3, 3];
-        var list = PageContent.Of(pdf.Pages[0]).Texts.Where(text => text.Y > 72 && text.Y < 700 && !text.Value.StartsWith('.')).Select(text => text.Value).ToList();
+        var list = PageContent.Of(pdf.Pages[0]).Texts.Where(text => text.Y > 72 && text.Y < 700 && !text.Value.StartsWith('.')).Select(text => text.Shown).ToList();
         Assert.Equal(titles.Zip(pages, (title, page) => new[] { title, page.ToString() }).SelectMany(x => x), list);
         // An entry has a link on its title and one on its number.
         Assert.Equal(pages.SelectMany(page => new[] { page, page }), LinkTargets(pdf, pdf.Pages[0]));
@@ -207,7 +207,7 @@ public static class SmallLayoutRuleTests
         for (int i = 1; i < pdf.Pages.Count; i++) Assert.Contains("Members", ContentOf(pdf.Pages[i]));
         Assert.Equal([("Members", 2)], Bookmarks(pdf));
         Assert.Equal([2, 2], LinkTargets(pdf, pdf.Pages[0]));
-        Assert.Equal(["Members", "2"], PageContent.Of(pdf.Pages[0]).Texts.Where(text => !text.Value.StartsWith('.')).Select(text => text.Value));
+        Assert.Equal(["Members", "2"], PageContent.Of(pdf.Pages[0]).Texts.Where(text => !text.Value.StartsWith('.')).Select(text => text.Shown));
     }
 
     [Theory]
