@@ -16,10 +16,9 @@ numbers.
    the packages the Release workflow built to nuget.org.
 5. You publish the draft release on GitHub.
 
-**Publishing to NuGet is switched off.** Steps 1 to 3 work today. Step 4 stops before it reaches
-nuget.org until the owner has done what "What the owner sets up once" lists. Signing in to NuGet,
-setting up publishing and approving a publish are steps only the maintainer takes
-([working agreement](working-agreement.md)).
+**Publishing to NuGet is set up and switched on** since the first release, `0.1.0-preview.1`, on
+25 December 2026. "What the owner sets up once" says how. Signing in to NuGet, setting up publishing
+and approving a publish are steps only a maintainer takes ([working agreement](working-agreement.md)).
 
 ## Versions
 
@@ -256,13 +255,8 @@ either way:
 - "Publish" fails at "Sign in to NuGet": the variable is set, and nuget.org has no policy yet that
   lets this workflow sign in.
 
-**Not verified: the sign-in and the two pushes have never run.** Everything before them has.
-Nobody has checked, either, that the short-lived key of trusted publishing is accepted for the
-push of a symbols package: the workflow gives `dotnet nuget push` one key, which has to serve
-for the `.nupkg` and for the `.snupkg` that is sent after it, and Microsoft's pages do not say
-whether such a key may push symbols. The first real publish is the first test of all of it.
-Choose a pre-release version for it, and read the log of both push steps to the end: each has to
-say that the symbols package was pushed.
+The sign-in and both pushes, symbols packages included, worked in the first release. Read the log of
+both push steps to the end all the same: each has to say that the symbols package was pushed.
 
 ## 5. Publish the GitHub release
 
@@ -277,7 +271,7 @@ The README links to pages of https://www.nuxpdf.com. A guide page that is new in
 there until the website shows this version, and its link on nuget.org leads nowhere until then. The
 website takes the guide out of the package on nuget.org by itself, within a day. To have it at once,
 start the workflow "Azure Static Web Apps CI/CD" of the website's repository by hand on `main` as soon as
-nuget.org lists the package. For the first release, merge the website's pull request for it instead.
+nuget.org lists the package.
 
 ## When a step fails
 
@@ -354,8 +348,9 @@ copyright violation; the "Contact support" button on the package's page reaches 
 
 ## What the owner sets up once
 
-Step 9 is done; the others are not, unless a line here says so. Each item is done by hand, by the owner, **in this order**. The order
-matters: from the moment nuget.org has the policy of step 8, a run of `publish.yml` in the
+All of it is done since 25 December 2026, except the mail about the name prefix in step 8. This is the
+record, and the way to set it up again. Each item is done by hand, by the owner, **in this order**. The
+order matters: from the moment nuget.org has the policy of step 8, a run of `publish.yml` in the
 environment `nuget` can get a key. So the environment and the rules around it come first, the
 policy after them, and the switch last.
 
@@ -393,7 +388,8 @@ and "Require review from Code Owners": the approval of somebody named in
 [.github/CODEOWNERS](../.github/CODEOWNERS). Put the role "Repository admin" on the bypass list, for pull
 requests only. The maintainers have that role and nobody else does. So they merge their own pull requests
 without waiting for each other, and never past a red check, because the first rule set has no bypass.
-The two rule sets have not been tried together yet.
+The first pull request showed that a merge waits for the green checks, and that a maintainer can merge
+without a review. A pull request by somebody else has not been tried yet.
 
 Do not require `All checks on Windows`: that is the job of a run started by hand, and GitHub does not count
 such a run for a pull request, so nothing could be merged.
@@ -502,11 +498,8 @@ Settings, "Secrets and variables", Actions, the Variables tab, "New repository v
 
 From then on the first job of a publish reads the environment `nuget` through GitHub's API and
 fails, before the Publish job can start, unless the environment exists with a required reviewer,
-without the administrators' bypass, and with `main` as its only branch. That check has run
-against what GitHub answers for environments of other, public repositories, and against the
-answer for an environment that does not exist. It has not run against this repository's own
-environment, because there is none yet: look at the first publish's log for the line
-"Environment OK".
+without the administrators' bypass, and with `main` as its only branch. When all is
+well, its log has the line "Environment OK", as in the first release.
 
 ## The sign-in step
 
