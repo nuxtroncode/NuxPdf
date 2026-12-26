@@ -35,6 +35,9 @@ public static partial class DamagedFileTests
     // next entry with the name after it as its value. The entry that was read with the other number is left out.
     [InlineData("/Parent 2 0 R", "/Parentx2 0 R", "Parent",
         "The dictionary that starts at byte START in object 3 has the word 'R' at byte VALUE, where the name of an entry should stand: the end of a reference whose beginning was not read as one. The entry before it, /Parentx2, was left out. The other entries are read.")]
+    // What closes a string or an array after a value that is a name: the value was one that lost its beginning.
+    // The page is one by the list it is in, and has its /Type again when it is shown.
+    [InlineData("/Type /Page /Parent", "/Type /Page)/Parent", "", null)]
     // A digit of a reference that became a '/': the number before it and the name are both of that entry.
     [InlineData("/Contents 4 0 R", "/Contents 4 / R", "Contents", null)]
     // The '/' of a name: the word and the value after it are left out.
@@ -64,6 +67,8 @@ public static partial class DamagedFileTests
         Equal(lost == "" ? 6 : 5, page.Entries.Count, "no entry that the file does not have:");
         // The entry that is lost is named in the warning.
         Assert.Contains(lost, warning.Message, StringComparison.Ordinal);
+        if (to.Contains(")/", StringComparison.Ordinal)) Assert.Contains("has ')' at byte", warning.Message, StringComparison.Ordinal);
+        if (to.Contains(")/", StringComparison.Ordinal)) Assert.Contains("and the entry before it, /Type, was left out", warning.Message, StringComparison.Ordinal);
         // Strict mode refuses, and what is saved needs no repair.
         Assert.Throws<PdfFormatException>(() => PdfDocument.Open(file, Strict).Pages.Count);
         Equal("200", Widths(Sound(doc.ToArray())));
@@ -82,6 +87,10 @@ public static partial class DamagedFileTests
     // stands where a name should. Which entries are lost cannot be told.
     [InlineData("/Type /Page /Parent", "//Type /Page /Parent")]
     [InlineData("/Contents 4 0 R", "/Contents/4 0 R")]
+    // An 'R' after a number whose entry has no name: the reference had two numbers, and the entry before has the other.
+    [InlineData("/Contents 4 0 R", "/Contents 1/ 0 R")]
+    // What opens a string of hexadecimal digits and is none: where it ends is not known, and it would take entries with it.
+    [InlineData("/MediaBox [0 0 200 300]", "<MediaBox [0 0 200 300]")]
     // What closes a string or an array, or the end of the dictionary, where a value should stand.
     [InlineData("/Rotate 180", "/Rotate )80")]
     [InlineData("[0 0 200 300]", "/0 0 200 300]")]

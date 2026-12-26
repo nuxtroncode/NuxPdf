@@ -554,8 +554,6 @@ internal sealed class PdfParser
                     else if (_d[Pos] == '(') open++;
                     else if (_d[Pos] == ')' && --open == 0) { Pos++; break; }
                 }
-                // A string that does not end: where the entry ends is not known.
-                if (open > 0) return false;
             }
             else if (b == '[') { depth++; Pos++; }
             else if (b == ']') { if (depth > 0) depth--; Pos++; }
