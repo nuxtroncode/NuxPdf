@@ -341,6 +341,24 @@ internal static class PngReader
                 $"Images of more than {Number(limits.MaxPixels)} pixels are not loaded. Raise {nameof(PdfImageOptions)}.{nameof(PdfImageOptions.MaxPixels)} if this image is one you trust.");
     }
 
+    /// <summary>How many bytes of a PNG file it takes to have its header: the signature and the first chunk, which is the header.</summary>
+    internal const int HeaderEnd = 33;
+
+    /// <summary>
+    /// Whether <see cref="Read"/> refuses a file for the size its header claims, going by the first <see cref="HeaderEnd"/>
+    /// bytes alone. False where they are not enough to tell: Read then says what it finds.
+    /// </summary>
+    internal static bool IsBeyond(ReadOnlySpan<byte> start, PdfImageOptions limits)
+    {
+        if (BinaryPrimitives.ReadUInt32BigEndian(start[8..]) != 13 || BinaryPrimitives.ReadUInt32BigEndian(start[12..]) != IHDR) return false;
+        long width = BinaryPrimitives.ReadUInt32BigEndian(start[16..]), height = BinaryPrimitives.ReadUInt32BigEndian(start[20..]);
+        if (width > MostPixelsOnASide || height > MostPixelsOnASide || width * height > limits.MaxPixels) return true;
+        int bits = start[24], channels = start[25] switch { 0 or 3 => 1, 2 => 3, 4 => 2, 6 => 4, _ => 0 };
+        // The least it is decoded: each row as it is stored, or the samples, those of a palette's colours being three.
+        long stored = height * ((width * channels * bits + 7) / 8 + 1), samples = width * height * (start[25] == 3 ? 3 : channels);
+        return Math.Max(stored, samples) > Math.Min(limits.MaxDecodedSize, MostBytesOfPixels);
+    }
+
     /// <summary>Reads a PNG file.</summary>
     /// <param name="file">The bytes of the file. They are only read.</param>
     /// <param name="limits">How large the image may be.</param>
