@@ -55,7 +55,9 @@ public sealed partial class PdfDocument
     {
         var named = Trailer["Info"];
         if (named is null) return;
-        var info = Trailer.GetDict("Info");
+        // A stream is none either (NUXPDF-119): a date that is set would go into its dictionary, which is not
+        // encrypted where it is the cross-reference stream of a protected file, and would be read back as noise.
+        var info = Trailer.Get("Info") as PdfDictionary;
         if (info is null)
         {
             // A reference to an object the file does not have is null by the rules of the format, and so is

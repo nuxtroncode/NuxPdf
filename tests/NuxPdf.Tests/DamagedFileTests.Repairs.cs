@@ -88,7 +88,8 @@ public static partial class DamagedFileTests
     [Theory]
     [InlineData("[1 2]", "object 5, which is an array")]
     [InlineData("(Title)", "object 5, which is a string")]
-    [InlineData("7", "object 5, which is a number")]
+    // NUXPDF-119. The dictionary of a stream was taken for the information, and a date was written into it.
+    [InlineData("<</Title (Of a stream) /Length 3>>\nstream\nq Q\nendstream", "object 5, which is a stream")]
     public static void DocumentInformationThatIsNoDictionaryIsReportedAndTheDocumentHasNone(string information, string named)
     {
         byte[] file = RawPdf.Build("/Root 1 0 R /Info 5 0 R", Catalog, Pages, Page, Content, information);
@@ -99,6 +100,33 @@ public static partial class DamagedFileTests
         True(!doc.Trailer.ContainsKey("Info"), "the document has no information");
         doc.Info.Title = "Given here";
         Equal("Given here", PdfDocument.Open(doc.ToArray(), Strict).Info.Title, "information that is set is saved:");
+    }
+
+    [Fact]
+    public static void TheDatesOfAProtectedFileWhoseInformationIsItsCrossReferenceStreamAreSavedAsDates()
+    {
+        // NUXPDF-119. A cross-reference stream is not encrypted. The date of a save went into its dictionary as the
+        // document information, was encrypted there, and the file that was saved gave noise for it.
+        var made = new PdfDocument();
+        made.AddPage();
+        made.Security.Encrypt("", "owner");
+        byte[] sound = made.ToArray();
+        string text = Text(sound);
+        int table = LastTableOf(sound), number = int.Parse(text[table..text.IndexOf(' ', table)], System.Globalization.CultureInfo.InvariantCulture);
+        var names = System.Text.RegularExpressions.Regex.Match(text[table..], @"/Info \d+ 0 R");
+        True(text.IndexOf("/Type /XRef", table, StringComparison.Ordinal) > 0 && names.Success, "the file has a cross-reference stream, which names the information");
+        // It stands in the dictionary of that stream, so every place the stream gives stays right.
+        byte[] file = Edit(sound, names.Value, $"/Info {number} 0 R");
+        var doc = PdfDocument.Open(file, "owner");
+        Assert.Null(doc.Info.ModificationDate);
+        var warning = Assert.Single(doc.Warnings);
+        Equal(PdfWarningKind.TrailerRepaired, warning.Kind);
+        Equal($"The trailer of the file names as the document information (/Info) object {number}, which is a stream, not a dictionary. The document was opened as one that has no document information: no title, author or dates.", warning.Message);
+        var saved = PdfDocument.Open(doc.ToArray(), new PdfOpenOptions { Strict = true, Password = "owner" });
+        // The document has no information, so none is made for the date of the save, and nothing reads as noise.
+        Assert.Null(saved.Info.ModificationDate);
+        saved.ToArray();
+        Equal(0, saved.Warnings.Count, "the warnings of the file that was saved:");
     }
 
     [Fact]
