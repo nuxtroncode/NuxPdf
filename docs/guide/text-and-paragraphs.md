@@ -141,7 +141,7 @@ doc.Save("paragraphs.pdf");
 | Property of a paragraph | What it does | Default |
 |---|---|---|
 | `Alignment` | `Left`, `Center`, `Right` or `Justify` | `Left` |
-| `SpaceBefore`, `SpaceAfter` | Space above and below, in points. The space above is left out at the top of a page | 0 and 6 |
+| `SpaceBefore`, `SpaceAfter` | Space above and below, in points. The space above is left out at the top of a page, and for the first block in a table cell or a text frame: `CellPadding`, or the `Padding` of the frame, sets the space there | 0 and 6 |
 | `LeftIndent`, `RightIndent`, `FirstLineIndent` | Indents, in points | 0 |
 | `LineSpacing` | A multiple of the font's own line height | 1 |
 | `LineHeight` | An exact distance from line to line, in points. Replaces `LineSpacing`. Where it is much smaller than the text, the area of a link does not cover all of its text | not set |
@@ -276,7 +276,8 @@ doc.Save("lists-and-links.pdf");
   32 for four.
 - `ListMarker` of any paragraph is the text of its bullet or number, for markers such as `"a)"` or `"Article 12"`.
   Set `LeftIndent` with it. The same rule holds: text that would touch the marker starts after it, and on
-  the next line where no word has room there. A marker is one line and is not broken.
+  the next line where no word has room there. A marker is one line and is not broken. The number of a heading that is
+  set so, as in `AddHeading("Scope", 2).ListMarker = "2.1"`, is in its bookmark and in the table of contents too: "2.1 Scope".
 - A paragraph with a border line at its left has the marker left of that line. A marker wider than the
   indent runs over the line, so give such a list a `LeftIndent` that is wide enough.
 - `AddLink(text, url)` is blue and underlined unless you pass a `TextStyle`. The address may be relative.

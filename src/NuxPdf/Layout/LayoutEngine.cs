@@ -1648,7 +1648,7 @@ internal static class LayoutEngine
             // An entry has the look of the contents list, whatever the base style says of paragraphs.
             var entry = new Paragraph { LeftIndent = EntryIndent(level), SpaceAfter = 3, WidowControl = false, OwnFormatOnly = true };
             entry.TabStopList.Add(TabStop.RightEdge(TabLeader.Dots));
-            entry.Inlines.Add(new Inline(InlineKind.Text, heading.PlainText, null, null, heading));
+            entry.Inlines.Add(new Inline(InlineKind.Text, heading.TitleText, null, null, heading));
             entry.Inlines.Add(new Inline(InlineKind.Tab, "", null, null));
             entry.Inlines.Add(new Inline(InlineKind.PageReference, "", null, null, heading));
             result.AddRange(LayoutParagraph(entry, width, ctx, style, tocTag?.AddChild("TOCI"), null));
@@ -2288,7 +2288,7 @@ internal static class LayoutEngine
         foreach (var l in lines) l.Tag = tag;
         if (p.Bookmark != null) lines[0].AnchorKeys = new List<object> { p, p.Bookmark };
         else if (format.OutlineLevel > 0) lines[0].AnchorKeys = new List<object> { p };
-        if (format.OutlineLevel > 0) lines[0].Outline = (format.OutlineLevel, PdfFontFace.WithoutSteering(p.PlainText));
+        if (format.OutlineLevel > 0) lines[0].Outline = (format.OutlineLevel, PdfFontFace.WithoutSteering(p.TitleText));
 
         // A marker whose text starts on the next line is not left alone at the end of a page.
         if (besideMarker && lines.Count > 1 && lines[0].Pieces.Count == 0) lines[0].KeepWithNext = true;

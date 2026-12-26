@@ -185,7 +185,10 @@ public sealed class HorizontalLine : Block
         set => _pen = value ?? throw new ArgumentNullException(nameof(Pen), $"{nameof(Pen)} is null. A horizontal line needs one: give it a {nameof(PdfPen)}, or leave the line out.");
     }
     private PdfPen _pen = new(PdfColor.Gray, 0.75);
-    /// <summary>Space above the line in points, 6 unless it is set. It is left out at the top of a page.</summary>
+    /// <summary>
+    /// Space above the line in points, 6 unless it is set. It is left out at the top of a page, and where the line is
+    /// the first thing in a table cell or a text frame.
+    /// </summary>
     public double SpaceBefore { get; set; } = 6;
     /// <summary>Space beneath the line in points, 6 unless it is set.</summary>
     public double SpaceAfter { get; set; } = 6;
@@ -211,7 +214,10 @@ public sealed class ImageBlock : Block
     /// <see cref="TextAlignment.Justify"/> counts as left.
     /// </summary>
     public TextAlignment Alignment { get; set; } = TextAlignment.Left;
-    /// <summary>Space above the image in points, 0 unless it is set. It is left out at the top of a page.</summary>
+    /// <summary>
+    /// Space above the image in points, 0 unless it is set. It is left out at the top of a page, and where the image is
+    /// the first thing in a table cell or a text frame.
+    /// </summary>
     public double SpaceBefore { get; set; }
     /// <summary>Space beneath the image in points, 6 unless it is set.</summary>
     public double SpaceAfter { get; set; } = 6;
@@ -484,7 +490,10 @@ public sealed class Paragraph : Block
     /// after the paragraph's named style and before the base style when the document is laid out.
     /// </remarks>
     public TextAlignment Alignment { get => OwnAlignment ?? FromStyle(static style => style.Alignment) ?? DefaultAlignment; set => OwnAlignment = value; }
-    /// <summary>Space above the paragraph, in points.</summary>
+    /// <summary>
+    /// Space above the paragraph, in points. It is left out at the top of a page, and where the paragraph is the first
+    /// thing in a table cell or a text frame.
+    /// </summary>
     public double SpaceBefore { get => OwnSpaceBefore ?? FromStyle(static style => style.SpaceBefore) ?? DefaultSpaceBefore; set => OwnSpaceBefore = value; }
     /// <summary>Space beneath the paragraph, in points. A paragraph without a style has 6.</summary>
     public double SpaceAfter { get => OwnSpaceAfter ?? FromStyle(static style => style.SpaceAfter) ?? DefaultSpaceAfter; set => OwnSpaceAfter = value; }
@@ -673,6 +682,19 @@ public sealed class Paragraph : Block
             }
         }
     }
+    /// <summary>
+    /// The text of a heading in the bookmarks and in a contents list: with its <see cref="ListMarker"/>, where that is a
+    /// number or a word, such as "2.1". A bullet says nothing there.
+    /// </summary>
+    internal string TitleText
+    {
+        get
+        {
+            string marker = ListMarker?.Trim() ?? "";
+            return marker.Any(char.IsLetterOrDigit) ? marker + " " + PlainText : PlainText;
+        }
+    }
+
     private static readonly System.Buffers.SearchValues<char> Breaks = System.Buffers.SearchValues.Create("\t\n\v\f\r\u2028\u2029");
 
     /// <summary>
@@ -1537,7 +1559,10 @@ public sealed class Table : Block
     public PdfPen? Border { get; set; } = new(PdfColor.Gray, 0.5);
     /// <summary>Formatting for all text in the table. The style of a row or a cell wins over it.</summary>
     public TextStyle TextStyle { get; set; } = new();
-    /// <summary>Space above the table in points, 4 unless it is set. It is left out at the top of a page.</summary>
+    /// <summary>
+    /// Space above the table in points, 4 unless it is set. It is left out at the top of a page, and where the table is
+    /// the first thing in a table cell or a text frame.
+    /// </summary>
     public double SpaceBefore { get; set; } = 4;
     /// <summary>Space beneath the table in points, 10 unless it is set.</summary>
     public double SpaceAfter { get; set; } = 10;
