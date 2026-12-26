@@ -10,6 +10,8 @@ internal sealed class RtfWriter
     private readonly List<string> _fonts = new();
     private readonly Dictionary<string, string> _fontSubstitutes = new(); // family name -> font to use when it is missing
     private readonly List<PdfColor> _colors = new();
+    private readonly Dictionary<string, int> _fontNumbers = new();   // where each name is in the list of fonts
+    private readonly Dictionary<PdfColor, int> _colorNumbers = new(); // and each colour in that of colours
     private readonly Dictionary<object, string> _bookmarks = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, string> _namedBookmarks = new();
 
@@ -45,10 +47,10 @@ internal sealed class RtfWriter
 
     private int Font(PdfFontFamily f)
     {
-        int i = _fonts.IndexOf(f.Name);
-        if (i < 0)
+        if (!_fontNumbers.TryGetValue(f.Name, out int i))
         {
-            _fonts.Add(f.Name); i = _fonts.Count - 1;
+            _fontNumbers[f.Name] = i = _fonts.Count;
+            _fonts.Add(f.Name);
             if (f.RtfSubstitute != null) _fontSubstitutes[f.Name] = f.RtfSubstitute;
         }
         return i;
@@ -56,8 +58,7 @@ internal sealed class RtfWriter
 
     private int Color(PdfColor c)
     {
-        int i = _colors.IndexOf(c);
-        if (i < 0) { _colors.Add(c); i = _colors.Count - 1; }
+        if (!_colorNumbers.TryGetValue(c, out int i)) { _colorNumbers[c] = i = _colors.Count; _colors.Add(c); }
         return i + 1; // index 0 is the "automatic" colour
     }
 
