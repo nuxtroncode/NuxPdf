@@ -167,12 +167,14 @@ internal sealed class RtfWriter
             else if (section.Footer.BlockList.Count > 0) body.Append("{\\footer ").Append(footer).Append("}\n");
             _pageIsEmpty = _pagesBreak = true;
             int start = body.Length;
+            _laterSectionStart = i > 0 ? start : -1;
             Blocks(body, section.BlockList, baseStyle, width, 0, null);
             WriteBreak(body);
             _pagesBreak = false;
+            _laterSectionStart = -1;
             // A section has at least one paragraph in RTF. LibreOffice shows its page only when that has a character:
             // \~ is a space.
-            if (body.Length == start) body.Append("\\pard\\plain\\sb0\\sa0\\sl-20\\slmult0\\fs2 \\~\\par\n");
+            if (body.Length == start) body.Append(ParagraphOfASpace);
         }
 
         // The styles the document was given, so that a word processor lists them by name and shows each as it
@@ -258,6 +260,11 @@ internal sealed class RtfWriter
     private const string EmptyParagraph = "\\pard\\plain\\sb0\\sa0\\sl-20\\slmult0\\fs2\\par\n";
 
     /// <summary>
+    /// The same with a character that does not show, a no-break space: LibreOffice does not take note of every paragraph without one.
+    /// </summary>
+    private const string ParagraphOfASpace = "\\pard\\plain\\sb0\\sa0\\sl-20\\slmult0\\fs2 \\~\\par\n";
+
+    /// <summary>
     /// The distance from the edge of the page to an empty header or footer. A word processor may move the text of a
     /// page away from a header that reaches beyond the margin; this keeps the empty one inside the margin.
     /// </summary>
@@ -335,6 +342,7 @@ internal sealed class RtfWriter
         if (cellEnd && blocks.Count == 0) sb.Append("\\pard").Append(Place(depth)).Append(CellEnd(depth)).Append('\n');
     }
 
+    private int _laterSectionStart = -1; // where the text of the section begins that is being written, for each but the first
     private bool _pageIsEmpty; // nothing that takes room was written since the section or the page began
     private bool _breakIsDue;  // a new page is to be started, and nothing was written since
     private bool _pagesBreak;  // what is written is the text of a section, and not in a header, a footer or a text frame
@@ -556,7 +564,10 @@ internal sealed class RtfWriter
         var mergeLeft = new int[columnCount];
         var mergeSource = new TableCell?[columnCount];
         double savedRight = _rightEdge;
-        if (t.SpaceBefore > 0) sb.Append("\\pard").Append(Place(outside)).Append("\\sb0\\sa0\\sl-").Append(Math.Max(1, Twips(t.SpaceBefore))).Append("\\slmult0\\fs2\\par\n");
+        // LibreOffice puts a table that a section begins with on the page before, unless a paragraph with a character is in front of it.
+        bool startsSection = outside == 0 && sb.Length == _laterSectionStart && t.RowList.Count > 0;
+        if (t.SpaceBefore > 0) sb.Append("\\pard").Append(Place(outside)).Append("\\sb0\\sa0\\sl-").Append(Math.Max(1, Twips(t.SpaceBefore))).Append(startsSection ? "\\slmult0\\fs2 \\~\\par\n" : "\\slmult0\\fs2\\par\n");
+        else if (startsSection) sb.Append(ParagraphOfASpace);
         for (int r = 0; r < t.RowList.Count; r++)
         {
             var row = t.RowList[r];

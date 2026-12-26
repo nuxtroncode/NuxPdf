@@ -382,4 +382,29 @@ public static class RtfSectionTests
         var written = SectionsOf(rtf);
         for (int i = 0; i < sections.Length; i++) Equal(sections[i] == 'L', written[i].Contains("\\lndscpsxn"), $"section {i}");
     }
+
+    [Theory]
+    [InlineData(0, false, 20)]
+    [InlineData(6, false, 120)]
+    [InlineData(6, true, 120)]
+    public static void ATableThatALaterSectionBeginsWithHasAParagraphWithACharacterInFrontOfIt(double before, bool pageBreak, int height)
+    {
+        // NUXPDF-198: LibreOffice put the table on the last page of the section before.
+        var doc = new Document();
+        for (int i = 0; i < 3; i++)
+        {
+            var section = doc.AddSection();
+            if (pageBreak) section.AddPageBreak();   // on an empty page it does nothing
+            section.AddTable().SpaceBefore = before;
+            section.Blocks.OfType<Table>().Single().AddRow("cell");
+            section.AddTable().AddRow("another");
+        }
+        var sections = SectionsOf(doc.ToRtf());
+        for (int i = 0; i < sections.Length; i++)
+        {
+            string text = sections[i][(sections[i].IndexOf("720\n", StringComparison.Ordinal) + 4)..];
+            Equal(i > 0, Regex.IsMatch(text, @"^\\pard(\\plain)?\\sb0\\sa0\\sl-" + height + @"\\slmult0\\fs2 \\~\\par\n\\trowd"), $"section {i} begins with it");
+            Equal(i > 0 ? 1 : 0, Regex.Matches(text, @"\\~").Count, $"section {i} has it once");
+        }
+    }
 }
