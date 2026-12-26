@@ -30,7 +30,7 @@ File.WriteAllBytes("receipt-copy.pdf", bytes);
 
 ### The same bytes every time
 
-Every save writes the time of saving into the file, and a new random file identifier, so two saves of
+Every save writes the time of saving into the file, with the offset of the computer's time zone, and a new random file identifier, so two saves of
 the same document differ. Set `Reproducible` on the `PdfDocument` for the same bytes every time, to
 compare a new file with an old one, cache it, or check it into a repository:
 

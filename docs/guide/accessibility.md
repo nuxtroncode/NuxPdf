@@ -172,7 +172,8 @@ pdf.Save("accessible-ua.pdf");
   picture, and whether the headings make sense, is for a person to judge.
 - What you draw yourself with `page.Graphics` is not tagged unless you tag it. A picture drawn with
   `g.DrawImage` is tagged only inside `g.BeginMarkedContent` for an element you made, and its
-  description is that element's `AltText`. Nothing warns when it is missing. A `PdfDocument`
+  description is that element's `AltText`. Nothing warns when it is missing. A link made with
+  `page.AddLink` has no tag. A `PdfDocument`
   whose `Structure` you have used is saved with tags, even when nothing in it got one. The element has to
   come from the `Structure` of the document you draw on: one of another document throws
   `ArgumentException`. Elements can be in one another 500 deep.

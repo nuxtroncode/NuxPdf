@@ -223,6 +223,9 @@ handout.Save("two-to-a-sheet.pdf");
   that returns.
 - `page.Rotation` turns a page by a multiple of 90 degrees as it is shown: 360 is kept as 0, -90 as 270
   and 450 as 90. Any other number throws `ArgumentOutOfRangeException`.
+- What you draw later lies on top. Of several graphics from `page.CreateGraphics(PdfContentLayer.Over)`, the one that is
+  disposed last is on top, whatever was drawn first. `page.Graphics` ends when the document is saved, so it lies
+  over all of them.
 - What you draw is not tagged for screen readers by itself. A flowing `Document` is. See
   [Accessibility](accessibility.md).
 - To mark what you draw as decoration that a screen reader skips, call `g.BeginArtifact()` before it

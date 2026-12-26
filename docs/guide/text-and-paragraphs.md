@@ -152,7 +152,8 @@ doc.Save("paragraphs.pdf");
 | `ParagraphStyle`, `Style` | A named style for the paragraph, as an object or by its name: see [Styles](#styles) | none |
 
 Between paragraphs, a section also takes `AddPageBreak()`, `AddSpacer(height)` and `AddHorizontalLine()`, which
-draws a horizontal line. Each returns what it added, as `AddParagraph` does.
+draws a horizontal line. Each returns what it added, as `AddParagraph` does. A spacer before something that does
+not fit beneath it, such as a tall table row, stays on its page, which can then be blank.
 
 A measure that can never be meant throws `ArgumentOutOfRangeException` where it is set: NaN for any of them, a font
 size or a `LineSpacing` below 0, a spacer, an image or a text frame of a size below 0, a padding below 0 in a table or a
@@ -160,7 +161,7 @@ text frame, and an indent, a margin or the place of a text frame that is infinit
 `SpaceBefore = -6` moves it up.
 
 `Justify` makes the spaces of a full line wider, so that the line ends at the right edge. The spaces a
-line starts with keep their width. The last line of a paragraph is not justified, and nor is a line that
+line starts with keep their width, and so do no-break spaces. The last line of a paragraph is not justified, and nor is a line that
 ends with a line end or has a tab in it.
 
 Where pages break around a paragraph:
