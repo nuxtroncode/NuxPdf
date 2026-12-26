@@ -354,6 +354,7 @@ public sealed class PdfPage
         set
         {
             CheckNewSize(value, nameof(value));
+            using var turn = Document.TakeTurn();
             // The box is the sheet before it is turned.
             bool sideways = Rotation % 180 != 0;
             Dictionary["MediaBox"] = new PdfArray(0, 0, sideways ? value.Height : value.Width, sideways ? value.Width : value.Height);
@@ -431,6 +432,7 @@ public sealed class PdfPage
     /// </exception>
     public PdfGraphics CreateGraphics(PdfContentLayer layer = PdfContentLayer.Over)
     {
+        using var turn = Document.TakeTurn();
         // A page of a file is given a size that can be drawn on, where the file gave it another.
         CheckSize();
         // What the page has as its content is kept beside what is drawn: a fault in it is told here, not when the
@@ -756,6 +758,7 @@ public sealed class PdfPage
     {
         ArgumentNullException.ThrowIfNull(url);
         CheckLinkArea(area);
+        using var turn = Document.TakeTurn();
         AddUriLink(area, url, null);
     }
 
@@ -796,6 +799,7 @@ public sealed class PdfPage
             throw new ArgumentException($"The page belongs to another document. A link leads to a page of its own document: copy the page with {nameof(PdfDocument.ImportPages)}, which returns the copies, and link to the copy.", nameof(target));
         CheckLinkArea(area);
         GivenNumber.Finite(targetTop, "The place on the page that a link leads to", nameof(targetTop));
+        using var turn = Document.TakeTurn();
         AddPageLink(area, null).SetTarget(target, targetTop);
     }
 

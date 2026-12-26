@@ -164,14 +164,18 @@ internal sealed class PdfOutlineItemList : Collection<PdfOutlineItem>
 
     public PdfOutlineItemList(object owner) => _owner = owner;
 
+    private PdfDocument Document => _owner is PdfOutlineItem above ? above.Document : ((PdfOutline)_owner).Document;
+
     protected override void InsertItem(int index, PdfOutlineItem item)
     {
+        using var turn = Document.TakeTurn();
         Take(item);
         base.InsertItem(index, item);
     }
 
     protected override void SetItem(int index, PdfOutlineItem item)
     {
+        using var turn = Document.TakeTurn();
         if (ReferenceEquals(this[index], item)) return;
         Take(item, inPlaceOf: this[index]);
         Gone(this[index]);
@@ -180,12 +184,14 @@ internal sealed class PdfOutlineItemList : Collection<PdfOutlineItem>
 
     protected override void RemoveItem(int index)
     {
+        using var turn = Document.TakeTurn();
         Gone(this[index]);
         base.RemoveItem(index);
     }
 
     protected override void ClearItems()
     {
+        using var turn = Document.TakeTurn();
         foreach (var item in Items) Gone(item);
         Items.Clear();
     }
@@ -195,7 +201,7 @@ internal sealed class PdfOutlineItemList : Collection<PdfOutlineItem>
         ArgumentNullException.ThrowIfNull(item);
         if (item.Above != null)
             throw new ArgumentException("The bookmark is in a list of bookmarks already. Remove it from where it is before adding it elsewhere, or make a new one.", nameof(item));
-        if (!ReferenceEquals(item.Document, _owner is PdfOutlineItem above ? above.Document : ((PdfOutline)_owner).Document))
+        if (!ReferenceEquals(item.Document, Document))
             throw new ArgumentException(PdfOutline.OtherDocument, nameof(item));
         int level = 1;
         for (object? at = _owner; at is PdfOutlineItem ancestor; at = ancestor.Above, level++)

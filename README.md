@@ -162,9 +162,8 @@ new form fields, PDF/A, charts, barcodes, footnotes, and text in several columns
 
 **Threads and streams**
 
-- Use a document on one thread at a time, its pages included. Two threads that draw on pages of one document can get an
-  exception, a saved file in which some of the text is missing, or a call that never returns. Many documents
-  at the same time are fine.
+- Use a document on one thread at a time, its pages included. When two threads draw on pages of one document at the
+  same moment, one of them gets an `InvalidOperationException` that says so. Many documents at the same time are fine.
 - `Save(stream)` does not shorten a file that is there already. Open it with `File.Create`, not `File.OpenWrite`, or
   call `Save(path)`.
 

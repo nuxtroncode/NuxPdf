@@ -27,6 +27,7 @@ public sealed partial class PdfDocument
     internal PdfRef FormOf(PdfPage page)
     {
         var source = page.Document;
+        using var turn = source.TakeTurn();
         bool same = ReferenceEquals(source, this);
         if (!same) source.Security.RequireOwnerAccess("draw its pages on others");
         // What is still being drawn on the page belongs to it, and a box that cannot be drawn by is put right.
