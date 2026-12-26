@@ -15,20 +15,18 @@ namespace NuxPdf;
 /// </remarks>
 public sealed partial class PdfDocument
 {
-    /// <summary>What one content stream holds.</summary>
+    /// <summary>What one content stream holds. A set is null where there is nothing in it, as for most.</summary>
     /// <param name="Numbers">The numbers that stand in it.</param>
     /// <param name="Drawn">The names it draws.</param>
     /// <param name="Properties">The names of the properties it marks content with.</param>
     /// <param name="Last">A name at the end, of which the next stream of the page says what it is for.</param>
     /// <param name="First">The first word, for the stream before. Null when there is none in it.</param>
     /// <param name="Of">What the stream was when it was read.</param>
-    private sealed record MarksInStream(HashSet<int> Numbers, HashSet<string> Drawn, HashSet<string> Properties, string? Last, string? First,
+    private sealed record MarksInStream(HashSet<int>? Numbers, HashSet<string>? Drawn, HashSet<string>? Properties, string? Last, string? First,
         (ReadOnlyMemory<byte>, PdfObject?, PdfObject?) Of);
 
-    // Each stream is read once, however many pages have it. What nothing was found in shares one set.
+    // Each stream is read once, however many pages have it.
     private readonly Dictionary<PdfStream, MarksInStream> _marks = new(ReferenceEqualityComparer.Instance);
-    private static readonly HashSet<int> NoNumbers = [];
-    private static readonly HashSet<string> NoNames = [];
 
     // What is read for this in all, as in UsedResources; and how many forms of pages are looked at and places left empty, which each page
     // can have of what all pages share.
@@ -46,11 +44,11 @@ public sealed partial class PdfDocument
     /// <summary>The numbers of marked content that a page holds, in its content and in the forms that this draws.</summary>
     internal HashSet<int> NumbersOnPage(PdfPage page)
     {
-        HashSet<int> all = NoNumbers;
-        void Take(HashSet<int> some)
+        HashSet<int>? all = null;
+        void Take(HashSet<int>? some)
         {
-            if (some.Count == 0) return;
-            if (all.Count == 0) { all = some; return; }   // of the stream itself, which is not changed
+            if (some is null or { Count: 0 }) return;
+            if (all is null) { all = some; return; }   // of the stream itself, which is not changed
             CountMarkSteps(some.Count);
             all = [.. all, .. some];
         }
@@ -83,13 +81,13 @@ public sealed partial class PdfDocument
                 if (last is not null && marks.First is not null) Is(marks.First);
                 if (marks.First is not null) last = marks.Last;
                 Take(marks.Numbers);
-                CountMarkSteps((marks.Drawn.Count + marks.Properties.Count) / 10);
-                foreach (string name in marks.Drawn) Form(name);
-                foreach (string name in marks.Properties) Property(name);
+                CountMarkSteps(((marks.Drawn?.Count ?? 0) + (marks.Properties?.Count ?? 0)) / 10);
+                foreach (string name in marks.Drawn ?? []) Form(name);
+                foreach (string name in marks.Properties ?? []) Property(name);
             }
         }
         Take(single);
-        return all;
+        return all ?? [];
     }
 
     private MarksInStream MarksIn(PdfStream stream)
@@ -97,7 +95,7 @@ public sealed partial class PdfDocument
         var state = StateOf(stream);
         if (_marks.TryGetValue(stream, out var known) && known.Of.Equals(state)) return known;
         _mayReadMarks += MarkBytesPerByte * stream.RawData.Length;
-        var found = new MarksInStream(NoNumbers, NoNames, NoNames, null, null, state);
+        var found = new MarksInStream(null, null, null, null, null, state);
         (string Why, Exception? Cause)? unread = null;
         var limit = DecodeLimit.Here(stream, MostInOneStream);
         try
@@ -144,7 +142,7 @@ public sealed partial class PdfDocument
             at = next < 0 ? -1 : at + next;
         }
         var first = Word(d, 0);
-        return new(numbers ?? NoNumbers, drawn ?? NoNames, properties ?? NoNames, last, first.IsEmpty ? null : System.Text.Encoding.Latin1.GetString(first), state);
+        return new(numbers, drawn, properties, last, first.IsEmpty ? null : System.Text.Encoding.Latin1.GetString(first), state);
     }
 
     /// <summary>What comes next in some content, behind white space and comments, up to 20 bytes of it. Empty when nothing does.</summary>

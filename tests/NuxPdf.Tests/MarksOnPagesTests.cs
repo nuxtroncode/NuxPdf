@@ -97,7 +97,7 @@ public static class MarksOnPagesTests
     [Theory]
     [InlineData("BT ET", "1: 0"), InlineData("/P <</MCID 0>> BDC EMC", "2: 1"), InlineData("/P<</Lang(en)/MCID 0>>BDC EMC /P<</MCID\n1>>BDC EMC", "3: 2"),
      InlineData("/P <</MCID 1>> BDC EMC /P <</MCID 7>> BDC EMC", "1: 0"), InlineData("/P <</MCID % why\r +0.0>> BDC EMC", "2: 1"), InlineData("/P <</#4dCID 0>> BDC EMC", "2: 1"),
-     InlineData("/P <</MCID 2147483647>> BDC EMC /P <</MCID 2147483646>> BDC EMC /P <</MCID 99999999999999999999999>> BDC EMC /P <</MCID -1>> BDC EMC /P <</MCID x>> BDC EMC /P <</MCID", "1: 0")]
+     InlineData("/P <</MCID 2147483647>> BDC EMC /P <</MCID 2147483646>> BDC EMC /P <</MCID -1>> BDC EMC /P <</MCID x>> BDC EMC /P <</MCID", "1: 0")]
     [InlineData("/P /Pr BDC EMC", "2: 1"), InlineData("/P /Other BDC EMC", "1: 0"), InlineData("/P /Huge BDC EMC", "1: 0"), InlineData("/P /None BDC EMC", "1: 0")]
     [InlineData("/Fm Do", "2: 1"), InlineData("/Own Do", "2: 1"), InlineData("/Outer Do", "2: 1"), InlineData("/Ring Do", "1: 0"), InlineData("/Named Do", "2: 1"), InlineData("/Im Do", "1: 0")]
     public static void NumbersAreFoundWhereverTheyStand(string content, string places)
@@ -108,6 +108,16 @@ public static class MarksOnPagesTests
         Equal(places, Stamped(Page(content, "/XObject <</Fm 5 0 R /Own 6 0 R /Outer 7 0 R /Ring 8 0 R /Named 9 0 R /Im 10 0 R>> /Properties <</Pr 11 0 R /Other <</MCID 3>> /Huge <</MCID 99999999999>> /None <<>>>>",
             S(form, mark), S(form + "/StructParents 4", mark), S(form + "/Resources <</XObject <</In 5 0 R>>>>", "/In Do"), S(form + "/Resources <</XObject <</In 8 0 R>>>>", "/In Do"),
             S(form, "/P /Pr BDC EMC"), S("/Type /XObject /Subtype /Image /Width 22 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray", mark), "<</MCID 0>>")));
+    }
+
+    /// <summary>A number that no whole number holds is none. The file is not kept for qpdf, which warns of such a number.</summary>
+    [Fact]
+    public static void ANumberBeyondAllOthersIsNone()
+    {
+        var doc = PdfDocument.Open(Page("/P <</MCID 99999999999999999999999>> BDC EMC"));
+        Stamp(doc.Pages[0]);
+        var saved = PdfDocument.Open(doc.ToArray());
+        True(ContentOf(saved.Pages[0]).Contains("/P <</MCID 0>> BDC"), "the stamp has the first number");
     }
 
     /// <summary>The content of a page may be divided between any two words.</summary>
