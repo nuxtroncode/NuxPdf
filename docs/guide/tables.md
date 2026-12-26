@@ -62,6 +62,10 @@ doc.Save("table.pdf");
   text outside a table.
 - An amount with separators, such as `1,597,655.41`, gives the warning also in a text that only looks like an address or a
   path, such as `N/A/1,597,655.41`. A number without separators gives none there: `KW51/2026/1597655039` can be a path.
+- An amount with plain spaces, such as `1 597 655,41`, is several words for NuxPdf: in a narrow column it goes on in the next line
+  at a space, without a warning. Write it with no-break spaces, `"1\u00A0597\u00A0655,41"`, or the narrow ones of `\u202F`: it then stays
+  together where it fits, and gives the warning where it does not. .NET writes such a space itself for cultures that
+  use one, such as French.
 
 ## Borders and colors
 
