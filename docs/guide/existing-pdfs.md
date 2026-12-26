@@ -736,9 +736,12 @@ Repair, TrailerRepaired: The file has no trailer that could be read, which is wh
 - When the table of a file is lost, its objects are found by reading through the whole file, those that are
   packed together in object streams too, as NuxPdf writes them by default. Where the file has an object
   several times, from earlier saves, the one that was saved last is used. The document catalog is looked for
-  in the same way when the trailer that names it is lost with the table. Where the version that was saved last
-  cannot be read, an earlier one is used, so a page that was taken out can be back: the warning
-  `ObjectUnreadable` says so. The objects of a PDF that is attached without being packed do not take the place
+  in the same way when the trailer that names it is lost with the table. Where the catalog that was saved last
+  cannot be read or is none, an earlier one is used, and where the file is cut off in its last object, the version of that
+  object from the save before it is used: the warning `ObjectUnreadable` says so, and what the last save
+  changed there is missing. Any other object whose last version cannot be read is missing, with the same
+  warning, and so is one that a save left empty: an earlier version of those is not used, because it would
+  bring back what a save took out, a page for one. The objects of a PDF that is attached without being packed do not take the place
   of the objects of the file, as long as the attachment itself is whole. Where its length is wrong or missing,
   or the file is cut off in it, nothing tells its objects from a later save of the file, and its pages can be
   the ones you get.
@@ -749,18 +752,25 @@ Repair, TrailerRepaired: The file has no trailer that could be read, which is wh
   get the document as it was before that save, and the warning `LastSaveNotRead` says so. Ask for the file
   again if you need its last state. Where the last line of the file names the table of an earlier save
   although a later save with its table follows, the file is read from the later table, and
-  `CrossReferenceRebuilt` says so. That is done in one case only: the later table is whole, stands directly
-  before that line, names the document catalog, and leads back to the table the line names by the table
-  before it that each table names. In any other case, a comment or a second such line between the two for
-  one, or a later table that is damaged itself, the file is read from the table the line names, as it always
-  was: you get the earlier state, and no warning says so. Where the objects have to be looked for, as above, in a file whose last save
+  `CrossReferenceRebuilt` says so. That is done where the later table is whole, stands last before that
+  line, with no more than comments and other such lines between the two, and leads back to the table the line
+  names by the table before it that each table names. Where such a table names a table before it and does not
+  lead back so, because that table or one between the two cannot be read for one, or does not name the
+  document catalog, the file is read from the table the line names: you get the earlier state, and `LastSaveNotRead` says so.
+  That takes two faults. With the right number in the last line, a later table whose trailer does not name the
+  document catalog is set aside and the objects are looked for through the whole file: you get the later
+  state then, and `CrossReferenceRebuilt` says so. A later table that is cut
+  off, or that names no table before it, is not seen: you get the earlier state, and no warning says so. Where the objects have to be looked for, as above, in a file whose last save
   is cut off, the objects of that save that are still there are used with those of the save before it: the
   document can be a mix of two states, and a warning of the kind `CrossReferenceRebuilt` says that.
 - A file that is written for old and new readers keeps objects in object streams, has them as free in its
   table, and names the cross-reference stream that lists them in a last table of its own. Where the file is
   cut off in that last table, the stream is read all the same, so the document keeps its pages, and
-  `LastSaveNotRead` says so. Where it is cut off exactly before that table, nothing in the file shows that
-  something is missing: the objects in object streams are missing from the document then.
+  `LastSaveNotRead` says so. Where it is cut off exactly before that table, the file ends as a whole one does.
+  Where the page tree is among the objects in object streams, the document would have no pages: the stream
+  is then looked for and read, and `CrossReferenceRebuilt` says so; a stream that does not list the page tree
+  either is not used. Otherwise nothing in the file shows that
+  something is missing: the objects in object streams are missing from the document, and no warning says so.
 - One entry of a dictionary that cannot be read, a value that is no value or a name that lost its `/`, no
   longer loses the whole object, a page for one. The dictionary is read without that entry, and
   `ObjectRepaired` shows what was left out, as the file has it. This is done for a dictionary that stands by
@@ -775,9 +785,21 @@ Repair, TrailerRepaired: The file has no trailer that could be read, which is wh
 - An object stream starts with a list that says where each of its objects starts. Where the list gives a
   place and the objects of the stream, which stand one after the other, show that the object does not start
   there, that object is not used: it is missing, and `ObjectUnreadable` says so. A list need not be in the
-  order of the objects. In one that is not, only a place where no object starts shows a fault, and a place
-  that is the start of another object is used as it stands. A stream in which something
+  order of the objects. In one that is not, a place where no object starts shows a fault, and so does a place
+  that two entries of the list name: nothing in the list tells which of the two starts there, so neither is
+  used. Two kinds of object are used all the same, because the file says elsewhere which of the two they are.
+  One is the document catalog, without which the file could not be opened: where one of the two is the object
+  that the trailer names as the catalog, and the object at that place says it is a catalog, or else the
+  object at the one place that the list gives for no object does, that object is used as the catalog, and
+  `TrailerRepaired` says so. The other is a group of pages, without which the document has no pages: where the
+  object at that place says it is one, and the pages it lists name one of the two as the group they are in,
+  it is used as that one, and `ObjectRepaired` says so. Two pages that are named at one place cannot be told
+  apart, and both are missing. A place
+  that is the start of another object and is named once is used as it stands. A stream in which something
   else is damaged too, so that its objects no longer show where each starts, is read by its list as it is.
+- What the trailer names as the document information is used only where it can be that. A stream or a number
+  is not, and neither is a bookmark, which a wrong digit in the trailer can lead to: the document then opens
+  without a title, an author and dates, `TrailerRepaired` says so, and the bookmark stays a bookmark.
 - A file that has no document catalog of its own left, but has a PDF attached that is not packed, is read as
   that PDF, and the warning `TrailerRepaired` says so. If the attached PDF is protected, its password is needed.
   The same is done for a file that has a catalog but no page left, when the last trailer in it is that of a

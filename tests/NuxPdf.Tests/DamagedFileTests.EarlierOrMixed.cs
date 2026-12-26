@@ -48,20 +48,16 @@ public static partial class DamagedFileTests
     }
 
     [Theory]
-    // It names another table as the one before it, or none: it is not the table of a later save of this file.
-    [InlineData("/Size 4 /Root 1 0 R /Prev 15")]
+    // It names no table as the one before it: it is not the table of a later save of this file.
     [InlineData("/Size 4 /Root 1 0 R")]
     // And it names something else as the catalog: the trailer that is used is the one the line leads to.
     [InlineData("/Size 4 /Root 2 0 R")]
-    // It does not name the catalog.
-    [InlineData("/Size 4 /Prev PREV")]
-    public static void ATableAfterTheOneTheLineNamesThatDoesNotLeadToItIsLeftAloneAsBefore(string trailer)
+    public static void ATableAfterTheOneTheLineNamesThatNamesNoneBeforeItIsLeftAloneAsBefore(string trailer)
     {
         byte[] first = SavedOnce;
         var (objects, table, _) = SaveAfter(first, 700, trailer: trailer);
         Equal("300", Widths(Sound(first.Then(objects + table + Line(LastTableOf(first))))));
-        // So is one that cannot be read, and one that is not whole.
-        Equal("300", Widths(Sound(first.Then(objects + SaveAfter(first, 700, entry: "PLACE 00000 x ").Table + Line(LastTableOf(first))))));
+        // So is one that is not whole.
         Equal("300", Widths(Sound(first.Then(objects + SaveAfter(first, 700).Table[..^8] + Line(LastTableOf(first))))));
     }
 
@@ -201,15 +197,19 @@ public static partial class DamagedFileTests
     }
 
     [Fact]
-    public static void InAListInAnotherOrderOnlyAPlaceWhereNoObjectStartsShowsAFault()
+    public static void InAListInAnotherOrderAPlaceWhereNoObjectStartsShowsAFault()
     {
         int page = Catalog.Length + Pages.Length + 2;
         const string before = "\u0002\u0000\u0004\u0000\u0002\u0000\u0004\u0001\u0002\u0000\u0004\u0002", after = "\u0002\u0000\u0004\u0001\u0002\u0000\u0004\u0002\u0002\u0000\u0004\u0000";
         // The page first, and the entry of the page tree names the place of the page too: every place is one where
-        // an object starts. Which entry is wrong cannot be told, the file opens as it did, and no object is blamed.
+        // an object starts. Which of the two starts there cannot be told, so neither is used (NUXPDF-199): the
+        // page tree was read as the page before.
         var same = PdfDocument.Open(Edit(PackedWithList($"3 {page} 1 0 2 {page} ", pack: false), before, after));
         Equal("Catalog", same.Catalog.GetName("Type"));
-        Assert.DoesNotContain(same.Warnings, w => w.Message.Contains("The list of object stream", StringComparison.Ordinal));
+        Equal(0, same.Pages.Count, "the page tree is not read from the place of the page:");
+        var one = Assert.Single(same.Warnings, w => w.Kind == PdfWarningKind.ObjectUnreadable);
+        Equal(2, one.ObjectNumber);
+        Assert.EndsWith("the list gives that place for another of them too: a digit of the list is wrong. The list is not in the order of the objects, so which of the two starts there cannot be told, and neither is used.", one.Message, StringComparison.Ordinal);
         // The place of the page tree is that of its list, inside it: that object is not used, and the others are.
         int inside = Catalog.Length + 1 + Pages.IndexOf("[3 0 R]", StringComparison.Ordinal);
         var doc = PdfDocument.Open(Edit(PackedWithList($"3 {page} 1 0 2 {inside} ", pack: false), before, after));

@@ -21,7 +21,9 @@ public enum PdfWarningKind
     /// that it names, and the file is read as it was saved last. The same is done where that line names the table
     /// of an earlier save although a later save with its table follows. Or the objects were looked for in a file
     /// whose last save is cut off: the objects of that save that are still there are used with those of the save
-    /// before it, so the document can be a mix of two states, and the message says so.
+    /// before it, so the document can be a mix of two states, and the message says so. Or a file written for old
+    /// and new readers is cut off before the table that names its cross-reference stream, and the stream was found
+    /// without it.
     /// </summary>
     CrossReferenceRebuilt,
     /// <summary>
@@ -30,11 +32,13 @@ public enum PdfWarningKind
     /// to the document catalog, so the catalog was looked for among the objects of the file; where the
     /// trailer is missing, what only it names is not available: the document information (title, author and
     /// so on) and the file identifier. Or the trailer holds the catalog or the information itself, where it
-    /// has to name an object: that was made an object. Or what it names as the information is no dictionary:
-    /// the document then has none. Or the file has no trailer and may be protected with a password: dates,
+    /// has to name an object: that was made an object. Or what it names as the information is no dictionary,
+    /// or is a bookmark: the document then has none. Or the file has no trailer and may be protected with a password: dates,
     /// document information, titles of bookmarks or streams of it are noise, as encryption leaves them, and
     /// others are not, or it is one object only, so it is not certain. If the file is protected, its text and the data of its streams are noise. A
     /// file where that is certain is refused with a <see cref="PdfFormatException"/>.
+    /// Or the list of an object stream gives one place for the object that the trailer names as the catalog and
+    /// for another object, and an object that says it is a catalog was used.
     /// </summary>
     TrailerRepaired,
     /// <summary>
@@ -43,19 +47,23 @@ public enum PdfWarningKind
     /// changed. Whether all its objects are there cannot be told, so none of them is used: what was changed
     /// in that save, a page that was added or a form that was filled in for example, is not in the document.
     /// A program that needs the last state asks for the file again, or tells its user that this is an earlier one.
+    /// Or the last line of the file names the table of an earlier save, and the table of the later save that
+    /// follows cannot be used: it does not lead back to the table that the line names, or does not name the
+    /// document catalog.
     /// </summary>
     LastSaveNotRead,
     /// <summary>
     /// An object could not be read and is treated as null: what it held, a page's content or a font for
     /// example, is missing from the document. Or an object is only a reference to another object, which is one
     /// again, through 64 objects or more or round in a circle: it leads to no object and is treated as null.
-    /// Or the version of an object that was saved last could not be read, or is not the document catalog it
-    /// should be, and an earlier version in the file is used. Or an object is missing, and only a protected PDF
+    /// Or the version of the document catalog that was saved last could not be read or is none, or the file is
+    /// cut off in its last object, and an earlier version in the file is used. Or an object is missing, and only a protected PDF
     /// that is attached to the file has one with its number, which cannot be read without that protection.
     /// Or objects were taken from an attached PDF, and whether it is protected could not be found out.
     /// Or pages were imported from a document whose form has a font or another resource that cannot be copied
     /// and that none of the fields that came names: it was left out of the form of this document.
-    /// Or the list of an object stream gives a place for an object where, by the objects of the stream, it does not start.
+    /// Or the list of an object stream gives a place for an object where, by the objects of the stream, it does not start,
+    /// or a place that it gives for another object too: neither of the two is used then.
     /// </summary>
     ObjectUnreadable,
     /// <summary>
@@ -86,6 +94,8 @@ public enum PdfWarningKind
     /// documents list, or not all of them could be carried over, which the document the pages come into lists, also
     /// when the source was opened with <see cref="PdfOpenOptions.Strict"/>. See <see cref="PdfDocument.ImportPages"/>.
     /// Or one entry of a dictionary could not be read and was left out, so that the other entries are not lost with it.
+    /// Or the list of an object stream gives one place for a group of pages and for another object, and the
+    /// pages of the group say which of the two it is.
     /// </summary>
     ObjectRepaired,
     /// <summary>

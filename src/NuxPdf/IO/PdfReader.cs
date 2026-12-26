@@ -630,8 +630,14 @@ internal sealed class PdfParser
         SkipWs();
         // What was read without an entry is taken only where it is a dictionary and the object ends after it: the
         // dictionary of a stream may have lost what says how its data is packed, and damage to a bracket moves the end.
-        if (Mended != null && !(value is PdfDictionary && Match("endobj")))
-            throw new PdfFormatException(Say($"{Who()} is not a dictionary that ends where it should once what cannot be read in it is left out."));
+        if (Mended != null)
+        {
+            if (!(value is PdfDictionary && Match("endobj")))
+                throw new PdfFormatException(Say($"{Who()} is not a dictionary that ends where it should once what cannot be read in it is left out."));
+            // The object has ended. The word 'stream' right after its 'endobj' makes it no stream: it is the
+            // dictionary that it is when nothing in it is left out.
+            return number;
+        }
         if (withData && value is PdfDictionary dict && Match("stream"))
         {
             if (Pos < _d.Length && _d[Pos] == '\r') Pos++;
@@ -779,6 +785,8 @@ internal sealed partial class PdfReader
     private long _scanLeft;
     // Where something stands that cannot be read, in whatever way it is looked at: nothing looks at it again.
     private readonly HashSet<int> _broken = new();
+    // Where the objects were looked for: the object that the file is cut off in, and where the version of it before that one is.
+    private (int Number, int At, int Before)? _beforeTheCut;
     // The objects that only another PDF has, one in the data of a stream for one, that is protected in its own way.
     private Dictionary<int, int>? _withheld;
     // The objects that were loaded while a rebuild reads through the file, before it knows where everything is.
@@ -924,7 +932,8 @@ internal sealed partial class PdfReader
         {
             LoadXref();
             SetupEncryption();
-            if (Trailer.Get("Root") is not PdfDictionary) reason = "The trailer it leads to does not name the document catalog (/Root).";
+            if (Trailer.Get("Root") is not PdfDictionary catalog) reason = "The trailer it leads to does not name the document catalog (/Root).";
+            else ReadTheStreamOfALastTableThatIsCutOff(catalog);
         }
         catch (PdfFormatException e) when (!_encryptionRefused && !e.IsRefusal) { reason = e.Message; cause = e; }
         // A cross-reference stream, or the object stream that holds the catalog, is packed in a way NuxPdf cannot unpack.
@@ -1237,6 +1246,7 @@ internal sealed partial class PdfReader
             try { Rebuild(); return LoadCore(num, out generation); }
             catch (PdfFormatException e) when (!e.IsRefusal) { failure = e; }
         }
+        if (EarlierVersion(num, failure, out generation) is { } earlier) return earlier;
         Warn(PdfWarningKind.ObjectUnreadable, Unreadable(num, "", failure.Message), num, cause: failure);
         generation = NoObject;
         return PdfNull.Instance;
@@ -1359,10 +1369,10 @@ internal sealed partial class PdfReader
             p.ParseIndirect(out var value);
             if (p.Mended is null) return null;
             // Without what leads to the pages, the document would open as one that has none. Such a file is not read so.
-            var read = (PdfDictionary)value;
+            if (value is not PdfDictionary read) return null;
             if (read["Type"] is PdfName { Value: "Catalog" } && !read.ContainsKey("Pages") || read["Type"] is PdfName { Value: "Pages" } && !read.ContainsKey("Kids")) return null;
             foreach (var (message, where) in p.Mended) said.Add(new Held(PdfWarningKind.ObjectRepaired, message, p.ObjectNumber > 0 ? p.ObjectNumber : null, where, null));
-            return (PdfDictionary)value;
+            return read;
         }
         catch (PdfFormatException e) when (!e.IsRefusal) { return null; }
         finally { _holding = outer; }
@@ -1552,7 +1562,9 @@ internal sealed partial class PdfReader
     /// The data is then read once from the first object on. Where it is as many objects as the list has, one after
     /// the other up to the end of the data, those are the places where objects start. A list that names each of them
     /// once, in whatever order, is used as it is. In any other, an object whose entry does not name the place that
-    /// its turn in the list gives it is not used: it is null, and a warning says so when it is asked for. Where the
+    /// its turn in the list gives it is not used: it is null, and a warning says so when it is asked for. In a list
+    /// of another order nothing gives an object its turn: there an object is not used whose entry names a place
+    /// where none starts, or a place that another entry names too (NUXPDF-199). Where the
     /// data does not read so, for one because an object in it is damaged too, nothing shows which place is wrong, and
     /// the stream is used as it always was. This takes no longer than reading the objects of the stream did.
     /// </summary>
@@ -1586,17 +1598,140 @@ internal sealed partial class PdfReader
         int own = 0;
         for (int i = 0; i < n; i++) if (named[i] == starts[i]) own++;
         bool byTurn = own * 2 >= n;
+        // NUXPDF-199. In a list of another order, a place that two entries name is the start of one of them at
+        // most: the other would be read as an object that it is not. Nothing in the list tells the two apart, so
+        // neither is used, but for the document catalog and a group of pages, which the file names elsewhere:
+        // without them the file cannot be opened at all, or has no pages.
+        int catalog = byTurn ? -1 : TheCatalogOfTwoEntriesForOnePlace(from, result, named, inOrder, starts);
+        if (!byTurn && catalog < 0) catalog = TheGroupOfPagesOfTwoEntriesForOnePlace(from, result, named, inOrder, starts);
         for (int i = 0; i < n; i++)
         {
+            int same = byTurn || i == catalog ? -1 : Array.BinarySearch(inOrder, named[i]);
+            bool twice = same > 0 && inOrder[same - 1] == named[i] || same >= 0 && same + 1 < n && inOrder[same + 1] == named[i];
             // One that could not be read has been told of.
-            if (byTurn ? named[i] == starts[i] : Array.BinarySearch(starts, named[i]) >= 0) continue;
+            if (byTurn ? named[i] == starts[i] : !twice && Array.BinarySearch(starts, named[i]) >= 0) continue;
             if (result.Held != null && result.Held.TryGetValue(i, out var said) && said.Exists(w => w.Kind == PdfWarningKind.ObjectUnreadable)) continue;
             var wrong = new PdfFormatException(Say($"The list of object stream {from.StreamNumber}, which says where each of its objects starts, gives byte {from.Offsets[i]} of its objects for this one. The objects of the stream stand one after the other, and ") + (byTurn
                 ? Say($"by them this one starts at byte {starts[i] - from.First}: a digit of the list is wrong. Which of the two is right cannot be told, so neither is used.")
+                : twice && Array.BinarySearch(starts, named[i]) >= 0
+                ? catalog >= 0 && named[catalog] == named[i]
+                    ? Say($"the list gives that place for object {from.Numbers[catalog]} too: a digit of the list is wrong. The list is not in the order of the objects, so which of the two starts there cannot be told, and this one is not used.")
+                    : "the list gives that place for another of them too: a digit of the list is wrong. The list is not in the order of the objects, so which of the two starts there cannot be told, and neither is used."
                 : "none of them starts there: a digit of the list is wrong. The list is not in the order of the objects, so where this one starts cannot be told, and it is not used."));
             result.Objects[i] = PdfNull.Instance;
             (result.Held ??= new Dictionary<int, List<Held>>())[i] = [new Held(PdfWarningKind.ObjectUnreadable, wrong.Message, null, null, wrong)];
         }
+    }
+
+    /// <summary>
+    /// NUXPDF-199. Of two entries that name one place neither is used, and where one of them is a group of pages,
+    /// the document has no pages, which it had while both were used. A group of pages lists its pages, and each
+    /// of those names the group it is in, by its number. So where the object at the place says it is a group of
+    /// pages, and the pages it lists that are in this stream name one of the two as their group and never the
+    /// other, that one is used. A page does not say its number so, and nothing tells two pages apart.
+    /// </summary>
+    /// <param name="from">The object stream.</param>
+    /// <param name="result">Its objects.</param>
+    /// <param name="named">The place each entry names, or -1.</param>
+    /// <param name="inOrder">Those places in their order.</param>
+    /// <param name="starts">Where the objects start, in their order.</param>
+    /// <returns>The entry of the group of pages, or -1 when the object at the place is none, or its pages do not tell.</returns>
+    private int TheGroupOfPagesOfTwoEntriesForOnePlace(PackedObjects from, ObjectStream result, int[] named, int[] inOrder, int[] starts)
+    {
+        int n = named.Length, twice = -1;
+        for (int k = 1; k < n; k++)
+        {
+            if (inOrder[k] != inOrder[k - 1]) continue;
+            if (twice >= 0) return -1;
+            twice = inOrder[k];
+        }
+        if (twice < 0 || Array.BinarySearch(starts, twice) < 0) return -1;
+        int first = Array.IndexOf(named, twice), second = Array.LastIndexOf(named, twice), entry = -1;
+        if (from.Numbers[first] == from.Numbers[second] || from.Numbers[first] <= 0 || from.Numbers[second] <= 0) return -1;
+        if (result.Objects[first] is not PdfDictionary group || group["Type"] is not PdfName { Value: "Pages" } || group["Kids"] is not PdfArray kids) return -1;
+        if (result.Held != null && result.Held.TryGetValue(first, out var said) && said.Exists(w => w.Kind == PdfWarningKind.ObjectUnreadable)) return -1;
+        // The first entry of each number, looked up once: a group can list very many pages.
+        var entries = new Dictionary<int, int>(n, ByNumber.Instance);
+        for (int k = 0; k < n; k++) entries.TryAdd(from.Numbers[k], k);
+        foreach (var kid in kids.Items)
+        {
+            // Only a page whose own entry names a place where an object starts.
+            if (kid is not PdfRef page || !entries.TryGetValue(page.Number, out int k) || Array.BinarySearch(starts, named[k]) < 0) continue;
+            if (result.Objects[k] is not PdfDictionary child || child["Parent"] is not PdfRef parent) continue;
+            int says = parent.Number == from.Numbers[first] ? first : parent.Number == from.Numbers[second] ? second : -1;
+            if (says < 0) continue;
+            if (entry >= 0 && entry != says) return -1;
+            entry = says;
+        }
+        if (entry < 0) return -1;
+        result.Held ??= new Dictionary<int, List<Held>>();
+        if (!result.Held.TryGetValue(entry, out var of)) result.Held[entry] = of = new List<Held>();
+        of.Add(new Held(PdfWarningKind.ObjectRepaired, Say($"The list of object stream {from.StreamNumber}, which says where each of its objects starts, gives byte {from.Offsets[entry]} of its objects for object {from.Numbers[entry]} and for another object: a digit of the list is wrong, and which of the two starts there cannot be told by the list. The object that starts there says it is a group of pages (/Type /Pages), and the pages it lists name object {from.Numbers[entry]} as the group they are in (/Parent), so it is used as that object."), from.Numbers[entry], null, null));
+        return entry;
+    }
+
+    /// <summary>
+    /// NUXPDF-199. Of two entries that name one place neither is used, and where one of them is the object that the
+    /// trailer names as the document catalog, the file would be refused, which it was not while both were used. So
+    /// that one is used where the object says what the trailer says: where the object at the place says it is a
+    /// catalog, and otherwise where the object at the one start that no entry names says so, which is where the
+    /// object of one of the two is. A warning says which was taken.
+    /// </summary>
+    /// <param name="from">The object stream.</param>
+    /// <param name="result">Its objects, of which the catalog is set.</param>
+    /// <param name="named">The place each entry names, or -1.</param>
+    /// <param name="inOrder">Those places in their order.</param>
+    /// <param name="starts">Where the objects start, in their order.</param>
+    /// <returns>The entry of the catalog, or -1 when it is none of two that name one place, or no object says it is one.</returns>
+    private int TheCatalogOfTwoEntriesForOnePlace(PackedObjects from, ObjectStream result, int[] named, int[] inOrder, int[] starts)
+    {
+        if (Trailer["Root"] is not PdfRef root) return -1;
+        int n = named.Length, twice = -1, free = -1, entry = -1;
+        for (int k = 1; k < n; k++)
+        {
+            if (inOrder[k] != inOrder[k - 1]) continue;
+            // More than two entries for one place, or two such places, is more than one wrong digit makes.
+            if (twice >= 0) return -1;
+            twice = inOrder[k];
+        }
+        if (twice < 0 || Array.BinarySearch(starts, twice) < 0) return -1;
+        for (int i = 0; i < n; i++)
+        {
+            if (named[i] != twice || from.Numbers[i] != root.Number) continue;
+            if (entry >= 0) return -1;
+            entry = i;
+        }
+        if (entry < 0 || result.Held != null && result.Held.TryGetValue(entry, out var said) && said.Exists(w => w.Kind == PdfWarningKind.ObjectUnreadable)) return -1;
+        static bool SaysCatalog(PdfObject? value) => value is PdfDictionary d && d["Type"] is PdfName { Value: "Catalog" };
+        string start = Say($"The list of object stream {from.StreamNumber}, which says where each of its objects starts, gives byte {from.Offsets[entry]} of its objects for object {root.Number} and for another object: a digit of the list is wrong, and which of the two starts there cannot be told. The trailer names object {root.Number} as the document catalog, and ");
+        if (SaysCatalog(result.Objects[entry]))
+        {
+            result.Held ??= new Dictionary<int, List<Held>>();
+            if (!result.Held.TryGetValue(entry, out var of)) result.Held[entry] = of = new List<Held>();
+            of.Add(new Held(PdfWarningKind.TrailerRepaired, start + "the object that starts there says it is a catalog (/Type /Catalog), so it is used as that object.", root.Number, null, null));
+            return entry;
+        }
+        foreach (int place in starts)
+        {
+            if (Array.BinarySearch(inOrder, place) >= 0) continue;
+            if (free >= 0) return -1;
+            free = place;
+        }
+        if (free < 0) return -1;
+        // The object of one of the two starts where no entry says that one does.
+        long stated = from.Offsets[entry];
+        var told = _holding!;
+        told.Clear();
+        PdfObject? there;
+        PdfFormatException? broken;
+        from.Offsets[entry] = free - from.First;
+        try { there = ReadPacked(from, entry, this, out broken); }
+        finally { from.Offsets[entry] = stated; }
+        if (broken != null || !SaysCatalog(there)) { told.Clear(); return -1; }
+        result.Objects[entry] = there!;
+        (result.Held ??= new Dictionary<int, List<Held>>())[entry] = [.. told, new Held(PdfWarningKind.TrailerRepaired, start + Say($"the object that starts at byte {free - from.First}, the one place in the stream that the list gives for no object, says it is a catalog (/Type /Catalog): that one is used as object {root.Number}."), root.Number, null, null)];
+        told.Clear();
+        return entry;
     }
 
     /// <summary>Reads one object of an object stream, or returns null and says why it cannot be read.</summary>
@@ -1905,6 +2040,7 @@ internal sealed partial class PdfReader
     {
         _rebuilt = true;
         _rebuilds++;
+        _beforeTheCut = null;
         // What is found from here on is kept as where it is in the bytes, and told so.
         _placesFrom = 0;
         _xref.Clear();
@@ -2071,6 +2207,12 @@ internal sealed partial class PdfReader
                 foreach (int number in withheld?.Keys.ToArray() ?? []) _xref.Remove(number);
                 foreach (var (number, entry) in own) { _xref[number] = entry; Look(number, entry); }
             }
+            // NUXPDF-199. The object that the file is cut off in, where it was saved before: see EarlierVersion. No
+            // 'endobj' follows it, so it is not an object that is whole and empty, which is null by the format.
+            if (replaced && all[^1] is var (cut, cutAt) && _xref.TryGetValue(cut, out var used) && used.Type == 1 && used.A == cutAt && PdfParser.IndexOf(_d, "endobj", cutAt) < 0)
+                for (int k = all.Count - 2; k >= 0 && _beforeTheCut is null; k--)
+                    // One in the data of a stream is that of another file.
+                    if (all[k].Number == cut && Rank(all[k].At) <= Rank(cutAt)) _beforeTheCut = (cut, cutAt, all[k].At);
             // A trailer goes before the cross-reference streams, and of those the last goes first.
             for (int k = tables.Count - 1; k >= 0; k--)
             {
@@ -2240,6 +2382,34 @@ internal sealed partial class PdfReader
         else if (catalogNumber != null && catalogNumber != namedNumber)
             Warn(PdfWarningKind.TrailerRepaired,
                 Say($"The trailer of the file does not lead to a document catalog (its /Root is missing or damaged). Object {catalogNumber}, {says}, is used."), catalogNumber);
+    }
+
+    /// <summary>
+    /// NUXPDF-199. A file that was saved again has an object several times, and where the objects are looked for,
+    /// the one that stands last in the file is used. Where the file is cut off in that one, what it held would be
+    /// missing: every page of the document, where it is the page, although the version of the save before it is
+    /// whole. So the version before it is used, and only for that object: the last of the file, with no end. An
+    /// object that is damaged anywhere else is null as it was, and so is one that is whole and empty, by which
+    /// a save can give an object up: an earlier version of those would bring back what was taken out.
+    /// One version is tried, so this takes no longer than reading one object.
+    /// </summary>
+    /// <param name="num">The number of the object.</param>
+    /// <param name="failure">Why the version that stands last cannot be read.</param>
+    /// <param name="generation">The generation of the version that is used.</param>
+    /// <returns>The earlier version, or null when there is none that can be read.</returns>
+    private PdfObject? EarlierVersion(int num, PdfFormatException failure, out long generation)
+    {
+        generation = NoObject;
+        if (_beforeTheCut is not { } cut || cut.Number != num || !_xref.TryGetValue(num, out var last) || last.Type != 1 || last.A != cut.At) return null;
+        _xref[num] = new Entry { Type = 1, A = cut.Before };
+        try
+        {
+            var value = LoadCore(num, out generation);
+            Warn(PdfWarningKind.ObjectUnreadable,
+                Say($"Object {num} is the last of the file, at byte {cut.At}, and the file is cut off in it: {failure.Message} The object was saved before, and that earlier version of it, at byte {cut.Before}, is used. What the last save changed in it is missing from the document."), num, cut.At, failure);
+            return value;
+        }
+        catch (PdfFormatException e) when (!e.IsRefusal) { _xref[num] = last; generation = NoObject; return null; }
     }
 
     /// <summary>

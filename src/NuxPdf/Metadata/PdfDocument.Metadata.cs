@@ -70,6 +70,19 @@ public sealed partial class PdfDocument
             OwnTrailer.Remove("Info");
             return;
         }
+        // NUXPDF-199. A wrong digit in the trailer can lead to a bookmark, which has a title as the information has:
+        // that title was shown as the title of the document, and saving took the bookmark out of the bookmarks. A
+        // bookmark names the list it is in, which no document information does, and is the first or the last of
+        // that list or names the bookmark before or after it.
+        if (info["Parent"] != null && info.Get("Parent") is PdfDictionary list
+            && (info.ContainsKey("Next") || info.ContainsKey("Prev") || ReferenceEquals(list.Get("First"), info) || ReferenceEquals(list.Get("Last"), info)))
+        {
+            _log.Add(PdfWarningKind.TrailerRepaired,
+                PdfWarningLog.Say($"The trailer of the file names as the document information (/Info) {(named is PdfRef { Number: > 0 } r ? PdfWarningLog.Say($"object {r.Number}, which is ") : "")}a bookmark: it names the list of bookmarks it is in (/Parent). The document was opened as one that has no document information: no title, author or dates. The bookmark stays a bookmark."),
+                NumberOf(named));
+            Trailer.Remove("Info");
+            return;
+        }
         foreach (var (key, what) in new[] { ("CreationDate", "creation date"), ("ModDate", "modification date") })
         {
             if (info.Get(key) is not { } value) continue;
