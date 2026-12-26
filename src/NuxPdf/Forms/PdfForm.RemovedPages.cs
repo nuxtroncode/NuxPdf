@@ -58,6 +58,8 @@ public sealed partial class PdfForm
             return;
         }
         _places = null;
+        // Without it nobody knows which fields share a name.
+        _namesOld |= _unsure.Count > 0;
         WalkAll(removed);
         if (_doc.HandedOut) return;
         if (_walkedAt == _doc.FieldTreeChanges) _places = Places.Of(this);
@@ -141,7 +143,7 @@ public sealed partial class PdfForm
     private void ListAnew()
     {
         foreach (var field in _fields) LeaveOut(field, all: true);
-        _listsOld = true;
+        _listOld = _namesOld = true;
     }
 
     /// <summary>The same for what went with the last pages alone.</summary>
@@ -156,8 +158,13 @@ public sealed partial class PdfForm
         foreach (var what in went) if (places.FieldOf.TryGetValue(what, out var field)) fields.Add(field);
         if (fields.Count == 0) return;
         // In the order of the file, in which their warnings are put anew.
-        foreach (var field in fields.OrderBy(field => field.Place).ToList()) LeaveOut(field, all: false);
-        _listsOld = true;
+        foreach (var field in fields.OrderBy(field => field.Place).ToList())
+        {
+            LeaveOut(field, all: false);
+            if (places.OfOneName.ContainsKey(field.Name)) _unsure.Add(field.Name);
+            else if (Went(field.Dict)) _named.Remove(field.Name);
+        }
+        _listOld = true;
     }
 
     private void LeaveOut(PdfFormField field, bool all)
@@ -173,26 +180,46 @@ public sealed partial class PdfForm
         }
     }
 
-    // Whether fields went since the lists were made. They are made anew when somebody asks for them: a program that only
-    // goes on with a field it holds does not pay for them after each page.
-    private bool _listsOld;
+    // Whether fields went since the list and the names were made. The list is made anew when somebody asks for it: a program
+    // that only goes on with a field it holds, or asks for one by its name, does not pay for it after each page.
+    private bool _listOld, _namesOld;
+    // The names of which a field went and another field may be left.
+    private readonly HashSet<string> _unsure = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Makes the list of the fields and their names anew, without those that went. A program may hold a list it was given, or
-    /// go through it, so that one stays as it is.
+    /// Makes the list of the fields anew, without those that went. A program may hold a list it was given, or go through it,
+    /// so that one stays as it is.
     /// </summary>
-    private void FreshLists()
+    private void FreshList()
     {
         Follow();
-        if (!_listsOld) return;
-        _listsOld = false;
+        if (!_listOld) return;
+        _listOld = false;
         // In the order of the file, as they are after it was saved and opened again.
         var fields = _fields.FindAll(field => !Went(field.Dict));
         fields.Sort((a, b) => a.Place.CompareTo(b.Place));
         _fields = fields;
         _fieldsShown = fields.AsReadOnly();
-        _named.Clear();
-        foreach (var entry in _entries) if (!Went(entry.Dict)) _named.TryAdd(entry.Name, entry);
+    }
+
+    /// <summary>Has the names lead to the first field left of each: all of them, or only the one that is asked for.</summary>
+    private void FreshNames(string? asked = null)
+    {
+        Follow();
+        if (_namesOld)
+        {
+            _namesOld = false;
+            _doc.FieldsLookedAt += _entries.Count;
+            _unsure.Clear();
+            _named.Clear();
+            foreach (var entry in _entries) if (!Went(entry.Dict)) _named.TryAdd(entry.Name, entry);
+        }
+        else if (asked is not null && _unsure.Remove(asked))
+        {
+            var left = _places!.OfOneName[asked];
+            left.RemoveAll(field => Went(field.Dict));
+            if (left.MinBy(field => field.Place) is { } first) _named[asked] = first; else _named.Remove(asked);
+        }
     }
 
     /// <summary>
@@ -205,6 +232,8 @@ public sealed partial class PdfForm
         public int At { get; private init; }
         /// <summary>The field that each entry of the file belongs to.</summary>
         public readonly Dictionary<PdfDictionary, PdfFormField> FieldOf = new(ReferenceEqualityComparer.Instance);
+        /// <summary>The fields of each name that several have, as fields of different types do.</summary>
+        public readonly Dictionary<string, List<PdfFormField>> OfOneName = new(StringComparer.Ordinal);
 
         // For each annotation how many of the pages that are left list it, and for each field or place the one above it,
         // or null at the top, and how many of its own list are left.
@@ -217,7 +246,8 @@ public sealed partial class PdfForm
         /// <summary>Reads it from a form that was just gone through whole, or gives null for one that is not as it has to be.</summary>
         public static Places? Of(PdfForm form)
         {
-            form.FreshLists();
+            form.FreshList();
+            form.FreshNames();
             var doc = form._doc;
             var places = new Places { At = doc.FieldTreeChanges };
             var pages = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
@@ -250,7 +280,14 @@ public sealed partial class PdfForm
                 }
                 if (next.Of is not null) places._left[next.Of] = left;
             }
-            foreach (var field in form._fields) foreach (var entry in field.Entries()) places.FieldOf[entry.Dict] = field;
+            foreach (var field in form._fields)
+            {
+                foreach (var entry in field.Entries()) places.FieldOf[entry.Dict] = field;
+                var first = form._named[field.Name];
+                if (first == field) continue;
+                if (!places.OfOneName.TryGetValue(field.Name, out var all)) places.OfOneName[field.Name] = all = [first];
+                all.Add(field);
+            }
             return places;
         }
 

@@ -154,15 +154,32 @@ public sealed partial class PdfDocument : IDisposable
     /// </summary>
     internal bool HandedOut { get; set; }
 
-    /// <summary>Takes note that a dictionary is given to the program. What asks in the middle of a call is NuxPdf itself.</summary>
+    /// <summary>
+    /// Takes note that a dictionary is given to the program. What asks in the middle of a call is NuxPdf itself, unless the call
+    /// runs something of the program (<see cref="RunOfTheProgram"/>).
+    /// </summary>
     internal void HandsOut()
     {
-        if (Volatile.Read(ref _changedBy) != Environment.CurrentManagedThreadId) HandedOut = true;
+        if (_programRuns || Volatile.Read(ref _changedBy) != Environment.CurrentManagedThreadId) HandedOut = true;
+    }
+
+    private bool _programRuns;
+
+    /// <summary>
+    /// Runs what the program gave a call, or what leads to it: the callback of <see cref="PdfGraphics.DrawPath"/>, and the writing to a
+    /// stream, which can be a class of the program. It can ask the document for its dictionaries, as between two calls.
+    /// </summary>
+    internal void RunOfTheProgram(Action run)
+    {
+        bool before = _programRuns;
+        _programRuns = true;
+        try { run(); }
+        finally { _programRuns = before; }
     }
 
     /// <summary>Counted when pages come, the document is saved or the form is flattened: when the fields and the pages they are on change in another way than by removing pages.</summary>
     internal int FieldTreeChanges;
-    /// <summary>Counted for the tests of what removed pages cost: fields that were held against them.</summary>
+    /// <summary>Counted for the tests of what removed pages cost: fields that were held against them, or whose names were read anew.</summary>
     internal long FieldsLookedAt;
 
     /// <summary>The arrays of content streams that <see cref="PdfPage.CheckContent"/> has looked at: pages can share one.</summary>
@@ -1756,7 +1773,7 @@ public sealed partial class PdfDocument : IDisposable
         {
             var whole = new ChunkedBuffer();
             Save(whole);
-            foreach (var chunk in whole.Chunks) stream.Write(chunk.Span);
+            RunOfTheProgram(() => { foreach (var chunk in whole.Chunks) stream.Write(chunk.Span); });
             Delivered();
             return;
         }
@@ -1790,7 +1807,8 @@ public sealed partial class PdfDocument : IDisposable
             var id = new PdfString(first ?? second, hex: true);
             Trailer["ID"] = new PdfArray(new PdfObject[] { id, new PdfString(second, hex: true) });
             var output = new PdfOutput(stream, _file) { Shared = new(this, fewerLetters), Encryptor = Security.EncryptorFor(id.Bytes, Catalog, Trailer, _log) };
-            output.WriteDocument(Trailer, CompressObjects && output.Encryptor?.MayPackObjects != false);
+            var trailer = Trailer;
+            RunOfTheProgram(() => output.WriteDocument(trailer, CompressObjects && output.Encryptor?.MayPackObjects != false));
             // Some repairs are told only while the file is encrypted: metadata that the file left readable and the
             // copy does not. What was written is in memory, and is dropped with this.
             if (onlyFilled && _log.FirstRepair is { } late) throw PdfSecurity.NotOnlyFilled(PdfSecurity.Repaired(late));

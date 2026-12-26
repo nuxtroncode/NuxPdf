@@ -555,7 +555,7 @@ public sealed partial class PdfForm
     {
         get
         {
-            FreshLists();
+            FreshList();
             return _fieldsShown;
         }
     }
@@ -576,7 +576,7 @@ public sealed partial class PdfForm
     /// </example>
     public PdfFormField? FindField(string name)
     {
-        FreshLists();
+        FreshNames(name);
         return name is not null && _named.TryGetValue(name, out var field) ? field : null;
     }
 
@@ -818,6 +818,7 @@ public sealed partial class PdfForm
         _fields.Clear();
         _entries.Clear();
         _named.Clear();
+        _unsure.Clear();
         Flattened = true;
         // No field is left for a viewer to draw.
         _doc.ValuesNotDrawn.Clear(_doc.Log);
@@ -883,7 +884,7 @@ public sealed class PdfFormField
     /// </summary>
     public string Name { get; }
 
-    /// <summary>The field's dictionary. Where the file has several entries of this name and type, that of the first.</summary>
+    /// <summary>The field's dictionary. Where the file has several entries of this name and type, that of the first that is left: one that was only on removed pages is passed over.</summary>
     [Experimental(LowLevel.Id, Message = LowLevel.Message)]
     public PdfDictionary Dictionary
     {

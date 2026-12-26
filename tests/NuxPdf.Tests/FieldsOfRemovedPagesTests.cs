@@ -284,7 +284,7 @@ public static class FieldsOfRemovedPagesTests
                 int page = random.Next(pages);
                 if (random.Next(10) > 0) annotations[page].Add(number);
                 if (random.Next(12) == 0) annotations[random.Next(pages)].Add(number);
-                return $"{name} /Type /Annot /Subtype /Widget /FT /Tx /V (v{number}) {(random.Next(4) == 0 ? "/MaxLen " + random.Next(1, 9) : "")} /Rect [0 0 90 20] {(random.Next(2) == 0 ? $"/P {3 + page} 0 R" : "")}";
+                return $"{name} /Type /Annot /Subtype /Widget /FT /{(random.Next(5) == 0 ? "Ch" : "Tx")} /V (v{number}) {(random.Next(4) == 0 ? "/MaxLen " + random.Next(1, 9) : "")} /Rect [0 0 90 20] {(random.Next(2) == 0 ? $"/P {3 + page} 0 R" : "")}";
             }
             for (int i = random.Next(1, 8); i > 0; i--)
             {
@@ -318,7 +318,7 @@ public static class FieldsOfRemovedPagesTests
                 int asks = random.Next(4);
                 if (asks == 0) continue;
                 foreach (var one in new[] { doc, whole }) _ = asks == 1 ? one.Form?.Fields.Count : one.Warnings.Count;
-                Equal(All(whole, heldOfWhole), All(doc, held), $"seed {seed}, {doc.Pages.Count} pages left:");
+                Equal(All(whole, heldOfWhole, asks < 3), All(doc, held, asks < 3), $"seed {seed}, {doc.Pages.Count} pages left:");
             }
             string listed = Listed(doc);
             went += before - (doc.Form?.Fields.Count ?? 0);
@@ -334,8 +334,9 @@ public static class FieldsOfRemovedPagesTests
         True(looked < lookedWhole * 9 / 10, $"{looked} fields were looked at, and {lookedWhole} where each page has all of them gone through");
 
         // The fields that were held from the start, those that are listed, and what is said of them.
-        static string All(PdfDocument doc, IReadOnlyList<PdfFormField> held) => string.Join('\n', held.Select(field => $"{field.Name}={field.Value} {field.Dict.GetText("V")} {field.Type} {field.MaxLength}")
-            .Append(string.Join(' ', (doc.Form?.Fields ?? []).Select(field => held.ToList().IndexOf(field)))).Concat(doc.Warnings.Select(warning => warning.Message)));
+        static string All(PdfDocument doc, IReadOnlyList<PdfFormField> held, bool names) => string.Join('\n', held.Select(field => $"{field.Name}={field.Value} {field.Dict.GetText("V")} {field.Type} {field.MaxLength}")
+            .Append(string.Join(' ', (doc.Form?.Fields ?? []).Select(field => held.ToList().IndexOf(field))))
+            .Append(names ? string.Join(' ', held.Select(field => doc.Form?.FindField(field.Name) is { } first ? held.ToList().IndexOf(first) : -2)) : "").Concat(doc.Warnings.Select(warning => warning.Message)));
     }
 
     /// <summary>What a removed page costs follows its own fields, and not all pages and fields.</summary>
@@ -358,9 +359,12 @@ public static class FieldsOfRemovedPagesTests
             doc.RemovePage(0);
             Equal($"v{pages * each - 1}", last.Value);
             Equal($"v{i * each}", same.Value);
+            Equal(same, doc.Form["same"]);
+            Equal(null, doc.Form.FindField($"f{i * each - 1}"));
+            Equal($"v{i * each + 1}", doc.Form[$"f{i * each + 1}"].Value);
             Equal(1 + (pages - i) * (each - 1), doc.Form.Fields.Count);
         }
-        True(doc.FieldsLookedAt < 4 * pages * each, $"{doc.FieldsLookedAt} fields were looked at");
+        True(doc.FieldsLookedAt < 5 * pages * each, $"{doc.FieldsLookedAt} fields were looked at");
         Equal("same, f996, f997, f998, f999", string.Join(", ", doc.Form.Fields.Select(field => field.Name)));
 
         // What the program changes by hand counts from the next page on.
@@ -377,6 +381,103 @@ public static class FieldsOfRemovedPagesTests
         True(doc.Form.Fields.Contains(kept), "a field that was put on another page by hand stays");
         doc.RemovePage(0);
         True(!doc.Form.Fields.Contains(kept), "and goes with that page");
+    }
+
+    /// <summary>A name that fields of several types have leads to the first that is left, also where a page takes the first entry of one.</summary>
+    [Fact]
+    public static void ANameLeadsToTheFirstFieldThatIsLeft()
+    {
+        // On the pages: nothing, nothing, the text field, the choice, the text field again, the choice again.
+        string[] types = ["Tx", "Ch", "Tx", "Ch"];
+        var objects = new List<string>
+        {
+            "<</Type /Catalog /Pages 2 0 R /AcroForm <</Fields [9 0 R 10 0 R 11 0 R 12 0 R]>>>>",
+            "<</Type /Pages /Count 6 /Kids [3 0 R 4 0 R 5 0 R 6 0 R 7 0 R 8 0 R]>>",
+        };
+        for (int i = -2; i < 4; i++) objects.Add($"<</Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] {(i < 0 ? "" : $"/Annots [{9 + i} 0 R]")}>>");
+        for (int i = 0; i < 4; i++) objects.Add($"<</Type /Annot /Subtype /Widget /FT /{types[i]} /F 4 /T (name) /V (v{i}) /Rect [20 20 280 40]>>");
+        var doc = PdfDocument.Open(RawPdf.Build("/Root 1 0 R", [.. objects]));
+        var (text, choice) = (doc.Form!.Fields[0], doc.Form.Fields[1]);
+        foreach (var (first, value) in new[] { (text, "v0"), (text, "v0"), (choice, "v1"), (text, "v2"), (choice, "v3") })
+        {
+            doc.RemovePage(0);
+            Equal(first, doc.Form["name"]);
+            Equal(value, doc.Form["name"].Value);
+        }
+        True(!doc.HandedOut, "the names are to be followed without going through all");
+
+        // The name is asked for only after all was gone through for another page.
+        doc = PdfDocument.Open(RawPdf.Build("/Root 1 0 R", [.. objects]));
+        choice = doc.Form!.Fields[1];
+        for (int i = 0; i < 4; i++)
+        {
+            if (i == 3)
+            {
+                _ = doc.Catalog;
+                doc.AddPage();
+            }
+            doc.RemovePage(i == 3 ? doc.Pages.Count - 1 : 0);
+            Equal("v1", choice.Value);
+        }
+        Equal(choice, doc.Form["name"]);
+    }
+
+    /// <summary>Whatever gives a dictionary to the program is noted, also from a callback and from a stream of the program in the middle of a call.</summary>
+    [Fact]
+    public static void WhatIsHandedOutIsNoted()
+    {
+        Noted("nothing", doc => { _ = doc.Form!.Fields[0].Value; doc.Pages[0].Graphics.DrawPath(null, PdfColor.Black, path => path.Rectangle(0, 0, 1, 1)); }, false);
+        Noted("a save", doc => { using var memory = new MemoryStream(); doc.Save(memory); }, false);
+        Noted("the catalog", doc => _ = doc.Catalog);
+        Noted("the trailer", doc => _ = doc.Trailer);
+        Noted("a page", doc => _ = doc.Pages[0].Dictionary);
+        Noted("a field", doc => _ = doc.Form!["first"].Dictionary);
+        Noted("a bookmark", doc => _ = doc.Outline.Add("one", doc.Pages[0]).Dictionary);
+        Noted("the callback of DrawPath", doc => doc.Pages[2].Graphics.DrawPath(null, PdfColor.Black, path => { _ = doc.Catalog; path.Rectangle(0, 0, 1, 1); }));
+        Noted("a field in it", doc => doc.Pages[2].Graphics.DrawPath(null, PdfColor.Black, path => { _ = doc.Form!["first"].Dictionary; path.Rectangle(0, 0, 1, 1); }));
+        Noted("a stream", doc => { using var asking = new AskingStream(() => _ = doc.Catalog); doc.Save(asking); });
+        Noted("a stream of a protected file", doc => { using var asking = new AskingStream(() => _ = doc.Catalog); doc.Save(asking); }, secret: true);
+
+        static void Noted(string what, Action<PdfDocument> act, bool noted = true, bool secret = false)
+        {
+            byte[] file = Form();
+            if (secret)
+            {
+                var plain = PdfDocument.Open(file);
+                plain.Security.Encrypt("user", "owner");
+                file = plain.ToArray();
+            }
+            var doc = PdfDocument.Open(file, secret ? "owner" : null);
+            act(doc);
+            Equal(noted, doc.HandedOut, what);
+        }
+    }
+
+    private sealed class AskingStream(Action ask) : MemoryStream
+    {
+        public override void Write(byte[] buffer, int offset, int count) { ask(); base.Write(buffer, offset, count); }
+        public override void Write(ReadOnlySpan<byte> buffer) { ask(); base.Write(buffer); }
+    }
+
+    /// <summary>A field that a program kept can be read after the form was flattened and pages were removed before and after.</summary>
+    [Fact]
+    public static void AFieldIsReadAfterFlattenAndRemoval()
+    {
+        // The place on page 1 names its page, which does not list it.
+        string file = System.Text.Encoding.Latin1.GetString(Form(ofPage1: "/P 3 0 R")).Replace("19 0 R 21 0 R]", "19 0 R       ]", StringComparison.Ordinal);
+        var doc = PdfDocument.Open(System.Text.Encoding.Latin1.GetBytes(file));
+        var twice = doc.Form!["twice"];
+        for (int i = 0; i < 2; i++)
+        {
+            doc.AddPage();
+            doc.RemovePage(doc.Pages.Count - 1);
+            Equal("of page 1", twice.Value);
+        }
+        doc.Form.Flatten();
+        doc.RemovePage(0);
+        _ = twice.Value;
+        Equal("", Listed(doc));
+        Throws<InvalidOperationException>(() => twice.SetValue("x"));
     }
 
     /// <summary>Warnings of fields whose first entry went are put anew in the order of the file, whatever order the page lists the fields in.</summary>
