@@ -1094,10 +1094,11 @@ public sealed partial class PdfDocument
         }
 
         /// <summary>
-        /// Whether a dictionary that is no stream is an annotation, listed by a page or with a place on one (/Rect): its number leads
-        /// to its tag. In others, such as what a program keeps for itself (/PieceInfo), an entry of that name can mean anything, and stays.
+        /// Whether a dictionary that is no stream is taken for an annotation or a field: one that a page lists or the form has, or that
+        /// has a place on a page (/Rect) or says that it is an annotation. In any other an entry of that name can mean anything, and
+        /// stays. What a program keeps for itself (/PieceInfo) is judged in the same way: a stream in it, or a dictionary with a /Rect, loses the entry.
         /// </summary>
-        private bool HasATag(PdfDictionary dict) => _shown.Contains(dict) || dict.ContainsKey("Rect");
+        private bool HasATag(PdfDictionary dict) => _shown.Contains(dict) || dict.ContainsKey("Rect") || dict.GetName("Type") == "Annot" || IsKnown(dict);
 
         // The streams of the source that something holds itself, each with the reference that stands for it: in the importer that makes the first copies.
         private readonly Dictionary<PdfStream, PdfRef> _direct = new(ReferenceEqualityComparer.Instance);
@@ -1512,7 +1513,7 @@ public sealed partial class PdfDocument
                     // One of a call that was refused can lack something. It is asked for when the field arrives again.
                     bool whole = true;
                     foreach (var entry in field.Dict.Entries)
-                        if (entry.Key is not ("Kids" or "Parent") && !copy.ContainsKey(entry.Key) && !(entry.Key == "StructParent" && IsTagNumber(entry.Value))) whole &= Put(copy, entry.Key, field.Dict, entry.Value, needed: field.Call == _call);
+                        if (entry.Key is not ("Kids" or "Parent") && !copy.ContainsKey(entry.Key) && !(entry.Key is "StructParent" or "StructParents" && IsTagNumber(entry.Value))) whole &= Put(copy, entry.Key, field.Dict, entry.Value, needed: field.Call == _call);
                     if (field.Parent?.Group is { } above) copy["Parent"] = above;
                     if (!copy.ContainsKey("Kids")) copy["Kids"] = new PdfArray();
                     field.Made = whole;

@@ -94,7 +94,7 @@ public static class ImportedTagNumberTests
         Equal("Form 24, Form 28, Form 33, Form 34, Image 25, Link 21, Link 23, Page 20, Page 22, Popup 27, Text 26, Widget 30, Widget 31, Widget 32, private 99", Of(file));
     }
 
-    /// <summary>Whatever way the pages take, no number comes along. What a program keeps for itself (/PieceInfo) does, whatever its name.</summary>
+    /// <summary>Whatever way the pages take, no number comes along. A dictionary that a program keeps for itself (/PieceInfo) and that has nothing of an annotation keeps an entry of that name.</summary>
     [Theory]
     [InlineData("merged"), InlineData("one by one"), InlineData("twice"), InlineData("twice in one"), InlineData("source changed"), InlineData("second generation")]
     public static void NoNumberComesAlong(string way)
@@ -133,6 +133,24 @@ public static class ImportedTagNumberTests
         var target = PdfDocument.Merge(source);
         Equal(5, target.Pages[0].Dictionary.GetArray("Annots")!.Count, "annotations");
         Equal("", Found(target.ToArray()));
+    }
+
+    /// <summary>
+    /// A field has no tag, only its widgets have, but a careless file can give it a number, of either name. And an annotation can be damaged and in no
+    /// list, where only another annotation names it.
+    /// </summary>
+    [Theory]
+    [InlineData("6 0 R", "<</FT /Tx /T (above) /Kids [6 0 R] /StructParent 40 /StructParents 41>>", "<</Type /Annot /Subtype /Widget /Parent 5 0 R /Rect [0 0 9 9] /StructParent 42 /StructParents 43>>")]
+    [InlineData("5 0 R 6 0 R", "<</FT /Tx /T (shown) /Kids [6 0 R] /Type /Annot /Subtype /Widget /Rect [0 0 5 5] /StructParent 40 /StructParents 41>>", "<</Type /Annot /Subtype /Widget /Parent 5 0 R /Rect [0 0 9 9]>>")]
+    [InlineData("", "<</FT /Tx /T (hidden) /V (x) /StructParent 40 /StructParents 41>>", "null")]
+    [InlineData("7 0 R", "<</FT /Tx /T (other) /V (x)>>", "<</Type /Annot /Subtype /Popup /Parent 7 0 R /StructParent 42>>")]
+    public static void NorOneOfAFieldOrOfAnAnnotationInNoList(string listed, string field, string other)
+    {
+        var target = PdfDocument.Merge(PdfDocument.Open(RawPdf.Build("/Root 1 0 R", "<</Type /Catalog /Pages 2 0 R /AcroForm <</Fields [5 0 R]>>>>", "<</Type /Pages /Kids [3 0 R] /Count 1>>",
+            $"<</Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Annots [{listed}]>>", "null", field, other, "<</Type /Annot /Subtype /Text /Rect [0 0 9 9] /Popup 6 0 R /StructParent 44>>")));
+        Equal(1, target.Form!.Fields.Count, "fields");
+        // Not kept for qpdf, which warns of one of these fields.
+        Equal("", string.Join(", ", Numbers(PdfDocument.Open(target.ToArray()))));
     }
 
     /// <summary>The tags of a file that pages are imported into, before and after, lead to its own links and to nothing else.</summary>
