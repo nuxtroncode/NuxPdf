@@ -2756,7 +2756,7 @@ internal static class LayoutEngine
         // them is beneath the page, and are not repeated. Only what they hold counts: a row that is taller than the
         // page by its least height alone shows its content on the page, and a row with an exact height has its own rule.
         bool tooTall = false;
-        if (!ctx.InFurniture && ctx.ImageRoom > 0.01 && !double.IsPositiveInfinity(ctx.ImageRoom))
+        if (ctx.ImageRoom > 0.01 && !double.IsPositiveInfinity(ctx.ImageRoom))
         {
             double above = 0;
             for (int r = 0; r < headerRows && !tooTall; above += heights[r++])

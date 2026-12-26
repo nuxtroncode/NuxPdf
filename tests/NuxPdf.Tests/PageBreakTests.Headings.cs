@@ -34,6 +34,24 @@ public static partial class PageBreakTests
         }
     }
 
+    [Fact]
+    public static void EndlessSpaceInACellIsAsTallAsThePaperOfItsSection()
+    {
+        // The document's paper is 792 points high and the section's 500. In a page header nothing is divided, so
+        // the text after the space is as far beneath the text before it as the space is tall.
+        var doc = Doc(out var first);
+        first.AddParagraph("A001");
+        var s = doc.AddSection();
+        s.PageSetup = new PageSetup { Size = new PageSize(300, 500), Margins = new Margins(20) };
+        var cell = s.Header.AddTable().AddRow().AddCell("C001");
+        cell.AddSpacer(double.PositiveInfinity);
+        cell.AddParagraph("C002");
+        s.AddParagraph("N001");
+        var texts = Pages(doc)[1].Texts;
+        double apart = texts.Single(t => t.Shown == "C002").Y - texts.Single(t => t.Shown == "C001").Y;
+        True(apart is > 500 and < 530, $"the two lines are {apart} points apart");
+    }
+
     // ---- the page number of a paragraph that starts a page ---------------------------------------------------------
 
     [Theory]
@@ -114,6 +132,66 @@ public static partial class PageBreakTests
         True(lines.Count >= 72, $"{lines.Count} lines beneath 72 rows");
         True(lines.All(line => line.Y1 <= Bottom + 0.5), "a line is beneath the bottom margin");
         Equal(0, doc.Warnings.Count);
+    }
+
+    [Fact]
+    public static void DividedHeaderRowsStayWithTheRowBeneathThem()
+    {
+        // Two header rows, the first of more lines than a page holds. Where it ends at the foot of a page, the
+        // second does not stay there alone: it is on the page of the first row of the table.
+        int divided = 0;
+        for (int lines = 47; lines <= 110; lines++)
+        {
+            var doc = Doc(out var s);
+            var table = s.AddTable();
+            table.AddHeaderRow(Lines("H", lines));
+            table.AddHeaderRow("G001");
+            table.AddRow(Lines("R", 5));
+            var pages = Pages(doc);
+            AllOnce(pages, Bottom, ("H", lines), ("G", 1), ("R", 5));
+            // Rows that fit on a page are not divided, and are repeated.
+            if (pages[0].Texts.Count(t => t.Shown.StartsWith('H')) == lines) continue;
+            divided++;
+            True(pages.Single(page => page.Texts.Any(t => t.Shown == "G001")).Texts.Any(t => t.Shown == "R001"), $"a header of {lines} lines: {Where(pages, "H", "G", "R")}");
+        }
+        True(divided > 50, $"{divided} headers were divided");
+    }
+
+    [Fact]
+    public static void HeaderRowsWithAnExactHeightStayHeaderRows()
+    {
+        // A row with an exact height shows what the height has room for, on each page, whatever it holds.
+        var doc = Doc(out var s);
+        var table = s.AddTable();
+        table.AddHeaderRow(Lines("H", 60)).Height = 100;
+        for (int r = 1; r <= 60; r++) table.AddRow($"R{r:000}");
+        var pages = Pages(doc);
+        True(pages.Count > 1, "pages:");
+        foreach (var page in pages) True(page.Texts.Any(t => t.Shown == "H001"), "the header row is repeated on each page");
+    }
+
+    [Fact]
+    public static void HeaderRowsInAPageHeaderAreNotDivided()
+    {
+        // In the header of a page nothing is divided. Header rows there that hold more than a page are rows as any
+        // other, also in a section after one whose pages gave a room: the row beneath them is where it is beneath
+        // rows that are no header rows.
+        var shown = new List<string>();
+        foreach (bool headerRow in new[] { false, true })
+        {
+            var doc = Doc(out var first);
+            first.AddParagraph("A001");
+            var s = doc.AddSection();
+            var outer = s.Header.AddTable();
+            outer.AllowRowsToSplit = true;
+            var table = outer.AddRow().AddCell().AddTable();
+            if (headerRow) table.AddHeaderRow(Lines("H", 60)); else table.AddRow(Lines("H", 60));
+            table.AddRow("R001");
+            s.AddParagraph("N001");
+            var pages = Pages(doc);
+            shown.Add($"{pages.Count} pages, {doc.Warnings.Count} warnings: " + string.Join(" ", pages[1].Texts.Select(t => $"{t.Shown}@{t.Y:0.0}")));
+        }
+        Equal(shown[0], shown[1]);
     }
 
     [Fact]
@@ -437,6 +515,52 @@ public static partial class PageBreakTests
         // An RTF file keeps the size that the width gives. In a cell that width is another.
         if (above is not ("header row" or "heading in the cell")) Equal(Assert.Single(System.Text.RegularExpressions.Regex.Matches(alone.ToRtf(), @"\\picwgoal\d+\\pichgoal\d+")).Value,
             Assert.Single(System.Text.RegularExpressions.Regex.Matches(doc.ToRtf(), @"\\picwgoal\d+\\pichgoal\d+")).Value);
+    }
+
+    [Theory]
+    [InlineData(9, true)]
+    [InlineData(11, false)]
+    public static void APictureIsNotMadeSmallerThan36Points(double above, bool smaller)
+    {
+        // A page with room for 46 points: the picture is 46 high. Beneath a kept line of 9 points it has 37, and of
+        // 11 points 35, which is three quarters of it and more, but less than 36: it keeps its size.
+        double? alone = null;
+        foreach (bool kept in new[] { false, true })
+        {
+            var doc = Doc(out var s, height: 86);
+            if (kept)
+            {
+                var p = s.AddParagraph("HEAD");
+                (p.KeepWithNext, p.LineHeight, p.SpaceAfter, p.SpaceBefore) = (true, above, 0, 0);
+            }
+            var image = s.AddImage(Photo);
+            (image.SpaceBefore, image.SpaceAfter) = (0, 0);
+            var (picture, page, pages) = PictureOf(doc);
+            if (!kept) Near(46, (alone = picture.Area.Height).Value, "the height of the picture alone:");
+            else if (smaller) Near(46 - above, picture.Area.Height, "the height of the picture beneath the line:");
+            else Near(alone!.Value, picture.Area.Height, "the height of the picture beneath the line:");
+            if (kept) Equal(smaller ? 0 : 1, page);
+        }
+    }
+
+    [Fact]
+    public static void APictureInAPageHeaderKeepsItsSizeBeneathAHeading()
+    {
+        // The second section's header is laid out when the first has given its pages a room.
+        (double Width, double Height) alone = default;
+        foreach (bool heading in new[] { false, true })
+        {
+            var doc = Doc(out var first);
+            first.AddParagraph("A001");
+            var s = doc.AddSection();
+            if (heading) s.Header.AddHeading("HEAD", 1);
+            s.Header.AddImage(Photo);
+            s.AddParagraph("N001");
+            var picture = Pages(doc)[1].Pictures.Single();
+            if (!heading) alone = (picture.Area.Width, picture.Area.Height);
+            Near(alone.Width, picture.Area.Width, "the width of the picture in the header:");
+            Near(alone.Height, picture.Area.Height, "the height of the picture in the header:");
+        }
     }
 
     [Theory]

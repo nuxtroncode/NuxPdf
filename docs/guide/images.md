@@ -47,7 +47,8 @@ doc.Save("images.pdf");
   of its own, between the header and the footer, is made smaller, in proportion, so that the image
   itself is above that margin. In a cell, the cell padding above the image counts; the padding
   beneath it may run over. Where a page leaves less than 36 points for the image, it keeps its size.
-  Header rows that a table repeats are not counted. This is in the PDF; an RTF file keeps the height
+  Header rows that a table repeats are not counted for an image with a `width`; one without a width
+  leaves room for them, as the next point says. This is in the PDF; an RTF file keeps the height
   that follows from the width. In a text frame, a header or a footer the image keeps its size, also
   where it runs off the paper: give it a smaller `width` there.
 - An image added without a `width` also leaves room for what has to be on its page with it, where it
