@@ -83,6 +83,39 @@ public static partial class PageBreakTests
         Equal(pages.FindIndex(page => page.Texts.Any(t => t.Shown == $"H{headerRows - 1}{lines:000}")), pages.FindIndex(page => page.Texts.Any(t => t.Shown == "R001")));
     }
 
+    [Theory]
+    [InlineData(1, 30)]
+    [InlineData(1, 45)]
+    [InlineData(120, 30)]
+    [InlineData(120, 45)]
+    public static void ATableFromObjectsWithALineUnderEachRowKeepsItsHeadingItsHeaderAndItsTotal(int headerLines, int above)
+    {
+        var doc = Doc(out var s);
+        s.AddParagraph(Lines("A", above));
+        s.AddHeading("HEAD1", 1);
+        s.AddSpacer(8);
+        var table = s.AddTable<int>(System.Globalization.CultureInfo.InvariantCulture);
+        table.RowBorder = Pen;
+        table.AddColumn(Lines("H", headerLines), n => $"R{n:000}");
+        table.AddSpanningRow("S001").KeepWithNext = true;
+        table.AddRows(Enumerable.Range(1, 70));
+        table.AddTotalRow("T001");
+        var pages = Pages(doc);
+        int PageOf(string text) => pages.FindIndex(page => page.Texts.Any(t => t.Shown == text));
+        // A header that fits is repeated on each page of the table; one that holds more than a page is there once, whole.
+        if (headerLines > 1) AllOnce(pages, Bottom, ("A", above), ("H", headerLines), ("S", 1), ("R", 70), ("T", 1));
+        else AllOnce(pages, Bottom, ("A", above), ("S", 1), ("R", 70), ("T", 1));
+        Equal(PageOf("H001"), PageOf("HEAD1"), "the page of the heading, which is that of the start of the table:");
+        Equal(PageOf("R001"), PageOf("S001"), "the page of the row across the table, which is that of the row after it:");
+        Equal(PageOf("R070"), PageOf("T001"), "the page of the total, which is that of the row above it:");
+        if (headerLines > 1) Equal(PageOf($"H{headerLines:000}"), PageOf("S001"), "the page where the header ends, which is that of the row after it:");
+        // The lines beneath the rows that are not header rows: there, and none beneath the page.
+        var lines = pages.SelectMany(page => page.Lines).Where(line => line.IsHorizontal).ToList();
+        True(lines.Count >= 72, $"{lines.Count} lines beneath 72 rows");
+        True(lines.All(line => line.Y1 <= Bottom + 0.5), "a line is beneath the bottom margin");
+        Equal(0, doc.Warnings.Count);
+    }
+
     [Fact]
     public static void HeaderRowsThatFitOnAPageAreRepeatedAsBefore()
     {
