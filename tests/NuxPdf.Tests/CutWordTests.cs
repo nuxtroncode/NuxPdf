@@ -289,4 +289,37 @@ public static class CutWordTests
         Assert.Contains("These columns are 80 points wide", cuts[1].Message);
         True(WidthNamed(cuts[0]) < 80 && WidthNamed(cuts[1]) > 100, "each names the width for its own words");
     }
+
+    [Fact]
+    public static void AWordWhoseFirstCutDoesNoHarmIsReportedForALaterOne()
+    {
+        var warning = Assert.Single(Cuts(InColumn(58, "ABCD-123456789012345")));
+        Assert.Matches("cut in two after \"ABCD-1.*[0-9]\" and", warning.Message);
+    }
+
+    [Fact]
+    public static void WhatIsCutInAFrameInTheCellDoesNotCountForTheWidthOfItsColumn()
+    {
+        var doc = InColumn(40, "12345678901");
+        double alone = WidthNamed(Assert.Single(Cuts(doc)));
+        doc.Sections[0].Blocks.OfType<Table>().Single().Rows[0].Cells[0].AddTextFrame(300, 300, 60).Content.AddParagraph(new string('8', 40));
+        Assert.Equal(alone, WidthNamed(Assert.Single(Cuts(doc))));
+    }
+
+    [Theory]
+    [InlineData("100000.")]
+    [InlineData("Article 12")]
+    public static void TheWidthNamedForAListItemIsThatOfItsFinalLayout(string marker)
+    {
+        // The width is enough, and one that is two points less is not.
+        var doc = InColumn(60, "");
+        var table = doc.Sections[0].Blocks.OfType<Table>().Single();
+        var item = table.Rows[0].Cells[0].AddParagraph("12345678901234");
+        (item.ListMarker, item.LeftIndent) = (marker, 18);
+        double enough = WidthNamed(Assert.Single(Cuts(doc)));
+        table.Columns[0].Width = enough;
+        Assert.Empty(Cuts(doc));
+        table.Columns[0].Width = enough - 2;
+        Assert.Single(Cuts(doc));
+    }
 }
