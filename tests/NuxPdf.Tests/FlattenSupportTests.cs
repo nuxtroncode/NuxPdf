@@ -66,13 +66,14 @@ public static class FlattenPinnedTests
     /// The SHA-256 of each form that flattens today, flattened and saved with <see cref="PdfDocument.Reproducible"/>.
     /// A change that draws fields NuxPdf refused before must leave every one of these as it is. Where a change to the
     /// library is meant to change one, the test says the new hash, and the pull request says why it changed.
+    /// The first four are those of NUXPDF-140: their fields have a sunken border, as the drawings they came with show it.
     /// </summary>
     private static readonly Dictionary<string, string> Pinned = new()
     {
-        ["form.pdf"] = "c7d3cbd363f178e199a7d2e4808d89dd9346e057d1e4593bc36a2e63237fbc4c",
-        ["form.pdf with accents"] = "5418f0b5c28de20b42081e76f2d7ce43c2d5ccc9aa7585590c54a06e32f3884f",
-        ["form-multiline.pdf"] = "c3b701cf5588c6bed5dfc672c0e2b6193132b85bbc276d4194271091e8e59f38",
-        ["form-objstm.pdf"] = "4df39b6cb714bf99db672421a5d90a4e544908d7039bf5b954aa69316681b908",
+        ["form.pdf"] = "f36133d5531a0835b0e6f08cc21b0b0698a13dcced454d66faae60c36b31b14d",
+        ["form.pdf with accents"] = "20a9db61a5cf6a830ded4c4306feaefc0a2090877e3d525aa6495c16557bf9c6",
+        ["form-multiline.pdf"] = "87959d7ae22376cca782b84f389443134779f195c8ecb683db4b2450220e1fb8",
+        ["form-objstm.pdf"] = "cea4f1813948d0abd769480d9d391623a825d07aca66b15cd2cf2cf278383b65",
         ["left"] = "5d70f64aa640519f59bb35e5ada5a094888b3acbe9a78dcf43f5beae04a2df4e",
         ["centred"] = "ab928a229e12e3ad91397b66d98d5f215b40f38588b7f8ed8405f812b9984be1",
         ["right"] = "bc9241a5ecdf6f5b0921a3bd763fa524854f1ef30ce92cf1ee11e1c076e230fa",

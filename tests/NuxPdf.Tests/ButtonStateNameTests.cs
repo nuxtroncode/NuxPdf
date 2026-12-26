@@ -4,7 +4,7 @@ using NuxPdf.Objects;
 using Xunit;
 using static TestSupport;
 
-/// <summary>What the states of check boxes and radio buttons are called: names that are not UTF-8 (NUXPDF-143).</summary>
+/// <summary>What the states of check boxes and radio buttons are called: names that are not UTF-8 (NUXPDF-143), and texts beside the names (NUXPDF-140).</summary>
 public static class ButtonStateNameTests
 {
     /// <summary>A form with one radio group "f", or a field of another kind, whose buttons have the states given, as the file writes them.</summary>
@@ -104,5 +104,79 @@ public static class ButtonStateNameTests
         True(ReferenceEquals(field.States, field.States), "the list is made once");
         field.SetValue("n70ä");
         Equal("n70ä", field.Value);
+    }
+
+    /// <summary>Forms that number their buttons and have a text for each beside them (/Opt).</summary>
+    [Fact]
+    public static void AButtonIsSetByTheTextTheFormHasForIt()
+    {
+        var doc = Group(["/0", "/1", "/2"], "/Opt [(ja) <6EE4> (vielleicht)]");
+        var field = doc.Form!["f"];
+        Equal("0|1|2", string.Join("|", field.States), "the states stay what they were:");
+        Equal(0, field.Options.Count, "options:");
+        field.SetValue("nä");
+        Equal("1", field.Value, "the value stays the name of the state:");
+        Equal("1", On(doc));
+        field.SetValue("2");
+        Equal("2", On(doc), "by its number:");
+        Assert.Contains("Available: 0 (ja), 1 (nä), 2 (vielleicht).", Assert.Throws<ArgumentException>(() => field.SetValue("nein")).Message);
+        Equal("2", On(doc), "after a value that was refused:");
+    }
+
+    /// <summary>The Canadian forms call their first button 0 and give it the text 1: the name of a state goes before a text, as it always did.</summary>
+    [Fact]
+    public static void TheNameOfAStateGoesBeforeAText()
+    {
+        var doc = Group(["/0", "/1"], "/Opt [(1) (2)]");
+        doc.Form!["f"].SetValue("1");
+        Equal("1", On(doc));
+        doc.Form["f"].SetValue("2");
+        Equal("1", On(doc));
+        // Buttons with one text that are switched on together have one state.
+        doc = Group(["/0", "/0", "/2"], "/Opt [(a) (a) (b)]");
+        doc.Form!["f"].SetValue("a");
+        Equal("0 1", On(doc));
+    }
+
+    [Theory]
+    [InlineData("/Opt [(a) (a)]", "a")]           // two buttons, which are not one
+    [InlineData("/Opt [(a) (b) (c)]", "c")]       // no button
+    [InlineData("/Opt [() (b)]", "")]
+    [InlineData("/Opt [/a (b)]", "a")]
+    [InlineData("/Opt (a)", "a")]
+    [InlineData("", "a")]
+    public static void ATextThatIsNotCertainlyThatOfOneStateIsRefused(string opt, string text)
+    {
+        var doc = Group(["/0", "/1"], opt);
+        Assert.Throws<ArgumentException>(() => doc.Form!["f"].SetValue(text));
+        Equal("", On(doc));
+    }
+
+    /// <summary>A button was taken out of the file, and the texts were not: by its place the second button would be "b", and by its number it is "c".</summary>
+    [Fact]
+    public static void ATextIsNotTakenWherePlaceAndNumberDisagree()
+    {
+        var doc = Group(["/0", "/2"], "/Opt [(a) (b) (c)]");
+        Assert.Throws<ArgumentException>(() => doc.Form!["f"].SetValue("b"));
+        doc.Form!["f"].SetValue("a");
+        Equal("0", On(doc));
+    }
+
+    /// <summary>Of several fields of one name, the text has to be that of one state in all.</summary>
+    [Fact]
+    public static void FieldsOfOneNameHaveToAgreeOnTheText()
+    {
+        foreach (var (second, taken) in new[] { ("/Opt [(a) (b)]", true), ("/Opt [(b) (a)]", false), ("", false) })
+        {
+            string Button(int parent, int state) => $"<</Type /Annot /Subtype /Widget /F 4 /Parent {parent} 0 R /Rect [20 20 30 30] /AS /Off /AP <</N <</{state} 6 0 R>>>>>>";
+            var doc = PdfDocument.Open(RawPdf.Build("/Root 1 0 R", [
+                "<</Type /Catalog /Pages 2 0 R /AcroForm <</Fields [4 0 R 5 0 R]>>>>", "<</Type /Pages /Kids [3 0 R] /Count 1>>",
+                "<</Type /Page /Parent 2 0 R /MediaBox [0 0 600 600] /Resources <<>> /Annots [7 0 R 8 0 R 9 0 R 10 0 R]>>",
+                "<</T (f) /FT /Btn /Ff 32768 /Kids [7 0 R 8 0 R] /Opt [(a) (b)]>>", $"<</T (f) /FT /Btn /Ff 32768 /Kids [9 0 R 10 0 R] {second}>>",
+                RawPdf.Stream("/Type /XObject /Subtype /Form /BBox [0 0 10 10]", "0 0 10 10 re f"u8.ToArray()),
+                Button(4, 0), Button(4, 1), Button(5, 0), Button(5, 1)]));
+            if (taken) doc.Form!["f"].SetValue("b"); else Assert.Throws<ArgumentException>(() => doc.Form!["f"].SetValue("b"));
+            Equal(taken ? "1 3" : "", On(doc), second + ":");
+        }
     }
 }
