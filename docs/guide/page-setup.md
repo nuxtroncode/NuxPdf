@@ -117,6 +117,8 @@ doc.Save("delivery-notes.pdf");
   same number; links and bookmarks lead to the right one.
 - A viewer shows these numbers in its page box, as in "1 (3 of 10)": the file has page labels where the number of a page is not its
   place in the file. `doc.Warnings`, `pdf.Pages` and `RemovePage` count through the file.
+  Pages that you remove from, insert into or import into the rendered file afterwards do not change these labels, so
+  they no longer match the numbers on the pages: see [Remove and move pages](existing-pdfs.md#remove-and-move-pages).
 - Nothing is merged, so the file keeps its tags for screen readers, its bookmarks and its links.
 
 ## Sections with a page setup of their own
