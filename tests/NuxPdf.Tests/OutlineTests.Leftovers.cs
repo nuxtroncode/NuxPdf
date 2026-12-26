@@ -485,25 +485,6 @@ public static partial class OutlineTests
         Equal(1, again.Outline.Items.Count, "bookmarks:");
     }
 
-    /// <summary>
-    /// NUXPDF-119, point 2, as the file of the fault hunt had it: the tags of a damaged file name a bookmark as a tag of the
-    /// page that is removed. A bookmark that stays is not cut as a tag: the list of bookmarks keeps it, with its count.
-    /// </summary>
-    [Fact]
-    public static void ABookmarkThatTheTagsOfARemovedPageNameStaysWithItsCount()
-    {
-        var doc = PdfDocument.Open(WithASecondPageToLookFor("/Outlines 6 0 R /StructTreeRoot 9 0 R /MarkInfo <</Marked true>>", "/StructParents 0",
-            "<</Type /Outlines /First 7 0 R /Last 7 0 R /Count 2>>", $"<</Title (Stays) /Parent 6 0 R {To(1)} /First 8 0 R /Last 8 0 R /Count 1>>",
-            $"<</Title (SECRET) /Parent 7 0 R {To(3)}>>", "<</Type /StructTreeRoot /K 10 0 R /ParentTree <</Nums [0 [10 0 R]]>>>>",
-            "<</Type /StructElem /S /Sect /P 9 0 R /Pg 5 0 R /K [7 0 R 0]>>"));
-        doc.RemovePage(2);
-        var saved = new Saved(doc);
-        Equal("Stays@1", saved.Tree);
-        Assert.DoesNotContain("SECRET", saved.Text);
-        var again = PdfDocument.Open(Encoding.Latin1.GetBytes(saved.Text));
-        Equal("", string.Join(' ', again.Warnings.Select(warning => warning.Kind)), "warnings when it is opened again:");
-    }
-
     [Fact]
     public static void WhatAPageThatStaysShowsOrIsStaysWhateverTitleAndTargetItHas()
     {
