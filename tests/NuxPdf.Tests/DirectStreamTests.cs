@@ -333,8 +333,9 @@ public static class DirectStreamTests
     }
 
     /// <summary>
-    /// NUXPDF-144. A reference to a reference is written as the object at the end: no object of the file is only a
-    /// reference to another, which other programs warn of.
+    /// NUXPDF-144. A reference that a program makes to a reference is written as the object at the end: nothing that the
+    /// program made is an object that is only a reference to another, which other programs warn of. What a file that was
+    /// opened has as such an object stays one: see the next test but one.
     /// </summary>
     [Theory, InlineData(true), InlineData(false)]
     public static void AReferenceToAReferenceIsWrittenAsTheObjectItLeadsTo(bool compress)
@@ -363,6 +364,54 @@ public static class DirectStreamTests
         Assert.Equal(x.Number, y.Number);
         Assert.IsType<PdfStream>(x.Value);
         Assert.IsType<PdfDictionary>(z.Value);
+    }
+
+    /// <summary>
+    /// An object of a file can be only a reference to another ("5 0 R" between obj and endobj). Viewers do not all follow it, so a
+    /// page shows what they find without it. Imported or merged, it stays such an object, as a save of the file writes it: written
+    /// as the object it leads to, a page would show a picture that it did not show, or lose what a hidden layer or a soft mask
+    /// now takes away. Only what a program makes itself is written as the object at the end.
+    /// </summary>
+    [Theory]
+    [InlineData("picture"), InlineData("layer-off"), InlineData("soft-mask"), InlineData("font"), InlineData("kind"), InlineData("entry"), InlineData("contents")]
+    public static void AnObjectOfAFileThatIsOnlyAReferenceStaysOneWhenItIsImported(string where)
+    {
+        const string form = "/Type /XObject /Subtype /Form /BBox [0 0 100 100]", image = "/Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceRGB";
+        string red = RawPdf.Stream(image, [255, 0, 0]);
+        // Object 5 is only a reference to object 6. What the page has there: its list, a kind of it, an entry of it, or its content.
+        var (page, catalog, six, seven, content) = where switch
+        {
+            "picture" => ("/Resources 5 0 R", "", "<</XObject <</Red 7 0 R>>>>", red, "q 50 0 0 50 10 10 cm /Red Do Q"),
+            "layer-off" => ("/Resources 5 0 R", "/OCProperties <</OCGs [7 0 R] /D <</OFF [7 0 R]>>>>", "<</Properties <</L 7 0 R>>>>", "<</Type /OCG /Name (Hidden)>>", "/OC /L BDC 1 0 0 rg 10 10 50 50 re f EMC"),
+            "soft-mask" => ("/Resources 5 0 R", "", "<</ExtGState <</G <</Type /ExtGState /SMask <</S /Luminosity /G 7 0 R>>>>>>>>", RawPdf.Stream(form + " /Group <</S /Transparency /CS /DeviceGray>>", Encoding.ASCII.GetBytes("1 g 10 10 25 50 re f")), "/G gs 1 0 0 rg 10 10 50 50 re f"),
+            "font" => ("/Resources 5 0 R", "", "<</Font <</F <</Type /Font /Subtype /Type1 /BaseFont /Courier-Bold>>>>>>", "null", "BT /F 30 Tf 5 40 Td (Ag) Tj ET"),
+            "kind" => ("/Resources <</XObject 5 0 R>>", "", "<</Red 7 0 R>>", red, "q 50 0 0 50 10 10 cm /Red Do Q"),
+            "entry" => ("/Resources <</XObject <</Red 5 0 R>>>>", "", red, "null", "q 50 0 0 50 10 10 cm /Red Do Q"),
+            _ => ("", "", RawPdf.Stream("", Encoding.ASCII.GetBytes("1 0 0 rg 10 10 50 50 re f")), "null", ""),
+        };
+        byte[] file = RawPdf.Build("/Root 1 0 R", $"<</Type /Catalog /Pages 2 0 R {catalog}>>", "<</Type /Pages /Count 1 /Kids [3 0 R]>>",
+            $"<</Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] {page} /Contents {(where == "contents" ? "5 0 R" : "4 0 R")}>>", RawPdf.Stream("", Encoding.ASCII.GetBytes(content)), "6 0 R", six, seven);
+        static PdfObject? Place(PdfDocument doc, string where)
+        {
+            var page = doc.Pages[0].Dictionary;
+            return where switch { "contents" => page["Contents"], "kind" => ((PdfDictionary)page["Resources"]!)["XObject"], "entry" => ((PdfDictionary)((PdfDictionary)page["Resources"]!)["XObject"]!)["Red"], _ => page["Resources"] };
+        }
+        static void IsOnlyAReference(byte[] saved, string where, string how)
+        {
+            var back = PdfDocument.Open(saved);
+            Assert.True(Assert.IsType<PdfRef>(Place(back, where)).Value is PdfRef, $"{how}: what the page has there is an object that is only a reference");
+            Assert.Empty(back.Warnings);
+        }
+        IsOnlyAReference(file, where, "the file");
+        IsOnlyAReference(PdfDocument.Open(file).ToArray(), where, "saved");
+        var imported = new PdfDocument();
+        imported.ImportPages(PdfDocument.Open(file), 0, 1);
+        IsOnlyAReference(imported.ToArray(), where, "imported");
+        IsOnlyAReference(PdfDocument.Merge(PdfDocument.Open(file), PdfDocument.Open(file)).ToArray(), where, "merged");
+        var strict = new PdfDocument();
+        strict.ImportPages(PdfDocument.Open(file, new PdfOpenOptions { Strict = true }));
+        IsOnlyAReference(strict.ToArray(), where, "imported in strict mode");
+        Assert.Empty(imported.Warnings);
     }
 
     /// <summary>A dictionary has no need to be an object of its own: it is written in each place, and the guide says so.</summary>

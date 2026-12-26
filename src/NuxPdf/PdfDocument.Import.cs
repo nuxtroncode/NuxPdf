@@ -1061,6 +1061,9 @@ public sealed partial class PdfDocument
                 _filling = next;
                 // What holds this stream itself, from now on, gets the same copy.
                 if ((_filled = value as PdfStream) is { } stream) (_first ?? this)._direct.TryAdd(stream, next.From);
+                // An object of a file that is only a reference stays one, as a save of the file writes it: viewers do not all follow
+                // such an object, and a page would show more, or less, than it did. What a program made is written as the object it leads to.
+                if (value is PdfRef && next.From.File is not null) next.To.OnlyAReferenceInItsFile = true;
                 try { NoteFont(next.To.Value = Copy(value)); }
                 catch (Exception refusal) when (IsRefusal(refusal) && !needed)
                 {
