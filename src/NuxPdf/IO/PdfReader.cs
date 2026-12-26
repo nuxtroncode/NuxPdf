@@ -1607,7 +1607,13 @@ internal sealed partial class PdfReader
     /// <exception cref="PdfFormatException">Reading it goes past what <see cref="Charge"/> allows.</exception>
     private PdfObject? ReadPacked(PackedObjects from, int i, PdfReader? file, out PdfFormatException? broken) => ReadPacked(from, i, file, out broken, out _);
 
+    /// <summary>Reads one object of an object stream and says where it ends, or returns null and says why it cannot be read.</summary>
+    /// <param name="from">The object stream.</param>
+    /// <param name="i">Which of its objects, counted from 0.</param>
+    /// <param name="file">This reader, or null to only look at the object: its references are then null, and nothing is reported.</param>
+    /// <param name="broken">What is wrong with the object, or null.</param>
     /// <param name="end">Where the object ends in the data of the stream, when it was read.</param>
+    /// <exception cref="PdfFormatException">Reading it goes past what <see cref="Charge"/> allows.</exception>
     private PdfObject? ReadPacked(PackedObjects from, int i, PdfReader? file, out PdfFormatException? broken, out int end)
     {
         long room = from.Data.Length - from.First;
