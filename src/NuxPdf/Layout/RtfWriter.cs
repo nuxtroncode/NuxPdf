@@ -193,14 +193,11 @@ internal sealed class RtfWriter
             _firstPageIsBlank = i > 0;
             _inText = true;
             int start = body.Length;
-            _laterSectionStart = i > 0 ? start : -1;
             Blocks(body, section.BlockList, baseStyle, width, 0, null);
             ShowFirstPage(body);
             WriteBreak(body);
             _pagesBreak = _inText = false;
-            _laterSectionStart = -1;
-            // A section has at least one paragraph in RTF. LibreOffice shows its page only when that has a character:
-            // \~ is a space.
+            // A section has at least one paragraph in RTF.
             if (body.Length == start) body.Append(ParagraphOfASpace);
         }
 
@@ -370,7 +367,6 @@ internal sealed class RtfWriter
         if (cellEnd && blocks.Count == 0) sb.Append("\\pard").Append(Place(depth)).Append(CellEnd(depth)).Append('\n');
     }
 
-    private int _laterSectionStart = -1; // where the text of the section begins that is being written, for each but the first
     private bool _pageIsEmpty; // nothing that takes room was written since the section or the page began
     private bool _firstPageIsBlank; // nothing but blank paragraphs, spacers and lines was written since a section began, for each but the first
     private bool _breakIsDue;  // a new page is to be started, and nothing was written since
@@ -395,7 +391,7 @@ internal sealed class RtfWriter
     /// </summary>
     private void ShowFirstPage(RtfText sb)
     {
-        if (_firstPageIsBlank && !_pageIsEmpty) sb.Append(ParagraphOfASpace);
+        if (_firstPageIsBlank) sb.Append(ParagraphOfASpace);
         _firstPageIsBlank = false;
     }
 
@@ -422,12 +418,13 @@ internal sealed class RtfWriter
     private static bool IsLaidOut(Block block) =>
         block is Table table ? table.RowList.Count > 0 && (table.ColumnList.Count > 0 || table.RowList.Exists(row => row.CellList.Count > 0)) : block != null;
 
-    /// <summary>Whether a block writes no character: a blank paragraph, a spacer or a line, or a text frame of these.</summary>
+    /// <summary>Whether a block writes no character: a blank paragraph, a spacer, a line or a table without a cell, or a text frame of these.</summary>
     private static bool IsBlank(Block block) => block switch
     {
         PageBreak or Spacer or HorizontalLine => true,
         Paragraph p => string.IsNullOrEmpty(p.ListMarker) && p.Inlines.TrueForAll(inline => inline.Kind == InlineKind.Text && string.IsNullOrWhiteSpace(inline.Text)),
         TextFrame frame => frame.Content.BlockList.TrueForAll(IsBlank),
+        Layout.Table => !IsLaidOut(block),
         _ => false,
     };
 
@@ -614,8 +611,10 @@ internal sealed class RtfWriter
         var mergeLeft = new int[columnCount];
         var mergeSource = new TableCell?[columnCount];
         double savedRight = _rightEdge;
-        // LibreOffice puts a table that a section begins with on the page before, unless a paragraph with a character is in front of it.
-        bool startsSection = outside == 0 && sb.Length == _laterSectionStart && t.RowList.Count > 0;
+        // LibreOffice puts a table that a section begins with on the page before, also behind blank paragraphs, spacers and
+        // lines, unless a paragraph with a character is in front of it.
+        bool startsSection = outside == 0 && _firstPageIsBlank && t.RowList.Count > 0;
+        if (startsSection) _firstPageIsBlank = false;
         if (t.SpaceBefore > 0) sb.Append("\\pard").Append(Place(outside)).Append("\\sb0\\sa0\\sl-").Append(ExactLine(t.SpaceBefore)).Append(startsSection ? "\\slmult0\\fs2 \\~\\par\n" : "\\slmult0\\fs2\\par\n");
         else if (startsSection) sb.Append(ParagraphOfASpace);
         for (int r = 0; r < t.RowList.Count; r++)

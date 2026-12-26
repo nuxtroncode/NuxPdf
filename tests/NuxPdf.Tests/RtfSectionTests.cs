@@ -408,12 +408,28 @@ public static class RtfSectionTests
         }
     }
 
+    [Theory]
+    [InlineData("S")]
+    [InlineData("s")]
+    [InlineData("L")]
+    [InlineData("SLs")]
+    [InlineData("t")]
+    public static void ATableBehindBlankSpaceAtTheStartOfALaterSectionHasOneToo(string blank)
+    {
+        // NUXPDF-202: LibreOffice put the table, and the blank space, on the last page of the section before.
+        var sections = SectionsOf(Pages("P/" + blank + "nT/" + blank + "|n/P" + blank + "n").ToRtf());
+        const string character = "\\pard\\plain\\sb0\\sa0\\sl-20\\slmult0\\fs2 \\~\\par\n";
+        Assert.Contains(character + "\\trowd", sections[1]);
+        Equal("0 1 1 0", string.Join(" ", sections.Select(section => Regex.Matches(section, @"\\~").Count)), "once in each that begins so");
+    }
+
     /// <summary>
-    /// Each letter of a section is a block: t text, e a blank paragraph, s a spacer, l a line, f a frame with a blank paragraph,
+    /// Each letter of a section is a block: t text, e a blank paragraph, s a spacer, 0 one of no height, l a line, f a frame with a blank paragraph,
     /// n a list item without text, | a page break.
     /// </summary>
     [Theory]
     [InlineData("s", true)]
+    [InlineData("0", true)]
     [InlineData("l", true)]
     [InlineData("eesl", true)]
     [InlineData("f", true)]
@@ -438,6 +454,7 @@ public static class RtfSectionTests
                     case 't': section.AddParagraph("text"); break;
                     case 'e': section.AddParagraph(" "); break;
                     case 's': section.AddSpacer(12); break;
+                    case '0': section.AddSpacer(0); break;
                     case 'l': section.AddHorizontalLine(); break;
                     case 'f': section.AddTextFrame(0, 0, 40).AddParagraph(""); break;
                     case 'n': section.AddParagraph("").ListMarker = "1."; break;
