@@ -99,6 +99,9 @@ public static class RowBorderTests
         table.Border = Grid;
         // Four equal lines are one rectangle for each cell.
         Equal(4, Regex.Matches(ContentOf(doc.Render().Pages[0]), " re S").Count, "rectangles");
+        Row(table, "c", "d");
+        Equal(6, Regex.Matches(doc.ToRtf(), @"\\clbrdrt\\brdrs\\brdrw20").Count, "RTF: the top edge of each cell, in later rows too");
+        table.Rows.RemoveAt(2);
         var with = table.Border;
         table.RowBorder = with;
         string content = ContentOf(doc.Render().Pages[0]);
