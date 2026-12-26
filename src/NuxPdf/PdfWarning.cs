@@ -53,6 +53,8 @@ public enum PdfWarningKind
     /// should be, and an earlier version in the file is used. Or an object is missing, and only a protected PDF
     /// that is attached to the file has one with its number, which cannot be read without that protection.
     /// Or objects were taken from an attached PDF, and whether it is protected could not be found out.
+    /// Or pages were imported from a document whose form has a font or another resource that cannot be copied
+    /// and that none of the fields that came names: it was left out of the form of this document.
     /// Or the list of an object stream gives a place for an object where, by the objects of the stream, it does not start.
     /// </summary>
     ObjectUnreadable,

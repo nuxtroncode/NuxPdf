@@ -73,6 +73,10 @@ internal sealed class RemovedPages
     // Each kind of resources (UsedResources.Kinds) that removed pages have, and whether it is more than fonts. Pages can
     // share it, or the list of resources that it is in.
     private readonly Dictionary<PdfObject, bool> _kinds = new(ReferenceEqualityComparer.Instance);
+    // What removed pages showed and nothing that stays shows, as far as lists that stay name it, and the kinds of those lists
+    // that name it: a page can have a list of its own that names what all pages show (NUXPDF-174).
+    private readonly HashSet<PdfObject> _shownByRemoved = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<PdfObject> _own = new(ReferenceEqualityComparer.Instance);
     // The parts of a print job that stay, when a page may have been removed from one.
     private HashSet<PdfObject>? _parts;
     // What a page names as its part: of these, what does not stay goes, whatever it says that it is. Those in the tree were cut there.
@@ -198,7 +202,8 @@ internal sealed class RemovedPages
         if (catalog.GetDict("AcroForm") is { } form)
         {
             bool onlyXfa = PdfForm.OnlyXfa(_doc, form);
-            if (onlyXfa) _doc.Log.Note(PdfWarningKind.XfaFormNotRead, PdfForm.XfaMayKeepRemoved);
+            // An XFA form can only show what the file had when it was opened: not a page that was added or imported and removed again.
+            if (onlyXfa && _doc.RemovedAPageOfTheFile) _doc.Log.Note(PdfWarningKind.XfaFormNotRead, PdfForm.XfaMayKeepRemoved);
             if (form.GetArray("Fields") is { Count: > 0 } fields)
             {
                 PruneFields(fields, 0);
@@ -232,7 +237,9 @@ internal sealed class RemovedPages
 
         if (_fieldWent) _held.Add(_doc.XfaTakenOut);
         RemoveParts();
-        if (_kinds.Count > 0) TakeOutOfLists();
+        var read = new UsedResources();
+        FindWhatOnlyRemovedPagesShow(read);
+        if (_kinds.Count > 0 || _own.Count > 0) TakeOutOfLists(read);
         CutWhatIsLeft();
         RemoveLayers();
     }
@@ -249,9 +256,8 @@ internal sealed class RemovedPages
     /// nothing to do, unless nothing could be taken out. Nothing is changed before all of it was read, which a
     /// document opened in strict mode can refuse.
     /// </remarks>
-    private void TakeOutOfLists()
+    private void TakeOutOfLists(UsedResources read)
     {
-        var read = new UsedResources();
         var drawWith = new Dictionary<PdfDictionary, (UsedResources.Users Users, List<PdfDictionary> Holders)>(ReferenceEqualityComparer.Instance);
         // What is used of each kind of resources, by everything that has it, or null for all of it.
         var used = new Dictionary<PdfDictionary, HashSet<string>?>(ReferenceEqualityComparer.Instance);
@@ -260,10 +266,14 @@ internal sealed class RemovedPages
         var todo = new Stack<PdfObject>();
         // How many names of each list were gone into.
         var taken = new Dictionary<PdfDictionary, int>(ReferenceEqualityComparer.Instance);
+        // The lists of the pages, of all that they draw, and of what was met: see DrawingNames. All are known before a name is followed.
+        var drawing = new DrawingNames();
+        foreach (var page in _doc.Pages) drawing.AddPage(page.Dictionary);
+        foreach (var page in _removed) drawing.AddPage(page);
         void Visit(PdfObject reference)
         {
             if (reference is PdfRef { IsFontNotMadeYet: true }) return;
-            if (reference.Resolve() is var value && value is PdfDictionary or PdfArray or PdfStream && !_gone.Contains(value) && !_kinds.ContainsKey(value) && seen.Add(value)) todo.Push(value);
+            if (reference.Resolve() is var value && value is PdfDictionary or PdfArray or PdfStream && !_gone.Contains(value) && !_kinds.ContainsKey(value) && !_own.Contains(value) && seen.Add(value)) todo.Push(value);
         }
 
         Visit(_doc.Trailer);
@@ -273,11 +283,9 @@ internal sealed class RemovedPages
             if (next is PdfStream stream) { streamOf[stream.Dictionary] = stream; Visit(stream.Dictionary); continue; }
             var holder = (PdfDictionary)next;
             foreach (var value in holder.Entries.Values) Visit(value);
-            var list = holder.GetDict("Resources");
-            // A page that is not among the pages of the document, a template for one, can have them from a node above it.
-            if (list is null && IsPage(holder))
-                for (var (up, steps) = (holder.GetDict("Parent"), 0); up is not null && list is null && steps < MaxDepth; up = up.GetDict("Parent"), steps++) list = up.GetDict("Resources");
-            if (list is null || !UsedResources.Kinds.Any(kind => list.GetDict(kind) is { } names && _kinds.ContainsKey(names))) continue;
+            var list = ListOf(holder);
+            drawing.Add(list);
+            if (list is null || !UsedResources.Kinds.Any(kind => list.GetDict(kind) is { } names && (_kinds.ContainsKey(names) || _own.Contains(names)))) continue;
 
             if (!drawWith.TryGetValue(list, out var group)) drawWith[list] = group = (read.Of(list), []);
             group.Holders.Add(holder);
@@ -287,12 +295,17 @@ internal sealed class RemovedPages
             else if (holder.ContainsKey("CharProcs")) users.Holder(holder);
             // Nothing is drawn by a node above pages.
             else if (holder.GetName("Type") != "Pages") users.Doubt ??= "Something that NuxPdf does not know has the same list of resources as a page that was removed.";
+            // What a form, a font or an appearance draws under a name that the list lacks can draw with the list.
+            if (!IsPage(holder)) users.Doubt ??= users.FollowMissingNames(drawing);
             int from = taken.GetValueOrDefault(list);
             taken[list] = users.Names.Count;
             foreach (string kind in UsedResources.Kinds)
             {
-                if (list.GetDict(kind) is not { } names || !_kinds.ContainsKey(names)) continue;
+                if (list.GetDict(kind) is not { } names || !(_kinds.ContainsKey(names) || _own.Contains(names))) continue;
                 bool known = used.TryGetValue(names, out var those);
+                // What a list of its own names that no removed page showed stays in it, used or not, and leads on.
+                if (!known && _own.Contains(names))
+                    foreach (var value in names.Entries.Values) if (!_shownByRemoved.Contains(value)) Visit(value);
                 if (known && those is null) continue;
                 if (users.Doubt is not null)
                 {
@@ -308,8 +321,14 @@ internal sealed class RemovedPages
         foreach (var (_, group) in drawWith) if (group.Users.Doubt is { } doubt) _doc.CannotTell(doubt, _doc);
 
         var less = new Dictionary<PdfDictionary, PdfRef>(ReferenceEqualityComparer.Instance);
+        var lessOfOwn = new Dictionary<PdfDictionary, (PdfDictionary Left, PdfRef? Place)>(ReferenceEqualityComparer.Instance);
         foreach (var (names, those) in used)
         {
+            if (_own.Contains(names))
+            {
+                if (those is not null && NamedByPages.Without(names, those, _shownByRemoved.Contains) is { } left) lessOfOwn[names] = (left, null);
+                continue;
+            }
             if (those is not null && UsedResources.Only(names, those) is { } some) less[names] = new PdfRef(some);
             // Nothing that only removed pages show is in this one, or it was told of.
             else _kinds.Remove(names);
@@ -317,12 +336,155 @@ internal sealed class RemovedPages
         foreach (var (list, group) in drawWith)
         {
             PdfDictionary? made = null;
+            bool ofRemoved = false;
             foreach (string kind in UsedResources.Kinds)
-                if (list.GetDict(kind) is { } names && less.TryGetValue(names, out var some)) (made ??= new PdfDictionary(list))[kind] = some;
+            {
+                if (list.GetDict(kind) is not { } names) continue;
+                if (less.TryGetValue(names, out var some)) ((made ??= new PdfDictionary(list))[kind], ofRemoved) = (some, true);
+                else if (lessOfOwn.TryGetValue(names, out var own))
+                {
+                    // Written back where it stood, in the list or as an object, so that no object is added.
+                    if (list[kind] is PdfRef && own.Place is null) lessOfOwn[names] = own = (own.Left, new PdfRef(own.Left));
+                    (made ??= new PdfDictionary(list))[kind] = list[kind] is PdfRef ? own.Place! : own.Left;
+                }
+            }
             if (made is null) continue;
-            var place = new PdfRef(made);
-            foreach (var holder in group.Holders) holder["Resources"] = place;
+            PdfRef? place = ofRemoved ? new PdfRef(made) : null;
+            foreach (var holder in group.Holders) holder["Resources"] = ofRemoved || holder["Resources"] is not PdfDictionary ? place ??= new PdfRef(made) : made;
         }
+    }
+
+    /// <summary>The list of resources that something draws with. A page that is not among the pages of the document, a template for one, can have it from a node above it.</summary>
+    private PdfDictionary? ListOf(PdfDictionary holder)
+    {
+        var list = holder.GetDict("Resources");
+        if (list is null && IsPage(holder))
+            for (var (up, steps) = (holder.GetDict("Parent"), 0); up is not null && list is null && steps < MaxDepth; up = up.GetDict("Parent"), steps++) list = up.GetDict("Resources");
+        return list;
+    }
+
+    /// <summary>
+    /// A page, or a form, can have a list of its own that names what a removed page showed: some programs name the pictures of
+    /// all pages in the list of each. Finds what removed pages showed that such lists name and no page that stays shows
+    /// (<see cref="_shownByRemoved"/>), and the lists (<see cref="_own"/>), from which <see cref="TakeOutOfLists"/> then takes it.
+    /// </summary>
+    /// <remarks>
+    /// Most files end this early and without reading any content: when no list that stays names what the lists of the removed
+    /// pages name, or once a page that stays was found to show each such thing, as with a logo that all pages have.
+    /// </remarks>
+    private void FindWhatOnlyRemovedPagesShow(UsedResources read)
+    {
+        IEnumerable<(PdfDictionary Names, PdfRef Named, string Name)> Named(PdfDictionary? list)
+        {
+            foreach (string kind in NamedByPages.Kinds)
+                if (list?.GetDict(kind) is { } names)
+                    foreach (var (name, value) in names.Entries) if (value is PdfRef named) yield return (names, named, name);
+        }
+        var removed = _removed.Where(page => !_stays.Contains(page)).ToList();
+        var candidates = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
+        foreach (var page in removed) foreach (var (_, named, _) in Named(page.GetDict("Resources"))) candidates.Add(named);
+        if (candidates.Count == 0) return;
+
+        // The lists that stay and name one of them, whatever they are the lists of.
+        var seen = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
+        var todo = new Stack<PdfObject>();
+        var lists = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
+        void Visit(PdfObject reference)
+        {
+            if (reference is PdfRef { IsFontNotMadeYet: true }) return;
+            if (reference.Resolve() is var value && value is PdfDictionary or PdfArray or PdfStream && !_gone.Contains(value) && seen.Add(value)) todo.Push(value);
+        }
+        Visit(_doc.Trailer);
+        while (todo.TryPop(out var next))
+        {
+            if (next is PdfArray array) { foreach (var item in array.Items) Visit(item); continue; }
+            if (next is PdfStream stream) { Visit(stream.Dictionary); continue; }
+            var holder = (PdfDictionary)next;
+            foreach (var value in holder.Entries.Values) Visit(value);
+            if (ListOf(holder) is not { } list || !lists.Add(list)) continue;
+            foreach (var (names, named, _) in Named(list))
+                if (!_kinds.ContainsKey(names) && candidates.Contains(named)) { _shownByRemoved.Add(named); _own.Add(names); }
+        }
+        if (_own.Count == 0) return;
+
+        // Not what a page that stays shows: a page that does not name it in its list cannot show it. This comes first, as most
+        // files end here, with a logo that the first page that stays shows, and the removed pages are not read at all.
+        foreach (var page in _doc.Pages)
+        {
+            if (_shownByRemoved.Count == 0) break;
+            var list = page.Dictionary.GetDict("Resources");
+            if (!Named(list).Any(one => _own.Contains(one.Names) && _shownByRemoved.Contains(one.Named))) continue;
+            var users = read.Of(list!);
+            _doc.PagesReadForListsOfTheirOwn++;
+            users.Page(page.Dictionary);
+            if (users.Doubt is not null) continue;
+            foreach (string name in users.Names)
+                foreach (string kind in NamedByPages.Kinds) if (list!.GetDict(kind)?[name] is PdfRef named) _shownByRemoved.Remove(named);
+        }
+        if (_shownByRemoved.Count == 0) { _own.Clear(); return; }
+
+        // Of these, what the removed pages show, themselves or by a form or font with a list of its own. Where content cannot be read, that may be all that the list names.
+        var shown = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
+        var asked = new HashSet<(PdfObject, PdfDictionary)>();
+        void Shows(PdfObject by, PdfDictionary list, int depth)
+        {
+            if (depth > MaxDepth || !asked.Add((by, list))) return;
+            var users = read.Of(list);
+            if (depth == 0) { _doc.PagesReadForListsOfTheirOwn++; users.Page((PdfDictionary)by); } else users.Holder(by);
+            var used = users.Doubt is null ? new HashSet<string>(users.Names, StringComparer.Ordinal) : null;
+            foreach (string kind in UsedResources.Kinds)
+            {
+                if (list.GetDict(kind) is not { } names) continue;
+                foreach (var (name, value) in names.Entries)
+                {
+                    if (used?.Contains(name) == false) continue;
+                    if (value is PdfRef) shown.Add(value);
+                    Below(value, list, depth + 1);
+                }
+            }
+        }
+        // What has a list of its own shows what it uses of that: a form or a pattern, a font and each of its glyphs, and what a graphics
+        // state draws by itself, which are the form of its mask, its font and, for a pattern that is a shading, the state of that.
+        void Below(PdfObject value, PdfDictionary? list, int depth)
+        {
+            if (depth > MaxDepth) return;
+            switch (value.Resolve())
+            {
+                case PdfStream drawn when drawn.Dictionary.GetName("Subtype") != "Image":
+                    if (drawn.Dictionary.GetDict("Resources") is { } own && !ReferenceEquals(own, list)) Shows(drawn, own, depth);
+                    break;
+                case PdfDictionary font when font.GetDict("CharProcs") is { } glyphs:
+                    var ofFont = font.GetDict("Resources");
+                    if (ofFont is not null && !ReferenceEquals(ofFont, list)) Shows(font, ofFont, depth);
+                    // Each glyph is asked once, whatever leads to the font: one with a list of its own shows what it uses of that.
+                    if (!asked.Add((glyphs, glyphs))) break;
+                    foreach (var glyph in glyphs.Entries.Values)
+                        if (glyph.Resolve() is PdfStream drawing && drawing.Dictionary.GetDict("Resources") is { } ofGlyph && !ReferenceEquals(ofGlyph, ofFont)) Shows(drawing, ofGlyph, depth);
+                    break;
+                case PdfDictionary state when state.ContainsKey("SMask") || state.ContainsKey("ExtGState") || state.ContainsKey("Font"):
+                    if (!asked.Add((state, list ?? state))) break;
+                    if (state.Get("SMask") is PdfDictionary mask && mask["G"] is { } group) Below(group, list, depth + 1);
+                    if (state.Get("ExtGState") is PdfDictionary inner) Below(inner, list, depth + 1);
+                    if (state.GetArray("Font") is { Count: > 0 } set) Below(set.Items[0], list, depth + 1);
+                    break;
+            }
+        }
+        void Looks(PdfObject look) => Below(look, null, 1);
+        foreach (var page in removed)
+        {
+            if (page.GetDict("Resources") is { } list) Shows(page, list, 0);
+            // What its annotations look like, where that has a list of its own: each for a state or not, and the icons of a button.
+            foreach (var item in page.GetArray("Annots")?.Items ?? [])
+                foreach (string key in new[] { "AP", "MK" })
+                    foreach (var (_, look) in (item.Resolve() as PdfDictionary)?.GetDict(key)?.Entries ?? [])
+                    {
+                        if (look.Resolve() is PdfDictionary states) foreach (var state in states.Entries.Values) Looks(state);
+                        else Looks(look);
+                    }
+        }
+        _shownByRemoved.IntersectWith(shown);
+
+        _own.RemoveWhere(names => !((PdfDictionary)names).Entries.Values.Any(_shownByRemoved.Contains));
     }
 
     /// <summary>

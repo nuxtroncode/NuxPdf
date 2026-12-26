@@ -20,9 +20,12 @@ public static class RtfCostTests
         double seconds = watch.Elapsed.TotalSeconds;
 
         // Black is the first in the list: it is that of the document's text.
-        Equal(runs, Regex.Matches(rtf, @"\\red\d").Count, "colours in the list");
+        // From a certain number on, near colours share one, as RTF cannot number so many.
+        const int exact = 28_670;
+        True(Regex.Matches(rtf, @"\\red\d").Count is >= exact and <= 32_766, "colours in the list");
         var numbers = Regex.Matches(rtf, @"\\cf(\d+) x").Select(match => int.Parse(match.Groups[1].Value)).ToList();
-        True(numbers.SequenceEqual(Enumerable.Range(1, runs)), "each run has its own colour");
+        Equal(runs, numbers.Count);
+        True(numbers.Take(exact).SequenceEqual(Enumerable.Range(1, exact)), "each of the first runs has its own colour");
         InTime(seconds < 4, $"{runs:N0} runs with a colour each took {seconds:0.0} s");
     }
 

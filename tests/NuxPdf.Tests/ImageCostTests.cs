@@ -411,6 +411,10 @@ public static class ImageCostTests
                 PngReader.Picture? picture = null, before = null;
                 var was = ThreadCpu.Cost(() => before = PngReader.Read(png, PdfImageOptions.Default, asBefore: true));
                 var now = ThreadCpu.Cost(() => picture = PngReader.Read(png, PdfImageOptions.Default));
+                // Once in many runs of the whole suite, two buffers of 98,352 bytes together were counted for a reading that
+                // takes them in no other run. What a picture allocates too much it allocates every time: the least of three counts.
+                for (int again = 0; again < 2 && now.Bytes > was.Bytes * 11 / 10; again++)
+                    now.Bytes = Math.Min(now.Bytes, ThreadCpu.Cost(() => PngReader.Read(png, PdfImageOptions.Default)).Bytes);
                 string what = $"{length:N0} bytes{(inOrder ? "" : ", and one after them")}: {picture!.Pixels.Length:N0} in the PDF, {before!.Pixels.Length:N0} before, {picture.PixelsHow}";
                 if (!inOrder) True(!picture.Own && picture.Pixels.Span.SequenceEqual(before.Pixels.Span), what + ": as before");
                 else True(picture.Own && picture.Pixels.Span.SequenceEqual(data) && (length == most

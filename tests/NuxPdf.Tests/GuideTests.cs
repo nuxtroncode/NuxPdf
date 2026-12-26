@@ -342,7 +342,7 @@ public static class GuideTests
     private static double Number(Group group) => double.Parse(group.Value, CultureInfo.InvariantCulture);
 
     /// <summary>Where the text ends on the line whose letters stand at y, measured in the saved file with the widths of its font.</summary>
-    private static double EndOfLine(PdfPage page, double y) => PageContent.Of(page).Texts.Where(text => Math.Abs(text.Y - y) < 0.05).Max(text => text.Right);
+    private static double EndOfLine(PdfPage page, double y) => PageContent.Of(page).Texts.Where(text => Math.Abs(text.Y - y) < 0.05).Max(text => text.ShownRight);
 
     private static void Close(double expected, double actual, double within, string what) =>
         True(Math.Abs(expected - actual) <= within, FormattableString.Invariant($"{what}: expected {expected:0.###} but was {actual:0.###}"));
@@ -363,7 +363,7 @@ public static class GuideTests
         var content = PageContent.Of(page);
         foreach (var text in content.Texts.Where(text => text.Value.Trim() != ""))
         {
-            True(text.X >= margin - 0.05 && text.Right <= paper.Width - margin + 0.05, $"\"{text.Value}\" is between the margins of {file}");
+            True(text.X >= margin - 0.05 && text.ShownRight <= paper.Width - margin + 0.05, $"\"{text.Value}\" is between the margins of {file}");
             True(text.Size >= 8.5, $"\"{text.Value}\" is {text.Size} points");
             var behind = content.Fills.LastOrDefault(fill => fill.Area.X <= text.X && fill.Area.X + fill.Area.Width >= text.X
                 && fill.Area.Y <= text.Y && fill.Area.Y + fill.Area.Height >= text.Y)?.Color ?? PdfColor.White;
@@ -789,7 +789,7 @@ public static class GuideTests
             {
                 var stamp = PageContent.Of(page).Texts.Where(text => text.Y < 72).ToList();
                 True(stamp.Count > 0, "the stamp is above the text of the page");
-                Close(page.Width - PdfUnit.Mm(10), stamp.Max(text => text.Right), 0.05, "the stamp ends 10 mm from the right edge");
+                Close(page.Width - PdfUnit.Mm(10), stamp.Max(text => text.ShownRight), 0.05, "the stamp ends 10 mm from the right edge");
                 Close(PdfUnit.Mm(10) + font.Ascent, stamp[0].Y, 1, "the top of the stamp is 10 mm from the top edge");
             }
         },
@@ -825,8 +825,8 @@ public static class GuideTests
             Close(PageSize.A4.Height, page.Width, 0.01, "A4 across");
             var lines = PageContent.Of(page).Texts.GroupBy(text => Math.Round(text.Y, 1)).OrderBy(line => line.Key).ToList();
             Equal(3, lines.Count, "the lines of the certificate: the long name takes one;");
-            foreach (var line in lines) Close(page.Width / 2, (line.Min(text => text.X) + line.Max(text => text.Right)) / 2, 1, "the middle of a line");
-            True(lines[1].Max(text => text.Right) - lines[1].Min(text => text.X) > 0.97 * (page.Width - PdfUnit.Mm(40)), "the name is as wide as the room between the margins");
+            foreach (var line in lines) Close(page.Width / 2, (line.Min(text => text.X) + line.Max(text => text.ShownRight)) / 2, 1, "the middle of a line");
+            True(lines[1].Max(text => text.ShownRight) - lines[1].Min(text => text.X) > 0.97 * (page.Width - PdfUnit.Mm(40)), "the name is as wide as the room between the margins");
             True(lines[0].Key > page.Height * 0.4 && lines[2].Key < page.Height * 0.6, "the three lines are in the middle of the page");
         },
         ["StampEveryPage"] = run =>
@@ -1033,7 +1033,7 @@ public static class GuideTests
             var texts = PageContent.Of(page).Texts;
             var boxes = Enumerable.Range(0, 3).Select(i => texts.Where(text => text.Y > 72 + i * 60 && text.Y < 72 + i * 60 + 40).ToList()).ToList();
             Equal(texts.Count, boxes.Sum(box => box.Count), "every line stands in a box");
-            True(texts.All(text => text.X >= 71.9 && text.Right <= 72 + 150.1), "no line is wider than its box");
+            True(texts.All(text => text.X >= 71.9 && text.ShownRight <= 72 + 150.1), "no line is wider than its box");
             string Text(int box) => string.Join(" ", boxes[box].OrderBy(text => text.Y).Select(text => text.Value.Trim()));
             Equal(14, boxes[0].Single().Size, "the short name has the largest size");
             Equal("The Honourable Society of Example Valley Residents", Text(1), "the long one is whole");
@@ -1161,7 +1161,7 @@ public static class GuideTests
             var logo = page.Pictures.Single();
             Close(left, logo.Area.X, 0.01, "the logo starts at the left margin");
             Close(90, logo.Area.Width, 0.01, "the width of the logo");
-            Close(right, page.Texts.Where(text => text.Value.Contains("Springfield")).Max(text => text.Right), 0.05, "the address ends at the right margin");
+            Close(right, page.Texts.Where(text => text.Value.Contains("Springfield")).Max(text => text.ShownRight), 0.05, "the address ends at the right margin");
             // Each label stands above its value.
             foreach (var (label, value) in new[] { ("Number", "R-1042"), ("Customer", "Jules Fairhaven"), ("Ready on", "12 March 2027") })
             {
@@ -1208,11 +1208,11 @@ public static class GuideTests
             double edge = PdfUnit.Mm(10);
             Equal(2, page.Lines.Count(line => line.IsVertical && (Math.Abs(line.X1 - edge) < 0.01 || Math.Abs(line.X1 - (PageSize.A5.Width - edge)) < 0.01)), "the sides of the frame");
             var title = page.Texts.Single(text => text.Value == "An evening of chamber music");
-            Close(PageSize.A5.Width / 2, (title.X + title.Right) / 2, 0.05, "the title is one line in the middle");
+            Close(PageSize.A5.Width / 2, (title.X + title.ShownRight) / 2, 0.05, "the title is one line in the middle");
             foreach (string time in new[] { "19:30", "20:05", "20:50", "21:25" })
             {
                 var at = page.Texts.Single(text => text.Value.EndsWith(time));
-                Close(PageSize.A5.Width - PdfUnit.Mm(20), at.Right, 0.05, time + " ends at the right margin");
+                Close(PageSize.A5.Width - PdfUnit.Mm(20), at.ShownRight, 0.05, time + " ends at the right margin");
                 True(page.Dots.Count(dot => Math.Abs(dot.Y - at.Y) < 0.05) > 10, "dots lead to " + time);
             }
         },
@@ -1232,7 +1232,7 @@ public static class GuideTests
             }
             // The amounts end above each other, at the padding of the last column: those of the lines and the totals.
             var ends = PageContent.Of(pdf.Pages[1]).Texts.GroupBy(text => Math.Round(text.Y, 1)).OrderBy(line => line.Key)
-                .Select(line => line.Max(text => text.Right)).SkipLast(1).ToList();
+                .Select(line => line.Max(text => text.ShownRight)).SkipLast(1).ToList();
             True(ends.Count(end => Math.Abs(end - (PageSize.A4.Width - PdfUnit.Mm(20) - 4)) < 0.05) >= 5, "the header, the last lines and the three totals end at the same place");
             Pages(run, "invoice-2027-015.pdf", 1);
         },

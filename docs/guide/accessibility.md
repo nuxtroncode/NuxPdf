@@ -57,12 +57,16 @@ doc.Save("accessible.pdf");
 
 - Headings, paragraphs, lists, tables with their header cells, pictures with their descriptions, links
   and a table of contents are tagged, in reading order.
+- Where a line wraps, or you break it, and where a tab stands between two texts, there is a space for software that reads
+  the tags, so that the words on both sides stay apart. Where a word is divided there is none.
 - List items that follow each other, of every level, are tagged as one list. Anything between two items, such as
   a paragraph without a marker, starts another.
 - Each cell of a header row is tagged as the header of its column (`Scope`). A cell cannot be marked as the
   header of its row.
 - Headers, footers, borders, backgrounds and the dots before a page number are marked as decoration,
   so a screen reader skips them.
+- A link in a header or a footer has a tag all the same, as every link must. The same link on all pages has one, after the
+  content of the document, so that it is not read on every page.
 - The language, the title and the metadata of the document are written.
 
 ## A table that is only layout

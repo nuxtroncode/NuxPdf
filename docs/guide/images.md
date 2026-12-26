@@ -152,7 +152,11 @@ The image claims to be 30,000 by 30,000 pixels, 900,000,000 in all. Images of mo
   | `MaxDecodedSize` | 134,217,728 bytes (128 MB) | A PNG image when it is decoded: its rows as the file stores them, or its samples as they go into the PDF, whichever is more. |
 
   Both are checked against the header of the file, before anything is decoded. A megabyte is
-  1,048,576 bytes, here and in the messages.
+  1,048,576 bytes, here and in the messages. `FromStream` stops reading as soon as the header is beyond a limit, or the
+  first bytes are not those of a PNG or JPEG image.
+
+  No limit is on the length of the file itself: behind a sound header, `FromStream` reads up to 2 GB, and holds them.
+  A service that takes files from strangers should bound the size of an upload, as web servers do.
 
   100 million pixels are more than a sheet of A3 paper scanned at 600 dots per inch (70 million) and
   than most photos (12 to 100 million). 128 MB are the colour scan of an A4 sheet at 600 dots per inch

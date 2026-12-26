@@ -857,11 +857,23 @@ public sealed partial class PdfForm
 
     internal static PdfRef? NormalAppearance(PdfDictionary widget)
     {
-        var n = widget.GetDict("AP")?["N"];
+        var appearance = widget.GetDict("AP");
+        var n = appearance?["N"];
         if (n is null) return null;
-        if (n.Resolve() is PdfStream) return n as PdfRef;
-        if (n.Resolve() is PdfDictionary states && widget.GetName("AS") is { Length: <= LongestState } state) return states[state] as PdfRef;
+        if (n.Resolve() is PdfStream) return n as PdfRef ?? Referred(appearance!, "N");
+        if (n.Resolve() is PdfDictionary states && widget.GetName("AS") is { Length: <= LongestState } state) return states[state] as PdfRef ?? (states[state] is PdfStream ? Referred(states, state) : null);
         return null;
+    }
+
+    /// <summary>
+    /// A drawing that a program put into the widget itself gets a reference, which stands there from now on: page content
+    /// names a drawing by a reference, and the next question finds the same one.
+    /// </summary>
+    private static PdfRef Referred(PdfDictionary holder, string key)
+    {
+        var made = new PdfRef(holder[key]!);
+        holder[key] = made;
+        return made;
     }
 }
 

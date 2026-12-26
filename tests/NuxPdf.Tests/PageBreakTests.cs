@@ -39,7 +39,7 @@ public static partial class PageBreakTests
 
     /// <summary>How many lines of each label are on each page, as "A5 K45 | K5 N1".</summary>
     private static string Where(List<PageContent> pages, params string[] labels) => string.Join(" | ", pages.Select(page =>
-        string.Join(" ", labels.Select(label => (label, count: page.Texts.Count(t => t.Value.StartsWith(label) && t.Value.Length > label.Length && char.IsDigit(t.Value[label.Length]))))
+        string.Join(" ", labels.Select(label => (label, count: page.Texts.Count(t => t.Shown.StartsWith(label) && t.Shown.Length > label.Length && char.IsDigit(t.Shown[label.Length]))))
             .Where(x => x.count > 0).Select(x => x.label + x.count))));
 
     /// <summary>Every label is drawn once, on a page that holds text, and none beneath the bottom margin.</summary>
@@ -52,7 +52,7 @@ public static partial class PageBreakTests
             for (int i = 1; i <= count; i++)
             {
                 string text = $"{label}{i:000}";
-                var drawn = pages.SelectMany(page => page.Texts).Where(t => t.Value == text).ToList();
+                var drawn = pages.SelectMany(page => page.Texts).Where(t => t.Shown == text).ToList();
                 Equal(1, drawn.Count, $"how often {text} is drawn:");
                 True(drawn[0].Y <= bottom + 0.01, $"{text} is drawn at y={drawn[0].Y}, beneath the bottom margin at {bottom}");
             }
@@ -246,7 +246,7 @@ public static partial class PageBreakTests
         double cpu = ThreadCpu.Seconds() - started;
         True(cpu < 10, $"took {cpu:0.0} seconds of processor time");
         AllOnce(pages, Bottom, ("C", 120), ("L", 1));
-        Equal(header < 600, pages.Skip(1).All(page => page.Texts.Any(text => text.Value == "H001")), "the header row is repeated on each page:");
+        Equal(header < 600, pages.Skip(1).All(page => page.Texts.Any(text => text.Shown == "H001")), "the header row is repeated on each page:");
     }
 
     [Fact]
@@ -335,7 +335,7 @@ public static partial class PageBreakTests
         s.AddParagraph("N001");
         var pages = Pages(doc);
         Equal("A10 C3 R1 | I1 | D3 N1", Where(pages, "A", "C", "I", "D", "R", "N"));
-        True(pages.SelectMany(page => page.Texts).Where(text => text.Value.StartsWith('D')).All(text => text.Y <= Bottom), "the lines after it are on a page");
+        True(pages.SelectMany(page => page.Texts).Where(text => text.Shown.StartsWith('D')).All(text => text.Y <= Bottom), "the lines after it are on a page");
     }
 
     [Fact]
@@ -783,7 +783,7 @@ public static partial class PageBreakTests
             var pages = Pages(doc);
             AllOnce(pages, Bottom, ("B", fill), ("C", 1), ("N", 1));
             True(pages.All(page => page.Lines.All(l => Math.Max(l.Y1, l.Y2) <= Bottom + 0.01)), $"with {fill} lines, a line beneath the bottom margin: {Boxes(pages)}");
-            if (Where(pages, "B", "C").Split(" | ")[1] == $"B{fill - pages[0].Texts.Count(x => x.Value.StartsWith('B'))}") moved++;
+            if (Where(pages, "B", "C").Split(" | ")[1] == $"B{fill - pages[0].Texts.Count(x => x.Shown.StartsWith('B'))}") moved++;
         }
         True(moved > 0, "a row of the inner table went on to the next page");
     }
@@ -850,8 +850,8 @@ public static partial class PageBreakTests
                 // of them stays inside the right margin.
                 foreach (var t in pages.SelectMany(page => page.Texts))
                 {
-                    double right = t.X + new PdfFont(PdfFontFace.Helvetica, t.Size).MeasureWidth(t.Value);
-                    True(right <= 612 - 72 + 0.01, $"\"{t.Value}\" ends at {right}, beyond the right margin at {612 - 72}");
+                    double right = t.X + new PdfFont(PdfFontFace.Helvetica, t.Size).MeasureWidth(t.Shown);
+                    True(right <= 612 - 72 + 0.01, $"\"{t.Shown}\" ends at {right}, beyond the right margin at {612 - 72}");
                 }
                 found++;
             }

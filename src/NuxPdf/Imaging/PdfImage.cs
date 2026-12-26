@@ -119,15 +119,18 @@ public sealed class PdfImage
     }
 
     /// <summary>
-    /// Loads a JPEG or PNG image from a stream, which is read to its end, with the limits that apply by default
-    /// (<see cref="PdfImageOptions.Default"/>).
+    /// Loads a JPEG or PNG image from a stream, with the limits that apply by default (<see cref="PdfImageOptions.Default"/>).
+    /// The stream is read to its end, or until its first bytes show that it is no such image or is larger than the limits allow.
     /// </summary>
     /// <param name="stream">The content of the image file.</param>
     /// <exception cref="PdfNotSupportedException">The content is not a JPEG or PNG image, is damaged, or is larger than the limits allow. The message says which.</exception>
     /// <remarks>The picture is unchanged in the document. Hidden data in the file, such as the place where a photo was taken or a copyright note, is left out: see <see cref="PdfImage"/>.</remarks>
     public static PdfImage FromStream(Stream stream) => FromStream(stream, PdfImageOptions.Default);
 
-    /// <summary>Loads a JPEG or PNG image from a stream, which is read to its end.</summary>
+    /// <summary>
+    /// Loads a JPEG or PNG image from a stream. The stream is read to its end, or until its first bytes show that it is no
+    /// such image or is larger than the limits allow.
+    /// </summary>
     /// <param name="stream">The content of the image file.</param>
     /// <param name="options">How large the image may be.</param>
     /// <exception cref="PdfNotSupportedException">The content is not a JPEG or PNG image, is damaged, or is larger than <paramref name="options"/> allow. The message says which.</exception>
@@ -144,15 +147,56 @@ public sealed class PdfImage
     {
         using var ms = new MemoryStream();
         var buffer = new byte[81920];
+        long next = 0;
+        bool looksRight = false;
         for (int read; (read = stream.Read(buffer)) > 0;)
         {
             // A stream need not have an end.
             if (read > most - ms.Length) throw new PdfNotSupportedException("The image is larger than 2 GB, which is more than NuxPdf can hold.");
             ms.Write(buffer, 0, read);
+            // What its first bytes are enough to refuse is not read further. Loading them says why, as for the whole file.
+            if (!looksRight && IsRefusedByItsStart(ms.GetBuffer().AsSpan(0, (int)ms.Length), options, ref next, out looksRight)) break;
         }
         if (ms.Length == 0 && stream.CanSeek && stream.Position > 0)
             throw new PdfNotSupportedException($"{NothingToLoad} The stream holds nothing from where it stands, so set {nameof(Stream.Position)} to 0 before the call.");
         return Load(ms.ToArray(), options);
+    }
+
+    /// <summary>Whether the start of a file is enough to refuse it: it is no image, or its header says that it is larger than the limits allow.</summary>
+    /// <param name="start">The first bytes of the file: all that were read so far.</param>
+    /// <param name="limits">How large the image may be.</param>
+    /// <param name="next">Where the next segment of a JPEG file or the next chunk of a PNG file starts, which is kept from call to call: 0 at first.</param>
+    /// <param name="passed">Whether the header was found and is within the limits, so that more bytes change nothing.</param>
+    private static bool IsRefusedByItsStart(ReadOnlySpan<byte> start, PdfImageOptions limits, ref long next, out bool passed)
+    {
+        passed = false;
+        // The fewest bytes with which the message says what else the file is.
+        if (start.Length < 12) return false;
+        if (start.StartsWith((ReadOnlySpan<byte>)[0x89, (byte)'P', (byte)'N', (byte)'G']))
+        {
+            if (start.Length < PngReader.HeaderEnd) return false;
+            if (next == 0) passed = !PngReader.IsBeyond(start, limits);
+            return !passed && PngReader.HasAllBeforeData(start, ref next, out passed);
+        }
+        if (start[0] != 0xFF || start[1] != 0xD8) return true;
+        // The segments up to the one that has the size, as LoadJpeg steps over them.
+        next = Math.Max(next, 2);
+        while (next + 9 < start.Length)
+        {
+            var at = start[(int)next..];
+            int marker = at[1];
+            if (at[0] != 0xFF || marker == 0xFF) { next++; continue; }
+            if (marker is 0xD8 or 0x01 or (>= 0xD0 and <= 0xD7)) { next += 2; continue; }
+            int length = BinaryPrimitives.ReadUInt16BigEndian(at[2..]);
+            if (marker is >= 0xC0 and <= 0xCF and not (0xC4 or 0xC8 or 0xCC))
+            {
+                if (at.Length < 2 + length) return false;
+                passed = (long)BinaryPrimitives.ReadUInt16BigEndian(at[5..]) * BinaryPrimitives.ReadUInt16BigEndian(at[7..]) <= limits.MaxPixels;
+                return !passed;
+            }
+            next += 2 + length;
+        }
+        return false;
     }
 
     /// <summary>

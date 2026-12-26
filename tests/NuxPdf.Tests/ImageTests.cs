@@ -498,4 +498,97 @@ public static class ImageTests
         Equal(PdfImage.FromBytes(file).PixelWidth, PdfImage.FromStream(new MemoryStream(file), PdfImageOptions.Default, file.Length).PixelWidth);
         Assert.Throws<PdfNotSupportedException>(() => PdfImage.FromStream(new MemoryStream(file), PdfImageOptions.Default, file.Length - 1));
     }
+
+    // A JPEG file up to the end of its frame header, with a segment of a program in front of that.
+    private static byte[] StartOfJpeg(int width, int height, int before, byte marker = 0xC0) =>
+        [0xFF, 0xD8, 0xFF, 0xE1, (byte)((before + 2) >> 8), (byte)(before + 2), .. new byte[before], 0xFF, marker, 0, 11, 8,
+            (byte)(height >> 8), (byte)height, (byte)(width >> 8), (byte)width, 1, 1, 0x11, 0];
+
+    public static TheoryData<string, byte[]> WhatTheStartOfAFileRefuses()
+    {
+        byte[] png = HostileFiles.PngOfZeros(8000, 8000, 2, 8);
+        return new()
+        {
+            { "no image", new byte[12] },
+            { "a GIF image", [.. "GIF89a"u8, .. new byte[20]] },
+            { "a PNG image of too many pixels", HostileFiles.PngOfZeros(8000, 8001, 0, 8)[..33] },
+            { "a PNG image of too many bytes", png[..33] },
+            { "a PNG image with a palette", HostileFiles.PngOfZeros(8000, 8000, 3, 1)[..33] },
+            { "a JPEG image of too many pixels", StartOfJpeg(8000, 8001, 10) },
+            { "a JPEG image with much in front", StartOfJpeg(8000, 8001, 65000) },
+            { "a lossless JPEG image", StartOfJpeg(8000, 8001, 10, 0xC3) },
+        };
+    }
+
+    [Theory]
+    [MemberData(nameof(WhatTheStartOfAFileRefuses))]
+    public static void AStreamIsNotReadFurtherWhenItsStartIsEnoughToRefuseIt(string what, byte[] start)
+    {
+        // NUXPDF-202: up to 2 GB were read before the header was looked at.
+        var limits = new PdfImageOptions { MaxPixels = 64_000_000, MaxDecodedSize = 128_000_000 };
+        var endless = new Endless(start);
+        string message = Assert.Throws<PdfNotSupportedException>(() => PdfImage.FromStream(endless, limits, 1_000_000)).Message;
+        True(endless.Given <= start.Length + 81920, $"{what}: {endless.Given} bytes read");
+        // It is told what is told of the whole file.
+        Assert.Equal(Assert.Throws<PdfNotSupportedException>(() => PdfImage.FromBytes([.. start, .. new byte[200]], limits)).Message, message);
+    }
+
+    [Theory]
+    [InlineData(2, false)]
+    [InlineData(3, false)]
+    [InlineData(2, true)]
+    public static void AStreamIsToldTheSizeThatItsFileIsTold(int colorType, bool headerAgain)
+    {
+        // The transparency, which counts, is in a chunk behind the header. And of two headers the last one holds.
+        byte[] png = HostileFiles.PngOfZeros(101, 57, colorType, 8), small = HostileFiles.PngOfZeros(1, 1, colorType, 8);
+        byte[] file = headerAgain ? [.. png[..33], .. small[8..]] : [.. png[..33], 0, 0, 0, 6, .. "tRNS"u8, 0, 1, 0, 2, 0, 3, 0, 0, 0, 0, .. png[33..]];
+        var limits = new PdfImageOptions { MaxDecodedSize = 15 };
+        string? told = Record.Exception(() => PdfImage.FromBytes(file, limits))?.Message;
+        Equal(headerAgain, told is null, "loaded");
+        Equal(told, Record.Exception(() => PdfImage.FromStream(new MemoryStream(file), limits))?.Message, "at once");
+        Equal(told, Record.Exception(() => PdfImage.FromStream(new Drops(file), limits))?.Message, "in drops");
+    }
+
+    /// <summary>A stream that gives one byte at a time, as a slow connection can.</summary>
+    private sealed class Drops(byte[] data) : MemoryStream(data)
+    {
+        public override int Read(Span<byte> buffer) => base.Read(buffer[..Math.Min(1, buffer.Length)]);
+        public override int Read(byte[] buffer, int offset, int count) => base.Read(buffer, offset, Math.Min(1, count));
+    }
+
+    [Theory]
+    [InlineData("logo.png")]
+    [InlineData("logo-gray.png")]
+    [InlineData("photo.jpg")]
+    public static void AnImageThatComesInDropsIsTheSameImage(string name)
+    {
+        byte[] file = File.ReadAllBytes(Asset(name));
+        var (whole, drops) = (PdfImage.FromBytes(file), PdfImage.FromStream(new Drops(file)));
+        Equal((whole.PixelWidth, whole.PixelHeight), (drops.PixelWidth, drops.PixelHeight));
+        True(whole.ToFile().Span.SequenceEqual(drops.ToFile().Span), "the picture is the same");
+        // At the limit it is loaded, and at one pixel less it is not.
+        long pixels = (long)whole.PixelWidth * whole.PixelHeight;
+        PdfImage.FromStream(new Drops(file), new PdfImageOptions { MaxPixels = pixels });
+        var slow = new Drops(file);
+        Assert.Contains("MaxPixels", Assert.Throws<PdfNotSupportedException>(() => PdfImage.FromStream(slow, new PdfImageOptions { MaxPixels = pixels - 1 })).Message);
+        True(slow.Position < file.Length, $"refused after {slow.Position} of {file.Length} bytes");
+    }
+
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(0, 16)]
+    [InlineData(2, 8)]
+    [InlineData(2, 16)]
+    [InlineData(3, 1)]
+    [InlineData(3, 8)]
+    [InlineData(4, 8)]
+    [InlineData(6, 16)]
+    public static void TheStartOfAPngFileIsNotRefusedWhereTheFileIsLoaded(int colorType, int bits)
+    {
+        // The least limit with which the whole file is loaded is enough for its start, and one byte less refuses that.
+        byte[] png = HostileFiles.PngOfZeros(101, 57, colorType, bits);
+        long least = Enumerable.Range(1, 100_000).First(size => Record.Exception(() => PdfImage.FromBytes(png, new PdfImageOptions { MaxDecodedSize = size })) is null);
+        True(!PngReader.IsBeyond(png.AsSpan(0, PngReader.HeaderEnd), new PdfImageOptions { MaxDecodedSize = least }), "within the limit");
+        True(PngReader.IsBeyond(png.AsSpan(0, PngReader.HeaderEnd), new PdfImageOptions { MaxDecodedSize = least - 1 }), "beyond it");
+    }
 }

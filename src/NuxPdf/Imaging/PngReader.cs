@@ -341,6 +341,45 @@ internal static class PngReader
                 $"Images of more than {Number(limits.MaxPixels)} pixels are not loaded. Raise {nameof(PdfImageOptions)}.{nameof(PdfImageOptions.MaxPixels)} if this image is one you trust.");
     }
 
+    /// <summary>How many bytes of a PNG file it takes to have its header: the signature and the first chunk, which is the header.</summary>
+    internal const int HeaderEnd = 33;
+
+    /// <summary>
+    /// Whether <see cref="Read"/> refuses a file for the size its header claims, going by the first <see cref="HeaderEnd"/>
+    /// bytes alone. False where they are not enough to tell: Read then says what it finds.
+    /// </summary>
+    internal static bool IsBeyond(ReadOnlySpan<byte> start, PdfImageOptions limits)
+    {
+        if (BinaryPrimitives.ReadUInt32BigEndian(start[8..]) != 13 || BinaryPrimitives.ReadUInt32BigEndian(start[12..]) != IHDR) return false;
+        long width = BinaryPrimitives.ReadUInt32BigEndian(start[16..]), height = BinaryPrimitives.ReadUInt32BigEndian(start[20..]);
+        if (width > MostPixelsOnASide || height > MostPixelsOnASide || width * height > limits.MaxPixels) return true;
+        int bits = start[24], channels = start[25] switch { 0 or 3 => 1, 2 => 3, 4 => 2, 6 => 4, _ => 0 };
+        // The least it is decoded: each row as it is stored, or the samples, those of a palette's colours being three.
+        long stored = height * ((width * channels * bits + 7) / 8 + 1), samples = width * height * (start[25] == 3 ? 3 : channels);
+        return Math.Max(stored, samples) > Math.Min(limits.MaxDecodedSize, MostBytesOfPixels);
+    }
+
+    /// <summary>
+    /// Whether the start of a file that <see cref="IsBeyond"/> refuses has all that <see cref="Read"/> says of its size:
+    /// the chunks in front of the picture's data, one of which may give it transparency. More than 64 KB is not waited for.
+    /// </summary>
+    /// <param name="start">The first bytes of the file: all that were read so far.</param>
+    /// <param name="next">Where the next chunk starts, which is kept from call to call: 0 at first.</param>
+    /// <param name="again">Whether the file has another header. Read goes by the last one, so the first is not enough to refuse it.</param>
+    internal static bool HasAllBeforeData(ReadOnlySpan<byte> start, ref long next, out bool again)
+    {
+        again = false;
+        for (next = Math.Max(next, HeaderEnd); next + 8 <= start.Length;)
+        {
+            var chunk = start[(int)next..];
+            uint type = BinaryPrimitives.ReadUInt32BigEndian(chunk[4..]);
+            if (type is IDAT or IEND) return true;
+            if (again = type == IHDR) return false;
+            next += 12L + BinaryPrimitives.ReadUInt32BigEndian(chunk);
+        }
+        return start.Length > 65_536;
+    }
+
     /// <summary>Reads a PNG file.</summary>
     /// <param name="file">The bytes of the file. They are only read.</param>
     /// <param name="limits">How large the image may be.</param>

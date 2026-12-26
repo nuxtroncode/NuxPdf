@@ -48,7 +48,7 @@ public static class ReferenceSignaturePageTests
         Equal(Signers, signers.Count);
         Equal(Signers, signers.Select(signer => signer.Name).Distinct().Count(), "Different names:");
         foreach (var (name, _) in signers)
-            Assert.Single(Page.Texts, text => text.Value == name);
+            Assert.Single(Page.Texts, text => text.Shown == name);
         // Nothing on the page is outside the margins.
         Assert.All(Page.Texts, text => Assert.True(Inside(text.Box, InsideTheMargins), $"\"{text.Value}\" is outside the margins: {text.Box}."));
     }
@@ -98,14 +98,14 @@ public static class ReferenceSignaturePageTests
             var rule = rules[signer - 1];
             foreach (var (name, offset) in new[] { ($"/sig{signer}/", 0.0), ($"/date{signer}/", DateTab) })
             {
-                var anchor = Assert.Single(Page.Texts, text => text.Value == name);
+                var anchor = Assert.Single(Page.Texts, text => text.Shown == name);
                 // Invisible: white on the white paper, and small.
                 Equal((7.0, PdfColor.White), (anchor.Size, anchor.Color), name);
                 // The signature anchor at the left end of the rule, the date anchor at the tab stop.
                 Near(rule.X1 + offset, anchor.X, $"{name} starts at");
                 // It stands on the rule: its baseline is above the rule and less than a line away from it.
                 Assert.True(anchor.Y < rule.Y1 && rule.Y1 - anchor.Y < 7, $"{name} has its baseline at {anchor.Y:0.###} and its rule is at {rule.Y1:0.###}.");
-                Assert.True(anchor.Right <= rule.X2, $"{name} ends after its rule does.");
+                Assert.True(anchor.ShownRight <= rule.X2, $"{name} ends after its rule does.");
                 Assert.True(Inside(anchor.Box, InsideTheMargins), $"{name} is outside the margins: {anchor.Box}.");
             }
         }
@@ -119,23 +119,23 @@ public static class ReferenceSignaturePageTests
     {
         var rules = Rules();
         var signers = SignaturePage.Signers();
-        var dates = Page.Texts.Where(text => text.Value == "Date").ToList();
+        var dates = Page.Texts.Where(text => text.Shown == "Date").ToList();
         Equal(Signers, dates.Count, "\"Date\" on the page:");
 
         for (int signer = 1; signer <= Signers; signer++)
         {
             var rule = rules[signer - 1];
             var (name, role) = signers[signer - 1];
-            var nameText = Assert.Single(Page.Texts, text => text.Value == name);
+            var nameText = Assert.Single(Page.Texts, text => text.Shown == name);
 
             Equal("Arimo-Bold", nameText.Font);
             Near(rule.X1, nameText.X, $"{name} starts at");
             Assert.True(nameText.Y > rule.Y1 && nameText.Y - rule.Y1 < 14, $"{name} is not on the line beneath its rule.");
             // "Date" is on the line of the name, at the tab stop, which is where the date anchor is too.
             var date = Assert.Single(dates, text => Math.Abs(text.Y - nameText.Y) < 0.01 && Math.Abs(text.X - (rule.X1 + DateTab)) < 0.01);
-            Near(Page.Texts.Single(text => text.Value == $"/date{signer}/").X, date.X);
+            Near(Page.Texts.Single(text => text.Shown == $"/date{signer}/").X, date.X);
             // The role is the line after, and still in the row of this signer.
-            var roleText = Assert.Single(Page.Texts, text => text.Value == role && Math.Abs(text.X - rule.X1) < 0.01 && text.Y > nameText.Y && text.Y - nameText.Y < 12);
+            var roleText = Assert.Single(Page.Texts, text => text.Shown == role && Math.Abs(text.X - rule.X1) < 0.01 && text.Y > nameText.Y && text.Y - nameText.Y < 12);
             Assert.True(roleText.Box.Bottom < rule.Y1 + RowHeight - 8, $"The role of {name} runs into the room of the next signer.");
         }
     }

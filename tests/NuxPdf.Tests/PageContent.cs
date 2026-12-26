@@ -41,6 +41,19 @@ internal sealed class PageContent
         /// ones that the file gives no widths for is measured by the widths every reader has for it.
         /// </summary>
         public IReadOnlyList<double> Starts { get; init; } = [];
+        /// <summary>
+        /// What is seen of the run: without the one space that a line of tagged content ends with where it is broken (NUXPDF-204),
+        /// or that stands before more text of its line. A second space stays, and so does one in decoration or in content without
+        /// a tag: NuxPdf writes none at the end of a line there.
+        /// </summary>
+        public string Shown => EndsWithSpace ? Value[..^1] : Value;
+        /// <summary>Where <see cref="Shown"/> ends.</summary>
+        public double ShownRight => EndsWithSpace ? EndBeforeLast : Right;
+        private bool EndsWithSpace => Tag.Length > 0 && Artifact is null && ActualText is null && Value is [.., not ' ', ' '];
+        /// <summary>Where the character before the last one ends, without the kerning between the two.</summary>
+        internal double EndBeforeLast { get; init; }
+        /// <summary>The characters as a reader of the tags gets them.</summary>
+        public string Read => ActualText ?? Value;
         public double Right => X + Width;
         /// <summary>The box of the run: from its start to its end, and from the font's ascent to its descent.</summary>
         public PdfRect Box => new(X, Y - Ascent, Width, Ascent + Descent);
@@ -80,8 +93,8 @@ internal sealed class PageContent
     public List<(double X, double Y, Text Run)> Dots =>
         Texts.Where(text => text.Value.Length > 0 && text.Value.All(c => c == '.')).SelectMany(text => text.Starts.Select(x => (x, text.Y, text))).ToList();
 
-    /// <summary>The text of the page in the order it is drawn, the runs joined by one space.</summary>
-    public string AllText => string.Join(" ", Texts.Select(text => text.Value));
+    /// <summary>The text that is seen on the page in the order it is drawn, the runs joined by one space.</summary>
+    public string AllText => string.Join(" ", Texts.Select(text => text.Shown));
 
     public static PageContent Of(PdfPage page) => new(page);
 
@@ -215,6 +228,7 @@ internal sealed class PageContent
             double advance = 0;     // in text space, along the line
             bool widthKnown = true;
             var starts = new List<double>();
+            double beforeLast = 0, ended = 0;   // where the last two characters end
             var matrix = textMatrix.Then(state.Ctm);
             foreach (object part in parts)
             {
@@ -238,6 +252,7 @@ internal sealed class PageContent
                     }
                     // Tc comes after every character (ISO 32000-1, 9.3.2).
                     advance += state.CharacterSpacing;
+                    (beforeLast, ended) = (ended, advance);
                 }
             }
             var (x, y) = OnPaper(matrix, 0, 0);
@@ -245,7 +260,7 @@ internal sealed class PageContent
             if (Math.Abs(endY - y) > 0.0001) throw new NotSupportedException("Text that is not level is not read.");
             double size = state.FontSize * Math.Abs(matrix.D);
             Texts.Add(new Text(text.ToString(), x, y, widthKnown ? endX - x : double.NaN, size, font.Ascent / 1000 * size, font.Descent / 1000 * size,
-                state.FillColor, font.Name, state.Clip, Tag(), Artifact()) { ActualText = marked.FirstOrDefault(entry => entry.Actual != null).Actual, Starts = starts });
+                state.FillColor, font.Name, state.Clip, Tag(), Artifact()) { ActualText = marked.FirstOrDefault(entry => entry.Actual != null).Actual, Starts = starts, EndBeforeLast = OnPaper(matrix, beforeLast, 0).X });
             textMatrix = new Matrix(1, 0, 0, 1, advance, 0).Then(textMatrix);
         }
 

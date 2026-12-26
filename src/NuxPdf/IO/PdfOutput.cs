@@ -83,6 +83,15 @@ internal sealed class PdfOutput
     {
         if (_numbers.TryGetValue(r, out int n)) return n;
         if (r.File is { } other && !ReferenceEquals(other, _file)) throw OfAnotherFile(r.Number);
+        // A reference that a program made to another reference is the object at the end, not an object that is only a
+        // reference. Not where the references go round in a ring, which lead to no object, and not the copy of an object
+        // that is only a reference in the file it was imported from: that stays as the file has it.
+        if (r.File is null && !r.OnlyAReferenceInItsFile && r.AsRead is PdfRef)
+        {
+            var last = r;
+            for (int steps = 0; steps < PdfObject.LongestChain && last is { File: null, OnlyAReferenceInItsFile: false, AsRead: PdfRef further }; steps++) last = further;
+            if (last.File is not null || last.AsRead is not PdfRef) return _numbers[r] = NumberOf(last);
+        }
         if (Shared?.For(r) is { } one && !ReferenceEquals(one, r)) return _numbers[r] = _numbers.TryGetValue(one, out n) ? n : Enqueue(one, Shared.IsLast(one) ? _last : _pending);
         // Written already, or about to be, for a dictionary or an array that holds the stream itself. A stream that
         // something holds has been read, so nothing needs to be read to know this.

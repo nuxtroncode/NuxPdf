@@ -210,6 +210,7 @@ public sealed partial class PdfDocument : IDisposable
         if (!AsOpened) return;
         AsOpened = false;
         _pagesAsOpened = null;
+        _namesAsOpened = null;
         UsedByItsPages = null;
     }
 
@@ -290,6 +291,89 @@ public sealed partial class PdfDocument : IDisposable
         foreach (var page in _pages.Select(page => page.Dict).Concat(_removedPages).Distinct(ReferenceEqualityComparer.Instance)) UsedResources.Count((PdfDictionary)page!, lists);
         _pagesOfLists = (lists, Touches);
         return lists;
+    }
+
+    /// <summary>
+    /// What the lists of the pages, those that were removed too, and of everything they draw have under the names of what can draw, as the
+    /// document is now. The lists of a file may name about as much as the file has bytes: a file can pack long lists into little, and
+    /// then all of a list is kept, as where its content cannot be read.
+    /// </summary>
+    /// <remarks>
+    /// It is made anew for each call of an import, and gone through only when a name is asked for. An answer of an earlier call could
+    /// be old: whoever was given a list of the document can write to it later, without a sign of that, and a form that came to stand
+    /// under a name since would not be followed, so that what it draws would be cut from a list. Only a document that is
+    /// <see cref="AsOpened"/> keeps it for its calls: nothing of it was handed out, so nothing of it can have changed.
+    /// </remarks>
+    internal DrawingNames NamesThatDraw()
+    {
+        if (AsOpened && _namesAsOpened is { } kept) return kept;
+        var names = new DrawingNames(_file is null ? long.MaxValue : ListEntriesFree + _file.Length / BytesPerListEntry);
+        foreach (var page in _pages.Select(page => page.Dict).Concat(_removedPages)) names.AddPage(page);
+        _namesAsOpened = AsOpened ? names : null;
+        return names;
+    }
+    private DrawingNames? _namesAsOpened;
+    /// <summary>What the lists of some pages alone have under each name, as they are now: not the lists of what they name.</summary>
+    internal DrawingNames NamesOf(IEnumerable<PdfDictionary> pages)
+    {
+        var names = new DrawingNames(_file is null ? long.MaxValue : ListEntriesFree + _file.Length / BytesPerListEntry, below: false);
+        foreach (var page in pages) names.AddPage(page);
+        return names;
+    }
+    /// <summary>For the tests: whether what the lists have under each name is kept for the next call.</summary>
+    internal bool KeepsNamesThatDraw => AsOpened && _namesAsOpened is not null;
+    internal const long ListEntriesFree = 100_000, BytesPerListEntry = 2;
+
+    private (NamedByPages Named, int Touches, bool AsOpened, ulong Print)? _namedByPages;
+    /// <summary>For the tests of what an import costs: how many entries of the lists of the pages were gone through to see what they name.</summary>
+    internal long ListEntriesCounted => _namedByPages?.Named.Steps ?? 0;
+    /// <summary>For the tests of what a save after RemovePage costs: how many pages, removed ones and ones that stay, were read to see what leaves lists of their own.</summary>
+    internal int PagesReadForListsOfTheirOwn;
+    /// <summary>For the same tests: how often that count was begun anew.</summary>
+    internal int NamedCountedAnew;
+
+    /// <summary>
+    /// What the lists of the pages name, those of removed pages too, for a state of the document as <see cref="PagesOfLists"/>, and within the same bound as <see cref="NamesThatDraw"/>.
+    /// </summary>
+    /// <remarks>
+    /// <para>The count decides nothing about what a page shows. An entry leaves a list only when the content that draws with the
+    /// list does not name it, which is found out for each call; the count then says whether it is another page's, and so goes,
+    /// or the page's own, and so stays. A count that is old or wrong can therefore keep an entry that could go, or take out
+    /// one that nothing names, and never one that is shown.</para>
+    /// <para>So it is kept over a touch: a program that splits a file can touch it between the calls, or remove a page of it, and
+    /// all lists of the file would be counted again each time. What was counted holds while the same pages, removed ones too,
+    /// have the same lists with the same kinds and as many entries in each, which a sum over the pages tells; in which order the
+    /// pages stand does not matter, as removed pages count. An entry that a program put in the place of another is not seen.</para>
+    /// </remarks>
+    private NamedByPages NamedByItsPages()
+    {
+        if (_namedByPages is { } known && known.Touches == Touches && known.AsOpened == AsOpened) return known.Named;
+        var pages = _pages.Select(page => page.Dict).Concat(_removedPages).Distinct<PdfDictionary>(ReferenceEqualityComparer.Instance).ToList();
+        static int Id(object? one) => one is null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(one);
+        ulong same = (ulong)pages.Count;
+        foreach (var page in pages)
+        {
+            var list = page.GetDict("Resources");
+            ulong print = unchecked((ulong)(uint)Id(page) * 0x9E3779B97F4A7C15UL + (uint)Id(list));
+            if (list is not null)
+                foreach (string kind in NamedByPages.Kinds)
+                {
+                    var names = list.GetDict(kind);
+                    print = unchecked((print ^ (print >> 29)) * 0xBF58476D1CE4E5B9UL + (uint)Id(names));
+                    print = unchecked((print ^ (print >> 32)) * 0x94D049BB133111EBUL + (uint)(names?.Entries.Count ?? 0));
+                }
+            // A sum: the same pages in another order are the same.
+            same = unchecked(same + (print ^ (print >> 31)));
+        }
+        if (_namedByPages is { } before && before.AsOpened == AsOpened && before.Print == same)
+        {
+            _namedByPages = (before.Named, Touches, AsOpened, same);
+            return before.Named;
+        }
+        var named = new NamedByPages(pages, PagesOfLists(), _file is null ? long.MaxValue : ListEntriesFree + _file.Length / BytesPerListEntry);
+        NamedCountedAnew++;
+        _namedByPages = (named, Touches, AsOpened, same);
+        return named;
     }
 
     /// <summary>How often imports from this document have asked one of its pages something, whatever was imported. For tests of what an import costs.</summary>
@@ -1041,7 +1125,7 @@ public sealed partial class PdfDocument : IDisposable
                 // needs no repair when it is opened again.
                 node["MediaBox"] = new PdfArray(0, 0, PageSize.Letter.Width, PageSize.Letter.Height);
             }
-            var page = new PdfPage(this, nodeRef as PdfRef ?? new PdfRef(node), node, loaded: true);
+            var page = new PdfPage(this, nodeRef as PdfRef ?? new PdfRef(node), node, loaded: true) { CameWithTheFile = true };
             // A page is turned by a multiple of 90 degrees or not at all. Anything else is read as the nearest
             // of them, and what is not a number as not turned.
             if (node.Get("Rotate") is { } turn && !(turn is PdfNumber { } degrees && degrees.Value % 90 == 0 && Math.Abs(degrees.Value) <= int.MaxValue))
@@ -1173,7 +1257,11 @@ public sealed partial class PdfDocument : IDisposable
         _pageOf.Remove(page.Dictionary);
         _wasPage.Add(page.Dictionary);
         _removedPages.Add(page.Dictionary);
+        RemovedAPageOfTheFile |= page.CameWithTheFile;
     }
+
+    /// <summary>Whether a page was removed that the file had when it was opened: not one that was added or imported since.</summary>
+    internal bool RemovedAPageOfTheFile { get; private set; }
 
     /// <summary>
     /// Moves a page to another place; the pages between move up or down by one. Links and bookmarks still lead to the

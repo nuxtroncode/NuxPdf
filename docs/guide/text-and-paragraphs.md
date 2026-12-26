@@ -284,7 +284,8 @@ doc.Save("lists-and-links.pdf");
   Set `LeftIndent` with it. The same rule holds: text that would touch the marker starts after it, and on
   the next line where no word has room there. A marker is one line and is not broken. The number of a heading that is
   set so, as in `AddHeading("Scope", 2).ListMarker = "2.1"`, is in its bookmark and in the table of contents too: "2.1 Scope".
-  For a screen reader it is a heading with its number, not an item of a list.
+  For a screen reader it is a heading with its number, not an item of a list. Every other paragraph with a marker is an item of
+  a list. One with a `StructureType` of its own, such as `"BlockQuote"`, is that within the item.
 - A paragraph with a border line at its left has the marker left of that line. A marker wider than the
   indent runs over the line, so give such a list a `LeftIndent` that is wide enough.
 - `AddLink(text, url)` is blue and underlined unless you pass a `TextStyle`. The address may be relative.
@@ -296,6 +297,7 @@ doc.Save("lists-and-links.pdf");
   first, and lets through `http`, `https` and `mailto`, for example.
 - Any paragraph can have a `Bookmark`. `AddInternalLink(text, bookmark)` jumps to it, and
   `AddPageReference(bookmark)` writes the number of the page it is on. That number is a link as well.
+  A number in a heading is in its bookmark and in the table of contents too.
   A bookmark in a header or a footer is on the first page of its section, unless a paragraph of the text has
   the same one.
   Where no paragraph has the bookmark, the link leads nowhere and the number is 0, and `doc.Warnings` has a
@@ -656,6 +658,8 @@ borders, tables with spans and borders, images, links and bookmarks. Known limit
 - **Layout.** The word processor does its own line and page breaking, so pagination can differ from
   the PDF. The content of a text frame is not at the frame's position: it is in the text flow, where
   the frame was added.
+  A spacer as tall as the text of a page or taller ends the page, as in the PDF. One that is less tall and does not fit is at
+  the top of the next page in LibreOffice, where in the PDF what does not fit is dropped.
 - **Page breaks.** The RTF has those of the PDF, and one more in two rare cases: after a table of contents that
   finds no heading, and after spacers whose heights add up to nothing. The PDF takes such a page for empty and
   leaves the page break out.
@@ -674,6 +678,7 @@ borders, tables with spans and borders, images, links and bookmarks. Known limit
 - **Paragraph borders in a word processor.** The marker of a list item with borders is expected to be
   inside the box, where in the PDF it is outside. Neighbouring paragraphs with the same borders may be
   joined into one box.
+- **Colors.** RTF has room for 32,767 colors. From the 28,671st different one on, a color is written as the nearest of 4,096.
 - **Styles.** Each paragraph carries its own formatting, and the styles you add are in the file's list
   of styles with theirs. The entries for `Normal` and the six heading styles hold no formatting, so
   text that is given one of them in the word processor does not take the look it has in NuxPdf.

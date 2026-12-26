@@ -363,12 +363,36 @@ public static class AccessibilityTests
         plain.StructureType = "H";
         Numbered(plain, "8");
         var pdf = doc.Render();
-        Equal("H1(Lbl) L(LI(Lbl LBody) LI(Lbl LBody)) H2(Lbl) L(LI(Lbl LBody) LI(Lbl LBody)) H3(Lbl) L(LI(Lbl LBody)) Table(TR(TD(H6(Lbl)))) H(Lbl)",
+        Equal("H1(Lbl) L(LI(Lbl LBody) LI(Lbl LBody)) H2(Lbl) L(LI(Lbl LBody) LI(Lbl LBody)) H3(Lbl) L(LI(Lbl LBody(BlockQuote))) Table(TR(TD(H6(Lbl)))) H(Lbl)",
             TagsIn(pdf.Structure.Root));
         // The number is read first, then the text.
         var texts = PageContent.OfAll(pdf.ToArray())[0].Texts;
         Equal("2:Lbl Payment:H1", string.Join(" ", texts.Take(2).Select(t => t.Value + ":" + t.Tag)));
 
         static void Numbered(Paragraph p, string number) => (p.ListMarker, p.LeftIndent) = (number, 40);
+    }
+
+    [Theory]
+    [InlineData("BlockQuote", "LBody(BlockQuote)")]
+    [InlineData("Note", "LBody(Note)")]
+    [InlineData("P", "LBody")]
+    [InlineData("LI", "LBody")]
+    [InlineData("LBody", "LBody")]
+    [InlineData("", "LBody")]
+    [InlineData(null, "LBody")]
+    public static void AListItemKeepsATypeOfItsOwn(string? type, string body)
+    {
+        // NUXPDF-202: the item was tagged as one, and that it is a quotation was lost.
+        var doc = new Document { Font = PdfFontFamily.Helvetica };
+        var s = doc.AddSection();
+        s.AddBullet("Before");
+        s.AddBullet("The text");
+        s.Blocks.OfType<Paragraph>().Last().StructureType = type;
+        s.AddBullet("After");
+        var pdf = doc.Render();
+        Equal($"L(LI(Lbl LBody) LI(Lbl {body}) LI(Lbl LBody))", TagsIn(pdf.Structure.Root));
+        var texts = PageContent.OfAll(TestOutput.Record(pdf.ToArray()))[0].Texts;
+        string tag = body == "LBody" ? "LBody" : type!;
+        Equal($"\u2022:Lbl The text:{tag}", string.Join(" ", texts.Skip(2).Take(2).Select(t => t.Value + ":" + t.Tag)));
     }
 }

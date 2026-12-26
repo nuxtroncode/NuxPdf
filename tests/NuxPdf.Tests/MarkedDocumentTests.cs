@@ -103,13 +103,13 @@ public static class MarkedDocumentTests
         for (int p = 0; p < pages.Count; p++)
         {
             var page = pages[p];
-            var marks = page.Texts.Where(text => PiecePattern.IsMatch(text.Value)).ToList();
-            foreach (var text in marks) all.Append(text.Value);
+            var marks = page.Texts.Where(text => PiecePattern.IsMatch(text.Shown)).ToList();
+            foreach (var text in marks) all.Append(text.Shown);
             // Where the header and footer leave the page less room than a line or two, a piece that cannot be
             // divided runs over the bottom margin, as the guide says, without a warning.
             double bottom = page.Height - marked.Margin + 0.01;
-            var footer = page.Texts.Where(text => text.Value.StartsWith("FTR", StringComparison.Ordinal) || text.Value.StartsWith("PG", StringComparison.Ordinal)).ToList();
-            var header = page.Texts.Where(text => text.Value == "HDR").ToList();
+            var footer = page.Texts.Where(text => text.Shown.StartsWith("FTR", StringComparison.Ordinal) || text.Shown.StartsWith("PG", StringComparison.Ordinal)).ToList();
+            var header = page.Texts.Where(text => text.Shown == "HDR").ToList();
             double top = header.Count == 0 ? marked.Margin : Math.Max(marked.Margin, header.Max(text => text.Y) + header[0].Size / 2);
             double end = footer.Count == 0 ? bottom : Math.Min(bottom, footer.Min(text => text.Y) - footer[0].Size);
             if (end - top < 2 * marked.LineHeight) continue;
@@ -117,8 +117,8 @@ public static class MarkedDocumentTests
             // a row with an exact height taller than the page. That a header is too tall says nothing of such lines.
             if (onItsPage ? doc.Warnings.Any(warning => warning.PageNumber == p + 1) : doc.Warnings.Any(warning => warning.Kind != LayoutWarningKind.HeaderOrFooterTooTall)) continue;
             foreach (var text in marks)
-                if (text.Y > bottom && MarkerPattern.Match(text.Value) is { Success: true } m)
-                    under.Add($"{text.Value} at {text.Y:0.#} on page {p + 1} of {page.Height:0.#}, in {marked.Where[int.Parse(m.Groups[1].Value)]}");
+                if (text.Y > bottom && MarkerPattern.Match(text.Shown) is { Success: true } m)
+                    under.Add($"{text.Shown} at {text.Y:0.#} on page {p + 1} of {page.Height:0.#}, in {marked.Where[int.Parse(m.Groups[1].Value)]}");
         }
         var count = new Dictionary<string, int>();
         foreach (Match m in MarkerPattern.Matches(all.ToString())) count[m.Value] = count.GetValueOrDefault(m.Value) + 1;
@@ -141,7 +141,7 @@ public static class MarkedDocumentTests
         if (notInRtf.Count > 0) problems.Add($"{notInRtf.Count} lines missing from the RTF, such as {string.Join(", ", notInRtf.Take(3))}");
         if (noEmptyPage)
             for (int p = 0; p < pages.Count; p++)
-                if (pages[p] is { Lines.Count: 0, Fills.Count: 0, Pictures.Count: 0 } empty && !empty.Texts.Any(text => PiecePattern.IsMatch(text.Value) || text.Value == "HROW"))
+                if (pages[p] is { Lines.Count: 0, Fills.Count: 0, Pictures.Count: 0 } empty && !empty.Texts.Any(text => PiecePattern.IsMatch(text.Shown) || text.Shown == "HROW"))
                     problems.Add($"page {p + 1} shows nothing but the header and footer");
         if (under.Count > 0)
             problems.Add($"{under.Count} lines beneath the bottom margin without a warning, such as {string.Join(", ", under.Take(3))}");
