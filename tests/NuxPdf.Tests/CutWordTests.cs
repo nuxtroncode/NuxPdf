@@ -7,7 +7,7 @@ using static TestSupport;
 /// <summary>The warning for a word or a number that is wider than its table cell and goes on in the next line.</summary>
 public static class CutWordTests
 {
-    private const LayoutWarningKind Kind = LayoutWarningKind.WordCut;
+    private const LayoutWarningKind Kind = LayoutWarningKind.ColumnTooNarrow;
 
     private static Document NewDocument(double fontSize = 10) => new() { Font = PdfFontFamily.Helvetica, FontSize = fontSize, Tagged = false };
 

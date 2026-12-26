@@ -236,7 +236,7 @@ public static partial class PageBreakTests
         t.AddRow("one", "two", text);
         doc.Render();
         // That a word is cut in the column is a warning of its own: see CutWordTests.
-        var others = doc.Warnings.Where(w => w.Kind != LayoutWarningKind.WordCut).ToList();
+        var others = doc.Warnings.Where(w => w.Kind != LayoutWarningKind.ColumnTooNarrow).ToList();
         Equal(narrower, others.Count);
         True(others.All(w => w.Kind == LayoutWarningKind.TableMadeNarrower), "only the table made narrower is reported");
     }

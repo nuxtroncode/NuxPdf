@@ -53,7 +53,7 @@ doc.Save("table.pdf");
   inside the cell. That leaves the text hardly any room: it then has a letter to a line.
 - A word or a number that is wider than its column is cut and goes on in the next line of the cell: in a column of
   60 points, `1,234,567,890.00` is `1,234,567,` with `890.00` beneath it. `doc.Warnings` then has a warning of the kind
-  `WordCut`, one for each such column of a table. Its message names the first word or number that was cut, the page, the
+  `ColumnTooNarrow`, one for each such column of a table. Its message names the first word or number that was cut, the page, the
   column, and the width that has room for all that were cut there. Make the document with the longest values the
   columns will hold, and look at the warnings.
 - Text that reads well in two lines gives no such warning: a part number that goes on after its hyphen

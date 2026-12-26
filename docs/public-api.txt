@@ -78,6 +78,7 @@ NuxPdf.Layout.LayoutWarning.PageNumber: int { get; }
 NuxPdf.Layout.LayoutWarning.Source: object? { get; }
 NuxPdf.Layout.LayoutWarning.ToString(): override string
 NuxPdf.Layout.LayoutWarning: sealed class : IEquatable<LayoutWarning>, in NuxPdf
+NuxPdf.Layout.LayoutWarningKind.ColumnTooNarrow = 11
 NuxPdf.Layout.LayoutWarningKind.ColumnWithoutRoom = 6
 NuxPdf.Layout.LayoutWarningKind.ContentClipped = 0
 NuxPdf.Layout.LayoutWarningKind.DuplicateBookmark = 7
@@ -89,7 +90,6 @@ NuxPdf.Layout.LayoutWarningKind.RowTallerThanPage = 1
 NuxPdf.Layout.LayoutWarningKind.SpanTallerThanPage = 2
 NuxPdf.Layout.LayoutWarningKind.TableMadeNarrower = 4
 NuxPdf.Layout.LayoutWarningKind.TextFrameTooSmall = 10
-NuxPdf.Layout.LayoutWarningKind.WordCut = 11
 NuxPdf.Layout.LayoutWarningKind: enum of int, in NuxPdf
 NuxPdf.Layout.Margins.Bottom: double { get; init; }
 NuxPdf.Layout.Margins.Deconstruct(out double Top, out double Right, out double Bottom, out double Left): void

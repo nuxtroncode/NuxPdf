@@ -1415,7 +1415,7 @@ internal sealed class RowFragment : TableRowsFragment
         var (table, column, span) = (cut.Column.Table, cut.Column.Column, cut.Column.Span);
         // Rounded up, so that the width named is enough.
         string enough = Points(Math.Ceiling(cut.Column.Needed * 100 - 0.0001) / 100);
-        rc.Warnings.Add(new LayoutWarning(LayoutWarningKind.WordCut,
+        rc.Warnings.Add(new LayoutWarning(LayoutWarningKind.ColumnTooNarrow,
             $"\"{cut.Text}\" in {(span == 1 ? $"column {column}" : $"a cell across columns {column} to {column + span - 1}")} of a table in {Where(rc)} on page {rc.PageNumber}{TableStart(table)} is wider than its cell, " +
             $"so it was cut in two after \"{cut.Start}\" and goes on in the next line. {(span == 1 ? "The column is" : "These columns are")} {Points(cut.Column.Width)} points wide; {enough} points have room for each word and number that was cut there.",
             rc.PageNumber, table));

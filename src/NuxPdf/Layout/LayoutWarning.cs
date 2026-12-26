@@ -92,7 +92,7 @@ public enum LayoutWarningKind
     /// anywhere in an address, a path, a code of letters and digits mixed that has 32 characters or more, or a text of more
     /// than 60, and between the characters of a script without spaces, such as Chinese.
     /// </summary>
-    WordCut,
+    ColumnTooNarrow,
 }
 
 /// <summary>
@@ -134,7 +134,7 @@ public sealed class LayoutWarning : IEquatable<LayoutWarning>
     /// The part of the document the warning is about, or null. For a table row with an exact height it is the
     /// <see cref="TableRow"/>; for a cell that spans rows, the row the cell starts in. For
     /// <see cref="LayoutWarningKind.TableMadeNarrower"/>, <see cref="LayoutWarningKind.ColumnWithoutRoom"/> and
-    /// <see cref="LayoutWarningKind.WordCut"/> it is the <see cref="Table"/>, for
+    /// <see cref="LayoutWarningKind.ColumnTooNarrow"/> it is the <see cref="Table"/>, for
     /// <see cref="LayoutWarningKind.HeaderOrFooterTooTall"/> the <see cref="Section"/>, for
     /// <see cref="LayoutWarningKind.TextFrameTooSmall"/> the <see cref="TextFrame"/>. For
     /// <see cref="LayoutWarningKind.MissingCharacter"/>, <see cref="LayoutWarningKind.RightToLeftText"/> and
