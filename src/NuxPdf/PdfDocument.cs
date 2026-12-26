@@ -1342,6 +1342,9 @@ public sealed partial class PdfDocument : IDisposable
         Touch();
         OnlyImportedInto = only;
         FieldTreeChanges++;
+        // What was said of a field that went with its page goes first: the request to draw the fields is not carried on for it.
+        try { source.FollowRemovedPages(); }
+        catch (PdfFormatException) { }
         if (!_importers.TryGetValue(source, out var importer)) _importers[source] = importer = new Importer(source, this);
         // The objects of an opened file are read on demand, so damage in what the pages need is found here. The
         // reader reports it as a warning of the source, or throws PdfFormatException for a source that was

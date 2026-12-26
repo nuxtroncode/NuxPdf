@@ -410,4 +410,40 @@ public static class FieldsOfRemovedPagesTests
             if (whole) said = now; else Equal(said, now);
         }
     }
+
+    /// <summary>All that is read of a field that was kept in a variable is that of the entry that is left.</summary>
+    [Fact]
+    public static void AKeptFieldIsTheEntryThatIsLeft()
+    {
+        byte[] file = Form(ofPage1: "/MaxLen 3 /Ff 1");
+        foreach (var (read, expected) in new (Func<PdfFormField, object?>, object?)[]
+        {
+            (field => field.Dictionary.GetText("V"), "of page 2"),
+            (field => field.MaxLength, null),
+            (field => field.IsReadOnly, false),
+        })
+        {
+            var doc = PdfDocument.Open(file);
+            var twice = doc.Form!["twice"];
+            Equal(3, twice.MaxLength);
+            True(twice.IsReadOnly, "the first entry is read-only");
+            doc.RemovePage(0);
+            Equal(expected, read(twice));
+        }
+    }
+
+    /// <summary>What only NuxPdf asked viewers for, because of a field that went with its page, is not carried into another document.</summary>
+    [Fact]
+    public static void ARequestToDrawFieldsIsNotImportedForAFieldThatWent()
+    {
+        foreach (bool ofTheFile in new[] { false, true })
+        {
+            var source = PdfDocument.Open(Form(ofTheFile ? "/NeedAppearances true" : ""));
+            source.Form!["first"].SetValue("\u4e2d\u6587");
+            source.RemovePage(0);
+            var target = new PdfDocument();
+            target.ImportPages(source);
+            Equal(ofTheFile, target.Catalog.GetDict("AcroForm")!.ContainsKey("NeedAppearances"));
+        }
+    }
 }

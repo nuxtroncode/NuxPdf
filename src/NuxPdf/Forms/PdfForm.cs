@@ -889,6 +889,7 @@ public sealed class PdfFormField
     {
         get
         {
+            _form.Follow();
             _form.HandsOut();
             return _dict;
         }
@@ -986,6 +987,7 @@ public sealed class PdfFormField
     {
         get
         {
+            _form.Follow();
             return Kind;
         }
     }
@@ -1009,6 +1011,7 @@ public sealed class PdfFormField
     {
         get
         {
+            _form.Follow();
             return (Flags & 1) != 0;
         }
     }
