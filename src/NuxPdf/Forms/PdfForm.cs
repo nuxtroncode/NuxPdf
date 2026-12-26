@@ -972,7 +972,7 @@ public sealed class PdfFormField
         }
     }
 
-    private StateTexts ReadStates() => _form.States.TextsOf(_form.States.Of(AllWidgets().Select(one => one.Widget)));
+    private StateTexts ReadStates() => _form.States.Of(AllWidgets().Select(one => one.Widget));
 
     /// <summary>
     /// For drop-downs and lists: the values of the options, in the order of the file, each for

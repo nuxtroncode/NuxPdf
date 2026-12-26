@@ -78,6 +78,70 @@ public static class ButtonStateNameTests
         Equal("", On(doc), "off:");
     }
 
+    /// <summary>A value that is no state is not given the text of one: no button is on, and a program that compares the two would think so.</summary>
+    [Theory]
+    [InlineData("/#C3#A4", "/b")]
+    [InlineData("/#FE#FF#00#E4", "/b")]
+    [InlineData("/#C3#A4", "/#FE#FF#00#E4")]
+    public static void AValueThatIsNoStateIsNotReadAsOne(string first, string second)
+    {
+        var field = Group([first, second], "/V /#E4").Form!["f"];
+        Equal("\uDCE4", field.Value);
+        Assert.False(field.States.Contains(field.Value!), "it is a state");
+    }
+
+    /// <summary>
+    /// Short lists of states beside a long one that is shared: before it, after it and between two. Each field is read as if its
+    /// list were its own, and thousands of them read the long list once.
+    /// </summary>
+    [Fact]
+    public static void AListOfStatesThatFieldsShareIsReadOnceBesideTheirOwn()
+    {
+        const int count = 1000, states = 5000;
+        string Many(int from, int to) => string.Join(' ', Enumerable.Range(from, to - from).Select(i => $"/n{i}#E4 5 0 R"));
+        PdfDocument Fields(int count, params string[] lists) => PdfDocument.Open(RawPdf.Build("/Root 1 0 R", [
+            $"<</Type /Catalog /Pages 2 0 R /AcroForm <</Fields [{string.Concat(Enumerable.Range(0, count).Select(i => $"<</T (f{i}) /FT /Btn /Ff 32768 /V /q#E4 /Kids [{string.Join(' ', lists.Select(list => $"<</Subtype /Widget /Rect [0 0 9 9] /AP <</N {list}>>>>"))}]>> "))}]>>>>",
+            "<</Type /Pages /Kids [3 0 R] /Count 1>>", "<</Type /Page /Parent 2 0 R /MediaBox [0 0 600 600]>>", "null",
+            RawPdf.Stream("/Type /XObject /Subtype /Form /BBox [0 0 10 10]", "0 0 10 10 re f"u8.ToArray()), $"<<{Many(0, states)}>>", $"<<{Many(states, states + 150)}>>"]));
+
+        var doc = Fields(count, "6 0 R", "<</own#E4 5 0 R>>");
+        HostileFormTests.Costs(20 * HostileFormTests.MB, "reading the values of 1,000 fields", () => { foreach (var field in doc.Form!.Fields) Equal("qä", field.Value); });
+        HostileFormTests.Costs(200 * HostileFormTests.MB, "reading the states of 1,000 fields", () => { foreach (var field in doc.Form!.Fields) Equal(states + 1, field.States.Count); });
+
+        // n1 reads as another state does in each of these, so that both keep their bytes; a state in both lists is one.
+        foreach (var (lists, first, last) in new[] {
+            (new[] { "6 0 R", "<</n1#C3#A4 5 0 R /z#E4 5 0 R /n2#E4 5 0 R>>" }, "n0ä n1\uDCE4 n2ä", "n4999ä n1ä zä"),
+            (["<</n1#C3#A4 5 0 R /z#E4 5 0 R>>", "6 0 R"], "n1ä zä n0ä n1\uDCE4 n2ä", "n4998ä n4999ä"),
+            (["<</n1#C3#A4 5 0 R /n0#E4 5 0 R>>", "6 0 R"], "n1ä n0ä n1\uDCE4 n2ä n3ä", "n4998ä n4999ä"),
+            (["6 0 R", "<</n1#C3#A4 5 0 R /z#E4 5 0 R>>", "7 0 R"], "n0ä n1\uDCE4 n2ä", "n5148ä n5149ä") })
+        {
+            var field = Fields(1, lists).Form!["f0"];
+            string all = string.Join(' ', field.States);
+            True(all.StartsWith(first + " ", StringComparison.Ordinal) && all.EndsWith(" " + last, StringComparison.Ordinal), $"the states of {string.Join(' ', lists)}");
+            Equal(field.States.Count, field.States.Distinct().Count(), "different states:");
+            foreach (string state in new[] { "n1ä", "n1\uDCE4", "n4999ä" })
+            {
+                field.SetValue(state);
+                Equal(state, field.Value, "set by what States gives:");
+            }
+        }
+    }
+
+    /// <summary>Fields of one name that share their buttons and the texts of them are looked at once.</summary>
+    [Fact]
+    public static void TextsThatFieldsOfOneNameShareAreLookedAtOnce()
+    {
+        const int count = 2000;
+        string buttons = string.Concat(Enumerable.Range(0, count).Select(i => $"<</Subtype /Widget /Rect [0 0 9 9] /AS /Off /AP <</N <</{i} 5 0 R>>>>>> "));
+        var doc = PdfDocument.Open(RawPdf.Build("/Root 1 0 R", [
+            $"<</Type /Catalog /Pages 2 0 R /AcroForm <</Fields [{string.Concat(Enumerable.Repeat("<</T (f) /FT /Btn /Ff 32768 /Kids 4 0 R /Opt 6 0 R>> ", count))}]>>>>",
+            "<</Type /Pages /Kids [3 0 R] /Count 1>>", "<</Type /Page /Parent 2 0 R /MediaBox [0 0 600 600]>>", $"[{buttons}]",
+            RawPdf.Stream("/Type /XObject /Subtype /Form /BBox [0 0 10 10]", "0 0 10 10 re f"u8.ToArray()), $"[{string.Concat(Enumerable.Range(0, count).Select(i => $"(t{i}) "))}]"]));
+        var field = doc.Form!["f"];
+        HostileFormTests.Costs(50 * HostileFormTests.MB, "setting 2,000 fields by one text", () => field.SetValue("t1999"));
+        Equal("1999", field.Value);
+    }
+
     [Fact]
     public static void ACheckBoxAndAMessageHaveTheText()
     {
