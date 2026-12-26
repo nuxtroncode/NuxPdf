@@ -32,8 +32,8 @@ public enum PdfWarningKind
     /// to the document catalog, so the catalog was looked for among the objects of the file; where the
     /// trailer is missing, what only it names is not available: the document information (title, author and
     /// so on) and the file identifier. Or the trailer holds the catalog or the information itself, where it
-    /// has to name an object: that was made an object. Or what it names as the information is no dictionary:
-    /// the document then has none. Or the file has no trailer and may be protected with a password: dates,
+    /// has to name an object: that was made an object. Or what it names as the information is no dictionary,
+    /// or is a bookmark: the document then has none. Or the file has no trailer and may be protected with a password: dates,
     /// document information, titles of bookmarks or streams of it are noise, as encryption leaves them, and
     /// others are not, or it is one object only, so it is not certain. If the file is protected, its text and the data of its streams are noise. A
     /// file where that is certain is refused with a <see cref="PdfFormatException"/>.

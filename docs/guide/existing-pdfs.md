@@ -769,6 +769,9 @@ Repair, TrailerRepaired: The file has no trailer that could be read, which is wh
   apart, and both are missing. A place
   that is the start of another object and is named once is used as it stands. A stream in which something
   else is damaged too, so that its objects no longer show where each starts, is read by its list as it is.
+- What the trailer names as the document information is used only where it can be that. A stream or a number
+  is not, and neither is a bookmark, which a wrong digit in the trailer can lead to: the document then opens
+  without a title, an author and dates, `TrailerRepaired` says so, and the bookmark stays a bookmark.
 - A file that has no document catalog of its own left, but has a PDF attached that is not packed, is read as
   that PDF, and the warning `TrailerRepaired` says so. If the attached PDF is protected, its password is needed.
   The same is done for a file that has a catalog but no page left, when the last trailer in it is that of a

@@ -426,4 +426,33 @@ public static partial class DamagedFileTests
         Equal(null, doc.Info.Title, "the title that only the stream leads to:");
         Assert.DoesNotContain(doc.Warnings, w => w.Kind == PdfWarningKind.CrossReferenceRebuilt);
     }
+
+    // ---- the trailer names a bookmark as the document information --------------------------------------
+
+    [Theory]
+    // The only bookmark of its list, and one that has others before and after it.
+    [InlineData("/First 6 0 R /Last 6 0 R /Count 1", "/Title (Only) /Parent 5 0 R", 1)]
+    [InlineData("/First 7 0 R /Last 8 0 R /Count 3", "/Title (Only) /Parent 5 0 R /Prev 7 0 R /Next 8 0 R", 3)]
+    public static void ABookmarkThatTheTrailerNamesAsTheDocumentInformationStaysABookmark(string list, string bookmark, int bookmarks)
+    {
+        // A digit of the trailer is wrong and leads to a bookmark. Its title was shown as the title of the
+        // document, and saving left the bookmark out, as something that cannot be one.
+        byte[] file = RawPdf.Build("/Root 1 0 R /Info 6 0 R", "<</Type /Catalog /Pages 2 0 R /Outlines 5 0 R>>", Pages, Page, Content,
+            $"<</Type /Outlines {list}>>", $"<<{bookmark}>>", "<</Title (Before) /Parent 5 0 R /Next 6 0 R>>", "<</Title (After) /Parent 5 0 R /Prev 6 0 R>>");
+        var doc = Repaired(file, Save,
+            W(PdfWarningKind.TrailerRepaired, "The trailer of the file names as the document information (/Info) object 6, which is a bookmark: it names the list of bookmarks it is in (/Parent). The document was opened as one that has no document information: no title, author or dates. The bookmark stays a bookmark.", obj: 6));
+        Equal(null, doc.Info.Title, "the title of the bookmark is not the title of the document:");
+        Equal(bookmarks, doc.Outline.Items.Count, "bookmarks:");
+        var saved = PdfDocument.Open(doc.ToArray(), Strict);
+        Assert.Contains(saved.Outline.Items, item => item.Title == "Only");
+        Equal(null, saved.Info.Title, "the title of the file that was saved:");
+    }
+
+    [Fact]
+    public static void DocumentInformationWithAnEntryOfThatNameIsReadAsBefore()
+    {
+        // An entry /Parent that leads to no list of bookmarks this object is in: it is the information.
+        byte[] file = RawPdf.Build("/Root 1 0 R /Info 5 0 R", Catalog, Pages, Page, Content, "<</Title (About) /Parent 1 0 R>>");
+        Equal("About", Sound(file).Info.Title);
+    }
 }
