@@ -596,6 +596,7 @@ public sealed class PdfForm
     /// </exception>
     public void Flatten()
     {
+        using var turn = TakeTurn();
         Shares = new FieldShares(_entries.Count, setting: false);
         try
         {
@@ -611,6 +612,9 @@ public sealed class PdfForm
 
     // How often a page may list what a page before it lists.
     private const int MostListedAgain = 1_000_000;
+
+    /// <summary>See <see cref="PdfDocument.TakeTurn"/>.</summary>
+    internal PdfDocument.Turn TakeTurn() => _doc.TakeTurn();
 
     private void FlattenAll()
     {
@@ -1182,6 +1186,7 @@ public sealed class PdfFormField
     /// </exception>
     public void SetValue(string value)
     {
+        using var turn = _form.TakeTurn();
         if (value is null)
             throw new ArgumentNullException(nameof(value), $"The value is null. Give an empty string to empty a text or choice field, or clear a check box with {nameof(SetChecked)}(false).");
         NotFlattened();
@@ -1265,6 +1270,7 @@ public sealed class PdfFormField
     /// </summary>
     public void SetChecked(bool isChecked)
     {
+        using var turn = _form.TakeTurn();
         NotFlattened();
         if (Type != PdfFieldType.CheckBox)
             throw new InvalidOperationException($"Field '{PdfForm.Cut(Name)}' is not a check box: it is of the type {nameof(PdfFieldType)}.{Type}."

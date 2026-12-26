@@ -676,21 +676,23 @@ var pdf = PdfDocument.Open(upload);
 pdf.Save("repaired.pdf");
 
 // Saving has read every object, so the list is complete now.
-Console.WriteLine($"Repaired: {pdf.Pages.Count} pages, {pdf.Warnings.Count} warnings.");
+// A repair is damage of the file. A sound file can have notes too.
+Console.WriteLine($"{pdf.Pages.Count} pages, {pdf.Warnings.Count(warning => warning.IsRepair)} repairs.");
 foreach (PdfWarning warning in pdf.Warnings)
-    Console.WriteLine($"{warning.Kind}: {warning.Message}");
+    Console.WriteLine($"{(warning.IsRepair ? "Repair" : "Note")}, {warning.Kind}: {warning.Message}");
 ```
 
 For a file whose end is missing, it prints:
 
 ```text output=DamagedFiles
 Refused: The cross-reference table of the file, which says where each object is, could not be used: The file has no 'startxref' line, which says where the table is: the end of the file is missing or damaged. The objects were found by reading through the whole file instead. The file was opened with PdfOpenOptions.Strict, which refuses a file that needs repair. Open it without Strict to let NuxPdf repair it, and read PdfDocument.Warnings to see what was repaired.
-Repaired: 2 pages, 2 warnings.
-CrossReferenceRebuilt: The cross-reference table of the file, which says where each object is, could not be used: The file has no 'startxref' line, which says where the table is: the end of the file is missing or damaged. The objects were found by reading through the whole file instead.
-TrailerRepaired: The file has no trailer that could be read, which is where a PDF names its document catalog. Object 1, which says it is a catalog, is used. What only the trailer names is not available: the document information (title, author and so on) and the file identifier.
+2 pages, 2 repairs.
+Repair, CrossReferenceRebuilt: The cross-reference table of the file, which says where each object is, could not be used: The file has no 'startxref' line, which says where the table is: the end of the file is missing or damaged. The objects were found by reading through the whole file instead.
+Repair, TrailerRepaired: The file has no trailer that could be read, which is where a PDF names its document catalog. Object 1, which says it is a catalog, is used. What only the trailer names is not available: the document information (title, author and so on) and the file identifier.
 ```
 
-- Not every warning is a repair, and `Kind` tells them apart. A file that is in order can have one when it
+- Not every warning is a repair, and `warning.IsRepair` tells them apart: log a repair as damage of the file, and the
+  others as notes. A file that is in order can have a note when it
   has [usage rights](forms.md#a-form-with-usage-rights), which a save takes out, or
   [an XFA form](forms.md#a-form-that-is-also-an-xfa-form); when you filled in its form and a value
   [has no room in its field](forms.md#a-value-that-has-no-room-in-its-field) or
@@ -786,7 +788,7 @@ TrailerRepaired: The file has no trailer that could be read, which is where a PD
 - A protected file in which nothing can be judged opens without the warning: one that is cut off after a few
   objects, one whose only strings are a few characters long, or one whose streams are not packed and that
   has no date, document information or bookmark.
-- Each warning has a `Kind` for your code to decide by, a `Message` for the log, and the
+- Each warning has `IsRepair` and a `Kind` for your code to decide by, a `Message` for the log, and the
   `ObjectNumber` and the `Offset` in the file where they are known.
 - A file is read as it is needed, so a warning can come after `Open`: when a page is drawn on, a form
   field is read or the pages are imported. Saving reads every object, so after `Save` the list is

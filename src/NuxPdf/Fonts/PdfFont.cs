@@ -398,13 +398,13 @@ public sealed class PdfFont
     /// <summary>Makes a font to draw and measure with out of a typeface and a size.</summary>
     /// <param name="face">The typeface, such as <c>PdfFontFamily.Arimo.Bold</c> or one that
     /// <see cref="PdfFontFace.FromFile"/> loaded.</param>
-    /// <param name="size">The font size in points. It is not checked here: drawing with a size that is not a number
-    /// is refused.</param>
+    /// <param name="size">The font size in points, 0 or more.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The size is below 0, infinite or not a number.</exception>
     public PdfFont(PdfFontFace face, double size)
     {
         ArgumentNullException.ThrowIfNull(face);
         Face = face;
-        Size = size;
+        Size = GivenNumber.Size(size, "The size of text", nameof(size));
     }
 
     /// <summary>Thickens the glyphs to imitate bold when no bold font file is available.</summary>

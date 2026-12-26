@@ -187,10 +187,12 @@ public sealed class PdfSecurity
     /// password lifts them.
     /// </summary>
     /// <remarks>A document that was opened without its owner password is not saved after this call: its protection cannot be replaced.</remarks>
-    /// <param name="userPassword">The password that opens the file; empty, or null, lets anyone open it.</param>
-    /// <param name="ownerPassword">The password that gives full access. Required.</param>
+    /// <param name="userPassword">The password that opens the file; empty, or null, lets anyone open it. At most 127 bytes
+    /// in UTF-8, which is 127 letters of English and fewer of other languages.</param>
+    /// <param name="ownerPassword">The password that gives full access. Required. At most 127 bytes in UTF-8 too.</param>
     /// <param name="permissions">What a viewer lets a person who opens the file with the user password do.</param>
-    /// <exception cref="ArgumentException"><paramref name="ownerPassword"/> is null or empty.</exception>
+    /// <exception cref="ArgumentException"><paramref name="ownerPassword"/> is null or empty, or one of the passwords is longer
+    /// than 127 bytes in UTF-8. The protection of the document stays as it was.</exception>
     /// <example>
     /// <code>
     /// // using NuxPdf;
@@ -203,12 +205,22 @@ public sealed class PdfSecurity
     {
         if (string.IsNullOrEmpty(ownerPassword))
             throw new ArgumentException($"An owner password is required, and {nameof(ownerPassword)} is null or empty. It is what lifts the restrictions, so give one that differs from the user password.", nameof(ownerPassword));
+        RefuseTooLong(userPassword ?? "", nameof(userPassword));
+        RefuseTooLong(ownerPassword, nameof(ownerPassword));
         UserPassword = userPassword ?? "";
         OwnerPassword = ownerPassword;
         NewPermissions = permissions;
         _plan = Plan.Replace;
         _replacement = new object();
         _undecided = null;
+    }
+
+    private static void RefuseTooLong(string password, string parameter)
+    {
+        int length = Encoding.UTF8.GetByteCount(password);
+        if (length > Crypto.LongestPassword)
+            throw new ArgumentException(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"The password is {length} bytes long in UTF-8, and a PDF takes {Crypto.LongestPassword} at most: what comes after them would protect nothing. An English letter is 1 byte, other characters are 2 to 4."), parameter);
     }
 
     /// <summary>
@@ -439,10 +451,17 @@ internal static class Crypto
         return k[..32];
     }
 
+    /// <summary>The most bytes of a password that count with AES-256 (ISO 32000-2, 7.6.4.3.3).</summary>
+    public const int LongestPassword = 127;
+
+    /// <summary>
+    /// The bytes of a password that count with AES-256. One that is too long is refused for a new file, and cut
+    /// here for a file that is there: its maker may have cut it so, as the first preview of NuxPdf did.
+    /// </summary>
     public static byte[] ModernPassword(string password)
     {
         var bytes = Encoding.UTF8.GetBytes(password);
-        return bytes.Length > 127 ? bytes[..127] : bytes;
+        return bytes.Length > LongestPassword ? bytes[..LongestPassword] : bytes;
     }
 }
 

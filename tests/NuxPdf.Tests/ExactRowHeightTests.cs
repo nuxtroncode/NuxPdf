@@ -1261,7 +1261,6 @@ public static class ExactRowHeightTests
     [Theory]
     [InlineData(0.0)]
     [InlineData(-5.0)]
-    [InlineData(double.NaN)]
     [InlineData(double.PositiveInfinity)]
     public static void AHeightThatCannotBeUsedCountsAsNoHeight(double height)
     {

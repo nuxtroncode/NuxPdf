@@ -16,6 +16,9 @@ src/NuxPdf.Fonts/fonts/licenses/*.txt text eol=lf
 LICENSE text eol=lf
 THIRD-PARTY-NOTICES.md text eol=lf
 
+# One name a line, in any order: a merge keeps the lines of both sides, and a test finds one that is wrong.
+docs/public-api.txt merge=union
+
 ###############################################################################
 # Set default behavior for command prompt diff.
 #

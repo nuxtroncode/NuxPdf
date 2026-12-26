@@ -850,10 +850,10 @@ public static class GuideTests
             Assert.StartsWith("Refused: The cross-reference table of the file, which says where each object is, could not be used: ", lines[0]);
             Assert.EndsWith(" Open it without Strict to let NuxPdf repair it, and read PdfDocument.Warnings to see what was repaired.", lines[0]);
             True(!File.Exists(run.Path("accepted.pdf")), "strict mode did not save the file");
-            Equal("Repaired: 2 pages, 2 warnings.", lines[1]);
-            Assert.StartsWith("CrossReferenceRebuilt: The cross-reference table of the file", lines[2]);
-            Assert.StartsWith("TrailerRepaired: The file has no trailer that could be read", lines[3]);
-            True(lines[0].StartsWith("Refused: " + lines[2]["CrossReferenceRebuilt: ".Length..], StringComparison.Ordinal), "the refusal has the message of the first warning");
+            Equal("2 pages, 2 repairs.", lines[1]);
+            Assert.StartsWith("Repair, CrossReferenceRebuilt: The cross-reference table of the file", lines[2]);
+            Assert.StartsWith("Repair, TrailerRepaired: The file has no trailer that could be read", lines[3]);
+            True(lines[0].StartsWith("Refused: " + lines[2]["Repair, CrossReferenceRebuilt: ".Length..], StringComparison.Ordinal), "the refusal has the message of the first warning");
 
             // What was saved is whole again, and needs no repair.
             var repaired = PdfDocument.Open(run.Bytes("repaired.pdf"), new PdfOpenOptions { Strict = true });

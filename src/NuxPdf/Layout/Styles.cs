@@ -85,13 +85,11 @@ public sealed class ParagraphStyle
     /// is set to null. The base style itself is based on nothing and reads null.
     /// </summary>
     /// <remarks>
-    /// A chain of styles, each based on the next, can be <see cref="ParagraphStyleCollection.MaxChainLength"/>
-    /// styles long, the base style not counted.
+    /// A chain of styles, each based on the next, can be 100 styles long, the base style not counted.
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// The style given belongs to another document; or it is based on this style itself, directly or through
-    /// other styles; or the chain would be longer than <see cref="ParagraphStyleCollection.MaxChainLength"/>
-    /// styles. The message names the styles.
+    /// other styles; or the chain would be longer than 100 styles. The message names the styles.
     /// </exception>
     /// <exception cref="InvalidOperationException">This is the base style of the document, which cannot be based on another.</exception>
     public ParagraphStyle? BasedOn
@@ -178,7 +176,8 @@ public sealed class ParagraphStyle
     /// <summary>The font family of the text. Null (the default) takes it from the style this one is based on.</summary>
     public PdfFontFamily? Font { get => _font; set => _font = Changed(value); }
     /// <summary>The font size in points. Null (the default) takes it from the style this one is based on.</summary>
-    public double? Size { get => _size; set => _size = Changed(value); }
+    /// <exception cref="ArgumentOutOfRangeException">The value is below 0, infinite or not a number.</exception>
+    public double? Size { get => _size; set => _size = GivenNumber.Size(Changed(value), "The size of text", nameof(value)); }
     /// <summary>The colour of the text. Null (the default) takes it from the style this one is based on.</summary>
     public PdfColor? Color { get => _color; set => _color = Changed(value); }
     /// <summary>Bold text. False takes away the bold of the style this one is based on; null (the default) keeps it.</summary>
@@ -199,22 +198,29 @@ public sealed class ParagraphStyle
     /// </summary>
     public TextAlignment? Alignment { get => _alignment; set => _alignment = Changed(value); }
     /// <summary>Space above the paragraph, in points.</summary>
-    public double? SpaceBefore { get => _spaceBefore; set => _spaceBefore = Changed(value); }
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a number.</exception>
+    public double? SpaceBefore { get => _spaceBefore; set => _spaceBefore = Changed(value) is { } given ? Paragraph.CheckSpaceBefore(given) : null; }
     /// <summary>Space beneath the paragraph, in points. A paragraph without a style has 6.</summary>
-    public double? SpaceAfter { get => _spaceAfter; set => _spaceAfter = Changed(value); }
-    /// <summary>Multiplier applied to the font's natural line height.</summary>
-    public double? LineSpacing { get => _lineSpacing; set => _lineSpacing = Changed(value); }
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a number.</exception>
+    public double? SpaceAfter { get => _spaceAfter; set => _spaceAfter = Changed(value) is { } given ? Paragraph.CheckSpaceAfter(given) : null; }
+    /// <summary>Multiplier applied to the font's natural line height, 0 or more.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is below 0, infinite or not a number.</exception>
+    public double? LineSpacing { get => _lineSpacing; set => _lineSpacing = Changed(value) is { } spacing ? Paragraph.CheckLineSpacing(spacing) : null; }
     /// <summary>
     /// Fixed distance in points from one line to the next, which replaces <see cref="LineSpacing"/>. Null takes
     /// it from the style this one is based on; 0 says that there is no fixed distance, whatever that style says.
     /// </summary>
-    public double? LineHeight { get => _lineHeight; set => _lineHeight = Changed(value); }
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a number.</exception>
+    public double? LineHeight { get => _lineHeight; set => _lineHeight = Paragraph.CheckLineHeight(Changed(value)); }
     /// <summary>Distance in points from the left edge of the text area to the paragraph.</summary>
-    public double? LeftIndent { get => _leftIndent; set => _leftIndent = Changed(value); }
+    /// <exception cref="ArgumentOutOfRangeException">The value is infinite or not a number.</exception>
+    public double? LeftIndent { get => _leftIndent; set => _leftIndent = Changed(value) is { } given ? Paragraph.CheckLeftIndent(given) : null; }
     /// <summary>Distance in points from the paragraph to the right edge of the text area.</summary>
-    public double? RightIndent { get => _rightIndent; set => _rightIndent = Changed(value); }
+    /// <exception cref="ArgumentOutOfRangeException">The value is infinite or not a number.</exception>
+    public double? RightIndent { get => _rightIndent; set => _rightIndent = Changed(value) is { } indent ? Paragraph.CheckRightIndent(indent) : null; }
     /// <summary>How far in points the first line starts right of the left indent; a negative value lets it hang to the left.</summary>
-    public double? FirstLineIndent { get => _firstLineIndent; set => _firstLineIndent = Changed(value); }
+    /// <exception cref="ArgumentOutOfRangeException">The value is infinite or not a number.</exception>
+    public double? FirstLineIndent { get => _firstLineIndent; set => _firstLineIndent = Changed(value) is { } given ? Paragraph.CheckFirstLineIndent(given) : null; }
     /// <summary>Keeps the paragraph on the same page as the block that follows. The heading styles have it on.</summary>
     public bool? KeepWithNext { get => _keepWithNext; set => _keepWithNext = Changed(value); }
     /// <summary>Starts every paragraph of this style on a new page.</summary>
@@ -227,7 +233,8 @@ public sealed class ParagraphStyle
     /// </summary>
     public Borders? Borders { get => _borders; set => _borders = Changed(value); }
     /// <summary>Space in points between each border line and the text.</summary>
-    public double? Padding { get => _padding; set => _padding = Changed(value); }
+    /// <exception cref="ArgumentOutOfRangeException">The value is infinite or not a number.</exception>
+    public double? Padding { get => _padding; set => _padding = Changed(value) is { } padding ? Paragraph.CheckPadding(padding) : null; }
     /// <summary>
     /// Tab stops for tab characters in the text. While the list is empty, the stops of the style this one is
     /// based on are used. A list with stops takes the place of those, all of them: the two lists are not
@@ -313,9 +320,10 @@ public sealed class ParagraphStyleCollection : IReadOnlyCollection<ParagraphStyl
     /// <summary>
     /// The most styles a chain can have in which each is based on the next, the base style not counted. A
     /// document can have any number of styles; this is only how far one of them can be from
-    /// <see cref="Normal"/>.
+    /// <see cref="Normal"/>. The descriptions of <see cref="ParagraphStyle.BasedOn"/> and
+    /// <see cref="Add(string, ParagraphStyle?)"/> name the number.
     /// </summary>
-    public const int MaxChainLength = 100;
+    internal const int MaxChainLength = 100;
 
     /// <summary>The most names of a document's own styles that a message lists.</summary>
     private const int MostNamesListed = 10;
@@ -472,7 +480,7 @@ public sealed class ParagraphStyleCollection : IReadOnlyCollection<ParagraphStyl
     /// <exception cref="ArgumentException">
     /// The name is not one a style can have, the document already has a style of that name,
     /// <paramref name="basedOn"/> belongs to another document, or the new style would be the last of a chain
-    /// of more than <see cref="MaxChainLength"/> styles.
+    /// of more than 100 styles.
     /// </exception>
     public ParagraphStyle Add(string name, ParagraphStyle? basedOn = null)
     {

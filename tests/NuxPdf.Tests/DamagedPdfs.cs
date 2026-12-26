@@ -179,6 +179,10 @@ internal static class DamagedPdfs
         }
     }
 
+    /// <summary>The owner password of an asset, or nothing where it needs none.</summary>
+    public static string PasswordOf(string asset) => !asset.StartsWith("enc-", StringComparison.Ordinal) ? ""
+        : asset.Contains("-long-passwords", StringComparison.Ordinal) ? string.Concat(Enumerable.Repeat("0123456789", 20)) : "owner";
+
     /// <summary>The exceptions that opening, reading and saving a PDF file are documented to throw.</summary>
     public static bool IsDocumented(Exception e) => e is PdfFormatException or PdfPasswordException or PdfNotSupportedException;
 
@@ -296,11 +300,6 @@ internal static class DamagedPdfs
                 throw new InvalidOperationException($"{what} needs repair itself when it is opened again: {warning.Kind}: {warning.Message}");
     }
 
-    private static bool IsNote(PdfWarningKind kind) => kind is PdfWarningKind.FieldNotDrawn or PdfWarningKind.FieldValueCut or PdfWarningKind.FieldValueNotAllowed
-        or PdfWarningKind.UsageRightsRemoved or PdfWarningKind.XfaFormNotRead or PdfWarningKind.XfaFormRemoved
-        or PdfWarningKind.MissingCharacter or PdfWarningKind.RightToLeftText or PdfWarningKind.AttachmentsNotImported
-        or PdfWarningKind.AnnotationsNotDrawn;
-
     /// <summary>
     /// Checks that the two ways of opening agree on one file: strict mode refuses exactly the files that the
     /// default mode has repairs to tell of. Returns what is wrong, or null.
@@ -308,7 +307,7 @@ internal static class DamagedPdfs
     public static string? Disagreement(Outcome lenient, Outcome strict)
     {
         // Notes about a sound file, or about what was drawn, are listed in strict mode too, and refuse nothing.
-        var repairs = lenient.Warnings.Where(one => !IsNote(one.Kind)).ToList();
+        var repairs = lenient.Warnings.Where(one => one.IsRepair).ToList();
         if (lenient.Refused is null && repairs.Count == 0 && strict.Refused is not null)
             return $"Strict mode refused a file that the default mode read without a warning: {strict.Refused.GetType().Name}: {strict.Refused.Message}";
         if (lenient.Refused is null && repairs.Count > 0 && strict.Refused is not PdfFormatException)
