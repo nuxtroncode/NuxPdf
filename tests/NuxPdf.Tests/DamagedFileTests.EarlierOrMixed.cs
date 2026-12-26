@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using NuxPdf;
@@ -216,5 +217,21 @@ public static partial class DamagedFileTests
         Assert.DoesNotContain(PdfDocument.Open(file).Warnings, w => w.Kind == PdfWarningKind.ObjectUnreadable);
         // With a list that is right, such a stream is sound.
         Equal("200", Widths(Sound(PackedWithList(ListOf(), after: ") "))));
+    }
+
+    [Fact]
+    public static void AStreamWhoseListPassesOverAVeryLargeObjectCostsNoMoreThanReadingThatObjectOnce()
+    {
+        // Something very large stands before the three objects, and the list names where each of them starts. They
+        // do not start where the data of the objects starts, so the stream is gone through once from there: that
+        // reads the large thing once, and each of the others once more.
+        string large = "[" + string.Concat(Enumerable.Repeat("0 ", 1_000_000)) + "] ";
+        string list = $"1 {large.Length} 2 {large.Length + Catalog.Length + 1} 3 {large.Length + Catalog.Length + Pages.Length + 2} ";
+        byte[] file = PackedWithList(list, before: large);
+        var clock = Stopwatch.StartNew();
+        var doc = PdfDocument.Open(file);
+        Equal("200", Widths(doc));
+        InTime(clock.Elapsed < TimeSpan.FromSeconds(5), $"it took {clock.Elapsed.TotalSeconds:0.0} seconds");
+        Equal(0, doc.Warnings.Count, "warnings:");
     }
 }
