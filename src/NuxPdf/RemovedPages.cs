@@ -196,6 +196,13 @@ internal sealed class RemovedPages
         // The bookmarks are pruned where they are kept, and written as every save writes them. A bookmark of a
         // removed page that is in no list of bookmarks is looked for where nothing but a bookmark can be.
         _doc.Outline.Prune(LeadsToGone, item => Cut(item), OutsideTheLists);
+        // A bookmark that stays is not cut as something else afterwards: a damaged file can name one as a tag of a removed page.
+        var bookmarks = new Stack<PdfOutlineItem>(_doc.Outline.Items);
+        while (bookmarks.TryPop(out var bookmark))
+        {
+            _stays.Add(bookmark.Dictionary);
+            foreach (var beneath in bookmark.Children) bookmarks.Push(beneath);
+        }
 
         if (LeadsToGone(catalog["OpenAction"])) catalog.Remove("OpenAction");
 
