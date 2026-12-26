@@ -284,6 +284,18 @@ public static partial class DamagedFileTests
     }
 
     [Fact]
+    public static void ALaterSaveWithAnObjectIsNotTakenForTheTableThatNamesTheStream()
+    {
+        // The save that is lost begins with an object: it is a save of its own, and the table it had would name a
+        // stream of that save, not the one before it. Nothing is said of the stream, and the file is read as before.
+        byte[] whole = ForOldAndNewReaders(out int second, out _);
+        var doc = PdfDocument.Open(whole[..second].Then("6 0 obj\nnull\nendobj\nxref\n0 0\ntrai"));
+        var warning = Assert.Single(doc.Warnings, w => w.Kind == PdfWarningKind.LastSaveNotRead);
+        Assert.DoesNotContain("That save was a table and no more.", warning.Message, StringComparison.Ordinal);
+        Equal(0, doc.Pages.Count);
+    }
+
+    [Fact]
     public static void AnObjectThatASaveInBetweenRemovedIsNotBroughtBackByTheStreamThatWasRead()
     {
         // The table of the file is a cross-reference stream, a save after it removed the page, and a third save is

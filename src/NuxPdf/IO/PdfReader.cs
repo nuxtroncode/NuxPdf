@@ -382,12 +382,28 @@ internal sealed class PdfParser
     /// <summary>What was left out, and where, or null when nothing was.</summary>
     public List<(string Message, int At)>? Mended { get; private set; }
 
-    // One damaged byte makes one fault, or two where the key of an entry is damaged and its value is passed over.
-    private const int MostMended = 2;
+    // One damaged byte makes one fault. A second one says that the first was taken for something it is not, as
+    // where the name of the next entry was read as a value: the object is then not read at all.
+    private const int MostMended = 1;
+
+    // What is passed over is shown in the warning, whole, so that every entry that is lost is named there. More
+    // than this is not passed over.
+    private const int MostPassedOver = 80;
 
     private bool MayMend => (Mended?.Count ?? 0) < MostMended;
 
     private void Mend(string message, int at) => (Mended ??= new()).Add((message, at));
+
+    /// <summary>What stands from a place to the position, as a message can show it, or null when it is too much to show whole.</summary>
+    private string? TextPassedOver(int from)
+    {
+        int end = Pos;
+        while (end > from && IsWs(_d[end - 1])) end--;
+        if (end - from > MostPassedOver) return null;
+        var sb = new StringBuilder(end - from);
+        for (int i = from; i < end; i++) sb.Append(_d[i] is >= (byte)' ' and <= (byte)'~' ? (char)_d[i] : '?');
+        return sb.ToString();
+    }
 
     /// <summary><see cref="ReadDictionary"/> for <see cref="Mends"/>.</summary>
     private PdfDictionary ReadMended()
@@ -406,22 +422,41 @@ internal sealed class PdfParser
             {
                 var noKey = new PdfFormatException(Say($"The dictionary that starts at {At(start)}{InObject} should have a name as its next key at {At(Pos)}, and has {Quoted(((char)_d[Pos]).ToString(), "another character")} there."));
                 if (!MayMend) throw noKey;
-                if (IsDelim(_d[Pos]) || _d[Pos] is (>= (byte)'0' and <= (byte)'9') or (byte)'+' or (byte)'-' or (byte)'.')
+                bool delimiter = IsDelim(_d[Pos]);
+                bool value = StartsAValue(out bool number);
+                // A value where a name should stand, after an entry whose value is a name: the names may have been
+                // read one off, each value as the name of the next entry, since a place that showed no fault. And
+                // one '>' is what is left of the end of the dictionary, or of a string that took entries with it.
+                // Which entries are lost cannot be told then, so nothing is left out and the object is not read.
+                bool afterName = last != null && dict[last] is PdfName;
+                if (_d[Pos] == '>' || (value && (afterName || !(number || delimiter)))) throw noKey;
+                if (number || delimiter)
                 {
-                    // More of a value than was read as one, as the rest of a reference whose 'R' is damaged.
-                    bool number = !IsDelim(_d[Pos]);
-                    if (!SkipToTheNextKey()) throw noKey;
-                    if (number && last != null) dict.Remove(last);
-                    Mend(Say($"The dictionary that starts at {At(start)}{InObject} has something at {At(at)} that is neither the name of an entry nor its end. It was passed over up to {At(Pos)}") + (number && last != null
-                        ? Say($", and the entry before it, /{Shown(last)}, was left out, because what was passed over looks like the rest of its value. The other entries are read.")
+                    // What is no name of an entry and can be the rest of the value before it: the entry before it goes too.
+                    // After a name only what closes a string or an array can be that: the value was one that lost its beginning.
+                    string? before = afterName && !(_d[Pos] is (byte)')' or (byte)']' or (byte)'}') ? null : last;
+                    if (!SkipToTheNextKey() || TextPassedOver(at) is not { } passed) throw noKey;
+                    if (before != null) dict.Remove(before);
+                    Mend(Say($"The dictionary that starts at {At(start)}{InObject} has '{passed}' at {At(at)}, where the name of an entry or the end of the dictionary should stand. It was passed over, up to {At(Pos)}") + (before != null
+                        ? Say($", and the entry before it, /{Shown(before)}, was left out, because what was passed over can be the rest of its value. The other entries are read.")
                         : ". The other entries are read."), at);
                 }
                 else
                 {
-                    // A word where the name of an entry should stand: a name that lost its '/'. The value after it is that of the entry.
                     string word = ReadKeyword();
-                    ParseObject();
-                    Mend(Say($"The dictionary that starts at {At(start)}{InObject} has the word '{Shown(word)}' at {At(at)}, where the name of an entry should stand. The entry was left out, with its value, up to {At(Pos)}. The other entries are read."), at);
+                    if (word == "R" && last is { Length: > 0 } && dict[last] is PdfNumber)
+                    {
+                        // The end of a reference. What follows it is the next entry, and is read as that.
+                        dict.Remove(last);
+                        Mend(Say($"The dictionary that starts at {At(start)}{InObject} has the word 'R' at {At(at)}, where the name of an entry should stand: the end of a reference whose beginning was not read as one. The entry before it, /{Shown(last)}, was left out. The other entries are read."), at);
+                    }
+                    else
+                    {
+                        // A name that lost its '/'. The value after it is that of the entry.
+                        ParseObject();
+                        if (TextPassedOver(at) is not { } passed) throw noKey;
+                        Mend(Say($"The dictionary that starts at {At(start)}{InObject} has the word '{Shown(word)}' at {At(at)}, where the name of an entry should stand. The entry was left out, with its value: '{passed}', up to {At(Pos)}. The other entries are read."), at);
+                    }
                 }
                 last = null;
                 continue;
@@ -437,11 +472,43 @@ internal sealed class PdfParser
             catch (PdfFormatException e) when (!e.IsRefusal && MayMend)
             {
                 Pos = valueAt;
-                if (!SkipToTheNextKey()) throw;
-                Mend(Say($"The entry /{Shown(key)} of the dictionary that starts at {At(start)}{InObject} has a value that cannot be read: ") + e.Message + Say($" The entry was left out, up to {At(Pos)}. The other entries are read."), at);
+                SkipWs();
+                // The dictionary ends where the value should stand: an entry too few, and it need not be this one.
+                if (Pos + 1 < _d.Length && _d[Pos] == '>' && _d[Pos + 1] == '>') throw;
+                // What closes a string or an array, where the value should stand: the rest of a value that lost its
+                // beginning, and what was read since then as entries is that value.
+                if (Pos < _d.Length && _d[Pos] is (byte)')' or (byte)']' or (byte)'}') throw;
+                // The word 'R' as a value is the end of a reference, and the entry before it has the beginning: a number.
+                string? before = last != null && dict[last] is PdfNumber && Match("R") ? last : null;
+                Pos = valueAt;
+                if (!SkipToTheNextKey() || TextPassedOver(at) is not { } passed) throw;
+                if (before != null) dict.Remove(before);
+                Mend(Say($"The entry /{Shown(key)} of the dictionary that starts at {At(start)}{InObject} has a value that cannot be read: ") + e.Message + Say($" The entry was left out: '{passed}', up to {At(Pos)}.") + (before != null
+                    ? Say($" The entry before it, /{Shown(before)}, was left out too, because its value is the beginning of the reference that 'R' ends. The other entries are read.")
+                    : " The other entries are read."), at);
                 last = null;
             }
         }
+    }
+
+    /// <summary>Whether what stands at the position is a value as a sound file has one, or the beginning of one: a number, a word that is a value, or what opens a string, an array or a dictionary.</summary>
+    /// <param name="number">Whether it starts as a number does, sound or not.</param>
+    private bool StartsAValue(out bool number)
+    {
+        byte b = _d[Pos];
+        number = b is (>= (byte)'0' and <= (byte)'9') or (byte)'+' or (byte)'-' or (byte)'.';
+        if (b is (byte)'[' or (byte)'(' or (byte)'<') return true;
+        int end = Pos;
+        while (end < _d.Length && !IsWs(_d[end]) && !IsDelim(_d[end])) end++;
+        var token = _d.AsSpan(Pos, end - Pos);
+        if (!number) return token.SequenceEqual("true"u8) || token.SequenceEqual("false"u8) || token.SequenceEqual("null"u8);
+        bool digit = false;
+        for (int i = 0; i < token.Length; i++)
+        {
+            if (token[i] is >= (byte)'0' and <= (byte)'9') digit = true;
+            else if (!(token[i] == '.' || (i == 0 && token[i] is (byte)'+' or (byte)'-'))) return false;
+        }
+        return digit;
     }
 
     /// <summary>
@@ -471,7 +538,13 @@ internal sealed class PdfParser
                 Pos += 2;
             }
             else if (b == '<' && pair) { depth++; Pos += 2; }
-            else if (b == '<') { while (Pos < _d.Length && _d[Pos] != '>') Pos++; }
+            else if (b == '<')
+            {
+                // A string of hexadecimal digits. With anything else in it, it is not known where it ends.
+                for (Pos++; Pos < _d.Length && _d[Pos] != '>'; Pos++)
+                    if (!IsWs(_d[Pos]) && !Uri.IsHexDigit((char)_d[Pos])) return false;
+                Pos++;
+            }
             else if (b == '(')
             {
                 int open = 0;
@@ -481,6 +554,8 @@ internal sealed class PdfParser
                     else if (_d[Pos] == '(') open++;
                     else if (_d[Pos] == ')' && --open == 0) { Pos++; break; }
                 }
+                // A string that does not end: where the entry ends is not known.
+                if (open > 0) return false;
             }
             else if (b == '[') { depth++; Pos++; }
             else if (b == ']') { if (depth > 0) depth--; Pos++; }
@@ -1285,6 +1360,9 @@ internal sealed partial class PdfReader
         {
             p.ParseIndirect(out var value);
             if (p.Mended is null) return null;
+            // Without what leads to the pages, the document would open as one that has none. Such a file is not read so.
+            var read = (PdfDictionary)value;
+            if (read["Type"] is PdfName { Value: "Catalog" } && !read.ContainsKey("Pages") || read["Type"] is PdfName { Value: "Pages" } && !read.ContainsKey("Kids")) return null;
             foreach (var (message, where) in p.Mended) said.Add(new Held(PdfWarningKind.ObjectRepaired, message, p.ObjectNumber > 0 ? p.ObjectNumber : null, where, null));
             return (PdfDictionary)value;
         }
