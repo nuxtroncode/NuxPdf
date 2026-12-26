@@ -146,6 +146,17 @@ public static class GuideInPackageTests
         True(!File.Exists(Path.Combine(GuideSamples.RepositoryRoot, "AGENTS.md")), "the repository has no AGENTS.md at its root");
     }
 
+    /// <summary>The line a developer copies into a project, in the words it was tried with. A page with other words would show something nobody tried.</summary>
+    [Fact]
+    public static void TheLineForAProjectIsTheSameWhereverItIsShown()
+    {
+        const string line = "PDFs in this project are made in C# with the NuGet package NuxPdf. Before you make or change one, read AGENTS.md and " +
+            "docs/guide/ai-assistants.md in the package folder: ~/.nuget/packages/nuxpdf/<version>/";
+        foreach (string text in new[] { Read("README.md"), Page("getting-started.md"), Page("describe-your-pdf.md") })
+            Equal(line, string.Join(" / ", text.Split('\n').Where(row => row.StartsWith("PDFs in this project", StringComparison.Ordinal))),
+                $"the line in the page that starts \"{text.Split('\n').First(row => row.StartsWith('#'))}\";");
+    }
+
     // What the packed pages may say about whether the package is published: PackedWordingTests.
 
     [Fact]

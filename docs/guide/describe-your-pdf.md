@@ -16,7 +16,7 @@ installed package to go by. Each passed all 14 tasks of a trial, among them a re
 other requests, each made twice by both, 59 of 60 PDFs were right with the data given; for two of them the assistant left
 no program. With new data 49 of the 60 were; most of the others stopped with a message.
 
-## Two steps
+## Three steps
 
 1. Install the package in your project:
 
@@ -24,14 +24,30 @@ no program. With new data 49 of the 60 were; most of the others stopped with a m
 dotnet add package NuxPdf --prerelease
 ```
 
-2. Describe the PDF to your assistant:
+2. Copy this line into your project, once, so that your assistant uses NuxPdf and reads its guide:
+
+```text
+PDFs in this project are made in C# with the NuGet package NuxPdf. Before you make or change one, read AGENTS.md and docs/guide/ai-assistants.md in the package folder: ~/.nuget/packages/nuxpdf/<version>/
+```
+
+Claude Code reads `CLAUDE.md` and Codex reads `AGENTS.md`, both in the folder of your project: put the line into the file of
+your assistant, or into both. On Windows, `~` is your user folder, such as `C:\Users\Ada`. Leave `<version>` as
+it is written. If your packages are in another folder, `dotnet nuget locals global-packages --list` prints which. You add the line
+yourself: NuxPdf writes nothing into your project.
+
+3. Describe the PDF to your assistant:
 
 > Use NuxPdf to write a method that makes a PDF with a table with four rows: our four offices, with name, city and phone number.
 
 The guide for assistants is in the folder of your NuGet packages, outside the project. If your assistant asks for
 permission to read there, allow it.
 
-A tip: tell your assistant once, and later requests need no name, also in a new conversation:
+**A short request is enough to begin,** such as "I need our price list as a PDF". The assistant decides the paper and the look, and
+asks or marks what it does not know. We tried eight kinds of short request, once each with Claude Code and with Codex, with
+drafts of this guide. With the line above in the project, all 32 PDFs of two rounds were made with NuxPdf; without it, 13 of 16. That
+says which tool made them, not that each was right. The more you say, the less is assumed.
+
+In place of the line you can tell your assistant once, and later requests need no name, also in a new conversation:
 
 > Make PDFs with NuxPdf, in C#, in this project, also when I only ask for "a PDF". Leave the program here. Please remember
 > that.

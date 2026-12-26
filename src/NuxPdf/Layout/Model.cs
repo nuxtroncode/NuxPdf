@@ -944,7 +944,8 @@ public class BlockContainer
 
     /// <summary>
     /// Adds an empty table and returns it, to be given columns and rows. It has thin gray lines and 4 points of
-    /// padding in its cells until <see cref="Table.Border"/> and <see cref="Table.CellPadding"/> are set.
+    /// padding in its cells until <see cref="Table.Border"/> and <see cref="Table.CellPadding"/> are set. The example has a
+    /// quieter look to start from.
     /// </summary>
     /// <example>
     /// <code>
@@ -954,8 +955,14 @@ public class BlockContainer
     /// // One column takes the width that is left, the other is 80 points wide.
     /// table.AddColumn();
     /// table.AddColumn(80, TextAlignment.Right);
-    /// table.AddHeaderRow("Item", "Amount");
-    /// table.AddRow("Consulting", "1,200.00");
+    /// // No boxes, a colored head, and a thin line beneath each row.
+    /// table.Border = null;
+    /// table.CellPadding = 6;
+    /// var head = table.AddHeaderRow("Item", "Amount");
+    /// head.Background = PdfColor.FromHex("#5B3A8C");
+    /// head.TextStyle = new TextStyle { Bold = true, Color = PdfColor.White };
+    /// var row = table.AddRow("Consulting", "1,200.00");
+    /// foreach (var cell in row.Cells) cell.Borders = new Borders { Bottom = new PdfPen(PdfColor.LightGray, 0.5) };
     /// doc.Save("table.pdf");
     /// </code>
     /// </example>
