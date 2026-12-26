@@ -407,4 +407,50 @@ public static class RtfSectionTests
             Equal(i > 0 ? 1 : 0, Regex.Matches(text, @"\\~").Count, $"section {i} has it once");
         }
     }
+
+    /// <summary>
+    /// Each letter of a section is a block: t text, e a blank paragraph, s a spacer, l a line, f a frame with a blank paragraph,
+    /// n a list item without text, | a page break.
+    /// </summary>
+    [Theory]
+    [InlineData("s", true)]
+    [InlineData("l", true)]
+    [InlineData("eesl", true)]
+    [InlineData("f", true)]
+    [InlineData("e|t", true)]
+    [InlineData("|e|t", true)]   // the first page break does nothing on an empty page
+    [InlineData("s|s", true)]
+    [InlineData("et", false)]
+    [InlineData("n", false)]
+    [InlineData("t|e", false)]
+    [InlineData("t|e|t", false)]
+    public static void ABlankFirstPageOfALaterSectionHasACharacter(string blocks, bool given)
+    {
+        // NUXPDF-198: LibreOffice left such a page out.
+        var doc = new Document();
+        for (int i = 0; i < 2; i++)
+        {
+            var section = doc.AddSection();
+            section.Header.AddParagraph("header");
+            foreach (char block in blocks)
+                switch (block)
+                {
+                    case 't': section.AddParagraph("text"); break;
+                    case 'e': section.AddParagraph(" "); break;
+                    case 's': section.AddSpacer(12); break;
+                    case 'l': section.AddHorizontalLine(); break;
+                    case 'f': section.AddTextFrame(0, 0, 40).AddParagraph(""); break;
+                    case 'n': section.AddParagraph("").ListMarker = "1."; break;
+                    case '|': section.AddPageBreak(); break;
+                }
+        }
+        var sections = SectionsOf(doc.ToRtf());
+        const string character = "\\pard\\plain\\sb0\\sa0\\sl-20\\slmult0\\fs2 \\~\\par\n";
+        Assert.DoesNotContain("\\~", sections[0]);
+        Equal(given ? 1 : 0, Regex.Matches(sections[1], @"\\~").Count);
+        if (!given) return;
+        // It is on that page: in front of what starts the next one, or at the end.
+        string first = Regex.Split(sections[1], @"\\pard\\plain(\\pagebb|\\sb0\\sa0\\sl-20\\slmult0\\fs2\\page|\\sb0\\sa0\\sl-20\\slmult0\\fs2\\pagebb)|\\pard\\pagebb")[0];
+        Assert.EndsWith(character, first.TrimEnd('}', '\n') + "\n");
+    }
 }

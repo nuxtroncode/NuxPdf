@@ -166,9 +166,11 @@ internal sealed class RtfWriter
             if (endsFooter) body.Append("{\\footer ").Append(EmptyParagraph).Append("}\n");
             else if (section.Footer.BlockList.Count > 0) body.Append("{\\footer ").Append(footer).Append("}\n");
             _pageIsEmpty = _pagesBreak = true;
+            _firstPageIsBlank = i > 0;
             int start = body.Length;
             _laterSectionStart = i > 0 ? start : -1;
             Blocks(body, section.BlockList, baseStyle, width, 0, null);
+            ShowFirstPage(body);
             WriteBreak(body);
             _pagesBreak = false;
             _laterSectionStart = -1;
@@ -338,12 +340,14 @@ internal sealed class RtfWriter
                 }
             }
             if (TakesRoom(blocks[i])) _pageIsEmpty = false;
+            if (!IsBlank(blocks[i])) _firstPageIsBlank = false;
         }
         if (cellEnd && blocks.Count == 0) sb.Append("\\pard").Append(Place(depth)).Append(CellEnd(depth)).Append('\n');
     }
 
     private int _laterSectionStart = -1; // where the text of the section begins that is being written, for each but the first
     private bool _pageIsEmpty; // nothing that takes room was written since the section or the page began
+    private bool _firstPageIsBlank; // nothing but blank paragraphs, spacers and lines was written since a section began, for each but the first
     private bool _breakIsDue;  // a new page is to be started, and nothing was written since
     private bool _pagesBreak;  // what is written is the text of a section, and not in a header, a footer or a text frame
 
@@ -355,8 +359,19 @@ internal sealed class RtfWriter
     {
         if (!_pagesBreak || depth > 0) return;
         if (_pageIsEmpty) return;
+        ShowFirstPage(sb);
         WriteBreak(sb);
         _breakIsDue = _pageIsEmpty = true;
+    }
+
+    /// <summary>
+    /// Called where a page ends. LibreOffice leaves out the first page of a section that has no character, only blank
+    /// paragraphs, spacers and lines, though not that of the first section: so such a page is given one.
+    /// </summary>
+    private void ShowFirstPage(RtfText sb)
+    {
+        if (_firstPageIsBlank && !_pageIsEmpty) sb.Append(ParagraphOfASpace);
+        _firstPageIsBlank = false;
     }
 
     /// <summary>
@@ -381,6 +396,15 @@ internal sealed class RtfWriter
     /// <summary>Whether the PDF has anything for this block, be it empty: it has not for a table without a cell.</summary>
     private static bool IsLaidOut(Block block) =>
         block is Table table ? table.RowList.Count > 0 && (table.ColumnList.Count > 0 || table.RowList.Exists(row => row.CellList.Count > 0)) : block != null;
+
+    /// <summary>Whether a block writes no character: a blank paragraph, a spacer or a line, or a text frame of these.</summary>
+    private static bool IsBlank(Block block) => block switch
+    {
+        PageBreak or Spacer or HorizontalLine => true,
+        Paragraph p => string.IsNullOrEmpty(p.ListMarker) && p.Inlines.TrueForAll(inline => inline.Kind == InlineKind.Text && string.IsNullOrWhiteSpace(inline.Text)),
+        TextFrame frame => frame.Content.BlockList.TrueForAll(IsBlank),
+        _ => false,
+    };
 
     private static string AlignWord(TextAlignment a) => a switch { TextAlignment.Center => "\\qc", TextAlignment.Right => "\\qr", TextAlignment.Justify => "\\qj", _ => "\\ql" };
 
