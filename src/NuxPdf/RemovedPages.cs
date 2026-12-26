@@ -415,6 +415,7 @@ internal sealed class RemovedPages
             var list = page.Dictionary.GetDict("Resources");
             if (!Named(list).Any(one => _own.Contains(one.Names) && _shownByRemoved.Contains(one.Named))) continue;
             var users = read.Of(list!);
+            _doc.PagesReadForListsOfTheirOwn++;
             users.Page(page.Dictionary);
             if (users.Doubt is not null) continue;
             foreach (string name in users.Names)
@@ -429,7 +430,7 @@ internal sealed class RemovedPages
         {
             if (depth > MaxDepth || !asked.Add((by, list))) return;
             var users = read.Of(list);
-            if (depth == 0) users.Page((PdfDictionary)by); else users.Holder(by);
+            if (depth == 0) { _doc.PagesReadForListsOfTheirOwn++; users.Page((PdfDictionary)by); } else users.Holder(by);
             var used = users.Doubt is null ? new HashSet<string>(users.Names, StringComparer.Ordinal) : null;
             foreach (string kind in UsedResources.Kinds)
             {

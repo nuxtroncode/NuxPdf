@@ -243,26 +243,29 @@ public sealed partial class PdfDocument : IDisposable
         return lists;
     }
 
-    private (DrawingNames Names, int Touches, bool AsOpened)? _namesThatDraw;
-
     /// <summary>
-    /// What the lists of the pages, those that were removed too, and of everything they draw have under the names of what can draw, for a state of the
-    /// document as <see cref="PagesOfLists"/>. The lists of a file may name about as much as the file has bytes: a file can pack
-    /// long lists into little, and then all of a list is kept, as where its content cannot be read.
+    /// What the lists of the pages, those that were removed too, and of everything they draw have under the names of what can draw, as the
+    /// document is now. The lists of a file may name about as much as the file has bytes: a file can pack long lists into little, and
+    /// then all of a list is kept, as where its content cannot be read.
     /// </summary>
+    /// <remarks>
+    /// It is made anew for each call of an import, and gone through only when a name is asked for. An answer of an earlier call could
+    /// be old: whoever was given a list of the document can write to it later, without a sign of that, and a form that came to stand
+    /// under a name since would not be followed, so that what it draws would be cut from a list.
+    /// </remarks>
     internal DrawingNames NamesThatDraw()
     {
-        if (_namesThatDraw is { } known && known.Touches == Touches && known.AsOpened == AsOpened) return known.Names;
         var names = new DrawingNames(_file is null ? long.MaxValue : ListEntriesFree + _file.Length / BytesPerListEntry);
         foreach (var page in _pages.Select(page => page.Dict).Concat(_removedPages)) names.AddPage(page);
-        _namesThatDraw = (names, Touches, AsOpened);
         return names;
     }
     internal const long ListEntriesFree = 100_000, BytesPerListEntry = 2;
 
-    private (NamedByPages Named, int Touches, bool AsOpened, long Print)? _namedByPages;
+    private (NamedByPages Named, int Touches, bool AsOpened, ulong Print)? _namedByPages;
     /// <summary>For the tests of what an import costs: how many entries of the lists of the pages were gone through to see what they name.</summary>
     internal long ListEntriesCounted => _namedByPages?.Named.Steps ?? 0;
+    /// <summary>For the tests of what a save after RemovePage costs: how many pages, removed ones and ones that stay, were read to see what leaves lists of their own.</summary>
+    internal int PagesReadForListsOfTheirOwn;
     /// <summary>For the same tests: how often that count was begun anew.</summary>
     internal int NamedCountedAnew;
 
@@ -270,31 +273,35 @@ public sealed partial class PdfDocument : IDisposable
     /// What the lists of the pages name, those of removed pages too, for a state of the document as <see cref="PagesOfLists"/>, and within the same bound as <see cref="NamesThatDraw"/>.
     /// </summary>
     /// <remarks>
-    /// A program that splits a file can touch it between the calls, and the lists are then not counted again for each call, which
-    /// would be all lists of the file each time: what was counted holds while the pages, their lists, the kinds in them and the
-    /// number of entries of each are the same objects and numbers. An entry that a program has put in the place of another since is
-    /// not seen. That can leave something in a list that another page names by now, or take out what no page names any more, and
-    /// only ever what the page does not use: what it uses is read for each call.
+    /// <para>The count decides nothing about what a page shows. An entry leaves a list only when the content that draws with the
+    /// list does not name it, which is found out for each call; the count then says whether it is another page's, and so goes,
+    /// or the page's own, and so stays. A count that is old or wrong can therefore keep an entry that could go, or take out
+    /// one that nothing names, and never one that is shown.</para>
+    /// <para>So it is kept over a touch: a program that splits a file can touch it between the calls, or remove a page of it, and
+    /// all lists of the file would be counted again each time. What was counted holds while the same pages, removed ones too,
+    /// have the same lists with the same kinds and as many entries in each, which a sum over the pages tells; in which order the
+    /// pages stand does not matter, as removed pages count. An entry that a program put in the place of another is not seen.</para>
     /// </remarks>
     private NamedByPages NamedByItsPages()
     {
         if (_namedByPages is { } known && known.Touches == Touches && known.AsOpened == AsOpened) return known.Named;
         var pages = _pages.Select(page => page.Dict).Concat(_removedPages).Distinct<PdfDictionary>(ReferenceEqualityComparer.Instance).ToList();
-        var print = new HashCode();
+        static int Id(object? one) => one is null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(one);
+        ulong same = (ulong)pages.Count;
         foreach (var page in pages)
         {
             var list = page.GetDict("Resources");
-            print.Add(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(page));
-            print.Add(list is null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(list));
-            if (list is null) continue;
-            foreach (string kind in NamedByPages.Kinds)
-            {
-                var names = list.GetDict(kind);
-                print.Add(names is null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(names));
-                print.Add(names?.Entries.Count ?? 0);
-            }
+            ulong print = unchecked((ulong)(uint)Id(page) * 0x9E3779B97F4A7C15UL + (uint)Id(list));
+            if (list is not null)
+                foreach (string kind in NamedByPages.Kinds)
+                {
+                    var names = list.GetDict(kind);
+                    print = unchecked((print ^ (print >> 29)) * 0xBF58476D1CE4E5B9UL + (uint)Id(names));
+                    print = unchecked((print ^ (print >> 32)) * 0x94D049BB133111EBUL + (uint)(names?.Entries.Count ?? 0));
+                }
+            // A sum: the same pages in another order are the same.
+            same = unchecked(same + (print ^ (print >> 31)));
         }
-        long same = ((long)pages.Count << 32) | (uint)print.ToHashCode();
         if (_namedByPages is { } before && before.AsOpened == AsOpened && before.Print == same)
         {
             _namedByPages = (before.Named, Touches, AsOpened, same);

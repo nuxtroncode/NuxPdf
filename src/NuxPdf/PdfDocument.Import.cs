@@ -597,7 +597,10 @@ public sealed partial class PdfDocument
         private UsedResources _used = new();
         private readonly LongLists _long = new(shareInner: false);
         // The lists of the forms, fonts and appearances that were copied: see DrawingNames.
-        private readonly DrawingNames _met = new();
+        private DrawingNames _met = new();
+        // What the lists of all pages of the source have under each name, gone through for this call when a lacking name is first asked for.
+        // Never kept for the next call: a program can put another form under a name in a list that it holds, and no sign of that reaches the document.
+        private DrawingNames? _drawn;
         // What the lists of the pages of the source name, and what those lists name that only pages of the call have.
         private NamedByPages? _named;
         private readonly Dictionary<PdfObject, int> _namedHere = new(ReferenceEqualityComparer.Instance);
@@ -621,6 +624,7 @@ public sealed partial class PdfDocument
             // A page can also have a list of its own that names what other pages show. With every page of the source in the call, nothing is of others.
             _namedHere.Clear();
             _toldOfLists = false;
+            (_met, _drawn) = (new DrawingNames(), null);
             _glance = Math.Min(GlanceOfACall, (long)Glance * Math.Max(1, here.Count));
             _named = _source.NamedByItsPages();
             if (here.Count >= _named.Pages) _named = null;
@@ -729,7 +733,7 @@ public sealed partial class PdfDocument
                     {
                         users.Holder(by);
                         // What it draws under a name that the list lacks can draw with the list.
-                        users.Doubt ??= users.FollowMissingNames(first._met, _source.NamesThatDraw());
+                        users.Doubt ??= users.FollowMissingNames(first._met, first._drawn ??= _source.NamesThatDraw());
                     }
                     return users;
                 }

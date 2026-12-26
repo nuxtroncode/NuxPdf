@@ -848,6 +848,36 @@ public static class SharedListTests
         }
     }
 
+    /// <summary>
+    /// A program holds a list of the source and, between two calls, puts another form under a name in it, which is no sign to the
+    /// document. The form of the page draws under that name, which its own list lacks, and the form there draws with that list.
+    /// The second call follows the name as the list has it now: what was found for the first call is not used again, or the
+    /// picture that the page shows now would be cut, without a word (NUXPDF-174).
+    /// </summary>
+    [Theory, InlineData(false), InlineData(true)]
+    public static void ANameIsFollowedAsTheListsAreNowNotAsACallBeforeFoundThem(bool strict)
+    {
+        byte[] file = Make([("catalog", "<</Type /Catalog /Pages @pages>>"), ("pages", "<</Type /Pages /Count 2 /Kids [@p0 @p1]>>"),
+            ("p0", "<</Type /Page /Parent @pages /MediaBox [0 0 100 100] /Resources <</XObject <</F @f /X @xa /Spare @xb>>>> /Contents @c0>>"), ("c0", Stream("", "/F Do")),
+            ("p1", "<</Type /Page /Parent @pages /MediaBox [0 0 100 100] /Resources <</XObject <</Red @red /Blue @blue>>>> /Contents @c1>>"), ("c1", Stream("", "/Red Do /Blue Do")),
+            ("f", Stream(Form + " /Resources <</XObject <</Red @red /Blue @blue>>>>", "/X Do")), ("xa", Stream(Form, "/Red Do")), ("xb", Stream(Form, "/Blue Do")),
+            ("red", Stream(Form, "% MARK01\n1 0 0 rg 0 0 9 9 re f")), ("blue", Stream(Form, "% MARK02\n0 0 1 rg 0 0 9 9 re f"))]);
+        var source = PdfDocument.Open(file, new PdfOpenOptions { Strict = strict });
+        // Handed out once, before the first call.
+        var held = source.Pages[0].Dictionary.GetDict("Resources")!.GetDict("XObject")!;
+        var first = Part(source, 0);
+        Equal("01", Marks(first.ToArray()), "the first call:");
+        held["X"] = held["Spare"]!;
+        var second = Part(source, 0);
+        Equal("02", Marks(second.ToArray()), "the second call, into another document:");
+        var drawn = new PdfDocument();
+        drawn.AddPage().Graphics.DrawPage(source.Pages[0], 0, 0, 100);
+        Equal("02", Marks(drawn.ToArray()), "drawn:");
+        held["X"] = new PdfRef(PdfStream.Create(Encoding.Latin1.GetBytes("/Red Do /Blue Do"), dict: new PdfDictionary { ["Type"] = new PdfName("XObject"), ["Subtype"] = new PdfName("Form"), ["BBox"] = new PdfArray(0, 0, 9, 9) }));
+        Equal("01 02", Marks(Part(source, 0).ToArray()), "the third call, with a form that the program made:");
+        Equal(0, first.Warnings.Count + second.Warnings.Count, "warnings:");
+    }
+
     // ---- lists of the pages' own that name what all pages show (NUXPDF-174) ---------------------------------------
 
     /// <summary>
@@ -1207,12 +1237,38 @@ public static class SharedListTests
         True(source.ListEntriesCounted <= Pages * (Names + 1) + 1, $"{source.ListEntriesCounted} entries were gone through in 100 calls");
         Equal(1, source.NamedCountedAnew, "how often the lists were counted:");
         Equal(0, target.Warnings.Count, "warnings:");
+        // A page of the source is removed between the calls: it still counts, so nothing is counted again.
+        source.RemovePage(Pages - 1);
+        source.RemovePage(0);
+        Assert.Equal([Names], Lists(Part(source, 100), "XObject"));
+        Equal(1, source.NamedCountedAnew, "how often the lists were counted, with two pages removed:");
         // Another page comes to name what page 150 does not show.
-        var named = source.Pages[150].Dictionary.GetDict("Resources")!.GetDict("XObject")!["X5"]!;
+        var named = source.Pages[149].Dictionary.GetDict("Resources")!.GetDict("XObject")!["X5"]!;
         source.Pages[7].Dictionary.GetDict("Resources")!.GetDict("XObject")!["More"] = named;
-        Assert.Equal([Names - 1], Lists(Part(source, 150), "XObject"));
-        Assert.Equal([Names], Lists(Part(source, 151), "XObject"));
+        Assert.Equal([Names - 1], Lists(Part(source, 149), "XObject"));
+        Assert.Equal([Names], Lists(Part(source, 150), "XObject"));
         Equal(2, source.NamedCountedAnew, "how often the lists were counted, with the change:");
+    }
+
+    /// <summary>
+    /// Every second page of forty is removed; each names a form of its own and the logo of all in a list of its own, and shows both.
+    /// The first page that stays shows the logo, and that ends the look: one page is read, and none of the twenty that were removed.
+    /// Where no page that stays shows what the removed pages showed, the pages that stay and name it are read, and then the removed ones.
+    /// </summary>
+    [Theory, InlineData(true, 1), InlineData(false, 40)]
+    public static void AfterRemovingWhatAPageThatStaysShowsIsStruckBeforeARemovedPageIsRead(bool shown, int read)
+    {
+        const int Pages = 40;
+        byte[] file = Make([("catalog", "<</Type /Catalog /Pages @pages>>"), ("pages", $"<</Type /Pages /Count {Pages} /Kids [{string.Join(' ', Enumerable.Range(0, Pages).Select(i => $"@page{i}"))}]>>"),
+            ("logo", Stream(Form, "% MARK99\n")),
+            .. Enumerable.Range(0, Pages).SelectMany(i => new[] { ($"x{i}", Stream(Form, $"% MARK{i:00}\n")),
+                ($"page{i}", $"<</Type /Page /Parent @pages /MediaBox [0 0 100 100] /Resources <</XObject <</X @x{i} /Logo @logo>>>> /Contents @c{i}>>"), ($"c{i}", Stream("", shown || i % 2 == 1 ? "/X Do /Logo Do" : "/X Do")) })]);
+        var pdf = PdfDocument.Open(file);
+        for (int i = Pages - 1; i > 0; i -= 2) pdf.RemovePage(i);
+        byte[] saved = pdf.ToArray();
+        Equal(string.Join(' ', Enumerable.Range(0, Pages / 2).Select(i => (2 * i).ToString("00"))) + (shown ? " 99" : ""), Marks(saved), "removed:");
+        Equal(read, pdf.PagesReadForListsOfTheirOwn, "pages read:");
+        Equal(0, pdf.Warnings.Count, "warnings:");
     }
 
     /// <summary>
