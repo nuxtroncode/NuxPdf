@@ -56,6 +56,9 @@ all.Save("advising-forms.pdf");
 With no students `all` has no pages, and `Save` throws `InvalidOperationException`. Decide what happens then: no file
 and a message, or a page that says so.
 
+For one kind of document with "Page 1 of 2" on each, no merge is needed: one `Document` with
+[page numbers that start again](page-setup.md#page-numbers-that-start-again) keeps its tags, bookmarks and links.
+
 `ImportPages` copies the pages when it is called. The document they come from does not have to be
 saved first, and what happens to it afterwards does not change the copy.
 
@@ -88,8 +91,8 @@ such files, with their number. To keep them, open the file that has them and imp
 document. A file that belongs to a page, as in a note with a paper clip, comes along with the page.
 
 Page labels, the language, the scripts and the output intents (`/OutputIntents`) of a document stay behind
-too, and no warning says so. A document that you opened and import into keeps its own. A file made with
-`Merge` has no title and no language: set `Info.Title` and `Language` before you save it.
+too, and no warning says so. A document that you opened, or rendered from a `Document`, and import into keeps its own.
+A file made with `Merge` has no title and no language: set `Info.Title` and `Language` before you save it.
 
 So do the parts of a print job (`/DPart`): a file for a printer can divide its pages into parts, one for each
 recipient, with a record of whom each is for (`/DPM`). A page that names its part would bring the records of all,

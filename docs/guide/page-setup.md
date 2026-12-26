@@ -1,6 +1,6 @@
 ---
 title: Page size, margins, headers and footers
-description: Paper size, landscape pages, margins, headers and footers with page numbers, and sections with a page setup of their own.
+description: Paper size, landscape pages, margins, headers and footers with page numbers, and sections with page numbers or a page setup of their own.
 order: 40
 ---
 
@@ -59,7 +59,7 @@ doc.Save("header-footer.pdf");
 
 - `section.Header` and `section.Footer` take what a section takes: paragraphs, tables, images.
 - `AddPageNumber()` writes the number of the page, and `AddPageCount()` the number of pages in the
-  document. The count is known only once the document is laid out, so it is laid out again until the
+  document, unless [the numbers start again](#page-numbers-that-start-again). The count is known only once the document is laid out, so it is laid out again until the
   count stays the same, six times at most. Where a count in the text of a page moves pages, so that it
   never stays the same, the count of the last layout is written where that layout left room for it: the
   number is right, and it may have the space of one digit more beside it. Page references
@@ -78,6 +78,46 @@ doc.Save("header-footer.pdf");
   text or a picture in it would pass the edge. In all these cases `doc.Warnings` has a warning of the kind
   `HeaderOrFooterTooTall` with the number of the section, the height of the header or footer and the room
   there is for it. Where the margins themselves leave less than a line, the warning says that instead.
+
+## Page numbers that start again
+
+Several letters, invoices or delivery notes in one file, each with its own "Page 1 of 2":
+
+```csharp sample=PageNumbersThatStartAgain
+using NuxPdf;
+using NuxPdf.Layout;
+
+// Any data will do: here the number of a delivery note, and how many articles it has.
+var notes = new[] { (Number: "D-1001", Articles: 40), (Number: "D-1002", Articles: 3) };
+
+var doc = new Document { Title = "Delivery notes of 5 March 2027" };
+foreach (var note in notes)
+{
+    var section = doc.AddSection();
+    section.FirstPageNumber = 1;
+    section.AddHeading($"Delivery note {note.Number}");
+
+    var table = section.AddTable();
+    table.AddHeaderRow("Article", "Quantity");
+    for (int i = 1; i <= note.Articles; i++) table.AddRow($"Article {i}", "1");
+
+    // "Page 1 of 2" and "Page 2 of 2" on the first note, "Page 1 of 1" on the second.
+    section.Footer.AddParagraph("Page ").AddPageNumber().AddText(" of ").AddPageCount();
+}
+
+doc.Save("delivery-notes.pdf");
+```
+
+- `section.FirstPageNumber` is the number of the first page of the section. A section where you do not set it counts on
+  from the one before it (it is `null`), so for a letter of several sections set it on the first of them only.
+  Less than 1, or more than 1,000,000,000, throws `ArgumentOutOfRangeException`.
+- `AddPageCount()` writes the last number before the numbers start again. With a first number of 1 that is the number of
+  pages of this letter. Three pages that start at 5 are "Page 5 of 7" to "Page 7 of 7".
+- A table of contents and `AddPageReference` write the number that is on the page they lead to. Two pages of a file can have the
+  same number; links and bookmarks lead to the right one.
+- A viewer shows these numbers in its page box, as in "1 (3 of 10)": the file has page labels where the number of a page is not its
+  place in the file. `doc.Warnings`, `pdf.Pages` and `RemovePage` count through the file.
+- Nothing is merged, so the file keeps its tags for screen readers, its bookmarks and its links.
 
 ## Sections with a page setup of their own
 
@@ -119,8 +159,7 @@ without any section is saved as one empty page, so a report with nothing to say 
 
 - A section has one header and one footer. There is no different header for the first page or for odd
   and even pages.
-- Page numbers count through the document and do not start again with a section. Where they have to, make a document for
-  each part and [merge them](existing-pdfs.md#merge-documents-you-just-made): each keeps its own "Page 1 of 3". The merged
-  file has no tags for screen readers.
+- Page numbers are 1, 2, 3: not i, ii, iii, and not A-1. Where they start again, there is no call for the number of the page in
+  the whole file or for the number of all its pages.
 - In a paragraph of the text itself, `AddPageNumber()` gives the page the paragraph starts on, also where
   the paragraph goes on to the next page.
