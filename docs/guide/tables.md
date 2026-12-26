@@ -92,8 +92,9 @@ table.AddColumn("Amount", line => line.Quantity * line.Price, "N2", width: 75);
 
 // One row for each object. With no objects: one row that says so, across the table.
 table.AddRows(lines, "Nothing was ordered.");
-// "Total" covers the columns before the amount. The row above stays on the page of the total.
-var total = table.AddTotalRow("Total", lines.Sum(line => line.Quantity * line.Price));
+// The values go into the last columns: here Quantity, Price, Delivery and Amount. null leaves a cell empty, and "Total"
+// covers the columns before them. The row above stays on the page of the total.
+var total = table.AddTotalRow("Total", lines.Sum(line => line.Quantity), null, null, lines.Sum(line => line.Quantity * line.Price));
 total.TextStyle = new TextStyle { Bold = true };
 
 doc.Save("order-lines.pdf");
@@ -107,11 +108,14 @@ public record OrderLine(string Sku, string Description, int Quantity, decimal Pr
   shown as it is. A number or a date is written with `format` and the culture of the table, never that of the computer.
   Anything else is shown as its `ToString()` gives it. `null` leaves the cell empty: write `line => line.Phone ?? "none"` for
   a text in its place.
+- `AddColumn` throws `ArgumentException` for a function that gives a list or a task (an `async` function), and for a `format`
+  with a function that gives a text or another type without formats. Give one text: `line => string.Join(", ", line.Tags)`.
 - A column whose function gives a number (`int`, `decimal`, `double` and the like) is aligned at the right, any other at
   the left, unless you give an `alignment`. A function that makes the text itself, such as `line => $"{line.Quantity} kg"`, gives a
   text, and writes its numbers as the computer does: use `line.Quantity.ToString("N0", culture)` inside it.
 - The headers are in `table.HeaderRow`, a row like the one `AddHeaderRow` adds. Give it your look:
-  `table.HeaderRow.Background = accent;`.
+  `table.HeaderRow.Background = accent;`. For a table without a header row, give each column the header `""` and then take the
+  row out: `table.Rows.Remove(table.HeaderRow); table.HeaderRowCount = 0;`.
 - `AddRows(objects, emptyText)` reads the sequence once, adds a row for each object and returns how many there were. With
   none, it adds one row with `emptyText` across the table, or no row when you leave `emptyText` out.
 - `AddRow(object)` adds the row of one object and returns it, for what depends on the object, such as its `Background`.
@@ -119,7 +123,7 @@ public record OrderLine(string Sku, string Description, int Quantity, decimal Pr
   the row is added: a later change to the object does not change the table.
 - When a function or a format fails, `AddRow` and `AddRows` throw `InvalidOperationException`. It names the object by its
   number and the column by its header, and has the first exception as its `InnerException`. An object that is `null` throws
-  `ArgumentNullException`. The table is then as it was before the call.
+  `ArgumentNullException`, and an `OperationCanceledException` comes through as it is. The table is then as it was before the call.
 
 ### Groups, totals, and cells that depend on the object
 
@@ -180,8 +184,11 @@ public record Deal(string Region, string Customer, string? Email, decimal Revenu
 - `table.AddSpanningRow(text)` adds a row with one cell across the table, with its text at the left. Every table has it.
   Add the columns first: the cell covers those there are.
 - `table.AddTotalRow(label, values)` adds a row with the label at the left and the values in the **last** columns, from left
-  to right. The label covers the columns that get no value. A number or a date is written in the format of its column, a text
-  as it is, and `null` leaves its cell empty.
+  to right. The label covers the columns before them. For a total under a column that is not the last, give `null` for each
+  column after it that stays empty: `table.AddTotalRow("Total", pieces, null)`.
+- In a column with a format, a total is a number under numbers and a date or a time under those, and is written in that
+  format. Any other value there, such as a count under dates, throws `ArgumentException`: give it as text,
+  `count.ToString("N0", culture)`. So does any value but a text under a function that gives `object`.
 - **`AddTotalRow` also sets `KeepWithNext` on the row above**, so that a total is never alone at the top of a page. The new row
   has no look of its own.
 - Values in an array of numbers are given as objects: `table.AddTotalRow("Total", sums.Cast<object?>().ToArray())`.
@@ -243,7 +250,7 @@ doc.Save("table-styled.pdf");
 | a cell | `Alignment`, `VerticalAlignment` | Where its content sits |
 
 - A new table has a thin gray `Border`. For lines beneath the rows and no others, set `Border = null` and a `RowBorder`, as
-  above. With both, `RowBorder` is the line beneath each row and `Border` draws the rest.
+  above. With both, `RowBorder` is the line beneath each row and `Border` draws the rest, on every page the same.
 - A cell with `Borders` of its own has only those, not the lines of the table. So the total above has a line over it and none
   beneath, and `cell.Borders = Borders.None` takes the line away from one cell, such as the name of a group.
 - The last row has the line too, and so has each part of a row that is divided between pages. A table inside a cell has a

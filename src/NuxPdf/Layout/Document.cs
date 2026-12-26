@@ -622,8 +622,11 @@ public sealed class Document
             rc.PageBottom = record.Bottom;
             if (record.Squeezed is { } squeezed)
                 rc.Warn(LayoutWarningKind.HeaderOrFooterTooTall, record.Section, _ => squeezed.Message(SectionList.IndexOf(record.Section) + 1));
+            bool beneathRow = false; // whether the piece above is a row of a table and no repeated header row
             foreach (var (fragment, x, y, artifact) in record.Items)
             {
+                if (artifact is null && !beneathRow && fragment is TableRowsFragment rows) rows.StartsPart();
+                beneathRow = artifact is null && fragment is TableRowsFragment;
                 rc.ContentEnd = string.IsNullOrEmpty(artifact) && record.Bottom - record.Top > 0.01 ? record.Bottom : double.PositiveInfinity;
                 bool wrap = Tagged && artifact != null;
                 if (wrap) g.BeginArtifact(artifact!.Length == 0 ? null : artifact);

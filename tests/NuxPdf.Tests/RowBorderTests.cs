@@ -156,6 +156,74 @@ public static class RowBorderTests
         Equal("40: 20-120 thin; 40: 120-220 thin; 60: 20-120 thin; 60: 120-220 thin | 40: 20-120 thin; 40: 120-220 thin", Lines(doc));
     }
 
+    /// <summary>The colors of the lines at each height of a page where there are any, from the top, for cells at the left of the table.</summary>
+    private static string Edges(PageContent page, double left = 20) => string.Join(" ", page.Lines.Where(line => line.IsHorizontal && Math.Abs(line.X1 - left) < 0.01)
+        .GroupBy(line => Math.Round(line.Y1, 1)).OrderBy(at => at.Key).Select(at => string.Join("+", at.Select(Name).Distinct())));
+
+    /// <summary>With both pens a page that the table goes on to looks as the first one does.</summary>
+    [Theory]
+    [InlineData(0, "grid")]
+    [InlineData(1, "grid grid")]
+    [InlineData(2, "grid grid grid")]
+    public static void WithABorderEveryPageStartsAsTheFirst(int headers, string edges)
+    {
+        foreach (bool joined in new[] { false, true })
+        {
+            var doc = New(out var table, height: 100);
+            table.Border = Grid;
+            table.RowBorder = Thin;
+            for (int i = 0; i < headers; i++) table.AddHeaderRow("H", "I").Height = 20;
+            for (int i = 0; i < 6; i++)
+            {
+                if (!joined) Row(table, "a", "b");
+                else if (i % 3 == 0) Row(table).AddCell("wide", columnSpan: 2);
+                else { var row = Row(table); row.AddCell("a"); if (i % 3 == 1) row.AddCell("b", rowSpan: 2); }
+            }
+            var pages = PageContent.OfAll(Bytes(doc));
+            True(pages.Count >= 2, "pages");
+            foreach (var page in pages) True(Regex.IsMatch(Edges(page), $"^{edges}( thin)+$"), $"{headers} header rows, joined {joined}, page {pages.IndexOf(page) + 1}: {Edges(page)}");
+        }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public static void WithABorderAPartOfADividedRowStartsAsTheTableDoes(bool joined, bool header)
+    {
+        var doc = New(out var table, height: 100);
+        table.Border = Grid;
+        table.RowBorder = Thin;
+        table.AllowRowsToSplit = true;
+        if (header) table.AddHeaderRow("H", "I").Height = 20;
+        table.AddRow("first", "b");
+        var row = table.AddRow();
+        row.AddCell(string.Join("\n", Enumerable.Range(1, 19)), rowSpan: joined ? 2 : 1);
+        row.AddCell("own").Borders = new Borders { Top = Own };
+        if (joined) table.AddRow("c");
+        var pages = PageContent.OfAll(Bytes(doc));
+        True(pages.Count > 2, "divided");
+        Equal(header ? "grid grid thin thin" : "grid thin thin", Edges(pages[0]), "the first page:");
+        for (int i = 1; i < pages.Count; i++) Equal(header ? "grid grid thin" : "grid thin", Edges(pages[i]), $"page {i + 1}:");
+        // A cell with borders of its own has those at the top of each part. Beneath the header the header's own line is there too.
+        if (!joined) True(Edges(pages[1], 120).StartsWith(header ? "grid grid+own" : "own"), "its own: " + Edges(pages[1], 120));
+    }
+
+    [Fact]
+    public static void WithABorderATableInACellGoesOnAsItStarted()
+    {
+        var doc = New(out var table, height: 100);
+        table.AllowRowsToSplit = true;
+        var inner = In(table.AddRow().AddCell());
+        inner.Border = Grid;
+        inner.RowBorder = Thin;
+        for (int i = 0; i < 7; i++) Row(inner, "a", "b");
+        var pages = PageContent.OfAll(Bytes(doc));
+        True(pages.Count > 1, "divided");
+        foreach (var page in pages) True(Regex.IsMatch(Edges(page, 22), "^grid( thin)+$"), Edges(page, 22));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -234,6 +302,17 @@ public static class RowBorderTests
         Equal(2, Regex.Matches(rtf, @"\\clbrdrb\\brdrs\\brdrw10").Count, "with a grid: beneath the row");
         Equal(2, Regex.Matches(rtf, @"\\clbrdrb\\brdrs\\brdrw20").Count, "with a grid: beneath the header");
         Equal(4, Regex.Matches(rtf, @"\\clbrdrl\\brdrs\\brdrw20").Count, "with a grid: at the left");
+        // The line above a later row is the bottom edge of the row above it: at the top of the row it would take the place of
+        // the line beneath the header where that is repeated. Beneath borders of a cell's own the row has it.
+        static int TopLines(string of) => Regex.Matches(of, @"\\clbrdrt\\brdrs\\brdrw10").Count;
+        Row(table, "c", "d");
+        Equal(0, TopLines(doc.ToRtf()), "beneath a header row that is repeated");
+        table.Rows[^1].Cells[0].Borders = Borders.None;
+        Row(table, "e", "f");
+        Equal(2, TopLines(doc.ToRtf()), "beneath a cell with borders of its own");
+        table.Rows[^2].Cells[0].Borders = null;
+        table.HeaderRowCount = 0;
+        Equal(6, TopLines(doc.ToRtf()), "without a header row a page starts with that line, which RTF has no other for");
     }
 
     /// <summary>The lines take no room, so everything else of a document stays where it is.</summary>

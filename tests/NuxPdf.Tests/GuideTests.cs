@@ -552,7 +552,7 @@ public static class GuideTests
         ["TableFromObjects"] = run =>
         {
             var texts = PageContent.OfAll(run.Bytes("order-lines.pdf")).Single().Texts;
-            Equal("Item|Description|Quantity|Price|Delivery|Amount|BN-120|Park bench, oak|4|389.50|9 Mar 2027|1,558.00|PL-004|Hedge plants, hornbeam|250|1.35|337.50|Total|1,895.50",
+            Equal("Item|Description|Quantity|Price|Delivery|Amount|BN-120|Park bench, oak|4|389.50|9 Mar 2027|1,558.00|PL-004|Hedge plants, hornbeam|250|1.35|337.50|Total|254|1,895.50",
                 string.Join("|", texts.Select(text => text.Value)), "the texts, with an empty cell where the date is null");
             // The amounts end at the right margin, 540, less the padding of 4. "Total" is at the left of the table.
             foreach (var text in texts.Where(text => text.Value is "Amount" or "1,558.00" or "337.50" or "1,895.50")) Close(536, text.Right, 0.01, text.Value);

@@ -28,8 +28,9 @@ public static class TypedTableSamples
 
         // One row for each object. With no objects: one row that says so, across the table.
         table.AddRows(lines, "Nothing was ordered.");
-        // "Total" covers the columns before the amount. The row above stays on the page of the total.
-        var total = table.AddTotalRow("Total", lines.Sum(line => line.Quantity * line.Price));
+        // The values go into the last columns: here Quantity, Price, Delivery and Amount. null leaves a cell empty, and "Total"
+        // covers the columns before them. The row above stays on the page of the total.
+        var total = table.AddTotalRow("Total", lines.Sum(line => line.Quantity), null, null, lines.Sum(line => line.Quantity * line.Price));
         total.TextStyle = new TextStyle { Bold = true };
 
         doc.Save("order-lines.pdf");

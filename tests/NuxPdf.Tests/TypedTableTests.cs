@@ -405,13 +405,146 @@ public static class TypedTableTests
         True(message.Contains("4 values") && message.Contains("4 columns") && message.Contains("its name and 3"), message);
         // An array of numbers is one argument for C#, and would be written as "System.Decimal[]".
         True(Thrown<ArgumentException>(() => table.AddTotalRow("Total", new[] { 1m, 2m })).Message.Contains("is a list"), "an array");
-        var e = Thrown<InvalidOperationException>(() => table.AddTotalRow("Total", Guid.Empty, null));
-        True(e.Message.StartsWith("The row \"Total\", column \"Price\": FormatException: ") && e.InnerException is FormatException, e.Message);
+        var e = Thrown<InvalidOperationException>(() => table.AddTotalRow("Total", null, new TimeOnly(9, 30)));
+        True(e.Message.StartsWith("The row \"Total\", column \"Date\": FormatException: ") && e.InnerException is FormatException, e.Message);
         Throws<ArgumentNullException>(() => table.AddTotalRow(null!));
         Throws<ArgumentNullException>(() => table.AddTotalRow("Total", null!));
         Equal(before, Text(table), "the table");
         True(!table.Rows[^1].KeepWithNext, "the row above is not kept with a row that is not there");
         Equal("Total|1|2.00|", Text(table.AddTotalRow("Total", new object?[] { 1, 2m, null })), "all of them as an array of objects");
+    }
+
+    [Fact]
+    public static void ATotalOfAnotherKindThanItsColumnIsRefusedWhereTheColumnHasAFormat()
+    {
+        var table = Filled();
+        table.AddColumn("Any", line => (object)line.Count, "N1");
+        table.AddColumn("Day", line => line.Name.Length > 4 ? DayOfWeek.Monday : DayOfWeek.Friday, "D");
+        table.AddRow(Lines[0]);
+        string before = Text(table);
+        // Count, Price, Date, Any, Day: a count beneath dates would be "d MMM yyyy", and a date beneath "N2" would be "N2".
+        foreach (var (at, column, value) in new (int, string, object)[] { (2, "Date", 5), (2, "Date", 1.5m), (1, "Price", new DateTime(2027, 1, 31)), (0, "Count", new DateOnly(2027, 1, 31)),
+            (0, "Count", TimeSpan.FromHours(1)), (1, "Price", true), (0, "Count", DayOfWeek.Monday), (1, "Price", Guid.Empty), (3, "Any", 5), (3, "Any", DateTime.Now), (4, "Day", 3) })
+        {
+            var values = new object?[5];
+            values[at] = value;
+            var e = Thrown<ArgumentException>(() => table.AddTotalRow("All", values));
+            True(e.ParamName == "values" && e.Message.Contains($"Value {at + 1} of the row \"All\"") && e.Message.Contains($"column \"{column}\"") && e.Message.Contains("Give it as text"), e.Message);
+            Equal(before, Text(table), "the table");
+            True(!table.Rows[^1].KeepWithNext, "the row above");
+        }
+        // Any number beneath numbers, any date beneath dates, a text everywhere.
+        Equal("All|5.00|31 Jan 2027|x|Monday".Replace("|5.00", "|7|5.00"), Text(table.AddTotalRow("All", 7L, 5, new DateTimeOffset(2027, 1, 31, 0, 0, 0, TimeSpan.Zero), "x", "Monday")));
+        Equal("All|5|6|7|8|1", Text(table.AddTotalRow("All", "5", "6", "7", "8", DayOfWeek.Monday)));
+        // A column without a format, or without a value of its own, writes each as the culture does.
+        var open = New<Line>();
+        open.AddColumn("Name", line => line.Name);
+        open.AddColumn("Date", line => line.Date);
+        open.AddColumn("Own", (cell, line) => { });
+        open.AddColumn("Empty format", line => line.Count, "");
+        open.AddColumn();
+        Equal("All|5|1.5|31/01/2027|True", Text(open.AddTotalRow("All", 5, 1.5m, new DateOnly(2027, 1, 31), true)));
+    }
+
+    [Fact]
+    public static void WhatATotalRowHasRoomForIsSaidInWords()
+    {
+        var one = New<Line>();
+        one.AddColumn("Name", line => line.Name);
+        string message = Thrown<ArgumentException>(() => one.AddTotalRow("Total", 1)).Message;
+        True(message.StartsWith("The row \"Total\" was given 1 value. In a table of 1 column it has room for its name and 0."), message);
+    }
+
+    private readonly struct Plain;
+    private sealed class Several : List<int>, IFormattable { public string ToString(string? format, IFormatProvider? culture) => "several " + format; }
+
+    [Fact]
+    public static void AColumnOfListsOrTasksIsRefused()
+    {
+        static void Refused<TValue>(string what)
+        {
+            var table = New<Line>();
+            var e = Thrown<ArgumentException>(() => table.AddColumn("Tags", _ => default(TValue)!));
+            True(e.ParamName == "value" && e.Message.Contains("\"Tags\"") && e.Message.Contains(what), e.Message);
+            True(table.Columns.Count == 0 && table.Rows.Count == 0, "the table");
+        }
+        Refused<List<string>>("a list");
+        Refused<decimal[]>("a list");
+        Refused<IEnumerable<int>>("a list");
+        Refused<Dictionary<string, int>>("a list");
+        Refused<Task<string>>("a task");
+        Refused<Task>("a task");
+        Refused<ValueTask>("a task");
+        Refused<ValueTask<int>>("a task");
+        Refused<ValueTask<int>?>("a task");
+        // The function that a program would write by mistake.
+        Throws<ArgumentException>(() => New<Line>().AddColumn("Name", async line => { await Task.Yield(); return line.Name; }));
+        var own = New<Line>();
+        own.AddColumn("", _ => new Several(), "x");
+        Equal("several x", Text(own.AddRow(Lines[0])), "a list that writes itself");
+        Equal("total|several x", Text(Two(own).AddTotalRow("total", new Several())));
+
+        // A column of object is only found out when a value comes.
+        var table = New<object>();
+        table.AddColumn("Any", value => value);
+        table.AddRow("text");
+        string before = Text(table);
+        foreach (var (value, what) in new (object, string)[] { (new[] { 1 }, "a list"), (Task.FromResult(1), "a task"), (default(ValueTask), "a task"), (new ValueTask<int>(1), "a task") })
+        {
+            var e = Thrown<InvalidOperationException>(() => table.AddRow(value));
+            True(e.InnerException is ArgumentException && e.Message.StartsWith("Object 2 of this table, column \"Any\": ") && e.Message.Contains(what), e.Message);
+            Equal(before, Text(table), "the table");
+        }
+        True(Thrown<ArgumentException>(() => Filled().AddTotalRow("Total", Task.FromResult(1m), null)).Message.Contains("is a task"), "in a total");
+
+        static Table<Line> Two(Table<Line> of) { var table = New<Line>(); table.AddColumn("", _ => ""); table.AddColumn("", _ => new Several(), "x"); return table; }
+    }
+
+    [Fact]
+    public static void AFormatForValuesThatHaveNoneIsRefused()
+    {
+        static void Refused<TValue>()
+        {
+            var table = New<Line>();
+            var e = Thrown<ArgumentException>(() => table.AddColumn("Name", _ => default(TValue)!, "N2"));
+            True(e.ParamName == "format" && e.Message.Contains("\"Name\"") && e.Message.Contains("\"N2\""), e.Message);
+            Equal(0, table.Columns.Count);
+            table.AddColumn("Name", _ => default(TValue)!, "");
+        }
+        Refused<string>();
+        Refused<bool?>();
+        Refused<Plain>();
+        Refused<Person>();
+        New<Line>().AddColumn("", _ => (IFormattable)1, "N2");
+        New<Line>().AddColumn("", _ => (int?)1, "N2");
+        New<Line>().AddColumn("", _ => (IComparable)1, "N2");
+    }
+
+    [Fact]
+    public static void ACancellationComesThroughAsItIs()
+    {
+        var table = New<Line>();
+        table.AddColumn("Name", line => line.Name);
+        table.AddColumn("Slow", line => line.Count < 0 ? throw new TaskCanceledException("stopped") : line.Count);
+        Equal("stopped", Thrown<OperationCanceledException>(() => table.AddRow(new Line("x", -1, 1))).Message);
+        Equal("stopped", Thrown<OperationCanceledException>(() => table.AddRows([Lines[0], new Line("x", -1, 1)])).Message);
+        Equal(1, table.Rows.Count, "the header row alone");
+    }
+
+    [Fact]
+    public static void ADebuggerDoesNotAddTheHeaderRowAndTheRowCanBeTakenOut()
+    {
+        var shown = typeof(Table<>).GetProperty("HeaderRow")!.GetCustomAttributes(typeof(System.Diagnostics.DebuggerBrowsableAttribute), false);
+        True(shown is [System.Diagnostics.DebuggerBrowsableAttribute { State: System.Diagnostics.DebuggerBrowsableState.Never }], "hidden from a debugger, which would add the row");
+        // As the guide says it.
+        var table = New<Line>();
+        table.AddColumn("", line => line.Name);
+        table.AddColumn("", line => line.Count);
+        table.Rows.Remove(table.HeaderRow);
+        table.HeaderRowCount = 0;
+        table.AddRows(Lines);
+        table.AddTotalRow("Total", 254);
+        Equal("Bench|4; Hedge|250; Total|254", Text(table));
     }
 
     [Fact]

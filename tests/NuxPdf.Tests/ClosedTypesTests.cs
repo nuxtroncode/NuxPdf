@@ -30,13 +30,27 @@ public static class ClosedTypesTests
         var classes = typeof(PdfDocument).Assembly.GetExportedTypes().Where(type => type.IsClass).ToList();
         True(classes.Count > 40, $"the public classes are found: {classes.Count}");
         var open = classes.Where(type => !type.IsSealed && type.GetConstructors(All).Any(SeenOutside)).Select(type => type.FullName).ToList();
-        // A program makes a Table with new, so its constructor is public, and Table<T> derives from it. It has nothing to override.
+        // A program makes a Table with new, so its constructor is public, and Table<T> derives from it. It has nothing to override,
+        // and a class of a program that derives from it is refused when one is made.
         True(open.Remove("NuxPdf.Layout.Table"), "Table is open");
         True(typeof(NuxPdf.Layout.Table).GetMethods(All | BindingFlags.DeclaredOnly).All(method => !method.IsVirtual), "a derived class finds nothing in Table to override");
         True(open.Count == 0, "Seal these, or make their constructors internal or private protected: " + string.Join(", ", open));
         // The classes that are not sealed, because NuxPdf derives from them itself.
         Equal("Block, BlockContainer, PdfException, PdfFontFace, PdfObject, Table",
             string.Join(", ", classes.Where(type => !type.IsSealed).Select(type => type.Name).Order(StringComparer.Ordinal)), "public classes that are not sealed;");
+    }
+
+    private sealed class OwnTable : NuxPdf.Layout.Table;
+
+    [Fact]
+    public static void AClassOfAProgramThatDerivesFromTableIsRefused()
+    {
+        string message = "";
+        try { _ = new OwnTable(); } catch (NotSupportedException e) { message = e.Message; }
+        True(message.Contains("OwnTable") && message.Contains("AddTable<T>(culture)"), "refused in words: " + message);
+        // The library's own are not.
+        _ = new NuxPdf.Layout.Table();
+        _ = new NuxPdf.Layout.Document().AddSection().AddTable<int>(System.Globalization.CultureInfo.InvariantCulture);
     }
 
     [Fact]

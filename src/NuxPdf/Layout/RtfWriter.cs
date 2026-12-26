@@ -589,6 +589,9 @@ internal sealed class RtfWriter
             if (row.ExactHeight is { } exact) definition.Append("\\trrh").Append(-Math.Max(1, Twips(exact)));
             else if (row.MinHeight > 0) definition.Append("\\trrh").Append(Twips(row.MinHeight));
             definition.Append('\n');
+            // Beneath a repeated header row a line at the top of a row is drawn instead of the header's, or over it. The row
+            // above has the same line at its bottom, unless a cell of it has borders of its own.
+            bool lineAbove = t.RowBorder != null && headerRows > 0 && r > headerRows && !t.RowList[r - 1].CellList.Exists(c => c.Borders != null);
             foreach (var slot in slots)
             {
                 if (slot.Start) definition.Append("\\clvmgf");
@@ -596,7 +599,7 @@ internal sealed class RtfWriter
                 var cell = slot.Cell;
                 definition.Append(cell?.VerticalAlignment switch { VerticalAlignment.Center => "\\clvertalc", VerticalAlignment.Bottom => "\\clvertalb", _ => "\\clvertalt" });
                 var borders = cell?.Borders ?? defaultBorders[Layout.Table.BordersOf(r, headerRows)];
-                if (borders != null) { Border(definition, "t", borders.Top); Border(definition, "l", borders.Left); Border(definition, "b", borders.Bottom); Border(definition, "r", borders.Right); }
+                if (borders != null) { if (!lineAbove || cell?.Borders != null) Border(definition, "t", borders.Top); Border(definition, "l", borders.Left); Border(definition, "b", borders.Bottom); Border(definition, "r", borders.Right); }
                 if ((cell?.Background ?? row.Background) is { } bg) definition.Append("\\clcbpat").Append(Color(bg));
                 definition.Append("\\cellx").Append(Twips(offsets[slot.Col + slot.Span])).Append('\n');
             }

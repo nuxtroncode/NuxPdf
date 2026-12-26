@@ -1529,6 +1529,18 @@ public sealed class TableRow
 /// </remarks>
 public class Table : Block
 {
+    /// <summary>Makes an empty table, as <see cref="BlockContainer.AddTable"/> does.</summary>
+    /// <exception cref="NotSupportedException">It is called by a class of a program that derives from this one.</exception>
+    public Table()
+    {
+        // It can be allowed later, and could not be taken back.
+        if (GetType() != typeof(Table))
+            throw new NotSupportedException($"The class {GetType().Name} derives from Table, which is not supported. Make a table with AddTable(), or AddTable<T>(culture) for rows from objects, and put what you add in a method that is given the table.");
+    }
+
+    /// <summary>For <see cref="Table{T}"/>.</summary>
+    private protected Table(bool ofObjects) { }
+
     /// <summary>The most columns a table has.</summary>
     internal const int MostColumns = 1000;
 
@@ -1691,7 +1703,8 @@ public class Table : Block
     /// It takes the place of <see cref="Border"/> there and leaves its other lines: for lines beneath the rows alone,
     /// set <see cref="Border"/> to null as well. A cell with <see cref="TableCell.Borders"/> of its own has only those:
     /// with <see cref="Borders.None"/> it has no line beneath it. A row that is divided between pages has the line
-    /// beneath each of its parts.
+    /// beneath each of its parts. With both pens, a page that the table goes on to starts as the first one does: the edge
+    /// beneath the repeated header rows, or at the top where there are none, is <see cref="Border"/>.
     /// </summary>
     public PdfPen? RowBorder { get; set; }
 
@@ -1772,6 +1785,7 @@ public class Table : Block
     /// it. The cell covers the columns that were added before; in a table without any, as many as the cells of its first
     /// row. The text stands at the left, whatever the alignment of the first column is.
     /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
     public TableRow AddSpanningRow(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
