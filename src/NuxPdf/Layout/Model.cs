@@ -659,7 +659,9 @@ public sealed class Paragraph : Block
     /// <summary>
     /// Structure type for tagged output. A paragraph that does not set it is "H1" to "H6" when its named
     /// style has an outline level of 1 to 6, as the heading styles have, and otherwise "P"; it reads null for
-    /// "P". Setting null makes the paragraph a "P" whatever its style says.
+    /// "P". Setting null makes the paragraph a "P" whatever its style says. A paragraph with a <see cref="ListMarker"/> is
+    /// an item of a list, and a type other than "P", such as "BlockQuote", is within that item; a heading stays a heading,
+    /// with its marker in it.
     /// </summary>
     public string? StructureType
     {

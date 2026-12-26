@@ -2335,6 +2335,8 @@ internal static class LayoutEngine
                 var item = list.AddChild("LI");
                 markerTag = item.AddChild("Lbl");
                 tag = item.AddChild("LBody");
+                // A type of its own is in the body of the item, as the tags of a list have their fixed places.
+                if (format.StructureType is not (null or "" or "P" or "L" or "LI" or "Lbl" or "LBody")) tag = tag.AddChild(format.StructureType);
             }
             else tag = tagIsParent ? parent : parent.AddChild(format.StructureType ?? "P");
         }
