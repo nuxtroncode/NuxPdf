@@ -1076,4 +1076,23 @@ public static class PageTests
         doc.AddSection().AddParagraph().AddLink("\u00DCbersicht", "docs/\u00FCbersicht.pdf");
         Equal("docs/%C3%BCbersicht.pdf", LinkAddressOf(doc.Render()));
     }
+
+    [Theory]
+    [InlineData(12, 40)]
+    [InlineData(5, 11)]
+    public static void TheAreaOfALinkCoversItsTextWhereTheLineIsLowerThanTheText(double lineHeight, double size)
+    {
+        // NUXPDF-119: the area was that of the line, of which the text showed only its top.
+        var doc = new Document { Font = PdfFontFamily.Helvetica, FontSize = size, PageSetup = new PageSetup { Size = new PageSize(400, 300), Margins = new Margins(100) } };
+        var p = doc.AddSection().AddParagraph();
+        p.AddLink("Link", "https://example.org/");
+        p.LineHeight = lineHeight;
+        var pdf = doc.Render();
+        var text = Assert.Single(PageContent.OfAll(pdf.ToArray())[0].Texts);
+        var rect = ((PdfDictionary)pdf.Pages[0].Dictionary.GetArray("Annots")![0].Resolve()).GetArray("Rect")!;
+        double low = Math.Min(((PdfNumber)rect[1]).Value, ((PdfNumber)rect[3]).Value), high = Math.Max(((PdfNumber)rect[1]).Value, ((PdfNumber)rect[3]).Value);
+        double baseline = 300 - text.Y;
+        True(low <= baseline - 0.2 * size && high >= baseline + 0.7 * size, $"the area from {low} to {high} covers the text on the line {baseline}");
+        True(high - low < Math.Max(1.5 * size, 2 * lineHeight), "and not much more");
+    }
 }

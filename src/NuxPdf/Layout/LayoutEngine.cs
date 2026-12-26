@@ -697,6 +697,12 @@ internal sealed class LineFragment : Fragment
             string text = sb.ToString();
             bool isLink = first.Link != null || first.Target != null;
             var area = new PdfRect(x + first.X, y, width, Height - TrailingSpace);
+            // An exact line height that is less than the size of the text: the area is that of the letters, which reach over the line.
+            if (isLink && area.Height < first.Font.Size)
+            {
+                double line = y + Baseline - first.Style.Rise, above = Math.Min(y, line - first.Font.Ascent);
+                area = new PdfRect(area.X, above, width, Math.Max(y + area.Height, line + first.Font.Descent) - above);
+            }
             // Where the content of a cell is cut off, a link is active only on the part of its text that is shown.
             if (isLink && rc?.Clip is { } clip)
             {

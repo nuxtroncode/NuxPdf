@@ -144,7 +144,7 @@ doc.Save("paragraphs.pdf");
 | `SpaceBefore`, `SpaceAfter` | Space above and below, in points. The space above is left out at the top of a page, and for the first block in a table cell or a text frame: `CellPadding`, or the `Padding` of the frame, sets the space there | 0 and 6 |
 | `LeftIndent`, `RightIndent`, `FirstLineIndent` | Indents, in points | 0 |
 | `LineSpacing` | A multiple of the font's own line height | 1 |
-| `LineHeight` | An exact distance from line to line, in points. Replaces `LineSpacing`. Where it is much smaller than the text, the area of a link does not cover all of its text | not set |
+| `LineHeight` | An exact distance from line to line, in points. Replaces `LineSpacing` | not set |
 | `KeepWithNext` | Keeps the paragraph on the page of the block after it | off |
 | `PageBreakBefore` | Starts the paragraph on a new page | off |
 | `WidowControl` | Never leaves one line of the paragraph alone on a page | on |
