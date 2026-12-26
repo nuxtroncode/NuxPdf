@@ -57,6 +57,8 @@ doc.Save("accessible.pdf");
 
 - Headings, paragraphs, lists, tables with their header cells, pictures with their descriptions, links
   and a table of contents are tagged, in reading order.
+- Where a line wraps, or you break it, the text has a space for software that reads the tags, so that the words on both
+  sides stay apart. Where a word is divided it has none.
 - List items that follow each other, of every level, are tagged as one list. Anything between two items, such as
   a paragraph without a marker, starts another.
 - Each cell of a header row is tagged as the header of its column (`Scope`). A cell cannot be marked as the

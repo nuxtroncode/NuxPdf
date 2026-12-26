@@ -153,7 +153,7 @@ public static partial class PageBreakTests
         c.AddParagraph(Lines("B", 60));
         var pages = Pages(doc);
         AllOnce(pages, 280, ("B", 60));
-        True(pages.All(page => page.Texts.Any(x => x.Value == "HEAD")), "each page has the header row");
+        True(pages.All(page => page.Texts.Any(x => x.Shown == "HEAD")), "each page has the header row");
     }
 
     // ---- a page break after a text frame alone ------------------------------------------------------------------------
@@ -353,7 +353,7 @@ public static partial class PageBreakTests
         first.AddCell("one").RowSpan = 2;
         first.AddCell("two").RowSpan = 2;
         t.AddRow().AddCell().AddHeading("", 1);
-        Equal("0", Pages(doc).Single().Texts.First(text => text.Value[0] != '.').Value);
+        Equal("0", Pages(doc).Single().Texts.First(text => text.Shown[0] != '.').Value);
         Assert.Empty(doc.Warnings);
     }
 
@@ -390,7 +390,7 @@ public static partial class PageBreakTests
         s.AddParagraph("A002");
         var pages = Pages(doc);
         Equal(3, pages.Count);
-        Equal("3", pages[0].Texts.First(t => t.Value[0] != 'A').Value.Trim());
+        Equal("3", pages[0].Texts.First(t => t.Shown[0] != 'A').Value.Trim());
         Equal("MissingBookmark 1" + (above > 0 ? ", HeaderOrFooterTooTall 3" : ""), string.Join(", ", doc.Warnings.Select(w => $"{w.Kind} {w.PageNumber}")));
         Assert.Contains("\"nowhere\"", doc.Warnings[0].Message);
     }
@@ -430,7 +430,7 @@ public static partial class PageBreakTests
             var doc = Paper(out var s, 300, 120, 10, 11);
             s.Header.AddParagraph(Lines("H", 20));
             s.AddParagraph().AddText("B001", style);
-            return Pages(doc).Single().Texts.Where(t => t.Value == "B001").Select(t => t.Y).ToArray();
+            return Pages(doc).Single().Texts.Where(t => t.Shown == "B001").Select(t => t.Y).ToArray();
         }
         Near(At(new TextStyle { Size = 80 * 0.62 })[0], At(new TextStyle { Size = 80, Superscript = raised, Subscript = !raised })[0], "the letters");
     }
@@ -471,8 +471,8 @@ public static partial class PageBreakTests
         p.AddTab().AddText("B002");
         s.AddParagraph("C001");
         var page = Pages(doc).Single();
-        double text = page.Texts.Single(t => t.Value == "B001").Y, next = page.Texts.Single(t => t.Value == "C001").Y;
-        Near(text, page.Texts.Single(t => t.Value.StartsWith('1')).Y, "the marker");
+        double text = page.Texts.Single(t => t.Shown == "B001").Y, next = page.Texts.Single(t => t.Shown == "C001").Y;
+        Near(text, page.Texts.Single(t => t.Shown.StartsWith('1')).Y, "the marker");
         True(page.Dots.Count > 0 && page.Dots.All(d => Math.Abs(d.Y - text) < 0.01), "the dots are beside the letters");
         // One stroke, 1.5 of its width beneath the letters, and above the ordinary line that follows.
         double stroke = Assert.Single(page.Lines).Y1;
@@ -487,7 +487,7 @@ public static partial class PageBreakTests
         s.AddParagraph().AddText("up", new TextStyle { Superscript = true, Underline = true }).AddText("down", new TextStyle { Subscript = true, Underline = true });
         var page = Pages(doc).Single();
         Equal(2, page.Lines.Count);
-        for (int i = 0; i < 2; i++) Near(page.Texts[i].Y + 1.5 * 20 / 18, page.Lines[i].Y1, $"the stroke of {page.Texts[i].Value}");
+        for (int i = 0; i < 2; i++) Near(page.Texts[i].Y + 1.5 * 20 / 18, page.Lines[i].Y1, $"the stroke of {page.Texts[i].Shown}");
         Near(page.Lines[0].X2, page.Lines[1].X1, "the strokes meet");
     }
 

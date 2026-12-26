@@ -455,7 +455,7 @@ public static partial class PageBreakTests
         byte[] file = TestOutput.Record(doc.Render().ToArray());
         var pages = PageContent.OfAll(file);
         Equal((header ? "H1 | " : "") + (padding > 0 ? "S3 |  | " : "S3 | ") + (header ? "H1 T1" : "T1"), Where(pages, "H", "S", "T"));
-        foreach (var text in pages.SelectMany(page => page.Texts)) True(text.Y <= 280.01, $"{text.Value} is at y={text.Y}");
+        foreach (var text in pages.SelectMany(page => page.Texts)) True(text.Y <= 280.01, $"{text.Shown} is at y={text.Y}");
         var image = System.Text.RegularExpressions.Regex.Match(ContentOf(PdfDocument.Open(file).Pages[pages.Count - 2]), @" 0 0 -([\d.]+) [\d.]+ ([\d.]+) cm /\S+ Do");
         True(image.Success, "the image is on the page before the next row");
         Near(260 - padding, double.Parse(image.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture), "the height of the image");
@@ -586,7 +586,7 @@ public static partial class PageBreakTests
         row.AddCell().AddTextFrame(0, 0).Content.AddParagraph("F001");
         row.AddCell(Lines("S", 5)).VerticalAlignment = VerticalAlignment.Bottom;
         var page = Assert.Single(Pages(doc));
-        Equal(1, page.Texts.Count(x => x.Value == "F001"), "the text in the frame");
+        Equal(1, page.Texts.Count(x => x.Shown == "F001"), "the text in the frame");
         Near(LastAtTheBottom, At(page, "S005"), "the last line of the cell beside it");
     }
 
@@ -646,7 +646,7 @@ public static partial class PageBreakTests
             foreach (var section in doc.Sections) Align(section, top: true);
             Equal(Beneath(Pages(doc)), beneath, $"document {seed}, page height {height}: the lines beneath the bottom margin");
 
-            string Beneath(List<PageContent> of) => string.Join(" ", of.SelectMany(page => page.Texts).Where(t => t.Y > height - 20 + 0.01).Select(t => t.Value));
+            string Beneath(List<PageContent> of) => string.Join(" ", of.SelectMany(page => page.Texts).Where(t => t.Y > height - 20 + 0.01).Select(t => t.Shown));
 
             // Rows with content get a least height too, up to one and a half pages, and cells a place for their content.
             void Align(BlockContainer c, bool top)

@@ -383,7 +383,7 @@ public static class MissingCharacterTests
             doc.AddSection().AddParagraph("one" + separator + "two");
             var texts = PageContent.OfAll(doc.Render().ToArray())[0].Texts;
             Equal(2, texts.Count, $"U+{(int)separator[0]:X4}: lines");
-            True(texts[0].Value == "one" && texts[1].Value == "two" && texts[1].Y > texts[0].Y, $"U+{(int)separator[0]:X4}: two words on two lines");
+            True(texts[0].Shown == "one" && texts[1].Shown == "two" && texts[1].Y > texts[0].Y, $"U+{(int)separator[0]:X4}: two words on two lines");
             Equal(0, doc.Warnings.Count, "warnings:");
         }
     }

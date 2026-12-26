@@ -603,6 +603,11 @@ internal sealed class LineFragment : Fragment
     /// </summary>
     public double SpaceExtra;
     public bool Justified => SpaceExtra != 0;
+    /// <summary>
+    /// Whether the text goes on in the next line with another word: the line is broken at spaces, at a tab or by the
+    /// program. It is not where it is broken inside a word, nor is the last line. The tags say so with a space.
+    /// </summary>
+    public bool EndsWord;
     /// <summary>For a line in a cell that shows the number of its page: what is on it on a given page (<see cref="NumberedParagraph"/>).</summary>
     public Func<int, (List<Piece> Pieces, double SpaceExtra)>? OnPage;
     public Piece? Marker;
@@ -729,8 +734,12 @@ internal sealed class LineFragment : Fragment
             // A link gets its own structure element so the annotation can be tied to its text.
             PdfStructureElement? linkTag = isLink && Tag != null && tagged ? Tag.AddChild("Link") : null;
             g.Tag(linkTag ?? Tag);
+            // The space that the line is broken at, behind its last letter: a reader that goes by the tags does not see that a
+            // line ends there (ISO 32000-1, 14.8.2.5). It has no part in the layout and shows nothing.
+            bool endsLine = EndsWord && g.IsTagged && Piece.Drawn(first.Font.Face, text, last: true) != ' ' && Pieces.FindIndex(j, static pc => !pc.IsTab) < 0 && first.Font.Face.Has(' ');
+            if (endsLine) text += " ";
             // Measured as it is drawn: each piece was joined when it was made.
-            g.DrawSpacedString(text, first.Font, first.Style.Color, x + first.X, y + Baseline - first.Style.Rise, SpaceExtra, kept, i > 0 && Pieces[i - 1] is { IsTab: false, IsSpace: false });
+            g.DrawSpacedString(text, first.Font, first.Style.Color, x + first.X, y + Baseline - first.Style.Rise, SpaceExtra, kept, i > 0 && Pieces[i - 1] is { IsTab: false, IsSpace: false }, endsLine);
             if (under is { } stroke)
             {
                 g.DrawLine(stroke.Pen, stroke.From, stroke.At, stroke.To, stroke.At);
@@ -2155,7 +2164,7 @@ internal static class LayoutEngine
                     // Nothing of the group fits after what the line holds: the line is broken at the spaces before
                     // it. That holds for the spaces a paragraph starts with too, though no line ends there: the
                     // word starts the line instead.
-                    if (current.Count > 0) FinishLine(false);
+                    if (current.Count > 0) { FinishLine(false); lines[^1].EndsWord = true; }
                     pendingSpaces.Clear();
                 }
                 // Nor does it fit after the marker of a list, which then has the first line to itself.
@@ -2278,7 +2287,7 @@ internal static class LayoutEngine
                     if (t.Field is InlineKind.PageCount or InlineKind.PageReference) ctx.Numbers.Add((group[^1], t.Field == InlineKind.PageCount ? ctx.Run : null, t.Target));
                     groupMayBreak |= LineBreaks.MayBreak(t.Text);
                     break;
-                case TokenKind.Break: PlaceGroup(); FinishLine(true); before = null; break;
+                case TokenKind.Break: PlaceGroup(); FinishLine(true); lines[^1].EndsWord = true; before = null; break;
                 case TokenKind.Tab:
                     PlaceGroup();
                     // The spaces before a tab stay on its line.
@@ -2294,6 +2303,7 @@ internal static class LayoutEngine
         }
         PlaceGroup();
         if (current.Count > 0 || lines.Count == 0) FinishLine(true);
+        lines[^1].EndsWord = false;
 
         // The first thing the first line shows, wherever the alignment, spaces or a tab put it, has to be clear of the marker.
         if (!besideMarker && marker != null && lines[0].Pieces.Find(static pc => pc.Style.Underline || (pc.IsTab ? pc.Leader != TabLeader.None : !pc.IsSpace)) is { } first && first.X < clearOfMarker)

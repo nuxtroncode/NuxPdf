@@ -91,7 +91,7 @@ public static class ReferenceFormTests
             // A first line starts a quarter of an inch further in than the lines after it.
             Near(Left + Indent + (firstOfParagraph ? FirstLine : 0), lines[i].Min(text => text.X), $"Line {i + 1} of the declaration starts at");
             // A full line is justified: it ends at the right indent exactly. A last line ends before it.
-            double end = lines[i].Max(text => text.Right);
+            double end = lines[i].Max(text => text.ShownRight);
             if (firstOfParagraph) Near(Right - Indent, end, $"Line {i + 1} of the declaration ends at");
             else Assert.True(end < Right - Indent, $"Line {i + 1} of the declaration ends at {end:0.###}, past the right indent.");
         }
