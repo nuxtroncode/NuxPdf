@@ -1,50 +1,59 @@
 ---
 title: For AI assistants
-description: What an AI assistant reads before it writes code with NuxPdf. What the library is, where its guide is, whole programs, mapping data, and mistakes to avoid.
+description: What an AI assistant reads before it writes code with NuxPdf. What to decide and what to ask, whole programs, mapping data, and mistakes to avoid.
 order: 5
 ---
 
 # For AI assistants
 
-NuxPdf is a .NET library that makes PDF files and changes PDF files that exist. It lays out text,
-tables and pictures into pages, draws at exact positions, and merges, stamps, fills in and protects
-existing PDFs. It does not turn HTML into PDF, read the text of a PDF, sign a PDF, or make charts,
-barcodes or new form fields.
+NuxPdf is a .NET library that lays out text, tables and pictures into PDF pages, draws at exact positions, and merges, stamps, fills in and
+protects existing PDFs. It does not turn HTML into PDF, read the text of a PDF, sign, or make charts, barcodes or new form fields.
 
-**NuxPdf needs .NET 10.** In a project for an older version, say so before anything else. Then move the project to `net10.0`,
-or add a small `net10.0` program to the solution that makes the PDF. Do not hand over a PDF from a temporary project.
+**Asked for a form to fill in on screen?** NuxPdf fills in fields that a PDF has and cannot make new ones. Make a form to print, with
+[lines and boxes to write in](text-and-paragraphs.md), and tell the user. Never write the code of a PDF file by hand, for this or for
+anything else NuxPdf cannot do.
 
-Code needs two `using` lines: `using NuxPdf;` and `using NuxPdf.Layout;`. Write only classes
-and methods that this guide shows, or that are public in `NuxPdf.xml`, which is in the package too. A
-name you expect may not exist here, and a few lines compile and do something you did not mean: see [Mistakes to avoid](#mistakes-to-avoid).
+**NuxPdf needs .NET 10.** In a project for an older version, say so first. Then move it to `net10.0`, or add a small `net10.0` program to the
+solution that makes the PDF.
+
+Code needs two `using` lines: `using NuxPdf;` and `using NuxPdf.Layout;`. Write only names that this guide shows or that are in `NuxPdf.xml`,
+beside the assembly. A few lines compile and do something you did not mean: see [Mistakes to avoid](#mistakes-to-avoid).
+
+## From a short request to a good PDF
+
+1. **Look in the project first:** its data, its other PDFs, a logo, its instructions.
+2. **Decide the form yourself:** margins, fonts, page numbers, the look. Paper and language are those of the project's other
+   PDFs, or else go by the country of the data: Letter in the United States and Canada, A4 nearly everywhere else. Set both.
+   For every new PDF read [Good documents](good-documents.md): what each kind needs, and three looks. **Never leave a table in its
+   default look,** a gray grid: also a plain list gets the look of the first program below, in a color
+   from the logo or the project, or else one that suits the business, not that of the program.
+   Leave out what is not for its reader, such as cost prices and internal notes.
+3. **Ask only where the answer changes what the PDF says** and the project does not give it. At most three questions, in one
+   message, each with the answer you suggest, so that "yes" is enough: "Are members who have left in the list? I suggest no."
+4. **Do not wait when the work can go on.** Make a first version, and ask beside it. What you do not know, such as the sender, a date or a total, stands
+   on the page as `[Company name]`, in square brackets, and rows you made up say "Sample". Keep them together in the code. Outside such
+   rows never invent a tax number, bank details, a price, a person or a condition: it looks real.
+5. **Look at every page as a picture** before you show it, and correct what you see: see "Checking" below.
+6. **End with a few lines:** what you assumed, which placeholders are left, and two or three changes that would help. Offer once
+   to write lasting choices (logo, colors, paper, company details) into the project's `AGENTS.md` or `CLAUDE.md`, if the user agrees.
 
 ## Where the rest is
 
-The whole guide for the installed version is inside the package, and nothing is copied into the
-project. NuGet unpacks the package in its global packages folder, which this command prints:
+The guide is inside the package, in NuGet's global packages folder. This prints where that is:
 
 ```text
 dotnet nuget locals global-packages --list
 ```
 
-It prints one line, such as `global-packages: /home/ada/.nuget/packages/`. Under that folder, with
-the name of the package in lower case:
+- `nuxpdf/<version>/docs/guide/` in that folder is the guide. `index.md` lists its pages.
+- `nuxpdf/<version>/lib/net10.0/NuxPdf.xml` has the documentation comments of the public classes and methods.
 
-| Path | What it is |
-|---|---|
-| `nuxpdf/<version>/docs/guide/` | The guide. `index.md` lists every page with a line on what it covers |
-| `nuxpdf/<version>/lib/net10.0/NuxPdf.xml` | The documentation comments of the public classes and methods |
-
-`<version>` is the version the project uses: `dotnet list package` prints it under "Resolved". The
-file `obj/project.assets.json` in the project says all of this without a command: the folder under
-`packageFolders`, and the files of the package under `libraries`, in `NuxPdf/<version>`.
-
-Were you given a PDF or a picture to rebuild? Read [Rebuild a PDF from an example](rebuild-from-an-example.md) too.
+`<version>`: `dotnet list package` prints it under "Resolved". The file `obj/project.assets.json` says all of this too: the folder
+under `packageFolders`, the files under `libraries`, in `NuxPdf/<version>`.
 
 ## The five most common tasks
 
-Each program is whole: pasted into the `Program.cs` of a .NET 10 console project it runs, given the
-files it names. The tests of NuxPdf run all five.
+Each program is whole: it runs as the `Program.cs` of a .NET 10 console project, given the files it names.
 
 ### 1. A report with a table, a header, a footer and page numbers
 
@@ -57,23 +66,31 @@ var doc = new Document { Title = "Staff directory", Language = "en-US" };
 doc.PageSetup = new PageSetup { Size = PageSize.A4, Margins = new Margins(PdfUnit.Mm(20)) };
 var section = doc.AddSection();
 
-// On every page: a header, and a footer with "Page 2 of 4" at the right margin.
+// On every page: a header, and a footer with "Page 2 of 5" at the right margin.
 section.Header.AddParagraph("Example Valley Residents' Association").Alignment = TextAlignment.Right;
 var footer = section.Footer.AddParagraph();
 footer.TabStops.Add(TabStop.RightEdge());
 footer.AddText("Staff directory").AddTab();
 footer.AddText("Page ").AddPageNumber().AddText(" of ").AddPageCount();
 
-section.AddHeading("Staff directory");
+// Your color: from the logo or the project, or else one that suits the business.
+var accent = PdfColor.FromHex("#3B4A6B");
+section.AddHeading("Staff directory").TextStyle = new TextStyle { Color = accent };
 var table = section.AddTable();
 table.AddColumn(40, TextAlignment.Right);    // 40 points wide
 table.AddColumn();                           // shares the width that is left
 table.AddColumn(60, TextAlignment.Right);
-// Bold, shaded, and shown again at the top of every page.
-table.AddHeaderRow("No.", "Name", "Ext.");
+// The look, for any table: no boxes, room around the text, a colored head, a thin line beneath each row.
+table.Border = null;
+table.CellPadding = 6;
+var head = table.AddHeaderRow("No.", "Name", "Ext.");    // shown again at the top of every page
+head.Background = accent;
+head.TextStyle = new TextStyle { Bold = true, Color = PdfColor.White };
+var line = new Borders { Bottom = new PdfPen(PdfColor.FromHex("#D0D5D8"), 0.5) };
 for (int i = 1; i <= 120; i++)
 {
-    table.AddRow(i.ToString(), $"Person {i}", (2000 + i).ToString());
+    var row = table.AddRow(i.ToString(), $"Person {i}", (2000 + i).ToString());
+    foreach (var cell in row.Cells) cell.Borders = line;
 }
 
 doc.Save("report.pdf");
@@ -149,9 +166,7 @@ g.DrawText(terms, normal, PdfColor.Black, new PdfRect(78, 156, 456, 36));
 pdf.Save("permit.pdf");
 ```
 
-What is drawn like this is not tagged for screen readers. For boxes of text at fixed positions in a
-tagged `Document`, use `section.AddTextFrame(left, top, width)`: see
-[Labels and fixed positions](labels-and-fixed-positions.md).
+What is drawn like this is not tagged for screen readers. In a tagged `Document`, use `section.AddTextFrame(left, top, width)`.
 
 ### 4. Merge existing PDFs into one
 
@@ -177,8 +192,7 @@ merged.Language = "en-US";
 merged.Save("board-papers.pdf");
 ```
 
-`PdfDocument.Merge(first, second)` does the same for whole documents. Imported pages lose their
-tags and their bookmarks.
+`PdfDocument.Merge(first, second)` does the same for whole documents. Imported pages lose their tags and their bookmarks.
 
 ### 5. A picture and a font of your own
 
@@ -208,55 +222,39 @@ section.AddParagraph().AddText("Member number ").AddText("EV-0042", code);
 doc.Save("welcome.pdf");
 ```
 
-Three families come with NuxPdf and need no files: `PdfFontFamily.Arimo` (sans-serif, the default),
-`PdfFontFamily.Tinos` (serif) and `PdfFontFamily.Cousine` (monospaced). They have Latin, Greek, Cyrillic and Vietnamese
-letters. Names in Chinese or another script need a font file that has them: [Fonts](fonts.md) has a program that picks
-a font for each name, under "A font that has the characters".
+`PdfFontFamily.Arimo` (sans-serif, the default), `Tinos` (serif) and `Cousine` (monospaced) need no files. They have Latin, Greek, Cyrillic
+and Vietnamese letters. For names in another script see "A font that has the characters" in [Fonts](fonts.md).
 
 ## From a description to a program
 
-**What the description leaves out.** Ask when the answer changes what the PDF says: which field goes where, how
-an amount is calculated or rounded, what is written when a value is missing. Decide the rest, and say in a
-line what you decided:
+**What holds for every program,** also when nobody says it:
 
-- Make the PDF with NuxPdf, which the project has, also when the request does not name it. The program stays in the
-  project, unless you were told otherwise: a PDF alone is not what was asked for.
-- The program runs from the project alone. Copy fonts and pictures into the project, and write no path of your own computer.
+- Make the PDF with NuxPdf, also when the request does not name it, and leave the program in the project: a PDF alone is not
+  what was asked for. It runs from the project alone, with its fonts and pictures copied there and no path of your own computer.
   Do not start Python or another program for a part of the work without telling the user.
-- Paper and language as the project's other PDFs have them, or else by the country of the data: set both.
-- No rows: a row that says so, not a table with nothing in it. An empty value: leave its line out.
-- A file for each person, or a merge, with nobody in it: a document without pages is not saved, `Save` throws. Write a message, or a page that says so.
-- A long value: a cell without `row.Height` grows, and a column added with `AddColumn()` takes the width that is left.
-- More rows than a page holds: a header row, page numbers in the footer, and `KeepWithNext = true` on the row above a total.
+- No rows: a row that says so, not a table with nothing in it. An empty value: leave its line out. A letter to each, or a merge, with
+  nobody in it: a message, or a page that says so, since `Save` throws for a document without pages.
+- A long value: a cell without `row.Height` grows. More rows than a page holds: a header row, page numbers in the footer, and `KeepWithNext = true` on the row above a total.
 
-**Mapping data.** NuxPdf takes text and has no data binding: a loop over the data and `table.AddRow` is all there is.
+**Mapping data.** NuxPdf has no data binding: loop over the data and call `table.AddRow` with text.
 
-- Write each date and number as text with a culture you name, as in
-  `amount.ToString("C2", CultureInfo.GetCultureInfo("en-GB"))`. Without one, it changes with the computer.
-- Sort, group and add up before you add rows. Use `decimal` for money.
-- [Describe your PDF](describe-your-pdf.md) has three whole programs, from classes, from JSON and into a form.
+- Write each date and number as text with a culture you name: `amount.ToString("C2", CultureInfo.GetCultureInfo("en-GB"))`. Without one, it
+  changes with the computer. Use `decimal` for money. Sort, group and add up before you add rows: people by surname, if the
+  data allows it and nobody says otherwise.
 - For a form, find out the names first: run a program that prints `Name`, `Type`, `Value`, `States`, `Options` and `MaxLength` of each field in
-  `pdf.Form.Fields`. Do not guess them from what the page shows.
+  `pdf.Form.Fields`.
 
-**Changing a program that uses NuxPdf.** Read the whole method first, and change only what was asked for. A new column
-also needs a value in the header row, in every `AddRow`, and one more in each `columnSpan` that covers it: nothing warns
-when one is forgotten. A named style or `doc.PageSetup` changes the whole document. Make the PDF before and after, and compare the two.
+**Changing a program that uses NuxPdf.** Change only what was asked for, not the look. A new column also needs a value in the header row, in every
+`AddRow`, and one more in each `columnSpan` that covers it: nothing warns when one is forgotten. A named style
+or `doc.PageSetup` changes the whole document: compare the PDF from before and after.
 
-**Checking.** Run the program. Print `doc.Warnings` after the save (`pdf.Warnings` for a file you opened). The two
-hold different types, `LayoutWarning` and `PdfWarning`, so `Concat` of them does not compile: print one after the other, or
-join their texts, `doc.Warnings.Select(w => w.Message).Concat(pdf.Warnings.Select(w => w.Message))`. An empty list does not
-prove the page right: open the PDF and look at every kind of page. Say what you could not look at.
-In narrow columns look for words, dates and amounts that are broken in the middle: no warning says so. Make the column wider.
-Try the program with data it was not given. [Describe your PDF](describe-your-pdf.md) has a unit test to start from, under "Test your PDF":
-
-- nobody in the data, more rows than a page holds, a very long name, a missing optional value;
-- a `/` in a name that becomes part of a file name: replace what `Path.GetInvalidFileNameChars()` lists, and `/` and `\`;
-- a file without a form, where a form is filled in: `pdf.Form` is `null`.
+**Checking.** Run the program. Print `doc.Warnings` after the save, and then `pdf.Warnings` for a file you opened. An empty list does not
+prove the page right: turn the pages into pictures with a tool that is there, such as `pdftoppm`, and look at every kind of page. Say
+what you could not look at. In narrow columns look for words, dates and amounts broken in the middle: no warning says so.
+Try the program with data it was not given: nobody in it, more rows than a page holds, a very long name, a missing optional value, a file
+without a form (`pdf.Form` is `null`), and a `/` in a file name made from a name: replace `Path.GetInvalidFileNameChars()`, `/` and `\`.
 
 ## Mistakes to avoid
-
-Each row was tried against this version, and a test of NuxPdf carries each row and shows it. On the
-left is what an assistant may assume. On the right is what NuxPdf does, and the right call.
 
 | Do not assume | In NuxPdf |
 |---|---|
@@ -281,7 +279,8 @@ left is what an assistant may assume. On the right is what NuxPdf does, and the 
 
 | You want to | Read |
 |---|---|
-| Programs written from a description: an invoice from classes, letters from JSON, a form from an object | [Describe your PDF](describe-your-pdf.md) |
+| Programs written from a description: an invoice from classes, letters from JSON, a form from an object; a unit test | [Describe your PDF](describe-your-pdf.md) |
+| What an invoice, a report, a letter, a price list or another common kind needs, and three designed looks to start from | [Good documents](good-documents.md) |
 | Code for a page like an example: a PDF, a screenshot, a photo | [Rebuild a PDF from an example](rebuild-from-an-example.md) |
 | Install NuxPdf, a first small program, what NuxPdf does not do | [Getting started](getting-started.md) |
 | Save to a stream or to bytes, return a PDF from a web request, what a save does to a file that is there | [Saving](saving.md) |
