@@ -170,6 +170,8 @@ internal sealed class RtfWriter
             var size = setup.Effective;
             double width = size.Width - setup.Margins.Left - setup.Margins.Right;
             _rightEdge = width;
+            _textHeight = size.Height - setup.Margins.Top - setup.Margins.Bottom;
+            if (_textHeight <= 0) _textHeight = double.PositiveInfinity;
             _pageCount = PageCountOf(i);
             // In RTF a section that has no header takes over the one of the section before it. In the PDF it has none,
             // so an empty one is written there, which ends the one before. The same goes for the footer.
@@ -190,6 +192,7 @@ internal sealed class RtfWriter
             if (endsFooter) body.Append("{\\footer ").Append(EmptyParagraph).Append("}\n");
             else if (section.Footer.BlockList.Count > 0) body.Append("{\\footer ").Append(footer).Append("}\n");
             _pageIsEmpty = _pagesBreak = true;
+            _pageIsFull = false;
             _firstPageIsBlank = i > 0;
             _inText = true;
             int start = body.Length;
@@ -286,7 +289,8 @@ internal sealed class RtfWriter
     /// <summary>
     /// The same with a character that does not show, a no-break space: LibreOffice does not take note of every paragraph without one.
     /// </summary>
-    private const string ParagraphOfASpace = "\\pard\\plain\\sb0\\sa0\\sl-20\\slmult0\\fs2 \\~\\par\n";
+    private const string ParagraphOfASpace = "\\pard\\plain" + LineOfASpace;
+    private const string LineOfASpace = "\\sb0\\sa0\\sl-20\\slmult0\\fs2 \\~\\par\n";
 
     /// <summary>
     /// The distance from the edge of the page to an empty header or footer. A word processor may move the text of a
@@ -321,6 +325,8 @@ internal sealed class RtfWriter
         {
             bool last = cellEnd && i == blocks.Count - 1;
             string end = last ? CellEnd(depth) : "\\par";
+            // What the PDF shows behind blank space that fills the page is on the next one.
+            if (_pageIsFull && blocks[i] is not (PageBreak or Spacer) && IsLaidOut(blocks[i])) BreakPage(sb, depth);
             switch (blocks[i])
             {
                 case Paragraph p: Paragraph(sb, p, style, depth, align, end); break;
@@ -341,7 +347,8 @@ internal sealed class RtfWriter
                     if (last) sb.Append("\\pard").Append(Place(depth)).Append(end).Append('\n');
                     break;
                 case Spacer s:
-                    sb.Append("\\pard").Append(Place(depth)).Append("\\sb0\\sa0\\sl-").Append(ExactLine(s.Height)).Append("\\slmult0\\fs2 ").Append(end).Append('\n');
+                    if (FillsPage(s.Height, depth)) FillPage(sb);
+                    else if (!_pageIsFull || !_pagesBreak || depth > 0) sb.Append("\\pard").Append(Place(depth)).Append("\\sb0\\sa0\\sl-").Append(GapLine(s.Height)).Append("\\slmult0\\fs2 ").Append(end).Append('\n');
                     break;
                 case HorizontalLine r:
                     sb.Append("\\pard").Append(Place(depth)).Append("\\sb").Append(Twips(r.SpaceBefore)).Append("\\sa").Append(Twips(r.SpaceAfter))
@@ -372,6 +379,33 @@ internal sealed class RtfWriter
     private bool _breakIsDue;  // a new page is to be started, and nothing was written since
     private bool _pagesBreak;  // what is written is the text of a section, and not in a header, a footer or a text frame
 
+    private bool _pageIsFull;  // blank space fills the rest of the page: what follows it is on the next
+    private double _textHeight; // the height a page of the section has for its text; no end where its margins leave none
+
+    /// <summary>
+    /// Whether blank space is as tall as the text of a page. In the PDF it ends the page: what does not fit is dropped. A
+    /// word processor would give it a page of its own, or pass over it.
+    /// </summary>
+    private bool FillsPage(double height, int depth) => _pagesBreak && depth == 0 && height >= _textHeight - 0.01;
+
+    /// <summary>Ends the page as blank space that fills it does. A page that has nothing else is there all the same.</summary>
+    private void FillPage(RtfText sb)
+    {
+        if (_pageIsEmpty)
+        {
+            sb.Append("\\pard\\plain").Append(Place(0)).Append(LineOfASpace);
+            _firstPageIsBlank = false;
+        }
+        _pageIsEmpty = false;
+        _pageIsFull = true;
+    }
+
+    /// <summary>
+    /// The height of the line that blank space is written as, in twips. In a cell, a text frame, a header or a footer
+    /// one that is taller than the text of a page is a point high: it would make pages that the PDF has not.
+    /// </summary>
+    private int GapLine(double height) => height > Math.Min(_textHeight, Most / 20) ? 20 : ExactLine(height);
+
     /// <summary>
     /// Starts a new page, unless the page is still empty. The PDF leaves out a page break there, and one in a table
     /// cell, a text frame, a header or a footer.
@@ -383,6 +417,7 @@ internal sealed class RtfWriter
         ShowFirstPage(sb);
         WriteBreak(sb);
         _breakIsDue = _pageIsEmpty = true;
+        _pageIsFull = false;
     }
 
     /// <summary>
@@ -611,11 +646,14 @@ internal sealed class RtfWriter
         var mergeLeft = new int[columnCount];
         var mergeSource = new TableCell?[columnCount];
         double savedRight = _rightEdge;
+        // At the top of a page there is no space before a table in the PDF, so space that fills the page leaves no page blank.
+        bool startsPage = FillsPage(t.SpaceBefore, outside);
+        if (startsPage && t.RowList.Count > 0) BreakPage(sb, outside);
         // LibreOffice puts a table that a section begins with on the page before, also behind blank paragraphs, spacers and
         // lines, unless a paragraph with a character is in front of it.
         bool startsSection = outside == 0 && _firstPageIsBlank && t.RowList.Count > 0;
         if (startsSection) _firstPageIsBlank = false;
-        if (t.SpaceBefore > 0) sb.Append("\\pard").Append(Place(outside)).Append("\\sb0\\sa0\\sl-").Append(ExactLine(t.SpaceBefore)).Append(startsSection ? "\\slmult0\\fs2 \\~\\par\n" : "\\slmult0\\fs2\\par\n");
+        if (t.SpaceBefore > 0 && !startsPage) sb.Append("\\pard").Append(Place(outside)).Append("\\sb0\\sa0\\sl-").Append(GapLine(t.SpaceBefore)).Append(startsSection ? "\\slmult0\\fs2 \\~\\par\n" : "\\slmult0\\fs2\\par\n");
         else if (startsSection) sb.Append(ParagraphOfASpace);
         for (int r = 0; r < t.RowList.Count; r++)
         {
@@ -686,6 +724,12 @@ internal sealed class RtfWriter
             else (_nested ? sb.Append(definition) : sb).Append("\\row\n");
         }
         _rightEdge = savedRight;
-        sb.Append("\\pard").Append(Place(outside)).Append("\\sb0\\sa0\\sl-").Append(ExactLine(t.SpaceAfter)).Append("\\slmult0\\fs2").Append(end).Append('\n');
+        bool fills = FillsPage(t.SpaceAfter, outside);
+        sb.Append("\\pard").Append(Place(outside)).Append("\\sb0\\sa0\\sl-").Append(fills ? 1 : GapLine(t.SpaceAfter)).Append("\\slmult0\\fs2").Append(end).Append('\n');
+        if (fills && t.RowList.Count > 0)
+        {
+            _pageIsEmpty = false;
+            FillPage(sb);
+        }
     }
 }

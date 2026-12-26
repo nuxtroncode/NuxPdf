@@ -231,6 +231,7 @@ public static class RtfSectionTests
     // t a table without rows, r one with a row without cells, c the same with a column,
     // F a text frame, f one that shows nothing, b one with only a border, g one with only a table without cells,
     // h one with nothing but a page break, x one with page breaks between its paragraphs.
+    // E a spacer without an end, e one as tall as the text of a page, a a table with such space behind it, q one with it in front.
     // A slash starts a new section, and H puts page breaks in its header.
     private static Document Pages(string blocks)
     {
@@ -244,6 +245,10 @@ public static class RtfSectionTests
                 case '|': section.AddPageBreak(); break;
                 case 'S': section.AddSpacer(5); break;
                 case 's': section.AddSpacer(0); break;
+                case 'E': section.AddSpacer(double.PositiveInfinity); break;
+                case 'e': section.AddSpacer(648); break;   // the height of the text of a page
+                case 'a': var after = section.AddTable(); after.SpaceAfter = 1000; after.AddRow("a"); break;
+                case 'q': var before = section.AddTable(); before.SpaceBefore = 5000; before.AddRow("q"); break;
                 case 'T': section.AddTable().AddRow("t"); break;
                 case 't': section.AddTable().AddColumn(20); break;
                 case 'I': section.AddImage(PdfImage.FromFile(Asset("logo.png")), 20); break;
@@ -302,13 +307,30 @@ public static class RtfSectionTests
     [InlineData("Px|P")]
     [InlineData("HP")]
     [InlineData("P|s|S|b|P|/|/P|")]
+    [InlineData("PEP")]
+    [InlineData("PE")]
+    [InlineData("E")]
+    [InlineData("EP")]
+    [InlineData("PEEP")]
+    [InlineData("PESP")]
+    [InlineData("PELP")]
+    [InlineData("PE|P")]
+    [InlineData("P|EP")]
+    [InlineData("PEB")]
+    [InlineData("PEFP")]
+    [InlineData("PeP/eP/E/P")]
+    [InlineData("aP")]
+    [InlineData("a")]
+    [InlineData("Pq")]
+    [InlineData("q")]
+    [InlineData("P/qa")]
     public static void ThereIsNoPageBreakWhereThePageIsStillEmpty(string blocks) => HasThePagesOfThePdf(blocks);
 
     [Fact]
     public static void BlocksInAnyOrderHaveThePagesOfThePdf()
     {
         var random = new Random(152);
-        for (int n = 0; n < 1000; n++) HasThePagesOfThePdf(new string(random.GetItems("PB|SsTntrcFfbgxhH/".AsSpan(), 1 + random.Next(9))));
+        for (int n = 0; n < 2000; n++) HasThePagesOfThePdf(new string(random.GetItems("PB|SsTntrcFfbgxhH/EPa".AsSpan(), 1 + random.Next(9))));
     }
 
     /// <summary>

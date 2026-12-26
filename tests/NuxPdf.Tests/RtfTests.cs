@@ -279,9 +279,17 @@ public static class RtfTests
         section.AddHorizontalLine().SpaceBefore = double.PositiveInfinity;
         var table = section.AddTable();
         (table.SpaceBefore, table.SpaceAfter) = (double.PositiveInfinity, double.PositiveInfinity);
-        table.AddRow("cell");
+        var cell = table.AddRow().AddCell("cell");
+        cell.AddSpacer(5000);
+        cell.AddSpacer(700);
+        var frame = section.AddTextFrame(0, 0, 100).Content;
+        frame.AddSpacer(double.PositiveInfinity);
+        frame.AddSpacer(700);
+        frame.AddSpacer(600);
+        section.AddParagraph("text").LineHeight = 5000;
         string rtf = doc.ToRtf();
-        Equal("31680 31680 14000 20 31680 31680", string.Join(" ", Regex.Matches(rtf, @"\\sl-(\d+)").Select(match => match.Groups[1].Value)));
+        // Space that fills the page ends it. Where it cannot, in a cell or a text frame, space too tall for a page is a point high.
+        Equal("20 20 20 20 20 1 20 20 12000 31680", string.Join(" ", Regex.Matches(rtf, @"\\sl-(\d+)").Select(match => match.Groups[1].Value)));
         True(Regex.Matches(rtf, @"\\[a-z]+(-?\d+)").All(match => Math.Abs(long.Parse(match.Groups[1].Value)) <= 31_680), "no number is larger");
     }
 }

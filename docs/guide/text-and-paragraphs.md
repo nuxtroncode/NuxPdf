@@ -657,7 +657,8 @@ borders, tables with spans and borders, images, links and bookmarks. Known limit
 - **Layout.** The word processor does its own line and page breaking, so pagination can differ from
   the PDF. The content of a text frame is not at the frame's position: it is in the text flow, where
   the frame was added.
-  A spacer as tall as the page or taller is a page of its own in LibreOffice, where in the PDF what does not fit is dropped.
+  A spacer as tall as the text of a page or taller ends the page, as in the PDF. One that is less tall and does not fit is at
+  the top of the next page in LibreOffice, where in the PDF what does not fit is dropped.
 - **Page breaks.** The RTF has those of the PDF, and one more in two rare cases: after a table of contents that
   finds no heading, and after spacers whose heights add up to nothing. The PDF takes such a page for empty and
   leaves the page break out.
