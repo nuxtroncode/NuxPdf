@@ -121,12 +121,14 @@ public sealed partial class PdfDocument
 
     private static PdfRef MetadataStream(PdfDictionary? previous, byte[] packet, bool sayItIsMetadata = true)
     {
-        // Written without a filter, so that a program that looks through a file for its XMP finds it.
+        // Written without a filter, so that a program that looks through a file for its XMP finds it. Not so a large packet
+        // that the file had compressed: a small file would become one of many megabytes.
+        bool compress = packet.Length > 1 << 20 && previous?.Get("Filter") is PdfName or PdfArray { Count: > 0 };
         var dict = previous is null ? new PdfDictionary() : new PdfDictionary(previous);
         foreach (string key in new[] { "Filter", "DecodeParms", "DL", "Length" }) dict.Remove(key);
         if (sayItIsMetadata) dict.Set("Type", "Metadata");
         dict.Set("Subtype", "XML");
-        return new PdfRef(new PdfStream(dict, packet));
+        return new PdfRef(PdfStream.Create(packet, compress, dict));
     }
 
     /// <summary>

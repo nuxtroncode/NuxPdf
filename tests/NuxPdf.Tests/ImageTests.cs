@@ -464,4 +464,38 @@ public static class ImageTests
         var (r, g, b) = IndependentReader.Render(TestOutput.Record(doc.ToArray())).Pixel(50, 50);
         True(r > 200 && g < 80 && b < 80, $"the picture is red: it was drawn as ({r}, {g}, {b})");
     }
+
+    /// <summary>A stream that never ends: a file, and zeros after it.</summary>
+    private sealed class Endless(byte[] start) : Stream
+    {
+        public long Given;
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            for (int i = 0; i < count; i++) buffer[offset + i] = Given + i < start.Length ? start[Given + i] : (byte)0;
+            Given += count;
+            return count;
+        }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public static void AStreamWithoutAnEndIsRefusedAsTooLarge()
+    {
+        // NUXPDF-173: an IOException came, which no description names.
+        byte[] file = File.ReadAllBytes(Asset("logo.png"));
+        var endless = new Endless(file);
+        var e = Assert.Throws<PdfNotSupportedException>(() => PdfImage.FromStream(endless, PdfImageOptions.Default, 1_000_000));
+        Assert.Contains("larger than 2 GB", e.Message);
+        True(endless.Given < 1_200_000, "read no further than the limit");
+        Equal(PdfImage.FromBytes(file).PixelWidth, PdfImage.FromStream(new MemoryStream(file), PdfImageOptions.Default, file.Length).PixelWidth);
+        Assert.Throws<PdfNotSupportedException>(() => PdfImage.FromStream(new MemoryStream(file), PdfImageOptions.Default, file.Length - 1));
+    }
 }

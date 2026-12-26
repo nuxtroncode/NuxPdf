@@ -1533,4 +1533,24 @@ public static partial class MetadataTests
             Equal(doc.Info.Title, Packet.Of(PdfDocument.Open(doc.ToArray())).Title);
         }
     }
+
+    [Theory]
+    [InlineData(1 << 21, true, true)]
+    [InlineData(1 << 21, false, false)]
+    [InlineData(1000, true, false)]
+    public static void ALargePacketThatWasCompressedStaysSo(int more, bool compressed, bool after)
+    {
+        // NUXPDF-173: a file of 89 KB could become one of 60 MB when its title was changed.
+        byte[] packet = Encoding.UTF8.GetBytes(Forms["one description"].Replace("</rdf:RDF>", "<!--" + new string('x', more) + "--></rdf:RDF>"));
+        var doc = PdfDocument.Open(FileWith(packet, Information, compressed));
+        doc.Info.Title = "New title";
+        for (int save = 1; save <= 2; save++)
+        {
+            byte[] saved = doc.ToArray();
+            var back = PdfDocument.Open(saved);
+            Equal(after, ((PdfStream)back.Catalog.Get("Metadata")!).Dictionary.Get("Filter") is not null, "compressed:");
+            Equal("New title", Packet.Of(back).Title);
+            True(!after || saved.Length < 200_000, $"the file has {saved.Length} bytes");
+        }
+    }
 }

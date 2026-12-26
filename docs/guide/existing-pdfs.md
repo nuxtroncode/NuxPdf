@@ -95,6 +95,11 @@ So do the parts of a print job (`/DPart`): a file for a printer can divide its p
 recipient, with a record of whom each is for (`/DPM`). A page that names its part would bring the records of all,
 so the record of its own part stays behind as well.
 
+What a page itself holds comes along, whatever it does. A link or a button on it can run a script, start a program,
+send a form to an address or open another file, and so can opening the page (`/AA`). NuxPdf runs none of it, takes none
+of it out and gives no warning. Most viewers ask before they do any of it. Look at pages from someone you do not
+trust before you pass them on.
+
 ## Add a new page to an existing file
 
 Open the file and import the new page into it. The pages the file has stay as they are, with their links,
