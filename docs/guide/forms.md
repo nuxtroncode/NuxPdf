@@ -95,13 +95,19 @@ pdf.Save("filled.pdf");
   border. A password is never part of an error message either.
 - `field.Type`, `field.Value`, `field.IsChecked`, `field.IsReadOnly` and `field.States` tell you what
   a field is and holds. `field.Value` is `null` for a list in which several options are chosen.
+  Those are in `/V` of `field.Dictionary`, a [low-level object](existing-pdfs.md#good-to-know).
 - `field.States` is for check boxes and radio buttons. `field.Options` is the same for a drop-down and a list, and
   `field.MaxLength` is the greatest length of a text field: see
   [Options of a drop-down, and the greatest length](#options-of-a-drop-down-and-the-greatest-length).
 - Some forms call the options of a button `0`, `1` and so on, and keep the readable names apart
-  (`/Opt` too). `field.States` and `SetValue` go by the numbers there.
-- Where the name of an option is not stored as UTF-8, as in some forms with an `ä` in it, the name you type
-  is not found. Pass the text from `field.States`, as in `SetValue(field.States[0])`.
+  (`/Opt` too). `field.States` and `field.Value` have the numbers there. `SetValue` takes the number, and the readable
+  name too, such as `ja`, where it is certain which button has it. Where a readable name is a number too, as in a form
+  whose option `0` reads `1`, `SetValue("1")` sets the option called `1`. The message of the exception for a name that
+  the field does not have lists both.
+- Some forms with an `ä` in the name of an option do not store the name as UTF-8. `field.States` has the `ä`, and
+  `SetValue` takes the name as you type it. Where a form has two options whose names read the same, pass the text from
+  `field.States`, as in `SetValue(field.States[0])`. Earlier versions gave such names in `field.States` and `field.Value`
+  with other characters in place of the `ä`: `SetValue` still takes those.
 - A file can have two or more fields of one name, where a name is for one field. To a viewer those of
   one type are one field, and so they are here: `form.Fields` has the field once, `field.Value` is the
   value of the first of them, and `SetValue` or `SetChecked` sets every one. A text field, a drop-down
@@ -417,7 +423,10 @@ every viewer and can no longer be filled in.
   is centred. Spaces at its end, or where it is wrapped, are left out and count nowhere, and a line of
   spaces is an empty line. Where the first word has no room after the spaces, the line starts with the
   word.
-- A border is drawn 1 point wide and solid, whatever width or dashes the form gives it.
+- A border is drawn as the form says (`/BS`, or `/Border` where a field has only that): its width, and solid, dashed,
+  raised, sunk or as a line below. Where the form does not say it, or gives a width of 0, it is 1 point wide and solid.
+  A field without a color for its border has none. The text moves aside for a wide border where the field has room, and
+  a border that would still touch the text is drawn thinner. `SetValue` draws it so too.
 - A field that `SetValue` emptied shows its background and border and no text. A field without a
   value and without a drawing shows nothing.
 

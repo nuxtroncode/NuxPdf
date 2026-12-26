@@ -1,5 +1,7 @@
 # NuxPdf
 
+**AI assistants:** read `docs/guide/ai-assistants.md` in the folder of this package before you write code with NuxPdf.
+
 A free, MIT-licensed PDF library for .NET 10. Describe the PDF you want to the AI coding assistant in your project,
 and it writes the C# with NuxPdf; or write it by hand. NuxPdf makes documents with paragraphs and tables, tagged for
 screen readers, and merges, splits, stamps, fills in and protects PDFs that exist. It has no third-party dependencies.
@@ -22,7 +24,19 @@ production yet. Below version 1.0, names of classes and methods can change from 
 dotnet add package NuxPdf --prerelease
 ```
 
-2. Describe the PDF to your assistant:
+2. Give your assistant this line, once for each project:
+
+```text
+PDFs in this project are made in C# with the NuGet package NuxPdf. Before you make or change one, read AGENTS.md and docs/guide/ai-assistants.md in the package folder: ~/.nuget/packages/nuxpdf/<version>/
+```
+
+Claude Code reads `CLAUDE.md` and Codex reads `AGENTS.md`, both in the folder of your project: put the line into the file of
+your assistant, or into both. On Windows, `~` is your user folder, such as `C:\Users\Ada`. Leave `<version>` as
+it is written. If your packages are in another folder, `dotnet nuget locals global-packages --list` prints which. You add the line
+yourself: NuxPdf writes nothing into your project.
+
+3. Say what you need. A short request is enough to begin, such as "I need our price list as a PDF": the assistant decides the
+paper and the look, and asks or marks what it does not know. Or describe the PDF:
 
 > Use NuxPdf to write a method that makes an invoice from our class `Invoice`. A4, British English. At the top `Number`
 > and `Customer`, then a table of `Lines` with the amounts at the right, then the total in bold. Money in pounds. At the
@@ -32,8 +46,10 @@ dotnet add package NuxPdf --prerelease
 with their programs: from classes, from JSON, and into a form.
 
 NuxPdf itself contains no AI. With only the installed package to go by, Claude and OpenAI Codex each passed 14 of
-14 tasks of a trial. Of 60 results for other requests, 59 were right with the data given and 49 with new data. An assistant can
-be wrong, so look at the PDF.
+14 tasks of a trial. Of 60 results for other requests, 59 were right with the data given and 49 with new data.
+We also tried eight kinds of short request, once each with Claude Code and with Codex, with drafts of this guide. With the
+line above in the project, all 32 PDFs of two rounds were made with NuxPdf; without it, 13 of 16. That says which tool made
+them, not that each was right. An assistant can be wrong, so look at the PDF.
 
 ## Write it yourself
 
@@ -176,9 +192,8 @@ Most pages of the guide end with the limits of their subject.
 ## RTF
 
 **RTF export is experimental.** `doc.SaveRtf("report.rtf")` writes a flowing document as Rich Text Format. It has
-been checked as text only, not in a word processor. Tables inside table cells lose their pictures, list markers and
-paragraph formatting, and the paragraphs of one cell run together. The guide has the
-[other limits](https://www.nuxpdf.com/docs/text-and-paragraphs).
+been checked as text only, not in a word processor. The guide has the
+[limits](https://www.nuxpdf.com/docs/text-and-paragraphs#rtf-output-is-experimental).
 
 ## How it is checked
 

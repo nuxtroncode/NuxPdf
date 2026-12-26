@@ -1869,6 +1869,9 @@ public sealed partial class PdfDocument : IDisposable
             // After the two above, so that the tags and bookmarks they have just built are covered as well.
             if (_removedPages.Count > 0) CountAnnotations();
             RemovedPages.Drop(this, _removedPages);
+            // A damaged file can have a bookmark that stays beneath a tag of a removed page as well, and every
+            // reference to it was cut with the tag. The bookmarks are linked and counted as they are shown (NUXPDF-119).
+            if (_removedPages.Count > 0) Outline.Build();
             // What a page of a file names as its content is looked at before the page is written, if nothing
             // has looked yet. Last of all, so that what else is wrong with the file is found in the order it was.
             foreach (var p in _pages) p.CheckContent();

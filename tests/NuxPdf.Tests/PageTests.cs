@@ -812,7 +812,8 @@ public static class PageTests
     public static void DamagedAnnotationsOnARemovedPageDoNotStopTheSave()
     {
         // What is on a removed page is read when the document is saved, perhaps for the first time. Here the
-        // second page of a file has two annotations, and the object of the first cannot be read.
+        // second page of a file has two annotations, and the object of the first cannot be read: more of its
+        // entries are damaged than are left out of a dictionary to read the rest.
         byte[] file = RawPdf.Build("/Root 1 0 R",
             "<</Type /Catalog /Pages 2 0 R>>",
             "<</Type /Pages /Kids [3 0 R 4 0 R] /Count 2>>",
@@ -820,7 +821,7 @@ public static class PageTests
             "<</Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 6 0 R /Annots [7 0 R 8 0 R]>>",
             RawPdf.Stream("", Encoding.ASCII.GetBytes("BT (Public page) Tj ET")),
             RawPdf.Stream("", Encoding.ASCII.GetBytes("BT (CONFIDENTIAL-SALARY-TABLE) Tj ET")),
-            "<</Type /Annot /Subtype /Link /Rect ]>>",
+            "<</Type /Annot /Subtype /Link /Rect ] /Border ] /C ]>>",
             "<</Type /Annot /Subtype /Link /Rect [0 0 9 9] /A <</S /URI /URI (https://secret.example/payroll)>>>>");
         var doc = PdfDocument.Open(file);
         doc.RemovePage(1);

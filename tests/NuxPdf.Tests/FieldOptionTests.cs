@@ -92,6 +92,15 @@ public static class FieldOptionTests
         }
     }
 
+    /// <summary>NUXPDF-140: null for several is what programs look for, and the value of a list is its one value also in an array.</summary>
+    [Fact]
+    public static void TheValueOfAListWithSeveralChosenOptionsIsNull()
+    {
+        foreach (var (stored, value) in new[] { ("(a)", "a"), ("[(a)]", "a"), ("[20 0 R]", "b"), ("[(a) (b)]", null), ("[]", null), ("[5]", null), ("[/a]", null), ("null", null) })
+            Equal(value, Field(List + " /Ff 2097152 /Opt [(a) (b)] /V " + stored, "(b)").Value, stored + ":");
+        Equal(null, Field("/FT /Tx /V [(a)]").Value, "a text field:");
+    }
+
     [Fact]
     public static void TheGreatestLengthIsAWholeNumberFromOne()
     {

@@ -18,7 +18,10 @@ public enum PdfWarningKind
     /// were found by reading through the whole file instead, those in object streams too. Where the file has an
     /// object several times, from earlier saves, the one that was saved last is used. Or the last save of the
     /// file has lost only the line that says where its table is: the table was found by the one before it
-    /// that it names, and the file is read as it was saved last.
+    /// that it names, and the file is read as it was saved last. The same is done where that line names the table
+    /// of an earlier save although a later save with its table follows. Or the objects were looked for in a file
+    /// whose last save is cut off: the objects of that save that are still there are used with those of the save
+    /// before it, so the document can be a mix of two states, and the message says so.
     /// </summary>
     CrossReferenceRebuilt,
     /// <summary>
@@ -52,6 +55,7 @@ public enum PdfWarningKind
     /// Or objects were taken from an attached PDF, and whether it is protected could not be found out.
     /// Or pages were imported from a document whose form has a font or another resource that cannot be copied
     /// and that none of the fields that came names: it was left out of the form of this document.
+    /// Or the list of an object stream gives a place for an object where, by the objects of the stream, it does not start.
     /// </summary>
     ObjectUnreadable,
     /// <summary>
@@ -81,6 +85,7 @@ public enum PdfWarningKind
     /// Or, when pages with layers are imported: the settings that say how layers are shown are damaged, which both
     /// documents list, or not all of them could be carried over, which the document the pages come into lists, also
     /// when the source was opened with <see cref="PdfOpenOptions.Strict"/>. See <see cref="PdfDocument.ImportPages"/>.
+    /// Or one entry of a dictionary could not be read and was left out, so that the other entries are not lost with it.
     /// </summary>
     ObjectRepaired,
     /// <summary>

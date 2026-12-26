@@ -727,10 +727,15 @@ public sealed class Paragraph : Block
     /// <summary>
     /// Inserts the number of the page. In a header or a footer, and in a table in the text, that is the page the number
     /// stands on: a header row that is repeated shows the number of each page. In a paragraph of the text itself it is the
-    /// page the paragraph starts on.
+    /// page the paragraph starts on. The pages are counted from 1 through the document, and anew from each section that sets
+    /// <see cref="Section.FirstPageNumber"/>.
     /// </summary>
     public Paragraph AddPageNumber(TextStyle? textStyle = null) { Inlines.Add(new Inline(InlineKind.PageNumber, "", textStyle, null, new PageNumberPlace())); return this; }
-    /// <summary>Inserts the total number of pages in the document.</summary>
+    /// <summary>
+    /// Inserts the number of the last page: the number of pages in the document. Where sections set
+    /// <see cref="Section.FirstPageNumber"/>, it is the last page before the numbers start again: "Page 1 of 2" for each letter
+    /// of several in one file.
+    /// </summary>
     public Paragraph AddPageCount(TextStyle? textStyle = null) { Inlines.Add(new Inline(InlineKind.PageCount, "", textStyle, null)); return this; }
     /// <summary>
     /// Goes on with the text on a new line of the same paragraph, without the space between paragraphs. Returns the
@@ -754,7 +759,8 @@ public sealed class Paragraph : Block
     }
 
     /// <summary>
-    /// Inserts the page number of the paragraph carrying the given <see cref="Bookmark"/> name. Where there is none it
+    /// Inserts the page number of the paragraph carrying the given <see cref="Bookmark"/> name, as
+    /// <see cref="AddPageNumber"/> writes it on that page. Where there is none it
     /// is 0, and <see cref="Document.Warnings"/> says so (<see cref="LayoutWarningKind.MissingBookmark"/>).
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="bookmark"/> is null.</exception>
@@ -938,7 +944,8 @@ public class BlockContainer
 
     /// <summary>
     /// Adds an empty table and returns it, to be given columns and rows. It has thin gray lines and 4 points of
-    /// padding in its cells until <see cref="Table.Border"/> and <see cref="Table.CellPadding"/> are set.
+    /// padding in its cells until <see cref="Table.Border"/> and <see cref="Table.CellPadding"/> are set. The example has a
+    /// quieter look to start from.
     /// </summary>
     /// <example>
     /// <code>
@@ -948,8 +955,14 @@ public class BlockContainer
     /// // One column takes the width that is left, the other is 80 points wide.
     /// table.AddColumn();
     /// table.AddColumn(80, TextAlignment.Right);
-    /// table.AddHeaderRow("Item", "Amount");
-    /// table.AddRow("Consulting", "1,200.00");
+    /// // No boxes, a colored head, and a thin line beneath each row.
+    /// table.Border = null;
+    /// table.CellPadding = 6;
+    /// var head = table.AddHeaderRow("Item", "Amount");
+    /// head.Background = PdfColor.FromHex("#5B3A8C");
+    /// head.TextStyle = new TextStyle { Bold = true, Color = PdfColor.White };
+    /// var row = table.AddRow("Consulting", "1,200.00");
+    /// foreach (var cell in row.Cells) cell.Borders = new Borders { Bottom = new PdfPen(PdfColor.LightGray, 0.5) };
     /// doc.Save("table.pdf");
     /// </code>
     /// </example>
@@ -1640,6 +1653,26 @@ public sealed class Section : BlockContainer
         set => Volatile.Write(ref _pageSetup, value);
     }
     private PageSetup? _pageSetup;
+
+    /// <summary>
+    /// The number of the first page of the section, 1 or more, or null, as it is unless it is set: then the section counts
+    /// on from the one before it. With 1 in the first section of each letter, every letter in a file has its own
+    /// "Page 1 of 2": <see cref="Paragraph.AddPageCount"/> gives the last number before the next section that sets
+    /// this. A table of contents and <see cref="Paragraph.AddPageReference"/> give the number that is on the page they
+    /// lead to, and a viewer shows these numbers too (page labels).
+    /// <see cref="LayoutWarning.PageNumber"/> goes on counting through the whole file.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is less than 1 or more than 1,000,000,000.</exception>
+    public int? FirstPageNumber
+    {
+        get => _firstPageNumber;
+        set
+        {
+            if (value is < 1 or > 1_000_000_000) throw new ArgumentOutOfRangeException(nameof(value), value, "The first page number of a section is from 1 to 1,000,000,000, or null to count on from the section before it.");
+            _firstPageNumber = value;
+        }
+    }
+    private int? _firstPageNumber;
 
     /// <summary>The section's own page settings, or null while it follows those of the document. The layout reads this, which copies nothing.</summary>
     internal PageSetup? OwnPageSetup => Volatile.Read(ref _pageSetup);

@@ -6,8 +6,11 @@ namespace NuxPdf.Layout;
 /// <summary>State of one layout pass.</summary>
 internal sealed class LayoutContext
 {
+    /// <summary>The number the page shows, and that of the last page of its run: the sections whose pages are numbered on from one to the next.</summary>
     public int PageNumber = 1;
     public int PageCount = 1;
+    /// <summary>Which run of the document this is; the first is 0.</summary>
+    public int Run;
     public bool UsedPageCount, UsedPageReferences;
     /// <summary>Set while headers and footers are laid out; their use of the page count is tracked apart.</summary>
     public bool InFurniture, FurnitureUsesPageCount;
@@ -30,7 +33,7 @@ internal sealed class LayoutContext
     public int? NumberInCells;
     private LayoutContext? _again;
     /// <summary>What a paragraph with a page number needs to be laid out again when it is drawn. It does not hold what else this pass found.</summary>
-    public LayoutContext Again => _again ??= new LayoutContext { PageCount = PageCount, KnownPages = KnownPages, Document = Document, InCell = true };
+    public LayoutContext Again => _again is { } again && again.PageCount == PageCount ? again : _again = new LayoutContext { PageCount = PageCount, KnownPages = KnownPages, Document = Document, InCell = true };
     /// <summary>The sections whose header and footer leave no room for the text, and the blocks of these that are the same on every page, laid out for a page count.</summary>
     public readonly HashSet<Section> WithoutRoom = new();
     public readonly Dictionary<(BlockContainer, int Index, int PageCount), List<Fragment>> SameOnEveryPage = new();
@@ -39,16 +42,16 @@ internal sealed class LayoutContext
     public ParagraphStyleCollection Styles => Document?.Styles ?? ParagraphStyleCollection.Default;
     /// <summary>Page settings of the section being laid out; positioned frames are placed against them.</summary>
     public PageSetup? Setup;
-    /// <summary>Pages on which bookmarks and headings landed in the previous pass.</summary>
+    /// <summary>The numbers of the pages on which bookmarks and headings landed in the previous pass, as these pages show them.</summary>
     public Dictionary<object, int> KnownPages = new();
     public bool Tagged;
     /// <summary>The list element each list paragraph belongs to, so neighbouring items share one list.</summary>
     public Dictionary<Block, PdfStructureElement> Lists = new();
     /// <summary>
-    /// The words of this pass that are the page count (Count) or a page reference to Target. Where the passes do not
-    /// settle, the last one writes into them the numbers it came to.
+    /// The words of this pass that are the page count of a run (CountOf) or a page reference to Target. Where the passes
+    /// do not settle, the last one writes into them the numbers it came to.
     /// </summary>
-    public List<(Piece Piece, bool Count, object? Target)> Numbers = new();
+    public List<(Piece Piece, int? CountOf, object? Target)> Numbers = new();
 
     /// <summary>
     /// The tables of this pass whose columns were made narrower than they were given, by their first row, with the
@@ -116,8 +119,10 @@ internal sealed class RenderContext
     public readonly Dictionary<object, (PdfPage Page, double Top)> Targets = new();
     public readonly List<(PdfPage.PendingLink Link, object Target, int PageNumber)> PendingLinks = new();
     private readonly List<(int Level, PdfOutlineItem Item)> _outlineStack = new();
-    /// <summary>The number of the page that is being drawn; the first page is 1.</summary>
+    /// <summary>The number of the page that is being drawn, counted through the file; the first page is 1.</summary>
     public int PageNumber;
+    /// <summary>The number that page shows, which starts again with a section that says so (<see cref="Section.FirstPageNumber"/>).</summary>
+    public int ShownNumber;
     /// <summary>
     /// Set while a fragment is drawn as an artifact as a whole: "Header" or "Footer" for what is at the top and
     /// the bottom of every page, "" for a header row that is repeated on a later page. Null for content.
@@ -585,7 +590,7 @@ internal sealed class LineFragment : Fragment
     {
         if (rc != null)
         {
-            if (OnPage != null) (Pieces, SpaceExtra) = OnPage(rc.PageNumber);
+            if (OnPage != null) (Pieces, SpaceExtra) = OnPage(rc.ShownNumber);
             if (AnchorKeys != null && !rc.Repeated) foreach (var key in AnchorKeys)
             {
                 // A header or a footer is drawn on every page: its bookmark is on the first, unless the text has it too.
@@ -2155,7 +2160,7 @@ internal static class LayoutEngine
                         group[^1].Number = new(int.Parse(t.Text), t.Target!);
                         numbered = true;
                     }
-                    if (t.Field is InlineKind.PageCount or InlineKind.PageReference) ctx.Numbers.Add((group[^1], t.Field == InlineKind.PageCount, t.Target));
+                    if (t.Field is InlineKind.PageCount or InlineKind.PageReference) ctx.Numbers.Add((group[^1], t.Field == InlineKind.PageCount ? ctx.Run : null, t.Target));
                     groupMayBreak |= LineBreaks.MayBreak(t.Text);
                     break;
                 case TokenKind.Break: PlaceGroup(); FinishLine(true); before = null; break;

@@ -184,9 +184,9 @@ public static partial class DamagedFileTests
     public static void AnObjectThatCannotBeReadIsNullAndReported()
     {
         byte[] file = RawPdf.Build("/Root 1 0 R", Catalog, Pages,
-            "<</Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Contents 4 0 R /Annots 5 0 R>>", Content, "<</Subtype /Link /Rect ]>>");
-        int bracket = At(file, "]>>");
-        string reason = $"The character ']' at byte {bracket} in object 5 cannot start a value.";
+            "<</Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Contents 4 0 R /Annots 5 0 R>>", Content, "[<</Subtype /Link>> )]");
+        int bracket = At(file, ")]");
+        string reason = $"The character ')' at byte {bracket} in object 5 cannot start a value.";
         Equal(0, PdfDocument.Open(file).Warnings.Count, "nothing is known when the file has just been opened:");
 
         var doc = Repaired(file, Save,
