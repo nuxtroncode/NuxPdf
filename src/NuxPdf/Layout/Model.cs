@@ -193,6 +193,7 @@ public sealed class Spacer : Block
     /// <summary>
     /// The height of the space in points. What does not fit at the bottom of a page is dropped and does not go on to
     /// the next page. It is 0 or more; to move what follows up, give that a negative space above it.
+    /// <see cref="double.PositiveInfinity"/> is space to the end of the page; in a table cell it is as tall as the paper.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is below 0 or not a number.</exception>
     public double Height { get => _height; set => _height = Check(value, nameof(value)); }

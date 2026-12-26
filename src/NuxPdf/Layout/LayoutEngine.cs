@@ -1650,7 +1650,12 @@ internal static class LayoutEngine
             case TextFrame tf: return new List<Fragment> { LayoutFrame(tf, width, ctx, style, parent) };
             case TableOfContents toc: return LayoutToc(toc, width, ctx, style, parent);
             case PageBreak: return new List<Fragment> { new GapFragment { IsPageBreak = true } };
-            case Spacer s: return new List<Fragment> { new GapFragment { Height = s.Height, TrailingSpace = s.Height } };
+            case Spacer s:
+            {
+                // In a cell endless space is as tall as the paper: the row has a height that can be divided and drawn.
+                double space = ctx.InCell && double.IsPositiveInfinity(s.Height) ? (ctx.Setup ?? ctx.Document?.PageSetup ?? new PageSetup()).Effective.Height : s.Height;
+                return new List<Fragment> { new GapFragment { Height = space, TrailingSpace = space } };
+            }
             case HorizontalLine r:
                 return new List<Fragment> { new RuleFragment { Pen = r.Pen, Width = width, TopSpace = r.SpaceBefore, Offset = r.Pen.Width / 2, Height = r.Pen.Width + r.SpaceAfter, TrailingSpace = r.SpaceAfter } };
             case ImageBlock im:
