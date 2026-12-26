@@ -579,14 +579,16 @@ public sealed class Document
         // each run of sections that are numbered on: the number of its last page.
         var guess = SectionList.Where((section, i) => i == 0 || section.FirstPageNumber != null).Select(section => section.FirstPageNumber ?? 1).DefaultIfEmpty(1).ToList();
         var known = new Dictionary<object, int>();
+        Dictionary<object, int> landed;
+        List<int> counts;
         List<PageRecord> pages;
         Dictionary<TableRow, (Table Table, double Columns, double Room)>? narrowed;
         Dictionary<TableRow, (Table Table, int Column, double Left, double Room)>? withoutRoom;
         Dictionary<LineFragment, CutWord>? cutLines;
         for (int attempt = 0; ; attempt++)
         {
-            var ctx = new LayoutContext { KnownPages = known, Document = this, Tagged = Tagged };
-            pages = Paginate(ctx, guess, style, root, out var landed, out var counts);
+            var ctx = new LayoutContext { KnownPages = known, PageCounts = guess, Document = this, Tagged = Tagged };
+            pages = Paginate(ctx, guess, style, root, out landed, out counts);
             narrowed = ctx.Narrowed;
             withoutRoom = ctx.ColumnsWithoutRoom;
             cutLines = ctx.CutLines;
@@ -610,7 +612,7 @@ public sealed class Document
         }
 
         // Warnings are gathered here, where each fragment is drawn once, and not in the layout passes above.
-        var rc = new RenderContext { Pdf = pdf, Tagged = Tagged, Narrowed = narrowed, ColumnsWithoutRoom = withoutRoom, CutLines = cutLines };
+        var rc = new RenderContext { Pdf = pdf, Tagged = Tagged, KnownPages = landed, Narrowed = narrowed, ColumnsWithoutRoom = withoutRoom, CutLines = cutLines };
         // Only for this render: what is drawn on the document afterwards is listed in its own warnings alone.
         using var listed = pdf.ListTextWarnings((kind, message) => rc.Warnings.Add(new LayoutWarning(
             kind == PdfWarningKind.RightToLeftText ? LayoutWarningKind.RightToLeftText : LayoutWarningKind.MissingCharacter, message, rc.PageNumber, null)));
@@ -618,7 +620,7 @@ public sealed class Document
         {
             var page = pdf.AddLaidOutPage(record.Size);
             using var g = page.CreateGraphics();
-            (rc.PageNumber, rc.ShownNumber) = (record.PageNumber, record.Shown);
+            (rc.PageNumber, rc.ShownNumber, rc.PageCount) = (record.PageNumber, record.Shown, counts[record.Run]);
             rc.PageBottom = record.Bottom;
             if (record.Squeezed is { } squeezed)
                 rc.Warn(LayoutWarningKind.HeaderOrFooterTooTall, record.Section, _ => squeezed.Message(SectionList.IndexOf(record.Section) + 1));

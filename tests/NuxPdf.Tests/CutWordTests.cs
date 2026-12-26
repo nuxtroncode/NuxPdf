@@ -383,17 +383,86 @@ public static class CutWordTests
         Assert.Equal(warnings, Cuts(InColumn(58, new string('n', length))).Count);
 
     [Theory]
-    [InlineData("a@b", true)]
+    [InlineData("a@b.example", true)]
+    [InlineData("a.b@mail.example.org", true)]
     [InlineData("www.example", true)]
     [InlineData("ftp://x", true)]
+    [InlineData("mailto:a@b", true)]
+    [InlineData("example.com/a/1,234,567", true)]
     [InlineData("/var/log", true)]
+    [InlineData("../a/b", true)]
     [InlineData("C:\\Users\\x", true)]
-    [InlineData("Quantity/Amount", false)]
-    [InlineData("Quantity\\Amount", false)]
-    [InlineData("@quantity", false)]
-    [InlineData("quantity@", false)]
-    [InlineData("31/12/2026", false)]
-    public static void WhatIsAnAddress(string text, bool address) => Assert.Equal(address, LineBreaks.IsAddress(text));
+    [InlineData("a@b", false)]
+    [InlineData("N/A/12", false)]
+    [InlineData("No./Qty/12", false)]
+    [InlineData("qty3@1,597.41", false)]
+    [InlineData("KW51/2026/12", false)]
+    [InlineData("b@c", false)]
+    [InlineData("//b", true)]
+    [InlineData("Quantity/Amount", null)]
+    [InlineData("Quantity\\Amount", null)]
+    [InlineData("@quantity", null)]
+    [InlineData("quantity@", null)]
+    [InlineData("31/12/2026", null)]
+    public static void WhatIsAnAddress(string text, bool? address) => Assert.Equal(address, LineBreaks.IsAddress(text));
+
+    [Theory]
+    [InlineData("N/A/1,597,655,039.41")]
+    [InlineData("qty3@1,597,655.41")]
+    [InlineData("qty3@EUR1,597,655,039")]
+    [InlineData("N/A/1.597.655.039,41")]
+    [InlineData("Qty:N/A/1,597,655,039.41")]
+    [InlineData("12kg/m/1,597,655,039.41EUR")]
+    [InlineData("N/A/1\u00A0597\u00A0655\u00A0039,41")]
+    [InlineData("N/A/1\u202F597\u202F655\u202F039,41")]
+    [InlineData("N/A/1\u2019597\u2019655\u2019039.41")]
+    [InlineData("qty3@1'597'655'039.41")]
+    [InlineData("N/A/1,59,76,55,039.41")]
+    public static void AnAmountInWhatOnlyLooksLikeAnAddressIsReported(string text) =>
+        Assert.Contains($"\"{text}\"", Assert.Single(Cuts(InColumn(58, text))).Message);
+
+    [Theory]
+    [InlineData("https://example.org/a/1,597,655,039.41")]
+    [InlineData("example.org/orders/1,597,655,039.41")]
+    [InlineData("maximiliane@averylongname.example/1,597,655,039")]
+    [InlineData("a:1,597,655,039.41@averylongname.example")]
+    [InlineData("example.org/@averylongname/1,597,655,039.41")]
+    [InlineData("/reports/2026/1,597,655,039.41")]
+    [InlineData("\\\\server\\share\\1,597,655,039.41")]
+    [InlineData("KW51/2026/1597655039")]                          // the number of an order, which a path has too
+    [InlineData("orders/2026/1597655039/lines/12345678901")]
+    [InlineData("packages/name@10.120.130.140")]
+    [InlineData("packages/averylongname/2.100.200.300")]
+    [InlineData("Qty/averylongnameofacolumn/x")]
+    [InlineData("AB/CD-1234567890/2026-12-26")]
+    [InlineData("N/A/1597655039.41")]                             // so the guide says
+    [InlineData("orders/2026/12,34,56,78,90,12")]
+    public static void InAnAddressOrACodeNoCutIsReported(string text) => Assert.Empty(Cuts(InColumn(50, text)));
+
+    [Theory]
+    [InlineData("1,597,655.41", 6, true)]
+    [InlineData("1,597,655.41", 11, true)]
+    [InlineData("x/1,597,655/y", 5, true)]
+    [InlineData("x/1,597,655/y", 2, false)]                       // in front of it
+    [InlineData("x/1,597,655,", 11, false)]                       // and behind it
+    [InlineData("1.597.655,41", 4, true)]
+    [InlineData("1.597.655", 4, false)]
+    [InlineData("1234.56", 2, false)]
+    [InlineData("1234567", 3, false)]
+    [InlineData("1,23,456", 3, true)]                             // as in India
+    [InlineData("15,97,655.41", 11, true)]
+    [InlineData("1,23,45", 3, false)]
+    [InlineData("1,2,345", 3, false)]
+    [InlineData("1'597'655", 7, true)]
+    [InlineData("1\u00A0597\u202F655", 7, false)]                 // two kinds are two numbers
+    [InlineData("1\u00A0597\u202F655", 3, true)]
+    [InlineData("5\u00A01,597.41", 4, true)]                       // beside another number
+    [InlineData("5\u00A01,597.41", 1, false)]
+    [InlineData("10.120.130.140", 5, false)]
+    [InlineData("12,3456", 4, false)]
+    [InlineData("1,597,655.41.2", 4, false)]
+    [InlineData("1234,567", 2, false)]
+    public static void WhatIsAnAmount(string text, int at, bool amount) => Assert.Equal(amount, LineBreaks.IsInAmount(text, at));
 
     [Fact]
     public static void ADocumentThatIsLaidOutMoreThanOnceHasOneWarning()
