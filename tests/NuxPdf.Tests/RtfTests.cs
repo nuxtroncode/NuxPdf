@@ -194,6 +194,27 @@ public static class RtfTests
         Equal(1, Regex.Matches(rtf, @"\\bkmkstart _Toc000001\}").Count, "that of a heading");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public static void AParagraphThatIsInAHeaderAndInTheTextHasItsBookmarksInTheText(bool inALaterSection)
+    {
+        // NUXPDF-198: they were in the header. In the PDF links lead to the text.
+        var doc = new Document();
+        var section = doc.AddSection();
+        var heading = section.Header.AddHeading("Shared");
+        heading.Bookmark = "shared";
+        section.Footer.AddParagraph("Below").Bookmark = "footer";
+        section.AddParagraph().AddInternalLink("go", "shared");
+        (inALaterSection ? doc.AddSection() : section).AddTable().AddRow().AddCell().Blocks.Add(heading);
+        string rtf = doc.ToRtf();
+        int header = rtf.IndexOf("{\\header ", StringComparison.Ordinal), text = rtf.IndexOf("\\intbl", StringComparison.Ordinal);
+        Equal(("Shared", 1), Target(rtf, "shared"), "its own bookmark");
+        Equal(1, Regex.Matches(rtf, @"\\bkmkstart _Toc\d+\}[^\n]*Shared").Count, "that of a heading");
+        True(header >= 0 && rtf.IndexOf("\\bkmkstart bm_shared", StringComparison.Ordinal) > text && Regex.Match(rtf, @"\\bkmkstart _Toc\d+\}[^\n]*Shared").Index > text, "both are in the cell");
+        Equal(("Below", 1), Target(rtf, "footer"), "one that is in a footer only");
+    }
+
     private static int[] CellEdges(double?[] columns, double padding = 4, double textWidth = 468)
     {
         var doc = new Document { Font = PdfFontFamily.Helvetica };

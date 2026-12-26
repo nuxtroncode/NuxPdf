@@ -16,6 +16,9 @@ internal sealed class RtfWriter
     private readonly Dictionary<string, string> _namedBookmarks = new();
     private readonly Dictionary<string, Paragraph> _bookmarked = new(); // the paragraph that links to a bookmark lead to
     private readonly HashSet<string> _bookmarksWritten = new();
+    // The paragraphs of the headers and footers, and whether each is in the text as well, where its bookmarks then are.
+    private readonly Dictionary<Paragraph, bool> _repeated = new();
+    private bool _inText; // what is written is the text of a section, and not a header or a footer
 
     public RtfWriter(Document doc) => _doc = doc;
 
@@ -100,15 +103,16 @@ internal sealed class RtfWriter
 
     /// <summary>
     /// Finds the paragraph of each bookmark by the rule of the PDF: the last one in the text, and one in a header or
-    /// a footer only where the text has none.
+    /// a footer only where the text has none. The headers and footers are looked at first.
     /// </summary>
     private void FindBookmarks(IEnumerable<Block> blocks, bool inText)
     {
         foreach (var block in blocks)
         {
-            if (block is Paragraph { Bookmark: { } name } p)
+            if (block is Paragraph p)
             {
-                if (inText) _bookmarked[name] = p; else _bookmarked.TryAdd(name, p);
+                if (!inText) _repeated[p] = false; else if (_repeated.ContainsKey(p)) _repeated[p] = true;
+                if (p.Bookmark is { } name && (inText || !_bookmarked.ContainsKey(name))) _bookmarked[name] = p;
             }
             else if (block is TextFrame frame) FindBookmarks(frame.Content.BlockList, inText);
             else if (block is Table table)
@@ -155,8 +159,8 @@ internal sealed class RtfWriter
         {
             FindBookmarks(section.Header.BlockList, false);
             FindBookmarks(section.Footer.BlockList, false);
-            FindBookmarks(section.BlockList, true);
         }
+        foreach (var section in _doc.SectionList) FindBookmarks(section.BlockList, true);
         var body = new RtfText();
         bool anyHeader = false, anyFooter = false; // a section before this one wrote one
         for (int i = 0; i < _doc.SectionList.Count; i++)
@@ -187,12 +191,13 @@ internal sealed class RtfWriter
             else if (section.Footer.BlockList.Count > 0) body.Append("{\\footer ").Append(footer).Append("}\n");
             _pageIsEmpty = _pagesBreak = true;
             _firstPageIsBlank = i > 0;
+            _inText = true;
             int start = body.Length;
             _laterSectionStart = i > 0 ? start : -1;
             Blocks(body, section.BlockList, baseStyle, width, 0, null);
             ShowFirstPage(body);
             WriteBreak(body);
-            _pagesBreak = false;
+            _pagesBreak = _inText = false;
             _laterSectionStart = -1;
             // A section has at least one paragraph in RTF. LibreOffice shows its page only when that has a character:
             // \~ is a space.
@@ -456,7 +461,8 @@ internal sealed class RtfWriter
         if (format.OutlineLevel > 0) sb.Append("\\outlinelevel").Append(format.OutlineLevel - 1);
         ParagraphFormat(sb, format, list);
         sb.Append(' ');
-        if (format.OutlineLevel > 0 || p.Bookmark != null)
+        // One that is in a header and in the text has its bookmarks in the text, where links lead in the PDF.
+        if ((format.OutlineLevel > 0 || p.Bookmark != null) && (_inText || !_repeated.GetValueOrDefault(p)))
         {
             var names = new List<string> { BookmarkFor(p) };
             if (p.Bookmark != null && _bookmarked[p.Bookmark] == p) names.Add(BookmarkFor(p.Bookmark));
