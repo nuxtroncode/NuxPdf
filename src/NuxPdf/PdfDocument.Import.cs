@@ -545,7 +545,7 @@ public sealed partial class PdfDocument
                 PdfRef named => PlaceOf(named) is { } place && ReferenceEquals(copy, place),
                 PdfDictionary dict => copy is PdfDictionary have && dict.Entries.All(one => Holds(have[one.Key], one.Value, depth + 1)),
                 PdfArray list => copy is PdfArray have && have.Count == list.Count && !list.Items.Where((item, i) => !Holds(have.Items[i], item, depth + 1)).Any(),
-                PdfStream stream => copy is PdfStream have && have.RawData.Equals(stream.RawData) && Holds(have.Dictionary, stream.Dictionary, depth + 1),
+                PdfStream stream => (_first ?? this)._direct.TryGetValue(stream, out var held) && PlaceOf(held) is { } place && ReferenceEquals(copy, place),
                 PdfString text => copy is PdfString have && have.Bytes.AsSpan().SequenceEqual(text.Bytes),
                 // Names, numbers, booleans and null are the same object in the copy.
                 _ => ReferenceEquals(copy, from),
@@ -830,9 +830,13 @@ public sealed partial class PdfDocument
             foreach (var kind in appearance.Entries.Values)
             {
                 if (kind is PdfRef one) _own[one] = true;
+                else if (kind is PdfStream held) _own[Held(held)] = true;
                 if (kind.Resolve() is not PdfDictionary states) continue;
                 foreach (var state in states.Entries.Values)
+                {
                     if (state is PdfRef each) _own[each] = true;
+                    else if (state is PdfStream held) _own[Held(held)] = true;
+                }
             }
         }
 
@@ -846,6 +850,13 @@ public sealed partial class PdfDocument
                     // the copies of a page share.
                     if (_first is not null && (IsPage(r.Value) || (!Mapped(r, out _) && !Own(r)))) return _first.Copy(r);
                     if (Mapped(r, out var mapped)) return mapped!;
+                    // A stream that something held itself has its copy, under the reference that was made for it.
+                    if (r.AsRead is PdfStream body && (_first ?? this)._direct.TryGetValue(body, out var held) && !ReferenceEquals(held, r))
+                    {
+                        var same = Copy(held);
+                        _map[r] = same;
+                        return same;
+                    }
                     if (CopyOfFont(r) is { } ours)
                     {
                         _map[r] = ours;
@@ -859,7 +870,12 @@ public sealed partial class PdfDocument
                     _pending.Enqueue((r, place));
                     return place;
                 case PdfStream or PdfDictionary when _stays is not null && (StaysBehind(o) || IsTag(o)): return PdfNull.Instance;
+                case PdfStream s when !ReferenceEquals(s, _filled):
+                    // A stream that a dictionary or an array holds itself, which only a program can make: it is copied once,
+                    // as it is saved once, and each place that holds it gets a reference to the copy.
+                    return Copy(Held(s));
                 case PdfStream s:
+                    _filled = null;
                     // The copy remembers the file it came from: how much its data may unpack to, whether damage
                     // in it is refused, and its number there for a message. Damage that is found in it from now
                     // on is a matter of the document it is copied into.
@@ -899,6 +915,19 @@ public sealed partial class PdfDocument
             }
             _depth--;
             return nd;
+        }
+
+        // The streams of the source that something holds itself, each with the reference that stands for it: in the importer that makes the first copies.
+        private readonly Dictionary<PdfStream, PdfRef> _direct = new(ReferenceEqualityComparer.Instance);
+        // The stream that Drain is copying into its place, which is the object itself and not something that holds it.
+        private PdfStream? _filled;
+
+        /// <summary>The reference that stands for a stream of the source which something holds itself: the one it has, where a reference to it was copied before.</summary>
+        private PdfRef Held(PdfStream stream)
+        {
+            var direct = (_first ?? this)._direct;
+            if (!direct.TryGetValue(stream, out var held)) direct[stream] = held = new PdfRef(stream);
+            return held;
         }
 
         // The arrays and dictionaries that are being copied, each in the one before, and the outermost of them.
@@ -986,6 +1015,8 @@ public sealed partial class PdfDocument
                     if (Known(dict) is { Group: not null } known) { next.To.Value = known.Group.Value; continue; }
                 }
                 _filling = next;
+                // What holds this stream itself, from now on, gets the same copy.
+                if ((_filled = value as PdfStream) is { } stream) (_first ?? this)._direct.TryAdd(stream, next.From);
                 try { NoteFont(next.To.Value = Copy(value)); }
                 catch (Exception refusal) when (IsRefusal(refusal) && !needed)
                 {
