@@ -126,6 +126,9 @@ public sealed partial class PdfDocument
         foreach (string key in new[] { "Filter", "DecodeParms", "DL", "Length" }) dict.Remove(key);
         if (sayItIsMetadata) dict.Set("Type", "Metadata");
         dict.Set("Subtype", "XML");
+        // Writing sets it too. It is set here already, so that the entries have the same order after a save that failed before
+        // it came to this stream: a locked form is saved only if every object is what the file gives (RequireOnlyFilled).
+        dict.Set("Length", (long)packet.Length);
         return new PdfRef(new PdfStream(dict, packet));
     }
 
