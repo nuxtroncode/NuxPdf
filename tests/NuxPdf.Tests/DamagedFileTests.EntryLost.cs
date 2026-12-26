@@ -4,8 +4,8 @@ using static TestSupport;
 
 /// <summary>
 /// NUXPDF-210. An entry that is left out of a dictionary (NUXPDF-140) is told of as <see cref="PdfWarningKind.EntryLost"/>
-/// where it is one that changes what the document shows or holds: six entries of a page, four of them on a group
-/// of pages, four of the catalog and three of a form field. Any other entry stays an
+/// where it is one that changes what the document shows or holds: seven entries of a page, four of them on a group
+/// of pages, four of the catalog, one of the form and four of a form field. Any other entry stays an
 /// <see cref="PdfWarningKind.ObjectRepaired"/>, and there is one warning for one entry.
 /// </summary>
 public static partial class DamagedFileTests
@@ -25,7 +25,7 @@ public static partial class DamagedFileTests
     public static void AnEntryOfAPageThatChangesWhatItShowsIsToldOfAsLost(string name, string value, string without)
     {
         byte[] file = Edit(WithPage(FullPage), "/" + name + " ", "x" + name + " ");
-        string message = LeftOutOfThePage(file, name, value) + $" The object is page 1 of the document, which without this entry {without}.";
+        string message = LeftOutOfThePage(file, name, value) + $" The object is page 1 of the document as the file was opened, which without this entry {without}.";
         // It is known when the file is open, and it is the only warning for the entry.
         var doc = PdfDocument.Open(file);
         var lost = Assert.Single(doc.Warnings, w => w.Kind == PdfWarningKind.EntryLost);
@@ -44,7 +44,7 @@ public static partial class DamagedFileTests
     public static void ThePageIsNamedByItsNumberAndTheWarningIsTheOnlyOne()
     {
         byte[] file = Edit(WithPage(FullPage), "/Rotate ", "xRotate ");
-        var expected = W(PdfWarningKind.EntryLost, LeftOutOfThePage(file, "Rotate", "90") + " The object is page 1 of the document, which without this entry can be shown turned another way.", obj: 3, offset: At(file, "xRotate"));
+        var expected = W(PdfWarningKind.EntryLost, LeftOutOfThePage(file, "Rotate", "90") + " The object is page 1 of the document as the file was opened, which without this entry can be shown turned another way.", obj: 3, offset: At(file, "xRotate"));
         var only = Assert.Single(PdfDocument.Open(file).Warnings);
         Equal(expected, (only.Kind, only.Message, only.ObjectNumber, only.Offset));
         // Strict mode refuses the file where the entry is found, before the object is known to be a page: with
@@ -56,7 +56,7 @@ public static partial class DamagedFileTests
         string second = "<</Type /Page /Parent 2 0 R /MediaBox [0 0 400 300] xRotate 90>>";
         var doc = PdfDocument.Open(RawPdf.Build("/Root 1 0 R", Catalog, "<</Type /Pages /Kids [3 0 R 4 0 R] /Count 2>>", "<</Type /Page /Parent 2 0 R /MediaBox [0 0 200 300]>>", second));
         Equal("200 400", Widths(doc));
-        Assert.EndsWith(" The object is page 2 of the document, which without this entry can be shown turned another way.", Assert.Single(doc.Warnings).Message, StringComparison.Ordinal);
+        Assert.EndsWith(" The object is page 2 of the document as the file was opened, which without this entry can be shown turned another way.", Assert.Single(doc.Warnings).Message, StringComparison.Ordinal);
         Equal(4, doc.Warnings[0].ObjectNumber);
     }
 
@@ -69,6 +69,11 @@ public static partial class DamagedFileTests
     // An entry with a name of the list in a dictionary inside the page is not that entry of the page.
     [InlineData("/Tabs /S", "/Tabs <</Rotate x0>>")]
     [InlineData("/Tabs /S", "/Tabs <<xContents 4 0 R>>")]
+    // A name cut in two that is none of those entries.
+    [InlineData("/Tabs /S", "/Ta s 1")]
+    // What reads as the name of one of them, cut short, where the page has that entry: it is not the one that is lost.
+    [InlineData("/Tabs /S", "/Rotat> 1")]
+    [InlineData("/Tabs /S", "/Rotate> 1")]
     public static void AnyOtherEntryOfAPageIsARepairOfTheObjectAsBefore(string from, string to)
     {
         var doc = PdfDocument.Open(WithPage(FullPage.Replace(from, to, StringComparison.Ordinal)));
@@ -84,12 +89,21 @@ public static partial class DamagedFileTests
     [InlineData("/Rotate 90", " Rotate 90")]
     // The value cannot be read.
     [InlineData("/Rotate 90", "/Rotate x0")]
+    // The space between the name and the number became a digit.
+    [InlineData("/Contents 4 0 R", "/Contents04 0 R")]
+    // A space or a delimiter fell into the name, or took its last character.
+    [InlineData("/MediaBox [", "/Medi Box [")]
+    [InlineData("/Annots []", "/Ann>ts []")]
+    [InlineData("/Rotate 90", "/Rotat> 90")]
+    // The '/' of the name became a digit.
+    [InlineData("/Rotate 90", "0Rotate 90")]
     public static void TheEntryIsKnownAlsoWhereItsNameIsDamaged(string from, string to)
     {
         var doc = PdfDocument.Open(Edit(WithPage(FullPage), from, to));
-        var lost = Assert.Single(doc.Warnings);
+        // A page without its size has a warning for that too.
+        var lost = Assert.Single(doc.Warnings, w => w.Kind != PdfWarningKind.PageSizeAssumed);
         Equal(PdfWarningKind.EntryLost, lost.Kind);
-        Assert.Contains(" The object is page 1 of the document, which without this entry ", lost.Message, StringComparison.Ordinal);
+        Assert.Contains(" The object is page 1 of the document as the file was opened, which without this entry ", lost.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -100,7 +114,7 @@ public static partial class DamagedFileTests
         Equal(180, doc.Pages[0].Rotation);
         var lost = Assert.Single(doc.Warnings);
         Equal(PdfWarningKind.EntryLost, lost.Kind);
-        Assert.EndsWith(" The object is page 1 of the document, which without this entry can be shown turned another way: what a group of pages above it says is used in its place.", lost.Message, StringComparison.Ordinal);
+        Assert.EndsWith(" The object is page 1 of the document as the file was opened, which without this entry can be shown turned another way: what a group of pages above it says is used in its place.", lost.Message, StringComparison.Ordinal);
 
         doc = PdfDocument.Open(Edit(Edit(file, "/MediaBox [0 0 200 300]", "xMediaBox [0 0 200 300]"), "xRotate 90", "/Rotate 90"));
         Equal("600", Widths(doc), "the sheet of the group, turned:");
@@ -159,6 +173,7 @@ public static partial class DamagedFileTests
     [InlineData("/V (filled in)", "its value: what was filled in is not in the document.")]
     [InlineData("/FT /Tx", "what says which kind of field it is.")]
     [InlineData("/Kids []", "the list of what is beneath it, the places where it is shown or other fields: those are not in the form.")]
+    [InlineData("/T (name)", "its name: the field has none, or only that of the field above it.")]
     [InlineData("/Rect [10 10 90 30]", null)]
     [InlineData("/F 4", null)]
     public static void AnEntryOfAFormFieldIsToldOfAsLostAsSoonAsTheFieldIsRead(string entry, string? without)
@@ -182,6 +197,106 @@ public static partial class DamagedFileTests
         Equal(one, Assert.Single(doc.Warnings));
         doc.ToArray();
         Equal(one, Assert.Single(doc.Warnings));
+    }
+
+    [Fact]
+    public static void ANameOfWhichNothingIsLeftIsNotTakenForOneOfThoseEntries()
+    {
+        // The entry can have been /V or /T, or any other with a name of one character: it is a repair of the
+        // object. The field has no other entry with such a name, which would show that it is not that one.
+        var doc = PdfDocument.Open(WithField("<</Type /Annot /Subtype /Widget /FT /Tx /> (filled in) /Rect [10 10 90 30]>>"));
+        _ = doc.Form;
+        Equal(PdfWarningKind.ObjectRepaired, Assert.Single(doc.Warnings).Kind);
+    }
+
+    [Fact]
+    public static void TheUnitOfAPageIsOneOfThoseEntries()
+    {
+        var doc = PdfDocument.Open(WithPage("<</Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] xUserUnit 2>>"));
+        var lost = Assert.Single(doc.Warnings);
+        Equal(PdfWarningKind.EntryLost, lost.Kind);
+        Assert.EndsWith(" The object is page 1 of the document as the file was opened, which without this entry can be larger or smaller on paper than it was.", lost.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public static void TheEntryIsKnownWhereTheSlashOfItsNameBecameADigitAndTheEntryBeforeItIsNoneOfThose()
+    {
+        // 0Rotate 90 can be the rest of the value before it, so that entry goes too, and it is one that harms nothing.
+        var doc = PdfDocument.Open(WithPage("<</Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /StructParents 1 0Rotate 90>>"));
+        var lost = Assert.Single(doc.Warnings);
+        Equal(PdfWarningKind.EntryLost, lost.Kind);
+        Assert.EndsWith(" which without this entry can be shown turned another way.", lost.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public static void TheListOfTheFieldsIsOneOfThoseEntriesWhereverTheFormStands(bool inTheCatalog)
+    {
+        // The form has an XFA form too, which is told of when the form is asked for: after the lost entry, as the
+        // form is read.
+        const string form = "<</DA (/Helv 10 Tf) /XFA 6 0 R xFields [5 0 R]>>";
+        byte[] file = RawPdf.Build("/Root 1 0 R", $"<</Type /Catalog /Pages 2 0 R /AcroForm {(inTheCatalog ? form : "4 0 R")}>>", Pages, PageOf(200), inTheCatalog ? "<<>>" : form, "<</T (name) /FT /Tx>>", RawPdf.Stream("", "<xdp/>"u8.ToArray()));
+        var doc = PdfDocument.Open(file);
+        // The catalog is read when the file is opened, and a form that is an object of its own when it is asked for.
+        if (inTheCatalog) Equal(PdfWarningKind.EntryLost, Assert.Single(doc.Warnings).Kind);
+        else Equal(0, doc.Warnings.Count);
+        Equal(0, doc.Form!.Fields.Count);
+        Equal("EntryLost, XfaFormNotRead", string.Join(", ", doc.Warnings.Select(w => w.Kind)));
+        var lost = doc.Warnings[0];
+        Equal(inTheCatalog ? 1 : 4, lost.ObjectNumber);
+        Assert.EndsWith(" The other entries are read. The dictionary is the form of the document, and this entry is the list of its fields: the document was opened as one without form fields.", lost.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public static void AFieldBeneathAnotherThatLosesItsNameIsToldOfThoughItIsNoFieldOfTheFormThen()
+    {
+        byte[] file = RawPdf.Build("/Root 1 0 R", "<</Type /Catalog /Pages 2 0 R /AcroForm <</Fields [4 0 R]>>>>", Pages, PageOf(200), "<</T (group) /Kids [5 0 R]>>", "<<xT (name) /FT /Tx /V (filled in) /Parent 4 0 R>>");
+        var doc = PdfDocument.Open(file);
+        Equal("group", doc.Form!.Fields.Single().Name);
+        var lost = Assert.Single(doc.Warnings);
+        Equal(PdfWarningKind.EntryLost, lost.Kind);
+        Equal(5, lost.ObjectNumber);
+        Assert.EndsWith(" The object is a form field, and this entry is its name: the field has none, or only that of the field above it.", lost.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public static void ARepairThatCannotBeOfAFieldDoesNotMakeTheWarningsReadTheForm()
+    {
+        // The catalog has a repair that harms nothing, and a field has one that nothing has read yet.
+        byte[] file = RawPdf.Build("/Root 1 0 R", "<</Type /Catalog /Pages 2 0 R /AcroForm <</Fields [4 0 R]>> xPageLayout /OneColumn>>", Pages, PageOf(200), "<</T (name) /FT /Tx xV (filled in)>>");
+        var doc = PdfDocument.Open(file);
+        Equal("ObjectRepaired 1", string.Join(", ", doc.Warnings.Select(w => $"{w.Kind} {w.ObjectNumber}")));
+        _ = doc.Form;
+        Equal("ObjectRepaired 1, EntryLost 4", string.Join(", ", doc.Warnings.Select(w => $"{w.Kind} {w.ObjectNumber}")));
+    }
+
+    [Fact]
+    public static void TheWarningsAreGivenAlsoWhereTheFormCannotBeReadAndAskingForTheFormSaysWhy()
+    {
+        // A field that the opening reads has lost its value, and the field beneath it is in an object stream that
+        // unpacks to more than is allowed: reading it is refused. Looking at the warnings does not throw that.
+        string[] objects = { "<</Type /Catalog /Pages 2 0 R /AcroForm <</Fields [4 0 R]>>>>", Pages, PageOf(200), "<</T (group) xV (filled in) /Kids [5 0 R]>>" };
+        var file = new System.Text.StringBuilder("%PDF-1.7\n");
+        var rows = new List<byte[]> { new byte[] { 0, 0, 0, 0, 0, 0 } };
+        void Add(string body)
+        {
+            rows.Add(new byte[] { 1, 0, 0, (byte)(file.Length >> 8), (byte)file.Length, 0 });
+            file.Append(rows.Count - 1).Append(" 0 obj\n").Append(body).Append("\nendobj\n");
+        }
+        foreach (string body in objects) Add(body);
+        rows.Add(new byte[] { 2, 0, 0, 0, 6, 0 });
+        Add(ObjectStream(true, (5, $"<</T (name) /FT /Tx /Parent 4 0 R /TU ({new string('a', 20_000)})>>")));
+        int table = file.Length;
+        rows.Add(new byte[] { 1, 0, 0, (byte)(table >> 8), (byte)table, 0 });
+        Add(RawPdf.Stream("/Type /XRef /Size 8 /W [1 4 1] /Root 1 0 R /Info 4 0 R", rows.SelectMany(row => row).ToArray()));
+        byte[] bytes = System.Text.Encoding.Latin1.GetBytes(file + $"startxref\n{table}\n%%EOF\n");
+
+        Equal("group.name", PdfDocument.Open(bytes).Form!.Fields.Single().Name);
+        var doc = PdfDocument.Open(bytes, new PdfOpenOptions { MaxDecodedSize = 5_000 });
+        Equal(PdfWarningKind.EntryLost, Assert.Single(doc.Warnings).Kind);
+        Assert.Contains("unpacks to more than 5,000 bytes", Assert.Throws<PdfFormatException>(() => doc.Form).Message, StringComparison.Ordinal);
+        Equal(PdfWarningKind.EntryLost, Assert.Single(doc.Warnings).Kind);
     }
 
     // What the form gives: its fields with their values, and every warning in its order.

@@ -582,6 +582,12 @@ public sealed partial class PdfDocument : IDisposable
     /// <summary>NUXPDF-210. For the form: tells of an entry that was left out of a field. See <see cref="PdfReader.EntryLost"/>.</summary>
     internal void EntryLost(PdfObject? reference, PdfDictionary dictionary, string[] names, Func<string, string> more) => _file?.EntryLost(reference, dictionary, names, more);
 
+    /// <summary>Whether an object was read without an entry and is not yet told of as one that lost it. False for a sound file.</summary>
+    internal bool AnEntryWasLeftOut => _file is { AnEntryWasLeftOut: true };
+
+    /// <summary>What names the object that the dictionary of the form stands in: the form, or the catalog where the form is written into it.</summary>
+    internal PdfObject? WhereTheFormStands => CatalogAsItIs["AcroForm"] is PdfRef named ? named : _file?.Trailer["Root"];
+
     private PdfDocument(PdfReader reader)
     {
         _file = reader;
@@ -700,15 +706,17 @@ public sealed partial class PdfDocument : IDisposable
     /// out, which nothing but <see cref="Warnings"/> does: so a program that looks at them right after
     /// <c>Open</c>, or at any time later, never sees the repair first and an
     /// <see cref="PdfWarningKind.EntryLost"/> in its place afterwards. Only where an object was read so since the
-    /// last time: a file with nothing left out pays one comparison. The form itself is not made by this, and
+    /// last time, and the entry can be one of a form or a field by its name: a file with nothing left out pays
+    /// one comparison, and one with a repair elsewhere does not have its form read for it. The form itself is not made by this, and
     /// what cannot be read on the way is left to <see cref="Form"/>, which says or throws it as it would have.
     /// </summary>
     private void TellOfLostFieldEntries()
     {
-        if (_file is null || !_file.TakeLeftOutSince()) return;
+        if (_file is null || !_file.TakeLeftOutSince(PdfForm.LostFromAForm)) return;
         try { if (CatalogAsItIs.GetDict("AcroForm") is { } acro) PdfForm.TellOfLostEntries(this, acro); }
+        // Reading a field can be refused: it is in an object stream that unpacks to more than is allowed, for one.
+        // Whoever asks for the warnings is not thrown that: Form throws it when the form is asked for.
         catch (PdfFormatException) { }
-        catch (PdfNotSupportedException) { }
     }
 
     /// <summary>The fields that were only on removed pages leave the form, and what was said of their values goes with them.</summary>
@@ -981,11 +989,11 @@ public sealed partial class PdfDocument : IDisposable
     // NUXPDF-210. The entries whose loss changes what the document shows or holds: see PdfWarningKind.EntryLost. A
     // group of pages hands down four of them, and nothing else of it is of its pages.
     private static readonly string[] LostFromACatalog = { "AcroForm", "Outlines", "Names", "StructTreeRoot" };
-    private static readonly string[] LostFromAPage = { "MediaBox", "CropBox", "Rotate", "Contents", "Resources", "Annots" };
+    private static readonly string[] LostFromAPage = { "MediaBox", "CropBox", "Rotate", "Contents", "Resources", "Annots", "UserUnit" };
 
     private void TellOfALostEntry(PdfObject nodeRef, PdfDictionary node, bool isLeaf, PdfDictionary inherited) =>
         _file!.EntryLost(nodeRef, node, isLeaf ? LostFromAPage : Inheritable, name => isLeaf
-            ? PdfWarningLog.Say($"The object is page {_pages.Count + 1} of the document, which without this entry {WithoutIts(name)}") + (Array.IndexOf(Inheritable, name) >= 0 && inherited[name] != null ? ": what a group of pages above it says is used in its place." : ".")
+            ? PdfWarningLog.Say($"The object is page {_pages.Count + 1} of the document as the file was opened, which without this entry {WithoutIts(name)}") + (Array.IndexOf(Inheritable, name) >= 0 && inherited[name] != null ? ": what a group of pages above it says is used in its place." : ".")
             : PdfWarningLog.Say($"The object is a group of pages, which says this for the pages in it that do not say it themselves: each of those {WithoutIts(name)}."));
 
     /// <summary>What a page is without an entry, as a message says it.</summary>
@@ -996,6 +1004,7 @@ public sealed partial class PdfDocument : IDisposable
         "Rotate" => "can be shown turned another way",
         "Contents" => "is empty",
         "Resources" => "can be shown without its fonts and pictures",
+        "UserUnit" => "can be larger or smaller on paper than it was",
         _ => "has no form fields, links and comments",
     };
 

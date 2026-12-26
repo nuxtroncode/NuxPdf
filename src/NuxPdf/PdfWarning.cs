@@ -94,7 +94,7 @@ public enum PdfWarningKind
     /// documents list, or not all of them could be carried over, which the document the pages come into lists, also
     /// when the source was opened with <see cref="PdfOpenOptions.Strict"/>. See <see cref="PdfDocument.ImportPages"/>.
     /// Or one entry of a dictionary could not be read and was left out, so that the other entries are not lost with it;
-    /// where that entry is one that changes what a page, the catalog or a form field shows or holds, the warning is an <see cref="EntryLost"/> instead.
+    /// where that entry is one that changes what a page, the catalog, the form or a form field shows or holds, the warning is an <see cref="EntryLost"/> instead.
     /// Or the list of an object stream gives one place for a group of pages and for another object, and the
     /// pages of the group say which of the two it is.
     /// </summary>
@@ -275,24 +275,35 @@ public enum PdfWarningKind
     AnnotationsNotDrawn,
     /// <summary>
     /// An entry of a dictionary could not be read and was left out, as for <see cref="ObjectRepaired"/>, and it is
-    /// one that changes what the document shows or holds. Of a page: its size (<c>/MediaBox</c>, <c>/CropBox</c>),
-    /// how it is turned (<c>/Rotate</c>), its content (<c>/Contents</c>), its fonts and pictures
-    /// (<c>/Resources</c>), or its form fields, links and comments (<c>/Annots</c>). Of a group of pages: one of the
-    /// first four, which it says for the pages in it; there is one warning for the group, not one for each page.
+    /// one that changes what the document shows or holds. Of a page: its size (<c>/MediaBox</c>, <c>/CropBox</c>,
+    /// <c>/UserUnit</c>), how it is turned (<c>/Rotate</c>), its content (<c>/Contents</c>), its fonts and pictures
+    /// (<c>/Resources</c>), or its form fields, links and comments (<c>/Annots</c>). Of a group of pages:
+    /// <c>/MediaBox</c>, <c>/CropBox</c>, <c>/Rotate</c> or <c>/Resources</c>, which it says for the pages in it;
+    /// there is one warning for the group, not one for each page.
     /// Of the document catalog: the form (<c>/AcroForm</c>), the bookmarks (<c>/Outlines</c>), what the document
-    /// has by name, attached files among it (<c>/Names</c>), or the tags (<c>/StructTreeRoot</c>). Of a form
-    /// field: its value (<c>/V</c>), what is beneath it (<c>/Kids</c>), or its kind (<c>/FT</c>). The message
-    /// names the entry, shows what stood there, and says which page it is. Any other entry that is left out is an
-    /// <see cref="ObjectRepaired"/>, also one of a dictionary inside a page, its resources for one, and of a
-    /// field that only a page names and the form does not. A program that must not go on with a wrong page or a
-    /// lost value asks for the file again, or leaves the page alone; one that only reads can go on.
-    /// For the catalog and the pages it is in <see cref="PdfDocument.Warnings"/> when the file is opened. For a
-    /// field it is there once the field has been read, as for everything that is wrong with one object: when
-    /// <see cref="PdfDocument.Form"/> is asked for, the page it is on is drawn on or imported, or the document
-    /// is saved. Whenever the list is looked at, the entry of a field that has been read is in it as this kind
-    /// and never as an <see cref="ObjectRepaired"/> first: there is one warning for one entry, and its kind does
-    /// not change. An object that nothing in the document leads to has none. With <see cref="PdfOpenOptions.Strict"/> the file is refused where the entry is found, as for
-    /// <see cref="ObjectRepaired"/>, with what the message says of the entry.
+    /// has by name, attached files among it (<c>/Names</c>), or the tags (<c>/StructTreeRoot</c>). Of the form: the
+    /// list of its fields (<c>/Fields</c>). Of a form field: its value (<c>/V</c>), what is beneath it
+    /// (<c>/Kids</c>), its kind (<c>/FT</c>), or its name (<c>/T</c>). The message
+    /// names the entry, shows what stood there, and says which page it is: the number of the page as the file
+    /// was opened, which pages that are removed, inserted or moved afterwards do not change;
+    /// <see cref="PdfWarning.ObjectNumber"/> is the object of the page. The entry is known also where a changed
+    /// byte cut its name in two or ran it into its value, if enough of the name is left to tell.
+    /// <para>The list is not all that can change a document. Any other entry that is left out is an
+    /// <see cref="ObjectRepaired"/>: one of a dictionary inside a page, its resources for one, one of a font, a
+    /// picture or the place where a field is shown, and one of a field that only a page names and the form does
+    /// not. Other kinds tell of more than one entry: an object or a page that could not be read at all. A program
+    /// that must not go on with a wrong page or a lost value asks for the file again, or leaves the page alone;
+    /// one that must refuse every damage opens with <see cref="PdfOpenOptions.Strict"/>, or stops at any warning
+    /// whose <see cref="PdfWarning.IsRepair"/> is true. One that only reads can go on.</para>
+    /// <para>For the catalog and the pages it is in <see cref="PdfDocument.Warnings"/> when the file is opened. For
+    /// the form and a field it is there once that object has been read, as for everything that is wrong with one
+    /// object: when <see cref="PdfDocument.Form"/> is asked for, the page it is on is drawn on or imported, or
+    /// the document is saved. Whenever the list is looked at, the entry of a field that has been read is in it as
+    /// this kind and never as an <see cref="ObjectRepaired"/> first: there is one warning for one entry, and its
+    /// kind does not change. An object that nothing in the document leads to has none. With
+    /// <see cref="PdfOpenOptions.Strict"/> the file is refused where the entry is found, as for
+    /// <see cref="ObjectRepaired"/>: the refusal names the entry and shows what stood there, and does not say
+    /// which page or field it is.</para>
     /// </summary>
     EntryLost,
 }

@@ -368,6 +368,7 @@ public sealed partial class PdfForm
         _acro = acro;
         _fieldsShown = _fields.AsReadOnly();
         var done = new Collected();
+        TellOfItsLostEntry(doc, acro);
         if (acro.GetArray("Fields") is { } roots)
             foreach (var f in roots.Items)
                 if (f.Resolve() is PdfDictionary d) Collect(f, d, "", done);
@@ -509,12 +510,31 @@ public sealed partial class PdfForm
     }
 
     // NUXPDF-210. The entries of a field whose loss changes what the form holds: see PdfWarningKind.EntryLost.
-    private static readonly string[] LostFromAField = { "V", "Kids", "FT" };
+    private static readonly string[] LostFromAField = { "V", "Kids", "FT", "T" }, LostFromTheForm = { "Fields" }, TheNameOfAField = { "T" };
+
+    /// <summary>
+    /// For a list in which nothing has a name, so that nothing in it is a field: one of them may have been a field
+    /// and have lost its name. Only looked at in a file that an entry was left out of, and only when the warnings
+    /// are asked for: the form does not take it for a field.
+    /// </summary>
+    private static void TellOfALostName(PdfDocument doc, PdfArray kids)
+    {
+        if (!doc.AnEntryWasLeftOut) return;
+        foreach (var k in kids.Items)
+            if (k is PdfRef && k.Resolve() is PdfDictionary kd) doc.EntryLost(k, kd, TheNameOfAField, OfAField);
+    }
+
+    /// <summary>Every entry of the form and of its fields that is told of as lost: only for one of these is the form looked through.</summary>
+    internal static readonly string[] LostFromAForm = [.. LostFromAField, .. LostFromTheForm];
+
+    private static void TellOfItsLostEntry(PdfDocument doc, PdfDictionary acro) => doc.EntryLost(doc.WhereTheFormStands, acro, LostFromTheForm,
+        _ => "The dictionary is the form of the document, and this entry is the list of its fields: the document was opened as one without form fields.");
 
     private static readonly Func<string, string> OfAField = entry => "The object is a form field, and this entry is " + entry switch
     {
         "V" => "its value: what was filled in is not in the document.",
         "Kids" => "the list of what is beneath it, the places where it is shown or other fields: those are not in the form.",
+        "T" => "its name: the field has none, or only that of the field above it.",
         _ => "what says which kind of field it is.",
     };
 
@@ -526,6 +546,7 @@ public sealed partial class PdfForm
     /// </summary>
     internal static void TellOfLostEntries(PdfDocument doc, PdfDictionary acro)
     {
+        TellOfItsLostEntry(doc, acro);
         if (acro.GetArray("Fields") is not { } roots) return;
         var done = new Collected();
         foreach (var f in roots.Items)
@@ -537,7 +558,10 @@ public sealed partial class PdfForm
             doc.EntryLost(reference, node, LostFromAField, OfAField);
             if (node.GetArray("Kids") is not { } kids) return;
             if (!done.Lists.TryGetValue(kids, out bool hasFieldKids))
+            {
                 done.Lists[kids] = hasFieldKids = kids.Items.Exists(k => k.Resolve() is PdfDictionary kd && kd.ContainsKey("T"));
+                if (!hasFieldKids) TellOfALostName(doc, kids);
+            }
             if (hasFieldKids && depth < 100 && done.Walked.Add(kids))
                 foreach (var k in kids.Items)
                     if (k.Resolve() is PdfDictionary kd) Tell(k, kd, depth + 1);

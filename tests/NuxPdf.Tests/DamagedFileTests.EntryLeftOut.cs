@@ -62,7 +62,7 @@ public static partial class DamagedFileTests
             if (lost == "Parent") value = At(file, "R /MediaBox");
             int end = At(file, lost == "Contents" ? "/Rotate" : ">>\nendobj\n4 0 obj");
             Equal(message.Replace("START", $"{start}", StringComparison.Ordinal).Replace("VALUE", $"{value}", StringComparison.Ordinal).Replace("END", $"{end}", StringComparison.Ordinal)
-                + (matters ? $" The object is page 1 of the document, which without this entry {(lost == "Rotate" ? "can be shown turned another way" : "is empty")}." : ""), warning.Message);
+                + (matters ? $" The object is page 1 of the document as the file was opened, which without this entry {(lost == "Rotate" ? "can be shown turned another way" : "is empty")}." : ""), warning.Message);
         }
         var page = doc.Pages[0].Dictionary;
         foreach (string key in new[] { "Type", "Parent", "MediaBox", "Resources", "Contents", "Rotate" })
