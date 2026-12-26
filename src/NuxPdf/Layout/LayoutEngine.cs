@@ -20,6 +20,13 @@ internal sealed class LayoutContext
     /// the program chooses.
     /// </summary>
     public double ImageRoom = double.PositiveInfinity;
+    /// <summary>
+    /// What an image that was given no width leaves room for above it on its page: the header rows that the table
+    /// around it repeats, and what is kept with the image, such as a heading. Where there is any, the image leaves
+    /// room for <see cref="PaddingBeneath"/> too, the padding beneath it of the table cells around it, so that its row
+    /// fits on the page.
+    /// </summary>
+    public double ImageAbove, PaddingBeneath;
     /// <summary>Set when what is laid out shows the number of its page.</summary>
     public bool UsedPageNumber;
     /// <summary>
@@ -274,6 +281,12 @@ internal abstract class Fragment
     public bool IsPageBreak;
     /// <summary>The fragment wants to stay on the same page as whatever follows it.</summary>
     public bool KeepWithNext;
+    /// <summary>
+    /// The fragment shows no text or picture of its own (blank space, a rule, a text frame, a paragraph without text) and
+    /// follows one that is kept with the next. It is kept with the next too, so that the two beside it stay together,
+    /// but it never moves for that itself: it stays beneath what it follows.
+    /// </summary>
+    public bool Carried;
     /// <summary>Split this fragment as soon as it does not fit, instead of moving it to the next page whole.</summary>
     public bool SplitEagerly;
     /// <summary>Fragments to repeat first when this one starts a new page (table header rows).</summary>
@@ -334,6 +347,12 @@ internal abstract class Fragment
 
 internal sealed class GapFragment : Fragment
 {
+    /// <summary>
+    /// The space was asked for as endless space in a cell. Where its row is divided, the part ends with it, though
+    /// it then holds nothing but space: what follows the space in the cell starts the next page.
+    /// </summary>
+    public bool Endless;
+
     public override void Draw(PdfGraphics g, double x, double y, RenderContext? rc) { }
 }
 
@@ -1186,7 +1205,7 @@ internal sealed class RowFragment : TableRowsFragment
         double room = available - 2 * Padding;
         var head = Clone();
         var tail = Clone();
-        bool moved = false, left = false;
+        bool moved = false, left = false, endless = false;
         foreach (var c in Cells)
         {
             var hc = CloneBox(c);
@@ -1196,7 +1215,9 @@ internal sealed class RowFragment : TableRowsFragment
             // part ends there. Where only space is left, nothing goes on to a next part.
             if (tc.Content.All(f => f is GapFragment)) tc.Content = [];
             tc.GoesOnFrom(c);
-            moved |= hc.Content.Any(f => f is not GapFragment);
+            bool ends = tc.Content.Count > 0 && hc.Content.Count > 0 && hc.Content[^1] is GapFragment { Endless: true };
+            endless |= ends;
+            moved |= ends || hc.Content.Any(f => f is not GapFragment);
             left |= tc.Content.Count > 0;
             head.Cells.Add(hc);
             tail.Cells.Add(tc);
@@ -1205,7 +1226,8 @@ internal sealed class RowFragment : TableRowsFragment
         // Where all of the row fits, it is not divided: it keeps the height it was given. Only space dropped at
         // its foot is taken from it, never its least height.
         if (!left && head.Cells.Select((c, n) => c.Content.Count == Cells[n].Content.Count).All(same => same)) return null;
-        head.Finish(left ? 0 : LeastHeight);
+        // A part that ends with endless space is as tall as the room it was given.
+        head.Finish(left ? endless && !double.IsInfinity(available) ? Math.Max(0, available) : 0 : LeastHeight);
         head.TopSpace = TopSpace;
         if (!left) return (head, null);
         tail.Finish(0);
@@ -1635,9 +1657,68 @@ internal static class LayoutEngine
         if (mergeSingleParagraph && blocks.Count == 1 && blocks[0] is Paragraph only && string.IsNullOrEmpty(only.ListMarker) && ctx.Styles.HeadingOf(only) is (0, null))
             return LayoutParagraph(only, width, ctx, style, ctx.Tagged ? parent : null, null, alignOverride, tagIsParent: true);
         var result = new List<Fragment>();
+        List<int>? ends = null;
         for (int i = 0; i < blocks.Count; i++)
-            result.AddRange(LayoutBlock(blocks[i], width, ctx, style, parent, i > 0 ? blocks[i - 1] : null, alignOverride));
+        {
+            // An image without a width leaves room for what is kept with it above it, in a cell as in the text of a section.
+            double above = 0;
+            if (blocks[i] is ImageBlock { Width: null } image && result.Count > 0 && result[^1].KeepWithNext && !double.IsPositiveInfinity(ctx.ImageRoom))
+            {
+                above = image.SpaceBefore;
+                for (int k = result.Count - 1; k >= 0 && result[k].KeepWithNext && !result[k].IsPageBreak; k--) above += (k > 0 ? result[k].TopSpace : 0) + result[k].Height;
+            }
+            ctx.ImageAbove += above;
+            var made = LayoutBlock(blocks[i], width, ctx, style, parent, i > 0 ? blocks[i - 1] : null, alignOverride);
+            ctx.ImageAbove -= above;
+            if (result.Count > 0 && result[^1].KeepWithNext) Carry(made, ctx.ImageRoom);
+            result.AddRange(made);
+            if (made.Count == 0) continue;
+            if (result[^1].KeepWithNext) (ends ??= new(blocks.Count - i)).Add(result.Count - 1);
+            else if (ends is { Count: > 0 }) EndChain(result, ends, ctx.ImageRoom);
+        }
+        if (ends is { Count: > 0 }) EndChain(result, ends, ctx.ImageRoom);
         return result;
+    }
+
+    /// <summary>
+    /// Ends a chain of blocks that are each kept with the next, when the block that ends it has been added, or
+    /// nothing more follows. The list holds the place of the last fragment of each block of the chain, and is emptied.
+    /// In a chain that is longer than the room of an empty page, though each of its blocks fits there,
+    /// nothing is kept with the next block but the last of its text, with what follows the chain: it fills its pages,
+    /// as it does in the text of a section. A block that is taller than that room alone is divided by its own rule.
+    /// </summary>
+    private static void EndChain(List<Fragment> result, List<int> ends, double room)
+    {
+        int last = ends.FindLastIndex(end => result[end] is { Carried: false, KeepWithNext: true });
+        if (last > 0 && !double.IsPositiveInfinity(room))
+        {
+            int first = ends[0];
+            while (first > 0 && result[first - 1].KeepWithNext && !result[first - 1].IsPageBreak) first--;
+            bool each = true;
+            for (int k = 0, from = first; k < ends.Count && each; from = ends[k++] + 1)
+            {
+                double height = 0;
+                for (int i = from; i <= ends[k]; i++) height += result[i].Height + (i > from ? result[i].TopSpace : 0);
+                each = height <= room + 0.01;
+            }
+            if (each && Fragment.LeadingKeepHeight(result, first, out _) > room + 0.01)
+                for (int k = 0; k < last; k++) result[ends[k]].KeepWithNext = result[ends[k]].Carried = false;
+        }
+        ends.Clear();
+    }
+
+    /// <summary>
+    /// Keeps what a block was laid out to with the block after it, where it shows no text or picture of its own
+    /// (<see cref="Fragment.Carried"/>). Called for a block that follows one that is kept with the next: a heading
+    /// then stays with its text though blank space, a rule or a text frame stands between them. Not where the block
+    /// is taller than a quarter of the room an empty page has: so much space parts the two on purpose, and keeping
+    /// them would leave much of a page empty.
+    /// </summary>
+    internal static void Carry(List<Fragment> made, double room)
+    {
+        if (made.Count != 1 || made[0] is not (GapFragment { IsPageBreak: false } or RuleFragment or FrameFragment or LineFragment { Pieces.Count: 0, Marker: null })) return;
+        if (made[0].TopSpace + made[0].Height > room / 4) return;
+        made[0].KeepWithNext = made[0].Carried = true;
     }
 
     public static List<Fragment> LayoutBlock(Block block, double width, LayoutContext ctx, ResolvedStyle style, PdfStructureElement? parent, Block? previous, TextAlignment? alignOverride = null)
@@ -1650,7 +1731,12 @@ internal static class LayoutEngine
             case TextFrame tf: return new List<Fragment> { LayoutFrame(tf, width, ctx, style, parent) };
             case TableOfContents toc: return LayoutToc(toc, width, ctx, style, parent);
             case PageBreak: return new List<Fragment> { new GapFragment { IsPageBreak = true } };
-            case Spacer s: return new List<Fragment> { new GapFragment { Height = s.Height, TrailingSpace = s.Height } };
+            case Spacer s:
+            {
+                // In a cell endless space is as tall as the paper: the row has a height that can be divided and drawn.
+                double space = ctx.InCell && double.IsPositiveInfinity(s.Height) ? (ctx.Setup ?? ctx.Document?.PageSetup ?? new PageSetup()).Effective.Height : s.Height;
+                return new List<Fragment> { new GapFragment { Height = space, TrailingSpace = space, Endless = space != s.Height } };
+            }
             case HorizontalLine r:
                 return new List<Fragment> { new RuleFragment { Pen = r.Pen, Width = width, TopSpace = r.SpaceBefore, Offset = r.Pen.Width / 2, Height = r.Pen.Width + r.SpaceAfter, TrailingSpace = r.SpaceAfter } };
             case ImageBlock im:
@@ -1662,6 +1748,14 @@ internal static class LayoutEngine
                 if (shrunk)
                 {
                     h = ctx.ImageRoom;
+                    w = im.Image.WidthAt(h);
+                }
+                // One that was given no width also leaves room for what has to be on its page with it, so that a
+                // heading is not alone on the page before. Not by more than a quarter: otherwise it keeps its size.
+                double under = ctx.ImageRoom - ctx.ImageAbove - ctx.PaddingBeneath;
+                if (im.Width is null && ctx.ImageAbove > 0 && !ctx.InFurniture && h > under + 0.01 && under >= Math.Max(LeastImageRoom, h * LeastImageShare))
+                {
+                    h = under;
                     w = im.Image.WidthAt(h);
                 }
                 double x = im.Alignment switch { TextAlignment.Center => (width - w) / 2, TextAlignment.Right => width - w, _ => 0 };
@@ -1686,6 +1780,9 @@ internal static class LayoutEngine
 
     /// <summary>The least height, in points, that an image too tall for its page is made smaller to.</summary>
     private const double LeastImageRoom = 36;
+
+    /// <summary>The least part of its height that an image keeps where it is made smaller for what is kept above it.</summary>
+    private const double LeastImageShare = 0.75;
 
     private static FrameFragment LayoutFrame(TextFrame tf, double flowWidth, LayoutContext ctx, ResolvedStyle style, PdfStructureElement? parent)
     {
@@ -2511,10 +2608,22 @@ internal static class LayoutEngine
         var spanning = new List<(int Row, RowFragment.CellBox Box)>();
         List<CutColumn>? cutColumns = null;
 
+        // What an image without a width in a row beneath the header rows leaves room for: the header rows that are
+        // repeated above the row.
+        double underHeaders = 0;
         for (int r = 0; r < t.RowList.Count; r++)
         {
             var row = t.RowList[r];
             bool isHeader = r < headerRows;
+            if (r == headerRows && !ctx.InCell && !ctx.InFurniture)
+            {
+                for (int k = 0; k < r; k++)
+                {
+                    double content = 0;
+                    foreach (var c in rows[k].Cells) if (c.RowSpan == 1) content = Math.Max(content, c.ContentHeight);
+                    underHeaders += exact[k] ?? Math.Max(minHeights[k], content + 2 * t.CellPadding);
+                }
+            }
             var rowStyle = row.TextStyle.ApplyTo(tableStyle);
             var frag = new RowFragment { Padding = t.CellPadding, RowTag = tableTag?.AddChild("TR"), SplitEagerly = t.AllowRowsToSplit };
             minHeights[r] = row.MinHeight;
@@ -2563,7 +2672,11 @@ internal static class LayoutEngine
                     ctx.InCell = true;
                     // What runs over beneath the image is blank: only the padding above it takes from its room.
                     ctx.ImageRoom = room - t.CellPadding;
+                    ctx.ImageAbove += underHeaders;
+                    ctx.PaddingBeneath += t.CellPadding;
                     box.Content = LayoutBlocks(cell.BlockList, Math.Max(1, box.Width - 2 * t.CellPadding), ctx, cell.TextStyle.ApplyTo(rowStyle), box.Tag, align, mergeSingleParagraph: true);
+                    ctx.ImageAbove -= underHeaders;
+                    ctx.PaddingBeneath -= t.CellPadding;
                     ctx.ImageRoom = room;
                     ctx.InCell = inCell;
                     if (ctx.CutWords is { } words && words.Count > cuts) TakeCuts(box, span, words, cuts);
@@ -2638,6 +2751,22 @@ internal static class LayoutEngine
             if (stretched >= r) heights[stretched] += need - have;
         }
         var headers = new List<Fragment>();
+        // Header rows that hold more than an empty page has room for can stand on no page with all of their lines, and
+        // nothing could follow a copy of them. They are divided between pages as other rows are, so that no line of
+        // them is beneath the page, and are not repeated. Only what they hold counts: a row that is taller than the
+        // page by its least height alone shows its content on the page, and a row with an exact height has its own rule.
+        bool tooTall = false;
+        if (ctx.ImageRoom > 0.01 && !double.IsPositiveInfinity(ctx.ImageRoom))
+        {
+            double above = 0;
+            for (int r = 0; r < headerRows && !tooTall; above += heights[r++])
+            {
+                if (exact[r] != null) continue;
+                foreach (var c in rows[r].Cells) tooTall |= c.Content.Count > 0 && above + t.CellPadding + c.ContentHeight > ctx.ImageRoom + 0.01;
+            }
+        }
+        int keptRows = tooTall ? headerRows : 0; // they stay with the row beneath them as rows that were given KeepWithNext do
+        if (tooTall) headerRows = 0;
         for (int r = 0; r < rows.Count; r++)
         {
             var frag = rows[r];
@@ -2666,7 +2795,7 @@ internal static class LayoutEngine
         }
         // The last row has no row after it, and a header row is kept in any case.
         for (int r = headerRows; r < rows.Count - 1; r++)
-            if (t.RowList[r].KeepWithNext) rows[r].KeepWithNext = rows[r].AskedToKeep = true;
+            if (r < keptRows || t.RowList[r].KeepWithNext) rows[r].KeepWithNext = rows[r].AskedToKeep = true;
         result.AddRange(rows);
         result[0].TopSpace = t.SpaceBefore;
         result.Add(new GapFragment { Height = t.SpaceAfter, TrailingSpace = t.SpaceAfter });

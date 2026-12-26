@@ -773,8 +773,13 @@ public sealed class Document
             // Blocks laid out ahead of where the page is filled, with the page they were laid out on. A block is used
             // as it was laid out ahead when it comes to be placed on that page, so each is laid out once or twice.
             var ahead = new Dictionary<int, (int Page, List<Fragment> Fragments)>();
-            // For tables that a heading is kept with: the height kept above their first rows (NextBlocksStart).
+            // For tables that a heading is kept with: the height kept above their first rows (NextBlocksStart). For
+            // images without a width that a heading is kept with: the height kept above them, which they leave room for.
             Dictionary<int, double>? keptAbove = null;
+            // Whether each block, as it was laid out last, ends kept with the next. A block is laid out after the one before it.
+            var endsKept = new bool[blocks.Count];
+            // The blocks being placed are in a chain of kept text that is longer than a page (NextBlocksStart).
+            bool inLongChain = false;
 
             List<Fragment> Layout(int b, bool keep)
             {
@@ -783,7 +788,11 @@ public sealed class Document
                     if (keep) ahead[b] = known;
                     return known.Fragments;
                 }
+                if (blocks[b] is ImageBlock) ctx.ImageAbove = keptAbove?.GetValueOrDefault(b) ?? 0;
                 var fragments = LayoutEngine.LayoutBlock(blocks[b], contentWidth, ctx, style, root, b > 0 ? blocks[b - 1] : null);
+                ctx.ImageAbove = 0;
+                if (b > 0 && endsKept[b - 1]) LayoutEngine.Carry(fragments, bottom - top);
+                endsKept[b] = fragments.Count > 0 && fragments[^1].KeepWithNext;
                 // A row taller than the room an empty page has for it, beneath its header rows, is divided in any
                 // case: it starts where it is, as a long paragraph does, and what is kept with it needs only its start.
                 // So is a row of a table inside a cell that is taller than the room of an empty page. Where the margins
@@ -967,16 +976,30 @@ public sealed class Document
             // Above is the height of what these blocks are kept with, for the rows of a table (TableRow.KeepWithNext). Kept rows
             // that would fit on a page, but not beneath a heading that is kept with them, are divided there, so that the
             // heading is not alone.
-            (double Height, Fragment? Last) NextBlocksStart(int b, double above)
+            // Links says that one of these blocks is text that is kept with the block after it, as a second heading
+            // is, and Long that such a chain is longer than a page.
+            // What is carried counts only where something follows that it can be carried to. A chain that ends with
+            // it (at a page break, at the end, before something that needs the page for itself) ends with the first
+            // carried block, which then counts as it does when nothing keeps it: blank space moves no heading.
+            (double Height, Fragment? Last, bool Links, bool Long) NextBlocksStart(int b, double above)
             {
-                double total = 0;
+                double total = 0, room = bottom - top;
                 Fragment? last = null;
-                for (int n = b + 1; n < blocks.Count; n++)
+                bool links = false, cut = false;
+                (double Height, Fragment Last)? uncarried = null;
+                int n = b + 1;
+                for (; n < blocks.Count; n++)
                 {
                     var next = Layout(n, keep: true);
                     if (next.Count == 0 || next[0].IsPageBreak) break;
+                    bool carried = next[0].Carried;
+                    if (carried && uncarried is null)
+                    {
+                        double least = next[0].MinimumHeight;
+                        uncarried = (total + next[0].TopSpace + least - (least == next[0].Height ? next[0].TrailingSpace : 0), next[0]);
+                    }
                     double start = next[0].TopSpace + Fragment.LeadingKeepHeight(next, 0, out var end);
-                    double reach = above + total + start, room = bottom - top;
+                    double reach = above + total + start;
                     if (reach > room && above + total < room && blocks[n] is Table && keptAbove?.ContainsKey(n) != true
                         && next.Exists(static f => f is TableRowsFragment { AskedToKeep: true }))
                     {
@@ -990,12 +1013,30 @@ public sealed class Document
                             MarkKept(next, inCell: false, room);
                         }
                     }
-                    if (n > b + 1 && total + start > bottom - top + 0.01) break;
+                    // An image without a width that could never be on a page with what is kept above it is made smaller,
+                    // by a quarter at most, so that it can: the heading is not alone on the page before it.
+                    if (reach > room + 0.01 && blocks[n] is ImageBlock { Width: null } && keptAbove?.ContainsKey(n) != true)
+                    {
+                        (keptAbove ??= new())[n] = above + total + next[0].TopSpace;
+                        ahead.Remove(n);
+                        var smaller = Layout(n, keep: true);
+                        if (smaller[0].Height < next[0].Height - 0.001) (next, start) = (smaller, smaller[0].TopSpace + Fragment.LeadingKeepHeight(smaller, 0, out end));
+                    }
+                    bool text = !carried && end is null;
+                    if (n > b + 1 && total + start > room + 0.01)
+                    {
+                        // More kept text than a page holds is a long chain. Anything else is what the chain ends before.
+                        cut = links && end is null;
+                        break;
+                    }
                     total += start;
                     last = end;
+                    if (!carried) uncarried = null;
+                    links |= text;
                     if (end != null) break;
                 }
-                return (total, last);
+                if (uncarried is { } alone && !cut) return (alone.Height, alone.Last, links, false);
+                return (total, last, links, links && (cut || above + total > room + 0.01));
             }
 
             // A new page for the fragment, with the header rows it repeats. Above a row that may be divided they are
@@ -1035,7 +1076,7 @@ public sealed class Document
             for (int b = 0; b < blocks.Count; b++)
             {
                 var fragments = Layout(b, keep: false);
-                (double Height, Fragment? Last)? nextStart = null;
+                (double Height, Fragment? Last, bool Links, bool Long)? nextStart = null;
                 bool laidOutAgain = false, placedAny = false;
                 // Rows that were given KeepWithNext and fill a page to the last point fit on it, whatever adding up makes of them.
                 double slack = fragments.Exists(static f => f is TableRowsFragment { AskedToKeep: true }) ? 0.01 : 0;
@@ -1045,7 +1086,16 @@ public sealed class Document
                     if (f.IsPageBreak)
                     {
                         // A text frame takes no room in the text, but a page that shows one is not empty.
-                        if (y > top + 0.01 || ShowsFrame(page)) NewPage();
+                        if (y > top + 0.01 || ShowsFrame(page))
+                        {
+                            NewPage();
+                            // A paragraph that starts a page shows the number of that page, not of the one it left.
+                            if (i == 0 && !laidOutAgain && blocks[b] is Paragraph)
+                            {
+                                laidOutAgain = true;
+                                fragments = Layout(b, keep: false);
+                            }
+                        }
                         continue;
                     }
                     // Blank space beneath content that ran over the bottom of the page ends there.
@@ -1053,14 +1103,22 @@ public sealed class Document
                     bool atTop = y <= top + 0.01;
                     double lead = atTop ? 0 : f.TopSpace;
                     double own = lead + f.Height - f.TrailingSpace;
-                    // Room needed to start here: this fragment plus whatever it must stay with.
-                    double run = Fragment.LeadingKeepHeight(fragments, i, out var last);
+                    // Room needed to start here: this fragment plus whatever it must stay with. What is carried needs
+                    // its own room alone: it stays beneath what it follows.
+                    Fragment? last = f;
+                    double run = f.Carried ? f.Height - f.TrailingSpace : Fragment.LeadingKeepHeight(fragments, i, out last);
                     bool keepsWithNextBlock = last is null && b + 1 < blocks.Count;
+                    // A chain of kept text that is longer than a page can be on no page together, however much of it
+                    // was looked at: keeping gives up for each of its blocks but the last of the text, which stays
+                    // with what follows the chain. So the chain fills its pages.
+                    bool inLong = false;
                     if (keepsWithNextBlock)
                     {
                         nextStart ??= NextBlocksStart(b, run);
                         run += nextStart.Value.Height;
                         last = nextStart.Value.Last;
+                        inLong = nextStart.Value.Long || inLongChain && nextStart.Value.Links;
+                        inLongChain |= inLong;
                     }
                     double more = MoreToStart(last, bottom - y - lead - run);
                     run += more;
@@ -1069,7 +1127,7 @@ public sealed class Document
                     // at the top of a page: give up keeping them together.
                     // A fragment that can be divided then needs room only to start, as it does without keeping.
                     bool divisible = f.MinimumHeight < f.Height;
-                    bool gaveUp = run > bottom - top + slack || PageTall(f);
+                    bool gaveUp = inLong || run > bottom - top + slack || PageTall(f);
                     // Rows joined by a cell that spans them, which fit on a page but are kept with more than a page
                     // holds, would be placed one by one from here and part from their cell or run over the bottom.
                     // Where they do not fit beneath what the page holds they become one piece, which moves to the
@@ -1167,6 +1225,7 @@ public sealed class Document
                     Place(f);
                     placedAny = true;
                 }
+                if (!endsKept[b]) inLongChain = false;
             }
         }
         return pages;

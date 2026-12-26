@@ -173,6 +173,17 @@ Where pages break around a paragraph:
   is its first two lines (one, if its `WidowControl` is off), the start of a table its header rows and
   its first row. When the next block is kept with the one after it, all of it counts, and so does the
   start of the block after it, as far as they fit on one page together.
+- Paragraphs that are each kept with the next and do not fit on one page together, such as a long run
+  of headings with nothing between them, fill their pages as they do without `KeepWithNext`. Only the
+  last of them is kept: it is on the page where the text after them starts. In a table cell this holds
+  where each of the paragraphs fits on a page.
+- Blank space (`AddSpacer`), a rule (`AddHorizontalLine`), a text frame and a paragraph without text between
+  the paragraph and the next block do not end that: a heading stays on the page of its text though one of
+  them stands between the two, in a table cell too. Where the heading cannot be kept, because what
+  follows needs a page of its own, they stay beneath the heading. Space or a rule taller than a quarter
+  of the room a page has for text does end it: so much space parts the two on purpose. Where nothing
+  follows them that the heading could be kept with (the section ends, a page break follows, or something
+  that needs the page for itself), they move no heading: it stays where it fits.
 - A kept paragraph that fits on one page with that start moves to the next page whole when it does
   not fit beneath what is on the page.
 - A longer one fills each page. When the next block cannot start beneath its end, its last two lines go

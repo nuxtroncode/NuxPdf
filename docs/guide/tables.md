@@ -417,6 +417,10 @@ taller than a page starts where it is, beneath the header rows, and continues on
   its first lines: then the row starts the page without them. Above rows that a cell joins and that
   fit on no page, such as one with a `MinHeight` of more than the page, they stay where the text
   shown there fits beneath them.
+- Header rows that hold more than a page has room for, between its header and footer, are divided
+  between pages as other rows are, so that none of their lines is lost, and are not repeated. There is
+  no warning. Header rows that are taller than a page only by a `MinHeight` stay header rows, and one
+  with an exact height is cut off at its height as on any page.
 
 ### Carried forward, brought forward
 

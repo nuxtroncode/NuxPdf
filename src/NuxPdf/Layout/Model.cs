@@ -193,6 +193,8 @@ public sealed class Spacer : Block
     /// <summary>
     /// The height of the space in points. What does not fit at the bottom of a page is dropped and does not go on to
     /// the next page. It is 0 or more; to move what follows up, give that a negative space above it.
+    /// <see cref="double.PositiveInfinity"/> is space to the end of the page; in a table cell it is as tall as the paper,
+    /// and what follows it in the cell starts the next page.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is below 0 or not a number.</exception>
     public double Height { get => _height; set => _height = Check(value, nameof(value)); }
@@ -242,7 +244,8 @@ public sealed class ImageBlock : Block
     /// Display width in points. When null, the image has the size that the resolution its file states gives it, or
     /// that of 96 pixels to the inch where the file states none, limited to the available width. The height follows
     /// from the width. In the text and in a table cell, an image that is then taller than a page has room for is made
-    /// smaller, in proportion.
+    /// smaller, in proportion. When null, the image is also made smaller, by a quarter of its height at most, where it
+    /// could otherwise not be on a page with the heading that is kept with it or the header rows above its row.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is below 0 or not a number.</exception>
     public double? Width { get => _width; set => _width = CheckWidth(value, nameof(value)); }
@@ -585,7 +588,11 @@ public sealed class Paragraph : Block
     /// <exception cref="ArgumentOutOfRangeException">The value is infinite or not a number.</exception>
     public double FirstLineIndent { get => OwnFirstLineIndent ?? FromStyle(static style => style.FirstLineIndent) ?? 0; set => OwnFirstLineIndent = CheckFirstLineIndent(value); }
     internal static double CheckFirstLineIndent(double indent) => GivenNumber.Finite(indent, "The indent of the first line of a paragraph", "value");
-    /// <summary>Keeps this paragraph on the same page as the block that follows. The heading styles have it on.</summary>
+    /// <summary>
+    /// Keeps this paragraph on the same page as the block that follows. The heading styles have it on. Blank space, a
+    /// rule, a text frame and a paragraph without text that follow it are passed over: it is kept with the block after them.
+    /// Not space or a rule taller than a quarter of the room a page has for text.
+    /// </summary>
     public bool KeepWithNext { get => OwnKeepWithNext ?? FromStyle(static style => style.KeepWithNext) ?? false; set => OwnKeepWithNext = value; }
     /// <summary>
     /// Starts the paragraph on a new page, unless it is at the top of one that is empty. The default is false. It does
