@@ -751,9 +751,11 @@ public sealed class PdfPage
     /// host. Percent codes already in it are not encoded a second time. A relative address keeps its text, with the
     /// characters an address may not hold percent-encoded.
     /// </param>
+    /// <exception cref="ArgumentOutOfRangeException">A number of the area is infinite or not a number.</exception>
     public void AddLink(PdfRect area, string url)
     {
         ArgumentNullException.ThrowIfNull(url);
+        CheckLinkArea(area);
         AddUriLink(area, url, null);
     }
 
@@ -786,12 +788,21 @@ public sealed class PdfPage
     /// <param name="targetTop">Distance from the top of that page, as it is shown, to scroll to.</param>
     /// <exception cref="ArgumentNullException"><paramref name="target"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="target"/> belongs to another document.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A number of the area, or <paramref name="targetTop"/>, is infinite or not a number.</exception>
     public void AddLink(PdfRect area, PdfPage target, double targetTop = 0)
     {
         ArgumentNullException.ThrowIfNull(target);
         if (!ReferenceEquals(target.Document, Document))
             throw new ArgumentException($"The page belongs to another document. A link leads to a page of its own document: copy the page with {nameof(PdfDocument.ImportPages)}, which returns the copies, and link to the copy.", nameof(target));
+        CheckLinkArea(area);
+        GivenNumber.Finite(targetTop, "The place on the page that a link leads to", nameof(targetTop));
         AddPageLink(area, null).SetTarget(target, targetTop);
+    }
+
+    private static void CheckLinkArea(PdfRect area)
+    {
+        foreach (double number in (ReadOnlySpan<double>)[area.X, area.Y, area.Width, area.Height])
+            GivenNumber.Finite(number, "A number of the area of a link", nameof(area));
     }
 
     /// <summary>Creates a link whose target is filled in later (for forward references).</summary>

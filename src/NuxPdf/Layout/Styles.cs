@@ -178,7 +178,8 @@ public sealed class ParagraphStyle
     /// <summary>The font family of the text. Null (the default) takes it from the style this one is based on.</summary>
     public PdfFontFamily? Font { get => _font; set => _font = Changed(value); }
     /// <summary>The font size in points. Null (the default) takes it from the style this one is based on.</summary>
-    public double? Size { get => _size; set => _size = Changed(value); }
+    /// <exception cref="ArgumentOutOfRangeException">The value is below 0, infinite or not a number.</exception>
+    public double? Size { get => _size; set => _size = GivenNumber.Size(Changed(value), "The size of text", nameof(value)); }
     /// <summary>The colour of the text. Null (the default) takes it from the style this one is based on.</summary>
     public PdfColor? Color { get => _color; set => _color = Changed(value); }
     /// <summary>Bold text. False takes away the bold of the style this one is based on; null (the default) keeps it.</summary>
@@ -202,17 +203,20 @@ public sealed class ParagraphStyle
     public double? SpaceBefore { get => _spaceBefore; set => _spaceBefore = Changed(value); }
     /// <summary>Space beneath the paragraph, in points. A paragraph without a style has 6.</summary>
     public double? SpaceAfter { get => _spaceAfter; set => _spaceAfter = Changed(value); }
-    /// <summary>Multiplier applied to the font's natural line height.</summary>
-    public double? LineSpacing { get => _lineSpacing; set => _lineSpacing = Changed(value); }
+    /// <summary>Multiplier applied to the font's natural line height, 0 or more.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is below 0, infinite or not a number.</exception>
+    public double? LineSpacing { get => _lineSpacing; set => _lineSpacing = Changed(value) is { } spacing ? Paragraph.CheckLineSpacing(spacing) : null; }
     /// <summary>
     /// Fixed distance in points from one line to the next, which replaces <see cref="LineSpacing"/>. Null takes
     /// it from the style this one is based on; 0 says that there is no fixed distance, whatever that style says.
     /// </summary>
-    public double? LineHeight { get => _lineHeight; set => _lineHeight = Changed(value); }
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a number.</exception>
+    public double? LineHeight { get => _lineHeight; set => _lineHeight = Paragraph.CheckLineHeight(Changed(value)); }
     /// <summary>Distance in points from the left edge of the text area to the paragraph.</summary>
     public double? LeftIndent { get => _leftIndent; set => _leftIndent = Changed(value); }
     /// <summary>Distance in points from the paragraph to the right edge of the text area.</summary>
-    public double? RightIndent { get => _rightIndent; set => _rightIndent = Changed(value); }
+    /// <exception cref="ArgumentOutOfRangeException">The value is infinite or not a number.</exception>
+    public double? RightIndent { get => _rightIndent; set => _rightIndent = Changed(value) is { } indent ? Paragraph.CheckRightIndent(indent) : null; }
     /// <summary>How far in points the first line starts right of the left indent; a negative value lets it hang to the left.</summary>
     public double? FirstLineIndent { get => _firstLineIndent; set => _firstLineIndent = Changed(value); }
     /// <summary>Keeps the paragraph on the same page as the block that follows. The heading styles have it on.</summary>
@@ -227,7 +231,8 @@ public sealed class ParagraphStyle
     /// </summary>
     public Borders? Borders { get => _borders; set => _borders = Changed(value); }
     /// <summary>Space in points between each border line and the text.</summary>
-    public double? Padding { get => _padding; set => _padding = Changed(value); }
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a number.</exception>
+    public double? Padding { get => _padding; set => _padding = Changed(value) is { } padding ? Paragraph.CheckPadding(padding) : null; }
     /// <summary>
     /// Tab stops for tab characters in the text. While the list is empty, the stops of the style this one is
     /// based on are used. A list with stops takes the place of those, all of them: the two lists are not

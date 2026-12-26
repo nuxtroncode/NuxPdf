@@ -36,6 +36,7 @@ public sealed class Document
         set => Styles.Normal.Font = value ?? throw new ArgumentNullException(nameof(value));
     }
     /// <summary>The size in points of text that does not name one. The default is 11.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is below 0, infinite or not a number.</exception>
     public double FontSize { get => Styles.Normal.Size ?? DefaultFontSize; set => Styles.Normal.Size = value; }
     /// <summary>The colour of text that does not name one. The default is black.</summary>
     public PdfColor TextColor { get => Styles.Normal.Color ?? PdfColor.Black; set => Styles.Normal.Color = value; }

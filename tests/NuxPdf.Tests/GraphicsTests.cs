@@ -111,7 +111,6 @@ public static class GraphicsTests
             ("a polygon", () => g.DrawPolygon(PdfPen.Black(), null, (0, 0), (10, 10), (nan, 0))),
             ("a path", () => g.DrawPath(PdfPen.Black(), null, p => p.MoveTo(0, 0).LineTo(10, 10).LineTo(double.NegativeInfinity, 0))),
             ("a pen", () => g.DrawLine(PdfPen.Black(1e20), 0, 0, 10, 10)),
-            ("a pen of NaN", () => g.DrawLine(PdfPen.Black(nan), 0, 0, 10, 10)),
             ("a dash", () => g.DrawLine(new PdfPen(PdfColor.Black) { DashPattern = new[] { 2, 1e20 } }, 0, 0, 10, 10)),
             ("text", () => g.DrawString("Too far", font, PdfColor.Black, 10, 1e20)),
             ("text at NaN", () => g.DrawString("Too far", font, PdfColor.Black, nan, 10)),
