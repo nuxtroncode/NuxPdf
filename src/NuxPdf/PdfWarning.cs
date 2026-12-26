@@ -234,7 +234,9 @@ public enum PdfWarningKind
     /// <see cref="PdfFormField.SetValue"/> stored a value that it could not draw, neither in the field's own font nor in
     /// a built-in one, and left the field to the viewer: the file asks viewers to draw its fields
     /// (<c>/NeedAppearances</c>). The message names the field, says why, and never gives the value. A viewer may leave
-    /// characters out, and many draw all other fields anew too, which can change how they look. It is no damage of the
+    /// characters out, and many draw all other fields anew too, which can change how they look. No longer listed once the
+    /// field is set to a value that can be drawn, or the form is flattened. When no such field is left, viewers are no longer asked to draw the
+    /// fields, unless the file asked for it itself. It is no damage of the
     /// file, so a document opened with <see cref="PdfOpenOptions.Strict"/> lists it too.
     /// </summary>
     FieldNotDrawn,

@@ -41,6 +41,15 @@ public sealed partial class PdfDocument : IDisposable
     /// Kept here, as importing pages makes the form anew.
     /// </summary>
     internal readonly PdfForm.FieldWarnings CutValues = new(PdfWarningKind.FieldValueCut), ValuesNotAllowed = new(PdfWarningKind.FieldValueNotAllowed);
+
+    /// <summary>The places of fields whose value could not be drawn when it was set.</summary>
+    internal readonly PdfForm.FieldWarnings ValuesNotDrawn = new(PdfWarningKind.FieldNotDrawn);
+
+    /// <summary>
+    /// Set while NuxPdf has a form ask viewers to draw its fields (/NeedAppearances) and the file did not: the form, what it had under
+    /// the key, and <see cref="FieldListsChanged"/> at that time.
+    /// </summary>
+    internal (PdfDictionary Form, PdfObject? Before, int Lists)? AskedViewers { get; set; }
     private PdfStructureTree? _structure;
 
     /// <summary>The trailer dictionary (holds /Root and /Info).</summary>
@@ -530,8 +539,8 @@ public sealed partial class PdfDocument : IDisposable
     /// that could not be drawn (<see cref="PdfWarningKind.FieldNotDrawn"/>), and so are usage rights that a save
     /// took out because the saved file is written anew (<see cref="PdfWarningKind.UsageRightsRemoved"/>). So is a value
     /// that was cut off because the field has no room for it (<see cref="PdfWarningKind.FieldValueCut"/>), and one
-    /// that the form does not allow the field (<see cref="PdfWarningKind.FieldValueNotAllowed"/>). Each of these last two
-    /// goes out of the list again when the field is set to a value that shows in full, or that is allowed.
+    /// that the form does not allow the field (<see cref="PdfWarningKind.FieldValueNotAllowed"/>). Each of these three about a value
+    /// goes out of the list again when the field is set to a value that can be drawn, that shows in full, or that is allowed.
     /// </para>
     /// <para>
     /// Like everything else of a document, the list is for one thread at a time.

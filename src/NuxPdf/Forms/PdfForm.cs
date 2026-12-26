@@ -254,12 +254,29 @@ public sealed class PdfForm
 
     /// <summary>
     /// A field whose value cannot be drawn is left to the viewer: the file asks viewers to draw its fields, and a
-    /// warning says so, as many draw every field anew then, also those that nobody set.
+    /// warning says so, as many draw every field anew then, also those that nobody set. The warning is that of one place
+    /// of the field, and goes again once the place is drawn (null): see <see cref="AskNoLonger"/>.
     /// </summary>
-    internal void LeaveToTheViewer(string message)
+    internal void LeaveToTheViewer(PdfDictionary widget, string? message)
     {
-        if (_acro.Get("NeedAppearances") is not PdfBool { Value: true }) _acro["NeedAppearances"] = PdfBool.True;
-        _doc.Log.Note(PdfWarningKind.FieldNotDrawn, message);
+        if (message is not null && _acro.Get("NeedAppearances") is not PdfBool { Value: true })
+        {
+            _doc.AskedViewers = (_acro, _acro["NeedAppearances"], _doc.FieldListsChanged);
+            _acro["NeedAppearances"] = PdfBool.True;
+        }
+        _doc.ValuesNotDrawn.Say(_doc.Log, widget, message);
+    }
+
+    /// <summary>
+    /// Once every value that was set is drawn, viewers are no longer asked to draw the fields, where only NuxPdf asked them.
+    /// What the file said comes back. Fields that were imported since may have come with the same request, so it then stays.
+    /// </summary>
+    internal void AskNoLonger()
+    {
+        if (!_doc.ValuesNotDrawn.None || _doc.AskedViewers is not { } asked) return;
+        _doc.AskedViewers = null;
+        if (asked.Form != _acro || asked.Lists != _doc.FieldListsChanged) return;
+        if (asked.Before is null) _acro.Remove("NeedAppearances"); else _acro["NeedAppearances"] = asked.Before;
     }
 
     /// <summary>
@@ -279,7 +296,7 @@ public sealed class PdfForm
     internal void Allowed(PdfFormField field, string? whyNot) => _doc.ValuesNotAllowed.Say(_doc.Log, field.Dictionary, whyNot);
 
     /// <summary>
-    /// The fields that have a warning of one kind that goes again when the field is set anew, each with its message. Two
+    /// The fields, or the places of fields, that have a warning of one kind that goes again when the field is set anew, each with its message. Two
     /// fields can have the same message, as a long name is cut in it: it then stays while either has it.
     /// </summary>
     internal sealed class FieldWarnings(PdfWarningKind kind)
@@ -289,6 +306,15 @@ public sealed class PdfForm
 
         /// <summary>Whether there is something to say of a field now.</summary>
         public bool Has(PdfDictionary field) => _ofField.ContainsKey(field);
+
+        /// <summary>Whether there is nothing to say of any field.</summary>
+        public bool None => _ofField.Count == 0;
+
+        /// <summary>Withdraws every warning, when the form is gone.</summary>
+        internal void Clear(PdfWarningLog log)
+        {
+            foreach (var field in _ofField.Keys.ToList()) Say(log, field, null);
+        }
 
         /// <summary>What there is to say of a field now, in place of what was said before: a message, or null for nothing.</summary>
         internal void Say(PdfWarningLog log, PdfDictionary field, string? message)
@@ -774,6 +800,8 @@ public sealed class PdfForm
         _entries.Clear();
         _named.Clear();
         Flattened = true;
+        // No field is left for a viewer to draw.
+        _doc.ValuesNotDrawn.Clear(_doc.Log);
         // No field is left that a person could type in.
         foreach (var one in _standIns.Values) one.Binding.ForTyping = false;
         _doc.RemoveForm();
@@ -1148,7 +1176,7 @@ public sealed class PdfFormField
     /// field is set to a value its own font can write. At a size the field sets itself such a value is drawn smaller
     /// where it needs more room than the field has, but not below 4 points. A value that cannot be drawn at all, as with a
     /// character that no built-in font has, is stored and left to the viewer, and <see cref="PdfDocument.Warnings"/> says
-    /// so: see <see cref="PdfWarningKind.FieldNotDrawn"/>.
+    /// so until the field is set to a value that can be drawn: see <see cref="PdfWarningKind.FieldNotDrawn"/>.
     /// </para>
     /// <para>
     /// A value that has no room in the field, at a size the field sets itself, is stored whole and drawn as far as it has
@@ -1249,16 +1277,19 @@ public sealed class PdfFormField
             // What was emptied shows its background and border, and needs no other font. A list shows its options too.
             bool empty = value.Length == 0 && !entry.IsList;
             var ap = entry.WriteAppearance(w, out string? why, ref read.Read, bare: empty && entry.BareWhenEmpty(w), setting: !empty);
+            string? left = null;
             if (ap is null)
             {
                 if (empty) ap = entry.WriteAppearance(w, out _, ref read.Read, bare: true);
                 // A widget without a rectangle is nowhere, so nothing of it can be seen.
-                if (!empty && w.GetArray("Rect") is { Count: >= 4 }) _form.LeaveToTheViewer(entry.CannotDraw(why));
+                if (!empty && w.GetArray("Rect") is { Count: >= 4 }) left = entry.CannotDraw(why);
             }
             else if (entry._standsIn is { } stand) _form.NowIn(stand.Key, w, stand.Appearance);
             if (ap is not null) w["AP"] = new PdfDictionary { ["N"] = ap }; else w.Remove("AP");
+            _form.LeaveToTheViewer(w, left);
             cut |= ap is not null && entry.IsCut && !PdfForm.Hidden(w);
         }
+        _form.AskNoLonger();
         _form.Shown(this, cut);
         _form.Allowed(this, whyNot);
     }

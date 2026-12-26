@@ -273,6 +273,9 @@ it: many viewers then draw every field of the form again, so that fields you did
 different, such as a ticked box that looks empty. A file opened with `PdfOpenOptions.Strict` has the
 warning too.
 
+Set the field to a value that can be drawn, and the warning goes. With the last such warning the request
+to viewers goes too, unless the file came with it or fields were imported in between.
+
 ## A value that has no room in its field
 
 Many forms set the size of the text of a field, such as 10 points. A longer value then does not fit:
