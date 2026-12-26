@@ -2433,7 +2433,7 @@ internal static class LayoutEngine
         int headerRows = Math.Clamp(t.HeaderRowCount, 0, t.RowList.Count);
         var tableTag = parent?.AddChild("Table");
         var tableStyle = t.TextStyle.ApplyTo(inherited);
-        var defaultBorders = t.Border is null ? null : Borders.All(t.Border);
+        var defaultBorders = t.DefaultBorders();
         var rows = new List<RowFragment>();
         var minHeights = new double[t.RowList.Count];
         var exact = new double?[t.RowList.Count]; // the height of each row that has an exact one
@@ -2477,7 +2477,7 @@ internal static class LayoutEngine
                     X = offsets[col], Width = offsets[col + span] - offsets[col],
                     Background = cell?.Background ?? row.Background,
                     VAlign = cell?.VerticalAlignment ?? VerticalAlignment.Top,
-                    Borders = cell?.Borders ?? defaultBorders,
+                    Borders = cell?.Borders ?? defaultBorders[Table.BordersOf(r, headerRows)],
                     RowSpan = rowSpan,
                     Column = col + 1,
                     Tag = frag.RowTag?.AddChild(isHeader ? "TH" : "TD"),

@@ -141,6 +141,29 @@ internal static class RandomDocuments
     }
 
     /// <summary>
+    /// Gives about half of the tables a line beneath each row (<see cref="Table.RowBorder"/>), some of them with the grid
+    /// and some without. It takes numbers of its own, as <see cref="KeepRows"/> does. Returns how many tables have it.
+    /// </summary>
+    public static int LinesBeneathRows(Document doc, Random r)
+    {
+        int tables = 0;
+        foreach (var section in doc.Sections) { In(section); In(section.Header); In(section.Footer); }
+        return tables;
+
+        void In(BlockContainer container)
+        {
+            foreach (var block in container.Blocks)
+            {
+                if (block is TextFrame frame) In(frame.Content);
+                if (block is not Table table) continue;
+                if (r.Next(2) == 0) { table.RowBorder = new PdfPen(PdfColor.LightGray, 0.25 + r.Next(3)); tables++; }
+                if (r.Next(2) == 0) table.Border = null;
+                foreach (var row in table.Rows) foreach (var cell in row.Cells) In(cell);
+            }
+        }
+    }
+
+    /// <summary>
     /// Empties the header and the footer of each section where they leave no room for the text. The text then gets
     /// a third of the page (NUXPDF-117), and the large tables of these documents come to 50,000 pages and more, which
     /// take a minute each. LayoutTests keeps the headers in some documents that are shorter.

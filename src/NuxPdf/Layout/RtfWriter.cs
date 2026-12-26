@@ -543,7 +543,7 @@ internal sealed class RtfWriter
 
         int headerRows = Math.Clamp(t.HeaderRowCount, 0, t.RowList.Count);
         var tableStyle = t.TextStyle.ApplyTo(inherited);
-        var defaultBorders = t.Border is null ? null : Borders.All(t.Border);
+        var defaultBorders = t.DefaultBorders();
         // For each column: the cell that started a vertical merge still covering this row, and rows left.
         var mergeLeft = new int[columnCount];
         var mergeSource = new TableCell?[columnCount];
@@ -595,7 +595,7 @@ internal sealed class RtfWriter
                 else if (slot.Continues) definition.Append("\\clvmrg");
                 var cell = slot.Cell;
                 definition.Append(cell?.VerticalAlignment switch { VerticalAlignment.Center => "\\clvertalc", VerticalAlignment.Bottom => "\\clvertalb", _ => "\\clvertalt" });
-                var borders = cell?.Borders ?? defaultBorders;
+                var borders = cell?.Borders ?? defaultBorders[Layout.Table.BordersOf(r, headerRows)];
                 if (borders != null) { Border(definition, "t", borders.Top); Border(definition, "l", borders.Left); Border(definition, "b", borders.Bottom); Border(definition, "r", borders.Right); }
                 if ((cell?.Background ?? row.Background) is { } bg) definition.Append("\\clcbpat").Append(Color(bg));
                 definition.Append("\\cellx").Append(Twips(offsets[slot.Col + slot.Span])).Append('\n');

@@ -1669,6 +1669,29 @@ public sealed class Table : Block
     private double _cellPadding = 4;
     /// <summary>Grid line pen, or null for no borders.</summary>
     public PdfPen? Border { get; set; } = new(PdfColor.Gray, 0.5);
+    /// <summary>
+    /// The pen for a line beneath each row that is not a header row, the last one too, or null, the default, for none.
+    /// It takes the place of <see cref="Border"/> there and leaves its other lines: for lines beneath the rows alone,
+    /// set <see cref="Border"/> to null as well. A cell with <see cref="TableCell.Borders"/> of its own has only those:
+    /// with <see cref="Borders.None"/> it has no line beneath it. A row that is divided between pages has the line
+    /// beneath each of its parts.
+    /// </summary>
+    public PdfPen? RowBorder { get; set; }
+
+    /// <summary>
+    /// The borders of the cells without borders of their own: in a header row, in the first row beneath those, and in the
+    /// rows after it. The top of the last is the line beneath the row above, which would otherwise be drawn over.
+    /// </summary>
+    internal Borders?[] DefaultBorders()
+    {
+        var grid = Border is null ? null : Borders.All(Border);
+        if (RowBorder is null) return [grid, grid, grid];
+        Borders Beneath(PdfPen? top) => new() { Left = Border, Top = top, Right = Border, Bottom = RowBorder };
+        return [grid, Beneath(Border), Beneath(Border is null ? null : RowBorder)];
+    }
+
+    /// <summary>Which of <see cref="DefaultBorders"/> a row has.</summary>
+    internal static int BordersOf(int row, int headerRows) => Math.Clamp(row - headerRows + 1, 0, 2);
     /// <summary>Formatting for all text in the table. The style of a row or a cell wins over it.</summary>
     public TextStyle TextStyle { get; set; } = new();
     /// <summary>
