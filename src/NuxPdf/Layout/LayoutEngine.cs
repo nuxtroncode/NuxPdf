@@ -274,6 +274,12 @@ internal abstract class Fragment
     public bool IsPageBreak;
     /// <summary>The fragment wants to stay on the same page as whatever follows it.</summary>
     public bool KeepWithNext;
+    /// <summary>
+    /// The fragment shows no text or picture of its own (blank space, a rule, a text frame, a paragraph without text) and
+    /// follows one that is kept with the next. It is kept with the next too, so that the two beside it stay together,
+    /// but it never moves for that itself: it stays beneath what it follows.
+    /// </summary>
+    public bool Carried;
     /// <summary>Split this fragment as soon as it does not fit, instead of moving it to the next page whole.</summary>
     public bool SplitEagerly;
     /// <summary>Fragments to repeat first when this one starts a new page (table header rows).</summary>
@@ -1636,8 +1642,26 @@ internal static class LayoutEngine
             return LayoutParagraph(only, width, ctx, style, ctx.Tagged ? parent : null, null, alignOverride, tagIsParent: true);
         var result = new List<Fragment>();
         for (int i = 0; i < blocks.Count; i++)
-            result.AddRange(LayoutBlock(blocks[i], width, ctx, style, parent, i > 0 ? blocks[i - 1] : null, alignOverride));
+        {
+            var made = LayoutBlock(blocks[i], width, ctx, style, parent, i > 0 ? blocks[i - 1] : null, alignOverride);
+            if (result.Count > 0 && result[^1].KeepWithNext) Carry(made, ctx.ImageRoom);
+            result.AddRange(made);
+        }
         return result;
+    }
+
+    /// <summary>
+    /// Keeps what a block was laid out to with the block after it, where it shows no text or picture of its own
+    /// (<see cref="Fragment.Carried"/>). Called for a block that follows one that is kept with the next: a heading
+    /// then stays with its text though blank space, a rule or a text frame stands between them. Not where the block
+    /// is taller than a quarter of the room an empty page has: so much space parts the two on purpose, and keeping
+    /// them would leave much of a page empty.
+    /// </summary>
+    internal static void Carry(List<Fragment> made, double room)
+    {
+        if (made.Count != 1 || made[0] is not (GapFragment { IsPageBreak: false } or RuleFragment or FrameFragment or LineFragment { Pieces.Count: 0, Marker: null })) return;
+        if (made[0].TopSpace + made[0].Height > room / 4) return;
+        made[0].KeepWithNext = made[0].Carried = true;
     }
 
     public static List<Fragment> LayoutBlock(Block block, double width, LayoutContext ctx, ResolvedStyle style, PdfStructureElement? parent, Block? previous, TextAlignment? alignOverride = null)

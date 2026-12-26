@@ -775,6 +775,8 @@ public sealed class Document
             var ahead = new Dictionary<int, (int Page, List<Fragment> Fragments)>();
             // For tables that a heading is kept with: the height kept above their first rows (NextBlocksStart).
             Dictionary<int, double>? keptAbove = null;
+            // Whether each block, as it was laid out last, ends kept with the next. A block is laid out after the one before it.
+            var endsKept = new bool[blocks.Count];
 
             List<Fragment> Layout(int b, bool keep)
             {
@@ -784,6 +786,8 @@ public sealed class Document
                     return known.Fragments;
                 }
                 var fragments = LayoutEngine.LayoutBlock(blocks[b], contentWidth, ctx, style, root, b > 0 ? blocks[b - 1] : null);
+                if (b > 0 && endsKept[b - 1]) LayoutEngine.Carry(fragments, bottom - top);
+                endsKept[b] = fragments.Count > 0 && fragments[^1].KeepWithNext;
                 // A row taller than the room an empty page has for it, beneath its header rows, is divided in any
                 // case: it starts where it is, as a long paragraph does, and what is kept with it needs only its start.
                 // So is a row of a table inside a cell that is taller than the room of an empty page. Where the margins
@@ -1062,8 +1066,10 @@ public sealed class Document
                     bool atTop = y <= top + 0.01;
                     double lead = atTop ? 0 : f.TopSpace;
                     double own = lead + f.Height - f.TrailingSpace;
-                    // Room needed to start here: this fragment plus whatever it must stay with.
-                    double run = Fragment.LeadingKeepHeight(fragments, i, out var last);
+                    // Room needed to start here: this fragment plus whatever it must stay with. What is carried needs
+                    // its own room alone: it stays beneath what it follows.
+                    Fragment? last = f;
+                    double run = f.Carried ? f.Height - f.TrailingSpace : Fragment.LeadingKeepHeight(fragments, i, out last);
                     bool keepsWithNextBlock = last is null && b + 1 < blocks.Count;
                     if (keepsWithNextBlock)
                     {

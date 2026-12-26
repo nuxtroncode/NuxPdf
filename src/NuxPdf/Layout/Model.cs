@@ -586,7 +586,11 @@ public sealed class Paragraph : Block
     /// <exception cref="ArgumentOutOfRangeException">The value is infinite or not a number.</exception>
     public double FirstLineIndent { get => OwnFirstLineIndent ?? FromStyle(static style => style.FirstLineIndent) ?? 0; set => OwnFirstLineIndent = CheckFirstLineIndent(value); }
     internal static double CheckFirstLineIndent(double indent) => GivenNumber.Finite(indent, "The indent of the first line of a paragraph", "value");
-    /// <summary>Keeps this paragraph on the same page as the block that follows. The heading styles have it on.</summary>
+    /// <summary>
+    /// Keeps this paragraph on the same page as the block that follows. The heading styles have it on. Blank space, a
+    /// rule, a text frame and a paragraph without text that follow it are passed over: it is kept with the block after them.
+    /// Not space or a rule taller than a quarter of the room a page has for text.
+    /// </summary>
     public bool KeepWithNext { get => OwnKeepWithNext ?? FromStyle(static style => style.KeepWithNext) ?? false; set => OwnKeepWithNext = value; }
     /// <summary>
     /// Starts the paragraph on a new page, unless it is at the top of one that is empty. The default is false. It does

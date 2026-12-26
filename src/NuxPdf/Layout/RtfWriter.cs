@@ -321,6 +321,9 @@ internal sealed class RtfWriter
     // depth: how many tables the blocks are inside. cellEnd: they fill a table cell, so the last one ends the cell instead of a paragraph.
     private void Blocks(RtfText sb, IReadOnlyList<Block> blocks, ResolvedStyle style, double width, int depth, TextAlignment? align, bool cellEnd = false)
     {
+        // Blank space and a rule after a paragraph that is kept with the next are kept with the next too, as in the PDF:
+        // where they are no taller than a quarter of the room a page has for text.
+        bool kept = false;
         for (int i = 0; i < blocks.Count; i++)
         {
             bool last = cellEnd && i == blocks.Count - 1;
@@ -348,10 +351,10 @@ internal sealed class RtfWriter
                     break;
                 case Spacer s:
                     if (FillsPage(s.Height, depth)) FillPage(sb);
-                    else if (!_pageIsFull || !_pagesBreak || depth > 0) sb.Append("\\pard").Append(Place(depth)).Append("\\sb0\\sa0\\sl-").Append(GapLine(s.Height)).Append("\\slmult0\\fs2 ").Append(end).Append('\n');
+                    else if (!_pageIsFull || !_pagesBreak || depth > 0) sb.Append("\\pard").Append(Place(depth)).Append(kept && s.Height <= _textHeight / 4 ? "\\keepn" : "").Append("\\sb0\\sa0\\sl-").Append(GapLine(s.Height)).Append("\\slmult0\\fs2 ").Append(end).Append('\n');
                     break;
                 case HorizontalLine r:
-                    sb.Append("\\pard").Append(Place(depth)).Append("\\sb").Append(Twips(r.SpaceBefore)).Append("\\sa").Append(Twips(r.SpaceAfter))
+                    sb.Append("\\pard").Append(Place(depth)).Append(kept && r.SpaceBefore + r.Pen.Width + r.SpaceAfter <= _textHeight / 4 ? "\\keepn" : "").Append("\\sb").Append(Twips(r.SpaceBefore)).Append("\\sa").Append(Twips(r.SpaceAfter))
                       .Append("\\sl-20\\slmult0\\brdrb\\brdrs\\brdrw").Append(PenWidth(r.Pen)).Append("\\brdrcf").Append(Color(r.Pen.Color))
                       .Append("\\fs2 ").Append(end).Append('\n');
                     break;
@@ -368,6 +371,13 @@ internal sealed class RtfWriter
                     break;
                 }
             }
+            kept = blocks[i] switch
+            {
+                Paragraph p => p.KeepWithNext,
+                Spacer s => kept && s.Height <= _textHeight / 4,
+                HorizontalLine r => kept && r.SpaceBefore + r.Pen.Width + r.SpaceAfter <= _textHeight / 4,
+                _ => false,
+            };
             if (TakesRoom(blocks[i])) _pageIsEmpty = false;
             if (!IsBlank(blocks[i])) _firstPageIsBlank = false;
         }
