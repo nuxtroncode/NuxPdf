@@ -156,6 +156,16 @@ internal static class PngReader
     internal const int RefilterTrialPart = 16;
 
     /// <summary>
+    /// The filtered rows of any picture may take this many bytes while what the first pass made is still held
+    /// (<see cref="RefilterTrialPart"/>), also where one and a quarter times the decoded picture does not leave them: 8 MB.
+    /// Without it a picture of up to a megapixel or two has no room for them beside the pieces it works in, and a larger
+    /// one with an opacity that does not compress has none either. So loading a picture with a transparency channel or
+    /// 16 bits a sample may hold up to this much more than one and a quarter times its decoded size. At the default limits
+    /// that changes nothing: a picture as large as they allow has at least this much room in any case.
+    /// </summary>
+    internal const int FilteredMayTake = 8 << 20;
+
+    /// <summary>
     /// A picture whose rows are compressed here keeps its file's own data when that is shorter by more than this. To say
     /// how the rows of that data are filtered takes 72 to 78 characters in the PDF. So with what is chosen the PDF is never
     /// larger than with the file's own data, and at most 14 bytes larger than with what is compressed here. (It is a multiple
@@ -528,7 +538,13 @@ internal static class PngReader
             int colourLevel = colour is null ? 0 : LevelOfFirstPass(colourSamples);
             int colourAgain = colour is null ? 0 : LevelOfSecondPass(colourSamples, colourFirst);
             int maskAgain = mask is null ? 0 : LevelOfSecondPass(maskSamples, maskFirst);
-            bool refilter = tookRows > 0 && colourAgain == 0 && FiltersWin(), filteredKept = false, maskFinished = false;
+            // What the filtered rows may come to (RefilterTrialPart). They are held in pieces beside what the first pass made of the
+            // colours, and at the end for a moment beside their own copy in one array, with the opacity each time (a quarter is
+            // allowed for the room its array may have). Any picture may hold FilteredMayTake of them, which is what lets a small
+            // picture have them at all. And they are of use only when they are shorter than the colours as they are.
+            long may = decoded + decoded / 4 - working, opacity = mask is null ? 0 : maskFirst + maskFirst / 4;
+            long room = colour is null ? 0 : Math.Min(Math.Max(FilteredMayTake, Math.Min(may - colour.Held - opacity, (may - opacity) / 2)), colourFirst - PredictorTakes - 1);
+            bool refilter = tookRows > 0 && colourAgain == 0 && FiltersWin(colourFirst, room), filteredKept = false, maskFinished = false;
             // (A plain null here would be taken for an empty array, which is a picture with an empty mask.)
             ReadOnlyMemory<byte>? pixelData = here is not null ? here.Bytes() : colour is null ? own : colourAgain == 0 && !refilter ? colour.Finish() : default(ReadOnlyMemory<byte>?);
             ReadOnlyMemory<byte>? alphaData = mask is not null && maskAgain == 0 ? mask.Finish() : default(ReadOnlyMemory<byte>?);
@@ -543,12 +559,6 @@ internal static class PngReader
                     maskLeft = mask.Held;
                     mask = new Deflated(maskSamples, maskMayHold, maskAgain);
                 }
-                // What the filtered rows may come to. They are held in pieces beside what the first pass made of the colours, and
-                // at the end for a moment beside their own copy in one array, with the opacity each time (a quarter is allowed
-                // for the room its array may have); a small picture may always hold what any may hold in pieces.
-                long may = decoded + decoded / 4 - working, opacity = mask is null ? 0 : maskFirst + maskFirst / 4;
-                long room = Math.Max(CompressedBytes.Spare, Math.Min(may - colour!.Held - opacity, (may - opacity) / 2));
-                room = Math.Min(room, colourFirst - PredictorTakes - 1);
                 filtered = new Deflated(colourSamples + height, long.MaxValue, colourLevel);
                 Decode(null, maskAgain != 0 ? mask : null, filtered: filtered, room: room);
                 // (No row is filtered after the one that takes them past their room, so they are whole when they are not past it.)
@@ -564,13 +574,13 @@ internal static class PngReader
                 }
                 if (filteredKept)
                 {
-                    colour.Dispose();
+                    colour!.Dispose();
                     pixelData = filtered.Finish();
                 }
                 else
                 {
                     filtered.Dispose();
-                    pixelData = colour.Finish();
+                    pixelData = colour!.Finish();
                 }
             }
             if (colourAgain != 0 || (maskAgain != 0 && !maskFinished))
@@ -636,13 +646,17 @@ internal static class PngReader
 
         // The trial of RefilterTrialPart: the rows the first pass took, compressed as they are and then with the file's filters.
         // They are filtered where they lie, from the last row to the first, so that each still has the row above it as it was.
-        bool FiltersWin()
+        // The filters win when they gain a tenth on those rows, and when what they then make of the whole picture, going by
+        // those rows and by what the first pass made of all of them, fits in the room there is: a pass that the trial can
+        // see fail is not begun.
+        bool FiltersWin(long first, long room)
         {
             int rowOf = width * outChannels;
             long plain = Measured(false);
             for (int y = tookRows - 1; y >= 0; y--)
                 if (y % trialRows != 0) Filter(took.AsSpan(y * rowOf, rowOf), took.AsSpan((y - 1) * rowOf, rowOf), tookFilters[y], outChannels, took.AsSpan(y * rowOf, rowOf));
-            return Measured(true) * 10 < plain * SampleWinsAtTenths;
+            long with = Measured(true);
+            return with * 10 < plain * SampleWinsAtTenths && (Int128)first * with <= (Int128)room * plain;
 
             // How long the rows are when they are compressed as the colours are, each with its filter in front or without.
             long Measured(bool withFilters)

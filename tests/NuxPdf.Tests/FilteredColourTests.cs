@@ -122,6 +122,7 @@ public static class FilteredColourTests
     [Fact]
     public static void APhotoWithATransparencyChannelOr16BitsTakesAboutHalfTheRoomWithItsFilesFilters()
     {
+        PinnedCompression.Require(); // What a photo compresses to, and with it whether its filtered rows are taken, is a matter of the compressor.
         const int width = 500, height = 300;
         byte[] opacity = SoftEdge(width, height);
         foreach (var (name, colorType, bits, key) in Kinds)
@@ -259,7 +260,9 @@ public static class FilteredColourTests
         True(!picture.Own && picture.Pixels.Span.SequenceEqual(before.Pixels.Span) && picture.Alpha!.Value.Span.SequenceEqual(before.Alpha!.Value.Span), "stored as before, to the byte");
         // The filtered rows were begun, so the trial said that they gain; and they were given up when they had come to what the
         // colours take as they are, which is before the last row: nothing is compressed a third time to have that again.
-        True(how.Given > how.Samples + how.Samples / 2 && how.Given < 2 * how.Samples, $"given up on the way: {how}");
+        // (No row is filtered after that one, though the pass goes on to the last row for the opacity, which is compressed again in it.)
+        True(how.Given > how.Samples + how.Samples / 2 && how.Given < how.Samples + how.Samples * 17 / 20, $"given up on the way: {how}");
+        True(picture.AlphaHow!.Value.Level > 3, $"the opacity is compressed again: {picture.AlphaHow}");
         Equal((before.PixelsHow.First, 3, 0L), (how.First, how.Level, how.LeftHeld), $"what was kept is what the first pass made: {how}");
         Equal(before.AlphaHow, picture.AlphaHow, "the opacity was compressed as before");
 
@@ -268,6 +271,38 @@ public static class FilteredColourTests
         before = PngReader.Read(png, PdfImageOptions.Default, asBefore: true);
         picture = PngReader.Read(png, PdfImageOptions.Default);
         True(picture.Own && picture.Pixels.Length < before.Pixels.Length && ColoursOf(picture).AsSpan().SequenceEqual(ImageWorkTests.Inflated(before.Pixels.ToArray())), $"kept where they are the shorter: {picture.PixelsHow}");
+    }
+
+    /// <summary>
+    /// A grey picture with an opacity of noise whose trial says that the filtered rows come to next to nothing, and they come
+    /// to as much as the grey as it is. Where the trial looks, a row is the row above and one more, stored as that
+    /// difference; every other row is noise as it is. The file is half as long for a row of the first kind, so the places
+    /// are found by what the rows before them take in the file, as the reader finds them.
+    /// </summary>
+    private static byte[] LongerThanItsTrialSays(int width, int height)
+    {
+        var random = new Random(9);
+        int perPlace = Math.Max(1, (int)Math.Min(PngReader.SampleLength, (long)width * height / PngReader.RefilterTrialPart) / PngReader.Places / width) + 1;
+        // A place may start up to a piece of rows and a chunk of the file before its part of the file's data: 100,000 bytes are more.
+        // (A place has a row more than its part of the trial's rows, so rows of 4,000 bytes leave three places of the four.)
+        int lead = 100_000 / width + 1, band = lead + perPlace + 10, places = Math.Min(PngReader.Places, PngReader.SampleLength / (perPlace * width));
+        long total = (long)places * band * width + (height - (long)places * band) * 2 * width, taken = 0;
+        using var rows = new MemoryStream();
+        byte[] row = new byte[width * 2], above = new byte[row.Length];
+        for (int y = 0, next = 1, until = band; y < height; y++)
+        {
+            if (y > until && next < places && taken >= total * next / places - 100_000) (until, next) = (y + band, next + 1);
+            bool looked = y > 0 && y <= until;
+            for (int x = 0; x < width; x++)
+            {
+                row[x * 2] = looked ? (byte)(above[x * 2] + 1) : (byte)random.Next(256);
+                row[x * 2 + 1] = (byte)random.Next(256);
+            }
+            rows.Write(Filtered(row, above, looked ? 2 : 0, 2));
+            taken += looked ? width : 2 * width;
+            (row, above) = (above, row);
+        }
+        return HostileFiles.Png(width, height, 4, 8, false, HostileFiles.Zlib(rows.ToArray(), 1), dataChunk: 8_192);
     }
 
     /// <summary>
@@ -290,34 +325,87 @@ public static class FilteredColourTests
             rows.Write(Filtered(row, above, 2, 2));
             (row, above) = (above, row);
         }
-        return HostileFiles.Png(width, height, 4, 8, false, HostileFiles.Zlib(rows.ToArray(), 6), dataChunk: 8_192);
+        return HostileFiles.Png(width, height, 4, 8, false, HostileFiles.Zlib(rows.ToArray(), 1), dataChunk: 8_192);
+    }
+
+    /// <summary>Loads a picture, and says how it was stored, what that allocated and what the picture is when decoded.</summary>
+    private static (PngReader.Picture Picture, PngReader.Picture Before, long Allocated, long Decoded) Loaded(byte[] png, int width, int height)
+    {
+        PngReader.Picture? picture = null;
+        var (_, bytes) = ThreadCpu.Cost(() => picture = PngReader.Read(png, PdfImageOptions.Default));
+        return (picture!, PngReader.Read(png, PdfImageOptions.Default, asBefore: true), bytes, height * (width * 2 + 1L));
     }
 
     [Fact]
-    public static void TheFilteredRowsTakeNoMoreRoomThanIsLeftOfWhatAPictureMayHold()
+    public static void TheFilteredRowsTakeNoMoreRoomThanIsLeftOfWhatAPictureMayHoldOr8MB()
     {
-        // 6 MB of grey that does not compress as it is, and an opacity of noise: of the one and a quarter times the decoded
-        // picture that may be held, the opacity and what the first pass made of the grey leave a quarter of its length.
-        // less what is worked with. The filtered rows come to half: the pass is given up when it has made what there is room
-        // for, which is before it is half way down.
-        const int width = 1_500, height = 4_000;
-        byte[] png = HalfWithFilters(width, height, noisyOpacity: true);
-        long decoded = height * (width * 2 + 1L);
-        PngReader.Picture? picture = null;
-        var (_, bytes) = ThreadCpu.Cost(() => picture = PngReader.Read(png, PdfImageOptions.Default));
-        var before = PngReader.Read(png, PdfImageOptions.Default, asBefore: true);
-        var how = picture!.PixelsHow;
+        // 20 MB of grey that does not compress as it is, and an opacity of noise: of the one and a quarter times the decoded
+        // picture that may be held, the opacity and what the first pass made of the grey leave under 5 MB, so there are the
+        // 8 MB that any picture has. The trial says that the filtered rows fit; they come to 20 MB. The pass is given up when
+        // it has made 8 MB, which is two fifths of the way down, and the picture is stored as before.
+        const int width = 4_000, height = 5_000;
+        var (picture, before, allocated, decoded) = Loaded(LongerThanItsTrialSays(width, height), width, height);
+        var how = picture.PixelsHow;
         True(!picture.Own && picture.Pixels.Span.SequenceEqual(before.Pixels.Span), $"stored as before, to the byte: {how}");
         True(how.Given > how.Samples + how.Samples / 4 && how.Given < how.Samples + how.Samples / 2, $"given up on the way: {how}");
-        True(bytes <= decoded + decoded / 4 + (2 << 20), $"loading allocated {bytes:N0} bytes for a picture of {decoded:N0}: one and a quarter times that, and 2 MB");
+        long mayAllocate = decoded + decoded / 4 + PngReader.FilteredMayTake + (2 << 20);
+        True(allocated <= mayAllocate, $"loading allocated {allocated:N0} bytes, and may allocate {mayAllocate:N0}: one and a quarter times the picture of {decoded:N0}, 8 MB and 2 MB");
+    }
 
-        // With an opacity that takes next to nothing there is room, and the same grey is kept filtered, at half.
-        png = HalfWithFilters(width, height, noisyOpacity: false);
-        (_, bytes) = ThreadCpu.Cost(() => picture = PngReader.Read(png, PdfImageOptions.Default));
-        before = PngReader.Read(png, PdfImageOptions.Default, asBefore: true);
+    [Fact]
+    public static void APassThatTheTrialSeesFailIsNotBegun()
+    {
+        // The same sizes, and filtered rows that come to half of the grey everywhere, which is 10 MB: the trial says so, there
+        // is room for 8 MB, and the pass is not begun. Nothing is given to a compressor for it, and nothing allocated.
+        const int width = 4_000, height = 5_000;
+        var (picture, before, allocated, decoded) = Loaded(HalfWithFilters(width, height, noisyOpacity: true), width, height);
+        True(!picture.Own && picture.Pixels.Span.SequenceEqual(before.Pixels.Span), $"stored as before, to the byte: {picture.PixelsHow}");
+        Equal(before.PixelsHow, picture.PixelsHow, "the grey was given to a compressor once, as before");
+        True(allocated <= decoded + decoded / 4 + (2 << 20), $"loading allocated {allocated:N0} bytes for a picture of {decoded:N0}: one and a quarter times that, and 2 MB");
+
+        // With an opacity that takes next to nothing there is room for the 10 MB, and they are kept.
+        (picture, before, _, _) = Loaded(HalfWithFilters(width, height, noisyOpacity: false), width, height);
         True(picture.Own && picture.Pixels.Length * 10L < before.Pixels.Length * 6L, $"kept: {picture.Pixels.Length:N0} bytes for {before.Pixels.Length:N0}");
         True(ColoursOf(picture).AsSpan().SequenceEqual(ImageWorkTests.Inflated(before.Pixels.ToArray())), "the same grey");
-        True(bytes <= decoded + decoded / 4 + (2 << 20), $"loading allocated {bytes:N0} bytes for a picture of {decoded:N0}: one and a quarter times that, and 2 MB");
+    }
+
+    [Fact]
+    public static void ASmallPictureHasRoomForItsFilteredRowsWhateverItsOpacity()
+    {
+        // One and a quarter times a small picture leave little beside the pieces it is worked in, and nothing when its opacity
+        // does not compress: the 8 MB that any picture has are what its filtered rows are held in.
+        var random = new Random(4);
+        foreach (var (width, height) in new[] { (400, 300), (640, 480), (1_000, 700) })
+            foreach (bool noisy in new[] { false, true })
+                foreach (int colorType in new[] { 6, 4 })
+                {
+                    string what = $"{width} x {height}, colour type {colorType}, opacity {(noisy ? "of noise" : "with a soft edge")}";
+                    byte[] opacity = SoftEdge(width, height);
+                    if (noisy) random.NextBytes(opacity);
+                    byte[] colours = Samples("photo", width, height, Colours(colorType));
+                    byte[] png = File(width, height, colorType, 8, colours, opacity, _ => -1);
+                    long decoded = height * (width * (Colours(colorType) + 1) + 1L);
+                    PngReader.Picture? picture = null;
+                    var (_, allocated) = ThreadCpu.Cost(() => picture = PngReader.Read(png, PdfImageOptions.Default));
+                    var before = PngReader.Read(png, PdfImageOptions.Default, asBefore: true);
+                    True(picture!.Own && ColoursOf(picture).AsSpan().SequenceEqual(colours), $"{what}: the colours with the file's filters: {picture.PixelsHow}");
+                    True(picture.Pixels.Length * 10L < before.Pixels.Length * 8L, $"{what}: {picture.Pixels.Length:N0} bytes of colours for {before.Pixels.Length:N0} before");
+                    True(picture.Alpha!.Value.Span.SequenceEqual(before.Alpha!.Value.Span), $"{what}: the opacity as before");
+                    long mayAllocate = decoded + decoded / 4 + PngReader.FilteredMayTake + (2 << 20);
+                    True(allocated <= mayAllocate, $"{what}: loading allocated {allocated:N0} bytes, and may allocate {mayAllocate:N0}");
+                }
+    }
+
+    [Fact]
+    public static void TheGuidesPhotoTakesWhatTheGuideSays()
+    {
+        // docs/guide/images.md, "A photo in a PNG file with a transparency channel": the numbers there are these.
+        PinnedCompression.Require();
+        const int width = 1_000, height = 700;
+        byte[] png = File(width, height, 6, 8, Samples("photo", width, height, 3), SoftEdge(width, height), _ => -1);
+        var before = PngReader.Read(png, PdfImageOptions.Default, asBefore: true);
+        var picture = PngReader.Read(png, PdfImageOptions.Default);
+        Equal((1_230_773, 1_013_852, 1_764_439), (png.Length, picture.Pixels.Length, before.Pixels.Length), "the file, its colours in the PDF, and what they took before");
     }
 
     [Fact]

@@ -369,6 +369,7 @@ public static class PlainPngCostTests
     [Fact]
     public static void AWidePictureOfAFewRowsIsKeptWithoutCompressingItHereUnlessItsFileSaysItWasCompressedQuickly()
     {
+        PinnedCompression.Require(); // The sizes that decide here are a matter of the compressor.
         // Rows longer than a third of 256 KB have no trial in a file that says it was compressed at the usual setting: its data is
         // checked and taken, whatever its rows come to in all. The compressor is given nothing, and what is allocated is the data
         // put together, a row or a piece, and a little. (Levels 0 and 1 say "quickly" of themselves; here they are made to say otherwise.)
@@ -421,6 +422,7 @@ public static class PlainPngCostTests
     [Fact]
     public static void APageWithEmptyStretchesThatSaysItWasCompressedQuicklyIsJudgedByTheRowsItsFileIsLongFor()
     {
+        PinnedCompression.Require(); // The sizes that decide here are a matter of the compressor.
         // 3 MB of grey: a scan's grain in the first, the middle and the last 400 rows of 3,000, where the first trial looks, and
         // nothing between. The first trial holds what those rows come to here, 49 % of their length, against what the file
         // takes for an average row, 31 %, and keeps the file. The second holds it against what the file took for those very
@@ -458,6 +460,32 @@ public static class PlainPngCostTests
         usual = SayingUsual(quick);
         picture = PngReader.Read(Png(width, height, 1, usual), PdfImageOptions.Default);
         True(picture.Own && picture.PixelsHow.Given == 0 && picture.Pixels.Span.SequenceEqual(usual), $"noise first, says usual: its own data: {picture.PixelsHow}");
+    }
+
+    [Fact]
+    public static void TheBytesAFileTookForTheRowsOfAPlaceAreCountedInSmallPortions()
+    {
+        // Pages of more than 16 MB that were compressed quickly and are not alike all over, so that only the second trial
+        // finds them: compressed here, the rows of its four places take a third less than the file took for them. The file's
+        // bytes for those rows are counted as they are handed to whoever expands them, and those ask for 8 KB at a time,
+        // where the rows of a place take 6 or 7 KB of such a file. So the data is handed over in portions of a 32nd of what
+        // a place takes. With portions of 8 KB a place counts none of the file, or 8 KB of it, or 16: the second of these
+        // pages then counted 8 KB in all for rows that take 17 KB here, and was kept as it was.
+        PinnedCompression.Require();
+        foreach (var (width, height) in new[] { (5_000, 4_000), (6_000, 3_400) })
+        {
+            // Noise in every 24th byte of the first, the middle and the last 600 rows, where the first trial looks, and nothing between.
+            byte[] samples = Samples("noise", width, height, 1);
+            for (int i = 0; i < samples.Length; i++)
+                if (i % 24 != 0) samples[i] = 245;
+            samples.AsSpan(600 * width, (height / 2 - 900) * width).Clear();
+            samples.AsSpan((height / 2 + 300) * width, (height / 2 - 900) * width).Clear();
+            byte[] data = HostileFiles.Zlib(Rows(samples, height, 0, 1), 1);
+            True(data[1] >> 6 <= 1 && data.Length * 128L > samples.Length, $"{width} x {height}: the data says that it was compressed quickly, and is more than a 128th of its rows: {data.Length:N0} bytes");
+            var picture = PngReader.Read(Png(width, height, 1, data), PdfImageOptions.Default);
+            True(!picture.Own && picture.Pixels.Length * 10L < data.Length * 9L, $"{width} x {height}: compressed here to {picture.Pixels.Length:N0} bytes, where the file has {data.Length:N0}: {picture.PixelsHow}");
+            True(Unfiltered(picture, 1).AsSpan().SequenceEqual(samples), $"{width} x {height}: the same samples");
+        }
     }
 
     [Fact]

@@ -943,10 +943,13 @@ public static class ImageCostTests
     }
 
     [Fact]
-    public static void AnImageWithTransparencyOfNoiseAtTheLimits() =>
+    public static void AnImageWithTransparencyOfNoiseAtTheLimits()
+    {
         // Its file holds one row of noise and says of every other "the same as the row above". The colours go into the PDF with
         // those filters since NUXPDF-123, which leaves next to nothing of them; the opacity, a quarter of the samples, is noise as before.
+        PinnedCompression.Require(); // Whether the filters are taken, and so what the picture comes to, is a matter of the compressor.
         Costs("RGBA, noise", 33_000, 6, false, 256, AtTheDefault, mostSeconds: Seconds(90), leastOfTheSamples: 0.25);
+    }
 
     [Fact]
     public static void AnInterlacedImageOfNoiseAtTheLimits() => Costs("RGBA interlaced, noise", 33_000, 6, true, 256, AtTheDefault, mostSeconds: Seconds(90));

@@ -224,6 +224,7 @@ public static class ImageWorkTests
     [Fact]
     public static void ASlowPictureIsGivenToTheCompressorOnceAtTheQuickLevelAndItsColoursOnceMoreWithTheFilesFilters()
     {
+        PinnedCompression.Require(); // Whether rows compress to nine tenths, and what is then done with them, is a matter of the compressor.
         foreach (var (kind, png) in SlowPictures.Value)
         {
             var picture = PngReader.Read(png, PdfImageOptions.Default);

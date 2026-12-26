@@ -22,7 +22,8 @@ namespace NuxPdf;
 /// compressed once at a quick setting, and once more, thoroughly, only when the first pass has shown that the
 /// picture compresses to three eighths of its size or less. The colours of a picture with a transparency channel or
 /// 16 bits a channel that did not compress so far may instead be compressed once more with the filters its file gave
-/// its rows, which is what makes a photo small; no sample is compressed more than twice.
+/// its rows, which is what makes a photo small; no sample is compressed more than twice, and while that is done the
+/// picture may hold up to 8 MB more than one and a quarter times its decoded size.
 /// </para>
 /// <para>
 /// Measured on one laptop PC, a picture of random noise that is compressed again loads at the default limits in about 2.5 to 3.5
@@ -93,7 +94,9 @@ public sealed class PdfImageOptions
     /// decoded image is not held in memory in one piece: it is read a few rows at a time and compressed
     /// again for the PDF, and it is the compressed data that is held. For a picture that does not compress
     /// that is as much as the decoded picture. So this limit is also what bounds the memory an image takes:
-    /// loading takes one and a quarter times the decoded size of the picture at the most, and two megabytes.
+    /// loading takes one and a quarter times the decoded size of the picture at the most, and two megabytes;
+    /// and up to 8 MB more for a PNG image with a transparency channel or 16 bits a channel whose colours are
+    /// compressed a second way, with the filters of its file, beside what the first pass made of them.
     /// (A picture that is compressed a second time lets go of what the first pass made before the second
     /// starts, so it holds no more at one moment; over the whole load it allocates up to twice as much.)
     /// Afterwards the image holds the picture as it goes into the PDF, in an array that is as long as that
