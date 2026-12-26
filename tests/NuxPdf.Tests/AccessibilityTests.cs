@@ -335,4 +335,37 @@ public static class AccessibilityTests
             foreach (var child in e.Kids.OfType<PdfStructureElement>()) Find(child);
         }
     }
+
+    /// <summary>The tags beneath an element, each with those in it in brackets.</summary>
+    private static string TagsIn(PdfStructureElement e) => string.Join(" ", e.Kids.OfType<PdfStructureElement>()
+        .Select(kid => kid.Type + (kid.Kids.OfType<PdfStructureElement>().Any() ? $"({TagsIn(kid)})" : "")));
+
+    [Fact]
+    public static void AHeadingWithANumberIsTaggedAsAHeading()
+    {
+        // NUXPDF-201: it was a list with one item, and a screen reader that goes from heading to heading did not find it.
+        var doc = new Document { Font = PdfFontFamily.Helvetica };
+        var s = doc.AddSection();
+        Numbered(s.AddHeading("Payment"), "2");
+        s.AddNumbered(1, "One");
+        s.AddNumbered(2, "Two");
+        Numbered(s.AddHeading("Terms", 2), "2.1");
+        s.AddNumbered(3, "Three");
+        s.AddBullet("Four");
+        var own = s.AddParagraph("By its type");
+        own.StructureType = "H3";
+        Numbered(own, "2.1.1");
+        var quote = s.AddParagraph("No heading");
+        quote.StructureType = "BlockQuote";
+        Numbered(quote, "a)");
+        Numbered(s.AddTable().AddRow().AddCell("").AddHeading("In a cell", 6), "7");
+        var pdf = doc.Render();
+        Equal("H1(Lbl) L(LI(Lbl LBody) LI(Lbl LBody)) H2(Lbl) L(LI(Lbl LBody) LI(Lbl LBody)) H3(Lbl) L(LI(Lbl LBody)) Table(TR(TD(H6(Lbl))))",
+            TagsIn(pdf.Structure.Root));
+        // The number is read first, then the text.
+        var texts = PageContent.OfAll(pdf.ToArray())[0].Texts;
+        Equal("2:Lbl Payment:H1", string.Join(" ", texts.Take(2).Select(t => t.Value + ":" + t.Tag)));
+
+        static void Numbered(Paragraph p, string number) => (p.ListMarker, p.LeftIndent) = (number, 40);
+    }
 }

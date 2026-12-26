@@ -283,6 +283,7 @@ doc.Save("lists-and-links.pdf");
   Set `LeftIndent` with it. The same rule holds: text that would touch the marker starts after it, and on
   the next line where no word has room there. A marker is one line and is not broken. The number of a heading that is
   set so, as in `AddHeading("Scope", 2).ListMarker = "2.1"`, is in its bookmark and in the table of contents too: "2.1 Scope".
+  For a screen reader it is a heading with its number, not an item of a list.
 - A paragraph with a border line at its left has the marker left of that line. A marker wider than the
   indent runs over the line, so give such a list a `LeftIndent` that is wide enough.
 - `AddLink(text, url)` is blue and underlined unless you pass a `TextStyle`. The address may be relative.

@@ -2302,11 +2302,17 @@ internal static class LayoutEngine
             return LayoutParagraph(p, width, ctx, inherited, parent, previous, alignOverride, tagIsParent, besideMarker: true);
         }
 
-        // Structure: list items become L > LI > (Lbl, LBody); everything else is a P or heading.
+        // Structure: list items become L > LI > (Lbl, LBody); everything else is a P or heading. A heading with a number is
+        // no list item: the number is its Lbl, in the heading and in front of its text.
         PdfStructureElement? tag = null, markerTag = null;
         if (parent != null)
         {
-            if (p.ListMarker is { Length: > 0 })
+            if (p.ListMarker is { Length: > 0 } && ParagraphStyleCollection.IsHeadingTag(format.StructureType))
+            {
+                tag = parent.AddChild(format.StructureType!);
+                markerTag = tag.AddChild("Lbl");
+            }
+            else if (p.ListMarker is { Length: > 0 })
             {
                 if (!ctx.Lists.TryGetValue(p, out var list))
                 {

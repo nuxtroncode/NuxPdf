@@ -387,6 +387,9 @@ public sealed class ParagraphStyleCollection : IReadOnlyCollection<ParagraphStyl
     /// <summary>The structure type of a heading of a level, "H1" to "H6", or null for a level that is not one of 1 to 6.</summary>
     internal static string? HeadingTag(int level) => level is >= 1 and <= HeadingLevels ? HeadingTags[level - 1] : null;
 
+    /// <summary>Whether a structure type is that of a heading: "H1" to "H6", or "H" of a document that gives no levels.</summary>
+    internal static bool IsHeadingTag(string? type) => type == "H" || Array.IndexOf(HeadingTags, type) >= 0;
+
     private ParagraphStyle AddNew(string name, bool isBase)
     {
         var style = new ParagraphStyle(this, name, isBase, _styles.Count);
