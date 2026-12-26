@@ -956,7 +956,7 @@ public class BlockContainer
     /// </code>
     /// </example>
     public Paragraph AddNumbered(int number, string text, int level = 0) =>
-        Add(new Paragraph(text) { ListMarker = number + ".", LeftIndent = 18 * (level + 1), SpaceAfter = 3 });
+        Add(new Paragraph(text) { ListMarker = number.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".", LeftIndent = 18 * (level + 1), SpaceAfter = 3 });
 
     /// <summary>
     /// Adds an empty table and returns it, to be given columns and rows. It has thin gray lines and 4 points of

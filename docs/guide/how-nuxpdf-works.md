@@ -82,8 +82,7 @@ Many documents can be made at the same time. Each public class is of one of thre
   its pages were imported into, is in use.
 
 The culture of the thread makes no difference: the same document gives the same PDF and the same RTF
-under every `CultureInfo.CurrentCulture`. One exception: `AddNumbered` with a number below 0 writes the minus
-sign of the culture at the moment you call it.
+under every `CultureInfo.CurrentCulture`.
 
 ## No setup, and nothing global
 

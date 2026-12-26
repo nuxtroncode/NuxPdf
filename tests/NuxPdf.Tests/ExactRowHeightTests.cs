@@ -1421,4 +1421,24 @@ public static class ExactRowHeightTests
     public sealed class RandomRowHeights2 : RandomRowHeights;
     public sealed class RandomRowHeights3 : RandomRowHeights;
     public sealed class RandomRowHeights4 : RandomRowHeights;
+
+    [Theory]
+    [InlineData("Section 2 of the document")]
+    [InlineData("Block 2 of a section, a cell")]
+    [InlineData("Row 2 of a table")]
+    [InlineData("Cell 2 of row 1 of a table")]
+    public static void ANullInAListIsRefusedWithItsPlace(string message)
+    {
+        // NUXPDF-140: a NullReferenceException came from inside the layout.
+        var doc = new Document();
+        var section = doc.AddSection();
+        var table = section.AddTable();
+        table.AddRow("one");
+        if (message[0] == 'S') doc.Sections.Add(null!);
+        else if (message[0] == 'B') section.Blocks.Add(null!);
+        else if (message[0] == 'R') table.Rows.Add(null!);
+        else table.Rows[0].Cells.Add(null!);
+        Assert.StartsWith(message, Assert.Throws<InvalidOperationException>(() => doc.Render()).Message);
+        Assert.StartsWith(message, Assert.Throws<InvalidOperationException>(() => doc.ToRtf()).Message);
+    }
 }

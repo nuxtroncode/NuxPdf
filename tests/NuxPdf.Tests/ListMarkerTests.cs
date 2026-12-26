@@ -494,4 +494,16 @@ public static class ListMarkerTests
         True(Letters(pages[0].Texts).StartsWith(title.Replace(" ", "") + ".", StringComparison.Ordinal), "the contents: " + Letters(pages[0].Texts));
         Equal("Scope" + (marker ?? "").Replace(" ", ""), Letters(pages[1].Texts.OrderBy(t => t.Value != "Scope")), "the page:");
     }
+
+    [Fact]
+    public static void ANumberBelowZeroHasTheSameMinusSignInEveryCulture()
+    {
+        var before = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("en-US") { NumberFormat = { NegativeSign = "\u2212" } };
+            Equal("-3.", Paper(out _).AddSection().AddNumbered(-3, "Item").ListMarker);
+        }
+        finally { System.Globalization.CultureInfo.CurrentCulture = before; }
+    }
 }
