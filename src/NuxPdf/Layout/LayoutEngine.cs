@@ -20,6 +20,13 @@ internal sealed class LayoutContext
     /// the program chooses.
     /// </summary>
     public double ImageRoom = double.PositiveInfinity;
+    /// <summary>
+    /// What an image that was given no width leaves room for above it on its page: the header rows that the table
+    /// around it repeats, and what is kept with the image, such as a heading. Where there is any, the image leaves
+    /// room for <see cref="PaddingBeneath"/> too, the padding beneath it of the table cells around it, so that its row
+    /// fits on the page.
+    /// </summary>
+    public double ImageAbove, PaddingBeneath;
     /// <summary>Set when what is laid out shows the number of its page.</summary>
     public bool UsedPageNumber;
     /// <summary>
@@ -1643,7 +1650,16 @@ internal static class LayoutEngine
         var result = new List<Fragment>();
         for (int i = 0; i < blocks.Count; i++)
         {
+            // An image without a width leaves room for what is kept with it above it, in a cell as in the text of a section.
+            double above = 0;
+            if (blocks[i] is ImageBlock { Width: null } image && result.Count > 0 && result[^1].KeepWithNext && !double.IsPositiveInfinity(ctx.ImageRoom))
+            {
+                above = image.SpaceBefore;
+                for (int k = result.Count - 1; k >= 0 && result[k].KeepWithNext && !result[k].IsPageBreak; k--) above += (k > 0 ? result[k].TopSpace : 0) + result[k].Height;
+            }
+            ctx.ImageAbove += above;
             var made = LayoutBlock(blocks[i], width, ctx, style, parent, i > 0 ? blocks[i - 1] : null, alignOverride);
+            ctx.ImageAbove -= above;
             if (result.Count > 0 && result[^1].KeepWithNext) Carry(made, ctx.ImageRoom);
             result.AddRange(made);
         }
@@ -1693,6 +1709,14 @@ internal static class LayoutEngine
                     h = ctx.ImageRoom;
                     w = im.Image.WidthAt(h);
                 }
+                // One that was given no width also leaves room for what has to be on its page with it, so that a
+                // heading is not alone on the page before. Not by more than a quarter: otherwise it keeps its size.
+                double under = ctx.ImageRoom - ctx.ImageAbove - ctx.PaddingBeneath;
+                if (im.Width is null && ctx.ImageAbove > 0 && !ctx.InFurniture && h > under + 0.01 && under >= Math.Max(LeastImageRoom, h * LeastImageShare))
+                {
+                    h = under;
+                    w = im.Image.WidthAt(h);
+                }
                 double x = im.Alignment switch { TextAlignment.Center => (width - w) / 2, TextAlignment.Right => width - w, _ => 0 };
                 var frag = new ImageFragment { Image = im.Image, Shrunk = shrunk, X = x, W = w, H = h, TopSpace = im.SpaceBefore, Height = h + im.SpaceAfter, TrailingSpace = im.SpaceAfter };
                 if (parent != null && !string.IsNullOrWhiteSpace(im.AltText))
@@ -1715,6 +1739,9 @@ internal static class LayoutEngine
 
     /// <summary>The least height, in points, that an image too tall for its page is made smaller to.</summary>
     private const double LeastImageRoom = 36;
+
+    /// <summary>The least part of its height that an image keeps where it is made smaller for what is kept above it.</summary>
+    private const double LeastImageShare = 0.75;
 
     private static FrameFragment LayoutFrame(TextFrame tf, double flowWidth, LayoutContext ctx, ResolvedStyle style, PdfStructureElement? parent)
     {
@@ -2540,10 +2567,22 @@ internal static class LayoutEngine
         var spanning = new List<(int Row, RowFragment.CellBox Box)>();
         List<CutColumn>? cutColumns = null;
 
+        // What an image without a width in a row beneath the header rows leaves room for: the header rows that are
+        // repeated above the row.
+        double underHeaders = 0;
         for (int r = 0; r < t.RowList.Count; r++)
         {
             var row = t.RowList[r];
             bool isHeader = r < headerRows;
+            if (r == headerRows && !ctx.InCell && !ctx.InFurniture)
+            {
+                for (int k = 0; k < r; k++)
+                {
+                    double content = 0;
+                    foreach (var c in rows[k].Cells) if (c.RowSpan == 1) content = Math.Max(content, c.ContentHeight);
+                    underHeaders += exact[k] ?? Math.Max(minHeights[k], content + 2 * t.CellPadding);
+                }
+            }
             var rowStyle = row.TextStyle.ApplyTo(tableStyle);
             var frag = new RowFragment { Padding = t.CellPadding, RowTag = tableTag?.AddChild("TR"), SplitEagerly = t.AllowRowsToSplit };
             minHeights[r] = row.MinHeight;
@@ -2592,7 +2631,11 @@ internal static class LayoutEngine
                     ctx.InCell = true;
                     // What runs over beneath the image is blank: only the padding above it takes from its room.
                     ctx.ImageRoom = room - t.CellPadding;
+                    ctx.ImageAbove += underHeaders;
+                    ctx.PaddingBeneath += t.CellPadding;
                     box.Content = LayoutBlocks(cell.BlockList, Math.Max(1, box.Width - 2 * t.CellPadding), ctx, cell.TextStyle.ApplyTo(rowStyle), box.Tag, align, mergeSingleParagraph: true);
+                    ctx.ImageAbove -= underHeaders;
+                    ctx.PaddingBeneath -= t.CellPadding;
                     ctx.ImageRoom = room;
                     ctx.InCell = inCell;
                     if (ctx.CutWords is { } words && words.Count > cuts) TakeCuts(box, span, words, cuts);

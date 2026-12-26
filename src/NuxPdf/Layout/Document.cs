@@ -773,7 +773,8 @@ public sealed class Document
             // Blocks laid out ahead of where the page is filled, with the page they were laid out on. A block is used
             // as it was laid out ahead when it comes to be placed on that page, so each is laid out once or twice.
             var ahead = new Dictionary<int, (int Page, List<Fragment> Fragments)>();
-            // For tables that a heading is kept with: the height kept above their first rows (NextBlocksStart).
+            // For tables that a heading is kept with: the height kept above their first rows (NextBlocksStart). For
+            // images without a width that a heading is kept with: the height kept above them, which they leave room for.
             Dictionary<int, double>? keptAbove = null;
             // Whether each block, as it was laid out last, ends kept with the next. A block is laid out after the one before it.
             var endsKept = new bool[blocks.Count];
@@ -785,7 +786,9 @@ public sealed class Document
                     if (keep) ahead[b] = known;
                     return known.Fragments;
                 }
+                if (blocks[b] is ImageBlock) ctx.ImageAbove = keptAbove?.GetValueOrDefault(b) ?? 0;
                 var fragments = LayoutEngine.LayoutBlock(blocks[b], contentWidth, ctx, style, root, b > 0 ? blocks[b - 1] : null);
+                ctx.ImageAbove = 0;
                 if (b > 0 && endsKept[b - 1]) LayoutEngine.Carry(fragments, bottom - top);
                 endsKept[b] = fragments.Count > 0 && fragments[^1].KeepWithNext;
                 // A row taller than the room an empty page has for it, beneath its header rows, is divided in any
@@ -993,6 +996,16 @@ public sealed class Document
                             keptAbove.Remove(n);
                             MarkKept(next, inCell: false, room);
                         }
+                    }
+                    // An image without a width that could never be on a page with what is kept above it is made smaller,
+                    // by a quarter at most, so that it can: the heading is not alone on the page before it.
+                    if (reach > room + 0.01 && blocks[n] is ImageBlock { Width: null } && keptAbove?.ContainsKey(n) != true)
+                    {
+                        (keptAbove ??= new())[n] = above + total + next[0].TopSpace;
+                        ahead.Remove(n);
+                        var smaller = Layout(n, keep: true);
+                        if (smaller[0].Height < next[0].Height - 0.001) (next, start) = (smaller, smaller[0].TopSpace + Fragment.LeadingKeepHeight(smaller, 0, out end));
+                        else keptAbove.Remove(n);
                     }
                     if (n > b + 1 && total + start > bottom - top + 0.01) break;
                     total += start;

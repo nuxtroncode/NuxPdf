@@ -243,7 +243,8 @@ public sealed class ImageBlock : Block
     /// Display width in points. When null, the image has the size that the resolution its file states gives it, or
     /// that of 96 pixels to the inch where the file states none, limited to the available width. The height follows
     /// from the width. In the text and in a table cell, an image that is then taller than a page has room for is made
-    /// smaller, in proportion.
+    /// smaller, in proportion. When null, the image is also made smaller, by a quarter of its height at most, where it
+    /// could otherwise not be on a page with the heading that is kept with it or the header rows above its row.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is below 0 or not a number.</exception>
     public double? Width { get => _width; set => _width = CheckWidth(value, nameof(value)); }

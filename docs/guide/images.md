@@ -50,6 +50,17 @@ doc.Save("images.pdf");
   Header rows that a table repeats are not counted. This is in the PDF; an RTF file keeps the height
   that follows from the width. In a text frame, a header or a footer the image keeps its size, also
   where it runs off the paper: give it a smaller `width` there.
+- An image added without a `width` also leaves room for what has to be on its page with it, where it
+  could otherwise never be on one page with that: the headings above it, a paragraph with
+  `KeepWithNext` above it such as a caption, the space or rule between them, and in a table the header
+  rows that are repeated above its row, with the cell padding beneath it. So a heading is not left
+  alone on the page before a picture that fills a page. The image gives up a quarter of its height at
+  most; where more would have to go, it keeps its size and the heading stays on the page before. An
+  image with a `width` is never made smaller for this, nor is one that fits on a page with its heading:
+  that moves to the next page with the heading. This too is in the PDF only, and the tag of the image
+  has the size that is drawn.
+- Not kept with a picture: a caption beneath it, since an image has no `KeepWithNext`, and a heading
+  above a table whose first row holds the picture. Give such a picture a `width` that leaves the room.
 - `altText` is what a screen reader says in place of the picture. Leave it out only for decoration.
 - `AddImage` returns the image block, which has `Alignment`, `SpaceBefore` and `SpaceAfter`.
 

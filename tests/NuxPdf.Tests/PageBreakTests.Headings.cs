@@ -207,4 +207,104 @@ public static partial class PageBreakTests
         // The heading, and the space and the rule that follow it; not those that follow the plain paragraph.
         Equal(3, rtf.Split("\\keepn").Length - 1, rtf);
     }
+
+    // ---- a heading above a picture that needs the page ---------------------------------------------------------------
+
+    /// <summary>An upright photo of 3 by 4 that states no resolution: at its own size it is wider than any page here.</summary>
+    private static readonly PdfImage Photo = PdfImage.FromBytes(HostileFiles.PngOfZeros(630, 840, 0, 8));
+
+    private static Document PhotoDoc(bool landscape, out Section s) => landscape ? Doc(out s, height: 612, width: 792) : Doc(out s);
+
+    /// <summary>The page each text is on, and the one picture of the document with its page.</summary>
+    private static (PageContent.Picture Picture, int Page, List<PageContent> Pages) PictureOf(Document doc)
+    {
+        var pages = Pages(doc);
+        int page = pages.FindIndex(p => p.Pictures.Count > 0);
+        return (Assert.Single(pages.SelectMany(p => p.Pictures)), page, pages);
+    }
+
+    [Theory]
+    [InlineData("heading", false)]
+    [InlineData("heading", true)]
+    [InlineData("two headings", false)]
+    [InlineData("two headings", true)]
+    [InlineData("heading and caption", false)]
+    [InlineData("heading, space and rule", true)]
+    [InlineData("header row", true)]
+    [InlineData("heading in the cell", true)]
+    public static void APictureWithoutAWidthLeavesRoomForWhatIsKeptAboveIt(string above, bool landscape)
+    {
+        var alone = PhotoDoc(landscape, out var only);
+        only.AddImage(Photo);
+        double full = PictureOf(alone).Picture.Area.Height, bottom = landscape ? 612 - 20 : Bottom;
+
+        var doc = PhotoDoc(landscape, out var s);
+        s.AddParagraph("A001");
+        switch (above)
+        {
+            case "header row":
+                var t = s.AddTable();
+                t.AddHeaderRow("HEAD");
+                t.AddRow().AddCell().AddImage(Photo);
+                for (int r = 2; r <= 3; r++) t.AddRow().AddCell($"R{r:000}");
+                break;
+            case "heading in the cell":
+                var cell = s.AddTable().AddRow().AddCell();
+                cell.AddHeading("HEAD", 2);
+                cell.AddImage(Photo);
+                break;
+            default:
+                s.AddHeading("HEAD", 1);
+                if (above == "two headings") s.AddHeading("HEAD2", 2);
+                if (above == "heading and caption") s.AddParagraph("HEAD2 caption").KeepWithNext = true;
+                if (above == "heading, space and rule") Between(s, "spacer and rule");
+                s.AddImage(Photo);
+                break;
+        }
+        s.AddParagraph("N001");
+        var (picture, page, pages) = PictureOf(doc);
+        var shown = pages.Select(p => p.AllText).ToList();
+        True(pages[page].Texts.Any(t => t.Shown == "HEAD"), $"the picture is on page {page + 1}, with its heading: {string.Join(" | ", shown)}");
+        if (above != "header row") Equal(1, shown.Count(text => text.Contains("HEAD")), $"pages with a heading: {string.Join(" | ", shown)}");
+        True(picture.Area.Bottom <= bottom + 0.01, $"the picture ends at {picture.Area.Bottom}, above the bottom margin at {bottom}");
+        True(picture.Area.Height < full - 1 && picture.Area.Height >= 0.75 * full - 0.01, $"the picture is {picture.Area.Height} high; alone it is {full}");
+        Near(0.75, picture.Area.Width / picture.Area.Height, "the shape of the picture");
+        Equal(0, doc.Warnings.Count);
+        // The header row is repeated above the rows that follow the picture, on the next page.
+        if (above == "header row") Equal("HEAD R002 R003 N001", pages[page + 1].AllText);
+        // An RTF file keeps the size that the width gives. In a cell that width is another.
+        if (above is not ("header row" or "heading in the cell")) Equal(Assert.Single(System.Text.RegularExpressions.Regex.Matches(alone.ToRtf(), @"\\picwgoal\d+\\pichgoal\d+")).Value,
+            Assert.Single(System.Text.RegularExpressions.Regex.Matches(doc.ToRtf(), @"\\picwgoal\d+\\pichgoal\d+")).Value);
+    }
+
+    [Theory]
+    [InlineData("a width")]
+    [InlineData("an endless width")]
+    [InlineData("too much above")]
+    [InlineData("a small picture")]
+    public static void APictureKeepsItsSizeWhere(string what)
+    {
+        // The size the picture has alone on a page, and with a heading above it.
+        (double Width, double Height) alone = default;
+        foreach (bool heading in new[] { false, true })
+        {
+            var doc = Doc(out var s);
+            if (heading) s.AddHeading("HEAD", 1);
+            // More than a quarter of the picture would have to go for these lines.
+            if (heading && what == "too much above") s.AddParagraph(Lines("HEAD", 14)).KeepWithNext = true;
+            _ = what switch
+            {
+                "a width" => s.AddImage(Photo, 468),
+                "an endless width" => s.AddImage(Photo, double.PositiveInfinity),
+                "a small picture" => s.AddImage(PdfImage.FromFile(Asset("logo.png"))),
+                _ => s.AddImage(Photo),
+            };
+            var (picture, page, pages) = PictureOf(doc);
+            if (!heading) alone = (picture.Area.Width, picture.Area.Height);
+            Near(alone.Width, picture.Area.Width, $"{what}: the width of the picture");
+            Near(alone.Height, picture.Area.Height, $"{what}: the height of the picture");
+            // A small picture is on the page of its heading; the others need the page, and the heading stays where it was.
+            if (heading) Equal(what == "a small picture" ? 0 : 1, page);
+        }
+    }
 }
