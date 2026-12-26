@@ -1047,16 +1047,25 @@ public class BlockContainer
     /// table.AddColumn(80, TextAlignment.Right);
     /// // No boxes, a colored head, and a thin line beneath each row.
     /// table.Border = null;
+    /// table.RowBorder = new PdfPen(PdfColor.LightGray, 0.5);
     /// table.CellPadding = 6;
     /// var head = table.AddHeaderRow("Item", "Amount");
     /// head.Background = PdfColor.FromHex("#5B3A8C");
     /// head.TextStyle = new TextStyle { Bold = true, Color = PdfColor.White };
-    /// var row = table.AddRow("Consulting", "1,200.00");
-    /// foreach (var cell in row.Cells) cell.Borders = new Borders { Bottom = new PdfPen(PdfColor.LightGray, 0.5) };
+    /// table.AddRow("Consulting", "1,200.00");
     /// doc.Save("table.pdf");
     /// </code>
     /// </example>
     public Table AddTable() => Add(new Table());
+    /// <summary>
+    /// Adds an empty table whose rows are made from objects of one type and returns it, to be given columns and objects:
+    /// see <see cref="Table{T}"/>.
+    /// </summary>
+    /// <param name="culture">The culture that numbers and dates are written with, such as
+    /// <c>CultureInfo.GetCultureInfo("en-GB")</c>.</param>
+    /// <typeparam name="T">The type of the objects.</typeparam>
+    /// <exception cref="ArgumentNullException"><paramref name="culture"/> is null.</exception>
+    public Table<T> AddTable<T>(System.Globalization.CultureInfo culture) => Add(new Table<T>(culture));
     /// <summary>Adds a box placed at a fixed position on the page; see <see cref="TextFrame"/>.</summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="left"/> or <paramref name="top"/> is infinite or not a number, or
     /// <paramref name="width"/> is below 0, infinite or not a number.</exception>
@@ -1217,6 +1226,11 @@ public sealed class TextFrame : Block
     public Paragraph AddParagraph(string text, string style) => Content.AddParagraph(text, style);
     /// <summary>Adds an empty table to the frame and returns it, to be given columns and rows.</summary>
     public Table AddTable() => Content.AddTable();
+    /// <summary>Adds an empty table whose rows are made from objects of one type, as <see cref="BlockContainer.AddTable{T}"/> does.</summary>
+    /// <param name="culture">The culture that numbers and dates are written with.</param>
+    /// <typeparam name="T">The type of the objects.</typeparam>
+    /// <exception cref="ArgumentNullException"><paramref name="culture"/> is null.</exception>
+    public Table<T> AddTable<T>(System.Globalization.CultureInfo culture) => Content.AddTable<T>(culture);
     /// <summary>
     /// Adds an image to the frame and returns its block, as <see cref="BlockContainer.AddImage"/> does.
     /// </summary>
@@ -1257,6 +1271,9 @@ public sealed class TableColumn
     /// cell, and one other than left on a paragraph, win over it.
     /// </summary>
     public TextAlignment Alignment { get; set; } = TextAlignment.Left;
+
+    /// <summary>What the column shows of an object, where a <see cref="Table{T}"/> made it with a header.</summary>
+    internal object? Shows;
 }
 
 /// <summary>
@@ -1510,7 +1527,7 @@ public sealed class TableRow
 /// A table with more columns makes <see cref="Document.Render"/>, the Save methods and <see cref="Document.ToRtf"/>
 /// throw <see cref="InvalidOperationException"/>. A cell that covers more than 1,000 columns is refused where it is made.
 /// </remarks>
-public sealed class Table : Block
+public class Table : Block
 {
     /// <summary>The most columns a table has.</summary>
     internal const int MostColumns = 1000;
@@ -1748,6 +1765,21 @@ public sealed class Table : Block
             if (cells[i] is null)
                 throw new ArgumentNullException(nameof(cells), string.Create(System.Globalization.CultureInfo.InvariantCulture,
                     $"{nameof(cells)}[{i}] is null. Give an empty string for an empty cell."));
+    }
+
+    /// <summary>
+    /// Adds a row at the bottom with one cell across the table, such as the name of a group or "No entries", and returns
+    /// it. The cell covers the columns that were added before; in a table without any, as many as the cells of its first
+    /// row. The text stands at the left, whatever the alignment of the first column is.
+    /// </summary>
+    public TableRow AddSpanningRow(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        int columns = ColumnList.Count > 0 || RowList.Count == 0 ? ColumnList.Count : RowList[0].CellList.Sum(cell => cell.ColumnSpan);
+        var r = new TableRow { Table = this };
+        r.AddCell(text, columnSpan: Math.Clamp(columns, 1, MostColumns)).Alignment = TextAlignment.Left;
+        RowList.Add(r);
+        return r;
     }
 
     /// <summary>Adds a bold row that repeats on every page.</summary>

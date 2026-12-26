@@ -1,3 +1,4 @@
+using System.Globalization;
 using NuxPdf;
 using NuxPdf.Layout;
 
@@ -247,6 +248,22 @@ public static class DescriptionExamples
         #endregion
     }
 
+    public static void TableOfT()
+    {
+        #region Example
+        // using System.Globalization; using NuxPdf.Layout;
+        var works = new[] { (What: "Consulting", Hours: 12.5m, Amount: 1500m), (What: "Travel", Hours: 3m, Amount: 210m) };
+        var doc = new Document();
+        var table = doc.AddSection().AddTable<(string What, decimal Hours, decimal Amount)>(CultureInfo.GetCultureInfo("en-GB"));
+        table.AddColumn("Item", work => work.What);
+        table.AddColumn("Hours", work => work.Hours, "0.0", width: 60);
+        table.AddColumn("Amount", work => work.Amount, "N2", width: 80);
+        table.AddRows(works, "No work this month");
+        table.AddTotalRow("Total", works.Sum(work => work.Amount));
+        doc.Save("work.pdf");
+        #endregion
+    }
+
     public static void AddTable()
     {
         #region Example
@@ -258,12 +275,12 @@ public static class DescriptionExamples
         table.AddColumn(80, TextAlignment.Right);
         // No boxes, a colored head, and a thin line beneath each row.
         table.Border = null;
+        table.RowBorder = new PdfPen(PdfColor.LightGray, 0.5);
         table.CellPadding = 6;
         var head = table.AddHeaderRow("Item", "Amount");
         head.Background = PdfColor.FromHex("#5B3A8C");
         head.TextStyle = new TextStyle { Bold = true, Color = PdfColor.White };
-        var row = table.AddRow("Consulting", "1,200.00");
-        foreach (var cell in row.Cells) cell.Borders = new Borders { Bottom = new PdfPen(PdfColor.LightGray, 0.5) };
+        table.AddRow("Consulting", "1,200.00");
         doc.Save("table.pdf");
         #endregion
     }
