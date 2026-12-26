@@ -14,6 +14,8 @@ internal sealed class RtfWriter
     private readonly Dictionary<PdfColor, int> _colorNumbers = new(); // and each colour in that of colours
     private readonly Dictionary<object, string> _bookmarks = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, string> _namedBookmarks = new();
+    private readonly Dictionary<string, Paragraph> _bookmarked = new(); // the paragraph that links to a bookmark lead to
+    private readonly HashSet<string> _bookmarksWritten = new();
 
     public RtfWriter(Document doc) => _doc = doc;
 
@@ -76,6 +78,25 @@ internal sealed class RtfWriter
     }
 
     /// <summary>
+    /// Finds the paragraph of each bookmark by the rule of the PDF: the last one in the text, and one in a header or
+    /// a footer only where the text has none.
+    /// </summary>
+    private void FindBookmarks(IEnumerable<Block> blocks, bool inText)
+    {
+        foreach (var block in blocks)
+        {
+            if (block is Paragraph { Bookmark: { } name } p)
+            {
+                if (inText) _bookmarked[name] = p; else _bookmarked.TryAdd(name, p);
+            }
+            else if (block is TextFrame frame) FindBookmarks(frame.Content.BlockList, inText);
+            else if (block is Table table)
+                foreach (var row in table.RowList)
+                    foreach (var cell in row.CellList) FindBookmarks(cell.BlockList, inText);
+        }
+    }
+
+    /// <summary>
     /// A text as RTF holds it. A carriage return is a line break and one with a line feed after it. One that ends the
     /// text is left out: it is the rest of a line end whose line feed the text was divided at, as nearly always, and
     /// what follows it in a paragraph is looked at there.
@@ -109,6 +130,12 @@ internal sealed class RtfWriter
         ContentNesting.Check(_doc);
         var baseStyle = _doc.BaseTextStyle();
         Font(baseStyle.Font);
+        foreach (var section in _doc.SectionList)
+        {
+            FindBookmarks(section.Header.BlockList, false);
+            FindBookmarks(section.Footer.BlockList, false);
+            FindBookmarks(section.BlockList, true);
+        }
         var body = new RtfText();
         bool anyHeader = false, anyFooter = false; // a section before this one wrote one
         for (int i = 0; i < _doc.SectionList.Count; i++)
@@ -334,8 +361,9 @@ internal sealed class RtfWriter
         if (format.OutlineLevel > 0 || p.Bookmark != null)
         {
             var names = new List<string> { BookmarkFor(p) };
-            if (p.Bookmark != null) names.Add(BookmarkFor(p.Bookmark));
-            foreach (var n in names) sb.Append("{\\*\\bkmkstart ").Append(n).Append("}{\\*\\bkmkend ").Append(n).Append('}');
+            if (p.Bookmark != null && _bookmarked[p.Bookmark] == p) names.Add(BookmarkFor(p.Bookmark));
+            // A paragraph that is in the document twice has its bookmarks where it is first: a name is defined once.
+            foreach (var n in names.Where(_bookmarksWritten.Add)) sb.Append("{\\*\\bkmkstart ").Append(n).Append("}{\\*\\bkmkend ").Append(n).Append('}');
         }
         if (list) { sb.Append('{'); RunFormat(sb, style); sb.Append(Escape(p.ListMarker!)).Append("\\tab }"); }
         bool returned = false; // the text before ended with a carriage return, which is not written yet

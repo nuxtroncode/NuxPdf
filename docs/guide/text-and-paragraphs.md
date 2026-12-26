@@ -654,6 +654,8 @@ borders, tables with spans and borders, images, links and bookmarks. Known limit
 - **Fields.** Page numbers, page references and the table of contents are fields that the word
   processor has to fill in. Until it does, a page number or page count reads 1, a page reference 0,
   and the table of contents only says to update the field.
+- **Warnings.** Writing RTF adds nothing to `doc.Warnings`: only laying out the PDF does. A bookmark that two
+  paragraphs have is written once, where links lead in the PDF.
 - **Fonts** are named in the file, not embedded. A computer without a font shows the text in another. A
   built-in family is named together with Arial, Times New Roman or Courier New, whose characters have the same
   widths, as the font to use when it is not installed.
