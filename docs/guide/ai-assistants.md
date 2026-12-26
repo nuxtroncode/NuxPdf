@@ -82,16 +82,12 @@ table.AddColumn();                           // shares the width that is left
 table.AddColumn(60, TextAlignment.Right);
 // The look, for any table: no boxes, room around the text, a colored head, a thin line beneath each row.
 table.Border = null;
+table.RowBorder = new PdfPen(PdfColor.FromHex("#D0D5D8"), 0.5);
 table.CellPadding = 6;
 var head = table.AddHeaderRow("No.", "Name", "Ext.");    // shown again at the top of every page
 head.Background = accent;
 head.TextStyle = new TextStyle { Bold = true, Color = PdfColor.White };
-var line = new Borders { Bottom = new PdfPen(PdfColor.FromHex("#D0D5D8"), 0.5) };
-for (int i = 1; i <= 120; i++)
-{
-    var row = table.AddRow(i.ToString(), $"Person {i}", (2000 + i).ToString());
-    foreach (var cell in row.Cells) cell.Borders = line;
-}
+for (int i = 1; i <= 120; i++) table.AddRow(i.ToString(), $"Person {i}", (2000 + i).ToString());
 
 doc.Save("report.pdf");
 ```
@@ -236,15 +232,16 @@ and Vietnamese letters. For names in another script see "A font that has the cha
   nobody in it: a message, or a page that says so, since `Save` throws for a document without pages.
 - A long value: a cell without `row.Height` grows. More rows than a page holds: a header row, page numbers in the footer, and `KeepWithNext = true` on the row above a total.
 
-**Mapping data.** NuxPdf has no data binding: loop over the data and call `table.AddRow` with text.
+**Mapping data.** For rows from a list of objects use `section.AddTable<T>(culture)`: each column is said once, with its header, a function for its
+value and a format; see "A table from a list of objects" in [Tables](tables.md). For anything else, loop over the data and call `table.AddRow` with text.
 
-- Write each date and number as text with a culture you name: `amount.ToString("C2", CultureInfo.GetCultureInfo("en-GB"))`. Without one, it
+- Elsewhere, write each date and number as text with a culture you name: `amount.ToString("C2", CultureInfo.GetCultureInfo("en-GB"))`. Without one, it
   changes with the computer. Use `decimal` for money. Sort, group and add up before you add rows: people by surname, if the
   data allows it and nobody says otherwise.
 - For a form, find out the names first: run a program that prints `Name`, `Type`, `Value`, `States`, `Options` and `MaxLength` of each field in
   `pdf.Form.Fields`.
 
-**Changing a program that uses NuxPdf.** Change only what was asked for, not the look. A new column also needs a value in the header row, in every
+**Changing a program that uses NuxPdf.** Change only what was asked for, not the look. In a `Table<T>` a new column is one `AddColumn`. In any other table it also needs a value in the header row, in every
 `AddRow`, and one more in each `columnSpan` that covers it: nothing warns when one is forgotten. A named style
 or `doc.PageSetup` changes the whole document: compare the PDF from before and after.
 
@@ -287,7 +284,7 @@ without a form (`pdf.Form` is `null`), and a `/` in a file name made from a name
 | Save to a stream or to bytes, return a PDF from a web request, what a save does to a file that is there | [Saving](saving.md) |
 | Share fonts, images and documents between threads or requests | [How NuxPdf works](how-nuxpdf-works.md) |
 | Headings, bold and italic, alignment, lists, links, tab stops, borders around a paragraph, named styles (`doc.Styles`) | [Text and paragraphs](text-and-paragraphs.md) |
-| Column widths, borders and colors, cells that span, rows of an exact height, long tables, rows kept together | [Tables](tables.md) |
+| A table from a list of objects, column widths, borders and colors, cells that span, rows of an exact height, long tables, rows kept together | [Tables](tables.md) |
 | Paper size, landscape, margins, headers, footers, page numbers, sections | [Page size, margins, headers and footers](page-setup.md) |
 | Pictures from a file, a stream or bytes | [Images](images.md) |
 | The built-in fonts, your own fonts by name, a font name that is not there, text in Chinese and other scripts | [Fonts](fonts.md) |

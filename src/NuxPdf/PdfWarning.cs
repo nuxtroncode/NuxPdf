@@ -60,6 +60,8 @@ public enum PdfWarningKind
     /// cut off in its last object, and an earlier version in the file is used. Or an object is missing, and only a protected PDF
     /// that is attached to the file has one with its number, which cannot be read without that protection.
     /// Or objects were taken from an attached PDF, and whether it is protected could not be found out.
+    /// Or pages were imported from a document whose form has a font or another resource that cannot be copied
+    /// and that none of the fields that came names: it was left out of the form of this document.
     /// Or the list of an object stream gives a place for an object where, by the objects of the stream, it does not start,
     /// or a place that it gives for another object too: neither of the two is used then.
     /// </summary>
@@ -244,7 +246,10 @@ public enum PdfWarningKind
     /// <see cref="PdfFormField.SetValue"/> stored a value that it could not draw, neither in the field's own font nor in
     /// a built-in one, and left the field to the viewer: the file asks viewers to draw its fields
     /// (<c>/NeedAppearances</c>). The message names the field, says why, and never gives the value. A viewer may leave
-    /// characters out, and many draw all other fields anew too, which can change how they look. It is no damage of the
+    /// characters out, and many draw all other fields anew too, which can change how they look. No longer listed once the
+    /// field is set to a value that can be drawn, or went with a removed page. <see cref="PdfForm.Flatten"/> refuses a form
+    /// that shows such a field on a page. A field that is hidden or on no page does not stop it, and the warning goes with the form. When no such field is left, viewers are no longer asked to draw the
+    /// fields, unless the file asked for it itself. It is no damage of the
     /// file, so a document opened with <see cref="PdfOpenOptions.Strict"/> lists it too.
     /// </summary>
     FieldNotDrawn,

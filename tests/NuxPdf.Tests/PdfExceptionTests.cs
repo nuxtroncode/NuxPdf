@@ -176,6 +176,7 @@ public static partial class PdfExceptionTests
         ("PdfForm.cs", new(@"internal override FontBinding Bind\(PdfDocument doc\) => throw new NotSupportedException\(\);")),
         ("PdfFontCollection.cs", new(@"catch \(Exception e\) when \(e is PdfNotSupportedException or NotSupportedException or IOException or UnauthorizedAccessException\)")),   // from the stream of a program
         ("PdfDocument.Async.cs", new(@"catch \(Exception e\) when \(.*\bUnauthorizedAccessException\b.*\bor NotSupportedException\b")),   // from the file system
+        ("Model.cs", new("(<exception cref=\"NotSupportedException\">It is called by a class of a program that derives|throw new NotSupportedException\\(\\$\"The class .* derives from Table,)")),   // about a class, not a file
     ];
 
     [GeneratedRegex(@"(?<![A-Za-z])NotSupportedException\b")]
@@ -200,7 +201,7 @@ public static partial class PdfExceptionTests
         }
         True(wrong.Count == 0, "NotSupportedException without Pdf, where PdfNotSupportedException is probably meant: " + string.Join(" | ", wrong));
         for (int i = 0; i < used.Length; i++) True(used[i] > 0, $"a line of {OfDotNet[i].File} is still like {OfDotNet[i].Line}");
-        Equal("1 1 1 1 4", string.Join(' ', used[1..]), "how many lines of each kind there are, streams apart;");
+        Equal("1 1 1 1 4 2", string.Join(' ', used[1..]), "how many lines of each kind there are, streams apart;");
     }
 
     [Fact]
@@ -221,6 +222,7 @@ public static partial class PdfExceptionTests
         var described = XDocument.Load(Path.ChangeExtension(typeof(PdfDocument).Assembly.Location, ".xml"));
         var wrong = described.Descendants("member").Where(member => member.Descendants("exception").Any(one => (string?)one.Attribute("cref") == "T:System.NotSupportedException"))
             .Select(member => (string)member.Attribute("name")!).ToList();
-        True(wrong.Count == 0, "described as throwing NotSupportedException: " + string.Join(", ", wrong));
+        // A class derived from Table is no matter of a file.
+        Equal("M:NuxPdf.Layout.Table.#ctor", string.Join(", ", wrong), "described as throwing NotSupportedException:");
     }
 }

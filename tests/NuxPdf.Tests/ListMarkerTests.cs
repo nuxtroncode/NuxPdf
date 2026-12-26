@@ -32,11 +32,11 @@ public static class ListMarkerTests
 
     /// <summary>Where a run ends. The file gives no widths for a standard font, so the last character is measured.</summary>
     private static double End(PageContent.Text run) =>
-        run.Starts[^1] + new ResolvedStyle(PdfFontFamily.Helvetica, run.Size, PdfColor.Black, false, false, false).ToFont().MeasureWidth(run.Value[^1..]);
+        run.Starts[run.Shown.Length - 1] + new ResolvedStyle(PdfFontFamily.Helvetica, run.Size, PdfColor.Black, false, false, false).ToFont().MeasureWidth(run.Shown[^1..]);
 
-    private static string Places(IEnumerable<PageContent.Text> texts) => string.Join("\n", texts.Select(t => $"{t.Value} at {t.X:R}, {t.Y:R}, to {(t.Value == "" ? t.X : End(t)):R}"));
+    private static string Places(IEnumerable<PageContent.Text> texts) => string.Join("\n", texts.Select(t => $"{t.Shown} at {t.X:R}, {t.Y:R}, to {(t.Shown == "" ? t.X : End(t)):R}"));
 
-    private static string Letters(IEnumerable<PageContent.Text> texts) => string.Concat(texts.Select(t => t.Value)).Replace(" ", "");
+    private static string Letters(IEnumerable<PageContent.Text> texts) => string.Concat(texts.Select(t => t.Shown)).Replace(" ", "");
 
     // ---- numbers of every width -----------------------------------------------------------------------------------
 
@@ -58,13 +58,13 @@ public static class ListMarkerTests
         var texts = Page(doc).Texts;
         double indent = 18 * (level + 1), width = NumberWidth(number, size), at = Math.Max(0, indent - width - Words * size);
         bool fits = at + width + Least * size <= indent;
-        Equal(number + ".", texts[0].Value);
+        Equal(number + ".", texts[0].Shown);
         Near(Margin + at, texts[0].X, "the number");
         Near(Margin + (fits ? indent : at + width + Words * size), texts[1].X, "the text");
         Near(texts[0].Y, texts[1].Y, "both are on one line");
         True(texts.Count > 2, "the text has more lines");
         foreach (var line in texts.Skip(2)) Near(Margin + indent, line.X, "a line beneath");
-        foreach (var line in texts) True(End(line) <= 280.01, $"\"{line.Value}\" ends at {End(line)}");
+        foreach (var line in texts) True(End(line) <= 280.01, $"\"{line.Shown}\" ends at {End(line)}");
         Equal(number + "." + Long.Replace(" ", ""), Letters(texts));
     }
 
@@ -88,7 +88,7 @@ public static class ListMarkerTests
         for (int i = 1; i <= 1500; i++)
         {
             var (number, text) = (texts[2 * i - 2], texts[2 * i - 1]);
-            Equal((i + ".", "Entry-" + i), (number.Value, text.Value));
+            Equal((i + ".", "Entry-" + i), (number.Shown, text.Shown));
             Near(i < 100 ? Margin + 18 : End(number) + Words * 11, text.X, "the text of " + i);
         }
     }
@@ -139,7 +139,7 @@ public static class ListMarkerTests
     {
         var doc = Paper(out var s);
         s.AddParagraph("Text").ListMarker = marker;
-        Near(Margin, Page(doc).Texts.Single(t => t.Value == "Text").X, "the text");
+        Near(Margin, Page(doc).Texts.Single(t => t.Shown == "Text").X, "the text");
     }
 
     [Fact]
@@ -151,7 +151,7 @@ public static class ListMarkerTests
             var p = s.AddParagraph("Text");
             (p.ListMarker, p.LeftIndent) = (marker, 18);
         }
-        var texts = Page(doc).Texts.Where(t => t.Value == "Text").ToList();
+        var texts = Page(doc).Texts.Where(t => t.Shown == "Text").ToList();
         Near(Margin + 18, texts[0].X, "a number that fits");
         Near(AfterHundred, texts[1].X, "a number that does not");
     }
@@ -213,10 +213,10 @@ public static class ListMarkerTests
         p.TabStops.Add(TabStop.RightEdge(TabLeader.Dots));
         var page = Page(doc);
         True(page.Dots.Count > 3 && page.Dots.All(d => d.X >= AfterHundred), "the dots start after the number");
-        Near(Margin + 100, page.Texts.Single(t => t.Value == "Text").X, "the text at the stop");
+        Near(Margin + 100, page.Texts.Single(t => t.Shown == "Text").X, "the text at the stop");
         Near(AfterHundred, page.Lines[0].X1, "the stroke under text");
         Near(AfterHundred, page.Lines[1].X1, "the stroke under spaces");
-        Near(280, End(page.Texts.Single(t => t.Value == "12")), "the text at the right edge");
+        Near(280, End(page.Texts.Single(t => t.Shown == "12")), "the text at the right edge");
     }
 
     [Theory]
@@ -262,7 +262,7 @@ public static class ListMarkerTests
         var p = s.AddParagraph("Unbreakable, and more text that goes on to a third line of the point it is in.");
         (p.ListMarker, p.LeftIndent) = (marker, 18);
         var texts = Page(doc).Texts;
-        Equal(marker, texts[0].Value);
+        Equal(marker, texts[0].Shown);
         Near(Margin + 18, texts[1].X, "the text");
         True(texts[1].Y > texts[0].Y + 5, "the text is beneath its marker");
         True(texts.Skip(1).All(t => End(t) <= 280.01), "nothing of the text is past the edge");
@@ -283,7 +283,7 @@ public static class ListMarkerTests
         (p.ListMarker, p.LeftIndent) = (new string('W', 145), 18);
         var texts = Page(doc).Texts;
         True(End(texts[0]) > 280, "the marker is wider than the line");
-        foreach (var t in texts.Skip(1)) True(End(t) <= 280.01, $"\"{t.Value}\" ends at {End(t)}");
+        foreach (var t in texts.Skip(1)) True(End(t) <= 280.01, $"\"{t.Shown}\" ends at {End(t)}");
         Equal(text.Count(c => c == 'i'), Letters(texts.Skip(1)).Length);
     }
 
@@ -303,13 +303,13 @@ public static class ListMarkerTests
         row[0].AddNumbered(100, "Some unbreakableword here");
         row[0].AddNumbered(1000, "https://example.org/one", 1);
         var texts = Page(doc).Texts;
-        Equal("100.Someunbreakablewordhere1000.https://example.org/one", Letters(texts.Where(x => x.Value != "beside")));
-        foreach (var number in texts.Where(x => x.Value is "100." or "1000."))
-            foreach (var other in texts.Where(x => x != number && x.Value != "beside" && Math.Abs(x.Y - number.Y) < 1))
-                True(other.X >= End(number) + Least * 11, $"\"{other.Value}\" touches {number.Value} in a column of {column}");
+        Equal("100.Someunbreakablewordhere1000.https://example.org/one", Letters(texts.Where(x => x.Shown != "beside")));
+        foreach (var number in texts.Where(x => x.Shown is "100." or "1000."))
+            foreach (var other in texts.Where(x => x != number && x.Shown != "beside" && Math.Abs(x.Y - number.Y) < 1))
+                True(other.X >= End(number) + Least * 11, $"\"{other.Shown}\" touches {number.Shown} in a column of {column}");
         // One letter to a line is the least there is, and may be wider than the cell.
-        foreach (var x in texts.Where(x => x.Value.Trim().Length > 1 && !x.Value.StartsWith('1') && x.Value != "beside"))
-            True(End(x) <= Margin + column - 4 + 0.01, $"\"{x.Value}\" ends at {End(x)} in a column of {column}");
+        foreach (var x in texts.Where(x => x.Shown.Trim().Length > 1 && !x.Shown.StartsWith('1') && x.Shown != "beside"))
+            True(End(x) <= Margin + column - 4 + 0.01, $"\"{x.Shown}\" ends at {End(x)} in a column of {column}");
     }
 
     [Fact]
@@ -354,7 +354,7 @@ public static class ListMarkerTests
             s.Header.AddParagraph("1\n2\n3\n4\n5\n6\n7\n8\n9");
             var p = s.AddParagraph(text);
             (p.ListMarker, p.TextStyle.Size) = (marker, 40);
-            return Pages(doc)[0].Texts.Single(t => t.Value == marker).Y;
+            return Pages(doc)[0].Texts.Single(t => t.Shown == marker).Y;
         }
         double beside = Marker("Text", "1."), alone = Marker("Text", "WWWWWWWW");
         True(beside < 95, $"the text is at {beside}");
@@ -391,18 +391,18 @@ public static class ListMarkerTests
         s.AddParagraph("Second page");
         var pages = Pages(doc);
         Equal(2, pages.Count);
-        foreach (var page in pages) Near(60 + AfterHundred - Margin, page.Texts.Single(t => t.Value == "Header").X, "the header");
+        foreach (var page in pages) Near(60 + AfterHundred - Margin, page.Texts.Single(t => t.Shown == "Header").X, "the header");
         foreach (string text in new[] { "Frame", "Cell" })
         {
             var texts = pages[0].Texts;
-            int at = texts.FindIndex(t => t.Value == text);
-            Equal("100.", texts[at - 1].Value);
+            int at = texts.FindIndex(t => t.Shown == text);
+            Equal("100.", texts[at - 1].Shown);
             Near(End(texts[at - 1]) + Words * 11, texts[at].X, text);
         }
         for (int i = 0; i < 2; i++)
         {
             var texts = pages[i].Texts;
-            int at = texts.FindIndex(t => t.Value.StartsWith("Of all"));
+            int at = texts.FindIndex(t => t.Shown.StartsWith("Of all"));
             True(texts[at].X >= End(texts[at - 1]) + Words * 11 - 0.01, "the footer is clear of its number");
             True(pages[i].AllText.Replace("  ", " ").Contains($"number {i + 1} of 2"), pages[i].AllText);
         }
@@ -454,7 +454,7 @@ public static class ListMarkerTests
         var p = s.AddParagraph("Text");
         (p.ListMarker, p.LeftIndent) = (new string('W', 30), 18);
         var texts = Page(doc).Texts;
-        foreach (var t in texts) Equal(t.Value == "100." || t.Value[0] == 'W' ? "Lbl" : "LBody", t.Tag);
+        foreach (var t in texts) Equal(t.Shown == "100." || t.Shown[0] == 'W' ? "Lbl" : "LBody", t.Tag);
         Equal(2, texts.Count(t => t.Tag == "Lbl"));
     }
 
@@ -465,8 +465,8 @@ public static class ListMarkerTests
         s.AddTableOfContents();
         s.AddNumbered(100, "Heading").OutlineLevel = 1;
         var texts = Page(doc).Texts;
-        Near(Margin, texts.First(t => t.Value.StartsWith("100.", StringComparison.Ordinal)).X, "the entry");
-        Near(AfterHundred, texts.Last(t => t.Value == "Heading").X, "the item");
+        Near(Margin, texts.First(t => t.Shown.StartsWith("100.", StringComparison.Ordinal)).X, "the entry");
+        Near(AfterHundred, texts.Last(t => t.Shown == "Heading").X, "the item");
     }
 
     // ---- the number of a heading ---------------------------------------------------------------------------------
@@ -493,7 +493,7 @@ public static class ListMarkerTests
         Equal(title, Assert.Single(pdf.Outline.Items).Title);
         var pages = PageContent.OfAll(pdf.ToArray());
         True(Letters(pages[0].Texts).StartsWith(title.Replace(" ", "") + ".", StringComparison.Ordinal), "the contents: " + Letters(pages[0].Texts));
-        Equal("Scope" + (marker ?? "").Replace(" ", ""), Letters(pages[1].Texts.OrderBy(t => t.Value != "Scope")), "the page:");
+        Equal("Scope" + (marker ?? "").Replace(" ", ""), Letters(pages[1].Texts.OrderBy(t => t.Shown != "Scope")), "the page:");
     }
 
     [Fact]

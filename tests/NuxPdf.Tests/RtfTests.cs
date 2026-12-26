@@ -193,4 +193,103 @@ public static class RtfTests
         Equal(("Shared", 1), Target(rtf, "shared"), "its own bookmark");
         Equal(1, Regex.Matches(rtf, @"\\bkmkstart _Toc000001\}").Count, "that of a heading");
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public static void AParagraphThatIsInAHeaderAndInTheTextHasItsBookmarksInTheText(bool inALaterSection)
+    {
+        // NUXPDF-198: they were in the header. In the PDF links lead to the text.
+        var doc = new Document();
+        var section = doc.AddSection();
+        var heading = section.Header.AddHeading("Shared");
+        heading.Bookmark = "shared";
+        section.Footer.AddParagraph("Below").Bookmark = "footer";
+        section.AddParagraph().AddInternalLink("go", "shared");
+        (inALaterSection ? doc.AddSection() : section).AddTable().AddRow().AddCell().Blocks.Add(heading);
+        string rtf = doc.ToRtf();
+        int header = rtf.IndexOf("{\\header ", StringComparison.Ordinal), text = rtf.IndexOf("\\intbl", StringComparison.Ordinal);
+        Equal(("Shared", 1), Target(rtf, "shared"), "its own bookmark");
+        Equal(1, Regex.Matches(rtf, @"\\bkmkstart _Toc\d+\}[^\n]*Shared").Count, "that of a heading");
+        True(header >= 0 && rtf.IndexOf("\\bkmkstart bm_shared", StringComparison.Ordinal) > text && Regex.Match(rtf, @"\\bkmkstart _Toc\d+\}[^\n]*Shared").Index > text, "both are in the cell");
+        Equal(("Below", 1), Target(rtf, "footer"), "one that is in a footer only");
+    }
+
+    private static int[] CellEdges(double?[] columns, double padding = 4, double textWidth = 468)
+    {
+        var doc = new Document { Font = PdfFontFamily.Helvetica };
+        doc.PageSetup.Margins = new Margins(72, (612 - textWidth) / 2, 72, (612 - textWidth) / 2);
+        var table = doc.AddSection().AddTable();
+        table.CellPadding = padding;
+        foreach (var width in columns) table.Columns.Add(new TableColumn { Width = width });
+        table.AddRow(columns.Select(_ => "Text").ToArray());
+        return Regex.Matches(doc.ToRtf(), @"\\cellx(\d+)").Select(match => int.Parse(match.Groups[1].Value)).ToArray();
+    }
+
+    [Theory]
+    [InlineData(new double[] { 468, 0 }, 4, "8976 9360")]        // of 488 points, made narrower to the 468 there are
+    [InlineData(new double[] { 300, 0, 300 }, 4, "4529 4831 9360")]
+    [InlineData(new double[] { 460, 0 }, 4, "8970 9360")]        // eight points are the padding alone
+    [InlineData(new double[] { 450, 0 }, 4, "9000 9360")]        // enough for the content, and as it was
+    [InlineData(new double[] { 100, 0, 0 }, 4, "2000 5680 9360")]
+    public static void AColumnThatTheOthersLeaveNothingHasRoomForALetter(double[] columns, double padding, string edges) =>
+        // NUXPDF-198: its cells had no width, and a word processor shows nothing of them. 0 stands for a column without a width.
+        Equal(edges, string.Join(" ", CellEdges(columns.Select(width => width == 0 ? (double?)null : width).ToArray(), padding)));
+
+    [Fact]
+    public static void NoColumnIsMadeWhereTheMarginsLeaveNoPage() =>
+        Assert.Equal(["0"], CellEdges([null, 100], textWidth: -50).Take(1).Select(edge => edge.ToString()));
+
+    [Fact]
+    public static void ColumnsWithoutWidthsShareASmallTableAsBefore() =>
+        Equal("40 80 120", string.Join(" ", CellEdges([null, null, null], textWidth: 6)));
+
+    [Fact]
+    public static void NoColourHasANumberThatRtfCannotHold()
+    {
+        // NUXPDF-198: the numbers go up to 32,767. The colours are all different, and more than there are numbers.
+        var doc = new Document { Font = PdfFontFamily.Helvetica };
+        var section = doc.AddSection();
+        const int count = 40_000;
+        PdfColor Colour(int i) => PdfColor.FromRgb((byte)(i % 199), (byte)(i / 199 % 199), (byte)(255 - i % 251));
+        for (int i = 0; i < count; i++) section.AddParagraph("").AddText("x", new TextStyle { Color = Colour(i) });
+        string rtf = doc.ToRtf();
+        var table = Regex.Matches(rtf, @"\\red(\d+)\\green(\d+)\\blue(\d+);").Select(match => Enumerable.Range(1, 3).Select(part => int.Parse(match.Groups[part].Value)).ToArray()).ToList();
+        True(table.Count is > 28_000 and <= 32_766, $"{table.Count} colours in the table");
+        var used = Regex.Matches(rtf, @"\\cf(\d+) x").Select(match => int.Parse(match.Groups[1].Value)).ToList();
+        Equal(count, used.Count);
+        for (int i = 0; i < count; i++)
+        {
+            var given = Colour(i);
+            int[] parts = table[used[i] - 1], wanted = [(int)Math.Round(given.R * 255), (int)Math.Round(given.G * 255), (int)Math.Round(given.B * 255)];
+            int off = Enumerable.Range(0, 3).Max(part => Math.Abs(parts[part] - wanted[part]));
+            True(off <= (i < 28_000 ? 0 : 9), $"colour {i} is {string.Join(" ", parts)} and not {string.Join(" ", wanted)}");
+        }
+    }
+
+    [Fact]
+    public static void NoMeasureIsMoreThanAWordProcessorTakes()
+    {
+        // NUXPDF-198: a spacer without an end was a line of -2,147,483,647 twips.
+        var doc = new Document { Font = PdfFontFamily.Helvetica };
+        var section = doc.AddSection();
+        section.AddSpacer(double.PositiveInfinity);
+        section.AddSpacer(5000);
+        section.AddSpacer(700);
+        section.AddHorizontalLine().SpaceBefore = double.PositiveInfinity;
+        var table = section.AddTable();
+        (table.SpaceBefore, table.SpaceAfter) = (double.PositiveInfinity, double.PositiveInfinity);
+        var cell = table.AddRow().AddCell("cell");
+        cell.AddSpacer(5000);
+        cell.AddSpacer(700);
+        var frame = section.AddTextFrame(0, 0, 100).Content;
+        frame.AddSpacer(double.PositiveInfinity);
+        frame.AddSpacer(700);
+        frame.AddSpacer(600);
+        section.AddParagraph("text").LineHeight = 5000;
+        string rtf = doc.ToRtf();
+        // Space that fills the page ends it. Where it cannot, in a cell or a text frame, space too tall for a page is a point high.
+        Equal("20 20 20 20 20 1 20 20 12000 31680", string.Join(" ", Regex.Matches(rtf, @"\\sl-(\d+)").Select(match => match.Groups[1].Value)));
+        True(Regex.Matches(rtf, @"\\[a-z]+(-?\d+)").All(match => Math.Abs(long.Parse(match.Groups[1].Value)) <= 31_680), "no number is larger");
+    }
 }

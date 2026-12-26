@@ -273,6 +273,9 @@ it: many viewers then draw every field of the form again, so that fields you did
 different, such as a ticked box that looks empty. A file opened with `PdfOpenOptions.Strict` has the
 warning too.
 
+Set the field to a value that can be drawn, and the warning goes. With the last such warning the request
+to viewers goes too, unless the file came with it or fields were imported in between.
+
 ## A value that has no room in its field
 
 Many forms set the size of the text of a field, such as 10 points. A longer value then does not fit:
@@ -623,7 +626,8 @@ the form from that one.
   saved and opened again, NuxPdf cannot tell it from one that has its form twice: setting a field then
   takes the XFA form out, with what was filled in. If you remove pages from such a file, what they
   showed may still be in the XFA form, and NuxPdf cannot take it out: the same warning says so after the
-  file is saved. Do not pass it on as a file without those pages.
+  file is saved, when one of the removed pages was in the file as it was opened. Do not pass it on as a
+  file without those pages.
 - A file can ask viewers to make its pages from the XFA form (`/NeedsRendering`). `XfaFormNotRead` is
   given for it too, also when it has fields. If you set a field, the request is taken out with the XFA form
   and viewers show the pages that are in the file, so look at them before you use the result.
@@ -772,6 +776,7 @@ is in use, because each save reads it again.
 | `Flatten()` on a file opened with `Strict`, where a page that has annotations names something other than a stream or an array of streams as its content | `PdfFormatException`, whose message names the page. Nothing has been changed | The file is damaged. Open it without `Strict` to flatten it with that page left without the content that could not be used, and read `Warnings`. |
 | Used the form after `Flatten()` | `pdf.Form` is `null`. A form you kept in a variable has no fields, so `form["name"]` throws `KeyNotFoundException` | Fill in every field before you flatten. |
 | `SetValue` or `SetChecked` on a field you kept in a variable from before `Flatten()` | `InvalidOperationException` | The field is no longer part of the file. Fill in every field before you flatten. |
+| `form["name"]`, `SetValue` or `SetChecked` for a field that was only on pages you removed | `KeyNotFoundException` from `form["name"]`, and `InvalidOperationException` for a field you kept in a variable. Both messages say that the pages were removed | The field is no longer part of the file. `form.FindField("name")` gives `null` for it. |
 | `pdf.Save(...)` for a file opened without its owner password, when the file does not permit filling in, or something other than the values of fields was changed | `PdfPasswordException`, saying which of the two it is, and for the second what was found | Change nothing but the values, or open the file with the owner password. See [A form that its publisher has locked](#a-form-that-its-publisher-has-locked). |
 | `SetValue` on a field whose `IsReadOnly` is `true`, in a file opened without its owner password | No exception from `SetValue`; `Save` throws `PdfPasswordException`, naming the field | Leave such fields as they are, or open the file with the owner password. |
 | `pdf.Save("out/filled.pdf")` when the folder `out` is not there | `DirectoryNotFoundException` | Make the folder first with `Directory.CreateDirectory("out")`. |

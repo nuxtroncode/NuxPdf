@@ -57,12 +57,16 @@ doc.Save("accessible.pdf");
 
 - Headings, paragraphs, lists, tables with their header cells, pictures with their descriptions, links
   and a table of contents are tagged, in reading order.
+- Where a line wraps, or you break it, and where a tab stands between two texts, there is a space for software that reads
+  the tags, so that the words on both sides stay apart. Where a word is divided there is none.
 - List items that follow each other, of every level, are tagged as one list. Anything between two items, such as
   a paragraph without a marker, starts another.
 - Each cell of a header row is tagged as the header of its column (`Scope`). A cell cannot be marked as the
   header of its row.
 - Headers, footers, borders, backgrounds and the dots before a page number are marked as decoration,
   so a screen reader skips them.
+- A link in a header or a footer has a tag all the same, as every link must. The same link on all pages has one, after the
+  content of the document, so that it is not read on every page.
 - The language, the title and the metadata of the document are written.
 
 ## A table that is only layout
@@ -172,7 +176,8 @@ pdf.Save("accessible-ua.pdf");
   picture, and whether the headings make sense, is for a person to judge.
 - What you draw yourself with `page.Graphics` is not tagged unless you tag it. A picture drawn with
   `g.DrawImage` is tagged only inside `g.BeginMarkedContent` for an element you made, and its
-  description is that element's `AltText`. Nothing warns when it is missing. A `PdfDocument`
+  description is that element's `AltText`. Nothing warns when it is missing. A link made with
+  `page.AddLink` has no tag. A `PdfDocument`
   whose `Structure` you have used is saved with tags, even when nothing in it got one. The element has to
   come from the `Structure` of the document you draw on: one of another document throws
   `ArgumentException`. Elements can be in one another 500 deep.

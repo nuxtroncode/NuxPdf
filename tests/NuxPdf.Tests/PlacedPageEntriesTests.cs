@@ -121,8 +121,8 @@ public static class PlacedPageEntriesTests
     /// A list of names can have any name in it, those too that say what a tag, an annotation, a field, a page or a file is. A
     /// list was taken for a tag because it had an S and a P: the text of a Type 3 font was lost, and a hidden layer shown.
     /// </summary>
-    [Theory, InlineData(false), InlineData(true)]
-    public static void AListIsNotJudgedByTheNamesInIt(bool apart)
+    [Theory, InlineData(false), InlineData(true), InlineData(false, false), InlineData(true, false)]
+    public static void AListIsNotJudgedByTheNamesInIt(bool apart, bool named = true)
     {
         string[] names = ("S P K Pg Alt Type Subtype Kids Parent Prev Next First Last Count Title Dest D A AA F UF EF JS N AP AS T V FT Ff DA DV Rect Annots Contents Length Filter DecodeParms MediaBox Resources " +
             "Font XObject Pattern Shading ExtGState ColorSpace Properties ProcSet CharProcs Colorants Encoding HalftoneType Default Pages Names Fields XFA OCGs Metadata Widths W BBox ByteRange UbF1 UbP1").Split(' ');
@@ -152,11 +152,14 @@ public static class PlacedPageEntriesTests
         string kinds = $"/Pattern {List("7 0 R")} /Shading {List("10 0 R")} /Properties {List("8 0 R")} /ExtGState {List($"<</LW 1 /HT {halftone}>>")}";
         o.Add($"<</Font {List("5 0 R")} /XObject {List("6 0 R")} /ColorSpace {List("/DeviceGray")} {kinds}>>");
         string inner = R(o.Count);
-        o.Add(S($"/Type /XObject /Subtype /Form /BBox [0 0 9 9] /Resources {inner}", ""));
+        // The form names them all too: of a list of its own, what its content does not name and the page has as well would stay behind (NUXPDF-174).
+        o.Add(S($"/Type /XObject /Subtype /Form /BBox [0 0 9 9] /Resources {inner}", named ? $"% /{string.Join(" /", names)}" : ""));
         // The page has them all by way of a form, and itself those that show and those in a font or a color space.
         o[2] = $"<</Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Contents 4 0 R /Resources <</Font <</T3 {type3} /C0 {cid}>> {kinds} /ColorSpace <</Inks {inks}>> /XObject <</Fm {R(o.Count)}>>>>>>";
         byte[] file = RawPdf.Build("/Root 1 0 R", [.. o]);
-        Equal("", string.Join(", ", LeftOut(file)), "what is left out:");
+        // A form that names none of them, drawn with its page: the patterns that the list of its own has and the page has too stay behind, and nothing else.
+        string[] behind = named || apart ? [] : [.. names.Select(name => $"{name} of /XObject/Fm/Resources/Pattern").Order(StringComparer.Ordinal)];
+        Equal(string.Join(", ", behind), string.Join(", ", LeftOut(file)), "what is left out:");
         var target = new PdfDocument();
         target.AddPage(new PageSize(200, 100)).Graphics.DrawPage(PdfDocument.Open(file).Pages[0], 0, 0, 200);
         var drawn = IndependentReader.Render(TestOutput.Record(target.ToArray()));

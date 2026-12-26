@@ -79,11 +79,13 @@ public static class DescriptionExampleTests
             .SequenceEqual(["Item", "Amount", "Item 30", "10.00", "Total", "300.00"])),
         [nameof(DescriptionExamples.AddText)] = ("total.pdf", "", pdf => ContentOf(pdf.Pages.Single()).Contains("0.8 0 0 rg") && FontPrograms(pdf.ToArray()).Count == 2),
         [nameof(DescriptionExamples.AddNumbered)] = ("steps.pdf", "", pdf => Regex.Matches(ContentOf(pdf.Pages.Single()), "/Lbl ").Count == 3),
+        [nameof(DescriptionExamples.TableOfT)] = ("work.pdf", "", pdf => Texts(pdf).Select(text => text.Value)
+            .SequenceEqual(["Item", "Hours", "Amount", "Consulting", "12.5", "1,500.00", "Travel", "3.0", "210.00", "Total", "1,710.00"])),
         [nameof(DescriptionExamples.AddTable)] = ("table.pdf", "", pdf => Texts(pdf).Select(text => text.Tag).Order().SequenceEqual(["TD", "TD", "TH", "TH"])
             // The second column ends at the right margin, 540, less the 6 points of padding.
             && Texts(pdf).Where(text => text.Value is "Amount" or "1,200.00").All(text => Math.Abs(text.Right - 534) < 0.001)
             && PageContent.Of(pdf.Pages.Single()).Fills.Select(fill => fill.Area.Width) is var widths && widths.SequenceEqual([388, 80])
-            && PageContent.Of(pdf.Pages.Single()).Lines.All(line => line.IsHorizontal)),
+            && PageContent.Of(pdf.Pages.Single()).Lines is [{ IsHorizontal: true }, { IsHorizontal: true }]),
         [nameof(DescriptionExamples.AddImage)] = ("logo.pdf", "", pdf => ContentOf(pdf.Pages.Single()).Contains("q 120 0 0 -60 72 ")),
     };
 

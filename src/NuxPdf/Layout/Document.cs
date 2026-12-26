@@ -579,14 +579,16 @@ public sealed class Document
         // each run of sections that are numbered on: the number of its last page.
         var guess = SectionList.Where((section, i) => i == 0 || section.FirstPageNumber != null).Select(section => section.FirstPageNumber ?? 1).DefaultIfEmpty(1).ToList();
         var known = new Dictionary<object, int>();
+        Dictionary<object, int> landed;
+        List<int> counts;
         List<PageRecord> pages;
         Dictionary<TableRow, (Table Table, double Columns, double Room)>? narrowed;
         Dictionary<TableRow, (Table Table, int Column, double Left, double Room)>? withoutRoom;
         Dictionary<LineFragment, CutWord>? cutLines;
         for (int attempt = 0; ; attempt++)
         {
-            var ctx = new LayoutContext { KnownPages = known, Document = this, Tagged = Tagged };
-            pages = Paginate(ctx, guess, style, root, out var landed, out var counts);
+            var ctx = new LayoutContext { KnownPages = known, PageCounts = guess, Document = this, Tagged = Tagged };
+            pages = Paginate(ctx, guess, style, root, out landed, out counts);
             narrowed = ctx.Narrowed;
             withoutRoom = ctx.ColumnsWithoutRoom;
             cutLines = ctx.CutLines;
@@ -610,7 +612,7 @@ public sealed class Document
         }
 
         // Warnings are gathered here, where each fragment is drawn once, and not in the layout passes above.
-        var rc = new RenderContext { Pdf = pdf, Tagged = Tagged, Narrowed = narrowed, ColumnsWithoutRoom = withoutRoom, CutLines = cutLines };
+        var rc = new RenderContext { Pdf = pdf, Tagged = Tagged, KnownPages = landed, Narrowed = narrowed, ColumnsWithoutRoom = withoutRoom, CutLines = cutLines };
         // Only for this render: what is drawn on the document afterwards is listed in its own warnings alone.
         using var listed = pdf.ListTextWarnings((kind, message) => rc.Warnings.Add(new LayoutWarning(
             kind == PdfWarningKind.RightToLeftText ? LayoutWarningKind.RightToLeftText : LayoutWarningKind.MissingCharacter, message, rc.PageNumber, null)));
@@ -618,12 +620,15 @@ public sealed class Document
         {
             var page = pdf.AddLaidOutPage(record.Size);
             using var g = page.CreateGraphics();
-            (rc.PageNumber, rc.ShownNumber) = (record.PageNumber, record.Shown);
+            (rc.PageNumber, rc.ShownNumber, rc.PageCount) = (record.PageNumber, record.Shown, counts[record.Run]);
             rc.PageBottom = record.Bottom;
             if (record.Squeezed is { } squeezed)
                 rc.Warn(LayoutWarningKind.HeaderOrFooterTooTall, record.Section, _ => squeezed.Message(SectionList.IndexOf(record.Section) + 1));
+            bool beneathRow = false; // whether the piece above is a row of a table and no repeated header row
             foreach (var (fragment, x, y, artifact) in record.Items)
             {
+                if (artifact is null && !beneathRow && fragment is TableRowsFragment rows) rows.StartsPart();
+                beneathRow = artifact is null && fragment is TableRowsFragment;
                 rc.ContentEnd = string.IsNullOrEmpty(artifact) && record.Bottom - record.Top > 0.01 ? record.Bottom : double.PositiveInfinity;
                 bool wrap = Tagged && artifact != null;
                 if (wrap) g.BeginArtifact(artifact!.Length == 0 ? null : artifact);
@@ -632,6 +637,18 @@ public sealed class Document
                 rc.Repeated = artifact is { Length: 0 };
                 fragment.Draw(g, x, y, rc);
                 if (wrap) g.EndMarkedContent();
+            }
+        }
+        // Headers and footers are decoration, and their text has no tag. A link must have one all the same (ISO 14289-1, 7.18.5),
+        // so the links follow the content of the document, each once for all the pages it is on: nobody hears them on every page.
+        if (rc.FurnitureLinks.Count > 0)
+        {
+            var paragraph = root!.AddChild("P");
+            var tags = new Dictionary<(string?, object?, string), PdfStructureElement>();
+            foreach (var (same, page, annot) in rc.FurnitureLinks)
+            {
+                if (!tags.TryGetValue(same, out var tag)) tags[same] = tag = paragraph.AddChild("Link");
+                tag.AddAnnotation(page, annot);
             }
         }
         // What a viewer shows as the number of a page: only where that is not its place in the file.

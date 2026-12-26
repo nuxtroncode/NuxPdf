@@ -228,7 +228,7 @@ public static class SilentLossTests
         var saved = Saved(doc);
         var texts = PageContent.Of(saved.Pages[0]).Texts;
         Assert.Single(texts.Select(entry => entry.Y).Distinct());
-        return (Assert.Single(saved.Outline.Items).Title, string.Concat(texts.TakeWhile(entry => entry.Value.Trim('.') is not ("" or "2")).Select(entry => entry.Value)));
+        return (Assert.Single(saved.Outline.Items).Title, string.Concat(texts.TakeWhile(entry => entry.Value.Trim('.') is not ("" or "2")).Select(entry => entry.Shown)));
     }
 
     public static TheoryData<string, string> Headings => new()

@@ -41,7 +41,7 @@ public sealed partial class PdfDocument
 
     private Dictionary<string, string?> ReadInformation()
     {
-        var info = Trailer.GetDict("Info");
+        var info = OwnTrailer.GetDict("Info");
         var values = new Dictionary<string, string?>(StringComparer.Ordinal);
         foreach (var (key, _, _) in InformationInXmp) values[key] = info?.GetText(key);
         return values;
@@ -53,21 +53,21 @@ public sealed partial class PdfDocument
     /// </summary>
     private void CheckInformation()
     {
-        var named = Trailer["Info"];
+        var named = OwnTrailer["Info"];
         if (named is null) return;
         // A stream is none either (NUXPDF-119): a date that is set would go into its dictionary, which is not
         // encrypted where it is the cross-reference stream of a protected file, and would be read back as noise.
-        var info = Trailer.Get("Info") as PdfDictionary;
+        var info = OwnTrailer.Get("Info") as PdfDictionary;
         if (info is null)
         {
             // A reference to an object the file does not have is null by the rules of the format, and so is
             // no information: that is not damage. An object that could not be read was reported when it was.
-            if (Trailer.Get("Info") is not { } other) return;
+            if (OwnTrailer.Get("Info") is not { } other) return;
             _log.Add(PdfWarningKind.TrailerRepaired,
                 PdfWarningLog.Say($"The trailer of the file names as the document information (/Info) {(named is PdfRef { Number: > 0 } r ? PdfWarningLog.Say($"object {r.Number}, which is ") : "")}{KindOf(other)}, not a dictionary. The document was opened as one that has no document information: no title, author or dates."),
                 NumberOf(named));
             // The document is one without information from here on, and is saved as one.
-            Trailer.Remove("Info");
+            OwnTrailer.Remove("Info");
             return;
         }
         // NUXPDF-199. A wrong digit in the trailer can lead to a bookmark, which has a title as the information has:
@@ -105,7 +105,7 @@ public sealed partial class PdfDocument
         try
         {
             CheckInformation();
-            _modificationDateAsOpened = Trailer.GetDict("Info")?.GetText("ModDate");
+            _modificationDateAsOpened = OwnTrailer.GetDict("Info")?.GetText("ModDate");
             return ReadInformation();
         }
         // The information is in an object stream that is packed in a way NuxPdf cannot unpack. The file opens
@@ -168,19 +168,28 @@ public sealed partial class PdfDocument
         {
             modified = _savingAt ?? DateTimeOffset.Now;
             if (Info.ModificationDateIsSet && Info.ModificationDate is { } set) modified = set;
-            else if (Trailer.Get("Info") is not null) Info.StampModificationDate(modified.Value);
+            else if (OwnTrailer.Get("Info") is not null) Info.StampModificationDate(modified.Value);
         }
 
         if (_informationAsOpened is not null) WarnOfXfa(_informationAsOpened);
         if (_informationAsOpened is null)
         {
             // A document made here: its packet is made anew from the document information on every save. One that the
-            // program put in the catalog itself is left as it is: it says what the program wants said.
-            if (!ReferenceEquals(Catalog["Metadata"], _metadataWritten) && Catalog.Get("Metadata") is PdfStream) return;
-            Catalog["Metadata"] = _metadataWritten = MetadataStream(null, XmpPacket.Create(InformationForXmp(modified)));
+            // program put in the catalog itself is left as it is: it says what the program wants said. Only the two entries
+            // without which it is no metadata to other programs (ISO 32000-1, 14.3.2) are added to a stream made without them.
+            if (!ReferenceEquals(OwnCatalog["Metadata"], _metadataWritten) && OwnCatalog.Get("Metadata") is PdfStream given)
+            {
+                if (given.Origin is null && !given.Dictionary.ContainsKey("Type"))
+                {
+                    given.Dictionary.Set("Type", "Metadata");
+                    if (!given.Dictionary.ContainsKey("Subtype")) given.Dictionary.Set("Subtype", "XML");
+                }
+                return;
+            }
+            OwnCatalog["Metadata"] = _metadataWritten = MetadataStream(null, XmpPacket.Create(InformationForXmp(modified)));
             return;
         }
-        var named = Catalog["Metadata"];
+        var named = OwnCatalog["Metadata"];
         _metadataBefore ??= (named, new Dictionary<string, string?>(_informationAsOpened, StringComparer.Ordinal));
         bool fromTheFile = Reproducible && (ReferenceEquals(named, _metadataWritten) || ReferenceEquals(named, _metadataBefore.Value.Packet));
         if ((fromTheFile ? _metadataBefore.Value.Packet : named)?.Resolve() is not PdfStream stream) return;
@@ -211,7 +220,7 @@ public sealed partial class PdfDocument
         // while the document information says the date the file had; a date that was set or cleared since goes in
         // both, and one that was left out of the document information is taken out of the packet.
         string? dates = modified is { } stamp ? XmpPacket.Date(stamp) : null;
-        if (!Reproducible || Trailer.GetDict("Info")?.GetText("ModDate") != _modificationDateAsOpened)
+        if (!Reproducible || OwnTrailer.GetDict("Info")?.GetText("ModDate") != _modificationDateAsOpened)
         {
             changes.Add((XmpPacket.ModifyDate, dates, null));
             changes.Add((XmpPacket.MetadataDate, dates, null));
@@ -246,8 +255,8 @@ public sealed partial class PdfDocument
         // A protected file that leaves its metadata readable has a stream readable only if the stream says it is
         // metadata. One that does not say so was encrypted in the file, an attachment that the catalog names for
         // one: what is written in its place does not say so either, and so is encrypted with the rest.
-        Catalog["Metadata"] = MetadataStream(stream.Dictionary, packet, !Security.KeepsMetadataReadable || stream.Dictionary.GetName("Type") == "Metadata");
-        _metadataWritten = Catalog["Metadata"];
+        OwnCatalog["Metadata"] = MetadataStream(stream.Dictionary, packet, !Security.KeepsMetadataReadable || stream.Dictionary.GetName("Type") == "Metadata");
+        _metadataWritten = OwnCatalog["Metadata"];
 
         // The packet now says what the document information says, so the next save of this document compares
         // with that: a value that is set back to what the file had is then a change like any other.

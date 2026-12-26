@@ -15,6 +15,7 @@ NuxPdf.Layout.BlockContainer.AddParagraph(string text, ParagraphStyle style): Pa
 NuxPdf.Layout.BlockContainer.AddParagraph(string text, string style): Paragraph
 NuxPdf.Layout.BlockContainer.AddSpacer(double height): Spacer
 NuxPdf.Layout.BlockContainer.AddTable(): Table
+NuxPdf.Layout.BlockContainer.AddTable<T>(CultureInfo culture): Table<T>
 NuxPdf.Layout.BlockContainer.AddTableOfContents(): TableOfContents
 NuxPdf.Layout.BlockContainer.AddTextFrame(double left, double top, double? width = null): TextFrame
 NuxPdf.Layout.BlockContainer.Blocks: Collection<Block> { get; }
@@ -223,17 +224,27 @@ NuxPdf.Layout.TabStop: sealed record : IEquatable<TabStop>, in NuxPdf
 NuxPdf.Layout.Table.AddColumn(double? width = null, TextAlignment alignment = TextAlignment.Left): TableColumn
 NuxPdf.Layout.Table.AddHeaderRow(params string[] cells): TableRow
 NuxPdf.Layout.Table.AddRow(params string[] cells): TableRow
+NuxPdf.Layout.Table.AddSpanningRow(string text): TableRow
 NuxPdf.Layout.Table.AllowRowsToSplit: bool { get; set; }
 NuxPdf.Layout.Table.Border: PdfPen? { get; set; }
 NuxPdf.Layout.Table.CellPadding: double { get; set; }
 NuxPdf.Layout.Table.Columns: Collection<TableColumn> { get; }
 NuxPdf.Layout.Table.HeaderRowCount: int { get; set; }
+NuxPdf.Layout.Table.RowBorder: PdfPen? { get; set; }
 NuxPdf.Layout.Table.Rows: Collection<TableRow> { get; }
 NuxPdf.Layout.Table.SpaceAfter: double { get; set; }
 NuxPdf.Layout.Table.SpaceBefore: double { get; set; }
 NuxPdf.Layout.Table.TextStyle: TextStyle { get; set; }
 NuxPdf.Layout.Table.new()
-NuxPdf.Layout.Table: sealed class : Block, in NuxPdf
+NuxPdf.Layout.Table: class : Block, in NuxPdf
+NuxPdf.Layout.Table<T>.AddColumn(string header, Action<TableCell, T> cell, double? width = null, TextAlignment alignment = TextAlignment.Left): TableColumn
+NuxPdf.Layout.Table<T>.AddColumn<TValue>(string header, Func<T, TValue> value, string? format = null, double? width = null, TextAlignment? alignment = null, Action<TableCell, T>? cell = null): TableColumn
+NuxPdf.Layout.Table<T>.AddRow(T item): TableRow
+NuxPdf.Layout.Table<T>.AddRows(IEnumerable<T> items, string? emptyText = null): int
+NuxPdf.Layout.Table<T>.AddTotalRow(string label, params object?[] values): TableRow
+NuxPdf.Layout.Table<T>.Culture: CultureInfo { get; set; }
+NuxPdf.Layout.Table<T>.HeaderRow: TableRow { get; }
+NuxPdf.Layout.Table<T>: sealed class : Table, in NuxPdf
 NuxPdf.Layout.TableCell.Alignment: TextAlignment? { get; set; }
 NuxPdf.Layout.TableCell.Background: PdfColor? { get; set; }
 NuxPdf.Layout.TableCell.Borders: Borders? { get; set; }
@@ -266,6 +277,7 @@ NuxPdf.Layout.TextFrame.AddParagraph(string text = ""): Paragraph
 NuxPdf.Layout.TextFrame.AddParagraph(string text, ParagraphStyle style): Paragraph
 NuxPdf.Layout.TextFrame.AddParagraph(string text, string style): Paragraph
 NuxPdf.Layout.TextFrame.AddTable(): Table
+NuxPdf.Layout.TextFrame.AddTable<T>(CultureInfo culture): Table<T>
 NuxPdf.Layout.TextFrame.Background: PdfColor? { get; set; }
 NuxPdf.Layout.TextFrame.Border: PdfPen? { get; set; }
 NuxPdf.Layout.TextFrame.Content: BlockContainer { get; }

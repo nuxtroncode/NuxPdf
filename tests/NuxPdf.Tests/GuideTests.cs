@@ -342,7 +342,7 @@ public static class GuideTests
     private static double Number(Group group) => double.Parse(group.Value, CultureInfo.InvariantCulture);
 
     /// <summary>Where the text ends on the line whose letters stand at y, measured in the saved file with the widths of its font.</summary>
-    private static double EndOfLine(PdfPage page, double y) => PageContent.Of(page).Texts.Where(text => Math.Abs(text.Y - y) < 0.05).Max(text => text.Right);
+    private static double EndOfLine(PdfPage page, double y) => PageContent.Of(page).Texts.Where(text => Math.Abs(text.Y - y) < 0.05).Max(text => text.ShownRight);
 
     private static void Close(double expected, double actual, double within, string what) =>
         True(Math.Abs(expected - actual) <= within, FormattableString.Invariant($"{what}: expected {expected:0.###} but was {actual:0.###}"));
@@ -363,7 +363,7 @@ public static class GuideTests
         var content = PageContent.Of(page);
         foreach (var text in content.Texts.Where(text => text.Value.Trim() != ""))
         {
-            True(text.X >= margin - 0.05 && text.Right <= paper.Width - margin + 0.05, $"\"{text.Value}\" is between the margins of {file}");
+            True(text.X >= margin - 0.05 && text.ShownRight <= paper.Width - margin + 0.05, $"\"{text.Value}\" is between the margins of {file}");
             True(text.Size >= 8.5, $"\"{text.Value}\" is {text.Size} points");
             var behind = content.Fills.LastOrDefault(fill => fill.Area.X <= text.X && fill.Area.X + fill.Area.Width >= text.X
                 && fill.Area.Y <= text.Y && fill.Area.Y + fill.Area.Height >= text.Y)?.Color ?? PdfColor.White;
@@ -549,7 +549,32 @@ public static class GuideTests
             Equal(4, Regex.Matches(content, @"/P <</MCID").Count, "paragraphs in the page content: three lines of text and the banner");
         },
         ["TableBasics"] = run => Pages(run, "table.pdf", 1),
-        ["TableBordersAndColors"] = run => Pages(run, "table-styled.pdf", 1),
+        ["TableFromObjects"] = run =>
+        {
+            var texts = PageContent.OfAll(run.Bytes("order-lines.pdf")).Single().Texts;
+            Equal("Item|Description|Quantity|Price|Delivery|Amount|BN-120|Park bench, oak|4|389.50|9 Mar 2027|1,558.00|PL-004|Hedge plants, hornbeam|250|1.35|337.50|Total|254|1,895.50",
+                string.Join("|", texts.Select(text => text.Value)), "the texts, with an empty cell where the date is null");
+            // The amounts end at the right margin, 540, less the padding of 4. "Total" is at the left of the table.
+            foreach (var text in texts.Where(text => text.Value is "Amount" or "1,558.00" or "337.50" or "1,895.50")) Close(536, text.Right, 0.01, text.Value);
+            Close(76, texts.Single(text => text.Value == "Total").X, 0.01, "Total");
+        },
+        ["TableGroupsFromObjects"] = run =>
+        {
+            var pdf = run.Open("deals.pdf");
+            var page = PageContent.Of(pdf.Pages.Single());
+            Equal("Customer|E-mail|Revenue|Margin|North|Fairhaven Boats|Second year|office@fairhaven.example|18,200|4,100|Tidewater Tours|9,400|-350|Total North|27,600|3,750|" +
+                "South|Hillside Farm|info@hillside.example|12,750|2,980|Total South|12,750|2,980", string.Join("|", page.Texts.Select(text => text.Value)));
+            Equal("-350", string.Join(", ", page.Texts.Where(text => text.Color.R > 0.6).Select(text => text.Value)), "in red");
+            Equal(8.0, page.Texts.Single(text => text.Value == "Second year").Size, "the smaller line");
+            // The links are underlined.
+            Equal(7, page.Lines.Where(line => line.Width == 0.5).Select(line => Math.Round(line.Y1, 2)).Distinct().Count(), "a line beneath each of the seven rows under the header");
+            True(page.Lines.All(line => line.IsHorizontal), "and no other");
+        },
+        ["TableBordersAndColors"] = run =>
+        {
+            var lines = PageContent.OfAll(run.Bytes("table-styled.pdf")).Single().Lines;
+            Equal("0.5, 0.5, 0.5, 0.5, 1, 1", string.Join(", ", lines.Select(line => line.Width.ToString(CultureInfo.InvariantCulture))), "thin lines beneath two rows of two cells, and one above the total");
+        },
         ["TableSpans"] = run =>
         {
             // In the order they are drawn: Monday, Morning, Algebra, Room 12, Biology, Lab 3.
@@ -789,7 +814,7 @@ public static class GuideTests
             {
                 var stamp = PageContent.Of(page).Texts.Where(text => text.Y < 72).ToList();
                 True(stamp.Count > 0, "the stamp is above the text of the page");
-                Close(page.Width - PdfUnit.Mm(10), stamp.Max(text => text.Right), 0.05, "the stamp ends 10 mm from the right edge");
+                Close(page.Width - PdfUnit.Mm(10), stamp.Max(text => text.ShownRight), 0.05, "the stamp ends 10 mm from the right edge");
                 Close(PdfUnit.Mm(10) + font.Ascent, stamp[0].Y, 1, "the top of the stamp is 10 mm from the top edge");
             }
         },
@@ -825,8 +850,8 @@ public static class GuideTests
             Close(PageSize.A4.Height, page.Width, 0.01, "A4 across");
             var lines = PageContent.Of(page).Texts.GroupBy(text => Math.Round(text.Y, 1)).OrderBy(line => line.Key).ToList();
             Equal(3, lines.Count, "the lines of the certificate: the long name takes one;");
-            foreach (var line in lines) Close(page.Width / 2, (line.Min(text => text.X) + line.Max(text => text.Right)) / 2, 1, "the middle of a line");
-            True(lines[1].Max(text => text.Right) - lines[1].Min(text => text.X) > 0.97 * (page.Width - PdfUnit.Mm(40)), "the name is as wide as the room between the margins");
+            foreach (var line in lines) Close(page.Width / 2, (line.Min(text => text.X) + line.Max(text => text.ShownRight)) / 2, 1, "the middle of a line");
+            True(lines[1].Max(text => text.ShownRight) - lines[1].Min(text => text.X) > 0.97 * (page.Width - PdfUnit.Mm(40)), "the name is as wide as the room between the margins");
             True(lines[0].Key > page.Height * 0.4 && lines[2].Key < page.Height * 0.6, "the three lines are in the middle of the page");
         },
         ["StampEveryPage"] = run =>
@@ -1033,7 +1058,7 @@ public static class GuideTests
             var texts = PageContent.Of(page).Texts;
             var boxes = Enumerable.Range(0, 3).Select(i => texts.Where(text => text.Y > 72 + i * 60 && text.Y < 72 + i * 60 + 40).ToList()).ToList();
             Equal(texts.Count, boxes.Sum(box => box.Count), "every line stands in a box");
-            True(texts.All(text => text.X >= 71.9 && text.Right <= 72 + 150.1), "no line is wider than its box");
+            True(texts.All(text => text.X >= 71.9 && text.ShownRight <= 72 + 150.1), "no line is wider than its box");
             string Text(int box) => string.Join(" ", boxes[box].OrderBy(text => text.Y).Select(text => text.Value.Trim()));
             Equal(14, boxes[0].Single().Size, "the short name has the largest size");
             Equal("The Honourable Society of Example Valley Residents", Text(1), "the long one is whole");
@@ -1161,7 +1186,7 @@ public static class GuideTests
             var logo = page.Pictures.Single();
             Close(left, logo.Area.X, 0.01, "the logo starts at the left margin");
             Close(90, logo.Area.Width, 0.01, "the width of the logo");
-            Close(right, page.Texts.Where(text => text.Value.Contains("Springfield")).Max(text => text.Right), 0.05, "the address ends at the right margin");
+            Close(right, page.Texts.Where(text => text.Value.Contains("Springfield")).Max(text => text.ShownRight), 0.05, "the address ends at the right margin");
             // Each label stands above its value.
             foreach (var (label, value) in new[] { ("Number", "R-1042"), ("Customer", "Jules Fairhaven"), ("Ready on", "12 March 2027") })
             {
@@ -1208,11 +1233,11 @@ public static class GuideTests
             double edge = PdfUnit.Mm(10);
             Equal(2, page.Lines.Count(line => line.IsVertical && (Math.Abs(line.X1 - edge) < 0.01 || Math.Abs(line.X1 - (PageSize.A5.Width - edge)) < 0.01)), "the sides of the frame");
             var title = page.Texts.Single(text => text.Value == "An evening of chamber music");
-            Close(PageSize.A5.Width / 2, (title.X + title.Right) / 2, 0.05, "the title is one line in the middle");
+            Close(PageSize.A5.Width / 2, (title.X + title.ShownRight) / 2, 0.05, "the title is one line in the middle");
             foreach (string time in new[] { "19:30", "20:05", "20:50", "21:25" })
             {
                 var at = page.Texts.Single(text => text.Value.EndsWith(time));
-                Close(PageSize.A5.Width - PdfUnit.Mm(20), at.Right, 0.05, time + " ends at the right margin");
+                Close(PageSize.A5.Width - PdfUnit.Mm(20), at.ShownRight, 0.05, time + " ends at the right margin");
                 True(page.Dots.Count(dot => Math.Abs(dot.Y - at.Y) < 0.05) > 10, "dots lead to " + time);
             }
         },
@@ -1232,7 +1257,7 @@ public static class GuideTests
             }
             // The amounts end above each other, at the padding of the last column: those of the lines and the totals.
             var ends = PageContent.Of(pdf.Pages[1]).Texts.GroupBy(text => Math.Round(text.Y, 1)).OrderBy(line => line.Key)
-                .Select(line => line.Max(text => text.Right)).SkipLast(1).ToList();
+                .Select(line => line.Max(text => text.ShownRight)).SkipLast(1).ToList();
             True(ends.Count(end => Math.Abs(end - (PageSize.A4.Width - PdfUnit.Mm(20) - 4)) < 0.05) >= 5, "the header, the last lines and the three totals end at the same place");
             Pages(run, "invoice-2027-015.pdf", 1);
         },

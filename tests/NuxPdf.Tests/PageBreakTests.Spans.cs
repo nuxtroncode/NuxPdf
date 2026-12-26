@@ -157,8 +157,8 @@ public static partial class PageBreakTests
         // The row runs over its page and is reported; the cell goes on after it.
         var warning = Assert.Single(doc.Warnings);
         Equal(LayoutWarningKind.RowTallerThanPage, warning.Kind);
-        int on = pages.FindIndex(page => page.Texts.Any(text => text.Value == "Q001"));
-        True(pages[on].Texts.Any(text => text.Value.StartsWith('S')) && pages[on + 1].Texts.Any(text => text.Value.StartsWith('S')), $"the cell is on the page of the tall row and the next: {Where(pages, "S", "Q")}");
+        int on = pages.FindIndex(page => page.Texts.Any(text => text.Shown == "Q001"));
+        True(pages[on].Texts.Any(text => text.Shown.StartsWith('S')) && pages[on + 1].Texts.Any(text => text.Shown.StartsWith('S')), $"the cell is on the page of the tall row and the next: {Where(pages, "S", "Q")}");
     }
 
     [Theory]
@@ -229,7 +229,7 @@ public static partial class PageBreakTests
         NothingBeneath(pages, 280);
         True(pages.Count >= 3, $"pages: {pages.Count}");
         for (int p = 1; p < pages.Count; p++)
-            True(pages[p].Texts.Any(text => text.Value == "HA" && text.Artifact is not null), $"page {p + 1} repeats the header row as an artifact");
+            True(pages[p].Texts.Any(text => text.Shown == "HA" && text.Artifact is not null), $"page {p + 1} repeats the header row as an artifact");
     }
 
     [Theory]
@@ -259,7 +259,7 @@ public static partial class PageBreakTests
         {
             // The label's column is 80 points wide; the shading of the header row in it is 21 points high.
             True(pages[p].Fills.Any(f => Math.Abs(f.Area.X - 72) < 1 && Math.Abs(f.Area.Width - 80) < 1 && f.Area.Height > 30), $"page {p + 1} has the shading of the label");
-            var year = Assert.Single(pages[p].Texts, text => text.Value == "Year");
+            var year = Assert.Single(pages[p].Texts, text => text.Shown == "Year");
             Equal(tagged && p > 0, year.Artifact is not null, $"page {p + 1}: the repeated header row is an artifact:");
         }
         Assert.Empty(doc.Warnings);
@@ -381,11 +381,11 @@ public static partial class PageBreakTests
 
     /// <summary>
     /// A group that fits on its page is laid out as it was before NUXPDF-94, to the byte: the change divides only
-    /// groups that do not fit.
+    /// groups that do not fit. The tagged file has another value since NUXPDF-204: its lines end with a space.
     /// </summary>
     [Theory]
     [InlineData(false, "523d18f0b69a384753e2380386eb5eacad1c56214a84184fc37002f0282cb658")]
-    [InlineData(true, "0f030c225b55f07379d64f6d01461138080d5b387b4624fb251efc97bb00288f")]
+    [InlineData(true, "a87bcd65f1c8ad4eee19339a3c3f4e308024f977bd164c124229d75d996c9ec1")]
     public static void AGroupThatFitsOnItsPageGivesTheBytesItAlwaysGave(bool tagged, string sha256)
     {
         var doc = Doc(out var s);
@@ -428,7 +428,7 @@ public static partial class PageBreakTests
     }
 
     /// <summary>The y of the one text with this value on the page.</summary>
-    private static double At(PageContent page, string text) => Assert.Single(page.Texts, t => t.Value == text).Y;
+    private static double At(PageContent page, string text) => Assert.Single(page.Texts, t => t.Shown == text).Y;
 
     [Theory]
     [InlineData(20, "S18 P1 Q1 | S2 R1 N1")]
@@ -467,7 +467,7 @@ public static partial class PageBreakTests
         var pages = Pages(doc);
         AllOnce(pages, 280, ("P", 1), ("Q", 1), ("R", 1), ("N", 1), ("S", Math.Min(lines, 23)));
         NothingBeneath(pages, 280);
-        True(pages.SelectMany(page => page.Texts).Where(text => text.Value.StartsWith('S') && int.Parse(text.Value[1..]) <= 23).All(text => text.Clip is not { } clip || text.Y < clip.Bottom), "the lines are inside the cell");
+        True(pages.SelectMany(page => page.Texts).Where(text => text.Shown.StartsWith('S') && int.Parse(text.Shown[1..]) <= 23).All(text => text.Clip is not { } clip || text.Y < clip.Bottom), "the lines are inside the cell");
         if (lines <= 23)
         {
             Assert.Empty(doc.Warnings);
@@ -573,7 +573,7 @@ public static partial class PageBreakTests
         Equal(expected, Where(pages, "S", "P", "Q", "R", "W"));
         AllOnce(pages, 280, ("S", 40), ("P", 1), ("Q", 1), ("R", 1), ("W", 1));
         NothingBeneath(pages, 280);
-        foreach (var page in pages) True(At(page, "HEAD") < page.Texts.Where(text => text.Value.StartsWith('S')).Min(text => text.Y), "the header row is above the cell");
+        foreach (var page in pages) True(At(page, "HEAD") < page.Texts.Where(text => text.Shown.StartsWith('S')).Min(text => text.Y), "the header row is above the cell");
         Assert.Empty(doc.Warnings);
     }
 
@@ -738,7 +738,7 @@ public static partial class PageBreakTests
 
     // For each page: how many header rows, and how many lines of the cell that spans rows.
     private static string Heads(List<PageContent> pages) =>
-        string.Join(" | ", pages.Select(page => page.Texts.Count(x => x.Value == "HEAD") + "+" + page.Texts.Count(x => x.Value.StartsWith('S'))));
+        string.Join(" | ", pages.Select(page => page.Texts.Count(x => x.Shown == "HEAD") + "+" + page.Texts.Count(x => x.Shown.StartsWith('S'))));
 
     [Fact]
     public static void ACellThatIsCutOffGetsNoTallerForAPieceThatIsNotDivided()
@@ -809,7 +809,7 @@ public static partial class PageBreakTests
         Equal(LayoutWarningKind.SpanTallerThanPage, warning.Kind);
         True(warning.Message.StartsWith("Row 2 "), warning.Message);
         True(warning.Message.Contains("the page has room for 60 points of this one"), warning.Message);
-        Equal(warning.PageNumber, pages.FindIndex(page => page.Texts.Any(text => text.Value == "Q001")) + 1, "the page of the warning:");
+        Equal(warning.PageNumber, pages.FindIndex(page => page.Texts.Any(text => text.Shown == "Q001")) + 1, "the page of the warning:");
     }
 
     [Fact]
@@ -953,7 +953,7 @@ public static partial class PageBreakTests
         AllOnce(pages, 280, ("S", 10), ("P", 1), ("Q", 1));
         NothingBeneath(pages, 280);
         Equal(2, pages.Count, "pages");
-        foreach (var page in pages) Assert.Single(page.Texts, text => text.Value == "HEAD");
+        foreach (var page in pages) Assert.Single(page.Texts, text => text.Shown == "HEAD");
         Assert.Empty(doc.Warnings);
     }
 
@@ -974,7 +974,7 @@ public static partial class PageBreakTests
         AllOnce(pages, 280, ("S", 40), ("P", 1), ("Q", 1));
         NothingBeneath(pages, 280);
         Equal(" | S19 P1 Q1 | S19 | S2", Where(pages, "S", "P", "Q").Replace("  ", " "));
-        Assert.Single(pages.SelectMany(page => page.Texts), text => text.Value == "HEAD");
+        Assert.Single(pages.SelectMany(page => page.Texts), text => text.Shown == "HEAD");
         Assert.Empty(doc.Warnings);
     }
 

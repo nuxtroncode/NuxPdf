@@ -141,6 +141,123 @@ internal static class RandomDocuments
     }
 
     /// <summary>
+    /// Gives about half of the tables a line beneath each row (<see cref="Table.RowBorder"/>), some of them with the grid
+    /// and some without. It takes numbers of its own, as <see cref="KeepRows"/> does. Returns how many tables have it.
+    /// </summary>
+    public static int LinesBeneathRows(Document doc, Random r)
+    {
+        int tables = 0;
+        foreach (var section in doc.Sections) { In(section); In(section.Header); In(section.Footer); }
+        return tables;
+
+        void In(BlockContainer container)
+        {
+            foreach (var block in container.Blocks)
+            {
+                if (block is TextFrame frame) In(frame.Content);
+                if (block is not Table table) continue;
+                if (r.Next(2) == 0) { table.RowBorder = new PdfPen(PdfColor.LightGray, 0.25 + r.Next(3)); tables++; }
+                if (r.Next(2) == 0) table.Border = null;
+                foreach (var row in table.Rows) foreach (var cell in row.Cells) In(cell);
+            }
+        }
+    }
+
+    /// <summary>What a row of <see cref="AddObjectTables"/> is made from.</summary>
+    internal sealed record Item(string Name, int Count, decimal? Price, DateOnly Date, string? Note);
+
+    /// <summary>
+    /// Adds tables made from objects (<see cref="Table{T}"/>) to the text, the header and the cells of a document, with
+    /// groups, totals, empty lists and lines beneath rows; or, with <paramref name="byHand"/>, the same tables made cell by
+    /// cell without anything of <see cref="Table{T}"/>. It takes numbers of its own, the same ones for both. Returns how
+    /// many tables it added.
+    /// </summary>
+    public static int AddObjectTables(Document doc, Random r, bool byHand)
+    {
+        var culture = System.Globalization.CultureInfo.GetCultureInfo(new[] { "en-GB", "de-DE", "fr-CH", "ar-EG" }[r.Next(4)]);
+        int tables = 0;
+        foreach (var section in doc.Sections)
+        {
+            if (r.Next(3) == 0) ObjectTable(section.Header, 2);
+            for (int k = 1 + r.Next(3); k > 0; k--) ObjectTable(section, 40);
+            var outer = section.AddTable();
+            outer.AddColumn();
+            ObjectTable(outer.AddRow()[0], 8);
+        }
+        return tables;
+
+        void ObjectTable(BlockContainer into, int most)
+        {
+            tables++;
+            Table<Item>? typed = byHand ? null : into.AddTable<Item>(culture);
+            Table table = typed ?? into.AddTable();
+            var line = r.Next(2) == 0 ? new PdfPen(PdfColor.LightGray, 0.5) : null;
+            if (r.Next(3) == 0 || line != null) table.Border = null;
+            if (typed != null) typed.RowBorder = line;
+            table.CellPadding = r.Next(5);
+            double? width = r.Next(2) == 0 ? 40 + r.Next(60) : null;
+            string[] headers = ["Name", "Count", "Price", "Date", "Note"];
+            string numbers = r.Next(2) == 0 ? "N2" : "0.0";
+            if (typed != null)
+            {
+                typed.AddColumn(headers[0], item => item.Name);
+                typed.AddColumn(headers[1], item => item.Count, width: width);
+                typed.AddColumn(headers[2], item => item.Price, numbers, width);
+                typed.AddColumn(headers[3], item => item.Date, "d MMM yyyy", alignment: TextAlignment.Center);
+                typed.AddColumn(headers[4], (cell, item) => { if (item.Note != null) cell.AddParagraph(item.Note); });
+            }
+            else
+            {
+                table.AddColumn();
+                table.AddColumn(width, TextAlignment.Right);
+                table.AddColumn(width, TextAlignment.Right);
+                table.AddColumn(null, TextAlignment.Center);
+                table.AddColumn();
+                table.AddHeaderRow(headers);
+            }
+            for (int groups = r.Next(4); groups > 0; groups--)
+            {
+                Lined(typed != null ? typed.AddSpanningRow("Group " + groups) : Across("Group " + groups));
+                var items = Enumerable.Range(0, r.Next(3) == 0 ? 0 : r.Next(most)).Select(i => new Item(RandomText(r, 1 + r.Next(5)), r.Next(100000), r.Next(4) == 0 ? null : r.Next(1000000) / 100m, new DateOnly(2027, 1 + r.Next(12), 1 + r.Next(28)), r.Next(2) == 0 ? "note" : null)).ToList();
+                decimal sum = items.Sum(item => item.Price ?? 0);
+                if (typed != null)
+                {
+                    typed.AddRows(items, "nothing");
+                    typed.AddTotalRow("Total", sum, null, "x");
+                    continue;
+                }
+                foreach (var item in items)
+                {
+                    var row = table.AddRow(item.Name, item.Count.ToString(culture), item.Price?.ToString(numbers, culture) ?? "", item.Date.ToString("d MMM yyyy", culture));
+                    var note = row.AddCell();
+                    if (item.Note != null) note.AddParagraph(item.Note);
+                    Lined(row);
+                }
+                if (items.Count == 0) Lined(Across("nothing"));
+                table.Rows[^1].KeepWithNext = true;
+                var total = table.AddRow();
+                total.AddCell("Total", columnSpan: 2).Alignment = TextAlignment.Left;
+                total.AddCell(sum.ToString(numbers, culture));
+                total.AddCell();
+                total.AddCell("x");
+                Lined(total);
+            }
+
+            TableRow Across(string text)
+            {
+                var row = table.AddRow();
+                row.AddCell(text, columnSpan: 5).Alignment = TextAlignment.Left;
+                return row;
+            }
+
+            void Lined(TableRow row)
+            {
+                if (byHand && line != null) foreach (var cell in row.Cells) cell.Borders = new Borders { Bottom = line };
+            }
+        }
+    }
+
+    /// <summary>
     /// Empties the header and the footer of each section where they leave no room for the text. The text then gets
     /// a third of the page (NUXPDF-117), and the large tables of these documents come to 50,000 pages and more, which
     /// take a minute each. LayoutTests keeps the headers in some documents that are shorter.

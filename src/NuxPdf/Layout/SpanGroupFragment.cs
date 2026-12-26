@@ -549,6 +549,8 @@ internal sealed class SpanGroupFragment : TableRowsFragment
 
     // ---- drawing --------------------------------------------------------------------------
 
+    internal override void StartsPart() => Row(0).StartsPart();
+
     /// <summary>Gives each cell the height of its rows in this part, summed as the table summed them.</summary>
     private void Arrange()
     {

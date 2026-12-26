@@ -659,7 +659,9 @@ public sealed class Paragraph : Block
     /// <summary>
     /// Structure type for tagged output. A paragraph that does not set it is "H1" to "H6" when its named
     /// style has an outline level of 1 to 6, as the heading styles have, and otherwise "P"; it reads null for
-    /// "P". Setting null makes the paragraph a "P" whatever its style says.
+    /// "P". Setting null makes the paragraph a "P" whatever its style says. A paragraph with a <see cref="ListMarker"/> is
+    /// an item of a list, and a type other than "P", such as "BlockQuote", is within that item; a heading stays a heading,
+    /// with its marker in it.
     /// </summary>
     public string? StructureType
     {
@@ -729,38 +731,43 @@ public sealed class Paragraph : Block
     /// The text on one line, for a bookmark, an entry of a contents list or a message. Line breaks and tabs that follow
     /// one another, with the spaces beside them, are one space, and nothing at the start or the end.
     /// </summary>
-    internal string PlainText
+    internal string PlainText => TextOnOneLine(null);
+
+    // The numbers are what the page numbers, page counts and page references in it show. Without them they are left out.
+    private string TextOnOneLine(Func<Inline, int>? numbers)
     {
-        get
+        string text = string.Concat(Inlines.Select(i => i.Kind switch { InlineKind.Text => i.Text, InlineKind.LineBreak => "\n", InlineKind.Tab => "\t", _ => numbers?.Invoke(i).ToString() ?? "" }));
+        int at = text.AsSpan().IndexOfAny(Breaks);
+        if (at < 0) return text;
+        var line = new System.Text.StringBuilder(text.Length);
+        for (int from = 0; ;)
         {
-            string text = string.Concat(Inlines.Select(i => i.Kind switch { InlineKind.Text => i.Text, InlineKind.LineBreak => "\n", InlineKind.Tab => "\t", _ => "" }));
-            int at = text.AsSpan().IndexOfAny(Breaks);
-            if (at < 0) return text;
-            var line = new System.Text.StringBuilder(text.Length);
-            for (int from = 0; ;)
-            {
-                line.Append(text.AsSpan(from, at - from).TrimEnd(' '));
-                for (from = at; from < text.Length && (text[from] == ' ' || Breaks.Contains(text[from]));) from++;
-                if (from == text.Length) return line.ToString();
-                if (line.Length > 0) line.Append(' ');
-                int next = text.AsSpan(from).IndexOfAny(Breaks);
-                if (next < 0) return line.Append(text, from, text.Length - from).ToString();
-                at = from + next;
-            }
+            line.Append(text.AsSpan(from, at - from).TrimEnd(' '));
+            for (from = at; from < text.Length && (text[from] == ' ' || Breaks.Contains(text[from]));) from++;
+            if (from == text.Length) return line.ToString();
+            if (line.Length > 0) line.Append(' ');
+            int next = text.AsSpan(from).IndexOfAny(Breaks);
+            if (next < 0) return line.Append(text, from, text.Length - from).ToString();
+            at = from + next;
         }
     }
     /// <summary>
     /// The text of a heading in the bookmarks and in a contents list: with its <see cref="ListMarker"/>, where that is a
     /// number or a word, such as "2.1". A bullet says nothing there.
     /// </summary>
-    internal string TitleText
+    /// <param name="page">The number of the page the heading is on.</param>
+    /// <param name="pageCount">The number of the last page, as the heading shows it.</param>
+    /// <param name="pages">The pages the bookmarks are on, for the page references in it.</param>
+    internal string TitleText(int page, int pageCount, IReadOnlyDictionary<object, int> pages)
     {
-        get
+        string marker = ListMarker?.Trim() ?? "", text = TextOnOneLine(inline => inline.Kind switch
         {
-            string marker = ListMarker?.Trim() ?? "";
-            if (!marker.EnumerateRunes().Any(rune => System.Text.Rune.IsLetter(rune) || System.Text.Rune.IsNumber(rune))) return PlainText;
-            return string.IsNullOrWhiteSpace(PlainText) ? marker : marker + " " + PlainText;
-        }
+            InlineKind.PageNumber => page,
+            InlineKind.PageCount => pageCount,
+            _ => pages.GetValueOrDefault(inline.Target!),
+        });
+        if (!marker.EnumerateRunes().Any(rune => System.Text.Rune.IsLetter(rune) || System.Text.Rune.IsNumber(rune))) return text;
+        return string.IsNullOrWhiteSpace(text) ? marker : marker + " " + text;
     }
 
     private static readonly System.Buffers.SearchValues<char> Breaks = System.Buffers.SearchValues.Create("\t\n\v\f\r\u2028\u2029");
@@ -1047,16 +1054,25 @@ public class BlockContainer
     /// table.AddColumn(80, TextAlignment.Right);
     /// // No boxes, a colored head, and a thin line beneath each row.
     /// table.Border = null;
+    /// table.RowBorder = new PdfPen(PdfColor.LightGray, 0.5);
     /// table.CellPadding = 6;
     /// var head = table.AddHeaderRow("Item", "Amount");
     /// head.Background = PdfColor.FromHex("#5B3A8C");
     /// head.TextStyle = new TextStyle { Bold = true, Color = PdfColor.White };
-    /// var row = table.AddRow("Consulting", "1,200.00");
-    /// foreach (var cell in row.Cells) cell.Borders = new Borders { Bottom = new PdfPen(PdfColor.LightGray, 0.5) };
+    /// table.AddRow("Consulting", "1,200.00");
     /// doc.Save("table.pdf");
     /// </code>
     /// </example>
     public Table AddTable() => Add(new Table());
+    /// <summary>
+    /// Adds an empty table whose rows are made from objects of one type and returns it, to be given columns and objects:
+    /// see <see cref="Table{T}"/>.
+    /// </summary>
+    /// <param name="culture">The culture that numbers and dates are written with, such as
+    /// <c>CultureInfo.GetCultureInfo("en-GB")</c>.</param>
+    /// <typeparam name="T">The type of the objects.</typeparam>
+    /// <exception cref="ArgumentNullException"><paramref name="culture"/> is null.</exception>
+    public Table<T> AddTable<T>(System.Globalization.CultureInfo culture) => Add(new Table<T>(culture));
     /// <summary>Adds a box placed at a fixed position on the page; see <see cref="TextFrame"/>.</summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="left"/> or <paramref name="top"/> is infinite or not a number, or
     /// <paramref name="width"/> is below 0, infinite or not a number.</exception>
@@ -1217,6 +1233,11 @@ public sealed class TextFrame : Block
     public Paragraph AddParagraph(string text, string style) => Content.AddParagraph(text, style);
     /// <summary>Adds an empty table to the frame and returns it, to be given columns and rows.</summary>
     public Table AddTable() => Content.AddTable();
+    /// <summary>Adds an empty table whose rows are made from objects of one type, as <see cref="BlockContainer.AddTable{T}"/> does.</summary>
+    /// <param name="culture">The culture that numbers and dates are written with.</param>
+    /// <typeparam name="T">The type of the objects.</typeparam>
+    /// <exception cref="ArgumentNullException"><paramref name="culture"/> is null.</exception>
+    public Table<T> AddTable<T>(System.Globalization.CultureInfo culture) => Content.AddTable<T>(culture);
     /// <summary>
     /// Adds an image to the frame and returns its block, as <see cref="BlockContainer.AddImage"/> does.
     /// </summary>
@@ -1257,6 +1278,9 @@ public sealed class TableColumn
     /// cell, and one other than left on a paragraph, win over it.
     /// </summary>
     public TextAlignment Alignment { get; set; } = TextAlignment.Left;
+
+    /// <summary>What the column shows of an object, where a <see cref="Table{T}"/> made it with a header.</summary>
+    internal object? Shows;
 }
 
 /// <summary>
@@ -1510,8 +1534,20 @@ public sealed class TableRow
 /// A table with more columns makes <see cref="Document.Render"/>, the Save methods and <see cref="Document.ToRtf"/>
 /// throw <see cref="InvalidOperationException"/>. A cell that covers more than 1,000 columns is refused where it is made.
 /// </remarks>
-public sealed class Table : Block
+public class Table : Block
 {
+    /// <summary>Makes an empty table, as <see cref="BlockContainer.AddTable"/> does.</summary>
+    /// <exception cref="NotSupportedException">It is called by a class of a program that derives from this one.</exception>
+    public Table()
+    {
+        // It can be allowed later, and could not be taken back.
+        if (GetType() != typeof(Table))
+            throw new NotSupportedException($"The class {GetType().Name} derives from Table, which is not supported. Make a table with AddTable(), or AddTable<T>(culture) for rows from objects, and put what you add in a method that is given the table.");
+    }
+
+    /// <summary>For <see cref="Table{T}"/>.</summary>
+    private protected Table(bool ofObjects) { }
+
     /// <summary>The most columns a table has.</summary>
     internal const int MostColumns = 1000;
 
@@ -1669,6 +1705,30 @@ public sealed class Table : Block
     private double _cellPadding = 4;
     /// <summary>Grid line pen, or null for no borders.</summary>
     public PdfPen? Border { get; set; } = new(PdfColor.Gray, 0.5);
+    /// <summary>
+    /// The pen for a line beneath each row that is not a header row, the last one too, or null, the default, for none.
+    /// It takes the place of <see cref="Border"/> there and leaves its other lines: for lines beneath the rows alone,
+    /// set <see cref="Border"/> to null as well. A cell with <see cref="TableCell.Borders"/> of its own has only those:
+    /// with <see cref="Borders.None"/> it has no line beneath it. A row that is divided between pages has the line
+    /// beneath each of its parts. With both pens, a page that the table goes on to starts as the first one does: the edge
+    /// beneath the repeated header rows, or at the top where there are none, is <see cref="Border"/>.
+    /// </summary>
+    public PdfPen? RowBorder { get; set; }
+
+    /// <summary>
+    /// The borders of the cells without borders of their own: in a header row, in the first row beneath those, and in the
+    /// rows after it. The top of the last is the line beneath the row above, which would otherwise be drawn over.
+    /// </summary>
+    internal Borders?[] DefaultBorders()
+    {
+        var grid = Border is null ? null : Borders.All(Border);
+        if (RowBorder is null) return [grid, grid, grid];
+        Borders Beneath(PdfPen? top) => new() { Left = Border, Top = top, Right = Border, Bottom = RowBorder };
+        return [grid, Beneath(Border), Beneath(Border is null ? null : RowBorder)];
+    }
+
+    /// <summary>Which of <see cref="DefaultBorders"/> a row has.</summary>
+    internal static int BordersOf(int row, int headerRows) => Math.Clamp(row - headerRows + 1, 0, 2);
     /// <summary>Formatting for all text in the table. The style of a row or a cell wins over it.</summary>
     public TextStyle TextStyle { get; set; } = new();
     /// <summary>
@@ -1725,6 +1785,22 @@ public sealed class Table : Block
             if (cells[i] is null)
                 throw new ArgumentNullException(nameof(cells), string.Create(System.Globalization.CultureInfo.InvariantCulture,
                     $"{nameof(cells)}[{i}] is null. Give an empty string for an empty cell."));
+    }
+
+    /// <summary>
+    /// Adds a row at the bottom with one cell across the table, such as the name of a group or "No entries", and returns
+    /// it. The cell covers the columns that were added before; in a table without any, as many as the cells of its first
+    /// row. The text stands at the left, whatever the alignment of the first column is.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
+    public TableRow AddSpanningRow(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        int columns = ColumnList.Count > 0 || RowList.Count == 0 ? ColumnList.Count : RowList[0].CellList.Sum(cell => cell.ColumnSpan);
+        var r = new TableRow { Table = this };
+        r.AddCell(text, columnSpan: Math.Clamp(columns, 1, MostColumns)).Alignment = TextAlignment.Left;
+        RowList.Add(r);
+        return r;
     }
 
     /// <summary>Adds a bold row that repeats on every page.</summary>

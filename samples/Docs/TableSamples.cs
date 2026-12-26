@@ -32,8 +32,9 @@ public static class TableSamples
         var section = doc.AddSection();
 
         var table = section.AddTable();
-        // No lines around the cells. A cell can still have lines of its own.
+        // No lines around the cells, but a thin one beneath each row. A cell can still have lines of its own.
         table.Border = null;
+        table.RowBorder = new PdfPen(PdfColor.LightGray, 0.5);
         table.CellPadding = 6;
         table.AddColumn();
         table.AddColumn(90, TextAlignment.Right);

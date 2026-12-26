@@ -621,6 +621,9 @@ public sealed class PdfRef : PdfObject
     /// <summary>The object, or null while it was not read from its file. Asking for it reads nothing.</summary>
     internal PdfObject? AsRead => _value;
 
+    /// <summary>For the copy of an object that is only a reference to another in the file it was imported from: it is written as that, not as the object it leads to.</summary>
+    internal bool OnlyAReferenceInItsFile;
+
     /// <summary>
     /// For a reference the reader of a file made: the generation that the first reference the file wrote to
     /// the object gave, until the object is read, when the two are compared. <see cref="NotAsked"/> before

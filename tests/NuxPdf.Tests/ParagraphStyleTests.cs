@@ -1783,7 +1783,8 @@ public static class ParagraphStyleTests
         Equal("Document,TOC,H1,H2,H1,H1,H1,P", Regex.Replace(Structure(pdf), "(TOCI,P,(Link,)+)+", ""), "the structure");
         Equal(5, Regex.Matches(Structure(pdf), "TOCI").Count, "the entries of the contents list");
         Equal(5, pdf.Pages.Count, "each paragraph in the chapter style starts a page");
-        Equal("One,One point one,Two,Three,A", string.Join(",", Runs(pdf.Pages[0]).Where(run => run.Size == 11 && char.IsLetter(run.Text[0])).Select(run => run.Text)), "the contents list names them");
+        // Each with the space that its tab stands for.
+        Equal("One ,One point one ,Two ,Three ,A ", string.Join(",", Runs(pdf.Pages[0]).Where(run => run.Size == 11 && char.IsLetter(run.Text[0])).Select(run => run.Text)), "the contents list names them");
         var one = RunOf(Runs(pdf.Pages[1]), "One");
         Equal("Helvetica-Bold 26", $"{one.Font} {one.Size}", "the look of its own style, with what that takes from the heading style");
         Equal("Helvetica-BoldOblique 26", $"{RunOf(Runs(pdf.Pages[4]), "A").Font} {RunOf(Runs(pdf.Pages[4]), "A").Size}");

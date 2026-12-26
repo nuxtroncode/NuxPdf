@@ -176,6 +176,38 @@ public static class LayoutTests
         True(doc.ToRtf().Contains("FrameCell"), "RTF keeps the frame content");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public static void ANumberInAHeadingIsInItsBookmarkAndInTheContentsListToo(bool tagged)
+    {
+        // NUXPDF-202: "See page 7" had the bookmark "See page ". The second letter counts its pages from 11.
+        var doc = new Document { Font = PdfFontFamily.Helvetica, FontSize = 11, Tagged = tagged };
+        var first = doc.AddSection();
+        first.AddTableOfContents();
+        first.AddPageBreak();
+        first.AddHeading("See page ").AddPageReference("target").AddText(", not ").AddPageReference("nowhere").ListMarker = "1.";
+        first.AddHeading("Page ").AddPageNumber().AddLineBreak().AddText("of ").AddPageCount();
+        var second = doc.AddSection();
+        second.FirstPageNumber = 11;
+        second.AddParagraph("A page before it");
+        second.AddPageBreak();
+        var table = second.AddTable();
+        for (int i = 0; i < 60; i++) table.AddRow("Row " + i);
+        table.AddRow()[0].AddHeading("Cell on ").AddPageNumber().AddText(" of ").AddPageCount().Bookmark = "target";
+        second.AddPageBreak();
+        second.AddParagraph("The last page");
+
+        byte[] saved = TestOutput.Record(doc.ToArray());
+        string[] titles = ["1. See page 13, not 0", "Page 2 of 2", "Cell on 13 of 14"];
+        Assert.Equal(titles, PdfDocument.Open(saved).Outline.Items.Select(item => item.Title));
+        var pages = PageContent.OfAll(saved);
+        string Flat(int page) => string.Join(' ', string.Join(' ', pages[page].Texts.Select(text => text.Value)).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).Replace(" ,", ",");
+        foreach (string title in titles) Assert.Contains(title, Flat(0));
+        Assert.Contains(titles[1], Flat(1));
+        Assert.Contains(titles[2], Flat(4));
+    }
+
     [Fact]
     public static void TableOfContentsBookmarksAndReferences()
     {
@@ -195,7 +227,7 @@ public static class LayoutTests
         var pdf = RoundTrip(rendered);
         Equal(2, pdf.Pages.Count);
         var first = ContentOf(pdf.Pages[0]);
-        True(first.Contains("(Second child) Tj") && first.Contains("(2) Tj"), "contents lists headings with their page");
+        True(first.Contains("(Second child ) Tj") && first.Contains("(2) Tj"), "contents lists headings with their page");
         True(first.Contains("(See page 2 or ) Tj") || first.Contains("(2)"), "page reference resolved");
         var links = pdf.Pages[0].Dictionary.GetArray("Annots")!.Items.Select(a => (PdfDictionary)a.Resolve()).ToList();
         True(links.Count >= 5, $"contents entries and inline links are clickable ({links.Count})");
@@ -360,9 +392,10 @@ public static class LayoutTests
         s.AddTextFrame(300, 300, 150).Content.AddHeading("Frame heading", 2);
         string content = ContentOf(RoundTrip(doc.Render()).Pages[0]);
         var shown = Regex.Matches(content, @"\(((?:[^()\\]|\\.)*)\)\s*Tj").Select(m => m.Groups[1].Value).ToList();
-        Equal(2, shown.Count(text => text == "Top heading"), "a heading placed directly in the section is shown in the contents list and in the text");
+        // In the contents list a heading ends with the space that its tab stands for.
+        Equal("Top heading |Top heading", string.Join("|", shown.Where(text => text.Trim() == "Top heading")), "a heading placed directly in the section is shown in the contents list and in the text");
 
-        Equal(2, shown.Count(text => text == heading), $"'{heading}' is shown in the contents list and where it was put");
+        Equal(heading + " |" + heading, string.Join("|", shown.Where(text => text.Trim() == heading)), $"'{heading}' is shown in the contents list and where it was put");
     }
 
     [Fact]

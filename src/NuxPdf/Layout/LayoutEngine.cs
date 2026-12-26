@@ -76,19 +76,26 @@ internal sealed class LayoutContext
     /// </summary>
     public Dictionary<LineFragment, CutWord>? CutLines;
 
-    private List<(Paragraph Heading, int Level, bool Inside)>? _headings;
+    private List<(Paragraph Heading, int Level, bool Inside, int Run)>? _headings;
+    /// <summary>The number of the last page of each run of sections that are numbered on, as this pass guesses it.</summary>
+    public IReadOnlyList<int> PageCounts = [];
 
     /// <summary>
     /// The headings of the document in the order they were added, with their levels: those in the text of its
     /// sections, and those inside the cells of tables and text frames there. A contents list names them. Found once for each pass.
     /// </summary>
-    public List<(Paragraph Heading, int Level, bool Inside)> Headings
+    public List<(Paragraph Heading, int Level, bool Inside, int Run)> Headings
     {
         get
         {
             if (_headings != null) return _headings;
-            _headings = new List<(Paragraph, int, bool)>();
-            foreach (var section in Document?.SectionList ?? new List<Section>()) FindIn(section, inside: false);
+            _headings = new List<(Paragraph, int, bool, int)>();
+            int run = -1;
+            foreach (var section in Document?.SectionList ?? new List<Section>())
+            {
+                if (run < 0 || section.FirstPageNumber != null) run++;
+                FindIn(section, inside: false);
+            }
             return _headings;
 
             void FindIn(BlockContainer container, bool inside)
@@ -97,7 +104,7 @@ internal sealed class LayoutContext
                     switch (block)
                     {
                         // A paragraph is listed by the level it has, from itself or from its style.
-                        case Paragraph p: if (Styles.HeadingOf(p).OutlineLevel is > 0 and var level) _headings.Add((p, level, inside)); break;
+                        case Paragraph p: if (Styles.HeadingOf(p).OutlineLevel is > 0 and var level) _headings.Add((p, level, inside, run)); break;
                         case TextFrame frame: FindIn(frame.Content, inside: true); break;
                         case Table table: foreach (var row in table.RowList) foreach (var cell in row.CellList) FindIn(cell, inside: true); break;
                     }
@@ -145,11 +152,17 @@ internal sealed class RenderContext
     public bool Tagged;
     public readonly Dictionary<object, (PdfPage Page, double Top)> Targets = new();
     public readonly List<(PdfPage.PendingLink Link, object Target, int PageNumber)> PendingLinks = new();
+    /// <summary>The links in the headers and footers of a tagged document, page by page, with the words of each.</summary>
+    public readonly List<((string? Link, object? Target, string Label) Same, PdfPage Page, PdfRef Annot)> FurnitureLinks = new();
     private readonly List<(int Level, PdfOutlineItem Item)> _outlineStack = new();
     /// <summary>The number of the page that is being drawn, counted through the file; the first page is 1.</summary>
     public int PageNumber;
     /// <summary>The number that page shows, which starts again with a section that says so (<see cref="Section.FirstPageNumber"/>).</summary>
     public int ShownNumber;
+    /// <summary>What a page count in the text of that page shows.</summary>
+    public int PageCount;
+    /// <summary>The numbers of the pages that bookmarks and headings are on, as a page reference shows them.</summary>
+    public required Dictionary<object, int> KnownPages;
     /// <summary>
     /// Set while a fragment is drawn as an artifact as a whole: "Header" or "Footer" for what is at the top and
     /// the bottom of every page, "" for a header row that is repeated on a later page. Null for content.
@@ -603,12 +616,17 @@ internal sealed class LineFragment : Fragment
     /// </summary>
     public double SpaceExtra;
     public bool Justified => SpaceExtra != 0;
+    /// <summary>
+    /// Whether the text goes on in the next line with another word: the line is broken at spaces, at a tab or by the
+    /// program. It is not where it is broken inside a word, nor is the last line. The tags say so with a space.
+    /// </summary>
+    public bool EndsWord;
     /// <summary>For a line in a cell that shows the number of its page: what is on it on a given page (<see cref="NumberedParagraph"/>).</summary>
     public Func<int, (List<Piece> Pieces, double SpaceExtra)>? OnPage;
     public Piece? Marker;
     public PdfStructureElement? MarkerTag;
     public List<object>? AnchorKeys;
-    public (int Level, string Title)? Outline;
+    public (int Level, Paragraph Heading)? Outline;
     /// <summary>
     /// How far above the line a link or a bookmark to it leads: to the top of the box, for the first line of a
     /// paragraph with a border line above it.
@@ -634,7 +652,7 @@ internal sealed class LineFragment : Fragment
             // The paragraph itself is the first key, and its bookmark the second.
             if (AnchorKeys is [var paragraph, string name] && !rc.Repeated) rc.NoteBookmark(name, paragraph);
             // What is on every page is not a place in the document: a heading there is no bookmark.
-            if (Outline is { } o && rc.Furniture is null && !rc.Repeated) rc.AddOutline(o.Level, o.Title, g.Page, Math.Max(0, y - TargetAbove - 4));
+            if (Outline is { } o && rc.Furniture is null && !rc.Repeated) rc.AddOutline(o.Level, PdfFontFace.WithoutSteering(o.Heading.TitleText(rc.ShownNumber, rc.PageCount, rc.KnownPages)), g.Page, Math.Max(0, y - TargetAbove - 4));
         }
         // What goes with the letters is where they are: the strokes under them, the dots of a tab and the marker of a list.
         bool allMoved = MovedAsAWhole;
@@ -729,8 +747,12 @@ internal sealed class LineFragment : Fragment
             // A link gets its own structure element so the annotation can be tied to its text.
             PdfStructureElement? linkTag = isLink && Tag != null && tagged ? Tag.AddChild("Link") : null;
             g.Tag(linkTag ?? Tag);
+            // The space that the line is broken at, or that a tab stands for, behind the last letter: a reader that goes by the
+            // tags sees neither the end of a line nor the gap of a tab (ISO 32000-1, 14.8.2.5). It has no part in the layout and shows nothing.
+            bool addSpace = g.IsTagged && WordEndsBefore(j) && Piece.Drawn(first.Font.Face, text, last: true) is not (' ' or -1) && first.Font.Face.Has(' ');
+            if (addSpace) text += " ";
             // Measured as it is drawn: each piece was joined when it was made.
-            g.DrawSpacedString(text, first.Font, first.Style.Color, x + first.X, y + Baseline - first.Style.Rise, SpaceExtra, kept, i > 0 && Pieces[i - 1] is { IsTab: false, IsSpace: false });
+            g.DrawSpacedString(text, first.Font, first.Style.Color, x + first.X, y + Baseline - first.Style.Rise, SpaceExtra, kept, i > 0 && Pieces[i - 1] is { IsTab: false, IsSpace: false }, addSpace);
             if (under is { } stroke)
             {
                 g.DrawLine(stroke.Pen, stroke.From, stroke.At, stroke.To, stroke.At);
@@ -747,9 +769,26 @@ internal sealed class LineFragment : Fragment
                     annot = pending.Annot;
                 }
                 if (annot != null && linkTag != null) linkTag.AddAnnotation(g.Page, annot);
+                else if (annot != null && tagged && rc!.Furniture != null) rc.FurnitureLinks.Add(((first.Link, first.Target, label), g.Page, annot));
             }
             i = j;
         }
+    }
+
+    /// <summary>
+    /// Whether nothing drawn says that a word ends before the piece at <paramref name="next"/>: there the line ends between two
+    /// words, or there are tabs, and the text after them does not start with a space of its own.
+    /// </summary>
+    private bool WordEndsBefore(int next)
+    {
+        bool tab = false;
+        for (; next < Pieces.Count; next++)
+        {
+            var piece = Pieces[next];
+            if (piece.IsTab) tab = true;
+            else if (Piece.Drawn(piece.Font.Face, piece.Text, last: false) is var drawn and not -1) return tab && drawn != ' ';
+        }
+        return EndsWord;
     }
 
     /// <summary>
@@ -992,6 +1031,12 @@ internal abstract class TableRowsFragment : Fragment
     }
 
     internal abstract (Fragment Head, Fragment? Tail)? Divide(double available, Keeping keeping, bool dropSpace, PartsMade made);
+
+    /// <summary>
+    /// Notes, before it is drawn, that no row of its table is right above it, but the top of a page or of a cell, or
+    /// repeated header rows. Its cells then have the top edge that those of the first row have.
+    /// </summary>
+    internal abstract void StartsPart();
 }
 
 internal sealed class RowFragment : TableRowsFragment
@@ -1002,6 +1047,8 @@ internal sealed class RowFragment : TableRowsFragment
         public PdfColor? Background;
         public VerticalAlignment VAlign;
         public Borders? Borders;
+        /// <summary>The borders in place of those where the row starts a part of the table (<see cref="StartsPart"/>); null for the same.</summary>
+        public Borders? BordersAtStart;
         /// <summary>What is in the cell: a list, or a <see cref="Remainder{T}"/> of one after a page break.</summary>
         public IReadOnlyList<Fragment> Content = new List<Fragment>();
         public PdfStructureElement? Tag;
@@ -1322,7 +1369,12 @@ internal sealed class RowFragment : TableRowsFragment
         SplitEagerly = SplitEagerly, Height = Height, InGroup = InGroup, Cells = new List<CellBox>(Cells),
     };
 
-    internal static CellBox CloneBox(CellBox c) => new() { X = c.X, Width = c.Width, Background = c.Background, VAlign = VerticalAlignment.Top, Borders = c.Borders, Tag = c.Tag };
+    internal static CellBox CloneBox(CellBox c) => new() { X = c.X, Width = c.Width, Background = c.Background, VAlign = VerticalAlignment.Top, Borders = c.Borders, BordersAtStart = c.BordersAtStart, Tag = c.Tag };
+
+    internal override void StartsPart()
+    {
+        foreach (var c in Cells) c.Borders = c.BordersAtStart ?? c.Borders;
+    }
 
     /// <summary>Computes the row height from its cells (used for rows without row spans).</summary>
     public void Finish(double minHeight)
@@ -1520,6 +1572,8 @@ internal sealed class RowFragment : TableRowsFragment
         {
             var f = c.Content[i];
             if (i > 0) cy += f.TopSpace;
+            // What is left of a table that was divided in the cell.
+            else if (f is TableRowsFragment rows) rows.StartsPart();
             f.Draw(g, x + c.X + LayoutEngine.SidePadding(Padding, c.Width), cy, rc);
             cy = f.AddTo(cy);
         }
@@ -1668,13 +1722,13 @@ internal static class LayoutEngine
     {
         var result = new List<Fragment>();
         var tocTag = parent?.AddChild("TOC");
-        foreach (var (heading, level, inside) in ctx.Headings)
+        foreach (var (heading, level, inside, run) in ctx.Headings)
         {
             if (level > toc.MaxLevel || inside && width - EntryIndent(level) < RoomForInsideEntries) continue;
             // An entry has the look of the contents list, whatever the base style says of paragraphs.
             var entry = new Paragraph { LeftIndent = EntryIndent(level), SpaceAfter = 3, WidowControl = false, OwnFormatOnly = true };
             entry.TabStopList.Add(TabStop.RightEdge(TabLeader.Dots));
-            entry.Inlines.Add(new Inline(InlineKind.Text, heading.TitleText, null, null, heading));
+            entry.Inlines.Add(new Inline(InlineKind.Text, heading.TitleText(ctx.KnownPages.GetValueOrDefault(heading), ctx.PageCounts[run], ctx.KnownPages), null, null, heading));
             entry.Inlines.Add(new Inline(InlineKind.Tab, "", null, null));
             entry.Inlines.Add(new Inline(InlineKind.PageReference, "", null, null, heading));
             result.AddRange(LayoutParagraph(entry, width, ctx, style, tocTag?.AddChild("TOCI"), null));
@@ -1691,11 +1745,13 @@ internal static class LayoutEngine
 
     /// <summary>
     /// The text from piece <paramref name="s"/> up to the next place where a line may break, where that is a word or a
-    /// number: it is not too long for one, and no part of an address. <paramref name="isAddress"/> is null until it is known.
+    /// number: it is not too long for one, and no part of what is an address for certain. <paramref name="address"/> is what
+    /// <see cref="LineBreaks.IsAddress"/> says of the group, once it has been asked.
     /// </summary>
-    private static string? WordFrom(List<Piece> group, int s, ref bool? isAddress)
+    private static string? WordFrom(List<Piece> group, int s, ref (bool Known, bool? Is) address)
     {
-        if (isAddress ??= LineBreaks.IsAddress(group.Count == 1 ? group[0].Text : string.Concat(group.Select(piece => piece.Text)))) return null;
+        if (!address.Known) address = (true, LineBreaks.IsAddress(group.Count == 1 ? group[0].Text : string.Concat(group.Select(piece => piece.Text))));
+        if (address.Is == true) return null;
         int length = 0, end = s;
         do length += group[end].Text.Length; while (length <= LineBreaks.LongestWord && !group[end++].BreakAfter && end < group.Count);
         return length > LineBreaks.LongestWord ? null : end == s + 1 ? group[s].Text : string.Concat(group.Skip(s).Take(end - s).Select(piece => piece.Text));
@@ -1715,15 +1771,15 @@ internal static class LayoutEngine
 
     /// <summary>
     /// Records that a word was cut after character <paramref name="cutAt"/> of piece <paramref name="cutPiece"/>, where that
-    /// does harm. The word is null afterwards when no later cut of it matters.
+    /// does harm: in what looks like an address, only inside an amount. The word is null afterwards when no later cut of it matters.
     /// </summary>
-    private static void NoteCut(LayoutContext ctx, List<Piece> group, int s, int cutPiece, int cutAt, ref string? word, LineFragment line, double beside)
+    private static void NoteCut(LayoutContext ctx, List<Piece> group, int s, int cutPiece, int cutAt, ref string? word, bool likeAnAddress, LineFragment line, double beside)
     {
         int at = cutAt;
         for (int n = s; n < cutPiece; n++) at += group[n].Text.Length;
         if (at < word!.Length)
         {
-            if (!LineBreaks.IsHarmfulCut(word, at)) return;
+            if (!LineBreaks.IsHarmfulCut(word, at) || likeAnAddress && !LineBreaks.IsInAmount(word, at)) return;
             (ctx.CutWords ??= new()).Add(new CutWord(word, word[..at], line, beside + WidthOf(group, s, word.Length)));
         }
         word = null;
@@ -1893,7 +1949,7 @@ internal static class LayoutEngine
         var group = new List<Piece>();
         bool groupMayBreak = false;
         List<int>? places = null;
-        bool? groupIsAddress = null;    // not looked at
+        (bool Known, bool? Is) address = default;    // not looked at
         bool numbered = false;  // a page number of a paragraph in a cell
         // Where a word that is cut may be cut on the line that is being filled: after which piece and character, and the width up to there.
         List<(int Piece, int At, double Width)>? cutPlaces = null;
@@ -2155,7 +2211,7 @@ internal static class LayoutEngine
                     // Nothing of the group fits after what the line holds: the line is broken at the spaces before
                     // it. That holds for the spaces a paragraph starts with too, though no line ends there: the
                     // word starts the line instead.
-                    if (current.Count > 0) FinishLine(false);
+                    if (current.Count > 0) { FinishLine(false); lines[^1].EndsWord = true; }
                     pendingSpaces.Clear();
                 }
                 // Nor does it fit after the marker of a list, which then has the first line to itself.
@@ -2164,7 +2220,7 @@ internal static class LayoutEngine
             }
             pendingSpaces.Clear();
             group.Clear();
-            groupIsAddress = null;
+            address = default;
         }
 
         // A piece made of a part of another, which keeps its kerning where it starts with the other's start.
@@ -2184,7 +2240,7 @@ internal static class LayoutEngine
         {
             int k = s, c = 0;   // where the line starts: in piece k, at character c
             bool cutOnce = false;
-            string? whole = ctx.InCell ? WordFrom(group, s, ref groupIsAddress) : null;    // null once a warning of the cut is certain, or none can come
+            string? whole = ctx.InCell ? WordFrom(group, s, ref address) : null;    // null once a warning of the cut is certain, or none can come
             double start = Indent();
             while (true)
             {
@@ -2255,7 +2311,7 @@ internal static class LayoutEngine
                 }
                 if (rest) return group.Count;
                 FinishLine(false);
-                if (whole != null) NoteCut(ctx, group, s, cutPiece, cutAt, ref whole, lines[^1], start + format.RightIndent + insetRight);
+                if (whole != null) NoteCut(ctx, group, s, cutPiece, cutAt, ref whole, address.Is != null, lines[^1], start + format.RightIndent + insetRight);
                 cutOnce = true;
                 (k, c) = cutAt >= group[cutPiece].Text.Length ? (cutPiece + 1, 0) : (cutPiece, cutAt);
                 if (k >= group.Count) return k;
@@ -2278,7 +2334,7 @@ internal static class LayoutEngine
                     if (t.Field is InlineKind.PageCount or InlineKind.PageReference) ctx.Numbers.Add((group[^1], t.Field == InlineKind.PageCount ? ctx.Run : null, t.Target));
                     groupMayBreak |= LineBreaks.MayBreak(t.Text);
                     break;
-                case TokenKind.Break: PlaceGroup(); FinishLine(true); before = null; break;
+                case TokenKind.Break: PlaceGroup(); FinishLine(true); lines[^1].EndsWord = true; before = null; break;
                 case TokenKind.Tab:
                     PlaceGroup();
                     // The spaces before a tab stay on its line.
@@ -2294,6 +2350,18 @@ internal static class LayoutEngine
         }
         PlaceGroup();
         if (current.Count > 0 || lines.Count == 0) FinishLine(true);
+        // No word ends unseen at the end of the last line, nor where the text of the next line starts with a space of its own.
+        // Where a line draws nothing, the word that ends with it has its last letter in the line above.
+        bool spaced = true;
+        for (int n = lines.Count - 1; n >= 0; n--)
+        {
+            if (spaced) lines[n].EndsWord = false;
+            int drawn = -1;
+            foreach (var piece in lines[n].Pieces)
+                if (!piece.IsTab && (drawn = Piece.Drawn(piece.Font.Face, piece.Text, last: false)) >= 0) break;
+            if (drawn >= 0) spaced = drawn == ' ';
+            else if (n > 0) lines[n - 1].EndsWord |= lines[n].EndsWord;
+        }
 
         // The first thing the first line shows, wherever the alignment, spaces or a tab put it, has to be clear of the marker.
         if (!besideMarker && marker != null && lines[0].Pieces.Find(static pc => pc.Style.Underline || (pc.IsTab ? pc.Leader != TabLeader.None : !pc.IsSpace)) is { } first && first.X < clearOfMarker)
@@ -2322,6 +2390,8 @@ internal static class LayoutEngine
                 var item = list.AddChild("LI");
                 markerTag = item.AddChild("Lbl");
                 tag = item.AddChild("LBody");
+                // A type of its own is in the body of the item, as the tags of a list have their fixed places.
+                if (format.StructureType is not (null or "" or "P" or "L" or "LI" or "Lbl" or "LBody")) tag = tag.AddChild(format.StructureType);
             }
             else tag = tagIsParent ? parent : parent.AddChild(format.StructureType ?? "P");
         }
@@ -2331,7 +2401,7 @@ internal static class LayoutEngine
         foreach (var l in lines) l.Tag = tag;
         if (p.Bookmark != null) lines[0].AnchorKeys = new List<object> { p, p.Bookmark };
         else if (format.OutlineLevel > 0) lines[0].AnchorKeys = new List<object> { p };
-        if (format.OutlineLevel > 0) lines[0].Outline = (format.OutlineLevel, PdfFontFace.WithoutSteering(p.TitleText));
+        if (format.OutlineLevel > 0) lines[0].Outline = (format.OutlineLevel, p);
 
         // A marker whose text starts on the next line is not left alone at the end of a page.
         if (besideMarker && lines.Count > 1 && lines[0].Pieces.Count == 0) lines[0].KeepWithNext = true;
@@ -2433,7 +2503,7 @@ internal static class LayoutEngine
         int headerRows = Math.Clamp(t.HeaderRowCount, 0, t.RowList.Count);
         var tableTag = parent?.AddChild("Table");
         var tableStyle = t.TextStyle.ApplyTo(inherited);
-        var defaultBorders = t.Border is null ? null : Borders.All(t.Border);
+        var defaultBorders = t.DefaultBorders();
         var rows = new List<RowFragment>();
         var minHeights = new double[t.RowList.Count];
         var exact = new double?[t.RowList.Count]; // the height of each row that has an exact one
@@ -2477,7 +2547,8 @@ internal static class LayoutEngine
                     X = offsets[col], Width = offsets[col + span] - offsets[col],
                     Background = cell?.Background ?? row.Background,
                     VAlign = cell?.VerticalAlignment ?? VerticalAlignment.Top,
-                    Borders = cell?.Borders ?? defaultBorders,
+                    Borders = cell?.Borders ?? defaultBorders[Table.BordersOf(r, headerRows)],
+                    BordersAtStart = cell?.Borders is null && r > headerRows && t.RowBorder != null ? defaultBorders[1] : null,
                     RowSpan = rowSpan,
                     Column = col + 1,
                     Tag = frag.RowTag?.AddChild(isHeader ? "TH" : "TD"),

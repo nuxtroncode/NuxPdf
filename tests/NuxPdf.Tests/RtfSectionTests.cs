@@ -231,6 +231,7 @@ public static class RtfSectionTests
     // t a table without rows, r one with a row without cells, c the same with a column,
     // F a text frame, f one that shows nothing, b one with only a border, g one with only a table without cells,
     // h one with nothing but a page break, x one with page breaks between its paragraphs.
+    // E a spacer without an end, e one as tall as the text of a page, a a table with such space behind it, q one with it in front.
     // A slash starts a new section, and H puts page breaks in its header.
     private static Document Pages(string blocks)
     {
@@ -244,6 +245,10 @@ public static class RtfSectionTests
                 case '|': section.AddPageBreak(); break;
                 case 'S': section.AddSpacer(5); break;
                 case 's': section.AddSpacer(0); break;
+                case 'E': section.AddSpacer(double.PositiveInfinity); break;
+                case 'e': section.AddSpacer(648); break;   // the height of the text of a page
+                case 'a': var after = section.AddTable(); after.SpaceAfter = 1000; after.AddRow("a"); break;
+                case 'q': var before = section.AddTable(); before.SpaceBefore = 5000; before.AddRow("q"); break;
                 case 'T': section.AddTable().AddRow("t"); break;
                 case 't': section.AddTable().AddColumn(20); break;
                 case 'I': section.AddImage(PdfImage.FromFile(Asset("logo.png")), 20); break;
@@ -302,13 +307,30 @@ public static class RtfSectionTests
     [InlineData("Px|P")]
     [InlineData("HP")]
     [InlineData("P|s|S|b|P|/|/P|")]
+    [InlineData("PEP")]
+    [InlineData("PE")]
+    [InlineData("E")]
+    [InlineData("EP")]
+    [InlineData("PEEP")]
+    [InlineData("PESP")]
+    [InlineData("PELP")]
+    [InlineData("PE|P")]
+    [InlineData("P|EP")]
+    [InlineData("PEB")]
+    [InlineData("PEFP")]
+    [InlineData("PeP/eP/E/P")]
+    [InlineData("aP")]
+    [InlineData("a")]
+    [InlineData("Pq")]
+    [InlineData("q")]
+    [InlineData("P/qa")]
     public static void ThereIsNoPageBreakWhereThePageIsStillEmpty(string blocks) => HasThePagesOfThePdf(blocks);
 
     [Fact]
     public static void BlocksInAnyOrderHaveThePagesOfThePdf()
     {
         var random = new Random(152);
-        for (int n = 0; n < 1000; n++) HasThePagesOfThePdf(new string(random.GetItems("PB|SsTntrcFfbgxhH/".AsSpan(), 1 + random.Next(9))));
+        for (int n = 0; n < 2000; n++) HasThePagesOfThePdf(new string(random.GetItems("PB|SsTntrcFfbgxhH/EPa".AsSpan(), 1 + random.Next(9))));
     }
 
     /// <summary>
@@ -381,5 +403,93 @@ public static class RtfSectionTests
         Equal(whole, rtf.Contains("\\landscape"), "the file as a whole");
         var written = SectionsOf(rtf);
         for (int i = 0; i < sections.Length; i++) Equal(sections[i] == 'L', written[i].Contains("\\lndscpsxn"), $"section {i}");
+    }
+
+    [Theory]
+    [InlineData(0, false, 20)]
+    [InlineData(6, false, 120)]
+    [InlineData(6, true, 120)]
+    public static void ATableThatALaterSectionBeginsWithHasAParagraphWithACharacterInFrontOfIt(double before, bool pageBreak, int height)
+    {
+        // NUXPDF-198: LibreOffice put the table on the last page of the section before.
+        var doc = new Document();
+        for (int i = 0; i < 3; i++)
+        {
+            var section = doc.AddSection();
+            if (pageBreak) section.AddPageBreak();   // on an empty page it does nothing
+            section.AddTable().SpaceBefore = before;
+            section.Blocks.OfType<Table>().Single().AddRow("cell");
+            section.AddTable().AddRow("another");
+        }
+        var sections = SectionsOf(doc.ToRtf());
+        for (int i = 0; i < sections.Length; i++)
+        {
+            string text = sections[i][(sections[i].IndexOf("720\n", StringComparison.Ordinal) + 4)..];
+            Equal(i > 0, Regex.IsMatch(text, @"^\\pard(\\plain)?\\sb0\\sa0\\sl-" + height + @"\\slmult0\\fs2 \\~\\par\n\\trowd"), $"section {i} begins with it");
+            Equal(i > 0 ? 1 : 0, Regex.Matches(text, @"\\~").Count, $"section {i} has it once");
+        }
+    }
+
+    [Theory]
+    [InlineData("S")]
+    [InlineData("s")]
+    [InlineData("L")]
+    [InlineData("SLs")]
+    [InlineData("t")]
+    public static void ATableBehindBlankSpaceAtTheStartOfALaterSectionHasOneToo(string blank)
+    {
+        // NUXPDF-202: LibreOffice put the table, and the blank space, on the last page of the section before.
+        var sections = SectionsOf(Pages("P/" + blank + "nT/" + blank + "|n/P" + blank + "n").ToRtf());
+        const string character = "\\pard\\plain\\sb0\\sa0\\sl-20\\slmult0\\fs2 \\~\\par\n";
+        Assert.Contains(character + "\\trowd", sections[1]);
+        Equal("0 1 1 0", string.Join(" ", sections.Select(section => Regex.Matches(section, @"\\~").Count)), "once in each that begins so");
+    }
+
+    /// <summary>
+    /// Each letter of a section is a block: t text, e a blank paragraph, s a spacer, 0 one of no height, l a line, f a frame with a blank paragraph,
+    /// n a list item without text, | a page break.
+    /// </summary>
+    [Theory]
+    [InlineData("s", true)]
+    [InlineData("0", true)]
+    [InlineData("l", true)]
+    [InlineData("eesl", true)]
+    [InlineData("f", true)]
+    [InlineData("e|t", true)]
+    [InlineData("|e|t", true)]   // the first page break does nothing on an empty page
+    [InlineData("s|s", true)]
+    [InlineData("et", false)]
+    [InlineData("n", false)]
+    [InlineData("t|e", false)]
+    [InlineData("t|e|t", false)]
+    public static void ABlankFirstPageOfALaterSectionHasACharacter(string blocks, bool given)
+    {
+        // NUXPDF-198: LibreOffice left such a page out.
+        var doc = new Document();
+        for (int i = 0; i < 2; i++)
+        {
+            var section = doc.AddSection();
+            section.Header.AddParagraph("header");
+            foreach (char block in blocks)
+                switch (block)
+                {
+                    case 't': section.AddParagraph("text"); break;
+                    case 'e': section.AddParagraph(" "); break;
+                    case 's': section.AddSpacer(12); break;
+                    case '0': section.AddSpacer(0); break;
+                    case 'l': section.AddHorizontalLine(); break;
+                    case 'f': section.AddTextFrame(0, 0, 40).AddParagraph(""); break;
+                    case 'n': section.AddParagraph("").ListMarker = "1."; break;
+                    case '|': section.AddPageBreak(); break;
+                }
+        }
+        var sections = SectionsOf(doc.ToRtf());
+        const string character = "\\pard\\plain\\sb0\\sa0\\sl-20\\slmult0\\fs2 \\~\\par\n";
+        Assert.DoesNotContain("\\~", sections[0]);
+        Equal(given ? 1 : 0, Regex.Matches(sections[1], @"\\~").Count);
+        if (!given) return;
+        // It is on that page: in front of what starts the next one, or at the end.
+        string first = Regex.Split(sections[1], @"\\pard\\plain(\\pagebb|\\sb0\\sa0\\sl-20\\slmult0\\fs2\\page|\\sb0\\sa0\\sl-20\\slmult0\\fs2\\pagebb)|\\pard\\pagebb")[0];
+        Assert.EndsWith(character, first.TrimEnd('}', '\n') + "\n");
     }
 }

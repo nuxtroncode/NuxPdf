@@ -178,7 +178,7 @@ public sealed partial class PdfDocument
             }
             return signature && value;
         }
-        var fields = Form?.Entries.Select(entry => entry.Dictionary) ?? [];
+        var fields = Form?.Entries.Select(entry => entry.Dict) ?? [];
         CountAnnotations();
         var widgets = _pages.SelectMany(page => page.Dict.GetArray("Annots")?.Items ?? []).Select(item => item.Resolve() as PdfDictionary);
         return fields.Concat(widgets).Any(Signed) ? "signed (a signature field has a signature)" : null;

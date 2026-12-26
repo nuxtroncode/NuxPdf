@@ -302,7 +302,8 @@ public static class XfaFormTests
         target.RemovePage(2);
         target.RemovePage(1);
         Equal(2, PacketsIn(target.ToArray()), "packets after the fields went with their pages:");
-        Equal("XfaFormNotRead XfaFormNotRead", Kinds(target), "the second is about the removed pages:");
+        // The removed pages came by import: the XFA form of the file never showed them, so nothing is said about them.
+        Equal("XfaFormNotRead", Kinds(target), "no warning about the removed pages:");
         // Not recorded for the checker: the page of this form lists widgets that its fields do not have, as the file came.
         True(!PdfDocument.Open(target.ToArray(), Strict).Form!.Fields.Any(), "no field is left");
 

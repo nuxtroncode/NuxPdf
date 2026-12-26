@@ -26,6 +26,7 @@ public sealed partial class PdfDocument : IDisposable
     private readonly HashSet<PdfDictionary> _wasPage = new(ReferenceEqualityComparer.Instance);
     // Pages taken out with RemovePage. Saving cuts everything that would still carry them into the file.
     private readonly List<PdfDictionary> _removedPages = new();
+    internal IReadOnlyList<PdfDictionary> PagesRemoved => _removedPages;
     private PdfOutline? _outline;
     private readonly Dictionary<PdfFontFace, FontBinding> _fonts = new();
     private readonly Dictionary<PdfImage, PdfRef> _images = new();
@@ -35,20 +36,34 @@ public sealed partial class PdfDocument : IDisposable
     private readonly Dictionary<PdfDocument, Importer> _importers = new();
     private readonly Dictionary<PdfDocument, PlacedPages> _placedPages = new();
     private PdfForm? _form;
+    internal PdfForm? FormAsRead => _form;
 
     /// <summary>
     /// The fields whose value does not show in full, and those that were set to a value the form does not allow them.
     /// Kept here, as importing pages makes the form anew.
     /// </summary>
     internal readonly PdfForm.FieldWarnings CutValues = new(PdfWarningKind.FieldValueCut), ValuesNotAllowed = new(PdfWarningKind.FieldValueNotAllowed);
+
+    /// <summary>The places of fields whose value could not be drawn when it was set.</summary>
+    internal readonly PdfForm.FieldWarnings ValuesNotDrawn = new(PdfWarningKind.FieldNotDrawn);
+
+    /// <summary>
+    /// Set while NuxPdf has a form ask viewers to draw its fields (/NeedAppearances) and the file did not: the form, what it had under
+    /// the key, and <see cref="FieldListsChanged"/> at that time.
+    /// </summary>
+    internal (PdfDictionary Form, PdfObject? Before, int Lists)? AskedViewers { get; set; }
     private PdfStructureTree? _structure;
 
     /// <summary>The trailer dictionary (holds /Root and /Info).</summary>
     [Experimental(LowLevel.Id, Message = LowLevel.Message)]
-    public PdfDictionary Trailer { get { Touch(); PlaceLayers(); return TrailerAsItIs; } }
+    public PdfDictionary Trailer { get { HandsOut(); return OwnTrailer; } }
     /// <summary>The document catalog, for low-level access.</summary>
     [Experimental(LowLevel.Id, Message = LowLevel.Message)]
-    public PdfDictionary Catalog { get { Touch(); PlaceLayers(); return CatalogAsItIs; } }
+    public PdfDictionary Catalog { get { HandsOut(); return OwnCatalog; } }
+
+    /// <summary>The two for a property that reads or changes something in them, and hands neither to the program.</summary>
+    internal PdfDictionary OwnTrailer { get { Touch(); PlaceLayers(); return TrailerAsItIs; } }
+    internal PdfDictionary OwnCatalog { get { Touch(); PlaceLayers(); return CatalogAsItIs; } }
     /// <summary>
     /// The title, author, dates and other information about the document, to read or to change. A new document has
     /// the producer "NuxPdf" and the time it was made, and no title.
@@ -133,6 +148,40 @@ public sealed partial class PdfDocument : IDisposable
     internal int Touches { get; private set; }
     internal int FieldListsChanged;
 
+    /// <summary>
+    /// Whether the program may hold a dictionary of the document, and so may change anything at any time. What NuxPdf asks for
+    /// itself can count too, which costs time and changes nothing.
+    /// </summary>
+    internal bool HandedOut { get; set; }
+
+    /// <summary>
+    /// Takes note that a dictionary is given to the program. What asks in the middle of a call is NuxPdf itself, unless the call
+    /// runs something of the program (<see cref="RunOfTheProgram"/>).
+    /// </summary>
+    internal void HandsOut()
+    {
+        if (_programRuns || Volatile.Read(ref _changedBy) != Environment.CurrentManagedThreadId) HandedOut = true;
+    }
+
+    private bool _programRuns;
+
+    /// <summary>
+    /// Runs what the program gave a call, or what leads to it: the callback of <see cref="PdfGraphics.DrawPath"/>, and the writing to a
+    /// stream, which can be a class of the program. It can ask the document for its dictionaries, as between two calls.
+    /// </summary>
+    internal void RunOfTheProgram(Action run)
+    {
+        bool before = _programRuns;
+        _programRuns = true;
+        try { run(); }
+        finally { _programRuns = before; }
+    }
+
+    /// <summary>Counted when pages come, the document is saved or the form is flattened: when the fields and the pages they are on change in another way than by removing pages.</summary>
+    internal int FieldTreeChanges;
+    /// <summary>Counted for the tests of what removed pages cost: fields that were held against them, or whose names were read anew.</summary>
+    internal long FieldsLookedAt;
+
     /// <summary>The arrays of content streams that <see cref="PdfPage.CheckContent"/> has looked at: pages can share one.</summary>
     internal readonly HashSet<PdfArray> ContentArraysChecked = new(ReferenceEqualityComparer.Instance);
     /// <summary>Counted for the tests of what <see cref="PdfPage.CheckContent"/> costs: a page looked at, an entry of an array, a page numbered.</summary>
@@ -161,6 +210,7 @@ public sealed partial class PdfDocument : IDisposable
         if (!AsOpened) return;
         AsOpened = false;
         _pagesAsOpened = null;
+        _namesAsOpened = null;
         UsedByItsPages = null;
     }
 
@@ -241,6 +291,89 @@ public sealed partial class PdfDocument : IDisposable
         foreach (var page in _pages.Select(page => page.Dict).Concat(_removedPages).Distinct(ReferenceEqualityComparer.Instance)) UsedResources.Count((PdfDictionary)page!, lists);
         _pagesOfLists = (lists, Touches);
         return lists;
+    }
+
+    /// <summary>
+    /// What the lists of the pages, those that were removed too, and of everything they draw have under the names of what can draw, as the
+    /// document is now. The lists of a file may name about as much as the file has bytes: a file can pack long lists into little, and
+    /// then all of a list is kept, as where its content cannot be read.
+    /// </summary>
+    /// <remarks>
+    /// It is made anew for each call of an import, and gone through only when a name is asked for. An answer of an earlier call could
+    /// be old: whoever was given a list of the document can write to it later, without a sign of that, and a form that came to stand
+    /// under a name since would not be followed, so that what it draws would be cut from a list. Only a document that is
+    /// <see cref="AsOpened"/> keeps it for its calls: nothing of it was handed out, so nothing of it can have changed.
+    /// </remarks>
+    internal DrawingNames NamesThatDraw()
+    {
+        if (AsOpened && _namesAsOpened is { } kept) return kept;
+        var names = new DrawingNames(_file is null ? long.MaxValue : ListEntriesFree + _file.Length / BytesPerListEntry);
+        foreach (var page in _pages.Select(page => page.Dict).Concat(_removedPages)) names.AddPage(page);
+        _namesAsOpened = AsOpened ? names : null;
+        return names;
+    }
+    private DrawingNames? _namesAsOpened;
+    /// <summary>What the lists of some pages alone have under each name, as they are now: not the lists of what they name.</summary>
+    internal DrawingNames NamesOf(IEnumerable<PdfDictionary> pages)
+    {
+        var names = new DrawingNames(_file is null ? long.MaxValue : ListEntriesFree + _file.Length / BytesPerListEntry, below: false);
+        foreach (var page in pages) names.AddPage(page);
+        return names;
+    }
+    /// <summary>For the tests: whether what the lists have under each name is kept for the next call.</summary>
+    internal bool KeepsNamesThatDraw => AsOpened && _namesAsOpened is not null;
+    internal const long ListEntriesFree = 100_000, BytesPerListEntry = 2;
+
+    private (NamedByPages Named, int Touches, bool AsOpened, ulong Print)? _namedByPages;
+    /// <summary>For the tests of what an import costs: how many entries of the lists of the pages were gone through to see what they name.</summary>
+    internal long ListEntriesCounted => _namedByPages?.Named.Steps ?? 0;
+    /// <summary>For the tests of what a save after RemovePage costs: how many pages, removed ones and ones that stay, were read to see what leaves lists of their own.</summary>
+    internal int PagesReadForListsOfTheirOwn;
+    /// <summary>For the same tests: how often that count was begun anew.</summary>
+    internal int NamedCountedAnew;
+
+    /// <summary>
+    /// What the lists of the pages name, those of removed pages too, for a state of the document as <see cref="PagesOfLists"/>, and within the same bound as <see cref="NamesThatDraw"/>.
+    /// </summary>
+    /// <remarks>
+    /// <para>The count decides nothing about what a page shows. An entry leaves a list only when the content that draws with the
+    /// list does not name it, which is found out for each call; the count then says whether it is another page's, and so goes,
+    /// or the page's own, and so stays. A count that is old or wrong can therefore keep an entry that could go, or take out
+    /// one that nothing names, and never one that is shown.</para>
+    /// <para>So it is kept over a touch: a program that splits a file can touch it between the calls, or remove a page of it, and
+    /// all lists of the file would be counted again each time. What was counted holds while the same pages, removed ones too,
+    /// have the same lists with the same kinds and as many entries in each, which a sum over the pages tells; in which order the
+    /// pages stand does not matter, as removed pages count. An entry that a program put in the place of another is not seen.</para>
+    /// </remarks>
+    private NamedByPages NamedByItsPages()
+    {
+        if (_namedByPages is { } known && known.Touches == Touches && known.AsOpened == AsOpened) return known.Named;
+        var pages = _pages.Select(page => page.Dict).Concat(_removedPages).Distinct<PdfDictionary>(ReferenceEqualityComparer.Instance).ToList();
+        static int Id(object? one) => one is null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(one);
+        ulong same = (ulong)pages.Count;
+        foreach (var page in pages)
+        {
+            var list = page.GetDict("Resources");
+            ulong print = unchecked((ulong)(uint)Id(page) * 0x9E3779B97F4A7C15UL + (uint)Id(list));
+            if (list is not null)
+                foreach (string kind in NamedByPages.Kinds)
+                {
+                    var names = list.GetDict(kind);
+                    print = unchecked((print ^ (print >> 29)) * 0xBF58476D1CE4E5B9UL + (uint)Id(names));
+                    print = unchecked((print ^ (print >> 32)) * 0x94D049BB133111EBUL + (uint)(names?.Entries.Count ?? 0));
+                }
+            // A sum: the same pages in another order are the same.
+            same = unchecked(same + (print ^ (print >> 31)));
+        }
+        if (_namedByPages is { } before && before.AsOpened == AsOpened && before.Print == same)
+        {
+            _namedByPages = (before.Named, Touches, AsOpened, same);
+            return before.Named;
+        }
+        var named = new NamedByPages(pages, PagesOfLists(), _file is null ? long.MaxValue : ListEntriesFree + _file.Length / BytesPerListEntry);
+        NamedCountedAnew++;
+        _namedByPages = (named, Touches, AsOpened, same);
+        return named;
     }
 
     /// <summary>How often imports from this document have asked one of its pages something, whatever was imported. For tests of what an import costs.</summary>
@@ -440,6 +573,7 @@ public sealed partial class PdfDocument : IDisposable
         Info.StampCreationDate(DateTimeOffset.Now);
         _log = new PdfWarningLog(strict: false);
         OnlyImportedInto = true;
+        HandedOut = false;
     }
 
     // The file it was opened from: saving refuses the objects of any other. Null for a document that was made here.
@@ -471,6 +605,7 @@ public sealed partial class PdfDocument : IDisposable
         if (_log.Strict) _ = Outline;
         // Nothing of it has been handed out yet.
         AsOpened = OnlyImportedInto = true;
+        HandedOut = false;
     }
 
     private readonly PdfWarningLog _log;
@@ -530,14 +665,32 @@ public sealed partial class PdfDocument : IDisposable
     /// that could not be drawn (<see cref="PdfWarningKind.FieldNotDrawn"/>), and so are usage rights that a save
     /// took out because the saved file is written anew (<see cref="PdfWarningKind.UsageRightsRemoved"/>). So is a value
     /// that was cut off because the field has no room for it (<see cref="PdfWarningKind.FieldValueCut"/>), and one
-    /// that the form does not allow the field (<see cref="PdfWarningKind.FieldValueNotAllowed"/>). Each of these last two
-    /// goes out of the list again when the field is set to a value that shows in full, or that is allowed.
+    /// that the form does not allow the field (<see cref="PdfWarningKind.FieldValueNotAllowed"/>). Each of these three about a value
+    /// goes out of the list again when the field is set to a value that can be drawn, that shows in full, or that is allowed.
     /// </para>
     /// <para>
     /// Like everything else of a document, the list is for one thread at a time.
     /// </para>
     /// </summary>
-    public IReadOnlyList<PdfWarning> Warnings => _log.Snapshot();
+    public IReadOnlyList<PdfWarning> Warnings
+    {
+        get
+        {
+            // Where the fields of a removed page cannot be read, whoever asks for the fields or saves is told.
+            try { FollowRemovedPages(); }
+            catch (PdfFormatException) { }
+            return _log.Snapshot();
+        }
+    }
+
+    /// <summary>The fields that were only on removed pages leave the form, and what was said of their values goes with them.</summary>
+    private void FollowRemovedPages()
+    {
+        if (_removedPages.Count == 0) return;
+        // After an import the form is read anew when it is asked for.
+        var form = _form ?? (ValuesNotDrawn.None && CutValues.None && ValuesNotAllowed.None ? null : Form);
+        form?.Follow();
+    }
 
     /// <summary>True when the file came with a structure tree that this library did not build.</summary>
     internal bool HasForeignStructure => _structure is null && CatalogAsItIs.ContainsKey("StructTreeRoot");
@@ -637,8 +790,8 @@ public sealed partial class PdfDocument : IDisposable
         get => CatalogAsItIs.GetDict("ViewerPreferences")?.GetName("PrintScaling") != "None";
         set
         {
-            if (!value) Catalog.GetOrCreateDict("ViewerPreferences").Set("PrintScaling", "None");
-            else Catalog.GetDict("ViewerPreferences")?.Remove("PrintScaling");
+            if (!value) OwnCatalog.GetOrCreateDict("ViewerPreferences").Set("PrintScaling", "None");
+            else OwnCatalog.GetDict("ViewerPreferences")?.Remove("PrintScaling");
         }
     }
 
@@ -646,7 +799,7 @@ public sealed partial class PdfDocument : IDisposable
     public string? Language
     {
         get => CatalogAsItIs.GetText("Lang");
-        set => Catalog.SetText("Lang", value);
+        set => OwnCatalog.SetText("Lang", value);
     }
 
     /// <summary>
@@ -972,7 +1125,7 @@ public sealed partial class PdfDocument : IDisposable
                 // needs no repair when it is opened again.
                 node["MediaBox"] = new PdfArray(0, 0, PageSize.Letter.Width, PageSize.Letter.Height);
             }
-            var page = new PdfPage(this, nodeRef as PdfRef ?? new PdfRef(node), node, loaded: true);
+            var page = new PdfPage(this, nodeRef as PdfRef ?? new PdfRef(node), node, loaded: true) { CameWithTheFile = true };
             // A page is turned by a multiple of 90 degrees or not at all. Anything else is read as the nearest
             // of them, and what is not a number as not turned.
             if (node.Get("Rotate") is { } turn && !(turn is PdfNumber { } degrees && degrees.Value % 90 == 0 && Math.Abs(degrees.Value) <= int.MaxValue))
@@ -1083,7 +1236,8 @@ public sealed partial class PdfDocument : IDisposable
     /// layers that nothing else in the document names, and pictures, forms and fonts that no other page uses.
     /// The bookmarks beneath a bookmark that goes move up into its place when they lead to pages that stay.
     /// Until the save, a bookmark that led to the page is still in <see cref="Outline"/>, and its
-    /// <see cref="PdfOutlineItem.Page"/> is null.
+    /// <see cref="PdfOutlineItem.Page"/> is null. A form field that was only on removed pages is no longer in
+    /// <see cref="PdfForm.Fields"/> at once, and setting one that the program still holds throws <see cref="InvalidOperationException"/>.
     /// </summary>
     /// <remarks>
     /// Pages of a file can share one list of the pictures, forms and fonts that all of them show. The first save after one of them was
@@ -1103,7 +1257,11 @@ public sealed partial class PdfDocument : IDisposable
         _pageOf.Remove(page.Dictionary);
         _wasPage.Add(page.Dictionary);
         _removedPages.Add(page.Dictionary);
+        RemovedAPageOfTheFile |= page.CameWithTheFile;
     }
+
+    /// <summary>Whether a page was removed that the file had when it was opened: not one that was added or imported since.</summary>
+    internal bool RemovedAPageOfTheFile { get; private set; }
 
     /// <summary>
     /// Moves a page to another place; the pages between move up or down by one. Links and bookmarks still lead to the
@@ -1288,6 +1446,10 @@ public sealed partial class PdfDocument : IDisposable
         bool only = OnlyImportedInto;
         Touch();
         OnlyImportedInto = only;
+        FieldTreeChanges++;
+        // What was said of a field that went with its page goes first: the request to draw the fields is not carried on for it.
+        try { source.FollowRemovedPages(); }
+        catch (PdfFormatException) { }
         if (!_importers.TryGetValue(source, out var importer)) _importers[source] = importer = new Importer(source, this);
         // The objects of an opened file are read on demand, so damage in what the pages need is found here. The
         // reader reports it as a warning of the source, or throws PdfFormatException for a source that was
@@ -1699,7 +1861,7 @@ public sealed partial class PdfDocument : IDisposable
         {
             var whole = new ChunkedBuffer();
             Save(whole);
-            foreach (var chunk in whole.Chunks) stream.Write(chunk.Span);
+            RunOfTheProgram(() => { foreach (var chunk in whole.Chunks) stream.Write(chunk.Span); });
             Delivered();
             return;
         }
@@ -1733,7 +1895,8 @@ public sealed partial class PdfDocument : IDisposable
             var id = new PdfString(first ?? second, hex: true);
             Trailer["ID"] = new PdfArray(new PdfObject[] { id, new PdfString(second, hex: true) });
             var output = new PdfOutput(stream, _file) { Shared = new(this, fewerLetters), Encryptor = Security.EncryptorFor(id.Bytes, Catalog, Trailer, _log) };
-            output.WriteDocument(Trailer, CompressObjects && output.Encryptor?.MayPackObjects != false);
+            var trailer = Trailer;
+            RunOfTheProgram(() => output.WriteDocument(trailer, CompressObjects && output.Encryptor?.MayPackObjects != false));
             // Some repairs are told only while the file is encrypted: metadata that the file left readable and the
             // copy does not. What was written is in memory, and is dropped with this.
             if (onlyFilled && _log.FirstRepair is { } late) throw PdfSecurity.NotOnlyFilled(PdfSecurity.Repaired(late));
@@ -1822,6 +1985,8 @@ public sealed partial class PdfDocument : IDisposable
             Outline.Build();
             // After the two above, so that the tags and bookmarks they have just built are covered as well.
             if (_removedPages.Count > 0) CountAnnotations();
+            FollowRemovedPages();
+            FieldTreeChanges++;
             RemovedPages.Drop(this, _removedPages);
             // A damaged file can have a bookmark that stays beneath a tag of a removed page as well, and every
             // reference to it was cut with the tag. The bookmarks are linked and counted as they are shown (NUXPDF-119).

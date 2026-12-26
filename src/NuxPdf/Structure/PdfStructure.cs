@@ -101,7 +101,7 @@ public sealed class PdfStructureTree
     {
         var pages = new HashSet<PdfPage>(doc.Pages);
         var byMcid = new Dictionary<PdfPage, PdfObject[]>();
-        var annotEntries = new List<(PdfDictionary Annot, PdfRef Element)>();
+        var annotEntries = new List<(PdfPage Page, PdfDictionary Annot, PdfRef Element)>();
         var treeRoot = new PdfDictionary();
         var treeRef = new PdfRef(treeRoot);
 
@@ -172,7 +172,7 @@ public sealed class PdfStructureTree
                         objr["Obj"] = a.Annot;
                         objr["Pg"] = a.Page.Ref;
                         kids.Add(objr);
-                        if (a.Annot.Value is PdfDictionary ad) annotEntries.Add((ad, e.Ref));
+                        if (a.Annot.Value is PdfDictionary ad) annotEntries.Add((a.Page, ad, e.Ref));
                         break;
                     default:
                         removed = true;   // content or an annotation that is no longer in the document
@@ -200,8 +200,9 @@ public sealed class PdfStructureTree
             nums.Add(new PdfNumber((long)key++));
             nums.Add(new PdfRef(new PdfArray(slots)));
         }
-        foreach (var (annot, element) in annotEntries)
+        foreach (var (page, annot, element) in annotEntries)
         {
+            page.Dictionary.Set("Tabs", "S");   // also where nothing else on the page has a tag
             annot.Set("StructParent", (long)key);
             nums.Add(new PdfNumber((long)key++));
             nums.Add(element);

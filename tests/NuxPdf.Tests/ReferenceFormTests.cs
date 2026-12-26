@@ -43,7 +43,7 @@ public static class ReferenceFormTests
 
         // Beneath that paragraph's text, and above the first field.
         Assert.InRange(rule.Y1, organisation.Box.Bottom, organisation.Box.Bottom + 8);
-        Assert.True(rule.Y1 < Page.Texts.Single(text => text.Value == FilledForm.Fields[0].Label).Box.Y, "The rule is not above the first field.");
+        Assert.True(rule.Y1 < Page.Texts.Single(text => text.Shown == FilledForm.Fields[0].Label).Box.Y, "The rule is not above the first field.");
         Equal((PdfColor.Black, false), (rule.Color, rule.Dashed));
         Assert.NotNull(rule.Artifact);
     }
@@ -54,8 +54,8 @@ public static class ReferenceFormTests
         double previous = 0;
         foreach (var (label, value) in FilledForm.Fields)
         {
-            var labelText = Assert.Single(Page.Texts, text => text.Value == label);
-            var valueText = Assert.Single(Page.Texts, text => text.Value == value);
+            var labelText = Assert.Single(Page.Texts, text => text.Shown == label);
+            var valueText = Assert.Single(Page.Texts, text => text.Shown == value);
 
             // The label in bold at the margin, the value on its line at the tab stop, each field beneath the one before.
             Equal(("Arimo-Bold", "Arimo-Regular"), (labelText.Font, valueText.Font));
@@ -70,7 +70,7 @@ public static class ReferenceFormTests
             Near(valueText.X, underline.X1, $"The underline of \"{value}\" starts at");
             // It ends where the value ends. The address has "PA 16000": the kerning between "A" and the space is in
             // what is measured as it is in what is drawn (ReferenceDefectTests.ALineIsAsWideAsItIsDrawn).
-            Near(valueText.Right, underline.X2, $"The underline of \"{value}\" ends at");
+            Near(valueText.ShownRight, underline.X2, $"The underline of \"{value}\" ends at");
             Assert.InRange(underline.Width, 0.4, 1);
         }
     }
@@ -91,7 +91,7 @@ public static class ReferenceFormTests
             // A first line starts a quarter of an inch further in than the lines after it.
             Near(Left + Indent + (firstOfParagraph ? FirstLine : 0), lines[i].Min(text => text.X), $"Line {i + 1} of the declaration starts at");
             // A full line is justified: it ends at the right indent exactly. A last line ends before it.
-            double end = lines[i].Max(text => text.Right);
+            double end = lines[i].Max(text => text.ShownRight);
             if (firstOfParagraph) Near(Right - Indent, end, $"Line {i + 1} of the declaration ends at");
             else Assert.True(end < Right - Indent, $"Line {i + 1} of the declaration ends at {end:0.###}, past the right indent.");
         }
@@ -121,7 +121,7 @@ public static class ReferenceFormTests
         for (int row = 0; row < rows.Length; row++)
             foreach (string cell in rows[row])
             {
-                var text = Assert.Single(Page.Texts, text => text.Value == cell);
+                var text = Assert.Single(Page.Texts, text => text.Shown == cell);
                 Assert.True(text.Box.Y >= tops[row] && text.Box.Bottom <= tops[row] + RowHeight, $"\"{cell}\" is not inside row {row + 1}: {text.Box}.");
                 Equal(row == 0 ? "TH" : "TD", text.Tag, cell);
             }
@@ -181,10 +181,10 @@ public static class ReferenceFormTests
         Assert.DoesNotContain(Page.Texts, text => text.Box.Bottom > sign.Y1 - 50 && text.Box.Y < sign.Y1);
         Assert.True(tableBottom < sign.Y1 - 50, "The table reaches into the room to sign.");
         // What each line is for is written beneath it.
-        var signLabel = Assert.Single(Page.Texts, text => text.Value == "Signature of the member");
-        var dateLabel = Assert.Single(Page.Texts, text => text.Value == "Date");
-        Assert.True(signLabel.Box.Y > sign.Y1 && signLabel.X >= sign.X1 && signLabel.Right <= sign.X2, "\"Signature of the member\" is not beneath its line.");
-        Assert.True(dateLabel.Box.Y > date.Y1 && dateLabel.X >= date.X1 && dateLabel.Right <= date.X2, "\"Date\" is not beneath its line.");
+        var signLabel = Assert.Single(Page.Texts, text => text.Shown == "Signature of the member");
+        var dateLabel = Assert.Single(Page.Texts, text => text.Shown == "Date");
+        Assert.True(signLabel.Box.Y > sign.Y1 && signLabel.X >= sign.X1 && signLabel.ShownRight <= sign.X2, "\"Signature of the member\" is not beneath its line.");
+        Assert.True(dateLabel.Box.Y > date.Y1 && dateLabel.X >= date.X1 && dateLabel.ShownRight <= date.X2, "\"Date\" is not beneath its line.");
         // And it all fits on the page, above the bottom margin.
         Assert.True(signLabel.Box.Bottom < ReferenceDocuments.LetterHeight - 72);
     }

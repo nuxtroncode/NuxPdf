@@ -178,6 +178,9 @@ public sealed class PdfGraphics : IDisposable
         BeginMarkedContent(element);
     }
 
+    /// <summary>Whether what is drawn now belongs to a structure element.</summary>
+    internal bool IsTagged => _openTag != null;
+
     private void CloseTag()
     {
         if (_openTag is null) return;
@@ -548,7 +551,7 @@ public sealed class PdfGraphics : IDisposable
         {
             Setup(pen, fill);
             var builder = new PdfPathBuilder(this, _sb);
-            try { build(builder); }
+            try { _page.Document.RunOfTheProgram(() => build(builder)); }
             finally { builder.Done = true; }
             if (builder.Refused is { } refused) throw refused;
             Paint(pen, fill);
@@ -575,9 +578,10 @@ public sealed class PdfGraphics : IDisposable
     /// wider by <paramref name="spaceExtra"/> points, as the spaces of a justified line are. The line is one
     /// text operation with its spaces in it, so a reader of the file gets the words with spaces between them.
     /// The text is as <see cref="PdfFontFace.Joined"/> gives it. <paramref name="continues"/>: a character drawn before
-    /// it, in another font or look, is what a mark it starts with belongs to.
+    /// it, in another font or look, is what a mark it starts with belongs to. <paramref name="spaceAdded"/>: the text ends with
+    /// a space for those who read by the tags, which has no part in the layout, so it is not made wider.
     /// </summary>
-    internal void DrawSpacedString(string text, PdfFont font, PdfColor color, double x, double y, double spaceExtra, int from, bool continues = false)
+    internal void DrawSpacedString(string text, PdfFont font, PdfColor color, double x, double y, double spaceExtra, int from, bool continues = false, bool spaceAdded = false)
     {
         using var turn = Begin();
         ArgumentNullException.ThrowIfNull(text);
@@ -611,6 +615,7 @@ public sealed class PdfGraphics : IDisposable
             for (int start = 0; start < text.Length;)
             {
                 int space = text.IndexOf(' ', Math.Max(start, from));
+                if (spaceAdded && space == text.Length - 1) space = -1;
                 int end = space < 0 ? text.Length : space + 1;
                 part.Clear();
                 binding.Encode(text[start..end], part, font.Face.Kerning);

@@ -350,6 +350,7 @@ public sealed partial class PdfDocument
             bool layersLeft = Begin();
             Read();
             CountLists([]);
+            _pagesHere = [page.Dict];
             _stays!.Clear();
             // By reference where they are references: nothing is read for this.
             foreach (var value in _source.CatalogAsItIs.Entries.Values.Concat(_source.TrailerAsItIs.Entries.Values))

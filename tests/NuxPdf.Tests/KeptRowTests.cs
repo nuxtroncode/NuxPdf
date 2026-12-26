@@ -383,7 +383,7 @@ public static class KeptRowTests
                 table.HeaderRowCount = 1;
             }
             var rows = table.Rows.Skip(table.HeaderRowCount).ToList();
-            var pages = PageContent.OfAll(doc.ToArray()).Select(page => page.Texts.Select(text => int.Parse(text.Value[1..]) - 1).ToList()).ToList();
+            var pages = PageContent.OfAll(doc.ToArray()).Select(page => page.Texts.Select(text => int.Parse(text.Shown[1..]) - 1).ToList()).ToList();
             Equal(string.Join(",", Enumerable.Range(0, rows.Count)), string.Join(",", pages.SelectMany(page => page)), $"document {n}: every row once, in order");
             var pageOf = pages.SelectMany((page, p) => page.Select(_ => p)).ToList();
             double Height(int from, int to) => rows.GetRange(from, to - from + 1).Sum(row => row.Height!.Value);
@@ -521,7 +521,7 @@ public static class KeptRowTests
             }
             // Header rows that are repeated are decoration.
             static Dictionary<string, int> Counted(PdfDocument pdf) => PageContent.OfAll(pdf.ToArray()).SelectMany(page => page.Texts)
-                .Where(text => text.Artifact is null).CountBy(text => text.Value).ToDictionary();
+                .Where(text => text.Artifact is null).CountBy(text => text.Shown).ToDictionary();
             var with = Build(true);
             var pdf = await cost.LayOut(with, i);
             _ = with.ToRtf();
