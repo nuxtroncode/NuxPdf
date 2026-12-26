@@ -922,7 +922,11 @@ public sealed class PdfFormField
     /// before count towards.
     /// </exception>
     /// <exception cref="PdfNotSupportedException">The value is stored as a stream that is packed in a way NuxPdf cannot unpack.</exception>
-    public string? Value => Inherited("V") is var value && value is PdfName name ? name.Value : _form.Texts.Of(value);
+    public string? Value => Inherited("V") is var value && value is PdfName name ? TextOf(name.Value) : _form.Texts.Of(value);
+
+    // The states are looked through only for a name that is not UTF-8.
+    private string TextOf(string name) => !NameText.HasOtherBytes(name) ? name
+        : Type is PdfFieldType.CheckBox or PdfFieldType.RadioGroup ? ReadStates().TextOf(name) : NameText.Readable(name);
 
     internal IEnumerable<PdfDictionary> Widgets()
     {
@@ -938,14 +942,21 @@ public sealed class PdfFormField
     /// For check boxes and radio groups: the names of the "on" states. Empty for every other field; what a drop-down or a
     /// list can be set to is in <see cref="Options"/>.
     /// </summary>
+    /// <remarks>
+    /// A name that the file does not have in UTF-8, as the format asks, is read as its other texts are: <c>ä</c> is an ä.
+    /// <see cref="SetValue"/> takes that text and <see cref="Value"/> gives it. Only where two states of the field would read
+    /// the same does one have characters in place of its bytes that are no text (U+DC80 to U+DCFF).
+    /// </remarks>
     public IReadOnlyList<string> States
     {
         get
         {
             if (Type is not (PdfFieldType.CheckBox or PdfFieldType.RadioGroup)) return new List<string>();
-            return _form.States.Of(AllWidgets().Select(one => one.Widget));
+            return ReadStates().Texts;
         }
     }
+
+    private StateTexts ReadStates() => _form.States.TextsOf(_form.States.Of(AllWidgets().Select(one => one.Widget)));
 
     /// <summary>
     /// For drop-downs and lists: the values of the options, in the order of the file, each for
@@ -1252,8 +1263,15 @@ public sealed class PdfFormField
     {
         // Looked up, and not listed: any number of fields can share the states of one.
         var everywhere = StateOf(AllWidgets().Select(one => one.Widget), state);
-        if (state is not (null or "Off") && everywhere is { First: not null, Has: false } && States is var all)
-            throw new ArgumentException($"Field '{PdfForm.Cut(Name)}' has no state '{PdfForm.Cut(state)}'. Available: {string.Join(", ", all.Take(10).Select(PdfForm.Cut))}{(all.Count > 10 ? $", and {all.Count - 10} more" : "")}.", "value");
+        if (state is not (null or "Off") && everywhere is { First: not null, Has: false })
+        {
+            var texts = ReadStates();
+            var all = texts.Texts;
+            // What the file calls the state goes on from here, and not what a program calls it.
+            state = texts.NameOf(state)
+                ?? throw new ArgumentException($"Field '{PdfForm.Cut(Name)}' has no state '{PdfForm.Cut(state)}'. Available: {string.Join(", ", all.Take(10).Select(PdfForm.Cut))}{(all.Count > 10 ? $", and {all.Count - 10} more" : "")}.", "value");
+            everywhere.Has = true;
+        }
         // A list of widgets that several entries share is gone through once, and gives each of them the same state.
         var shared = _doubles is null ? null : new Dictionary<PdfArray, string>(ReferenceEqualityComparer.Instance);
         var plan = new List<(PdfFormField Entry, string State, bool Walk)>();
@@ -1263,7 +1281,7 @@ public sealed class PdfFormField
             if (kids is not null && shared!.TryGetValue(kids, out string? known)) { plan.Add((entry, known, false)); continue; }
             var own = _doubles is null ? everywhere : StateOf(entry.Widgets(), state);
             if (state is not (null or "Off") && own is { First: not null, Has: false })
-                throw new PdfNotSupportedException($"Field '{PdfForm.Cut(Name)}' cannot be set to the state '{PdfForm.Cut(state)}': the file has several fields of this name, and the boxes of one of them have no such state, so the page could not show the value in every place. Nothing has been changed. {nameof(SetChecked)} checks every box of a check box of this name, each with its own state.");
+                throw new PdfNotSupportedException($"Field '{PdfForm.Cut(Name)}' cannot be set to the state '{PdfForm.Cut(TextOf(state))}': the file has several fields of this name, and the boxes of one of them have no such state, so the page could not show the value in every place. Nothing has been changed. {nameof(SetChecked)} checks every box of a check box of this name, each with its own state.");
             string takes = state ?? own.First ?? everywhere.First ?? "Yes";
             if (kids is not null) shared![kids] = takes;
             plan.Add((entry, takes, true));

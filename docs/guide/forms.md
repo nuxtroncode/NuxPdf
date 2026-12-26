@@ -100,8 +100,9 @@ pdf.Save("filled.pdf");
   [Options of a drop-down, and the greatest length](#options-of-a-drop-down-and-the-greatest-length).
 - Some forms call the options of a button `0`, `1` and so on, and keep the readable names apart
   (`/Opt` too). `field.States` and `SetValue` go by the numbers there.
-- Where the name of an option is not stored as UTF-8, as in some forms with an `ä` in it, the name you type
-  is not found. Pass the text from `field.States`, as in `SetValue(field.States[0])`.
+- Some forms with an `ä` in the name of an option do not store the name as UTF-8. `field.States` has the `ä`, and
+  `SetValue` takes the name as you type it. Where a form has two options whose names read the same, pass the text from
+  `field.States`, as in `SetValue(field.States[0])`.
 - A file can have two or more fields of one name, where a name is for one field. To a viewer those of
   one type are one field, and so they are here: `form.Fields` has the field once, `field.Value` is the
   value of the first of them, and `SetValue` or `SetChecked` sets every one. A text field, a drop-down

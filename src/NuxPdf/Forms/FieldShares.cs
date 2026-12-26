@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using NuxPdf.Objects;
 
 namespace NuxPdf;
@@ -248,6 +249,11 @@ internal sealed class KnownStates
 
     // By the first of the long dictionaries of drawings (/AP /N) of a field: all of its long ones, and the names they had.
     private readonly Dictionary<PdfDictionary, Known> _known = new(ReferenceEqualityComparer.Instance);
+    // What the names of a long list say, by the list that Of gave.
+    private readonly ConditionalWeakTable<IReadOnlyList<string>, StateTexts> _texts = new();
+
+    /// <summary>What the names of the states that <see cref="Of(IEnumerable{PdfDictionary})"/> gave say.</summary>
+    public StateTexts TextsOf(IReadOnlyList<string> states) => states.Count > Long ? _texts.GetValue(states, names => new StateTexts(names)) : new StateTexts(states);
 
     /// <summary>The "on" states that widgets have a drawing for, each once, in the order they are met.</summary>
     public IReadOnlyList<string> Of(IEnumerable<PdfDictionary> widgets)
@@ -297,4 +303,45 @@ internal sealed class KnownStates
     }
 
     public void Forget() => _known.Clear();
+}
+
+/// <summary>
+/// The names of the "on" states of a field as a program gets them. The format asks for UTF-8, and a form can have them in
+/// the encoding of its other texts instead: such a name is read as those are, where <see cref="NameText"/> keeps its bytes
+/// as characters that no program can type or write to a file. A name that would read as another state of the field does
+/// is given with those characters, so that each state can be told from the others and set. So is one that would read as "Off".
+/// </summary>
+internal sealed class StateTexts
+{
+    // Both null where every name is UTF-8, as nearly always: then each is its own text.
+    private readonly Dictionary<string, string>? _textOf, _nameOf;
+
+    /// <summary>The states as a program gets them, in their order.</summary>
+    public IReadOnlyList<string> Texts { get; }
+
+    public StateTexts(IReadOnlyList<string> names)
+    {
+        Texts = names;
+        if (!names.Any(NameText.HasOtherBytes)) return;
+        var read = names.Select(Read).ToList();
+        var alike = read.CountBy(text => text, StringComparer.Ordinal).ToDictionary(StringComparer.Ordinal);
+        _textOf = new(StringComparer.Ordinal);
+        _nameOf = new(StringComparer.Ordinal);
+        for (int i = 0; i < names.Count; i++)
+        {
+            string text = alike[read[i]] == 1 ? read[i] : names[i];
+            _textOf[names[i]] = text;
+            _nameOf[text] = names[i];
+        }
+        Texts = names.Select(name => _textOf[name]).ToList().AsReadOnly();
+    }
+
+    private static string Read(string name) => NameText.Readable(name) is { Length: > 0 } text and not "Off" ? text : name;
+
+    /// <summary>What a name says, also one that is no state of the field.</summary>
+    public string TextOf(string name) => _textOf?.TryGetValue(name, out string? known) == true ? known
+        : Read(name) is var text && _nameOf?.ContainsKey(text) == true ? name : text;
+
+    /// <summary>The state that has a text, by its name in the file, or null.</summary>
+    public string? NameOf(string text) => _nameOf?.GetValueOrDefault(text);
 }

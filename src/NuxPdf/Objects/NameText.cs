@@ -46,6 +46,21 @@ internal static class NameText
         return text.ToString();
     }
 
+    /// <summary>Whether a name has a byte that is not part of UTF-8, which <see cref="Decode"/> kept.</summary>
+    public static bool HasOtherBytes(string name)
+    {
+        // The second half of a pair, as in an emoji, is a part of a character.
+        for (int i = 0; i < name.Length; i++)
+            if (name[i] is >= (char)(EscapeBase + 0x80) and <= (char)(EscapeBase + 0xFF) && (i == 0 || !char.IsHighSurrogate(name[i - 1]))) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// A name for a person to read. One that is not UTF-8 is read as a text string is, which is how the programs that make
+    /// forms write it: with one byte for each character, or in UTF-16 with its mark. It cannot be turned back into the name.
+    /// </summary>
+    public static string Readable(string name) => HasOtherBytes(name) ? TextString.Decode(Encode(name)) : name;
+
     /// <summary>The text for a name as content writes it, without its slash: each #xx stands for a byte.</summary>
     public static string Written(ReadOnlySpan<byte> name)
     {
