@@ -267,8 +267,10 @@ object a full copy of that list. NuxPdf sees that too:
   a document opened with `Strict` is refused. So with `Strict`, a part of a file whose pages all name one logo
   is refused when the content of one of its pages is damaged. The list of a page that names nothing of other
   pages is copied as it is, whether its content can be read or not.
-- A file can pack very long lists into few bytes. Lists that name more than 100,000 things and one for every
-  two bytes of the file are not gone through: such a list is kept whole, with the warning.
+- A file can pack very long lists into few bytes. The lists of its pages are gone through until they have
+  named 100,000 things and one for every two bytes of the file, and no further. A list whose entries are not
+  all told by then is kept whole, with the warning, and a document opened with `Strict` is refused. A list
+  whose entries the first lists tell is not: in a file whose pages all name the same, that is every list.
 
 Still kept, without a warning: what form objects of different pages share only among themselves, when no
 page's own list names it; a form object that a list names and no page shows, with what it shows; and what

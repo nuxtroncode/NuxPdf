@@ -266,10 +266,10 @@ internal sealed class RemovedPages
         var todo = new Stack<PdfObject>();
         // How many names of each list were gone into.
         var taken = new Dictionary<PdfDictionary, int>(ReferenceEqualityComparer.Instance);
-        // The lists of the pages, and of what was met: see DrawingNames.
+        // The lists of the pages, of all that they draw, and of what was met: see DrawingNames. All are known before a name is followed.
         var drawing = new DrawingNames();
-        foreach (var page in _doc.Pages) drawing.Add(page.Dictionary.GetDict("Resources"));
-        foreach (var page in _removed) drawing.Add(page.GetDict("Resources"));
+        foreach (var page in _doc.Pages) drawing.AddPage(page.Dictionary);
+        foreach (var page in _removed) drawing.AddPage(page);
         void Visit(PdfObject reference)
         {
             if (reference is PdfRef { IsFontNotMadeYet: true }) return;
@@ -423,16 +423,37 @@ internal sealed class RemovedPages
                 {
                     if (used?.Contains(name) == false) continue;
                     if (value is PdfRef) shown.Add(value);
-                    var inner = value.Resolve();
-                    if (((inner as PdfStream)?.Dictionary ?? inner as PdfDictionary)?.GetDict("Resources") is { } own && !ReferenceEquals(own, list)) Shows(inner, own, depth + 1);
+                    Below(value, list, depth + 1);
                 }
             }
         }
-        void Looks(PdfObject look)
+        // What has a list of its own shows what it uses of that: a form or a pattern, a font and each of its glyphs, and what a graphics
+        // state draws by itself, which are the form of its mask, its font and, for a pattern that is a shading, the state of that.
+        void Below(PdfObject value, PdfDictionary? list, int depth)
         {
-            var inner = look.Resolve();
-            if (((inner as PdfStream)?.Dictionary ?? inner as PdfDictionary)?.GetDict("Resources") is { } own) Shows(inner, own, 1);
+            if (depth > MaxDepth) return;
+            switch (value.Resolve())
+            {
+                case PdfStream drawn when drawn.Dictionary.GetName("Subtype") != "Image":
+                    if (drawn.Dictionary.GetDict("Resources") is { } own && !ReferenceEquals(own, list)) Shows(drawn, own, depth);
+                    break;
+                case PdfDictionary font when font.GetDict("CharProcs") is { } glyphs:
+                    var ofFont = font.GetDict("Resources");
+                    if (ofFont is not null && !ReferenceEquals(ofFont, list)) Shows(font, ofFont, depth);
+                    // Each glyph is asked once, whatever leads to the font: one with a list of its own shows what it uses of that.
+                    if (!asked.Add((glyphs, glyphs))) break;
+                    foreach (var glyph in glyphs.Entries.Values)
+                        if (glyph.Resolve() is PdfStream drawing && drawing.Dictionary.GetDict("Resources") is { } ofGlyph && !ReferenceEquals(ofGlyph, ofFont)) Shows(drawing, ofGlyph, depth);
+                    break;
+                case PdfDictionary state when state.ContainsKey("SMask") || state.ContainsKey("ExtGState") || state.ContainsKey("Font"):
+                    if (!asked.Add((state, list ?? state))) break;
+                    if (state.Get("SMask") is PdfDictionary mask && mask["G"] is { } group) Below(group, list, depth + 1);
+                    if (state.Get("ExtGState") is PdfDictionary inner) Below(inner, list, depth + 1);
+                    if (state.GetArray("Font") is { Count: > 0 } set) Below(set.Items[0], list, depth + 1);
+                    break;
+            }
         }
+        void Looks(PdfObject look) => Below(look, null, 1);
         foreach (var page in removed)
         {
             if (page.GetDict("Resources") is { } list) Shows(page, list, 0);

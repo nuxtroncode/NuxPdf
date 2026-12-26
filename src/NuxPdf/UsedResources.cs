@@ -543,6 +543,7 @@ internal sealed class NamedByPages(IReadOnlyList<PdfDictionary> pages, Dictionar
             if (goes && kept is null)
             {
                 kept = new PdfDictionary();
+                kept.Entries.EnsureCapacity(entries.Entries.Count - 1);
                 foreach (var (before, its) in entries.Entries.Take(at)) kept[before] = its;
             }
             else if (!goes && kept is not null) kept[name] = value;
@@ -559,8 +560,8 @@ internal sealed class NamedByPages(IReadOnlyList<PdfDictionary> pages, Dictionar
 /// A form, a font or an appearance with a list of its own can draw under a name that this list lacks. Viewers then look in
 /// the list of what it is drawn by. A form found there that has no list draws with the names of the list it was
 /// drawn within, so that list is used in a way that its own content does not show. What a name can lead to is asked here:
-/// whatever a list of a page, or of something met so far, has under it. The lists are gone through only when the first
-/// name is asked for. A name that leads to more than a few different things is not followed: then all of the list is kept.
+/// whatever a list of a page, of anything that the pages draw, or of something met so far has under it. The lists are gone
+/// through only when the first name is asked for, and all of them before it is answered. A name that leads to more than a few different things is not followed: then all of the list is kept.
 /// </remarks>
 internal sealed class DrawingNames(long most = long.MaxValue)
 {
@@ -569,36 +570,96 @@ internal sealed class DrawingNames(long most = long.MaxValue)
     private static readonly PdfObject[] None = [];
 
     private readonly List<PdfDictionary> _lists = [];
+    private readonly List<PdfDictionary> _pages = [];
     private readonly HashSet<PdfDictionary> _known = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, List<PdfObject>?> _names = new(StringComparer.Ordinal);
-    private int _read;
+    private int _read, _pagesRead;
     private long _steps;
+    private bool _deep;
 
-    /// <summary>A list of resources that content can be drawn with.</summary>
+    /// <summary>A list of resources that content can be drawn with. The lists of what it names are found with it.</summary>
     public void Add(PdfDictionary? list) { if (list is not null) _lists.Add(list); }
+
+    /// <summary>A page: its list, which can come from a node above it, and those of what its annotations look like.</summary>
+    public void AddPage(PdfDictionary page) => _pages.Add(page);
 
     /// <summary>Whether the lists name more than may be gone through.</summary>
     public bool Spent => _steps > most;
 
-    /// <summary>What the lists have under a name, each thing once. Null when that is more than a few, or when the lists name more than may be gone through.</summary>
+    /// <summary>
+    /// What the lists have under a name, each thing once. Null when that is more than a few, or when the lists name more than may be gone through.
+    /// Every list that was added is gone through before the first answer, and every list that a form, a pattern, a font or a
+    /// graphics state named there has: an answer does not depend on which of them was met first.
+    /// </summary>
     public IReadOnlyList<PdfObject>? Under(string name)
     {
-        for (; _read < _lists.Count && !Spent; _read++)
+        while (!Spent && !_deep)
         {
-            if (!_known.Add(_lists[_read])) continue;
-            foreach (string kind in Drawing)
+            if (_read < _lists.Count) Take(_lists[_read++]);
+            else if (_pagesRead < _pages.Count) OfPage(_pages[_pagesRead++]);
+            else break;
+        }
+        if (Spent || _deep) return null;
+        return _names.TryGetValue(name, out var found) ? found : None;
+    }
+
+    private void Take(PdfDictionary list)
+    {
+        if (!_known.Add(list)) return;
+        foreach (string kind in Drawing)
+        {
+            if (list.GetDict(kind) is not { } entries || !_known.Add(entries)) continue;
+            _steps += 1 + entries.Entries.Count;
+            foreach (var (key, value) in entries.Entries)
             {
-                if (_lists[_read].GetDict(kind) is not { } entries || !_known.Add(entries)) continue;
-                _steps += 1 + entries.Entries.Count;
-                foreach (var (key, value) in entries.Entries)
-                {
-                    if (!_names.TryGetValue(key, out var those)) _names[key] = [value];
-                    else if (those is not null && !those.Exists(one => ReferenceEquals(one, value))) { if (those.Count < Few) those.Add(value); else _names[key] = null; }
-                }
+                if (!_names.TryGetValue(key, out var those)) _names[key] = [value];
+                else if (those is not null && !those.Exists(one => ReferenceEquals(one, value))) { if (those.Count < Few) those.Add(value); else _names[key] = null; }
+                Below(value, 0);
             }
         }
-        if (Spent) return null;
-        return _names.TryGetValue(name, out var found) ? found : None;
+    }
+
+    private void OfPage(PdfDictionary page)
+    {
+        _steps++;
+        var list = page.GetDict("Resources");
+        for (var (up, steps) = (page.GetDict("Parent"), 0); up is not null && list is null && steps < 32; up = up.GetDict("Parent"), steps++) list = up.GetDict("Resources");
+        Add(list);
+        if (page.GetArray("Annots") is not { } annotations) return;
+        _steps += annotations.Count;
+        foreach (var item in annotations.Items)
+        {
+            if (item.Resolve() is not PdfDictionary annotation || !_known.Add(annotation)) continue;
+            foreach (string key in Looks)
+                foreach (var (_, look) in annotation.GetDict(key)?.Entries ?? [])
+                {
+                    if (look.Resolve() is PdfDictionary states) foreach (var state in states.Entries.Values) Below(state, 0);
+                    else Below(look, 0);
+                }
+        }
+    }
+    private static readonly string[] Looks = ["AP", "MK"];
+
+    /// <summary>The lists of something that a list names, and of what it draws by itself: the glyphs of a font, the mask and the font of a graphics state.</summary>
+    private void Below(PdfObject value, int depth)
+    {
+        _steps++;
+        switch (value.Resolve())
+        {
+            case PdfStream drawn when drawn.Dictionary.GetName("Subtype") != "Image": Add(drawn.Dictionary.GetDict("Resources")); break;
+            case PdfDictionary font when font.GetDict("CharProcs") is { } glyphs:
+                if (!_known.Add(font)) break;
+                Add(font.GetDict("Resources"));
+                _steps += glyphs.Entries.Count;
+                foreach (var glyph in glyphs.Entries.Values) if (glyph.Resolve() is PdfStream drawing) Add(drawing.Dictionary.GetDict("Resources"));
+                break;
+            case PdfDictionary state when state.ContainsKey("SMask") || state.ContainsKey("ExtGState") || state.ContainsKey("Font"):
+                if (depth > Few) { _deep = true; break; }
+                if (state.Get("SMask") is PdfDictionary mask && mask["G"] is { } group) Below(group, depth + 1);
+                if (state.Get("ExtGState") is PdfDictionary inner) Below(inner, depth + 1);
+                if (state.GetArray("Font") is { Count: > 0 } set) Below(set.Items[0], depth + 1);
+                break;
+        }
     }
 
     /// <summary>Why everything of a list is kept where <see cref="Under"/> gives nothing to follow.</summary>

@@ -743,8 +743,12 @@ public sealed partial class PdfDocument
                     var inUse = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
                     foreach (string kind in own)
                         foreach (var (name, value) in list.GetDict(kind)!.Entries) if (value is PdfRef && named.Contains(name)) inUse.Add(value);
+                    // Where the lists of the pages are too long to tell it of every entry, which is told of, the list stays whole.
+                    bool told = true;
+                    List<(string Kind, PdfDictionary Some)>? less = null;
                     foreach (string kind in own)
-                        if (NamedByPages.Without(list.GetDict(kind)!, named, one => !inUse.Contains(one) && first.IsNamedElsewhere(one) == true) is { } some) (used ??= new PdfDictionary(list))[kind] = some;
+                        if (NamedByPages.Without(list.GetDict(kind)!, named, one => !inUse.Contains(one) && first.IsNamedElsewhere(one) is var elsewhere && (told &= elsewhere is not null) && elsewhere == true) is { } some) (less ??= []).Add((kind, some));
+                    if (told && less is not null) foreach (var (kind, some) in less) (used ??= new PdfDictionary(list))[kind] = some;
                 }
                 refused = false;
                 if (used is null) return entry;

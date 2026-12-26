@@ -240,7 +240,7 @@ public sealed partial class PdfDocument : IDisposable
     private (DrawingNames Names, int Touches, bool AsOpened)? _namesThatDraw;
 
     /// <summary>
-    /// What the lists of the pages, those that were removed too, have under the names of what can draw, for a state of the
+    /// What the lists of the pages, those that were removed too, and of everything they draw have under the names of what can draw, for a state of the
     /// document as <see cref="PagesOfLists"/>. The lists of a file may name about as much as the file has bytes: a file can pack
     /// long lists into little, and then all of a list is kept, as where its content cannot be read.
     /// </summary>
@@ -248,23 +248,55 @@ public sealed partial class PdfDocument : IDisposable
     {
         if (_namesThatDraw is { } known && known.Touches == Touches && known.AsOpened == AsOpened) return known.Names;
         var names = new DrawingNames(_file is null ? long.MaxValue : ListEntriesFree + _file.Length / BytesPerListEntry);
-        foreach (var page in _pages.Select(page => page.Dict).Concat(_removedPages)) names.Add(page.GetDict("Resources"));
+        foreach (var page in _pages.Select(page => page.Dict).Concat(_removedPages)) names.AddPage(page);
         _namesThatDraw = (names, Touches, AsOpened);
         return names;
     }
     internal const long ListEntriesFree = 100_000, BytesPerListEntry = 2;
 
-    private (NamedByPages Named, int Touches, bool AsOpened)? _namedByPages;
+    private (NamedByPages Named, int Touches, bool AsOpened, long Print)? _namedByPages;
     /// <summary>For the tests of what an import costs: how many entries of the lists of the pages were gone through to see what they name.</summary>
     internal long ListEntriesCounted => _namedByPages?.Named.Steps ?? 0;
+    /// <summary>For the same tests: how often that count was begun anew.</summary>
+    internal int NamedCountedAnew;
 
-    /// <summary>What the lists of the pages name, those of removed pages too, for a state of the document as <see cref="PagesOfLists"/>, and within the same bound as <see cref="NamesThatDraw"/>.</summary>
+    /// <summary>
+    /// What the lists of the pages name, those of removed pages too, for a state of the document as <see cref="PagesOfLists"/>, and within the same bound as <see cref="NamesThatDraw"/>.
+    /// </summary>
+    /// <remarks>
+    /// A program that splits a file can touch it between the calls, and the lists are then not counted again for each call, which
+    /// would be all lists of the file each time: what was counted holds while the pages, their lists, the kinds in them and the
+    /// number of entries of each are the same objects and numbers. An entry that a program has put in the place of another since is
+    /// not seen. That can leave something in a list that another page names by now, or take out what no page names any more, and
+    /// only ever what the page does not use: what it uses is read for each call.
+    /// </remarks>
     private NamedByPages NamedByItsPages()
     {
         if (_namedByPages is { } known && known.Touches == Touches && known.AsOpened == AsOpened) return known.Named;
         var pages = _pages.Select(page => page.Dict).Concat(_removedPages).Distinct<PdfDictionary>(ReferenceEqualityComparer.Instance).ToList();
+        var print = new HashCode();
+        foreach (var page in pages)
+        {
+            var list = page.GetDict("Resources");
+            print.Add(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(page));
+            print.Add(list is null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(list));
+            if (list is null) continue;
+            foreach (string kind in NamedByPages.Kinds)
+            {
+                var names = list.GetDict(kind);
+                print.Add(names is null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(names));
+                print.Add(names?.Entries.Count ?? 0);
+            }
+        }
+        long same = ((long)pages.Count << 32) | (uint)print.ToHashCode();
+        if (_namedByPages is { } before && before.AsOpened == AsOpened && before.Print == same)
+        {
+            _namedByPages = (before.Named, Touches, AsOpened, same);
+            return before.Named;
+        }
         var named = new NamedByPages(pages, PagesOfLists(), _file is null ? long.MaxValue : ListEntriesFree + _file.Length / BytesPerListEntry);
-        _namedByPages = (named, Touches, AsOpened);
+        NamedCountedAnew++;
+        _namedByPages = (named, Touches, AsOpened, same);
         return named;
     }
 
