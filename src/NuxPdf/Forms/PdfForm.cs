@@ -52,12 +52,12 @@ public enum PdfFieldType
 /// filled in is in it alone.
 /// </para>
 /// </remarks>
-public sealed class PdfForm
+public sealed partial class PdfForm
 {
     private readonly PdfDictionary _acro;
-    private readonly List<PdfFormField> _fields = new();
+    private List<PdfFormField> _fields = new();
     // What a program gets: it shows the list as it is, and cannot be made into one that changes it.
-    private readonly System.Collections.ObjectModel.ReadOnlyCollection<PdfFormField> _fieldsShown;
+    private System.Collections.ObjectModel.ReadOnlyCollection<PdfFormField> _fieldsShown;
     // Every field entry of the file, in its order: Fields has those of one name and type once.
     private readonly List<PdfFormField> _entries = new();
     // The first field of each name.
@@ -307,6 +307,9 @@ public sealed class PdfForm
         /// <summary>Whether there is something to say of a field now.</summary>
         public bool Has(PdfDictionary field) => _ofField.ContainsKey(field);
 
+        /// <summary>What there is to say of a field now, or null.</summary>
+        public string? Of(PdfDictionary field) => _ofField.GetValueOrDefault(field);
+
         /// <summary>Whether there is nothing to say of any field.</summary>
         public bool None => _ofField.Count == 0;
 
@@ -545,9 +548,17 @@ public sealed class PdfForm
 
     /// <summary>
     /// The fields of the form. Entries of the file that have one name and one type are one field here, as they are
-    /// to a viewer: see <see cref="PdfFormField.SetValue"/>.
+    /// to a viewer: see <see cref="PdfFormField.SetValue"/>. A field that was only on pages that have been removed
+    /// (<see cref="PdfDocument.RemovePage"/>) is not among them: it is not saved either.
     /// </summary>
-    public IReadOnlyList<PdfFormField> Fields => _fieldsShown;
+    public IReadOnlyList<PdfFormField> Fields
+    {
+        get
+        {
+            Follow();
+            return _fieldsShown;
+        }
+    }
 
     /// <summary>
     /// Looks a field up by its full name and returns null when the form has no such field, where the indexer throws.
@@ -563,7 +574,11 @@ public sealed class PdfForm
     /// pdf.Save("filled.pdf");
     /// </code>
     /// </example>
-    public PdfFormField? FindField(string name) => name is not null && _named.TryGetValue(name, out var field) ? field : null;
+    public PdfFormField? FindField(string name)
+    {
+        Follow();
+        return name is not null && _named.TryGetValue(name, out var field) ? field : null;
+    }
 
     /// <summary>Gets a field by its fully qualified name (parent and child names joined with dots).</summary>
     public PdfFormField this[string name] => FindField(name) ?? throw NoSuchField(name);
@@ -572,7 +587,7 @@ public sealed class PdfForm
     {
         string? has = Fields.Count == 0 ? "It has no fields." : "Its fields are: " + string.Join(", ", Fields.Take(10).Select(f => $"'{Cut(f.Name)}'"))
             + (Fields.Count > 10 ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $", and {Fields.Count - 10} more") : "") + ".";
-        return new KeyNotFoundException($"The form has no field named '{(name is null ? "" : Cut(name))}'. {has} {nameof(FindField)} gives null instead of throwing.");
+        return new KeyNotFoundException($"The form has no field named '{(name is null ? "" : Cut(name))}'. {(_entries.Exists(entry => entry.Name == name) ? "It was only on pages that have been removed. " : "")}{has} {nameof(FindField)} gives null instead of throwing.");
     }
 
     internal PdfDictionary Dictionary => _acro;
@@ -623,6 +638,7 @@ public sealed class PdfForm
     public void Flatten()
     {
         using var turn = TakeTurn();
+        Follow();
         Shares = new FieldShares(_entries.Count, setting: false);
         try
         {
@@ -645,7 +661,7 @@ public sealed class PdfForm
     private void FlattenAll()
     {
         // What was filled in is in the XFA form alone, and would go with it.
-        if ((_fields.Count == 0 || _doc.FormWasOnlyXfa) && HasXfa(_acro))
+        if ((_entries.Count == 0 || _doc.FormWasOnlyXfa) && HasXfa(_acro))
             throw new PdfNotSupportedException($"The form cannot be flattened, because it is in the file only as an XFA form (/XFA), which NuxPdf does not read: what was filled in would be lost. To keep it, do not call {nameof(Flatten)}. Nothing has been changed.");
         // First everything is read and decided, and nothing is changed: what each widget shows, and where.
         Texts.Forget();
@@ -851,12 +867,12 @@ public sealed class PdfForm
 public sealed class PdfFormField
 {
     private readonly PdfForm _form;
-    private readonly PdfDictionary _dict;
+    private PdfDictionary _dict;
 
     internal PdfFormField(PdfForm form, PdfDictionary dict, string name) { _form = form; _dict = dict; Name = name; }
 
     /// <summary>Where the entry is among all the field entries of the file, in the order they are read: the same each time the file is opened.</summary>
-    internal int Place { get; init; }
+    internal int Place { get; set; }
 
     /// <summary>
     /// The full name of the field, by which <see cref="PdfForm.FindField"/> finds it: its own name after those of its
@@ -872,6 +888,29 @@ public sealed class PdfFormField
     private List<PdfFormField>? _doubles;
 
     internal void Join(PdfFormField other) => (_doubles ??= []).Add(other);
+
+    /// <summary>Whether an entry of the field went with a removed page and is not left out yet.</summary>
+    internal bool SomeWent => _form.Went(_dict) || _doubles?.Exists(entry => _form.Went(entry._dict)) == true;
+
+    /// <summary>
+    /// Leaves the entries out that went with removed pages, and says whether one is left. Where the first went, the field is the next
+    /// one from here on: the two change places in the list of all entries.
+    /// </summary>
+    internal bool LeaveOutWhatWent(List<PdfFormField> entries)
+    {
+        _doubles?.RemoveAll(entry => _form.Went(entry._dict));
+        if (_form.Went(_dict))
+        {
+            if (_doubles is not { Count: > 0 }) return false;
+            var next = _doubles[0];
+            _doubles.RemoveAt(0);
+            (_dict, next._dict) = (next._dict, _dict);
+            (Place, next.Place) = (next.Place, Place);
+            (entries[Place], entries[next.Place]) = (this, next);
+        }
+        if (_doubles is { Count: 0 }) _doubles = null;
+        return true;
+    }
 
     /// <summary>True when the field, or another entry of the file with its name, is read-only: setting it sets them all.</summary>
     internal bool AnyEntryIsReadOnly => Entries().Any(entry => entry.IsReadOnly);
@@ -961,6 +1000,7 @@ public sealed class PdfFormField
     {
         get
         {
+            _form.Follow();
             var value = Inherited("V");
             // A list that takes several values may keep the one it has in an array.
             if (value is PdfArray { Count: 1 } one && one[0] is PdfString only && Type == PdfFieldType.Choice) value = only;
@@ -974,12 +1014,13 @@ public sealed class PdfFormField
 
     internal IEnumerable<PdfDictionary> Widgets()
     {
+        // A place on a page that was removed is none: a save takes it out.
         if (_dict.GetArray("Kids") is { } kids)
         {
             foreach (var k in kids.Items)
-                if (k.Resolve() is PdfDictionary d) yield return d;
+                if (k.Resolve() is PdfDictionary d && !_form.Went(d)) yield return d;
         }
-        else yield return _dict;
+        else if (!_form.Went(_dict)) yield return _dict;
     }
 
     /// <summary>
@@ -999,6 +1040,7 @@ public sealed class PdfFormField
     {
         get
         {
+            _form.Follow();
             if (Type is not (PdfFieldType.CheckBox or PdfFieldType.RadioGroup)) return new List<string>();
             return ReadStates().Texts;
         }
@@ -1025,6 +1067,7 @@ public sealed class PdfFormField
     {
         get
         {
+            _form.Follow();
             if (Type != PdfFieldType.Choice) return [];
             // A field without options has no say, and a list that several fields of the name share is read once.
             var known = new OptionLists(ReferenceEqualityComparer.Instance);
@@ -1155,9 +1198,13 @@ public sealed class PdfFormField
     /// </summary>
     public bool IsChecked => Type == PdfFieldType.CheckBox && Value is { } v && v != "Off";
 
-    private void NotFlattened()
+    /// <summary>Refuses to set a field that is no longer part of the document: a save would lose the value.</summary>
+    private void StillThere()
     {
         if (_form.Flattened) throw new InvalidOperationException($"Field '{PdfForm.Cut(Name)}' cannot be set: its form has been flattened, and the field is no longer part of the document.");
+        _form.Follow();
+        if (_form.Went(_dict)) throw new InvalidOperationException($"Field '{PdfForm.Cut(Name)}' cannot be set: it was only on pages that have been removed, and it is no longer part of the document.");
+        if (_form.Lost(_dict)) throw new InvalidOperationException($"Field '{PdfForm.Cut(Name)}' cannot be set: it is no longer part of the document. Its form was flattened, or the pages it was on were removed.");
     }
 
     /// <summary>Sets the value of a text or choice field, or selects the named state of a radio group or check box.</summary>
@@ -1210,14 +1257,15 @@ public sealed class PdfFormField
     /// </exception>
     /// <exception cref="ArgumentException">A radio group or check box has no state of that name.</exception>
     /// <exception cref="InvalidOperationException">
-    /// The field is a push button, a signature or of a type not known, or its form has been flattened.
+    /// The field is a push button, a signature or of a type not known. Or it is no longer part of the document: its form has
+    /// been flattened, or every page it was on has been removed. Nothing has been changed.
     /// </exception>
     public void SetValue(string value)
     {
         using var turn = _form.TakeTurn();
         if (value is null)
             throw new ArgumentNullException(nameof(value), $"The value is null. Give an empty string to empty a text or choice field, or clear a check box with {nameof(SetChecked)}(false).");
-        NotFlattened();
+        StillThere();
         switch (Type)
         {
             case PdfFieldType.Text or PdfFieldType.Choice:
@@ -1302,7 +1350,7 @@ public sealed class PdfFormField
     public void SetChecked(bool isChecked)
     {
         using var turn = _form.TakeTurn();
-        NotFlattened();
+        StillThere();
         if (Type != PdfFieldType.CheckBox)
             throw new InvalidOperationException($"Field '{PdfForm.Cut(Name)}' is not a check box: it is of the type {nameof(PdfFieldType)}.{Type}."
                 + (Type is PdfFieldType.Text or PdfFieldType.Choice or PdfFieldType.RadioGroup ? $" Set its value with {nameof(SetValue)}." : ""));

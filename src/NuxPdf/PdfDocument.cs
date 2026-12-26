@@ -26,6 +26,7 @@ public sealed partial class PdfDocument : IDisposable
     private readonly HashSet<PdfDictionary> _wasPage = new(ReferenceEqualityComparer.Instance);
     // Pages taken out with RemovePage. Saving cuts everything that would still carry them into the file.
     private readonly List<PdfDictionary> _removedPages = new();
+    internal IReadOnlyList<PdfDictionary> PagesRemoved => _removedPages;
     private PdfOutline? _outline;
     private readonly Dictionary<PdfFontFace, FontBinding> _fonts = new();
     private readonly Dictionary<PdfImage, PdfRef> _images = new();
@@ -35,6 +36,7 @@ public sealed partial class PdfDocument : IDisposable
     private readonly Dictionary<PdfDocument, Importer> _importers = new();
     private readonly Dictionary<PdfDocument, PlacedPages> _placedPages = new();
     private PdfForm? _form;
+    internal PdfForm? FormAsRead => _form;
 
     /// <summary>
     /// The fields whose value does not show in full, and those that were set to a value the form does not allow them.
@@ -546,7 +548,25 @@ public sealed partial class PdfDocument : IDisposable
     /// Like everything else of a document, the list is for one thread at a time.
     /// </para>
     /// </summary>
-    public IReadOnlyList<PdfWarning> Warnings => _log.Snapshot();
+    public IReadOnlyList<PdfWarning> Warnings
+    {
+        get
+        {
+            // Where the fields of a removed page cannot be read, whoever asks for the fields or saves is told.
+            try { FollowRemovedPages(); }
+            catch (PdfFormatException) { }
+            return _log.Snapshot();
+        }
+    }
+
+    /// <summary>The fields that were only on removed pages leave the form, and what was said of their values goes with them.</summary>
+    private void FollowRemovedPages()
+    {
+        if (_removedPages.Count == 0) return;
+        // After an import the form is read anew when it is asked for.
+        var form = _form ?? (ValuesNotDrawn.None && CutValues.None && ValuesNotAllowed.None ? null : Form);
+        form?.Follow();
+    }
 
     /// <summary>True when the file came with a structure tree that this library did not build.</summary>
     internal bool HasForeignStructure => _structure is null && CatalogAsItIs.ContainsKey("StructTreeRoot");
@@ -1092,7 +1112,8 @@ public sealed partial class PdfDocument : IDisposable
     /// layers that nothing else in the document names, and pictures, forms and fonts that no other page uses.
     /// The bookmarks beneath a bookmark that goes move up into its place when they lead to pages that stay.
     /// Until the save, a bookmark that led to the page is still in <see cref="Outline"/>, and its
-    /// <see cref="PdfOutlineItem.Page"/> is null.
+    /// <see cref="PdfOutlineItem.Page"/> is null. A form field that was only on removed pages is no longer in
+    /// <see cref="PdfForm.Fields"/> at once, and setting one that the program still holds throws <see cref="InvalidOperationException"/>.
     /// </summary>
     /// <remarks>
     /// Pages of a file can share one list of the pictures, forms and fonts that all of them show. The first save after one of them was
@@ -1831,6 +1852,7 @@ public sealed partial class PdfDocument : IDisposable
             Outline.Build();
             // After the two above, so that the tags and bookmarks they have just built are covered as well.
             if (_removedPages.Count > 0) CountAnnotations();
+            FollowRemovedPages();
             RemovedPages.Drop(this, _removedPages);
             // A damaged file can have a bookmark that stays beneath a tag of a removed page as well, and every
             // reference to it was cut with the tag. The bookmarks are linked and counted as they are shown (NUXPDF-119).

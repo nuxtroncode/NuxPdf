@@ -391,7 +391,7 @@ public static class FilledLockedFormTests
                 var doc = PdfDocument.Open(Locked(kind));
                 if (when == 2) Filled(doc);
                 Others[change].Change(doc);
-                if (when == 1 && doc.Form is not null) Filled(doc);
+                if (when == 1 && doc.Form is { Fields.Count: > 0 }) Filled(doc);
                 Refusal(type, doc, Others[change].Says.Split('|'));
                 // Once refused, always: nothing that a save does makes the change go away.
                 Refusal(type, doc, Others[change].Says.Split('|'));
