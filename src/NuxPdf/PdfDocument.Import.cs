@@ -1042,7 +1042,9 @@ public sealed partial class PdfDocument
                         ? new PdfDictionary(s.Dictionary) { ["Resources"] = used } : s.Dictionary;
                     var cut = _cut;
                     _cut = null;
-                    var copy = new PdfStream(CopyEntries(entries, ofStream: true), s.RawData) { Origin = s.Origin, OriginNumber = s.OriginNumber, Home = _target.Log };
+                    var data = s.RawData;
+                    if (_stays is not null && _source.WithoutNumbers(s) is { } without) (entries, data) = (PackedAnew(entries), without);
+                    var copy = new PdfStream(CopyEntries(entries, ofStream: true), data) { Origin = s.Origin, OriginNumber = s.OriginNumber, Home = _target.Log };
                     Got(cut, copy.Dictionary);
                     return copy;
                 case PdfDictionary d: return CopyEntries(d);

@@ -65,6 +65,8 @@ public static class PlacedPageEntriesTests
             "Measure of Image", "PtData of Image",
             // What a program notes in a mark for itself, and what the mark says of the layout.
             "Attached of Header", "Custom of Header",
+            // The number of a tag that does not come along (NUXPDF-211).
+            "MCID of Header",
             "Metadata of Form", "Metadata of /XObject/Fm/Group/CS[1]", "Metadata of /Font/F1/FontDescriptor/FontFile",
         ];
         const string Fn0 = "/FunctionType 0 /Domain [0 1] /Range [0 1] /Size [2] /BitsPerSample 8 /Order 1 /Encode [0 1] /Decode [0 1]";

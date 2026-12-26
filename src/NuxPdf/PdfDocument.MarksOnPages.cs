@@ -137,6 +137,149 @@ public sealed partial class PdfDocument
         return _marks[stream] = found;
     }
 
+    // A page that is drawn on another becomes a form there. Its tags do not come along, so the numbers of its content lead to nothing. By
+    // the standard each content stream counts its own, but there are readers that take those in a form for numbers of the page, and give
+    // its text to the tag of other content. Content that is drawn can come before what has the tag or after it, so they are left out of it.
+
+    // Forms that drawn pages draw: what each was when it was read, and its data without numbers, packed. Null where it has none.
+    private readonly Dictionary<PdfStream, ((ReadOnlyMemory<byte>, PdfObject?, PdfObject?) Of, byte[]? Without)> _withoutNumbers = new(ReferenceEqualityComparer.Instance);
+    // Copies in this document of forms, of properties of marked content and of lists of these, and what each was made from.
+    private readonly Dictionary<PdfObject, (List<object?> Made, PdfRef Copy)> _copiesWithoutNumbers = new(ReferenceEqualityComparer.Instance);
+    // Content with marks unpacks to 5 or 10 times its size.
+    private const long FormBytesPerByte = 20;
+    private long _formBytes, _mayReadForms = FreeMarkBytes, _formSteps;
+    private const int MostFormsInOneAnother = 100;
+
+    /// <summary>The data of a form without the numbers of its marked content, packed anew (/FlateDecode), or null when it stays as it is: it has none, or it cannot be read whole.</summary>
+    private byte[]? WithoutNumbers(PdfStream form)
+    {
+        var entries = form.Dictionary;
+        // A pattern has a box too, and is no content of the page. With /F the data is in another file.
+        if (!entries.ContainsKey("BBox") || entries.ContainsKey("PatternType") || entries.ContainsKey("F") || entries.GetName("Subtype") is "Image" or "PS") return null;
+        var state = StateOf(form);
+        if (_withoutNumbers.TryGetValue(form, out var known) && known.Of.Equals(state)) return known.Without;
+        byte[]? without = null;
+        _mayReadForms += FormBytesPerByte * form.RawData.Length;
+        if (_formBytes <= _mayReadForms)
+        {
+            var limit = DecodeLimit.Here(form, MostInOneStream);
+            try
+            {
+                byte[] data = Filters.Decode(form, limit, out string? damage, out string? passedOver);
+                _formBytes += data.Length;
+                // Any letter of the name can be written as #4x.
+                if (damage is null && passedOver is null && (data.AsSpan().IndexOf("MCID"u8) >= 0 || data.AsSpan().IndexOf("#4"u8) >= 0)
+                    && ContentEnd.Of(data) is { Numbers.Count: > 0 } end)
+                {
+                    end.TakeNumbersOut(data);
+                    without = Filters.Deflate(data);
+                }
+            }
+            // It is drawn as it is, as far as a viewer can. Whoever needs its data says what is wrong with it.
+            catch (PdfFormatException) { _formBytes += Math.Min(limit.Bytes, 1100L * form.RawData.Length); }
+            catch (PdfNotSupportedException) { _formBytes += Math.Min(limit.Bytes, 1100L * form.RawData.Length); }
+        }
+        _withoutNumbers[form] = (state, without);
+        return without;
+    }
+
+    /// <summary>The entries of a stream for data that was packed anew.</summary>
+    private static PdfDictionary PackedAnew(PdfDictionary entries)
+    {
+        var anew = new PdfDictionary(entries);
+        foreach (string key in (string[])["DecodeParms", "DP", "DL"]) anew.Remove(key);
+        anew.Set("Filter", "FlateDecode");
+        return anew;
+    }
+
+    /// <summary>
+    /// A kind of resources for a page of this document that is drawn on another of it: the forms and the properties of marked content in
+    /// it that have numbers are replaced by copies without. The page itself keeps what it has. The same object when there are none.
+    /// </summary>
+    /// <param name="kind">The name of the kind.</param>
+    /// <param name="list">The list, or a reference to it.</param>
+    /// <param name="met">What was looked at for this page.</param>
+    /// <param name="depth">In how many forms the list is.</param>
+    /// <param name="any">Set when a number was found.</param>
+    private PdfObject WithoutNumbers(string kind, PdfObject list, Dictionary<PdfObject, PdfObject> met, int depth, ref bool any)
+    {
+        if (kind is not ("XObject" or "Properties") || depth > MostFormsInOneAnother) return list;
+        Dictionary<string, PdfObject>? changed = null;
+        if (list.Resolve() is not PdfDictionary names) return list;
+        // Pages can share long lists. Beyond this the rest stays as it is.
+        if ((_formSteps += names.Entries.Count) > FreeMarkSteps + MarkStepsPerPage * _pages.Count) return list;
+        foreach (var (name, entry) in names.Entries)
+        {
+            var other = entry;
+            try
+            {
+                switch (entry.Resolve())
+                {
+                    case PdfStream form when kind == "XObject": other = WithoutNumbers(form, entry, met, depth, ref any); break;
+                    // A layer is known by its object.
+                    case PdfDictionary given when kind == "Properties" && given.ContainsKey("MCID") && given.GetName("Type") != "OCG":
+                        any = true;
+                        other = Kept(given, [StateOf(given, AsOpened)], () => { var copy = new PdfDictionary(given); copy.Remove("MCID"); return copy; });
+                        break;
+                }
+            }
+            // Of a file in strict mode. A save says so.
+            catch (PdfFormatException) { }
+            catch (PdfNotSupportedException) { }
+            if (!ReferenceEquals(other, entry)) (changed ??= new(StringComparer.Ordinal))[name] = other;
+        }
+        if (changed is null) return list;
+        PdfDictionary Copy()
+        {
+            var copy = new PdfDictionary(names);
+            foreach (var (name, other) in changed) copy[name] = other;
+            return copy;
+        }
+        return list is PdfRef ? Kept(names, [names.Entries.Count, StateOf(names, AsOpened), .. changed.Values], Copy) : Copy();
+    }
+
+    private PdfObject WithoutNumbers(PdfStream form, PdfObject entry, Dictionary<PdfObject, PdfObject> met, int depth, ref bool any)
+    {
+        if (met.TryGetValue(form, out var known)) return known;
+        // A form that draws itself: viewers stop there, as they know the object. They would go on in a copy that leads to the original.
+        met[form] = PdfNull.Instance;
+        byte[]? data = WithoutNumbers(form);
+        any |= data is not null;
+        PdfDictionary? resources = null;
+        var made = new List<object?> { data, StateOf(form.Dictionary, AsOpened) };
+        if (form.Dictionary.GetName("Subtype") != "Image" && form.Dictionary.GetDict("Resources") is { } own)
+        {
+            made.Add(own.Entries.Count);
+            made.Add(StateOf(own, AsOpened));
+            foreach (string kind in (string[])["XObject", "Properties"])
+            {
+                if (own[kind] is not { } list || WithoutNumbers(kind, list, met, depth + 1, ref any) is var other && ReferenceEquals(other, list)) continue;
+                (resources ??= new PdfDictionary(own))[kind] = other;
+                made.Add(other is PdfRef ? other : null);
+                if (other is PdfDictionary names) made.AddRange(names.Entries.Values);
+            }
+        }
+        if (data is null && resources is null) return met[form] = entry;
+        return met[form] = Kept(form, made, () =>
+        {
+            var entries = data is null ? new PdfDictionary(form.Dictionary) : PackedAnew(form.Dictionary);
+            if (resources is not null) entries["Resources"] = resources;
+            // By the numbers of the tags the original is found.
+            entries.Remove("StructParents");
+            entries.Remove("StructParent");
+            return new PdfStream(entries, data ?? form.RawData) { Origin = form.Origin, OriginNumber = form.OriginNumber, Home = form.Home };
+        });
+    }
+
+    /// <summary>The copy of something, the same for as long as what it is made from is the same.</summary>
+    private PdfRef Kept(PdfObject of, List<object?> made, Func<PdfObject> make)
+    {
+        if (_copiesWithoutNumbers.TryGetValue(of, out var known) && known.Made.SequenceEqual(made)) return known.Copy;
+        var copy = new PdfRef(make());
+        _copiesWithoutNumbers[of] = (made, copy);
+        return copy;
+    }
+
     private static MarksInStream Look(ReadOnlySpan<byte> d, (ReadOnlyMemory<byte>, PdfObject?, PdfObject?) state)
     {
         HashSet<int>? numbers = null;

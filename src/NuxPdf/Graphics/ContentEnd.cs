@@ -36,6 +36,18 @@ internal sealed record ContentEnd(int Unclosed, byte[] Closing, List<int> ExtraR
     public List<int> Artifacts { get; private init; } = [];
 
     /// <summary>
+    /// Where each number of marked content (/MCID) stands in a dictionary in the content: from its slash, and as far as the end of the number.
+    /// Not one that may be data of an inline image.
+    /// </summary>
+    public List<(int From, int To)> Numbers { get; private init; } = [];
+
+    /// <summary>Puts white space in the place of the <see cref="Numbers"/>, in as many bytes: every other place stays what it was.</summary>
+    public void TakeNumbersOut(Span<byte> content)
+    {
+        foreach (var (from, to) in Numbers) content[from..to].Fill((byte)' ');
+    }
+
+    /// <summary>
     /// Whether what comes after the content is read as if it stood alone, apart from saved states: nothing but those is
     /// open, nothing is in doubt, no operand waits for its operator, and it does not end with an inline image.
     /// </summary>
@@ -73,9 +85,12 @@ internal sealed record ContentEnd(int Unclosed, byte[] Closing, List<int> ExtraR
         int depth = 0, marked = 0, markedAtText = 0, i = 0, perhapsSaved = 0, perhapsRestored = 0, perhapsMarked = 0, perhapsUsed = 0;
         // The operands since the last operator, and where the last and the one before it stand if they are /Artifact.
         int operands = 0, before = -1, last = -1;
+        // Where the /MCID stands that the next object is the number of.
+        int mcid = -1;
         bool inText = false, path = false, lost = false, perhapsText = false, doubtsImages = false;
         void Item(bool name = false)
         {
+            mcid = -1;
             if (within.Count == 0) { operands++; (before, last) = (last, -1); }
             if (within.Count > 0 && (name || (within[^1] & Odd) != 0)) within[^1] ^= Odd;
         }
@@ -83,8 +98,9 @@ internal sealed record ContentEnd(int Unclosed, byte[] Closing, List<int> ExtraR
         int imageEnd = -1;
         var behind = new List<int>();
         // How everything stood behind the last inline image, until its end is known not to be certain.
-        (int Extra, int Depth, int Marked, bool InText, bool Path, int Artifacts)? atImage = null;
+        (int Extra, int Depth, int Marked, bool InText, bool Path, int Artifacts, int Numbers)? atImage = null;
         var artifacts = new List<int>();
+        var numbers = new List<(int From, int To)>();
         // An operator that one viewer runs and another does not.
         void Perhaps(int op)
         {
@@ -107,6 +123,7 @@ internal sealed record ContentEnd(int Unclosed, byte[] Closing, List<int> ExtraR
             perhapsSaved += Math.Max(0, depth - was.Depth);
             extra.RemoveRange(was.Extra, extra.Count - was.Extra);
             artifacts.RemoveRange(was.Artifacts, artifacts.Count - was.Artifacts);
+            numbers.RemoveRange(was.Numbers, numbers.Count - was.Numbers);
             depth = was.Depth;
             marked = Math.Max(marked, was.Marked);
             if (inText || was.InText) (inText, perhapsText) = (false, true);
@@ -121,11 +138,13 @@ internal sealed record ContentEnd(int Unclosed, byte[] Closing, List<int> ExtraR
             if (IsOfNumber(c))
             {
                 while (++i < d.Length && IsOfNumber(d[i])) { }
+                int numbered = mcid;
                 Item();
                 // "1q" is a number and an operator to one viewer, and a word that means nothing to another.
                 int from = i;
                 while (i < d.Length && kinds[d[i]] == 0) i++;
                 if (i > from) Perhaps(Operator(d[from..i]));
+                else if (numbered >= 0) numbers.Add((numbered, i));
                 continue;
             }
             if (c == '%') { while (i < d.Length && d[i] != '\n' && d[i] != '\r') i++; continue; }
@@ -170,6 +189,8 @@ internal sealed record ContentEnd(int Unclosed, byte[] Closing, List<int> ExtraR
             {
                 Item(name: true);
                 if (within.Count == 0 && !lost && d[start..i].SequenceEqual("Artifact"u8)) last = start;
+                // Behind a key, the dictionary is odd.
+                else if (within.Count > 0 && within[^1] == (Dictionary | Odd) && !lost && IsMcid(d[start..i])) mcid = start - 1;
                 continue;
             }
             // No operator that counts here has more than three characters.
@@ -179,7 +200,7 @@ internal sealed record ContentEnd(int Unclosed, byte[] Closing, List<int> ExtraR
             if (within.Count > 0 && (within[^1] & ~Odd) == Image && op == ('I' | 'D' << 8))
             {
                 within.RemoveAt(within.Count - 1);
-                if (AfterImage(d, i) is var after and >= 0) { i = imageEnd = after; atImage = (extra.Count, depth, marked, inText, path, artifacts.Count); }
+                if (AfterImage(d, i) is var after and >= 0) { i = imageEnd = after; atImage = (extra.Count, depth, marked, inText, path, artifacts.Count, numbers.Count); }
                 // What follows may be data of the image or content. A viewer can take an EI for one only before some
                 // operators: EMC is one of them, and does nothing here.
                 else { lost = true; ends.Write("EI EMC "u8); }
@@ -255,6 +276,7 @@ internal sealed record ContentEnd(int Unclosed, byte[] Closing, List<int> ExtraR
         return new ContentEnd(depth + perhapsSaved + perhapsRestored, closing, extra, behind, perhapsRestored)
         {
             Artifacts = artifacts,
+            Numbers = numbers,
             DoubtsImages = doubtsImages,
             Settled = closing.Length == 0 && perhapsSaved == 0 && perhapsRestored == 0 && operands == 0 && !afterImage && !doubtsImages,
         };
@@ -289,6 +311,9 @@ internal sealed record ContentEnd(int Unclosed, byte[] Closing, List<int> ExtraR
     {
         for (; times > 0; times--) to.Write(what);
     }
+
+    // A name can have any letter as #xx.
+    private static bool IsMcid(ReadOnlySpan<byte> name) => name.SequenceEqual("MCID"u8) || (name.Length > 4 && name.Contains((byte)'#') && Objects.NameText.Written(name) == "MCID");
 
     private static bool OnlyWhite(ReadOnlySpan<byte> d)
     {

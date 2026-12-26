@@ -158,6 +158,7 @@ public sealed partial class PdfDocument
         // Whether the page is content or decoration is said where it is drawn. Decoration inside a tagged figure is an
         // error of PDF/UA, so what the page marks as decoration is marked as nothing in particular, in as many bytes.
         foreach (int at in end.Artifacts) "Span    "u8.CopyTo(d[at..]);
+        end.TakeNumbersOut(d);
         using var content = new MemoryStream(d.Length + end.Closing.Length + 2 * (end.Unclosed + end.Doubtful + end.ExtraRestores.Count) + 1);
         ContentEnd.Repeat(content, "q "u8, end.Doubtful);
         end.WriteBalanced(content, d, 0, d.Length);
@@ -182,6 +183,7 @@ public sealed partial class PdfDocument
         var end = ContentEnd.Of(d);
         if (end.DoubtsImages) return null;
         foreach (int at in end.Artifacts) "Span    "u8.CopyTo(d[at..]);
+        end.TakeNumbersOut(d);
         var source = page.Document;
         var parts = new List<IO.Filters.Packed>();
         var names = new List<(HashSet<string>, long)>();
@@ -205,6 +207,7 @@ public sealed partial class PdfDocument
                     if (UsedResources.NamesIn(data) is not { } found) { shared.ByItself = false; return null; }
                     var alone = ContentEnd.Of(data);
                     foreach (int at in alone.Artifacts) "Span    "u8.CopyTo(data.AsSpan(at));
+                    alone.TakeNumbersOut(data);
                     if (alone.ExtraRestores.Count > 0)
                     {
                         using var with = new MemoryStream(data.Length + 2 * alone.ExtraRestores.Count);
@@ -270,11 +273,15 @@ public sealed partial class PdfDocument
     private void ShareWithForm(PdfPage page, PdfDictionary form, Func<string, PdfDictionary, PdfDictionary> used)
     {
         var resources = new PdfDictionary();
+        var met = new Dictionary<PdfObject, PdfObject>(ReferenceEqualityComparer.Instance);
         foreach (var (key, value) in page.Dict.GetDict("Resources")?.Entries ?? [])
         {
             // What stands in the entries is not copied, so it does not matter whether it changed.
             var kind = value.Resolve() as PdfDictionary;
             var taken = _longLists.Once(kind ?? value, kind is null ? value : used(key, kind), 0, AsOpened);
+            bool any = false;
+            // A form that draws itself is changed in any case, and only where there are numbers is that kept.
+            if (WithoutNumbers(key, taken, met, 0, ref any) is var without && any) taken = without;
             resources[key] = kind is not null && taken is PdfDictionary names ? new PdfDictionary(names) : taken;
         }
         form["Resources"] = resources;
@@ -385,8 +392,8 @@ public sealed partial class PdfDocument
             "BaseFont FirstChar LastChar Widths FontDescriptor Encoding ToUnicode BaseEncoding Differences DescendantFonts CIDSystemInfo Registry Ordering Supplement DW DW2 W2 CIDToGIDMap " +
             "FontBBox FontMatrix FontName FontFamily FontStretch FontWeight Flags ItalicAngle Ascent Descent Leading CapHeight XHeight StemV StemH AvgWidth MaxWidth MissingWidth " +
             "FontFile FontFile2 FontFile3 CharSet Style Panose Lang CIDSet Length1 Length2 Length3 CMapName WMode UseCMap " +
-            // Layers, and what a mark in the content says of the text in it.
-            "OCGs P VE Usage CreatorInfo Creator Language Preferred Export ExportState Zoom min max Print PrintState View ViewState PageElement User MCID ActualText Alt E").Split(' '), StringComparer.Ordinal);
+            // Layers, and what a mark in the content says of the text in it, without the number of its tag (/MCID), which stays behind.
+            "OCGs P VE Usage CreatorInfo Creator Language Preferred Export ExportState Zoom min max Print PrintState View ViewState PageElement User ActualText Alt E").Split(' '), StringComparer.Ordinal);
 
         // Lists of resources: a list by its name, or by the reference to it. More than one form can have the same.
         private readonly Dictionary<(PdfRef From, string Kind), PdfRef> _listsCopied = new();
