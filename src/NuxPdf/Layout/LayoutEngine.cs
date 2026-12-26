@@ -373,7 +373,8 @@ internal sealed class ImageFragment : Fragment
     public override bool MadeSmaller => Shrunk;
     public override void Draw(PdfGraphics g, double x, double y, RenderContext? rc)
     {
-        bool tagged = rc?.Tagged == true;
+        // In a header row that is repeated, everything is decoration already: nothing is begun there, and nothing ended.
+        bool tagged = rc?.Tagged == true && (Tag is null || rc.Artifact is null);
         if (tagged && Tag != null)
         {
             // Assistive technology uses the bounding box to locate the figure on the page.

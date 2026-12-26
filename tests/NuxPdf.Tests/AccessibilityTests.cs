@@ -274,4 +274,65 @@ public static class AccessibilityTests
         g.EndMarkedContent();
         Equal(("Figure", 0), TagsOf(figure), "a figure with no description;");
     }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public static void NothingOfAHeaderRowWithAPictureIsReadAgainWhereTheRowIsRepeated(int headerRows)
+    {
+        // NUXPDF-159: the end of the picture ended the artifact of the repeated row, so what followed was real content.
+        var doc = new Document { Font = PdfFontFamily.Helvetica, PageSetup = new PageSetup { Size = new PageSize(300, 200), Margins = new Margins(20) } };
+        var section = doc.AddSection();
+        section.AddSpacer(30);
+        var t = section.AddTable();
+        t.HeaderRowCount = headerRows;
+        for (int i = 0; i < headerRows; i++)
+        {
+            var row = t.AddRow();
+            row.AddCell("").AddImage(PdfImage.FromFile(Asset("logo.png")), 20, altText: "A logo");
+            row.AddCell("After the picture");
+        }
+        for (int i = 0; i < 20; i++) t.AddRow("one", "two");
+        var pdf = doc.Render();
+        True(pdf.Pages.Count > 2, "the table goes on");
+        // The box of the picture is where it is on the first page.
+        var figures = new List<PdfStructureElement>();
+        Find(pdf.Structure.Root);
+        Equal(headerRows, figures.Count);
+        True(((PdfNumber)figures[0].Attributes!.GetArray("BBox")![3]).Value < 150, "beneath the spacer, not at the top of the last page");
+        for (int p = 0; p < pdf.Pages.Count; p++)
+        {
+            string content = ContentOf(pdf.Pages[p]);
+            int depth = 0, artifact = 0;
+            bool pictureSeen = false, textSeen = false;
+            foreach (string line in content.Split('\n'))
+            {
+                if (line.EndsWith(" BDC", StringComparison.Ordinal) || line.EndsWith(" BMC", StringComparison.Ordinal))
+                {
+                    depth++;
+                    if (line.StartsWith("/Artifact", StringComparison.Ordinal)) artifact = depth;
+                }
+                else if (line == "EMC") { if (depth-- == artifact) artifact = 0; }
+                else if (line.EndsWith(" Do Q", StringComparison.Ordinal))
+                {
+                    pictureSeen = true;
+                    Equal(p > 0, artifact > 0, $"page {p + 1}, the picture is decoration:");
+                }
+                else if (line.Contains("(After the picture)", StringComparison.Ordinal))
+                {
+                    textSeen = true;
+                    Equal(p > 0, artifact > 0, $"page {p + 1}, the text after the picture is decoration:");
+                }
+                True(depth is 0 or 1, $"page {p + 1}: marked content is not in one another, and all of it is ended");
+            }
+            True(pictureSeen && textSeen, $"page {p + 1} has the header row");
+            Equal(0, depth, $"page {p + 1}, left open:");
+        }
+
+        void Find(PdfStructureElement e)
+        {
+            if (e.Type == "Figure") figures.Add(e);
+            foreach (var child in e.Kids.OfType<PdfStructureElement>()) Find(child);
+        }
+    }
 }
