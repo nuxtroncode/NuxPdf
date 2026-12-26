@@ -747,8 +747,17 @@ Repair, TrailerRepaired: The file has no trailer that could be read, which is wh
 - An object stream starts with a list that says where each of its objects starts. Where the list gives a
   place and the objects of the stream, which stand one after the other, show that the object does not start
   there, that object is not used: it is missing, and `ObjectUnreadable` says so. A list need not be in the
-  order of the objects. In one that is not, only a place where no object starts shows a fault, and a place
-  that is the start of another object is used as it stands. A stream in which something
+  order of the objects. In one that is not, a place where no object starts shows a fault, and so does a place
+  that two entries of the list name: nothing in the list tells which of the two starts there, so neither is
+  used. Two kinds of object are used all the same, because the file says elsewhere which of the two they are.
+  One is the document catalog, without which the file could not be opened: where one of the two is the object
+  that the trailer names as the catalog, and the object at that place says it is a catalog, or else the
+  object at the one place that the list gives for no object does, that object is used as the catalog, and
+  `TrailerRepaired` says so. The other is a group of pages, without which the document has no pages: where the
+  object at that place says it is one, and the pages it lists name one of the two as the group they are in,
+  it is used as that one, and `ObjectRepaired` says so. Two pages that are named at one place cannot be told
+  apart, and both are missing. A place
+  that is the start of another object and is named once is used as it stands. A stream in which something
   else is damaged too, so that its objects no longer show where each starts, is read by its list as it is.
 - A file that has no document catalog of its own left, but has a PDF attached that is not packed, is read as
   that PDF, and the warning `TrailerRepaired` says so. If the attached PDF is protected, its password is needed.

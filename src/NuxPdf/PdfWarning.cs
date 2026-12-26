@@ -35,6 +35,8 @@ public enum PdfWarningKind
     /// document information, titles of bookmarks or streams of it are noise, as encryption leaves them, and
     /// others are not, or it is one object only, so it is not certain. If the file is protected, its text and the data of its streams are noise. A
     /// file where that is certain is refused with a <see cref="PdfFormatException"/>.
+    /// Or the list of an object stream gives one place for the object that the trailer names as the catalog and
+    /// for another object, and an object that says it is a catalog was used.
     /// </summary>
     TrailerRepaired,
     /// <summary>
@@ -53,7 +55,8 @@ public enum PdfWarningKind
     /// should be, and an earlier version in the file is used. Or an object is missing, and only a protected PDF
     /// that is attached to the file has one with its number, which cannot be read without that protection.
     /// Or objects were taken from an attached PDF, and whether it is protected could not be found out.
-    /// Or the list of an object stream gives a place for an object where, by the objects of the stream, it does not start.
+    /// Or the list of an object stream gives a place for an object where, by the objects of the stream, it does not start,
+    /// or a place that it gives for another object too: neither of the two is used then.
     /// </summary>
     ObjectUnreadable,
     /// <summary>
@@ -84,6 +87,8 @@ public enum PdfWarningKind
     /// documents list, or not all of them could be carried over, which the document the pages come into lists, also
     /// when the source was opened with <see cref="PdfOpenOptions.Strict"/>. See <see cref="PdfDocument.ImportPages"/>.
     /// Or one entry of a dictionary could not be read and was left out, so that the other entries are not lost with it.
+    /// Or the list of an object stream gives one place for a group of pages and for another object, and the
+    /// pages of the group say which of the two it is.
     /// </summary>
     ObjectRepaired,
     /// <summary>

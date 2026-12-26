@@ -201,15 +201,19 @@ public static partial class DamagedFileTests
     }
 
     [Fact]
-    public static void InAListInAnotherOrderOnlyAPlaceWhereNoObjectStartsShowsAFault()
+    public static void InAListInAnotherOrderAPlaceWhereNoObjectStartsShowsAFault()
     {
         int page = Catalog.Length + Pages.Length + 2;
         const string before = "\u0002\u0000\u0004\u0000\u0002\u0000\u0004\u0001\u0002\u0000\u0004\u0002", after = "\u0002\u0000\u0004\u0001\u0002\u0000\u0004\u0002\u0002\u0000\u0004\u0000";
         // The page first, and the entry of the page tree names the place of the page too: every place is one where
-        // an object starts. Which entry is wrong cannot be told, the file opens as it did, and no object is blamed.
+        // an object starts. Which of the two starts there cannot be told, so neither is used (NUXPDF-199): the
+        // page tree was read as the page before.
         var same = PdfDocument.Open(Edit(PackedWithList($"3 {page} 1 0 2 {page} ", pack: false), before, after));
         Equal("Catalog", same.Catalog.GetName("Type"));
-        Assert.DoesNotContain(same.Warnings, w => w.Message.Contains("The list of object stream", StringComparison.Ordinal));
+        Equal(0, same.Pages.Count, "the page tree is not read from the place of the page:");
+        var one = Assert.Single(same.Warnings, w => w.Kind == PdfWarningKind.ObjectUnreadable);
+        Equal(2, one.ObjectNumber);
+        Assert.EndsWith("the list gives that place for another of them too: a digit of the list is wrong. The list is not in the order of the objects, so which of the two starts there cannot be told, and neither is used.", one.Message, StringComparison.Ordinal);
         // The place of the page tree is that of its list, inside it: that object is not used, and the others are.
         int inside = Catalog.Length + 1 + Pages.IndexOf("[3 0 R]", StringComparison.Ordinal);
         var doc = PdfDocument.Open(Edit(PackedWithList($"3 {page} 1 0 2 {inside} ", pack: false), before, after));
