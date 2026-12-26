@@ -35,6 +35,7 @@ output are named where the checking is described.
       Layout                  flow-document model, layout engine, RTF writer
     tests/NuxPdf.Tests    xUnit tests
     docs/guide                one page for each task; the website shows these pages
+    docs/public-api.txt       every public name; a test fails when one changes unnoticed
     docs/issue-review-bugs.md common PDF library bug classes, and how each was checked here
     samples/Docs              the programs the guide pages show, run by the tests
     samples/Demo              generates the sample PDFs and an RTF file
@@ -144,6 +145,18 @@ an AI assistant read first, often instead of the guide.
 - **The file that ships describes only what a program can use.** The compiler describes internal and private
   members too; the build takes those out (`tools/PublicDescriptions`). A `cref` in the description of something
   public that leads to something internal fails the build: say in words what it is.
+
+## The list of public names
+
+`docs/public-api.txt` lists every public type, member and value of both packages, one a line. From 1.0.0 on, what
+is in it stays as it is until the next major version, so `PublicApiTests` fails when the code and the list differ, and says
+which lines are gone and which are new. A line that ends with `[Experimental NUXPDF001]` is a name that may change in any
+version, also after 1.0.0: the low-level objects of a PDF. `[Obsolete]` marks a name that will go in a later major version.
+
+When the change is meant, run the tests once with the environment variable `NUXPDF_UPDATE_API` set to `1`, which writes
+the list anew, and commit it with the change. A maintainer signs off new names. The order of the lines does not matter to the
+test, and Git keeps the lines of both sides when two branches add some, so a merge seldom needs a hand. When the test fails
+after one, update the list again.
 
 ## Validators in CI
 

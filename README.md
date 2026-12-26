@@ -154,7 +154,7 @@ new form fields, PDF/A, charts, barcodes, footnotes, and text in several columns
   `PdfDocument.Merge` has no title and no language until you set them.
 - Saving a signed PDF makes its signature invalid. Usage rights, a signature that lets Adobe Reader offer more for a
   form, are taken out when a file is saved, and `pdf.Warnings` says so (`UsageRightsRemoved`): the list is not empty for
-  every file that is in order, and `Kind` tells a note from a repair.
+  every file that is in order, and `IsRepair` tells a repair of a damaged file from a note.
 - A protected file opened without its owner password can be read, and not saved or merged. One exception: a file that
   permits filling in its form is saved with its fields filled in and nothing else changed. For many people, one
   open document can be set and saved for each: a value stays until it is set again.
@@ -178,9 +178,8 @@ new form fields, PDF/A, charts, barcodes, footnotes, and text in several columns
 
 **Threads and streams**
 
-- Use a document on one thread at a time, its pages included. Two threads that draw on pages of one document can get an
-  exception, a saved file in which some of the text is missing, or a call that never returns. Many documents
-  at the same time are fine.
+- Use a document on one thread at a time, its pages included. When two threads draw on pages of one document at the
+  same moment, one of them gets an `InvalidOperationException` that says so. Many documents at the same time are fine.
 - `Save(stream)` does not shorten a file that is there already. Open it with `File.Create`, not `File.OpenWrite`, or
   call `Save(path)`.
 

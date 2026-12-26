@@ -56,7 +56,7 @@ internal static class RandomDocuments
                 if (depth >= 2 || r.Next(2) == 0) { c.AddHorizontalLine(); break; }
                 var frame = c.AddTextFrame(r.Next(-200, 700), r.Next(-200, 900), r.Next(3) == 0 ? null : r.Next(0, 600));
                 frame.HorizontalReference = (FrameReference)r.Next(2); frame.VerticalReference = (FrameReference)r.Next(2);
-                frame.Padding = r.Next(4) == 0 ? r.Next(-5, 400) : r.Next(6);
+                frame.Padding = r.Next(4) == 0 ? Math.Max(0, r.Next(-5, 400)) : r.Next(6);
                 if (r.Next(2) == 0) frame.Background = PdfColor.FromGray(0.9);
                 if (r.Next(2) == 0) frame.Border = new PdfPen(PdfColor.Black, 0.5);
                 if (r.Next(3) == 0) frame.Height = r.Next(500);

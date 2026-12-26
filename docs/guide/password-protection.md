@@ -31,6 +31,9 @@ pdf.Save("protected.pdf");
   permissions still apply.
 - The owner password gives full access. It is required. Choose one that differs from the user
   password.
+- A password can be 127 bytes long in UTF-8: 127 English letters, fewer where it has other characters. `Encrypt`
+  throws `ArgumentException` for a longer one. A file that another program protected with a longer password and its
+  first 127 bytes opens with the whole password and with those bytes alone.
 - Permissions, joined with `|`, are a request to the viewer: a viewer that follows the PDF standard honours
   them, but they do not stop a program that does not. `All` is all of these, and `None` leaves reading on screen:
 

@@ -12,6 +12,11 @@ namespace NuxPdf;
 /// A document holds memory and nothing else. A file is read to its end when it is opened, and is not kept open. So a
 /// document does not have to be disposed, and <c>using var pdf = PdfDocument.Open("a.pdf");</c> works as well: see
 /// <see cref="Dispose"/>.
+/// <para>A document, with its pages and everything else that belongs to it, is for one thread at a time; which one makes no difference.
+/// A call that draws, changes the document or saves it throws <see cref="InvalidOperationException"/> while such a call of another
+/// thread runs, and changes nothing. So does asking for what can be changed: <see cref="Form"/>, <see cref="Outline"/>,
+/// <see cref="Structure"/>, <see cref="Catalog"/>, <see cref="Trailer"/> and <see cref="PdfPage.Dictionary"/>. Other reading, such as
+/// the size of a page, is not looked at. Any number of documents can be made at the same time.</para>
 /// </remarks>
 public sealed partial class PdfDocument : IDisposable
 {
@@ -150,6 +155,7 @@ public sealed partial class PdfDocument : IDisposable
     /// <param name="drawing">A page is drawn on, which hands out no object. A name that is new in its resources is told by itself.</param>
     internal void Touch(bool drawing = false)
     {
+        RequireNoOtherTurn();
         if (!drawing) Touches++;
         OnlyImportedInto = false;
         if (!AsOpened) return;
@@ -608,6 +614,7 @@ public sealed partial class PdfDocument : IDisposable
     {
         get
         {
+            using var turn = TakeTurn();
             Touch();
             if (HasForeignStructure) throw new PdfNotSupportedException($"This PDF is tagged already, and NuxPdf cannot add to its structure. Draw on its pages without {nameof(PdfGraphics.BeginMarkedContent)}; {nameof(PdfGraphics.BeginArtifact)} marks what is decoration.");
             return _structure ??= new PdfStructureTree(this);
@@ -634,6 +641,7 @@ public sealed partial class PdfDocument : IDisposable
     {
         get
         {
+            using var turn = TakeTurn();
             // A bookmark hands out its dictionary, which leads to its page.
             Touch();
             return (_outline ??= new PdfOutline(this)).Fresh();
@@ -1088,7 +1096,11 @@ public sealed partial class PdfDocument : IDisposable
     /// <exception cref="ArgumentOutOfRangeException">
     /// The width or the height is not a number from 0.000000000001 to 2,147,483,647. No page is added.
     /// </exception>
-    public PdfPage AddPage(PageSize size) => InsertPage(_pages.Count, size);
+    public PdfPage AddPage(PageSize size)
+    {
+        using var turn = TakeTurn();
+        return InsertPage(_pages.Count, size);
+    }
 
     /// <summary>Adds an empty page before the page that is at an index now and returns it.</summary>
     /// <param name="index">The index the new page gets, counted from 0. The number of pages puts it at the
@@ -1100,6 +1112,7 @@ public sealed partial class PdfDocument : IDisposable
     /// </exception>
     public PdfPage InsertPage(int index, PageSize size)
     {
+        using var turn = TakeTurn();
         PdfPage.CheckNewSize(size, nameof(size));
         if (index < 0 || index > _pages.Count)
             throw new ArgumentOutOfRangeException(nameof(index), index, string.Create(System.Globalization.CultureInfo.InvariantCulture,
@@ -1115,6 +1128,7 @@ public sealed partial class PdfDocument : IDisposable
 
     private PdfPage Insert(int index, PageSize size)
     {
+        using var turn = TakeTurn();
         var dict = new PdfDictionary();
         dict.Set("Type", "Page");
         dict["MediaBox"] = new PdfArray(0, 0, size.Width, size.Height);
@@ -1144,6 +1158,7 @@ public sealed partial class PdfDocument : IDisposable
     /// </remarks>
     public void RemovePage(int index)
     {
+        using var turn = TakeTurn();
         CheckPlaceOfAPage(index, _pages.Count, nameof(index));
         var page = _pages[index];
         Touch();
@@ -1177,6 +1192,7 @@ public sealed partial class PdfDocument : IDisposable
     /// </example>
     public void MovePage(int from, int to)
     {
+        using var turn = TakeTurn();
         CheckPlaceOfAPage(from, _pages.Count, nameof(from));
         CheckPlaceOfAPage(to, _pages.Count, nameof(to));
         var p = _pages[from];
@@ -1320,6 +1336,9 @@ public sealed partial class PdfDocument : IDisposable
     {
         ArgumentNullException.ThrowIfNull(source);
         if (ReferenceEquals(source, this)) throw new ArgumentException($"A document cannot import its own pages. To copy a page, open what {nameof(ToArray)}() gives as a second document and import from that one.", nameof(source));
+        // The source too: its fonts are finished, and its objects are read.
+        using var turn = TakeTurn();
+        using var ofSource = source.TakeTurn();
         source.Security.RequireOwnerAccess("copy its pages");
         int has = source._pages.Count;
         if (start < 0 || start > has)
@@ -1393,6 +1412,7 @@ public sealed partial class PdfDocument : IDisposable
     {
         get
         {
+            using var turn = TakeTurn();
             // A field hands out its dictionary, which leads to its widgets and their pages.
             Touch();
             if (_form is null && Catalog.GetDict("AcroForm") is { } acro) _form = new PdfForm(this, acro);
@@ -1725,6 +1745,7 @@ public sealed partial class PdfDocument : IDisposable
     public void Save(Stream stream)
     {
         RequireWritable(stream);
+        using var turn = TakeTurn();
         // Saving takes out of the pages what leads nowhere.
         Touch();
         // Objects of opened and imported files are read on demand, so damage can be found only now. The reader
@@ -1958,6 +1979,7 @@ public sealed class PdfDocumentInfo
     private string? Get(string key) => Dict(false)?.GetText(key);
     private void Set(string key, string? value)
     {
+        using var turn = _doc.TakeTurn();
         Dict(true)!.SetText(key, value);
         if (value is null) _cleared.Add(key);
     }

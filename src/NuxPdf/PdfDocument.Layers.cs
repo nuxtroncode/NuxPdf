@@ -304,7 +304,7 @@ public sealed partial class PdfDocument
             {
                 string many = PdfWarningLog.Say($"the entry /AS of its settings for layers (/OCProperties) names more than {MostOfUses:N0} layers and categories. What comes after them was left out, because a file can be made to use up time and memory this way.");
                 _source._log.Add(PdfWarningKind.ObjectRepaired, "The file has layers, and " + many);
-                target._log.Note(PdfWarningKind.ObjectRepaired, "Pages with layers were imported from a file, and " + many);
+                target._log.Note(PdfWarningKind.ObjectRepaired, "Pages with layers were imported from a file, and " + many, isRepair: true);
             }
             if (_damaged is null) return;
             string what = (_damaged == "OCProperties"
@@ -312,7 +312,7 @@ public sealed partial class PdfDocument
                 : $"the entry /{_damaged} of its settings for layers (/OCProperties) is damaged. It was read as if it were not there")
                 + ", as viewers do: which layers are shown may not be what was meant.";
             _source._log.Add(PdfWarningKind.ObjectRepaired, "The file has layers, and " + what, cause: _refusal);
-            target._log.Note(PdfWarningKind.ObjectRepaired, "Pages with layers were imported from a file, and " + what);
+            target._log.Note(PdfWarningKind.ObjectRepaired, "Pages with layers were imported from a file, and " + what, isRepair: true);
         }
 
         /// <summary>The purposes a configuration is made for: viewing, when it says nothing.</summary>

@@ -32,11 +32,12 @@ public sealed class PdfOutlineItem
 
     /// <summary>Makes a bookmark that leads to a page. It is put into an outline with <c>Items.Add</c>, or beneath another bookmark with <c>Children.Add</c>.</summary>
     /// <exception cref="ArgumentNullException">The title or the page is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="top"/> is infinite or not a number.</exception>
     public PdfOutlineItem(string title, PdfPage page, double top = 0)
         : this((page ?? throw new ArgumentNullException(nameof(page))).Document, new PdfDictionary(), null)
     {
         Dictionary["Title"] = PdfString.FromText(title ?? throw new ArgumentNullException(nameof(title)));
-        (OwnPage, OwnTop) = (page, top);
+        (OwnPage, OwnTop) = (page, CheckTop(top, nameof(top)));
     }
 
     internal PdfOutlineItem(PdfDocument document, PdfDictionary dictionary, PdfRef? reference)
@@ -87,11 +88,14 @@ public sealed class PdfOutlineItem
         }
     }
 
+    private static double CheckTop(double top, string parameter) => GivenNumber.Finite(top, "The place on the page that a bookmark leads to", parameter);
+
     /// <summary>
     /// Distance from the top of the page, as it is shown, to scroll to. For a bookmark of a file it is read from
     /// its target where that gives a place on the page, and is 0 otherwise.
     /// </summary>
     /// <exception cref="InvalidOperationException">It is set to another value while <see cref="Page"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is infinite or not a number.</exception>
     public double Top
     {
         get
@@ -113,6 +117,7 @@ public sealed class PdfOutlineItem
         }
         set
         {
+            CheckTop(value, nameof(value));
             if (value.Equals(Top)) return;
             OwnPage ??= Page ?? throw new InvalidOperationException("The bookmark leads to no page of the document, so there is no place on a page to scroll to. Set Page first.");
             OwnTop = value;
@@ -137,6 +142,7 @@ public sealed class PdfOutlineItem
     /// <summary>Adds a bookmark beneath this one, after those that are there.</summary>
     /// <exception cref="ArgumentException">The page belongs to another document.</exception>
     /// <exception cref="InvalidOperationException">The document would have more than 1,000,000 bookmarks.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="top"/> is infinite or not a number.</exception>
     public PdfOutlineItem Add(string title, PdfPage page, double top = 0) => PdfOutline.Add(Children, Document, title, page, top);
 
     /// <summary>
@@ -158,14 +164,18 @@ internal sealed class PdfOutlineItemList : Collection<PdfOutlineItem>
 
     public PdfOutlineItemList(object owner) => _owner = owner;
 
+    private PdfDocument Document => _owner is PdfOutlineItem above ? above.Document : ((PdfOutline)_owner).Document;
+
     protected override void InsertItem(int index, PdfOutlineItem item)
     {
+        using var turn = Document.TakeTurn();
         Take(item);
         base.InsertItem(index, item);
     }
 
     protected override void SetItem(int index, PdfOutlineItem item)
     {
+        using var turn = Document.TakeTurn();
         if (ReferenceEquals(this[index], item)) return;
         Take(item, inPlaceOf: this[index]);
         Gone(this[index]);
@@ -174,12 +184,14 @@ internal sealed class PdfOutlineItemList : Collection<PdfOutlineItem>
 
     protected override void RemoveItem(int index)
     {
+        using var turn = Document.TakeTurn();
         Gone(this[index]);
         base.RemoveItem(index);
     }
 
     protected override void ClearItems()
     {
+        using var turn = Document.TakeTurn();
         foreach (var item in Items) Gone(item);
         Items.Clear();
     }
@@ -189,7 +201,7 @@ internal sealed class PdfOutlineItemList : Collection<PdfOutlineItem>
         ArgumentNullException.ThrowIfNull(item);
         if (item.Above != null)
             throw new ArgumentException("The bookmark is in a list of bookmarks already. Remove it from where it is before adding it elsewhere, or make a new one.", nameof(item));
-        if (!ReferenceEquals(item.Document, _owner is PdfOutlineItem above ? above.Document : ((PdfOutline)_owner).Document))
+        if (!ReferenceEquals(item.Document, Document))
             throw new ArgumentException(PdfOutline.OtherDocument, nameof(item));
         int level = 1;
         for (object? at = _owner; at is PdfOutlineItem ancestor; at = ancestor.Above, level++)
@@ -333,6 +345,7 @@ public sealed class PdfOutline
     /// <summary>Adds a bookmark at the top level, after those that are there.</summary>
     /// <exception cref="ArgumentException">The page belongs to another document.</exception>
     /// <exception cref="InvalidOperationException">The document would have more than 1,000,000 bookmarks.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="top"/> is infinite or not a number.</exception>
     public PdfOutlineItem Add(string title, PdfPage page, double top = 0) => Add(Items, Document, title, page, top);
 
     internal static PdfOutlineItem Add(Collection<PdfOutlineItem> to, PdfDocument document, string title, PdfPage page, double top)

@@ -166,7 +166,7 @@ public static class TextFrameTooSmallTests
     /// <summary>Lines drawn over one another by negative space make such a frame lower than what it shows: it has no height that could be set right.</summary>
     [Fact]
     public static void AFrameWithoutAHeightNeverWarns() =>
-        Assert.Empty(Warnings(s => { var f = Frame(s, null, 3); f.Content.Add(new Spacer(-20)); var p = f.AddParagraph("over"); p.LineHeight = 10; p.SpaceAfter = 0; }));
+        Assert.Empty(Warnings(s => { var f = Frame(s, null, 3); var p = f.AddParagraph("over"); p.SpaceBefore = -20; p.LineHeight = 10; p.SpaceAfter = 0; }));
 
     /// <summary>A frame inside takes no room: the one around it is not too small for it.</summary>
     [Fact]
