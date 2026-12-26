@@ -182,6 +182,8 @@ public static partial class DamagedFileTests
             if (digits.Length < 4) return null;
             // What a date leaves out is the first of January and midnight.
             string all = (digits + "0101000000"[Math.Clamp(digits.Length - 4, 0, 10)..])[..14];
+            // From .NET 11 on, its parser takes hour 24 for the midnight that ends the day. The hours of a PDF date end at 23.
+            if (all[8..10] == "24") return null;
             if (!DateTime.TryParseExact(all, "yyyyMMddHHmmss", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var date)) return null;
             string rest = s[digits.Length..].Replace("'", "");
             var offset = TimeSpan.Zero;
