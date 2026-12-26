@@ -475,6 +475,7 @@ public static class ListMarkerTests
     [InlineData("2.1", "2.1 Scope")]
     [InlineData(" Article 12 ", "Article 12 Scope")]
     [InlineData("a)", "a) Scope")]
+    [InlineData("\u00B2", "\u00B2 Scope")]
     [InlineData("\u2022", "Scope")]
     [InlineData("--", "Scope")]
     [InlineData("", "Scope")]
@@ -505,5 +506,17 @@ public static class ListMarkerTests
             Equal("-3.", Paper(out _).AddSection().AddNumbered(-3, "Item").ListMarker);
         }
         finally { System.Globalization.CultureInfo.CurrentCulture = before; }
+    }
+
+    [Theory]
+    [InlineData("\u2460", "Scope", "\u2460 Scope")]
+    [InlineData("\u2163", "Scope", "\u2163 Scope")]
+    [InlineData("7.", "", "7.")]
+    [InlineData("7.", " ", "7.")]
+    public static void ANumberOfAnyKindIsInTheBookmark(string marker, string text, string title)
+    {
+        var doc = Paper(out var s);
+        s.AddHeading(text).ListMarker = marker;
+        Equal(title, Assert.Single(doc.Render().Outline.Items).Title);
     }
 }

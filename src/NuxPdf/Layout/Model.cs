@@ -758,7 +758,8 @@ public sealed class Paragraph : Block
         get
         {
             string marker = ListMarker?.Trim() ?? "";
-            return marker.Any(char.IsLetterOrDigit) ? marker + " " + PlainText : PlainText;
+            if (!marker.EnumerateRunes().Any(rune => System.Text.Rune.IsLetter(rune) || System.Text.Rune.IsNumber(rune))) return PlainText;
+            return string.IsNullOrWhiteSpace(PlainText) ? marker : marker + " " + PlainText;
         }
     }
 
