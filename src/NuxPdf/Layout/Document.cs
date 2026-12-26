@@ -1045,7 +1045,16 @@ public sealed class Document
                     if (f.IsPageBreak)
                     {
                         // A text frame takes no room in the text, but a page that shows one is not empty.
-                        if (y > top + 0.01 || ShowsFrame(page)) NewPage();
+                        if (y > top + 0.01 || ShowsFrame(page))
+                        {
+                            NewPage();
+                            // A paragraph that starts a page shows the number of that page, not of the one it left.
+                            if (i == 0 && !laidOutAgain && blocks[b] is Paragraph)
+                            {
+                                laidOutAgain = true;
+                                fragments = Layout(b, keep: false);
+                            }
+                        }
                         continue;
                     }
                     // Blank space beneath content that ran over the bottom of the page ends there.

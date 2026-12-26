@@ -33,4 +33,32 @@ public static partial class PageBreakTests
             True(doc.ToRtf().Contains("C001"), "the RTF file has the cell");
         }
     }
+
+    // ---- the page number of a paragraph that starts a page ---------------------------------------------------------
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public static void AParagraphThatStartsAPageShowsTheNumberOfThatPage(bool tagged)
+    {
+        var doc = Doc(out var s);
+        doc.Tagged = tagged;
+        s.AddTableOfContents();
+        s.AddParagraph("First");
+        var heading = s.AddHeading("Chapter on page ").AddPageNumber().AddText(" of ").AddPageCount();
+        heading.PageBreakBefore = true;
+        // Nine pages on: the number gets a second digit, on the page that has it.
+        for (int i = 0; i < 8; i++)
+        {
+            s.AddPageBreak();
+            s.AddParagraph("Between");
+        }
+        var paragraph = s.AddParagraph("Paragraph on page ").AddPageNumber();
+        paragraph.PageBreakBefore = true;
+        var pages = Pages(doc);
+        Equal(11, pages.Count);
+        True(pages[0].AllText.StartsWith("Chapter on page 2 of 11"), "the contents entry: " + pages[0].AllText);
+        Equal("Chapter on page 2 of 11", pages[1].AllText);
+        Equal("Paragraph on page 11", pages[10].AllText);
+    }
 }
