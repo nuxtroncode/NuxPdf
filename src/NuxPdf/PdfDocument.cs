@@ -1947,7 +1947,9 @@ public sealed partial class PdfDocument : IDisposable
 /// else in the packet keeps its bytes, other schemas and the PDF/A or PDF/UA identification included. A property
 /// that was not changed is not touched, even when the packet says something else than the dictionary. So a
 /// save that changes none of these properties gives back the packet byte for byte apart from the two dates. The
-/// packet is written without compression.</para>
+/// packet is written without compression, unless it is larger than 1 MB and was compressed in the file.</para>
+/// <para>A document that was made here gets a packet that says what these properties say, anew on every save. One that the
+/// program put in <see cref="PdfDocument.Catalog"/> itself is written as it is, and these properties do not change it.</para>
 /// <para><b>The old value goes from every property that repeats it.</b> A title or a subject is a text in several
 /// languages in XMP. The new text goes to the item for <c>x-default</c>, or in a packet that has none to the item that
 /// says what this property said before, and to the items that have the same text; the items with another text,

@@ -123,15 +123,18 @@ public sealed partial class PdfDocument
 
     private static PdfRef MetadataStream(PdfDictionary? previous, byte[] packet, bool sayItIsMetadata = true)
     {
-        // Written without a filter, so that a program that looks through a file for its XMP finds it.
+        // Written without a filter, so that a program that looks through a file for its XMP finds it. Not so a large packet
+        // that the file had compressed: a small file would become one of many megabytes.
+        bool compress = packet.Length > 1 << 20 && previous?.Get("Filter") is PdfName or PdfArray { Count: > 0 };
         var dict = previous is null ? new PdfDictionary() : new PdfDictionary(previous);
         foreach (string key in new[] { "Filter", "DecodeParms", "DL", "Length" }) dict.Remove(key);
         if (sayItIsMetadata) dict.Set("Type", "Metadata");
         dict.Set("Subtype", "XML");
         // Writing sets it too. It is set here already, so that the entries have the same order after a save that failed before
         // it came to this stream: a locked form is saved only if every object is what the file gives (RequireOnlyFilled).
-        dict.Set("Length", (long)packet.Length);
-        return new PdfRef(new PdfStream(dict, packet));
+        var stream = PdfStream.Create(packet, compress, dict);
+        dict.Set("Length", (long)stream.RawData.Length);
+        return new PdfRef(stream);
     }
 
     /// <summary>
@@ -158,8 +161,10 @@ public sealed partial class PdfDocument
         if (_informationAsOpened is not null) WarnOfXfa(_informationAsOpened);
         if (_informationAsOpened is null)
         {
-            // A document made here: its packet is made anew from the document information on every save.
-            Catalog["Metadata"] = MetadataStream(null, XmpPacket.Create(InformationForXmp(modified)));
+            // A document made here: its packet is made anew from the document information on every save. One that the
+            // program put in the catalog itself is left as it is: it says what the program wants said.
+            if (!ReferenceEquals(Catalog["Metadata"], _metadataWritten) && Catalog.Get("Metadata") is PdfStream) return;
+            Catalog["Metadata"] = _metadataWritten = MetadataStream(null, XmpPacket.Create(InformationForXmp(modified)));
             return;
         }
         var named = Catalog["Metadata"];

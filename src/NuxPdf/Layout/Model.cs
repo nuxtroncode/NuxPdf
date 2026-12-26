@@ -217,7 +217,10 @@ public sealed class HorizontalLine : Block
         set => _pen = value ?? throw new ArgumentNullException(nameof(Pen), $"{nameof(Pen)} is null. A horizontal line needs one: give it a {nameof(PdfPen)}, or leave the line out.");
     }
     private PdfPen _pen = new(PdfColor.Gray, 0.75);
-    /// <summary>Space above the line in points, 6 unless it is set. It is left out at the top of a page.</summary>
+    /// <summary>
+    /// Space above the line in points, 6 unless it is set. It is left out at the top of a page, and where the line is
+    /// the first thing in a table cell or a text frame.
+    /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not a number.</exception>
     public double SpaceBefore { get => _spaceBefore; set => _spaceBefore = GivenNumber.Number(value, "The space above a horizontal line", nameof(value)); }
     private double _spaceBefore = 6;
@@ -250,7 +253,10 @@ public sealed class ImageBlock : Block
     /// <see cref="TextAlignment.Justify"/> counts as left.
     /// </summary>
     public TextAlignment Alignment { get; set; } = TextAlignment.Left;
-    /// <summary>Space above the image in points, 0 unless it is set. It is left out at the top of a page.</summary>
+    /// <summary>
+    /// Space above the image in points, 0 unless it is set. It is left out at the top of a page, and where the image is
+    /// the first thing in a table cell or a text frame.
+    /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not a number.</exception>
     public double SpaceBefore { get => _spaceBefore; set => _spaceBefore = GivenNumber.Number(value, "The space above an image", nameof(value)); }
     private double _spaceBefore;
@@ -535,7 +541,10 @@ public sealed class Paragraph : Block
     /// after the paragraph's named style and before the base style when the document is laid out.
     /// </remarks>
     public TextAlignment Alignment { get => OwnAlignment ?? FromStyle(static style => style.Alignment) ?? DefaultAlignment; set => OwnAlignment = value; }
-    /// <summary>Space above the paragraph, in points.</summary>
+    /// <summary>
+    /// Space above the paragraph, in points. It is left out at the top of a page, and where the paragraph is the first
+    /// thing in a table cell or a text frame.
+    /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not a number.</exception>
     public double SpaceBefore { get => OwnSpaceBefore ?? FromStyle(static style => style.SpaceBefore) ?? DefaultSpaceBefore; set => OwnSpaceBefore = CheckSpaceBefore(value); }
     internal static double CheckSpaceBefore(double space) => GivenNumber.Number(space, "The space above a paragraph", "value");
@@ -740,6 +749,20 @@ public sealed class Paragraph : Block
             }
         }
     }
+    /// <summary>
+    /// The text of a heading in the bookmarks and in a contents list: with its <see cref="ListMarker"/>, where that is a
+    /// number or a word, such as "2.1". A bullet says nothing there.
+    /// </summary>
+    internal string TitleText
+    {
+        get
+        {
+            string marker = ListMarker?.Trim() ?? "";
+            if (!marker.EnumerateRunes().Any(rune => System.Text.Rune.IsLetter(rune) || System.Text.Rune.IsNumber(rune))) return PlainText;
+            return string.IsNullOrWhiteSpace(PlainText) ? marker : marker + " " + PlainText;
+        }
+    }
+
     private static readonly System.Buffers.SearchValues<char> Breaks = System.Buffers.SearchValues.Create("\t\n\v\f\r\u2028\u2029");
 
     /// <summary>
@@ -1007,7 +1030,7 @@ public class BlockContainer
     /// </code>
     /// </example>
     public Paragraph AddNumbered(int number, string text, int level = 0) =>
-        Add(new Paragraph(text) { ListMarker = number + ".", LeftIndent = 18 * (level + 1), SpaceAfter = 3 });
+        Add(new Paragraph(text) { ListMarker = number.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".", LeftIndent = 18 * (level + 1), SpaceAfter = 3 });
 
     /// <summary>
     /// Adds an empty table and returns it, to be given columns and rows. It has thin gray lines and 4 points of
@@ -1648,7 +1671,10 @@ public sealed class Table : Block
     public PdfPen? Border { get; set; } = new(PdfColor.Gray, 0.5);
     /// <summary>Formatting for all text in the table. The style of a row or a cell wins over it.</summary>
     public TextStyle TextStyle { get; set; } = new();
-    /// <summary>Space above the table in points, 4 unless it is set. It is left out at the top of a page.</summary>
+    /// <summary>
+    /// Space above the table in points, 4 unless it is set. It is left out at the top of a page, and where the table is
+    /// the first thing in a table cell or a text frame.
+    /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not a number.</exception>
     public double SpaceBefore { get => _spaceBefore; set => _spaceBefore = GivenNumber.Number(value, "The space above a table", nameof(value)); }
     private double _spaceBefore = 4;

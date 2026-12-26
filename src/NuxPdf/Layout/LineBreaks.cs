@@ -156,4 +156,61 @@ internal static class LineBreaks
     /// preferably cut: those that end the pieces of an address, a path or a number.
     /// </summary>
     public static bool IsCutAfter(int c) => c is '/' or '\\' or '-' or '.' or ',' or ':' or ';' or '@' or '_' or '?' or '&' or '=' or '#';
+
+    /// <summary>The most characters of a text without a place to break that counts as a word or a number. No column is made for a longer one.</summary>
+    public const int LongestWord = 60;
+    /// <summary>From this length on, a text of letters and digits mixed is a key or a checksum, which is cut as an address is.</summary>
+    private const int LongCode = 32;
+
+    /// <summary>
+    /// Whether a word or a number that is cut in two at <paramref name="at"/> can be misread, or looks like a fault, so that
+    /// a warning is due, unless it is part of an address. That is so inside a number, a date and a word. It is not so where
+    /// the text goes on after a mark that ends a piece of it, as in "AB-|1234", in a long code, beside a character of a
+    /// script that is written without spaces, or in a row of dots or lines.
+    /// </summary>
+    public static bool IsHarmfulCut(string text, int at)
+    {
+        int end = at;
+        Rune before;
+        do
+        {
+            if (Rune.DecodeLastFromUtf16(text.AsSpan(0, end), out before, out int length) != OperationStatus.Done) return false;
+            end -= length;
+        }
+        while (end > 0 && IsMark(before));
+        if (Rune.DecodeFromUtf16(text.AsSpan(at), out var after, out _) != OperationStatus.Done) return false;
+        if (IsWithoutSpaces(before.Value) || IsWithoutSpaces(after.Value) || !Rune.IsLetterOrDigit(before) && !Rune.IsLetterOrDigit(after)) return false;
+        bool letters = false, digits = false;
+        foreach (char c in text)
+        {
+            letters |= char.IsLetter(c);
+            digits |= char.IsDigit(c);
+        }
+        if (IsCutAfter(before.Value))
+        {
+            if (!Rune.IsDigit(after)) return false;
+            char previous = end > 0 ? text[end - 1] : ' ';
+            // A sign or a decimal point that is left alone in front of its digits.
+            if (!char.IsLetterOrDigit(previous)) return before.Value is '-' or '.' or ',';
+            return char.IsDigit(previous) && (!letters || before.Value is '.' or ',' or ':');
+        }
+        return !(letters && digits && text.Length >= LongCode);
+    }
+
+    /// <summary>Whether the text between two runs of spaces is the address of a page or a mailbox, or a path. A date with slashes has no letters.</summary>
+    public static bool IsAddress(string text)
+    {
+        int at = text.IndexOf('@');
+        bool shape = at > 0 && at < text.Length - 1 || text.Contains("://", StringComparison.Ordinal) || text.Contains("www.", StringComparison.OrdinalIgnoreCase)
+            || text.AsSpan().Count('/') > 1 || text.AsSpan().Count('\\') > 1;
+        return shape && text.Any(char.IsLetter);
+    }
+
+    /// <summary>
+    /// The characters of the scripts that are written without spaces between words, or that go on in the next line after
+    /// any syllable: Thai, Lao, Tibetan, Burmese, Khmer, Chinese, Japanese, Korean and Yi, with their punctuation.
+    /// </summary>
+    private static bool IsWithoutSpaces(int c) => c >= 0x0E00 && c is <= 0x109F or (>= 0x1100 and <= 0x11FF) or (>= 0x1780 and <= 0x17FF) or (>= 0x1950 and <= 0x19FF)
+        or (>= 0x1A20 and <= 0x1AAF) or (>= 0x2E80 and <= 0xA4CF) or (>= 0xA960 and <= 0xA97F) or (>= 0xAA60 and <= 0xAADF) or (>= 0xAC00 and <= 0xD7FF)
+        or (>= 0xF900 and <= 0xFAFF) or (>= 0xFE30 and <= 0xFE4F) or (>= 0xFF00 and <= 0xFFEF) or (>= 0x16FE0 and <= 0x18DFF) or (>= 0x1AFF0 and <= 0x1B2FF) or (>= 0x20000 and <= 0x3FFFF);
 }

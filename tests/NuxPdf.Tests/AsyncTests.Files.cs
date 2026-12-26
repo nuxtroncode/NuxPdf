@@ -1681,9 +1681,9 @@ public static partial class AsyncTests
         // A flow document that cannot be laid out, because a section is missing: the same.
         var broken = Flow();
         broken.Sections.Add(null!);
-        await Assert.ThrowsAsync<NullReferenceException>(() => broken.SaveAsync(folder["a.pdf"]));
-        await Assert.ThrowsAsync<NullReferenceException>(() => broken.SaveAsync(new MemoryStream()));
-        await Assert.ThrowsAsync<NullReferenceException>(() => broken.SaveRtfAsync(folder["a.rtf"]));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => broken.SaveAsync(folder["a.pdf"]));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => broken.SaveAsync(new MemoryStream()));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => broken.SaveRtfAsync(folder["a.rtf"]));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => broken.SaveAsync(folder["a.pdf"], Cancelled()));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => broken.SaveAsync(new MemoryStream(), Cancelled()));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => broken.SaveRtfAsync(folder["a.rtf"], Cancelled()));

@@ -1511,4 +1511,46 @@ public static partial class MetadataTests
         Equal("Another title", xmp.Title);
         Equal(null, xmp.Keywords);
     }
+
+    [Fact]
+    public static void APacketThatTheProgramPutInADocumentItMadeIsWrittenAsItIs()
+    {
+        // NUXPDF-197: saving put its own packet in the place of this one.
+        var doc = new PdfDocument();
+        doc.AddPage();
+        doc.Info.Title = "Title";
+        doc.ToArray();   // a packet of this save is no packet of the program
+        byte[] own = Encoding.UTF8.GetBytes(Forms["one description"]);
+        doc.Catalog["Metadata"] = new PdfRef(PdfStream.Create(own, compress: false));
+        for (int save = 1; save <= 2; save++)
+            Assert.Equal(own, ((PdfStream)PdfDocument.Open(doc.ToArray()).Catalog.Get("Metadata")!).Decode());
+
+        // Taken out again, or something that is no packet: the document gets one of its own, as before.
+        foreach (var none in new PdfObject?[] { null, new PdfDictionary() })
+        {
+            if (none is null) doc.Catalog.Remove("Metadata"); else doc.Catalog["Metadata"] = none;
+            doc.Info.Title = "Later " + (none is null);
+            Equal(doc.Info.Title, Packet.Of(PdfDocument.Open(doc.ToArray())).Title);
+        }
+    }
+
+    [Theory]
+    [InlineData(1 << 21, true, true)]
+    [InlineData(1 << 21, false, false)]
+    [InlineData(1000, true, false)]
+    public static void ALargePacketThatWasCompressedStaysSo(int more, bool compressed, bool after)
+    {
+        // NUXPDF-173: a file of 89 KB could become one of 60 MB when its title was changed.
+        byte[] packet = Encoding.UTF8.GetBytes(Forms["one description"].Replace("</rdf:RDF>", "<!--" + new string('x', more) + "--></rdf:RDF>"));
+        var doc = PdfDocument.Open(FileWith(packet, Information, compressed));
+        doc.Info.Title = "New title";
+        for (int save = 1; save <= 2; save++)
+        {
+            byte[] saved = doc.ToArray();
+            var back = PdfDocument.Open(saved);
+            Equal(after, ((PdfStream)back.Catalog.Get("Metadata")!).Dictionary.Get("Filter") is not null, "compressed:");
+            Equal("New title", Packet.Of(back).Title);
+            True(!after || saved.Length < 200_000, $"the file has {saved.Length} bytes");
+        }
+    }
 }

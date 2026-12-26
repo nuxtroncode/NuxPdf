@@ -32,4 +32,12 @@ public static class HostileFileTests
         True(report.SlowestMilliseconds < 20_000, $"no case takes long. {report}");
         True(report.LargestAllocation < 200_000_000, $"no case allocates much. {report}");
     }
+
+    [Fact]
+    public static void AJpegFileThatIsCutOffInItsFrameCanBeDamagedFurther()
+    {
+        // The start of the file and the first four bytes of its frame: the fifth was set all the same.
+        byte[] cut = [0xFF, 0xD8, 0xFF, 0xC0, 0, 17];
+        for (int seed = 0; seed < 2000; seed++) HostileFiles.Damage(cut, HostileFiles.Kind.Jpeg, new Random(seed), out _);
+    }
 }

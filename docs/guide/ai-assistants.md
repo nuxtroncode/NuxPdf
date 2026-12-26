@@ -250,7 +250,8 @@ or `doc.PageSetup` changes the whole document: compare the PDF from before and a
 
 **Checking.** Run the program. Print `doc.Warnings` after the save, and then `pdf.Warnings` for a file you opened. An empty list does not
 prove the page right: turn the pages into pictures with a tool that is there, such as `pdftoppm`, and look at every kind of page. Say
-what you could not look at. In narrow columns look for words, dates and amounts broken in the middle: no warning says so.
+what you could not look at. A word, a date or an amount too wide for its table column is broken
+in the middle, and a warning names the width it needs: make the column wider.
 Try the program with data it was not given: nobody in it, more rows than a page holds, a very long name, a missing optional value, a file
 without a form (`pdf.Form` is `null`), and a `/` in a file name made from a name: replace `Path.GetInvalidFileNameChars()`, `/` and `\`.
 

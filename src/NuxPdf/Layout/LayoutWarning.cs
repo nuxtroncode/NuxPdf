@@ -83,6 +83,16 @@ public enum LayoutWarningKind
     /// bottom, but not past the edge, gives no warning. Given once for a frame, on the first page it is too small on.
     /// </summary>
     TextFrameTooSmall,
+    /// <summary>
+    /// A word or a number in a cell of a table is wider than the cell and was cut in two: it goes on in the next line, so
+    /// that an amount such as 1,234,567.00 can be read as two. The message names the word, where it was cut, the page, the
+    /// table and the column, and the width that has room for each one that was cut in that column. Given once for a column
+    /// of a table, on the first page it happens on. Text that is cut where it can go on in another line gives none: at a
+    /// place where a line may break, after a hyphen or a slash that is not between the digits of a number or a date,
+    /// anywhere in an address, a path, a code of letters and digits mixed that has 32 characters or more, or a text of more
+    /// than 60, and between the characters of a script without spaces, such as Chinese.
+    /// </summary>
+    ColumnTooNarrow,
 }
 
 /// <summary>
@@ -123,8 +133,9 @@ public sealed class LayoutWarning : IEquatable<LayoutWarning>
     /// <summary>
     /// The part of the document the warning is about, or null. For a table row with an exact height it is the
     /// <see cref="TableRow"/>; for a cell that spans rows, the row the cell starts in. For
-    /// <see cref="LayoutWarningKind.TableMadeNarrower"/> and <see cref="LayoutWarningKind.ColumnWithoutRoom"/> it is
-    /// the <see cref="Table"/>, for <see cref="LayoutWarningKind.HeaderOrFooterTooTall"/> the <see cref="Section"/>, for
+    /// <see cref="LayoutWarningKind.TableMadeNarrower"/>, <see cref="LayoutWarningKind.ColumnWithoutRoom"/> and
+    /// <see cref="LayoutWarningKind.ColumnTooNarrow"/> it is the <see cref="Table"/>, for
+    /// <see cref="LayoutWarningKind.HeaderOrFooterTooTall"/> the <see cref="Section"/>, for
     /// <see cref="LayoutWarningKind.TextFrameTooSmall"/> the <see cref="TextFrame"/>. For
     /// <see cref="LayoutWarningKind.MissingCharacter"/>, <see cref="LayoutWarningKind.RightToLeftText"/> and
     /// <see cref="LayoutWarningKind.MissingBookmark"/> it is null.

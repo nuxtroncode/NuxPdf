@@ -136,8 +136,20 @@ public sealed class PdfImage
     {
         ArgumentNullException.ThrowIfNull(stream);
         ArgumentNullException.ThrowIfNull(options);
+        return FromStream(stream, options, Array.MaxLength);
+    }
+
+    /// <summary>Loads an image from a stream of no more than <paramref name="most"/> bytes. Only a test gives another number than an array can hold.</summary>
+    internal static PdfImage FromStream(Stream stream, PdfImageOptions options, int most)
+    {
         using var ms = new MemoryStream();
-        stream.CopyTo(ms);
+        var buffer = new byte[81920];
+        for (int read; (read = stream.Read(buffer)) > 0;)
+        {
+            // A stream need not have an end.
+            if (read > most - ms.Length) throw new PdfNotSupportedException("The image is larger than 2 GB, which is more than NuxPdf can hold.");
+            ms.Write(buffer, 0, read);
+        }
         if (ms.Length == 0 && stream.CanSeek && stream.Position > 0)
             throw new PdfNotSupportedException($"{NothingToLoad} The stream holds nothing from where it stands, so set {nameof(Stream.Position)} to 0 before the call.");
         return Load(ms.ToArray(), options);

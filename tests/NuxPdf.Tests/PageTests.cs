@@ -1053,6 +1053,9 @@ public static class PageTests
     // . and .. parts removed, a backslash as a slash, a / after a bare host, percent codes not encoded again.
     [InlineData("HTTP://Example.ORG:80/%41/../b\\c", "http://example.org/b/c")]
     [InlineData("http://example.org/a\\b", "http://example.org/a/b")]
+    [InlineData("http://example.org\\a\\b?q=c\\d", "http://example.org/a/b?q=c%5Cd")]    // .NET reads none of these three
+    [InlineData(" HTTPS:\\\\Example.org\\a", "https://example.org/a")]
+    [InlineData("https://example.org:8443\\", "https://example.org:8443/")]
     [InlineData("https://www.nuxpdf.com", "https://www.nuxpdf.com/")]
     [InlineData("HTTPS://Example.ORG:8443/./x/%C3%BC", "https://example.org:8443/x/%C3%BC")]
     public static void AnAbsoluteLinkAddressIsWrittenInItsStandardForm(string given, string written) =>
@@ -1073,5 +1076,28 @@ public static class PageTests
         var doc = new Document();
         doc.AddSection().AddParagraph().AddLink("\u00DCbersicht", "docs/\u00FCbersicht.pdf");
         Equal("docs/%C3%BCbersicht.pdf", LinkAddressOf(doc.Render()));
+    }
+
+    [Theory]
+    [InlineData(12, 40, false)]
+    [InlineData(5, 11, false)]
+    [InlineData(5, 40, true)]
+    public static void TheAreaOfALinkCoversItsTextWhereTheLineIsLowerThanTheText(double lineHeight, double size, bool raised)
+    {
+        // NUXPDF-119: the area was that of the line, of which the text showed only its top.
+        var doc = new Document { Font = PdfFontFamily.Helvetica, FontSize = size, PageSetup = new PageSetup { Size = new PageSize(400, 300), Margins = new Margins(100) } };
+        var p = doc.AddSection().AddParagraph();
+        p.AddLink("Link", "https://example.org/", raised ? new TextStyle { Superscript = true } : null);
+        if (raised) (p.Inlines.Count == 1 ? p.AddText(" normal text") : p).Alignment = TextAlignment.Left;
+        p.LineHeight = lineHeight;
+        var pdf = doc.Render();
+        var text = PageContent.OfAll(pdf.ToArray())[0].Texts[0];
+        Equal("Link", text.Value);
+        size = text.Size;
+        var rect = ((PdfDictionary)pdf.Pages[0].Dictionary.GetArray("Annots")![0].Resolve()).GetArray("Rect")!;
+        double low = Math.Min(((PdfNumber)rect[1]).Value, ((PdfNumber)rect[3]).Value), high = Math.Max(((PdfNumber)rect[1]).Value, ((PdfNumber)rect[3]).Value);
+        double baseline = 300 - text.Y;
+        True(low <= baseline - 0.2 * size && high >= baseline + 0.7 * size, $"the area from {low} to {high} covers the text on the line {baseline}");
+        True(high - low < Math.Max(1.5 * size, 2 * lineHeight), "and not much more");
     }
 }

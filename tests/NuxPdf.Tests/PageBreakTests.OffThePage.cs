@@ -235,8 +235,10 @@ public static partial class PageBreakTests
         t.AddColumn();
         t.AddRow("one", "two", text);
         doc.Render();
-        Equal(narrower, doc.Warnings.Count);
-        True(doc.Warnings.All(w => w.Kind == LayoutWarningKind.TableMadeNarrower), "only the table made narrower is reported");
+        // That a word is cut in the column is a warning of its own: see CutWordTests.
+        var others = doc.Warnings.Where(w => w.Kind != LayoutWarningKind.ColumnTooNarrow).ToList();
+        Equal(narrower, others.Count);
+        True(others.All(w => w.Kind == LayoutWarningKind.TableMadeNarrower), "only the table made narrower is reported");
     }
 
     [Fact]

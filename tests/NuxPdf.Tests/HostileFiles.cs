@@ -1428,7 +1428,7 @@ internal static class HostileFiles
 
         switch (random.Next(7))
         {
-            case 5 when frame.At > 0:
+            case 5 when frame.At > 0 && frame.At + 4 < file.Length:   // not where the file was cut off there
             {
                 // The kind of the picture, of which a PDF holds three of thirteen, and the bits of a sample.
                 if (random.Next(2) == 0)
