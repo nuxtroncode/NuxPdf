@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace NuxPdf.Layout;
 
@@ -9,7 +10,7 @@ namespace NuxPdf.Layout;
 /// "Where a line breaks" of the guide's page on text and paragraphs; a run of spaces (rule 1) is a break place of
 /// its own, which the layout of a paragraph handles. Written from the Unicode character properties alone.
 /// </summary>
-internal static class LineBreaks
+internal static partial class LineBreaks
 {
     public const char SoftHyphen = '\u00AD';
     /// <summary>U+2028 and U+2029, which break a line of a paragraph as a line end does.</summary>
@@ -225,29 +226,22 @@ internal static class LineBreaks
     }
 
     /// <summary>
-    /// Whether <paramref name="at"/> is inside an amount written with separators: three digits after each comma, with or
-    /// without decimals ("1,597,655.41"), or after each point, with decimals after a comma ("1.597.655,41"). Points alone
-    /// are none: "10.120.130.140" and "2.100.200" are an address and a version.
+    /// Whether <paramref name="at"/> is inside an amount written with separators: a comma, an apostrophe or a no-break space
+    /// between groups of three digits, with or without decimals ("1,597,655.41"), points with decimals after a comma
+    /// ("1.597.655,41"), or commas as in India ("15,97,655.41"). Points alone are none: "10.120.130.140" and "2.100.200"
+    /// are an address and a version.
     /// </summary>
     public static bool IsInAmount(string text, int at)
     {
-        static bool Part(char c) => char.IsAsciiDigit(c) || c is ',' or '.';
-        int from = at, to = at;
-        while (from > 0 && Part(text[from - 1])) from--;
-        while (to < text.Length && Part(text[to])) to++;
-        while (from < to && !char.IsAsciiDigit(text[from])) from++;
-        while (to > from && !char.IsAsciiDigit(text[to - 1])) to--;
-        if (at <= from || at >= to) return false;
-        var number = text.AsSpan(from, to - from);
-        int first = number.IndexOfAny(',', '.');
-        if (first is < 1 or > 3) return false;
-        char separator = number[first];
-        int k = first;
-        for (; k < number.Length && number[k] == separator; k += 4)
-            if (number.Length < k + 4 || number.Slice(k + 1, 3).IndexOfAny(',', '.') >= 0) return false;
-        if (k == number.Length) return separator == ',';
-        return number[k] is ',' or '.' && number[(k + 1)..].IndexOfAny(',', '.') < 0;
+        // What is around the place, as far as a number can reach: a text can be long, and is cut often.
+        int from = Math.Max(0, at - LongestWord);
+        foreach (var amount in Amount().EnumerateMatches(text.AsSpan(from, Math.Min(text.Length, at + LongestWord) - from)))
+            if (from + amount.Index < at && at < from + amount.Index + amount.Length) return true;
+        return false;
     }
+
+    [GeneratedRegex(@"(?<![0-9.,])[0-9]{1,3}(?:(?:([,'\u2019\u00A0\u202F])[0-9]{3}(?:\1[0-9]{3})*|,[0-9]{2}(?:,[0-9]{2})*,[0-9]{3})(?:[.,][0-9]+)?|(?:\.[0-9]{3})+,[0-9]+)(?![0-9]|[.,][0-9])", RegexOptions.CultureInvariant)]
+    private static partial Regex Amount();
 
     /// <summary>
     /// The characters of the scripts that are written without spaces between words, or that go on in the next line after

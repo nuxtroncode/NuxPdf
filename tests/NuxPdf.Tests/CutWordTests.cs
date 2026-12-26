@@ -413,6 +413,11 @@ public static class CutWordTests
     [InlineData("N/A/1.597.655.039,41")]
     [InlineData("Qty:N/A/1,597,655,039.41")]
     [InlineData("12kg/m/1,597,655,039.41EUR")]
+    [InlineData("N/A/1\u00A0597\u00A0655\u00A0039,41")]
+    [InlineData("N/A/1\u202F597\u202F655\u202F039,41")]
+    [InlineData("N/A/1\u2019597\u2019655\u2019039.41")]
+    [InlineData("qty3@1'597'655'039.41")]
+    [InlineData("N/A/1,59,76,55,039.41")]
     public static void AnAmountInWhatOnlyLooksLikeAnAddressIsReported(string text) =>
         Assert.Contains($"\"{text}\"", Assert.Single(Cuts(InColumn(58, text))).Message);
 
@@ -430,6 +435,8 @@ public static class CutWordTests
     [InlineData("packages/averylongname/2.100.200.300")]
     [InlineData("Qty/averylongnameofacolumn/x")]
     [InlineData("AB/CD-1234567890/2026-12-26")]
+    [InlineData("N/A/1597655039.41")]                             // so the guide says
+    [InlineData("orders/2026/12,34,56,78,90,12")]
     public static void InAnAddressOrACodeNoCutIsReported(string text) => Assert.Empty(Cuts(InColumn(50, text)));
 
     [Theory]
@@ -442,7 +449,16 @@ public static class CutWordTests
     [InlineData("1.597.655", 4, false)]
     [InlineData("1234.56", 2, false)]
     [InlineData("1234567", 3, false)]
-    [InlineData("1,23,456", 3, false)]
+    [InlineData("1,23,456", 3, true)]                             // as in India
+    [InlineData("15,97,655.41", 11, true)]
+    [InlineData("1,23,45", 3, false)]
+    [InlineData("1,2,345", 3, false)]
+    [InlineData("1'597'655", 7, true)]
+    [InlineData("1\u00A0597\u202F655", 7, false)]                 // two kinds are two numbers
+    [InlineData("1\u00A0597\u202F655", 3, true)]
+    [InlineData("5\u00A01,597.41", 4, true)]                       // beside another number
+    [InlineData("5\u00A01,597.41", 1, false)]
+    [InlineData("10.120.130.140", 5, false)]
     [InlineData("12,3456", 4, false)]
     [InlineData("1,597,655.41.2", 4, false)]
     [InlineData("1234,567", 2, false)]
