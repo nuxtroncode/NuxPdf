@@ -34,12 +34,19 @@ internal static class ContentNesting
             if (block is Table table)
             {
                 if (depth == MaxDepth) return true;
+                for (int c = 0; c < table.ColumnList.Count; c++)
+                    if (table.ColumnList[c] is null) throw Missing("Column", c, $"a table");
                 for (int r = 0; r < table.RowList.Count; r++)
                 {
                     var cells = (table.RowList[r] ?? throw Missing("Row", r, $"a table")).CellList;
                     for (int c = 0; c < cells.Count; c++)
                         if (TooDeep((cells[c] ?? throw Missing("Cell", c, $"row {r + 1} of a table")).BlockList, depth + 1)) return true;
                 }
+            }
+            else if (block is Paragraph paragraph)
+            {
+                for (int t = 0; t < paragraph.TabStopList.Count; t++)
+                    if (paragraph.TabStopList[t] is null) throw Missing("Tab stop", t, $"a paragraph");
             }
             else if (block is TextFrame frame && (depth == MaxDepth || TooDeep(frame.Content.BlockList, depth + 1))) return true;
         }

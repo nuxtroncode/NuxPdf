@@ -533,7 +533,8 @@ public sealed class Document
     /// <exception cref="InvalidOperationException">
     /// The document cannot be laid out as it is: a table or a text frame holds itself, directly or through others, or
     /// they are nested more than 100 deep; a paragraph uses a style of another document; a table has more
-    /// than 1,000 columns, or a cell without a column; or a section, a block, a row or a cell in one of its lists is null. The message says which and where. The Save methods,
+    /// than 1,000 columns, or a cell without a column; or a section, a block, a column, a row, a cell or a tab stop
+    /// in one of its lists is null. The message says which and where. The Save methods,
     /// <see cref="ToArray"/> and <see cref="ToRtf"/> throw it too.
     /// </exception>
     /// <exception cref="KeyNotFoundException">

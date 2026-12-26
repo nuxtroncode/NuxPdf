@@ -1425,6 +1425,8 @@ public static class ExactRowHeightTests
     [InlineData("Section 2 of the document")]
     [InlineData("Block 2 of a section, a cell")]
     [InlineData("Row 2 of a table")]
+    [InlineData("Column 1 of a table")]
+    [InlineData("Tab stop 1 of a paragraph")]
     [InlineData("Cell 2 of row 1 of a table")]
     public static void ANullInAListIsRefusedWithItsPlace(string message)
     {
@@ -1435,6 +1437,8 @@ public static class ExactRowHeightTests
         table.AddRow("one");
         if (message[0] == 'S') doc.Sections.Add(null!);
         else if (message[0] == 'B') section.Blocks.Add(null!);
+        else if (message[0] == 'T') section.AddParagraph("x").TabStops.Add(null!);
+        else if (message.StartsWith("Column", StringComparison.Ordinal)) table.Columns.Add(null!);
         else if (message[0] == 'R') table.Rows.Add(null!);
         else table.Rows[0].Cells.Add(null!);
         Assert.StartsWith(message, Assert.Throws<InvalidOperationException>(() => doc.Render()).Message);
