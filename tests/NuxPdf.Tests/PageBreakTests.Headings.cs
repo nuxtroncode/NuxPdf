@@ -226,6 +226,91 @@ public static partial class PageBreakTests
         Equal(space <= 162 ? 2 : 1, doc.ToRtf().Split("\\keepn").Length - 1, "paragraphs kept with the next in RTF");
     }
 
+    [Theory]
+    [InlineData("the end")]
+    [InlineData("a page break")]
+    [InlineData("PageBreakBefore")]
+    [InlineData("a row that needs the page")]
+    [InlineData("a picture with a width")]
+    public static void BlankSpaceThatNothingFollowsMovesNoHeading(string after)
+    {
+        // Space after a heading with nothing after it that it could be carried to: the heading is where it is
+        // without being kept, and the document has no page more.
+        foreach (double space in new[] { 8.0, 40 })
+            for (int fill = 40; fill <= 48; fill++)
+            {
+                var where = new List<string>();
+                foreach (bool kept in new[] { false, true })
+                {
+                    var doc = Doc(out var s);
+                    s.AddParagraph(Lines("A", fill));
+                    s.AddHeading("HEAD1", 1).KeepWithNext = kept;
+                    s.AddSpacer(space);
+                    switch (after)
+                    {
+                        case "a page break": s.AddPageBreak(); s.AddParagraph("N001"); break;
+                        case "PageBreakBefore": s.AddParagraph("N001").PageBreakBefore = true; break;
+                        case "a row that needs the page": s.AddTable().AddRow("N001").Height = 640; break;
+                        case "a picture with a width": s.AddImage(Photo, 468); s.AddParagraph("N001"); break;
+                    }
+                    where.Add(Where(Pages(doc), "A", "HEAD", "N"));
+                }
+                Equal(where[0], where[1], $"{space} points before {after}, {fill} lines above:");
+            }
+    }
+
+    [Theory]
+    [InlineData("nothing", 0, false, 2)]
+    [InlineData("nothing", 14, false, 2)]
+    [InlineData("nothing", 20, false, 2)]
+    [InlineData("spacer", 0, false, 2)]
+    [InlineData("spacer", 30, false, 2)]
+    [InlineData("rule", 0, false, 2)]
+    [InlineData("empty paragraph", 0, false, 2)]
+    [InlineData("empty paragraph", 0, false, 1)]
+    [InlineData("spacer of 12", 0, false, 0)]
+    [InlineData("nothing", 0, true, 2)]
+    [InlineData("spacer", 0, true, 2)]
+    public static void AChainOfKeptTextLongerThanAPageFillsItsPages(string between, int margin, bool inCell, int level)
+    {
+        // Sixty headings, each kept with the next: no page holds them all. They fill the pages as paragraphs that
+        // are not kept do, and only the last heading goes to the page of the text after it.
+        var counts = new List<int>();
+        foreach (bool kept in new[] { false, true })
+        {
+            var doc = Doc(out var s);
+            s.PageSetup = new PageSetup { Margins = new Margins(72, 72, 72 + margin, 72) };
+            BlockContainer c = s;
+            if (inCell)
+            {
+                var outer = s.AddTable();
+                outer.AllowRowsToSplit = true;
+                c = outer.AddRow().AddCell();
+            }
+            c.AddParagraph(Lines("A", 10));
+            for (int i = 1; i <= 60; i++)
+            {
+                (level == 0 ? c.AddParagraph($"HD{i:000}") : c.AddHeading($"HD{i:000}", level)).KeepWithNext = kept;
+                if (between == "spacer of 12") c.AddSpacer(12);
+                else Between(c, between);
+            }
+            c.AddParagraph(Lines("N", 6));
+            var pages = Pages(doc);
+            string where = Where(pages, "A", "HD", "N");
+            counts.Add(pages.Count);
+            AllOnce(pages, Bottom, ("A", 10), ("HD", 60), ("N", 6));
+            if (!kept) continue;
+            True(pages.Count <= counts[0] + 1, $"{pages.Count} pages, and {counts[0]} without keeping: {where}");
+            True(where.StartsWith("A10 HD"), where);
+            int last = pages.FindIndex(page => page.Texts.Any(t => t.Shown == "HD060"));
+            True(pages[last].Texts.Any(t => t.Shown == "N001"), $"the last heading is on the page of the text after it: {where}");
+            // Every page before the last heading's is full: it holds as many headings as the second page, or one fewer.
+            int full = pages[1].Texts.Count(t => t.Shown.StartsWith("HD"));
+            True(last > 1 && full >= 10, where);
+            for (int n = 2; n < last; n++) True(pages[n].Texts.Count(t => t.Shown.StartsWith("HD")) >= full - 1, $"page {n + 1} is filled: {where}");
+        }
+    }
+
     [Fact]
     public static void RtfKeepsBlankSpaceAndARuleAfterAHeadingWithTheNext()
     {

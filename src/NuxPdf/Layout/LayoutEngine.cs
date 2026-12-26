@@ -1648,6 +1648,7 @@ internal static class LayoutEngine
         if (mergeSingleParagraph && blocks.Count == 1 && blocks[0] is Paragraph only && string.IsNullOrEmpty(only.ListMarker) && ctx.Styles.HeadingOf(only) is (0, null))
             return LayoutParagraph(only, width, ctx, style, ctx.Tagged ? parent : null, null, alignOverride, tagIsParent: true);
         var result = new List<Fragment>();
+        List<int>? ends = null;
         for (int i = 0; i < blocks.Count; i++)
         {
             // An image without a width leaves room for what is kept with it above it, in a cell as in the text of a section.
@@ -1662,8 +1663,39 @@ internal static class LayoutEngine
             ctx.ImageAbove -= above;
             if (result.Count > 0 && result[^1].KeepWithNext) Carry(made, ctx.ImageRoom);
             result.AddRange(made);
+            if (made.Count == 0) continue;
+            if (result[^1].KeepWithNext) (ends ??= new(blocks.Count - i)).Add(result.Count - 1);
+            else if (ends is { Count: > 0 }) EndChain(result, ends, ctx.ImageRoom);
         }
+        if (ends is { Count: > 0 }) EndChain(result, ends, ctx.ImageRoom);
         return result;
+    }
+
+    /// <summary>
+    /// Ends a chain of blocks that are each kept with the next, when the block that ends it has been added, or
+    /// nothing more follows. The list holds the place of the last fragment of each block of the chain, and is emptied.
+    /// In a chain that is longer than the room of an empty page, though each of its blocks fits there,
+    /// nothing is kept with the next block but the last of its text, with what follows the chain: it fills its pages,
+    /// as it does in the text of a section. A block that is taller than that room alone is divided by its own rule.
+    /// </summary>
+    private static void EndChain(List<Fragment> result, List<int> ends, double room)
+    {
+        int last = ends.FindLastIndex(end => result[end] is { Carried: false, KeepWithNext: true });
+        if (last > 0 && !double.IsPositiveInfinity(room))
+        {
+            int first = ends[0];
+            while (first > 0 && result[first - 1].KeepWithNext && !result[first - 1].IsPageBreak) first--;
+            bool each = true;
+            for (int k = 0, from = first; k < ends.Count && each; from = ends[k++] + 1)
+            {
+                double height = 0;
+                for (int i = from; i <= ends[k]; i++) height += result[i].Height + (i > from ? result[i].TopSpace : 0);
+                each = height <= room + 0.01;
+            }
+            if (each && Fragment.LeadingKeepHeight(result, first, out _) > room + 0.01)
+                for (int k = 0; k < last; k++) result[ends[k]].KeepWithNext = result[ends[k]].Carried = false;
+        }
+        ends.Clear();
     }
 
     /// <summary>
