@@ -322,7 +322,7 @@ internal sealed class RtfWriter
     private void Blocks(RtfText sb, IReadOnlyList<Block> blocks, ResolvedStyle style, double width, int depth, TextAlignment? align, bool cellEnd = false)
     {
         // Blank space and a rule after a paragraph that is kept with the next are kept with the next too, as in the PDF:
-        // where they are no taller than a quarter of the room a page has for text.
+        // where they are no taller than a quarter of the room a page has for text. So is a paragraph without text.
         bool kept = false;
         for (int i = 0; i < blocks.Count; i++)
         {
@@ -332,7 +332,11 @@ internal sealed class RtfWriter
             if (_pageIsFull && blocks[i] is not (PageBreak or Spacer) && IsLaidOut(blocks[i])) BreakPage(sb, depth);
             switch (blocks[i])
             {
-                case Paragraph p: Paragraph(sb, p, style, depth, align, end); break;
+                case Paragraph p:
+                    _carried = kept && IsEmpty(p);
+                    Paragraph(sb, p, style, depth, align, end);
+                    _carried = false;
+                    break;
                 case Table t: Table(sb, t, style, width, depth, end); break;
                 case TextFrame tf:
                     // RTF output keeps the frame's content in the text flow at the point where it was added.
@@ -373,7 +377,7 @@ internal sealed class RtfWriter
             }
             kept = blocks[i] switch
             {
-                Paragraph p => p.KeepWithNext,
+                Paragraph p => p.KeepWithNext || kept && IsEmpty(p),
                 Spacer s => kept && s.Height <= _textHeight / 4,
                 HorizontalLine r => kept && r.SpaceBefore + r.Pen.Width + r.SpaceAfter <= _textHeight / 4,
                 _ => false,
@@ -384,6 +388,7 @@ internal sealed class RtfWriter
         if (cellEnd && blocks.Count == 0) sb.Append("\\pard").Append(Place(depth)).Append(CellEnd(depth)).Append('\n');
     }
 
+    private bool _carried;     // the paragraph being written has no text and follows one that is kept with the next
     private bool _pageIsEmpty; // nothing that takes room was written since the section or the page began
     private bool _firstPageIsBlank; // nothing but blank paragraphs, spacers and lines was written since a section began, for each but the first
     private bool _breakIsDue;  // a new page is to be started, and nothing was written since
@@ -472,6 +477,9 @@ internal sealed class RtfWriter
         Layout.Table => !IsLaidOut(block),
         _ => false,
     };
+
+    /// <summary>A paragraph that shows nothing: no text, no marker and no border lines.</summary>
+    private static bool IsEmpty(Paragraph p) => string.IsNullOrEmpty(p.ListMarker) && p.Borders is null && p.Inlines.TrueForAll(inline => inline.Kind == InlineKind.Text && string.IsNullOrEmpty(inline.Text));
 
     private static string AlignWord(TextAlignment a) => a switch { TextAlignment.Center => "\\qc", TextAlignment.Right => "\\qr", TextAlignment.Justify => "\\qj", _ => "\\ql" };
 
@@ -562,7 +570,7 @@ internal sealed class RtfWriter
         // A negative \sl value means "exactly" in RTF.
         if (format.LineHeight is > 0) sb.Append("\\sl-").Append(ExactLine(format.LineHeight.Value)).Append("\\slmult0");
         else if (Math.Abs(format.LineSpacing - 1) > 0.001) sb.Append("\\sl").Append((int)Math.Round(240 * format.LineSpacing)).Append("\\slmult1");
-        if (format.KeepWithNext) sb.Append("\\keepn");
+        if (format.KeepWithNext || _carried) sb.Append("\\keepn");
         sb.Append(format.WidowControl ? "\\widctlpar" : "\\nowidctlpar");
         if (insets is { } inset)
         {

@@ -347,6 +347,29 @@ public static partial class PageBreakTests
         Equal(3, rtf.Split("\\keepn").Length - 1, rtf);
     }
 
+    [Theory]
+    [InlineData("rule, spacer", 3)]
+    [InlineData("empty paragraph", 2)]
+    [InlineData("empty paragraph, rule", 3)]
+    [InlineData("text, spacer", 1)]
+    public static void RtfKeepsWhatFollowsARuleOrAnEmptyParagraphAfterAHeading(string between, int kept)
+    {
+        var doc = Doc(out var s);
+        s.AddHeading("HEAD", 1);
+        foreach (string what in between.Split(", "))
+            switch (what)
+            {
+                case "rule": s.AddHorizontalLine(); break;
+                case "spacer": s.AddSpacer(8); break;
+                case "empty paragraph": s.AddParagraph(""); break;
+                case "text": s.AddParagraph("B001"); break;
+            }
+        s.AddParagraph("N001");
+        s.AddParagraph("");
+        string rtf = doc.ToRtf();
+        Equal(kept, rtf.Split("\\keepn").Length - 1, rtf);
+    }
+
     // ---- a heading above a picture that needs the page ---------------------------------------------------------------
 
     /// <summary>An upright photo of 3 by 4 that states no resolution: at its own size it is wider than any page here.</summary>
