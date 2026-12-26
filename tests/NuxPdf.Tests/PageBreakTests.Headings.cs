@@ -61,4 +61,37 @@ public static partial class PageBreakTests
         Equal("Chapter on page 2 of 11", pages[1].AllText);
         Equal("Paragraph on page 11", pages[10].AllText);
     }
+
+    // ---- header rows taller than the page ---------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData(120, 1, false)]
+    [InlineData(60, 1, false)]
+    [InlineData(60, 2, false)]
+    [InlineData(120, 1, true)]
+    public static void HeaderRowsTallerThanThePageAreDividedAndLoseNoLine(int lines, int headerRows, bool inCell)
+    {
+        var doc = Doc(out var s);
+        var table = inCell ? s.AddTable().AddRow().AddCell().AddTable() : s.AddTable();
+        for (int h = 0; h < headerRows; h++) table.AddHeaderRow(Lines("H" + h, lines), "Second");
+        for (int r = 1; r <= 3; r++) table.AddRow($"R{r:000}", "x");
+        var pages = Pages(doc);
+        var labels = Enumerable.Range(0, headerRows).Select(h => ("H" + h, lines)).Append(("R", 3)).ToArray();
+        AllOnce(pages, Bottom, labels);
+        Equal(0, doc.Warnings.Count);
+        // The first row follows the last line of the header on its page.
+        Equal(pages.FindIndex(page => page.Texts.Any(t => t.Shown == $"H{headerRows - 1}{lines:000}")), pages.FindIndex(page => page.Texts.Any(t => t.Shown == "R001")));
+    }
+
+    [Fact]
+    public static void HeaderRowsThatFitOnAPageAreRepeatedAsBefore()
+    {
+        var doc = Doc(out var s);
+        var table = s.AddTable();
+        table.AddHeaderRow(Lines("H", 40));
+        for (int r = 1; r <= 20; r++) table.AddRow($"R{r:000}");
+        var pages = Pages(doc);
+        Equal(4, pages.Count);
+        foreach (var page in pages) Equal(40, page.Texts.Count(t => t.Shown.StartsWith('H')));
+    }
 }

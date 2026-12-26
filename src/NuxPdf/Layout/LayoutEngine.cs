@@ -2643,6 +2643,22 @@ internal static class LayoutEngine
             if (stretched >= r) heights[stretched] += need - have;
         }
         var headers = new List<Fragment>();
+        // Header rows that hold more than an empty page has room for can stand on no page with all of their lines, and
+        // nothing could follow a copy of them. They are divided between pages as other rows are, so that no line of
+        // them is beneath the page, and are not repeated. Only what they hold counts: a row that is taller than the
+        // page by its least height alone shows its content on the page, and a row with an exact height has its own rule.
+        bool tooTall = false;
+        if (!ctx.InFurniture && ctx.ImageRoom > 0.01 && !double.IsPositiveInfinity(ctx.ImageRoom))
+        {
+            double above = 0;
+            for (int r = 0; r < headerRows && !tooTall; above += heights[r++])
+            {
+                if (exact[r] != null) continue;
+                foreach (var c in rows[r].Cells) tooTall |= c.Content.Count > 0 && above + t.CellPadding + c.ContentHeight > ctx.ImageRoom + 0.01;
+            }
+        }
+        int keptRows = tooTall ? headerRows : 0; // they stay with the row beneath them as rows that were given KeepWithNext do
+        if (tooTall) headerRows = 0;
         for (int r = 0; r < rows.Count; r++)
         {
             var frag = rows[r];
@@ -2671,7 +2687,7 @@ internal static class LayoutEngine
         }
         // The last row has no row after it, and a header row is kept in any case.
         for (int r = headerRows; r < rows.Count - 1; r++)
-            if (t.RowList[r].KeepWithNext) rows[r].KeepWithNext = rows[r].AskedToKeep = true;
+            if (r < keptRows || t.RowList[r].KeepWithNext) rows[r].KeepWithNext = rows[r].AskedToKeep = true;
         result.AddRange(rows);
         result[0].TopSpace = t.SpaceBefore;
         result.Add(new GapFragment { Height = t.SpaceAfter, TrailingSpace = t.SpaceAfter });
