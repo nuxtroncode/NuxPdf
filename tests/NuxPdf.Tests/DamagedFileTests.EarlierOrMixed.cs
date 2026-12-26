@@ -48,20 +48,16 @@ public static partial class DamagedFileTests
     }
 
     [Theory]
-    // It names another table as the one before it, or none: it is not the table of a later save of this file.
-    [InlineData("/Size 4 /Root 1 0 R /Prev 15")]
+    // It names no table as the one before it: it is not the table of a later save of this file.
     [InlineData("/Size 4 /Root 1 0 R")]
     // And it names something else as the catalog: the trailer that is used is the one the line leads to.
     [InlineData("/Size 4 /Root 2 0 R")]
-    // It does not name the catalog.
-    [InlineData("/Size 4 /Prev PREV")]
-    public static void ATableAfterTheOneTheLineNamesThatDoesNotLeadToItIsLeftAloneAsBefore(string trailer)
+    public static void ATableAfterTheOneTheLineNamesThatNamesNoneBeforeItIsLeftAloneAsBefore(string trailer)
     {
         byte[] first = SavedOnce;
         var (objects, table, _) = SaveAfter(first, 700, trailer: trailer);
         Equal("300", Widths(Sound(first.Then(objects + table + Line(LastTableOf(first))))));
-        // So is one that cannot be read, and one that is not whole.
-        Equal("300", Widths(Sound(first.Then(objects + SaveAfter(first, 700, entry: "PLACE 00000 x ").Table + Line(LastTableOf(first))))));
+        // So is one that is not whole.
         Equal("300", Widths(Sound(first.Then(objects + SaveAfter(first, 700).Table[..^8] + Line(LastTableOf(first))))));
     }
 

@@ -45,6 +45,9 @@ public enum PdfWarningKind
     /// changed. Whether all its objects are there cannot be told, so none of them is used: what was changed
     /// in that save, a page that was added or a form that was filled in for example, is not in the document.
     /// A program that needs the last state asks for the file again, or tells its user that this is an earlier one.
+    /// Or the last line of the file names the table of an earlier save, and the table of the later save that
+    /// follows cannot be used: it does not lead back to the table that the line names, or does not name the
+    /// document catalog.
     /// </summary>
     LastSaveNotRead,
     /// <summary>

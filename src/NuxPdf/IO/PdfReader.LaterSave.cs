@@ -18,6 +18,8 @@ internal sealed partial class PdfReader
 {
     // What is to be said of a later save, once it is known that the tables could be used.
     private (PdfWarningKind Kind, string Message, int At)? _laterSave;
+    // Whether that later save has its table, which only could not be used: its end is not lost.
+    private bool _laterTableUnused;
 
     /// <summary>Reads the tables from the one a 'startxref' line names, or from that of a later save that lost its line.</summary>
     /// <param name="offset">Where the line says the table is.</param>
@@ -26,6 +28,7 @@ internal sealed partial class PdfReader
     private void ReadTablesOfTheLastSave(long offset, int line, int after)
     {
         _laterSave = null;
+        _laterTableUnused = false;
         int begins = WhereALaterSaveBegins(after);
         if (begins < 0)
         {
@@ -118,7 +121,7 @@ internal sealed partial class PdfReader
         _log.Withdraw(save.Kind, save.Message, null, save.At);
         _laterSave = null;
         Warn(PdfWarningKind.CrossReferenceRebuilt,
-            Say($"The file was saved again after the save that its last 'startxref' line belongs to, and the end of that later save is lost, with its table. It begins at byte {save.At}. The objects of the file were looked for, and of each the one that stands last in the file is used: an object of the later save where it is still there, and the one of the save before it where it is not. Whether all the objects of the later save are there cannot be told without its table, so the document can be a mix of two states."),
+            Say($"The file was saved again after the save that its last 'startxref' line belongs to, and {(_laterTableUnused ? "the table of that later save cannot be used" : "the end of that later save is lost, with its table")}. It begins at byte {save.At}. The objects of the file were looked for, and of each the one that stands last in the file is used: an object of the later save where it is still there, and the one of the save before it where it is not. Whether all the objects of the later save are there cannot be told without its table, so the document can be a mix of two states."),
             offset: save.At);
     }
 
@@ -190,28 +193,66 @@ internal sealed partial class PdfReader
         if (p.Match("endobj")) p.SkipWs();
         if (p.Pos >= line) return;
         // What stands before the line says which kind of table to look for, so that a large file is not read through for a word it does not have.
-        int before = line;
-        while (before > p.Pos && PdfParser.IsWs(_d[before - 1])) before--;
+        int before = BeforeCommentsAndLines(p.Pos, line);
         var last = _d.AsSpan(p.Pos, before - p.Pos);
         bool trailer = last.EndsWith(">>"u8), stream = last.EndsWith("endobj"u8) || last.EndsWith("endstream"u8);
         if (!trailer && !stream) return;
-        int table = LastTable(p.Pos, before, d => d.ContainsKey("Root"), trailer, stream);
+        // NUXPDF-199. A table that names one before it is that of a later save, also where it does not name the catalog.
+        PdfNumber? earlier = null;
+        bool catalog = false;
+        int table = LastTable(p.Pos, before, d => (catalog = d.ContainsKey("Root")) | (earlier = d["Prev"] as PdfNumber) != null, trailer, stream);
         if (table < 0 || read.Contains(table)) return;
         var (entries, names) = (_xref.ToArray(), Trailer);
         _xref.Clear();
+        // Without the catalog its trailer leads to no document: the objects would have to be looked for, and that can find fewer than the tables do.
+        string why = "Its trailer does not name the document catalog (/Root).";
         try
         {
-            if (ReadTablesFrom(table, out _).Contains(offset))
+            if (!catalog) { }
+            else if (ReadTablesFrom(table, out _).Contains(offset))
             {
                 _laterSave = (PdfWarningKind.CrossReferenceRebuilt, Say($"The line that says where the table of the last save is ('startxref') gives byte {offset - _placesFrom}{FromTheHeader}, and that is the table of an earlier save. A later save follows it: its table, at byte {table}, leads to that one by the table before it that each table names. The file is read from the table of the later save."), table);
                 return;
             }
+            else why = "The tables it leads to, by the table before it that each table names, are not those that the line leads to.";
         }
-        catch (PdfFormatException e) when (!e.IsRefusal) { }
-        catch (PdfNotSupportedException) { }
+        catch (PdfFormatException e) when (!e.IsRefusal) { why = e.Message; }
+        catch (PdfNotSupportedException e) { why = e.Message; }
         _xref.Clear();
         foreach (var (number, entry) in entries) _xref[number] = entry;
         Trailer = names;
+        // One that names no table before it is not of a later save of this file, and is left alone.
+        if (earlier is null) return;
+        _laterTableUnused = true;
+        _laterSave = (PdfWarningKind.LastSaveNotRead, Say($"The line that says where the table of the last save is ('startxref') gives byte {offset - _placesFrom}{FromTheHeader}, and a later save follows the table that is there. The table of that later save, at byte {table}, names byte {earlier.AsLong}{FromTheHeader} for the table before it, and cannot be used: {why} Whether the objects of that save go with those of the table that the line names cannot be told, so they are not used: the document is shown as it was before that save."), p.Pos);
+    }
+
+    /// <summary>
+    /// NUXPDF-199. Where what stands before a place ends, when the comments and the 'startxref' lines that stand last
+    /// in it are left aside, with the white space around them: a program can write a comment between the table of a
+    /// save and the line that leads to it, and a line that is added to a file follows the line the file had.
+    /// </summary>
+    /// <param name="from">Where to stop.</param>
+    /// <param name="before">The place.</param>
+    private int BeforeCommentsAndLines(int from, int before)
+    {
+        while (true)
+        {
+            while (before > from && PdfParser.IsWs(_d[before - 1])) before--;
+            // The number of a line, after the word.
+            int digits = before;
+            while (digits > from && _d[digits - 1] is >= (byte)'0' and <= (byte)'9') digits--;
+            int word = digits;
+            while (word > from && PdfParser.IsWs(_d[word - 1])) word--;
+            if (digits < before && word < digits && _d.AsSpan(from, word - from).EndsWith("startxref"u8)) { before = word - 9; continue; }
+            // A line that begins with '%'.
+            int start = before;
+            while (start > from && _d[start - 1] is not ((byte)'\n' or (byte)'\r')) start--;
+            int first = start;
+            while (first < before && PdfParser.IsWs(_d[first])) first++;
+            if (first == before || _d[first] != '%') return before;
+            before = start;
+        }
     }
 
     /// <summary>

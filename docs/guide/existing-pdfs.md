@@ -721,11 +721,15 @@ Repair, TrailerRepaired: The file has no trailer that could be read, which is wh
   get the document as it was before that save, and the warning `LastSaveNotRead` says so. Ask for the file
   again if you need its last state. Where the last line of the file names the table of an earlier save
   although a later save with its table follows, the file is read from the later table, and
-  `CrossReferenceRebuilt` says so. That is done in one case only: the later table is whole, stands directly
-  before that line, names the document catalog, and leads back to the table the line names by the table
-  before it that each table names. In any other case, a comment or a second such line between the two for
-  one, or a later table that is damaged itself, the file is read from the table the line names, as it always
-  was: you get the earlier state, and no warning says so. Where the objects have to be looked for, as above, in a file whose last save
+  `CrossReferenceRebuilt` says so. That is done where the later table is whole, stands last before that
+  line, with no more than comments and other such lines between the two, and leads back to the table the line
+  names by the table before it that each table names. Where such a table names a table before it and does not
+  lead back so, because that table or one between the two cannot be read for one, or does not name the
+  document catalog, the file is read from the table the line names: you get the earlier state, and `LastSaveNotRead` says so.
+  That takes two faults. With the right number in the last line, a later table whose trailer does not name the
+  document catalog is set aside and the objects are looked for through the whole file: you get the later
+  state then, and `CrossReferenceRebuilt` says so. A later table that is cut
+  off, or that names no table before it, is not seen: you get the earlier state, and no warning says so. Where the objects have to be looked for, as above, in a file whose last save
   is cut off, the objects of that save that are still there are used with those of the save before it: the
   document can be a mix of two states, and a warning of the kind `CrossReferenceRebuilt` says that.
 - A file that is written for old and new readers keeps objects in object streams, has them as free in its

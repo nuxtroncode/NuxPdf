@@ -198,4 +198,80 @@ public static partial class DamagedFileTests
         Equal(0, doc.Pages.Count);
         True(!Told(doc), "what does not say it is a group of pages is none");
     }
+
+    // ---- the last line names the table of an earlier save, and something else is wrong as well ----------
+
+    [Theory]
+    // A program wrote a comment between the table and the line.
+    [InlineData("% written by a program\n", false)]
+    [InlineData("  %one\r\n%two\n\n", false)]
+    // The later save has its own line, and a line with the old number follows it, with a comment or without.
+    [InlineData("", true)]
+    [InlineData("% added\n", true)]
+    public static void TheLastSaveIsReadWhenACommentOrItsOwnLineStandsBeforeTheLineOfTheSaveBeforeIt(string comment, bool ownLine)
+    {
+        byte[] first = SavedOnce;
+        var (objects, table, right) = SaveAfter(first, 700);
+        int at = first.Length + objects.Length;
+        byte[] file = first.Then(objects + table + (ownLine ? right : "") + comment + Line(LastTableOf(first)));
+        var doc = Repaired(file, Nothing, W(PdfWarningKind.CrossReferenceRebuilt, LineOfAnEarlierSave(LastTableOf(first), at), offset: at));
+        Equal("700", Widths(doc));
+        // With the right number in the last line the same file is sound.
+        Equal("700", Widths(Sound(first.Then(objects + table + (ownLine ? right : "") + comment + right))));
+    }
+
+    private static string LaterTableNotUsed(int stated, int table, int named, string why) =>
+        $"The line that says where the table of the last save is ('startxref') gives byte {stated}, and a later save follows the table that is there. The table of that later save, at byte {table}, names byte {named} for the table before it, and cannot be used: {why} Whether the objects of that save go with those of the table that the line names cannot be told, so they are not used: the document is shown as it was before that save.";
+
+    [Fact]
+    public static void ALaterTableThatCannotBeUsedIsToldOfWhenTheLineNamesTheTableOfAnEarlierSave()
+    {
+        // Three saves. The table of the second is damaged, and the line names the table of the first: the document
+        // is shown as it was first, and nothing said so.
+        byte[] twice = SavedTwice();
+        byte[] damaged = Edit(twice, "xref\n3 1", "xrxf\n3 1");
+        var (objects, table, _) = SaveAfter(twice, 900);
+        int second = LastTableOf(twice), third = twice.Length + objects.Length, after = At(SavedOnce, "startxref");
+        var doc = Repaired(damaged.Then(objects + table + Line(LastTableOf(SavedOnce))), Nothing,
+            W(PdfWarningKind.LastSaveNotRead, LaterTableNotUsed(LastTableOf(SavedOnce), third, second, $"Byte {second}, where the table should be, has neither a table (the word 'xref') nor a cross-reference stream."), offset: after));
+        Equal("300", Widths(doc));
+
+        // The table of the third save names the first as the one before it, and the line names the second.
+        var (_, past, _) = SaveAfter(twice, 900, trailer: $"/Size 4 /Root 1 0 R /Prev {LastTableOf(SavedOnce)}");
+        doc = Repaired(twice.Then(objects + past + Line(second)), Nothing,
+            W(PdfWarningKind.LastSaveNotRead, LaterTableNotUsed(second, third, LastTableOf(SavedOnce), "The tables it leads to, by the table before it that each table names, are not those that the line leads to."), offset: At(twice, "startxref\n" + second)));
+        Equal("700", Widths(doc));
+
+        // The trailer of the later table lost its /Root. With a right line the objects of such a file are looked
+        // for, which can find fewer than the tables do, so that is not done for it: the earlier state is shown.
+        var (_, nameless, _) = SaveAfter(SavedOnce, 700, trailer: "/Size 4 /Prev PREV");
+        int first = LastTableOf(SavedOnce), later = SavedOnce.Length + objects.Length;
+        doc = Repaired(SavedOnce.Then(objects + nameless + Line(first)), Nothing,
+            W(PdfWarningKind.LastSaveNotRead, LaterTableNotUsed(first, later, first, "Its trailer does not name the document catalog (/Root)."), offset: At(SavedOnce, "startxref")));
+        Equal("300", Widths(doc));
+
+        // A later table that is damaged itself.
+        var (_, broken, _) = SaveAfter(SavedOnce, 700, entry: "PLACE 00000 x ");
+        doc = PdfDocument.Open(SavedOnce.Then(objects + broken + Line(LastTableOf(SavedOnce))));
+        Equal("300", Widths(doc));
+        Equal(PdfWarningKind.LastSaveNotRead, Assert.Single(doc.Warnings).Kind);
+        Assert.Contains("that says neither 'n', for an object in use, nor 'f', for a free one.", doc.Warnings[0].Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public static void WhereTheTableIsSetAsideAfterwardsALaterSaveWhoseTableCannotBeUsedIsToldOfAsAMix()
+    {
+        // The table of the second save has its page one byte from where it is. The third save names a place where
+        // no table is as the table before it, so it is not used. Then the page is asked for, the table is set
+        // aside and the objects are looked for: the page of the third save is the one that stands last.
+        var (objects, table, line) = SaveAfter(SavedOnce, 700);
+        string wrong = table.Replace(SavedOnce.Length.ToString("D10", CultureInfo.InvariantCulture), (SavedOnce.Length + 1).ToString("D10", CultureInfo.InvariantCulture), StringComparison.Ordinal);
+        byte[] twice = SavedOnce.Then(objects + wrong + line);
+        var (third, last, _) = SaveAfter(twice, 900, trailer: "/Size 4 /Root 1 0 R /Prev 15");
+        var doc = PdfDocument.Open(twice.Then(third + last + line));
+        Equal("900", Widths(doc));
+        Assert.Equal([PdfWarningKind.CrossReferenceRebuilt, PdfWarningKind.CrossReferenceRebuilt], doc.Warnings.Select(w => w.Kind));
+        int begins = twice.Length - line.Length;
+        Assert.Equal(MixOfTwoStates(begins).Replace("the end of that later save is lost, with its table", "the table of that later save cannot be used", StringComparison.Ordinal), doc.Warnings[1].Message);
+    }
 }
