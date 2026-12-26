@@ -1141,7 +1141,8 @@ cannot make `OpenAsync` allocate what it claims.
   it in both places. The rest of the XMP is kept as it is, the PDF/A or PDF/UA identification included.
   `Info` gives what the document information says, not what the XMP says. A document that you make with NuxPdf gets
   its XMP from `Info` on every save, unless you put XMP of your own in its `Catalog`: that is written as it is, and
-  what you change in `Info` is not brought into it.
+  what you change in `Info` is not brought into it. Where its stream does not say what it is, saving adds
+  `/Type /Metadata` and `/Subtype /XML`, without which other programs do not see it.
 - To take a value out, set it to `null`: `pdf.Info.Author = null`. An empty text does the same to the
   old value. A value that you change or clear goes from every property of the XMP that repeats it: a title
   in other languages, the keywords among the subjects (`dc:subject`), the names that old files use. It goes

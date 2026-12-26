@@ -1535,6 +1535,44 @@ public static partial class MetadataTests
     }
 
     [Theory]
+    [InlineData(null, null, "Metadata", "XML")]
+    [InlineData(null, "Other", "Metadata", "Other")]
+    [InlineData("Metadata", "XML", "Metadata", "XML")]
+    [InlineData("EmbeddedFile", null, "EmbeddedFile", null)]
+    public static void APacketThatTheProgramPutInSaysThatItIsMetadata(string? type, string? subtype, string typeSaved, string? subtypeSaved)
+    {
+        // NUXPDF-202: without the two entries other programs do not see the packet.
+        var entries = new PdfDictionary();
+        if (type != null) entries.Set("Type", type);
+        if (subtype != null) entries.Set("Subtype", subtype);
+        var doc = new PdfDocument();
+        doc.AddPage();
+        byte[] own = Encoding.UTF8.GetBytes(Forms["one description"]);
+        doc.Catalog["Metadata"] = new PdfRef(PdfStream.Create(own, compress: false, entries));
+        for (int save = 1; save <= 2; save++)
+        {
+            var saved = (PdfStream)PdfDocument.Open(doc.ToArray()).Catalog.Get("Metadata")!;
+            Assert.Equal((typeSaved, subtypeSaved), (saved.Dictionary.GetName("Type"), saved.Dictionary.GetName("Subtype")));
+            Assert.Equal(own, saved.Decode());
+        }
+    }
+
+    [Fact]
+    public static void APacketOfAnotherOpenFileIsNotChanged()
+    {
+        // The object belongs to the file it was read from, and the save that would take it is refused.
+        var made = new PdfDocument();
+        made.AddPage();
+        made.Catalog["Plain"] = new PdfRef(PdfStream.Create(Encoding.UTF8.GetBytes(Forms["one description"]), compress: false));
+        var other = PdfDocument.Open(made.ToArray());
+        var doc = new PdfDocument();
+        doc.AddPage();
+        doc.Catalog["Metadata"] = other.Catalog["Plain"];
+        Assert.Throws<InvalidOperationException>(() => doc.ToArray());
+        True(!((PdfStream)other.Catalog.Get("Plain")!).Dictionary.ContainsKey("Type"), "the other file's object is as it was");
+    }
+
+    [Theory]
     [InlineData(1 << 21, true, true)]
     [InlineData(1 << 21, false, false)]
     [InlineData(1000, true, false)]

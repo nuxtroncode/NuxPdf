@@ -162,8 +162,17 @@ public sealed partial class PdfDocument
         if (_informationAsOpened is null)
         {
             // A document made here: its packet is made anew from the document information on every save. One that the
-            // program put in the catalog itself is left as it is: it says what the program wants said.
-            if (!ReferenceEquals(Catalog["Metadata"], _metadataWritten) && Catalog.Get("Metadata") is PdfStream) return;
+            // program put in the catalog itself is left as it is: it says what the program wants said. Only the two entries
+            // without which it is no metadata to other programs (ISO 32000-1, 14.3.2) are added to a stream made without them.
+            if (!ReferenceEquals(Catalog["Metadata"], _metadataWritten) && Catalog.Get("Metadata") is PdfStream given)
+            {
+                if (given.Origin is null && !given.Dictionary.ContainsKey("Type"))
+                {
+                    given.Dictionary.Set("Type", "Metadata");
+                    if (!given.Dictionary.ContainsKey("Subtype")) given.Dictionary.Set("Subtype", "XML");
+                }
+                return;
+            }
             Catalog["Metadata"] = _metadataWritten = MetadataStream(null, XmpPacket.Create(InformationForXmp(modified)));
             return;
         }
