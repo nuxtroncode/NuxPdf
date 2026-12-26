@@ -40,6 +40,7 @@ public static class WarningIsRepairTests
         [PdfWarningKind.FieldNotDrawn] = Answer.Note,
         [PdfWarningKind.FieldValueNotAllowed] = Answer.Note,
         [PdfWarningKind.AnnotationsNotDrawn] = Answer.Note,
+        [PdfWarningKind.EntryLost] = Answer.Repair,
     };
 
     private const string Pages = "<</Type /Pages /Kids [3 0 R] /Count 1>>";

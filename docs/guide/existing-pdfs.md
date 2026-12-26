@@ -784,6 +784,29 @@ Repair, TrailerRepaired: The file has no trailer that could be read, which is wh
   on what follows. The object is also lost where it is a stream or is in an object stream, and where it says
   how the file is encrypted. A document catalog is not read without what leads to its pages, nor a group of
   pages without its list: the file is read as one whose catalog or page tree cannot be read.
+- Some entries change what the document shows or holds, and where one of those is left out the warning is
+  of the kind `EntryLost` in place of `ObjectRepaired`. Of a page: `/MediaBox`, `/CropBox` and `/UserUnit`
+  (its size), `/Rotate`, `/Contents`, `/Resources` (its fonts and pictures) and `/Annots` (its form fields,
+  links and comments). Of a group of pages: the size, the rotation and the resources, which it says for the
+  pages in it; that is one warning for the group, not one for each page. Of the document catalog: `/AcroForm`
+  (the form), `/Outlines` (the bookmarks), `/Names` (what the document has by name, attached files among it)
+  and `/StructTreeRoot` (the tags). Of the form: `/Fields` (the list of its fields). Of a form field: `/V` (its
+  value), `/Kids`, `/FT` (its kind) and `/T` (its name). The message names the entry, shows what stood there,
+  and says which page it is: the number of the page as the file was opened. Removing, inserting or moving
+  pages afterwards does not change the message, so look at the warnings before you change the pages, or go by
+  `ObjectNumber`, which is the object of the page. A program that only reads or files the document can go on.
+  One that stamps a page or fills in the form can look for
+  `pdf.Warnings.Any(warning => warning.Kind == PdfWarningKind.EntryLost)`, and then ask for the file again, or
+  leave the page that the warning names alone, since what you draw on a page whose size or rotation is lost
+  can land in the wrong place. The list is not all that can change a document: an entry of a dictionary inside
+  a page, of its resources for one, of a font, or of the place where a field is shown stays `ObjectRepaired`,
+  so does an entry of a field that only a page names and the form does not list, and other kinds tell of whole
+  objects and pages that could not be read. A program that must not pass on any damaged file opens with
+  `Strict`, as above, or stops at any warning whose `IsRepair` is true. The warning for the catalog and for
+  the pages is there when the file is open. The one for the form or a field is there once that object has
+  been read, as for everything that is wrong with one object: ask for `pdf.Form` before you look at
+  `pdf.Warnings` if you fill in the form. Its kind does not change: a field that was read for another reason,
+  as what lies on its page, is told of as `EntryLost` too, never as `ObjectRepaired` first.
 - An object stream starts with a list that says where each of its objects starts. Where the list gives a
   place and the objects of the stream, which stand one after the other, show that the object does not start
   there, that object is not used: it is missing, and `ObjectUnreadable` says so. A list need not be in the

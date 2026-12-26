@@ -747,6 +747,7 @@ NuxPdf.PdfWarning: sealed class : IEquatable<PdfWarning>, in NuxPdf
 NuxPdf.PdfWarningKind.AnnotationsNotDrawn = 24
 NuxPdf.PdfWarningKind.AttachmentsNotImported = 16
 NuxPdf.PdfWarningKind.CrossReferenceRebuilt = 1
+NuxPdf.PdfWarningKind.EntryLost = 25
 NuxPdf.PdfWarningKind.FieldNotDrawn = 22
 NuxPdf.PdfWarningKind.FieldValueCut = 20
 NuxPdf.PdfWarningKind.FieldValueNotAllowed = 23
