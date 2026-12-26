@@ -988,4 +988,34 @@ public static partial class OutlineTests
         doc.Outline.Items.Remove(c);
         Assert.DoesNotContain("/Outlines", new Saved(doc).Text);
     }
+
+    // ---- a bookmark that a damaged file lists as something else too (NUXPDF-119) -----------------------
+
+    /// <summary>Two pages and one bookmark, object 6, which leads to the first page. What the second page and the catalog have besides is given.</summary>
+    private static byte[] WithABookmarkListedElsewhere(string ofTheSecondPage, string ofTheCatalog, params string[] more) => RawPdf.Build("/Root 1 0 R", new[]
+    {
+        $"<</Type /Catalog /Pages 2 0 R /Outlines 5 0 R{ofTheCatalog}>>",
+        "<</Type /Pages /Kids [3 0 R 4 0 R] /Count 2>>",
+        "<</Type /Page /Parent 2 0 R /MediaBox [0 0 200 200]>>",
+        $"<</Type /Page /Parent 2 0 R /MediaBox [0 0 200 200]{ofTheSecondPage}>>",
+        "<</Type /Outlines /First 6 0 R /Last 6 0 R /Count 1>>",
+        "<</Title (Stays) /Parent 5 0 R /Dest [3 0 R /Fit]>>",
+    }.Concat(more).ToArray());
+
+    [Theory]
+    // Beneath a tag of the page that is removed: every reference to it is cut with that tag.
+    [InlineData("", " /StructTreeRoot 7 0 R", "<</Type /StructTreeRoot /K [8 0 R]>>", "<</Type /StructElem /S /P /P 7 0 R /Pg 4 0 R /K [6 0 R]>>")]
+    // Among the annotations of that page.
+    [InlineData(" /Annots [6 0 R]", "")]
+    public static void AFileSavedAfterAPageWasRemovedNeedsNoRepairWhereABookmarkWasListedAsSomethingElse(string ofTheSecondPage, string ofTheCatalog, params string[] more)
+    {
+        var doc = PdfDocument.Open(WithABookmarkListedElsewhere(ofTheSecondPage, ofTheCatalog, more));
+        Assert.Equal("Stays", Assert.Single(doc.Outline.Items).Title);
+        doc.RemovePage(1);
+        var saved = PdfDocument.Open(doc.ToArray());
+        // The bookmark leads to a page that stays, so it stays, and the number of the file counts it.
+        Assert.Equal("Stays", Assert.Single(saved.Outline.Items).Title);
+        saved.ToArray();
+        Assert.Empty(saved.Warnings);
+    }
 }
