@@ -583,6 +583,12 @@ public static class GuideTests
             True(text.Y > PdfUnit.Mm(20) && text.Y < PdfUnit.Mm(20) + 12, "the first line is just beneath the top margin");
         },
         ["HeaderAndFooter"] = run => True(run.Open("header-footer.pdf").Pages.Count >= 2, "80 paragraphs take more than a page"),
+        ["PageNumbersThatStartAgain"] = run =>
+        {
+            var pdf = run.Open("delivery-notes.pdf");
+            Assert.Equal(["Page 1 of 2", "Page 2 of 2", "Page 1 of 1"], pdf.Pages.Select(page => string.Concat(PageContent.Of(page).Texts.Where(text => text.Artifact == "Footer").Select(text => text.Value))));
+            Equal(4, pdf.Catalog.GetDict("PageLabels")!.GetArray("Nums")!.Items.Count, "a range of page labels for each note, each with where it starts:");
+        },
         ["SectionsWithTheirOwnPageSetup"] = run =>
         {
             var pdf = run.Open("sections.pdf");

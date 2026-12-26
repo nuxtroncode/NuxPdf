@@ -117,6 +117,7 @@ internal sealed class RtfWriter
             var size = setup.Effective;
             double width = size.Width - setup.Margins.Left - setup.Margins.Right;
             _rightEdge = width;
+            _pageCount = PageCountOf(i);
             // In RTF a section that has no header takes over the one of the section before it. In the PDF it has none,
             // so an empty one is written there, which ends the one before. The same goes for the footer.
             RtfText header = HeaderOrFooter(section.Header, baseStyle, width), footer = HeaderOrFooter(section.Footer, baseStyle, width);
@@ -126,6 +127,7 @@ internal sealed class RtfWriter
             if (i > 0) body.Append("\\sect\n");
             body.Append("\\sectd\\sbkpage\\pgwsxn").Append(Twips(size.Width)).Append("\\pghsxn").Append(Twips(size.Height));
             if (setup.Landscape) body.Append("\\lndscpsxn");
+            if (section.FirstPageNumber is { } number) body.Append("\\pgnrestart\\pgnstarts").Append(number);
             body.Append("\\marglsxn").Append(Twips(setup.Margins.Left)).Append("\\margrsxn").Append(Twips(setup.Margins.Right))
                 .Append("\\margtsxn").Append(Twips(setup.Margins.Top)).Append("\\margbsxn").Append(Twips(setup.Margins.Bottom))
                 .Append("\\headery").Append(Twips(endsHeader ? DistanceOfNothing(setup.HeaderDistance, setup.Margins.Top) : setup.HeaderDistance))
@@ -190,6 +192,19 @@ internal sealed class RtfWriter
           .Append("\\margt").Append(Twips(first.Margins.Top)).Append("\\margb").Append(Twips(first.Margins.Bottom)).Append("\\widowctrl\n");
         sb.Append(body).Append("}\n");
         return sb.ToString();
+    }
+
+    private string _pageCount = "NUMPAGES"; // the field for the page count in the section that is being written
+
+    /// <summary>
+    /// The field for the page count in a section: the pages of the section where its numbers start at 1 and end with it.
+    /// Word processors have no field for the last number of several sections, so there it is the pages of the document.
+    /// </summary>
+    private string PageCountOf(int section)
+    {
+        var all = _doc.SectionList;
+        bool alone = all.Count > 1 && (section == 0 || all[section].FirstPageNumber != null) && (section == all.Count - 1 || all[section + 1].FirstPageNumber != null);
+        return alone && all[section].FirstPageNumber is null or 1 ? "SECTIONPAGES" : "NUMPAGES";
     }
 
     private RtfText HeaderOrFooter(BlockContainer content, ResolvedStyle style, double width)
@@ -351,7 +366,7 @@ internal sealed class RtfWriter
                 case InlineKind.LineBreak: sb.Append("\\line "); break;
                 case InlineKind.Tab: sb.Append("\\tab "); break;
                 case InlineKind.PageNumber: Field(sb, "PAGE", "1", s); break;
-                case InlineKind.PageCount: Field(sb, "NUMPAGES", "1", s); break;
+                case InlineKind.PageCount: Field(sb, _pageCount, "1", s); break;
                 case InlineKind.PageReference: Field(sb, "PAGEREF " + BookmarkFor(inline.Target!) + " \\\\h", "0", s); break;
                 default:
                     // The address stands in quotes in the field instruction. Percent-encoded as a URI, it holds no

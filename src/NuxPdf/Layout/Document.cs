@@ -396,6 +396,8 @@ public sealed class Document
         public Section Section = null!;
         public PageSetup Setup = null!;
         public int PageNumber, FurnitureCount;
+        // The number the page shows, and its run (LayoutContext.Run).
+        public int Shown, Run;
         public double Top, Bottom;
         public Squeeze? Squeezed;
     }
@@ -511,12 +513,11 @@ public sealed class Document
     /// Updates "page X of Y" in headers and footers without repeating the whole layout. Returns false
     /// if a header or footer changed size, in which case the body has to be laid out again.
     /// </summary>
-    private static bool RefreshFurniture(List<PageRecord> pages, LayoutContext ctx, ResolvedStyle style)
+    private static bool RefreshFurniture(List<PageRecord> pages, List<int> counts, LayoutContext ctx, ResolvedStyle style)
     {
-        ctx.PageCount = pages.Count;
         foreach (var record in pages)
         {
-            ctx.PageNumber = record.PageNumber;
+            (ctx.PageNumber, ctx.Run, ctx.PageCount) = (record.Shown, record.Run, counts[record.Run]);
             var (items, top, bottom, squeezed) = LayoutFurniture(record.Section, record.Setup, ctx, style);
             if (Math.Abs(top - record.Top) > 0.01 || Math.Abs(bottom - record.Bottom) > 0.01) return false;
             record.Items.RemoveRange(0, record.FurnitureCount);
@@ -572,21 +573,23 @@ public sealed class Document
         var root = Tagged ? pdf.Structure.Root : null;
         var style = BaseTextStyle();
 
-        // Page counts and page references are only known after layout, so repeat until they settle.
-        int guess = 1;
+        // Page counts and page references are only known after layout, so repeat until they settle. There is a count for
+        // each run of sections that are numbered on: the number of its last page.
+        var guess = SectionList.Where((section, i) => i == 0 || section.FirstPageNumber != null).Select(section => section.FirstPageNumber ?? 1).DefaultIfEmpty(1).ToList();
         var known = new Dictionary<object, int>();
         List<PageRecord> pages;
         Dictionary<TableRow, (Table Table, double Columns, double Room)>? narrowed;
         Dictionary<TableRow, (Table Table, int Column, double Left, double Room)>? withoutRoom;
         for (int attempt = 0; ; attempt++)
         {
-            var ctx = new LayoutContext { PageCount = guess, KnownPages = known, Document = this, Tagged = Tagged };
-            pages = Paginate(ctx, style, root, out var landed);
+            var ctx = new LayoutContext { KnownPages = known, Document = this, Tagged = Tagged };
+            pages = Paginate(ctx, guess, style, root, out var landed, out var counts);
             narrowed = ctx.Narrowed;
             withoutRoom = ctx.ColumnsWithoutRoom;
-            bool countStable = !ctx.UsedPageCount || pages.Count == guess;
+            bool guessed = counts.SequenceEqual(guess);
+            bool countStable = !ctx.UsedPageCount || guessed;
             // The usual case: only the footer shows the total. Redo just the footers instead of everything.
-            if (countStable && ctx.FurnitureUsesPageCount && pages.Count != guess && !RefreshFurniture(pages, ctx, style)) countStable = false;
+            if (countStable && ctx.FurnitureUsesPageCount && !guessed && !RefreshFurniture(pages, counts, ctx, style)) countStable = false;
             bool refsStable = !ctx.UsedPageReferences || (landed.Count == known.Count && landed.All(kv => known.TryGetValue(kv.Key, out int pg) && pg == kv.Value));
             if (countStable && refsStable) break;
             if (attempt == 5)
@@ -594,11 +597,11 @@ public sealed class Document
                 // Six passes and still no rest: the numbers move the pages they are on, back and forth. The numbers
                 // this pass came to are written where it put the ones it guessed, so that what is saved says what it
                 // is. It guessed the larger of the last two page counts, so the true count has room enough.
-                foreach (var (piece, count, target) in ctx.Numbers)
-                    piece.Text = (count ? pages.Count : target != null && landed.TryGetValue(target, out int page) ? page : 0).ToString();
+                foreach (var (piece, countOf, target) in ctx.Numbers)
+                    piece.Text = (countOf is { } run ? counts[run] : target != null && landed.TryGetValue(target, out int page) ? page : 0).ToString();
                 break;
             }
-            guess = attempt == 4 ? Math.Max(guess, pages.Count) : pages.Count;
+            guess = attempt == 4 ? counts.Zip(guess, Math.Max).ToList() : counts;
             known = landed;
         }
 
@@ -611,7 +614,7 @@ public sealed class Document
         {
             var page = pdf.AddLaidOutPage(record.Size);
             using var g = page.CreateGraphics();
-            rc.PageNumber = record.PageNumber;
+            (rc.PageNumber, rc.ShownNumber) = (record.PageNumber, record.Shown);
             rc.PageBottom = record.Bottom;
             if (record.Squeezed is { } squeezed)
                 rc.Warn(LayoutWarningKind.HeaderOrFooterTooTall, record.Section, _ => squeezed.Message(SectionList.IndexOf(record.Section) + 1));
@@ -626,6 +629,22 @@ public sealed class Document
                 fragment.Draw(g, x, y, rc);
                 if (wrap) g.EndMarkedContent();
             }
+        }
+        // What a viewer shows as the number of a page: only where that is not its place in the file.
+        if (pages.Exists(page => page.Shown != page.PageNumber))
+        {
+            var ranges = new Objects.PdfArray();
+            foreach (var first in pages.DistinctBy(page => page.Run))
+            {
+                var numbers = new Objects.PdfDictionary();
+                numbers.Set("S", "D");
+                if (first.Shown != 1) numbers.Set("St", (long)first.Shown);
+                ranges.Add(new Objects.PdfNumber(first.PageNumber - 1));
+                ranges.Add(numbers);
+            }
+            var labels = new Objects.PdfDictionary();
+            labels["Nums"] = ranges;
+            pdf.Catalog["PageLabels"] = labels;
         }
         var missing = new HashSet<string>();
         var unknown = new List<LayoutWarning>();
@@ -661,15 +680,20 @@ public sealed class Document
         return pdf;
     }
 
-    private List<PageRecord> Paginate(LayoutContext ctx, ResolvedStyle style, PdfStructureElement? root, out Dictionary<object, int> landed)
+    // Guess: the number of the last page of each run, as the numbers in the text take it. Counts: what it came to.
+    private List<PageRecord> Paginate(LayoutContext ctx, List<int> guess, ResolvedStyle style, PdfStructureElement? root, out Dictionary<object, int> landed, out List<int> counts)
     {
         var pages = new List<PageRecord>();
+        var shown = counts = new List<int>(guess.Count); // the number of the last page so far, for each run
         var landedOn = new Dictionary<object, int>();
         landed = landedOn;
         // A PDF file has at least one page: a document without a section is an empty one of its page setup.
         IReadOnlyList<Section> sections = SectionList.Count > 0 ? SectionList : [new Section()];
         foreach (var section in sections)
         {
+            if (shown.Count == 0 || section.FirstPageNumber != null) shown.Add((section.FirstPageNumber ?? 1) - 1);
+            ctx.Run = shown.Count - 1;
+            ctx.PageCount = guess[ctx.Run];
             var setup = section.OwnPageSetup ?? PageSetup;
             var size = setup.Effective;
             ctx.Setup = setup;
@@ -693,20 +717,23 @@ public sealed class Document
                     page.Squeezed ??= new Squeeze((top - 4 - setup.HeaderDistance, Math.Max(0, y - 4 - setup.HeaderDistance)), null, setup, style.ToFont().LineHeight);
                 }
                 page.Items.Add((f, left, y, artifact));
-                if (artifact is null) foreach (var key in f.Anchors) landedOn[key] = pages.Count;
+                if (artifact is null) foreach (var key in f.Anchors) Land(key);
                 // A page number in a header row is laid out with room for that of the last page the row is repeated on, the widest.
                 else if (artifact.Length == 0 && ctx.NumbersInCells)
-                    foreach (var key in f.Anchors) if (key is PageNumberPlace) landedOn[key] = pages.Count;
+                    foreach (var key in f.Anchors) if (key is PageNumberPlace) Land(key);
                 y += f.Height;
                 // As beneath what runs over the bottom of the page.
                 if (artifact is null && PageTall(f)) y = Math.Max(y, bottom + 0.02);
             }
 
+            // A page number that is in several places has room for the widest: a run after this one starts with lower ones.
+            void Land(object key) => landedOn[key] = key is PageNumberPlace && landedOn.TryGetValue(key, out int before) ? Math.Max(before, page.Shown) : page.Shown;
+
             void NewPage()
             {
-                page = new PageRecord { Size = size, Section = section, Setup = setup, PageNumber = pages.Count + 1 };
+                page = new PageRecord { Size = size, Section = section, Setup = setup, PageNumber = pages.Count + 1, Shown = ++shown[^1], Run = ctx.Run };
                 pages.Add(page);
-                ctx.PageNumber = pages.Count;
+                ctx.PageNumber = page.Shown;
                 var (items, bodyTop, bodyBottom, squeezed) = LayoutFurniture(section, setup, ctx, style);
                 page.Items.AddRange(items);
                 page.FurnitureCount = items.Count;
@@ -717,7 +744,7 @@ public sealed class Document
                 ctx.ImageRoom = bottom - top;
                 // A header and a footer are the same on every page of the section: a bookmark in one is on the first.
                 if (page.PageNumber == 1 || pages[^2].Section != section)
-                    foreach (var (f, _, _, _) in items) foreach (var key in f.Anchors) landedOn.TryAdd(key, pages.Count);
+                    foreach (var (f, _, _, _) in items) foreach (var key in f.Anchors) landedOn.TryAdd(key, page.Shown);
             }
 
             NewPage();
