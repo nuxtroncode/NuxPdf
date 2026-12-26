@@ -325,7 +325,7 @@ public static class MissingTextTests
     [Fact]
     public static void TheTextOfATableNestedTwoDeepIsInTheRtf()
     {
-        // RTF writes a table inside a cell as lines of text. A table inside that one, and a frame, were left out.
+        // A table inside a table inside a cell, and a frame there, were once left out of the RTF.
         var doc = NewDocument();
         var cell = doc.AddSection().AddTable().AddRow().AddCell();
         var inner = cell.AddTable().AddRow().AddCell();

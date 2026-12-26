@@ -647,27 +647,21 @@ borders, tables with spans and borders, images, links and bookmarks. Known limit
 - **Layout.** The word processor does its own line and page breaking, so pagination can differ from
   the PDF. The content of a text frame is not at the frame's position: it is in the text flow, where
   the frame was added.
-- **Page breaks.** The PDF leaves out a page break where the page is still empty: `PageBreakBefore` on the
-  first paragraph of a section or after `AddPageBreak()`, `AddPageBreak()` at the start of a section, or two of
-  them in a row. The RTF has every one of them, so a word processor is expected to show an empty page there.
-  This has not been looked at in a word processor.
+- **Page breaks.** The RTF has those of the PDF, and one more in two rare cases: after a table of contents that
+  finds no heading, and after spacers whose heights add up to nothing. The PDF takes such a page for empty and
+  leaves the page break out.
 - **Fields.** Page numbers, page references and the table of contents are fields that the word
   processor has to fill in. Until it does, a page number or page count reads 1, a page reference 0,
   and the table of contents only says to update the field.
+- **Warnings.** Writing RTF adds nothing to `doc.Warnings`: only laying out the PDF does. A bookmark that two
+  paragraphs have is written once, where links lead in the PDF.
 - **Fonts** are named in the file, not embedded. A computer without a font shows the text in another. A
   built-in family is named together with Arial, Times New Roman or Courier New, whose characters have the same
   widths, as the font to use when it is not installed.
-- **A table inside a table cell** is written as plain lines, one for each of its rows, with a tab
-  between cells. Only what is in its paragraphs' runs is kept: text, tabs, line breaks, fields and
-  links, with the formatting given to a run. Its pictures, horizontal lines, spacers and tables of
-  contents are left out, and so are list bullets and numbers, the formatting and styles of its
-  paragraphs, their bookmarks (a link or page reference to one leads nowhere), and the text style, borders and
-  backgrounds of the table, its rows and its cells. Two paragraphs in one of its cells are written with
-  nothing between them, so their words run together.
-- **Border lines** are all solid, whatever the dash pattern of the pen. A paragraph's line is at most
-  3.75 points thick and at most 31 points from its text; a larger pen or padding is reduced to that.
-  A horizontal line or a cell border is written with the width of its pen, also above the 3.75 points that RTF
-  allows.
+- **A table inside a table cell** is written as a nested table of RTF. A program that does not know these
+  shows its cells below one another, without borders.
+- **Border lines** are all solid, whatever the dash pattern of the pen, and at most 3.75 points thick, which is
+  what RTF allows: a wider pen is reduced to that. A paragraph's line is at most 31 points from its text.
 - **Paragraph borders in a word processor.** The marker of a list item with borders is expected to be
   inside the box, where in the PDF it is outside. Neighbouring paragraphs with the same borders may be
   joined into one box.

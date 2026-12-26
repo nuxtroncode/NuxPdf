@@ -176,9 +176,8 @@ Most pages of the guide end with the limits of their subject.
 ## RTF
 
 **RTF export is experimental.** `doc.SaveRtf("report.rtf")` writes a flowing document as Rich Text Format. It has
-been checked as text only, not in a word processor. Tables inside table cells lose their pictures, list markers and
-paragraph formatting, and the paragraphs of one cell run together. The guide has the
-[other limits](https://www.nuxpdf.com/docs/text-and-paragraphs).
+been checked as text only, not in a word processor. The guide has the
+[limits](https://www.nuxpdf.com/docs/text-and-paragraphs#rtf-output-is-experimental).
 
 ## How it is checked
 
