@@ -191,8 +191,22 @@ public sealed partial class PdfDocument
                 _map[page.RefAsItIs] = place;
                 copies.Add((page, place, dict));
             }
-            foreach (var (copiesBefore, theirs) in makers) Maker(copiesBefore).Bring(theirs.ConvertAll(i => copies[i]));
-            End(copies.ConvertAll(copy => copy.Dict), layersLeft);
+            bool came = false;
+            try
+            {
+                foreach (var (copiesBefore, theirs) in makers) Maker(copiesBefore).Bring(theirs.ConvertAll(i => copies[i]));
+                End(copies.ConvertAll(copy => copy.Dict), layersLeft);
+                came = true;
+            }
+            finally
+            {
+                // A call that is refused brings no page, so it leaves no field either: one that no page shows would be filled and exported with the form.
+                if (!came)
+                {
+                    TakeBackFields();
+                    foreach (var later in _later) later.TakeBackFields();
+                }
+            }
             return copies.ConvertAll(copy =>
             {
                 var page = new PdfPage(_target, copy.Ref, copy.Dict, loaded: true) { Imported = true };
@@ -410,8 +424,30 @@ public sealed partial class PdfDocument
             : !_taken.Contains(annotation) && _asOpened.Listed.TryGetValue(annotation, out int listed) && listed > _brought.GetValueOrDefault(annotation);
 
         /// <summary>Fills in the copies of the pages that this importer makes in the call that is running.</summary>
+        // What the call that is running put into the lists of fields of the target: into the form, and into a field that has others beneath it.
+        private readonly List<(List<PdfObject> List, PdfObject Item)> _putInThisCall = [];
+
+        /// <summary>
+        /// Takes out of the form of the target what a call that is refused put there. The fields are known as before, so they
+        /// come again, once, when a page that shows them does: as after a page was removed from the target.
+        /// </summary>
+        private void TakeBackFields()
+        {
+            if (_putInThisCall.Count == 0) return;
+            for (int i = _putInThisCall.Count - 1; i >= 0; i--)
+            {
+                var (list, item) = _putInThisCall[i];
+                int at = list.FindLastIndex(one => ReferenceEquals(one, item));
+                if (at >= 0) list.RemoveAt(at);
+            }
+            _putInThisCall.Clear();
+            _target._form = null;
+            _target.FieldListsChanged++;
+        }
+
         private void Bring(List<(PdfPage From, PdfRef Ref, PdfDictionary Dict)> copies)
         {
+            _putInThisCall.Clear();
             // A call that fails half way leaves fields that have arrived and were not looked at.
             int left = _settled;
             _settled = -1;
@@ -1215,6 +1251,7 @@ public sealed partial class PdfDocument
                     _placed.Add(item);
                     if (field.Placed) continue;
                     list.Insert(run.At + InOrder(run.Fields, field), item);
+                    _putInThisCall.Add((list, item));
                     field.Placed = added = true;
                 }
                 return added;
@@ -1228,6 +1265,7 @@ public sealed partial class PdfDocument
                 if (!present.Contains(item))
                 {
                     if (field.Placed && !field.Arrives) continue;
+                    _putInThisCall.Add((list, item));
                     added = true;
                 }
                 field.Placed = true;
@@ -1532,7 +1570,11 @@ public sealed partial class PdfDocument
                     have[kind.Key] = ours = new PdfDictionary();
                 }
                 foreach (var entry in theirs.Entries)
-                    if (!ours.ContainsKey(entry.Key) && !IsMissing(kind.Key, entry.Key, entry.Value)) Put(ours, entry.Key, theirs, entry.Value, InKind(form, kind.Key));
+                    if (!ours.ContainsKey(entry.Key) && !IsMissing(kind.Key, entry.Key, entry.Value) && !Put(ours, entry.Key, theirs, entry.Value, InKind(form, kind.Key)))
+                    {
+                        // No field that came names it, or its page would have been refused. One that is added later finds nothing under the name.
+                        _target._log.Note(PdfWarningKind.ObjectUnreadable, PdfWarningLog.Say($"The form of the document that pages were imported from has something among its resources (/DR) that cannot be copied, /{PdfForm.Cut(kind.Key)} /{PdfForm.Cut(entry.Key)}: it is damaged, or nested deeper than a file is saved. It was left out of the form of this document. No field that came names it."));
+                    }
             }
         }
     }

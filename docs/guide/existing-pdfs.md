@@ -228,6 +228,11 @@ things above was done to the document, when pages of two files come in turn, and
 imported twice in turn: 2,000 such calls take 0.6 GB of memory in passing, and 4,000 take 2.3 GB and
 16 seconds.
 
+A call that is refused brings no page and leaves no field in the form of the document, so no field is filled
+and exported that no page shows. When what stood in the way is put right, the page comes with its field. A font
+or another resource of the form the pages came from that cannot be copied, and that no field which came names,
+is left out, with a warning of the kind `ObjectUnreadable`.
+
 ### Pages that share one list of pictures and fonts
 
 In some files every page names the same list of pictures, form objects, layers and fonts, so that list
