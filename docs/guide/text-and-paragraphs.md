@@ -674,6 +674,10 @@ borders, tables with spans and borders, images, links and bookmarks. Known limit
 - **Styles.** Each paragraph carries its own formatting, and the styles you add are in the file's list
   of styles with theirs. The entries for `Normal` and the six heading styles hold no formatting, so
   text that is given one of them in the word processor does not take the look it has in NuxPdf.
+- **[Page numbers that start again](page-setup.md#page-numbers-that-start-again).** The page count is a field for the pages
+  of the section (`SECTIONPAGES`) where one section alone has numbers that start at 1. Where several sections count on
+  together, or the first number is another one, it is the number of pages of the whole document. LibreOffice
+  Writer 24.2 does not know the field and goes on showing 1, and it starts at 1 where another first number is set.
 - **Accessibility.** The alternative text of pictures and the document's language are not written, so
   the RTF is not the tagged output that the PDF is.
 

@@ -404,4 +404,22 @@ public static class SectionPageNumberTests
                 True(texts[at].Contains($"<{n}of{of}>") && (n < of || texts[at].Contains($"({of})")), $"page {n} of letter {i} has: {texts[at]}");
         Equal(texts.Count, at);
     }
+
+    // ---- RTF --------------------------------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("1 1", "NUMPAGES NUMPAGES", "- -")]
+    [InlineData("1=1 1=1 1=1", "SECTIONPAGES SECTIONPAGES SECTIONPAGES", "1 1 1")]
+    [InlineData("1 1=1 1", "SECTIONPAGES NUMPAGES NUMPAGES", "- 1 -")]
+    [InlineData("1=1 1=5", "SECTIONPAGES NUMPAGES", "1 5")]
+    [InlineData("1=1", "NUMPAGES", "1")]
+    public static void RtfStartsTheNumbersAgainAndCountsThePagesOfASectionThatIsARun(string sections, string counts, string starts)
+    {
+        var doc = NewDocument();
+        foreach (string[] section in sections.Split(' ').Select(s => s.Split('=')))
+            Add(doc, section.Length > 1 ? int.Parse(section[1]) : null, 1);
+        string[] written = Regex.Split(doc.ToRtf(), @"\\sectd").Skip(1).ToArray();
+        Equal(counts, string.Join(" ", written.Select(s => Regex.Match(s, "NUMPAGES|SECTIONPAGES").Value)));
+        Equal(starts, string.Join(" ", written.Select(s => Regex.Match(s, @"^[^{]*\\pgnrestart\\pgnstarts(\d+)[\\\n]") is { Success: true } m ? m.Groups[1].Value : "-")));
+    }
 }
