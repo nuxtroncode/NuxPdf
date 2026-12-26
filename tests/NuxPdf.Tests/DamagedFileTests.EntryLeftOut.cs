@@ -158,6 +158,21 @@ public static partial class DamagedFileTests
         Assert.DoesNotContain(doc.Warnings, w => w.Kind == PdfWarningKind.ObjectRepaired);
     }
 
+    [Theory]
+    [InlineData("/Rotate x80")]
+    [InlineData("/Rotate 180")]
+    public static void TheWordStreamRightAfterTheEndOfAnObjectMakesItNoStream(string rotate)
+    {
+        // The object has ended, so it is a dictionary, with an entry left out as without one: reading it without
+        // the entry took the word for the start of its data, and what came of that was no dictionary.
+        byte[] file = WithPage(WholePage.Replace("/Rotate 180", rotate, StringComparison.Ordinal) + "\nendobjstream\nabc\nendstream");
+        var doc = PdfDocument.Open(file);
+        Equal("200", Widths(doc));
+        Equal(rotate == "/Rotate 180" ? "" : "ObjectRepaired", string.Join(",", doc.Warnings.Select(w => w.Kind)));
+        Equal(rotate == "/Rotate 180", doc.Pages[0].Dictionary.ContainsKey("Rotate"));
+        Equal("200", Widths(Sound(doc.ToArray())));
+    }
+
     [Fact]
     public static void WhatSaysHowAFileIsEncryptedIsNotReadWithoutAnEntry()
     {

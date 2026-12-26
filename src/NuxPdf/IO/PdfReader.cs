@@ -630,8 +630,14 @@ internal sealed class PdfParser
         SkipWs();
         // What was read without an entry is taken only where it is a dictionary and the object ends after it: the
         // dictionary of a stream may have lost what says how its data is packed, and damage to a bracket moves the end.
-        if (Mended != null && !(value is PdfDictionary && Match("endobj")))
-            throw new PdfFormatException(Say($"{Who()} is not a dictionary that ends where it should once what cannot be read in it is left out."));
+        if (Mended != null)
+        {
+            if (!(value is PdfDictionary && Match("endobj")))
+                throw new PdfFormatException(Say($"{Who()} is not a dictionary that ends where it should once what cannot be read in it is left out."));
+            // The object has ended. The word 'stream' right after its 'endobj' makes it no stream: it is the
+            // dictionary that it is when nothing in it is left out.
+            return number;
+        }
         if (withData && value is PdfDictionary dict && Match("stream"))
         {
             if (Pos < _d.Length && _d[Pos] == '\r') Pos++;
@@ -1363,10 +1369,10 @@ internal sealed partial class PdfReader
             p.ParseIndirect(out var value);
             if (p.Mended is null) return null;
             // Without what leads to the pages, the document would open as one that has none. Such a file is not read so.
-            var read = (PdfDictionary)value;
+            if (value is not PdfDictionary read) return null;
             if (read["Type"] is PdfName { Value: "Catalog" } && !read.ContainsKey("Pages") || read["Type"] is PdfName { Value: "Pages" } && !read.ContainsKey("Kids")) return null;
             foreach (var (message, where) in p.Mended) said.Add(new Held(PdfWarningKind.ObjectRepaired, message, p.ObjectNumber > 0 ? p.ObjectNumber : null, where, null));
-            return (PdfDictionary)value;
+            return read;
         }
         catch (PdfFormatException e) when (!e.IsRefusal) { return null; }
         finally { _holding = outer; }
