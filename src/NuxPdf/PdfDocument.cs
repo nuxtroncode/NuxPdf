@@ -579,6 +579,9 @@ public sealed partial class PdfDocument : IDisposable
     // The file it was opened from: saving refuses the objects of any other. Null for a document that was made here.
     private readonly PdfReader? _file;
 
+    /// <summary>NUXPDF-210. For the form: tells of an entry that was left out of a field. See <see cref="PdfReader.EntryLost"/>.</summary>
+    internal void EntryLost(PdfObject? reference, PdfDictionary dictionary, string[] names, Func<string, string> more) => _file?.EntryLost(reference, dictionary, names, more);
+
     private PdfDocument(PdfReader reader)
     {
         _file = reader;
@@ -589,6 +592,13 @@ public sealed partial class PdfDocument : IDisposable
             if (reader.Trailer[key] is { } v) Trailer[key] = v;
         // The reader does not return without a catalog.
         CatalogAsItIs = (PdfDictionary)reader.Trailer.Get("Root")!;
+        reader.EntryLost(reader.Trailer["Root"], CatalogAsItIs, LostFromACatalog, name => "The object is the document catalog, and this entry leads to " + name switch
+        {
+            "AcroForm" => "the form: the document was opened as one without form fields.",
+            "Outlines" => "the bookmarks: the document was opened without them.",
+            "Names" => "what the document has by name, attached files among it: the document was opened without that.",
+            _ => "the tags, which say what the content is for those who cannot see it: the document was opened as one that is not tagged.",
+        });
         Info = new PdfDocumentInfo(this);
         _informationAsOpened = ReadInformationAsOpened();
         _firstIdAsOpened = FirstIdOf(reader.Trailer);
@@ -950,6 +960,27 @@ public sealed partial class PdfDocument : IDisposable
 
     private static readonly string[] Inheritable = { "Resources", "MediaBox", "CropBox", "Rotate" };
 
+    // NUXPDF-210. The entries whose loss changes what the document shows or holds: see PdfWarningKind.EntryLost. A
+    // group of pages hands down four of them, and nothing else of it is of its pages.
+    private static readonly string[] LostFromACatalog = { "AcroForm", "Outlines", "Names", "StructTreeRoot" };
+    private static readonly string[] LostFromAPage = { "MediaBox", "CropBox", "Rotate", "Contents", "Resources", "Annots" };
+
+    private void TellOfALostEntry(PdfObject nodeRef, PdfDictionary node, bool isLeaf, PdfDictionary inherited) =>
+        _file!.EntryLost(nodeRef, node, isLeaf ? LostFromAPage : Inheritable, name => isLeaf
+            ? PdfWarningLog.Say($"The object is page {_pages.Count + 1} of the document, which without this entry {WithoutIts(name)}") + (Array.IndexOf(Inheritable, name) >= 0 && inherited[name] != null ? ": what a group of pages above it says is used in its place." : ".")
+            : PdfWarningLog.Say($"The object is a group of pages, which says this for the pages in it that do not say it themselves: each of those {WithoutIts(name)}."));
+
+    /// <summary>What a page is without an entry, as a message says it.</summary>
+    private static string WithoutIts(string name) => name switch
+    {
+        "MediaBox" => "can have another size",
+        "CropBox" => "can show more of its sheet than it did",
+        "Rotate" => "can be shown turned another way",
+        "Contents" => "is empty",
+        "Resources" => "can be shown without its fonts and pictures",
+        _ => "has no form fields, links and comments",
+    };
+
     // The resources that a group of pages gives to the pages beneath it, where they are part of the group and no object of their
     // own, with these pages. All have the one dictionary here, and in the file each has a copy.
     private readonly Dictionary<PdfDictionary, List<PdfDictionary>> _handedDown = new(ReferenceEqualityComparer.Instance);
@@ -1066,6 +1097,8 @@ public sealed partial class PdfDocument : IDisposable
         // group of pages when it has one: files whose pages leave /Type out exist, and reading them so loses
         // nothing. That is not reported.
         bool isLeaf = type == "Page" || (type is null && node.Get("Kids") is null);
+        // Asked first, so that a file with nothing left out pays nothing for this.
+        if (_file is { AnEntryWasLeftOut: true }) TellOfALostEntry(nodeRef, node, isLeaf, inherited);
         // Resources that are not a dictionary, null, a number or a reference to an object that is missing among them,
         // are none: a page under such a node, or a page that has such resources itself, takes those of the nodes above.
         // Resources that are a stream are read from its dictionary, as viewers read them, without what makes it a stream.

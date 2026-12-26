@@ -370,7 +370,7 @@ public sealed partial class PdfForm
         var done = new Collected();
         if (acro.GetArray("Fields") is { } roots)
             foreach (var f in roots.Items)
-                if (f.Resolve() is PdfDictionary d) Collect(d, "", done);
+                if (f.Resolve() is PdfDictionary d) Collect(f, d, "", done);
 
         // Entries of one name and one type are one field, as they are to a viewer: the first stands for all of them,
         // so that a value set through it is set in every one. An entry without a name is no other's double.
@@ -508,10 +508,19 @@ public sealed partial class PdfForm
         public long OfNames;
     }
 
-    private void Collect(PdfDictionary node, string prefix, Collected done, int depth = 0)
+    // NUXPDF-210. The entries of a field whose loss changes what the form holds: see PdfWarningKind.EntryLost.
+    private static readonly string[] LostFromAField = { "V", "Kids", "FT" };
+
+    private void Collect(PdfObject reference, PdfDictionary node, string prefix, Collected done, int depth = 0)
     {
         if (depth > 100 || !done.Nodes.Add(node)) return;
         string name = Texts.Of(node.Get("T") as PdfString) is { } t ? (prefix.Length > 0 ? prefix + "." + t : t) : prefix;
+        _doc.EntryLost(reference, node, LostFromAField, entry => "The object is a form field, and this entry is " + entry switch
+        {
+            "V" => "its value: what was filled in is not in the document.",
+            "Kids" => "the list of what is beneath it, the places where it is shown or other fields: those are not in the form.",
+            _ => "what says which kind of field it is.",
+        });
         // Also one that is only its parent's: the name of every entry is looked up.
         done.OfNames += name.Length;
         if (done.OfNames > MostOfAllNames + MoreForEachEntry * done.Nodes.Count)
@@ -525,7 +534,7 @@ public sealed partial class PdfForm
             {
                 if (depth < 100 && done.Walked.Add(kids))
                     foreach (var k in kids.Items)
-                        if (k.Resolve() is PdfDictionary kd) Collect(kd, name, done, depth + 1);
+                        if (k.Resolve() is PdfDictionary kd) Collect(k, kd, name, done, depth + 1);
                 return;
             }
         }

@@ -379,8 +379,13 @@ internal sealed class PdfParser
     /// </summary>
     public bool Mends;
 
-    /// <summary>What was left out, and where, or null when nothing was.</summary>
-    public List<(string Message, int At)>? Mended { get; private set; }
+    /// <summary>
+    /// What was left out, and where, or null when nothing was. NUXPDF-210: with it the dictionary that the entry was
+    /// left out of, and the names the entry can have had: one name as it stands, or what is left of one that lost
+    /// its '/' or ran into the number after it. Two names where the entry before went too. This is kept here and
+    /// not in a field of its own, so that a parser that mends nothing is no larger for it.
+    /// </summary>
+    public List<(string Message, int At, PdfDictionary In, string[] Names)>? Mended { get; private set; }
 
     // One damaged byte makes one fault. A second one says that the first was taken for something it is not, as
     // where the name of the next entry was read as a value: the object is then not read at all.
@@ -392,7 +397,18 @@ internal sealed class PdfParser
 
     private bool MayMend => (Mended?.Count ?? 0) < MostMended;
 
-    private void Mend(string message, int at) => (Mended ??= new()).Add((message, at));
+    private void Mend(string message, int at, PdfDictionary dict, params string?[] names)
+    {
+        (Mended ??= new()).Add((message, at, dict, names.Where(name => name != null).Select(name => name!).ToArray()));
+    }
+
+    /// <summary>The name of an entry whose first number ran into it: without those digits and the byte before them.</summary>
+    private static string? BeforeItsNumber(string name)
+    {
+        int end = name.Length;
+        while (end > 0 && name[end - 1] is >= '0' and <= '9') end--;
+        return end > 1 && end < name.Length ? name[..(end - 1)] : null;
+    }
 
     /// <summary>What stands from a place to the position, as a message can show it, or null when it is too much to show whole.</summary>
     private string? TextPassedOver(int from)
@@ -439,7 +455,7 @@ internal sealed class PdfParser
                     if (before != null) dict.Remove(before);
                     Mend(Say($"The dictionary that starts at {At(start)}{InObject} has '{passed}' at {At(at)}, where the name of an entry or the end of the dictionary should stand. It was passed over, up to {At(Pos)}") + (before != null
                         ? Say($", and the entry before it, /{Shown(before)}, was left out, because what was passed over can be the rest of its value. The other entries are read.")
-                        : ". The other entries are read."), at);
+                        : ". The other entries are read."), at, dict, before);
                 }
                 else
                 {
@@ -448,14 +464,14 @@ internal sealed class PdfParser
                     {
                         // The end of a reference. What follows it is the next entry, and is read as that.
                         dict.Remove(last);
-                        Mend(Say($"The dictionary that starts at {At(start)}{InObject} has the word 'R' at {At(at)}, where the name of an entry should stand: the end of a reference whose beginning was not read as one. The entry before it, /{Shown(last)}, was left out. The other entries are read."), at);
+                        Mend(Say($"The dictionary that starts at {At(start)}{InObject} has the word 'R' at {At(at)}, where the name of an entry should stand: the end of a reference whose beginning was not read as one. The entry before it, /{Shown(last)}, was left out. The other entries are read."), at, dict, last, BeforeItsNumber(last));
                     }
                     else
                     {
                         // A name that lost its '/'. The value after it is that of the entry.
                         ParseObject();
                         if (TextPassedOver(at) is not { } passed) throw noKey;
-                        Mend(Say($"The dictionary that starts at {At(start)}{InObject} has the word '{Shown(word)}' at {At(at)}, where the name of an entry should stand. The entry was left out, with its value: '{passed}', up to {At(Pos)}. The other entries are read."), at);
+                        Mend(Say($"The dictionary that starts at {At(start)}{InObject} has the word '{Shown(word)}' at {At(at)}, where the name of an entry should stand. The entry was left out, with its value: '{passed}', up to {At(Pos)}. The other entries are read."), at, dict, word, word.Length > 1 ? word[1..] : null);
                     }
                 }
                 last = null;
@@ -485,7 +501,7 @@ internal sealed class PdfParser
                 if (before != null) dict.Remove(before);
                 Mend(Say($"The entry /{Shown(key)} of the dictionary that starts at {At(start)}{InObject} has a value that cannot be read: ") + e.Message + Say($" The entry was left out: '{passed}', up to {At(Pos)}.") + (before != null
                     ? Say($" The entry before it, /{Shown(before)}, was left out too, because its value is the beginning of the reference that 'R' ends. The other entries are read.")
-                    : " The other entries are read."), at);
+                    : " The other entries are read."), at, dict, key, before);
                 last = null;
             }
         }
@@ -787,6 +803,30 @@ internal sealed partial class PdfReader
     private readonly HashSet<int> _broken = new();
     // Where the objects were looked for: the object that the file is cut off in, and where the version of it before that one is.
     private (int Number, int At, int Before)? _beforeTheCut;
+    // NUXPDF-210. The objects that were read without an entry of their own dictionary: the dictionary, the names the
+    // entry can have had, and the warning that told of it. Whoever knows what the object is asks: see EntryLost.
+    private Dictionary<int, (PdfDictionary Dictionary, string[] Names, Held Said)>? _leftOut;
+
+    /// <summary>Whether any object was read without an entry and has not been told of as one that lost it.</summary>
+    internal bool AnEntryWasLeftOut => _leftOut is { Count: > 0 };
+
+    /// <summary>
+    /// NUXPDF-210. Says that an entry which was left out of an object is one that changes what the document shows
+    /// or holds, where it is one of those that are given: the warning that told of the entry as a repair of the
+    /// object is taken back, and one of the kind <see cref="PdfWarningKind.EntryLost"/> is given in its place.
+    /// </summary>
+    /// <param name="reference">What names the object.</param>
+    /// <param name="dictionary">The object.</param>
+    /// <param name="names">The entries that matter in an object of this kind.</param>
+    /// <param name="more">What to add to the message, for the name of the entry.</param>
+    internal void EntryLost(PdfObject? reference, PdfDictionary dictionary, string[] names, Func<string, string> more)
+    {
+        if (_leftOut is null || reference is not PdfRef { Number: > 0 } named || !_leftOut.TryGetValue(named.Number, out var lost) || !ReferenceEquals(lost.Dictionary, dictionary)) return;
+        if (Array.Find(lost.Names, name => Array.IndexOf(names, name) >= 0) is not { } name) return;
+        _leftOut.Remove(named.Number);
+        _log.Withdraw(lost.Said.Kind, lost.Said.Message, lost.Said.ObjectNumber, lost.Said.Offset);
+        _log.Add(PdfWarningKind.EntryLost, lost.Said.Message + " " + more(name), lost.Said.ObjectNumber, lost.Said.Offset);
+    }
     // The objects that only another PDF has, one in the data of a stream for one, that is protected in its own way.
     private Dictionary<int, int>? _withheld;
     // The objects that were loaded while a rebuild reads through the file, before it knows where everything is.
@@ -1278,11 +1318,12 @@ internal sealed partial class PdfReader
             int actual;
             PdfObject value;
             List<Held>? mended = null;
+            string[]? leftOut = null;
             try { actual = p.ParseIndirect(out value); }
             // What says how the file is encrypted is used whole or not at all.
             catch (PdfFormatException failure) when (!failure.IsRefusal && !_settingUpEncryption)
             {
-                if (ReadMended((int)e.A, out p, out mended) is not { } read) throw;
+                if (ReadMended((int)e.A, out p, out mended, out leftOut) is not { } read) throw;
                 (actual, value) = (p.ObjectNumber == num ? num : -1, read);
             }
             if (actual != num)
@@ -1291,7 +1332,9 @@ internal sealed partial class PdfReader
                     : Say($"At byte {e.A}, where the table has it, the file has object {actual}."));
             if (mended != null) foreach (var w in mended) Warn(w.Kind, w.Message, w.ObjectNumber, w.Offset, w.Cause);
             generation = p.Generation;
-            return _decryptor is null ? value : _decryptor.DecryptObject(value, num, p.LastGeneration, this);
+            if (_decryptor != null) value = _decryptor.DecryptObject(value, num, p.LastGeneration, this);
+            if (leftOut != null && value is PdfDictionary without) (_leftOut ??= new(ByNumber.Instance))[num] = (without, leftOut, mended![^1]);
+            return value;
         }
         if (e.A <= 0 || e.A > int.MaxValue)
             throw new PdfFormatException(Say($"The table has it in object stream {e.A}, a number no object can have."));
@@ -1357,10 +1400,12 @@ internal sealed partial class PdfReader
     /// </summary>
     /// <param name="at">Where the object is.</param>
     /// <param name="p">What read it.</param>
-    /// <param name="said">What there is to report: what was left out, and what else reading it had to say.</param>
+    /// <param name="said">What there is to report: what was left out, last, and what else reading it had to say.</param>
+    /// <param name="leftOut">The names the entry can have had, where it was one of the object's own dictionary and not of one inside it.</param>
     /// <returns>The dictionary, or null when the object cannot be read so either.</returns>
-    private PdfDictionary? ReadMended(int at, out PdfParser p, out List<Held> said)
+    private PdfDictionary? ReadMended(int at, out PdfParser p, out List<Held> said, out string[]? leftOut)
     {
+        leftOut = null;
         p = new PdfParser(_d, this, at) { Mends = true };
         var outer = _holding;
         _holding = said = new List<Held>();
@@ -1371,7 +1416,9 @@ internal sealed partial class PdfReader
             // Without what leads to the pages, the document would open as one that has none. Such a file is not read so.
             if (value is not PdfDictionary read) return null;
             if (read["Type"] is PdfName { Value: "Catalog" } && !read.ContainsKey("Pages") || read["Type"] is PdfName { Value: "Pages" } && !read.ContainsKey("Kids")) return null;
-            foreach (var (message, where) in p.Mended) said.Add(new Held(PdfWarningKind.ObjectRepaired, message, p.ObjectNumber > 0 ? p.ObjectNumber : null, where, null));
+            foreach (var (message, where, _, _) in p.Mended) said.Add(new Held(PdfWarningKind.ObjectRepaired, message, p.ObjectNumber > 0 ? p.ObjectNumber : null, where, null));
+            // Only an entry of the object itself: one of a dictionary inside it is no entry of the page or the field.
+            if (p.Mended is [.., var lost] && ReferenceEquals(lost.In, read) && lost.Names.Length > 0) leftOut = lost.Names;
             return read;
         }
         catch (PdfFormatException e) when (!e.IsRefusal) { return null; }

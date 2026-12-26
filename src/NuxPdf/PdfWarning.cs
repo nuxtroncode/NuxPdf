@@ -93,7 +93,8 @@ public enum PdfWarningKind
     /// Or, when pages with layers are imported: the settings that say how layers are shown are damaged, which both
     /// documents list, or not all of them could be carried over, which the document the pages come into lists, also
     /// when the source was opened with <see cref="PdfOpenOptions.Strict"/>. See <see cref="PdfDocument.ImportPages"/>.
-    /// Or one entry of a dictionary could not be read and was left out, so that the other entries are not lost with it.
+    /// Or one entry of a dictionary could not be read and was left out, so that the other entries are not lost with it;
+    /// where that entry is one that changes what a page, the catalog or a form field shows or holds, the warning is an <see cref="EntryLost"/> instead.
     /// Or the list of an object stream gives one place for a group of pages and for another object, and the
     /// pages of the group say which of the two it is.
     /// </summary>
@@ -272,6 +273,27 @@ public enum PdfWarningKind
     /// <see cref="PdfOpenOptions.Strict"/> lists it too.
     /// </summary>
     AnnotationsNotDrawn,
+    /// <summary>
+    /// An entry of a dictionary could not be read and was left out, as for <see cref="ObjectRepaired"/>, and it is
+    /// one that changes what the document shows or holds. Of a page: its size (<c>/MediaBox</c>, <c>/CropBox</c>),
+    /// how it is turned (<c>/Rotate</c>), its content (<c>/Contents</c>), its fonts and pictures
+    /// (<c>/Resources</c>), or its form fields, links and comments (<c>/Annots</c>). Of a group of pages: one of the
+    /// first four, which it says for the pages in it; there is one warning for the group, not one for each page.
+    /// Of the document catalog: the form (<c>/AcroForm</c>), the bookmarks (<c>/Outlines</c>), what the document
+    /// has by name, attached files among it (<c>/Names</c>), or the tags (<c>/StructTreeRoot</c>). Of a form
+    /// field: its value (<c>/V</c>), what is beneath it (<c>/Kids</c>), or its kind (<c>/FT</c>). The message
+    /// names the entry, shows what stood there, and says which page it is. Any other entry that is left out is an
+    /// <see cref="ObjectRepaired"/>, also one of a dictionary inside a page, its resources for one, and of a
+    /// field that only a page names and the form does not. A program that must not go on with a wrong page or a
+    /// lost value asks for the file again, or leaves the page alone; one that only reads can go on.
+    /// It is given where the object is found to be a page, the catalog or a field: for the catalog and the pages
+    /// when the file is opened, for a field when <see cref="PdfDocument.Form"/> is first asked for. Until then a
+    /// field that was read for another reason has an <see cref="ObjectRepaired"/> for the entry, which this
+    /// takes the place of: there is one warning for one entry. An object that nothing in the document leads to
+    /// has none. With <see cref="PdfOpenOptions.Strict"/> the file is refused where the entry is found, as for
+    /// <see cref="ObjectRepaired"/>, with what the message says of the entry.
+    /// </summary>
+    EntryLost,
 }
 
 /// <summary>
