@@ -303,8 +303,8 @@ A removed page is not in the saved file at all. What else goes with it, and what
   target on the removed page is cut;
 - named destinations on it, and an open action that leads to it;
 - form fields shown only on it, with their values. A field that is also shown on a page that stays
-  is kept, and a radio group keeps the values of the buttons that stay. `Form.Fields` leaves such a field out as soon
-  as the page is removed, and `SetValue` on one that you kept in a variable throws `InvalidOperationException`;
+  is kept, and a radio group keeps the values of the buttons that stay. A field that was only on removed pages is
+  left out of `Form.Fields` at once, and `SetValue` on one that you kept in a variable throws `InvalidOperationException`;
 - its tags, with the text they hold, such as the description of a picture. A tag that also holds
   content of a page that stays is kept, with its text;
 - pictures, form objects, layers and fonts that only it showed, also where all pages
