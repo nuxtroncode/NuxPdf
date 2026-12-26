@@ -46,7 +46,13 @@ internal sealed class RtfWriter
         public override string ToString() => _text.ToString();
     }
 
-    private static int Twips(double points) => (int)Math.Round(points * 20);
+    /// <summary>The most a word processor takes for a measure, 22 inches, in twips. No page is taller there either.</summary>
+    private const int Most = 31_680;
+
+    private static int Twips(double points) => double.IsInfinity(points) ? Math.Sign(points) * Most : (int)Math.Round(points * 20);
+
+    /// <summary>The height of a line that is set to so many points, in twips. Blank space is written as such a line too.</summary>
+    private static int ExactLine(double points) => Math.Clamp(Twips(points), 1, Most);
 
     private int Font(PdfFontFamily f)
     {
@@ -59,9 +65,23 @@ internal sealed class RtfWriter
         return i;
     }
 
+    // The highest number of a colour is 32,767, as of all that is counted in RTF, and the automatic one is among them.
+    private const int MostColors = 32_766, Steps = 16;
+
     private int Color(PdfColor c)
     {
-        if (!_colorNumbers.TryGetValue(c, out int i)) { _colorNumbers[c] = i = _colors.Count; _colors.Add(c); }
+        if (!_colorNumbers.TryGetValue(c, out int i))
+        {
+            // The last places are for colours of 16 steps of each part, one of which is near to any colour: they never run out.
+            if (_colors.Count >= MostColors - Steps * Steps * Steps)
+            {
+                static double Near(double part) => Math.Round(part * (Steps - 1)) / (Steps - 1);
+                var near = new PdfColor(Near(c.R), Near(c.G), Near(c.B));
+                if (!_colorNumbers.TryGetValue(near, out i)) { _colorNumbers[near] = i = _colors.Count; _colors.Add(near); }
+                _colorNumbers[c] = i;
+            }
+            else { _colorNumbers[c] = i = _colors.Count; _colors.Add(c); }
+        }
         return i + 1; // index 0 is the "automatic" colour
     }
 
@@ -319,7 +339,7 @@ internal sealed class RtfWriter
                     if (last) sb.Append("\\pard").Append(Place(depth)).Append(end).Append('\n');
                     break;
                 case Spacer s:
-                    sb.Append("\\pard").Append(Place(depth)).Append("\\sb0\\sa0\\sl-").Append(Math.Max(1, Twips(s.Height))).Append("\\slmult0\\fs2 ").Append(end).Append('\n');
+                    sb.Append("\\pard").Append(Place(depth)).Append("\\sb0\\sa0\\sl-").Append(ExactLine(s.Height)).Append("\\slmult0\\fs2 ").Append(end).Append('\n');
                     break;
                 case HorizontalLine r:
                     sb.Append("\\pard").Append(Place(depth)).Append("\\sb").Append(Twips(r.SpaceBefore)).Append("\\sa").Append(Twips(r.SpaceAfter))
@@ -492,7 +512,7 @@ internal sealed class RtfWriter
         sb.Append("\\fi").Append(Twips(list ? -marker : format.FirstLineIndent));
         sb.Append("\\sb").Append(Twips(format.SpaceBefore)).Append("\\sa").Append(Twips(format.SpaceAfter));
         // A negative \sl value means "exactly" in RTF.
-        if (format.LineHeight is > 0) sb.Append("\\sl-").Append(Math.Max(1, Twips(format.LineHeight.Value))).Append("\\slmult0");
+        if (format.LineHeight is > 0) sb.Append("\\sl-").Append(ExactLine(format.LineHeight.Value)).Append("\\slmult0");
         else if (Math.Abs(format.LineSpacing - 1) > 0.001) sb.Append("\\sl").Append((int)Math.Round(240 * format.LineSpacing)).Append("\\slmult1");
         if (format.KeepWithNext) sb.Append("\\keepn");
         sb.Append(format.WidowControl ? "\\widctlpar" : "\\nowidctlpar");
@@ -590,7 +610,7 @@ internal sealed class RtfWriter
         double savedRight = _rightEdge;
         // LibreOffice puts a table that a section begins with on the page before, unless a paragraph with a character is in front of it.
         bool startsSection = outside == 0 && sb.Length == _laterSectionStart && t.RowList.Count > 0;
-        if (t.SpaceBefore > 0) sb.Append("\\pard").Append(Place(outside)).Append("\\sb0\\sa0\\sl-").Append(Math.Max(1, Twips(t.SpaceBefore))).Append(startsSection ? "\\slmult0\\fs2 \\~\\par\n" : "\\slmult0\\fs2\\par\n");
+        if (t.SpaceBefore > 0) sb.Append("\\pard").Append(Place(outside)).Append("\\sb0\\sa0\\sl-").Append(ExactLine(t.SpaceBefore)).Append(startsSection ? "\\slmult0\\fs2 \\~\\par\n" : "\\slmult0\\fs2\\par\n");
         else if (startsSection) sb.Append(ParagraphOfASpace);
         for (int r = 0; r < t.RowList.Count; r++)
         {
@@ -661,6 +681,6 @@ internal sealed class RtfWriter
             else (_nested ? sb.Append(definition) : sb).Append("\\row\n");
         }
         _rightEdge = savedRight;
-        sb.Append("\\pard").Append(Place(outside)).Append("\\sb0\\sa0\\sl-").Append(Math.Max(1, Twips(t.SpaceAfter))).Append("\\slmult0\\fs2").Append(end).Append('\n');
+        sb.Append("\\pard").Append(Place(outside)).Append("\\sb0\\sa0\\sl-").Append(ExactLine(t.SpaceAfter)).Append("\\slmult0\\fs2").Append(end).Append('\n');
     }
 }

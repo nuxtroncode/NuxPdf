@@ -657,6 +657,7 @@ borders, tables with spans and borders, images, links and bookmarks. Known limit
 - **Layout.** The word processor does its own line and page breaking, so pagination can differ from
   the PDF. The content of a text frame is not at the frame's position: it is in the text flow, where
   the frame was added.
+  A spacer as tall as the page or taller is a page of its own in LibreOffice, where in the PDF what does not fit is dropped.
 - **Page breaks.** The RTF has those of the PDF, and one more in two rare cases: after a table of contents that
   finds no heading, and after spacers whose heights add up to nothing. The PDF takes such a page for empty and
   leaves the page break out.
@@ -675,6 +676,7 @@ borders, tables with spans and borders, images, links and bookmarks. Known limit
 - **Paragraph borders in a word processor.** The marker of a list item with borders is expected to be
   inside the box, where in the PDF it is outside. Neighbouring paragraphs with the same borders may be
   joined into one box.
+- **Colors.** RTF has room for 32,767 colors. From the 28,671st different one on, a color is written as the nearest of 4,096.
 - **Styles.** Each paragraph carries its own formatting, and the styles you add are in the file's list
   of styles with theirs. The entries for `Normal` and the six heading styles hold no formatting, so
   text that is given one of them in the word processor does not take the look it has in NuxPdf.

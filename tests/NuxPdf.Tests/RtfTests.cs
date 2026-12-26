@@ -222,4 +222,45 @@ public static class RtfTests
     [Fact]
     public static void ColumnsWithoutWidthsShareASmallTableAsBefore() =>
         Equal("40 80 120", string.Join(" ", CellEdges([null, null, null], textWidth: 6)));
+
+    [Fact]
+    public static void NoColourHasANumberThatRtfCannotHold()
+    {
+        // NUXPDF-198: the numbers go up to 32,767. The colours are all different, and more than there are numbers.
+        var doc = new Document { Font = PdfFontFamily.Helvetica };
+        var section = doc.AddSection();
+        const int count = 40_000;
+        PdfColor Colour(int i) => PdfColor.FromRgb((byte)(i % 199), (byte)(i / 199 % 199), (byte)(255 - i % 251));
+        for (int i = 0; i < count; i++) section.AddParagraph("").AddText("x", new TextStyle { Color = Colour(i) });
+        string rtf = doc.ToRtf();
+        var table = Regex.Matches(rtf, @"\\red(\d+)\\green(\d+)\\blue(\d+);").Select(match => Enumerable.Range(1, 3).Select(part => int.Parse(match.Groups[part].Value)).ToArray()).ToList();
+        True(table.Count is > 28_000 and <= 32_766, $"{table.Count} colours in the table");
+        var used = Regex.Matches(rtf, @"\\cf(\d+) x").Select(match => int.Parse(match.Groups[1].Value)).ToList();
+        Equal(count, used.Count);
+        for (int i = 0; i < count; i++)
+        {
+            var given = Colour(i);
+            int[] parts = table[used[i] - 1], wanted = [(int)Math.Round(given.R * 255), (int)Math.Round(given.G * 255), (int)Math.Round(given.B * 255)];
+            int off = Enumerable.Range(0, 3).Max(part => Math.Abs(parts[part] - wanted[part]));
+            True(off <= (i < 28_000 ? 0 : 9), $"colour {i} is {string.Join(" ", parts)} and not {string.Join(" ", wanted)}");
+        }
+    }
+
+    [Fact]
+    public static void NoMeasureIsMoreThanAWordProcessorTakes()
+    {
+        // NUXPDF-198: a spacer without an end was a line of -2,147,483,647 twips.
+        var doc = new Document { Font = PdfFontFamily.Helvetica };
+        var section = doc.AddSection();
+        section.AddSpacer(double.PositiveInfinity);
+        section.AddSpacer(5000);
+        section.AddSpacer(700);
+        section.AddHorizontalLine().SpaceBefore = double.PositiveInfinity;
+        var table = section.AddTable();
+        (table.SpaceBefore, table.SpaceAfter) = (double.PositiveInfinity, double.PositiveInfinity);
+        table.AddRow("cell");
+        string rtf = doc.ToRtf();
+        Equal("31680 31680 14000 20 31680 31680", string.Join(" ", Regex.Matches(rtf, @"\\sl-(\d+)").Select(match => match.Groups[1].Value)));
+        True(Regex.Matches(rtf, @"\\[a-z]+(-?\d+)").All(match => Math.Abs(long.Parse(match.Groups[1].Value)) <= 31_680), "no number is larger");
+    }
 }
