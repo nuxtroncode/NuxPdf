@@ -455,6 +455,33 @@ public static class HoldsItselfTests
         Assert.Empty(whole.Warnings);
     });
 
+    /// <summary>
+    /// NUXPDF-137. The same for a font that is an object of its own in a file opened in strict mode: it is refused when its turn
+    /// comes, after its entry was copied. The entry is left out and told of too, and a page whose field names the font is refused.
+    /// </summary>
+    [Theory, InlineData(true), InlineData(false)]
+    public static void AResourceOfAFormThatIsAnObjectOfItsOwnAndLeftOutIsToldOf(bool byReference)
+    {
+        string deep = string.Concat(Enumerable.Repeat("[", 230)) + "1" + string.Concat(Enumerable.Repeat("]", 230));
+        const string widget = "/Type /Annot /Subtype /Widget /FT /Tx /Rect [10 10 90 30]";
+        byte[] file = RawPdf.Build("/Root 1 0 R",
+            $"<</Type /Catalog /Pages 2 0 R /AcroForm <</Fields [5 0 R 8 0 R] /DR {(byReference ? "9 0 R" : "<</Font <</Good 6 0 R /Unused 7 0 R>>>>")} /DA (/Good 0 Tf 0 g)>>>>",
+            "<</Type /Pages /Count 2 /Kids [3 0 R 4 0 R]>>", "<</Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Annots [5 0 R]>>", "<</Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Annots [8 0 R]>>",
+            $"<<{widget} /T (a) /P 3 0 R /DA (/Good 0 Tf 0 g)>>", "<</Type /Font /Subtype /Type1 /BaseFont /Helvetica>>", $"<</Type /Font /Subtype /Type1 /BaseFont /Courier /X {deep}>>",
+            $"<<{widget} /T (b) /P 4 0 R /DA (/Unused 0 Tf 0 g)>>", "<</Font 10 0 R>>", "<</Good 6 0 R /Unused 7 0 R>>");
+        var source = PdfDocument.Open(file, new PdfOpenOptions { Strict = true });
+        var target = new PdfDocument();
+        target.ImportPages(source, 0, 1);
+        var warning = Assert.Single(target.Warnings);
+        Equal(PdfWarningKind.ObjectUnreadable, warning.Kind);
+        Assert.Contains("/Font /Unused", warning.Message);
+        Equal("Good", string.Join(' ', RoundTrip(target).Catalog.GetDict("AcroForm")!.GetDict("DR")!.GetDict("Font")!.Entries.Keys), "fonts of the form:");
+        Assert.Throws<PdfFormatException>(() => target.ImportPages(source, 1, 1));
+        Equal(1, target.Pages.Count, "pages:");
+        Assert.Single(target.Warnings);
+        Equal("a", string.Join(' ', RoundTrip(target).Form!.Fields.Select(field => field.Name)), "fields:");
+    }
+
     /// <summary>The font was refused for a page that draws with it, and then a page comes whose field names it in the form.</summary>
     [Fact]
     public static void AFontThatWasRefusedForAPageIsRefusedForAField() => WithOneMegabyte(() =>

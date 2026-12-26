@@ -1553,6 +1553,29 @@ public sealed partial class PdfDocument
         private void CopyFormResources(PdfDictionary form, PdfDictionary source)
         {
             if (source.GetDict("DR") is not { } resources) return;
+            CopyThem(form, source, resources);
+            // What is an object of its own is copied when its turn comes, and can be refused then: its entry would name nothing.
+            Drain(needed: false);
+            var first = _first ?? this;
+            if (!first.HasRefused || form.GetDict("DR") is not { } copied) return;
+            foreach (var kind in copied.Entries)
+            {
+                if (kind.Value.Resolve() is not PdfDictionary names) continue;
+                foreach (var entry in names.Entries.ToList())
+                    if (entry.Value is PdfRef place && first._later.Prepend(first).Any(importer => importer._refused.ContainsKey(place)))
+                    {
+                        names.Remove(entry.Key);
+                        LeftOut(kind.Key, entry.Key);
+                    }
+            }
+        }
+
+        // No field that came names it, or its page would have been refused. One that is added later finds nothing under the name.
+        private void LeftOut(string kind, string name) =>
+            _target._log.Note(PdfWarningKind.ObjectUnreadable, PdfWarningLog.Say($"The form of the document that pages were imported from has something among its resources (/DR) that cannot be copied, /{PdfForm.Cut(kind)} /{PdfForm.Cut(name)}: it is damaged, or nested deeper than a file is saved. It was left out of the form of this document. No field that came names it."));
+
+        private void CopyThem(PdfDictionary form, PdfDictionary source, PdfDictionary resources)
+        {
             if (HasListsOfPages(resources)) _target._log.Note(PdfWarningKind.StreamNotDecoded, UsedResources.KeptBeside);
             // One that a field which came before is missing is not given to it, but comes under another name.
             bool Clashes(PdfDictionary theirs, string kind) => _target._missingFormNames is not null && theirs.Entries.Any(entry => IsMissing(kind, entry.Key, entry.Value));
@@ -1572,8 +1595,7 @@ public sealed partial class PdfDocument
                 foreach (var entry in theirs.Entries)
                     if (!ours.ContainsKey(entry.Key) && !IsMissing(kind.Key, entry.Key, entry.Value) && !Put(ours, entry.Key, theirs, entry.Value, InKind(form, kind.Key)))
                     {
-                        // No field that came names it, or its page would have been refused. One that is added later finds nothing under the name.
-                        _target._log.Note(PdfWarningKind.ObjectUnreadable, PdfWarningLog.Say($"The form of the document that pages were imported from has something among its resources (/DR) that cannot be copied, /{PdfForm.Cut(kind.Key)} /{PdfForm.Cut(entry.Key)}: it is damaged, or nested deeper than a file is saved. It was left out of the form of this document. No field that came names it."));
+                        LeftOut(kind.Key, entry.Key);
                     }
             }
         }
