@@ -18,7 +18,10 @@ public enum PdfWarningKind
     /// were found by reading through the whole file instead, those in object streams too. Where the file has an
     /// object several times, from earlier saves, the one that was saved last is used. Or the last save of the
     /// file has lost only the line that says where its table is: the table was found by the one before it
-    /// that it names, and the file is read as it was saved last.
+    /// that it names, and the file is read as it was saved last. The same is done where that line names the table
+    /// of an earlier save although a later save with its table follows. Or the objects were looked for in a file
+    /// whose last save is cut off: the objects of that save that are still there are used with those of the save
+    /// before it, so the document can be a mix of two states, and the message says so.
     /// </summary>
     CrossReferenceRebuilt,
     /// <summary>
@@ -50,6 +53,7 @@ public enum PdfWarningKind
     /// should be, and an earlier version in the file is used. Or an object is missing, and only a protected PDF
     /// that is attached to the file has one with its number, which cannot be read without that protection.
     /// Or objects were taken from an attached PDF, and whether it is protected could not be found out.
+    /// Or the list of an object stream gives a place for an object where, by the objects of the stream, it does not start.
     /// </summary>
     ObjectUnreadable,
     /// <summary>
@@ -79,6 +83,7 @@ public enum PdfWarningKind
     /// Or, when pages with layers are imported: the settings that say how layers are shown are damaged, which both
     /// documents list, or not all of them could be carried over, which the document the pages come into lists, also
     /// when the source was opened with <see cref="PdfOpenOptions.Strict"/>. See <see cref="PdfDocument.ImportPages"/>.
+    /// Or one entry of a dictionary could not be read and was left out, so that the other entries are not lost with it.
     /// </summary>
     ObjectRepaired,
     /// <summary>
@@ -271,9 +276,10 @@ public enum PdfWarningKind
 /// </summary>
 public sealed class PdfWarning : IEquatable<PdfWarning>
 {
-    internal PdfWarning(PdfWarningKind kind, string message, int? objectNumber, long? offset)
+    internal PdfWarning(PdfWarningKind kind, string message, int? objectNumber, long? offset, bool isRepair = false)
     {
         Kind = kind;
+        IsRepair = isRepair;
         Message = message;
         ObjectNumber = objectNumber;
         Offset = offset;
@@ -281,6 +287,19 @@ public sealed class PdfWarning : IEquatable<PdfWarning>
 
     /// <summary>What the warning is about. Code that decides what to do with a file goes by this, not by the message.</summary>
     public PdfWarningKind Kind { get; }
+    /// <summary>
+    /// True when the warning is about a fault of a PDF file: NuxPdf put it right, or went on without the part that could not
+    /// be read, and with <see cref="PdfOpenOptions.Strict"/> it is refused instead. False for a note, which a
+    /// file that is in order gives too, or a document without any file: about what was drawn, a value that was set in a
+    /// form, or something that a save or an import does not keep.
+    /// </summary>
+    /// <remarks>
+    /// Most kinds are always the one or always the other. <see cref="PdfWarningKind.MetadataNotUpdated"/>,
+    /// <see cref="PdfWarningKind.ObjectRepaired"/> and <see cref="PdfWarningKind.StreamNotDecoded"/> can be either, as their
+    /// descriptions say. <see cref="PdfWarningKind.WarningsOmitted"/> is a repair when one of the warnings that were
+    /// left out is.
+    /// </remarks>
+    public bool IsRepair { get; }
     /// <summary>
     /// What was wrong, where, and what NuxPdf did about it, in full sentences, for a log or for the developer.
     /// Numbers are written the same way whatever the culture of the thread. The wording may change between
@@ -340,7 +359,7 @@ internal sealed class PdfWarningLog
     // The warnings that were left out, each by a number made from what it says, so that one which is met
     // again is not counted again. A number takes far less room than the warning: a file made to do harm can
     // have a million of them.
-    private HashSet<ulong>? _omitted;
+    private Dictionary<ulong, bool>? _omitted;   // and whether it is a repair
     // What Warnings hands out. It is made anew after a warning has come in, so a list that was read earlier
     // does not change.
     private IReadOnlyList<PdfWarning> _snapshot = Array.Empty<PdfWarning>();
@@ -364,7 +383,7 @@ internal sealed class PdfWarningLog
     {
         if (_strict) throw PdfFormatException.Refusal(message + StrictAdvice, cause);
         if (repair) FirstRepair ??= message;
-        Note(kind, message, objectNumber, offset);
+        Note(kind, message, objectNumber, offset, isRepair: true);
     }
 
     /// <summary>
@@ -375,14 +394,19 @@ internal sealed class PdfWarningLog
     public string? FirstRepair { get; private set; }
 
     /// <summary>Records a warning also in strict mode: one that is about what was drawn into the document, about a form that it changed or cannot draw, and not about a fault of the file.</summary>
-    public void Note(PdfWarningKind kind, string message, int? objectNumber = null, long? offset = null)
+    /// <param name="kind">What the warning is about.</param>
+    /// <param name="message">What there is to say, in full sentences.</param>
+    /// <param name="objectNumber">The number of the object it is about, when it is about one.</param>
+    /// <param name="offset">Where in the file it is, when that is known.</param>
+    /// <param name="isRepair">True where it is about a fault all the same, of a file that something was taken from: see <see cref="PdfWarning.IsRepair"/>.</param>
+    public void Note(PdfWarningKind kind, string message, int? objectNumber = null, long? offset = null, bool isRepair = false)
     {
-        var warning = new PdfWarning(kind, message, objectNumber, offset);
+        var warning = new PdfWarning(kind, message, objectNumber, offset, isRepair);
         if (_kept is { Count: >= Limit })
         {
             // A hostile file can have a million broken objects. The first ones say what is wrong with it.
             if (_known!.Contains(warning)) return;
-            if ((_omitted ??= new HashSet<ulong>()).Add(Mark(warning))) _stale = true;
+            if ((_omitted ??= new Dictionary<ulong, bool>()).TryAdd(Mark(warning), isRepair)) _stale = true;
             return;
         }
         _kept ??= new List<PdfWarning>();
@@ -428,7 +452,7 @@ internal sealed class PdfWarningLog
         list.AddRange(_kept);
         if (_omitted is { Count: > 0 })
             list.Add(new PdfWarning(PdfWarningKind.WarningsOmitted,
-                Say($"{_omitted.Count.ToString("N0", CultureInfo.InvariantCulture)} more warnings were left out: the list keeps the first {Limit.ToString("N0", CultureInfo.InvariantCulture)}. A file with this many is damaged throughout."), null, null));
+                Say($"{_omitted.Count.ToString("N0", CultureInfo.InvariantCulture)} more warnings were left out: the list keeps the first {Limit.ToString("N0", CultureInfo.InvariantCulture)}. A file with this many is damaged throughout."), null, null, _omitted.ContainsValue(true)));
         _stale = false;
         return _snapshot = list.AsReadOnly();
     }

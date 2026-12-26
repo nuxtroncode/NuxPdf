@@ -62,6 +62,74 @@ public static class EncryptionTests
         Throws<ArgumentException>(() => doc.Security.Encrypt("x", ""));
     }
 
+    // ---- the longest password (NUXPDF-183) ----------------------------------------------------------------
+
+    private static string Repeated(string text, int times) => string.Concat(Enumerable.Repeat(text, times));
+
+    /// <summary>The first preview cut a password at 127 bytes without a word, so a file opened with less than it was protected with.</summary>
+    [Fact]
+    public static void APasswordOfMoreThan127BytesIsRefusedWhereAFileIsEncrypted()
+    {
+        var doc = new PdfDocument();
+        doc.AddPage();
+        // Counted in bytes, not in letters: an e with an accent has 2, a tick 3 and a smiley 4.
+        foreach (var (password, bytes) in new[] { (Repeated("a", 128), 128), (Repeated("\u00E9", 64), 128), (Repeated("\u2713", 43), 129), (Repeated("\U0001F600", 32), 128) })
+        {
+            var user = Assert.Throws<ArgumentException>(() => doc.Security.Encrypt(password, "own"));
+            var owner = Assert.Throws<ArgumentException>(() => doc.Security.Encrypt("open", password));
+            Equal(("userPassword", "ownerPassword"), (user.ParamName, owner.ParamName));
+            foreach (var refused in new[] { user, owner })
+                Assert.StartsWith($"The password is {bytes} bytes long in UTF-8, and a PDF takes 127 at most", refused.Message);
+            True(!user.Message.Contains(password), "the password is not in the message");
+        }
+        True(!doc.Security.WillEncrypt, "nothing was set");
+        doc.Security.Encrypt("open", "own");
+        Assert.Throws<ArgumentException>(() => doc.Security.Encrypt("other", Repeated("a", 128)));
+        True(PdfDocument.Open(doc.ToArray(), "open").Security.WasEncrypted, "the passwords stay as they were");
+    }
+
+    [Theory]
+    [InlineData("a", 127)]
+    [InlineData("\u00E9", 63)]
+    [InlineData("\u2713", 42)]
+    [InlineData("\U0001F600", 31)]
+    public static void EveryLetterOfTheLongestPasswordCounts(string letter, int times)
+    {
+        string user = Repeated(letter, times), owner = "o" + Repeated(letter, times - 1);
+        var doc = new PdfDocument();
+        doc.AddPage();
+        doc.Security.Encrypt(user, owner);
+        byte[] saved = TestOutput.Record(doc.ToArray(), user);
+        True(!PdfDocument.Open(saved, user).Security.HasOwnerAccess, "opens with the user password");
+        True(PdfDocument.Open(saved, owner).Security.HasOwnerAccess, "and with the owner password");
+        Throws<PdfPasswordException>(() => PdfDocument.Open(saved, Repeated(letter, times - 1)));
+        Throws<PdfPasswordException>(() => PdfDocument.Open(saved, owner[..^letter.Length]));
+    }
+
+    /// <summary>
+    /// Two files whose passwords were cut when they were made: one by the first preview of NuxPdf, one by Apache PDFBox
+    /// 3.0.8. The user password is 200 bytes and is cut within a letter; the owner password is 200 digits.
+    /// </summary>
+    [Theory]
+    [InlineData("enc-aes256-long-passwords.pdf")]
+    [InlineData("enc-aes256-long-passwords-pdfbox.pdf")]
+    public static void AFileMadeWithALongerPasswordStillOpensWithIt(string asset)
+    {
+        string user = Repeated("\u00E9", 100), owner = Repeated("0123456789", 20);
+        True(PdfDocument.Open(Asset(asset), user) is { Security.HasOwnerAccess: false }, "the user password");
+        Throws<PdfPasswordException>(() => PdfDocument.Open(Asset(asset), Repeated("\u00E9", 63)));
+        Throws<PdfPasswordException>(() => PdfDocument.Open(Asset(asset), owner[..126]));
+        foreach (string password in new[] { owner, owner[..127] })
+        {
+            var doc = PdfDocument.Open(Asset(asset), password);
+            True(doc.Security.HasOwnerAccess, "the owner password");
+            Assert.Contains("(Protected with long passwords)", ContentOf(doc.Pages[0]));
+            // It is saved with the protection it has, and opens with the same passwords as before.
+            byte[] kept = doc.ToArray();
+            True(PdfDocument.Open(kept, owner).Security.HasOwnerAccess && !PdfDocument.Open(kept, user).Security.HasOwnerAccess, "the copy");
+        }
+    }
+
     // ---- from the code review; a test with a KnownDefect trait starts to fail when its ticket is fixed ----
 
     /// <summary>An asset with one piece of its text rewritten, the way the review damaged encryption dictionaries.</summary>

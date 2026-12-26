@@ -52,6 +52,7 @@ public sealed class PdfStructureElement
     /// <summary>Adds the element to the tree now, even if it stays empty (an empty table cell, for example).</summary>
     public void Attach()
     {
+        using var turn = Document is { } document ? document.TakeTurn() : default;
         if (Attached) return;
         Attached = true;
         if (Parent != null) { Parent.Attach(); Parent.Kids.Add(this); }

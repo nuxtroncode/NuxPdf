@@ -32,7 +32,7 @@ doc.Save("table.pdf");
 
 - `AddColumn(width, alignment)` adds a column. With a width it is that many points wide. Without one it
   shares the width that the fixed columns leave, in proportion to its `Weight`, which is 1 unless you set
-  it. A width below 0 or above 2,147,483,647, or one that is not a number, throws
+  it. A weight below 0, a width below 0 or above 2,147,483,647, or one that is not a number, throws
   `ArgumentOutOfRangeException`.
 - When the columns are wider together than the room there is, each is made narrower in proportion, so
   the table is as wide as the room. `doc.Warnings` then has a warning of the kind `TableMadeNarrower`,

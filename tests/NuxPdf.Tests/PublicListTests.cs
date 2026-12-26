@@ -76,7 +76,7 @@ public static class PublicListTests
         outer.AddColumn(200);
         var nested = outer.AddRow()[0].AddTable();
         nested.AddColumn(90);
-        // One deeper again: what is nested in a nested table is written into RTF in another way.
+        // One deeper again.
         var deepest = nested.AddRow()[0].AddTable();
         deepest.AddColumn(60);
         deepest.AddRow("inside");

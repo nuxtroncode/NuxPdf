@@ -248,6 +248,11 @@ are embedded with it, because another page may have been given the same ones in 
 | `ClipRectangle` | A coordinate or size is NaN, infinite or beyond the limit |
 | `page.Graphics` | The page is taller than the limit, or wider than it when it is turned |
 
+A size that can never be meant is refused before anything is drawn, where it is given: `new PdfFont(face, size)`
+with a size, and `PdfPen` with a width or a length of a dash, that is below 0, NaN or infinite. So are a dash
+pattern of nothing but zeros (`ArgumentException`), and an area or a target of `page.AddLink` that holds NaN or an
+infinite number.
+
 Colors and `SetOpacity` have limits of their own: from 0 to 1.
 
 A drawing call that is given `null` for what it needs throws `ArgumentNullException`: the pen of

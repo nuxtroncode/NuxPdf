@@ -354,6 +354,7 @@ public sealed class PdfPage
         set
         {
             CheckNewSize(value, nameof(value));
+            using var turn = Document.TakeTurn();
             // The box is the sheet before it is turned.
             bool sideways = Rotation % 180 != 0;
             Dictionary["MediaBox"] = new PdfArray(0, 0, sideways ? value.Height : value.Width, sideways ? value.Width : value.Height);
@@ -431,6 +432,7 @@ public sealed class PdfPage
     /// </exception>
     public PdfGraphics CreateGraphics(PdfContentLayer layer = PdfContentLayer.Over)
     {
+        using var turn = Document.TakeTurn();
         // A page of a file is given a size that can be drawn on, where the file gave it another.
         CheckSize();
         // What the page has as its content is kept beside what is drawn: a fault in it is told here, not when the
@@ -751,9 +753,12 @@ public sealed class PdfPage
     /// host. Percent codes already in it are not encoded a second time. A relative address keeps its text, with the
     /// characters an address may not hold percent-encoded.
     /// </param>
+    /// <exception cref="ArgumentOutOfRangeException">A number of the area is infinite or not a number.</exception>
     public void AddLink(PdfRect area, string url)
     {
         ArgumentNullException.ThrowIfNull(url);
+        CheckLinkArea(area);
+        using var turn = Document.TakeTurn();
         AddUriLink(area, url, null);
     }
 
@@ -795,12 +800,22 @@ public sealed class PdfPage
     /// <param name="targetTop">Distance from the top of that page, as it is shown, to scroll to.</param>
     /// <exception cref="ArgumentNullException"><paramref name="target"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="target"/> belongs to another document.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A number of the area, or <paramref name="targetTop"/>, is infinite or not a number.</exception>
     public void AddLink(PdfRect area, PdfPage target, double targetTop = 0)
     {
         ArgumentNullException.ThrowIfNull(target);
         if (!ReferenceEquals(target.Document, Document))
             throw new ArgumentException($"The page belongs to another document. A link leads to a page of its own document: copy the page with {nameof(PdfDocument.ImportPages)}, which returns the copies, and link to the copy.", nameof(target));
+        CheckLinkArea(area);
+        GivenNumber.Finite(targetTop, "The place on the page that a link leads to", nameof(targetTop));
+        using var turn = Document.TakeTurn();
         AddPageLink(area, null).SetTarget(target, targetTop);
+    }
+
+    private static void CheckLinkArea(PdfRect area)
+    {
+        foreach (double number in (ReadOnlySpan<double>)[area.X, area.Y, area.Width, area.Height])
+            GivenNumber.Finite(number, "A number of the area of a link", nameof(area));
     }
 
     /// <summary>Creates a link whose target is filled in later (for forward references).</summary>

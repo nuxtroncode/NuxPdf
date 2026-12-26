@@ -1793,8 +1793,8 @@ public static class ParagraphStyleTests
 
         // In RTF it has the number of its own style and the outline level that makes it a heading there.
         string rtf = doc.ToRtf();
-        Equal(3, Regex.Matches(rtf, @"\\pard\\plain\\s10\\outlinelevel0\\ql").Count, "the three chapters");
-        Equal(1, Regex.Matches(rtf, @"\\pard\\plain\\s11\\outlinelevel0\\ql").Count, "the appendix");
+        Equal(3, Regex.Matches(rtf, @"\\pard\\plain\\pagebb\\s10\\outlinelevel0\\ql").Count, "the three chapters, each of which starts a page");
+        Equal(1, Regex.Matches(rtf, @"\\pard\\plain\\pagebb\\s11\\outlinelevel0\\ql").Count, "the appendix");
         Assert.Matches(@"\\pard\\plain\\s12\\ql\\li0\\ri0\\fi0\\sb0\\sa120\\widctlpar \{\\f0\\fs22\\cf1 Body\}", rtf);
         Assert.Contains("{\\s10\\sbasedon1\\outlinelevel0\\ql", rtf);
         Assert.Contains("{\\s11\\sbasedon10\\outlinelevel0\\ql", rtf);
@@ -2643,8 +2643,8 @@ public static class ParagraphStyleTests
             var actual = await Made(made.Named, i < WithPages, $"document {i}");
             // The RTF differs by the entries of the style sheet and by the numbers that name the styles.
             string rtf = Regex.Replace(actual.Rtf, @"\{\\s1\d\\sbasedon\d+[^{}]*;\}", "");
-            rtf = Regex.Replace(rtf, @"\\pard\\plain(\\intbl)?\\s1[0-7]\\outlinelevel(\d)", m => $"\\pard\\plain{m.Groups[1].Value}\\s{int.Parse(m.Groups[2].Value) + 1}\\outlinelevel{m.Groups[2].Value}");
-            rtf = Regex.Replace(rtf, @"\\pard\\plain(\\intbl)?\\s1[0-7](?![0-9])", "\\pard\\plain$1");
+            rtf = Regex.Replace(rtf, @"\\pard\\plain(\\pagebb|\\intbl(?:\\itap\d+)?)?\\s1[0-7]\\outlinelevel(\d)", m => $"\\pard\\plain{m.Groups[1].Value}\\s{int.Parse(m.Groups[2].Value) + 1}\\outlinelevel{m.Groups[2].Value}");
+            rtf = Regex.Replace(rtf, @"\\pard\\plain(\\pagebb|\\intbl(?:\\itap\d+)?)?\\s1[0-7](?![0-9])", "\\pard\\plain$1");
             Equal(expected.Rtf, rtf, $"the RTF of document {i}");
             Interlocked.Add(ref s_pages, SamePages(expected.Pages, actual.Pages, $"document {i}"));
             if (actual.Pages is not null) Interlocked.Increment(ref s_withPagesDone);

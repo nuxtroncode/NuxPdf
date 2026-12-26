@@ -1,0 +1,769 @@
+# Everything that a program can use of the packages NuxPdf and NuxPdf.Fonts: one type, member or value a line, sorted.
+# NuxPdf.Fonts holds the built-in fonts for NuxPdf, and has nothing a program can use.
+# [Experimental] at the end of a line: the name can change in any version. [Obsolete]: it will go.
+# A test fails when this list and the code differ. To write the list anew: run the tests once with NUXPDF_UPDATE_API=1.
+NuxPdf.Layout.Block: abstract class, in NuxPdf
+NuxPdf.Layout.BlockContainer.Add<T>(T block): T where T : Block
+NuxPdf.Layout.BlockContainer.AddBullet(string text, int level = 0): Paragraph
+NuxPdf.Layout.BlockContainer.AddHeading(string text, int level = 1): Paragraph
+NuxPdf.Layout.BlockContainer.AddHorizontalLine(): HorizontalLine
+NuxPdf.Layout.BlockContainer.AddImage(PdfImage image, double? width = null, string? altText = null): ImageBlock
+NuxPdf.Layout.BlockContainer.AddNumbered(int number, string text, int level = 0): Paragraph
+NuxPdf.Layout.BlockContainer.AddPageBreak(): PageBreak
+NuxPdf.Layout.BlockContainer.AddParagraph(string text = ""): Paragraph
+NuxPdf.Layout.BlockContainer.AddParagraph(string text, ParagraphStyle style): Paragraph
+NuxPdf.Layout.BlockContainer.AddParagraph(string text, string style): Paragraph
+NuxPdf.Layout.BlockContainer.AddSpacer(double height): Spacer
+NuxPdf.Layout.BlockContainer.AddTable(): Table
+NuxPdf.Layout.BlockContainer.AddTableOfContents(): TableOfContents
+NuxPdf.Layout.BlockContainer.AddTextFrame(double left, double top, double? width = null): TextFrame
+NuxPdf.Layout.BlockContainer.Blocks: Collection<Block> { get; }
+NuxPdf.Layout.BlockContainer: class, in NuxPdf
+NuxPdf.Layout.Borders.All(PdfPen? pen): static Borders
+NuxPdf.Layout.Borders.Bottom: PdfPen? { get; set; }
+NuxPdf.Layout.Borders.Horizontal(PdfPen? pen): static Borders
+NuxPdf.Layout.Borders.Left: PdfPen? { get; set; }
+NuxPdf.Layout.Borders.None: static Borders { get; }
+NuxPdf.Layout.Borders.Right: PdfPen? { get; set; }
+NuxPdf.Layout.Borders.Top: PdfPen? { get; set; }
+NuxPdf.Layout.Borders.new()
+NuxPdf.Layout.Borders: sealed class, in NuxPdf
+NuxPdf.Layout.Document.AddSection(): Section
+NuxPdf.Layout.Document.Author: string? { get; set; }
+NuxPdf.Layout.Document.Font: PdfFontFamily { get; set; }
+NuxPdf.Layout.Document.FontSize: double { get; set; }
+NuxPdf.Layout.Document.Language: string? { get; set; }
+NuxPdf.Layout.Document.PageSetup: PageSetup { get; set; }
+NuxPdf.Layout.Document.PrintScaling: bool { get; set; }
+NuxPdf.Layout.Document.Render(): PdfDocument
+NuxPdf.Layout.Document.Save(Stream stream): void
+NuxPdf.Layout.Document.Save(string path): void
+NuxPdf.Layout.Document.SaveAsync(Stream stream, CancellationToken cancellationToken = default): Task
+NuxPdf.Layout.Document.SaveAsync(string path, CancellationToken cancellationToken = default): Task
+NuxPdf.Layout.Document.SaveRtf(string path): void
+NuxPdf.Layout.Document.SaveRtfAsync(string path, CancellationToken cancellationToken = default): Task
+NuxPdf.Layout.Document.Sections: Collection<Section> { get; }
+NuxPdf.Layout.Document.Styles: ParagraphStyleCollection { get; }
+NuxPdf.Layout.Document.Subject: string? { get; set; }
+NuxPdf.Layout.Document.Tagged: bool { get; set; }
+NuxPdf.Layout.Document.TextColor: PdfColor { get; set; }
+NuxPdf.Layout.Document.Title: string? { get; set; }
+NuxPdf.Layout.Document.ToArray(): byte[]
+NuxPdf.Layout.Document.ToRtf(): string
+NuxPdf.Layout.Document.Warnings: IReadOnlyList<LayoutWarning> { get; }
+NuxPdf.Layout.Document.new()
+NuxPdf.Layout.Document: sealed class, in NuxPdf
+NuxPdf.Layout.FrameReference.Margin = 0
+NuxPdf.Layout.FrameReference.Page = 1
+NuxPdf.Layout.FrameReference: enum of int, in NuxPdf
+NuxPdf.Layout.HorizontalLine.Pen: PdfPen { get; set; }
+NuxPdf.Layout.HorizontalLine.SpaceAfter: double { get; set; }
+NuxPdf.Layout.HorizontalLine.SpaceBefore: double { get; set; }
+NuxPdf.Layout.HorizontalLine.new()
+NuxPdf.Layout.HorizontalLine: sealed class : Block, in NuxPdf
+NuxPdf.Layout.ImageBlock.Alignment: TextAlignment { get; set; }
+NuxPdf.Layout.ImageBlock.AltText: string? { get; set; }
+NuxPdf.Layout.ImageBlock.Image: PdfImage { get; }
+NuxPdf.Layout.ImageBlock.SpaceAfter: double { get; set; }
+NuxPdf.Layout.ImageBlock.SpaceBefore: double { get; set; }
+NuxPdf.Layout.ImageBlock.Width: double? { get; set; }
+NuxPdf.Layout.ImageBlock.new(PdfImage image)
+NuxPdf.Layout.ImageBlock: sealed class : Block, in NuxPdf
+NuxPdf.Layout.LayoutWarning.Equals(LayoutWarning? other): bool
+NuxPdf.Layout.LayoutWarning.Equals(object? obj): override bool
+NuxPdf.Layout.LayoutWarning.GetHashCode(): override int
+NuxPdf.Layout.LayoutWarning.Kind: LayoutWarningKind { get; }
+NuxPdf.Layout.LayoutWarning.Message: string { get; }
+NuxPdf.Layout.LayoutWarning.PageNumber: int { get; }
+NuxPdf.Layout.LayoutWarning.Source: object? { get; }
+NuxPdf.Layout.LayoutWarning.ToString(): override string
+NuxPdf.Layout.LayoutWarning: sealed class : IEquatable<LayoutWarning>, in NuxPdf
+NuxPdf.Layout.LayoutWarningKind.ColumnWithoutRoom = 6
+NuxPdf.Layout.LayoutWarningKind.ContentClipped = 0
+NuxPdf.Layout.LayoutWarningKind.DuplicateBookmark = 7
+NuxPdf.Layout.LayoutWarningKind.HeaderOrFooterTooTall = 5
+NuxPdf.Layout.LayoutWarningKind.MissingBookmark = 8
+NuxPdf.Layout.LayoutWarningKind.MissingCharacter = 3
+NuxPdf.Layout.LayoutWarningKind.RightToLeftText = 9
+NuxPdf.Layout.LayoutWarningKind.RowTallerThanPage = 1
+NuxPdf.Layout.LayoutWarningKind.SpanTallerThanPage = 2
+NuxPdf.Layout.LayoutWarningKind.TableMadeNarrower = 4
+NuxPdf.Layout.LayoutWarningKind.TextFrameTooSmall = 10
+NuxPdf.Layout.LayoutWarningKind.WordCut = 11
+NuxPdf.Layout.LayoutWarningKind: enum of int, in NuxPdf
+NuxPdf.Layout.Margins.Bottom: double { get; init; }
+NuxPdf.Layout.Margins.Deconstruct(out double Top, out double Right, out double Bottom, out double Left): void
+NuxPdf.Layout.Margins.Equals(Margins other): bool
+NuxPdf.Layout.Margins.Equals(object obj): override bool
+NuxPdf.Layout.Margins.GetHashCode(): override int
+NuxPdf.Layout.Margins.Left: double { get; init; }
+NuxPdf.Layout.Margins.Right: double { get; init; }
+NuxPdf.Layout.Margins.ToString(): override string
+NuxPdf.Layout.Margins.Top: double { get; init; }
+NuxPdf.Layout.Margins.new(double Top, double Right, double Bottom, double Left)
+NuxPdf.Layout.Margins.new(double all)
+NuxPdf.Layout.Margins.op_Equality(Margins left, Margins right): static bool
+NuxPdf.Layout.Margins.op_Inequality(Margins left, Margins right): static bool
+NuxPdf.Layout.Margins: readonly struct : IEquatable<Margins>, in NuxPdf
+NuxPdf.Layout.PageBreak.new()
+NuxPdf.Layout.PageBreak: sealed class : Block, in NuxPdf
+NuxPdf.Layout.PageSetup.Clone(): PageSetup
+NuxPdf.Layout.PageSetup.FooterDistance: double { get; set; }
+NuxPdf.Layout.PageSetup.HeaderDistance: double { get; set; }
+NuxPdf.Layout.PageSetup.Landscape: bool { get; set; }
+NuxPdf.Layout.PageSetup.Margins: Margins { get; set; }
+NuxPdf.Layout.PageSetup.Size: PageSize { get; set; }
+NuxPdf.Layout.PageSetup.new()
+NuxPdf.Layout.PageSetup: sealed class, in NuxPdf
+NuxPdf.Layout.Paragraph.AddBold(string text): Paragraph
+NuxPdf.Layout.Paragraph.AddInternalLink(string text, string bookmark, TextStyle? textStyle = null): Paragraph
+NuxPdf.Layout.Paragraph.AddItalic(string text): Paragraph
+NuxPdf.Layout.Paragraph.AddLineBreak(): Paragraph
+NuxPdf.Layout.Paragraph.AddLink(string text, string url, TextStyle? textStyle = null): Paragraph
+NuxPdf.Layout.Paragraph.AddPageCount(TextStyle? textStyle = null): Paragraph
+NuxPdf.Layout.Paragraph.AddPageNumber(TextStyle? textStyle = null): Paragraph
+NuxPdf.Layout.Paragraph.AddPageReference(string bookmark, TextStyle? textStyle = null): Paragraph
+NuxPdf.Layout.Paragraph.AddTab(): Paragraph
+NuxPdf.Layout.Paragraph.AddText(string text, TextStyle? textStyle = null): Paragraph
+NuxPdf.Layout.Paragraph.Alignment: TextAlignment { get; set; }
+NuxPdf.Layout.Paragraph.Bookmark: string? { get; set; }
+NuxPdf.Layout.Paragraph.Borders: Borders? { get; set; }
+NuxPdf.Layout.Paragraph.ClearTabStops(): void
+NuxPdf.Layout.Paragraph.FirstLineIndent: double { get; set; }
+NuxPdf.Layout.Paragraph.KeepWithNext: bool { get; set; }
+NuxPdf.Layout.Paragraph.LeftIndent: double { get; set; }
+NuxPdf.Layout.Paragraph.LineHeight: double? { get; set; }
+NuxPdf.Layout.Paragraph.LineSpacing: double { get; set; }
+NuxPdf.Layout.Paragraph.ListMarker: string? { get; set; }
+NuxPdf.Layout.Paragraph.OutlineLevel: int { get; set; }
+NuxPdf.Layout.Paragraph.Padding: double { get; set; }
+NuxPdf.Layout.Paragraph.PageBreakBefore: bool { get; set; }
+NuxPdf.Layout.Paragraph.ParagraphStyle: ParagraphStyle? { get; set; }
+NuxPdf.Layout.Paragraph.RightIndent: double { get; set; }
+NuxPdf.Layout.Paragraph.SpaceAfter: double { get; set; }
+NuxPdf.Layout.Paragraph.SpaceBefore: double { get; set; }
+NuxPdf.Layout.Paragraph.StructureType: string? { get; set; }
+NuxPdf.Layout.Paragraph.Style: string? { get; set; }
+NuxPdf.Layout.Paragraph.TabStops: Collection<TabStop> { get; }
+NuxPdf.Layout.Paragraph.TextStyle: TextStyle { get; set; }
+NuxPdf.Layout.Paragraph.WidowControl: bool { get; set; }
+NuxPdf.Layout.Paragraph.new()
+NuxPdf.Layout.Paragraph.new(string text)
+NuxPdf.Layout.Paragraph: sealed class : Block, in NuxPdf
+NuxPdf.Layout.ParagraphStyle.Alignment: TextAlignment? { get; set; }
+NuxPdf.Layout.ParagraphStyle.BasedOn: ParagraphStyle? { get; set; }
+NuxPdf.Layout.ParagraphStyle.Bold: bool? { get; set; }
+NuxPdf.Layout.ParagraphStyle.Borders: Borders? { get; set; }
+NuxPdf.Layout.ParagraphStyle.ClearTabStops(): void
+NuxPdf.Layout.ParagraphStyle.Color: PdfColor? { get; set; }
+NuxPdf.Layout.ParagraphStyle.FirstLineIndent: double? { get; set; }
+NuxPdf.Layout.ParagraphStyle.Font: PdfFontFamily? { get; set; }
+NuxPdf.Layout.ParagraphStyle.Italic: bool? { get; set; }
+NuxPdf.Layout.ParagraphStyle.KeepWithNext: bool? { get; set; }
+NuxPdf.Layout.ParagraphStyle.LeftIndent: double? { get; set; }
+NuxPdf.Layout.ParagraphStyle.LineHeight: double? { get; set; }
+NuxPdf.Layout.ParagraphStyle.LineSpacing: double? { get; set; }
+NuxPdf.Layout.ParagraphStyle.Name: string { get; }
+NuxPdf.Layout.ParagraphStyle.OutlineLevel: int? { get; set; }
+NuxPdf.Layout.ParagraphStyle.Padding: double? { get; set; }
+NuxPdf.Layout.ParagraphStyle.PageBreakBefore: bool? { get; set; }
+NuxPdf.Layout.ParagraphStyle.RightIndent: double? { get; set; }
+NuxPdf.Layout.ParagraphStyle.Size: double? { get; set; }
+NuxPdf.Layout.ParagraphStyle.SpaceAfter: double? { get; set; }
+NuxPdf.Layout.ParagraphStyle.SpaceBefore: double? { get; set; }
+NuxPdf.Layout.ParagraphStyle.TabStops: Collection<TabStop> { get; }
+NuxPdf.Layout.ParagraphStyle.ToString(): override string
+NuxPdf.Layout.ParagraphStyle.Underline: bool? { get; set; }
+NuxPdf.Layout.ParagraphStyle.WidowControl: bool? { get; set; }
+NuxPdf.Layout.ParagraphStyle: sealed class, in NuxPdf
+NuxPdf.Layout.ParagraphStyleCollection.Add(string name, ParagraphStyle? basedOn = null): ParagraphStyle
+NuxPdf.Layout.ParagraphStyleCollection.Add(string name, string basedOn): ParagraphStyle
+NuxPdf.Layout.ParagraphStyleCollection.Contains(string name): bool
+NuxPdf.Layout.ParagraphStyleCollection.Count: int { get; }
+NuxPdf.Layout.ParagraphStyleCollection.GetEnumerator(): IEnumerator<ParagraphStyle>
+NuxPdf.Layout.ParagraphStyleCollection.Heading(int level): ParagraphStyle
+NuxPdf.Layout.ParagraphStyleCollection.Heading1: ParagraphStyle { get; }
+NuxPdf.Layout.ParagraphStyleCollection.Heading2: ParagraphStyle { get; }
+NuxPdf.Layout.ParagraphStyleCollection.Heading3: ParagraphStyle { get; }
+NuxPdf.Layout.ParagraphStyleCollection.Heading4: ParagraphStyle { get; }
+NuxPdf.Layout.ParagraphStyleCollection.Heading5: ParagraphStyle { get; }
+NuxPdf.Layout.ParagraphStyleCollection.Heading6: ParagraphStyle { get; }
+NuxPdf.Layout.ParagraphStyleCollection.Item[string name]: ParagraphStyle { get; }
+NuxPdf.Layout.ParagraphStyleCollection.Normal: ParagraphStyle { get; }
+NuxPdf.Layout.ParagraphStyleCollection: sealed class : IEnumerable, IEnumerable<ParagraphStyle>, IReadOnlyCollection<ParagraphStyle>, in NuxPdf
+NuxPdf.Layout.Section.FirstPageNumber: int? { get; set; }
+NuxPdf.Layout.Section.Footer: BlockContainer { get; }
+NuxPdf.Layout.Section.Header: BlockContainer { get; }
+NuxPdf.Layout.Section.PageSetup: PageSetup? { get; set; }
+NuxPdf.Layout.Section.new()
+NuxPdf.Layout.Section: sealed class : BlockContainer, in NuxPdf
+NuxPdf.Layout.Spacer.Height: double { get; set; }
+NuxPdf.Layout.Spacer.new(double height)
+NuxPdf.Layout.Spacer: sealed class : Block, in NuxPdf
+NuxPdf.Layout.TabAlignment.Center = 1
+NuxPdf.Layout.TabAlignment.Left = 0
+NuxPdf.Layout.TabAlignment.Right = 2
+NuxPdf.Layout.TabAlignment: enum of int, in NuxPdf
+NuxPdf.Layout.TabLeader.Dots = 1
+NuxPdf.Layout.TabLeader.None = 0
+NuxPdf.Layout.TabLeader: enum of int, in NuxPdf
+NuxPdf.Layout.TabStop.Alignment: TabAlignment { get; init; }
+NuxPdf.Layout.TabStop.Deconstruct(out double Position, out TabAlignment Alignment, out TabLeader Leader): void
+NuxPdf.Layout.TabStop.Equals(TabStop? other): bool
+NuxPdf.Layout.TabStop.Equals(object? obj): override bool
+NuxPdf.Layout.TabStop.GetHashCode(): override int
+NuxPdf.Layout.TabStop.Leader: TabLeader { get; init; }
+NuxPdf.Layout.TabStop.Position: double { get; init; }
+NuxPdf.Layout.TabStop.RightEdge(TabLeader leader = TabLeader.None): static TabStop
+NuxPdf.Layout.TabStop.ToString(): override string
+NuxPdf.Layout.TabStop.new(double Position, TabAlignment Alignment = TabAlignment.Left, TabLeader Leader = TabLeader.None)
+NuxPdf.Layout.TabStop.op_Equality(TabStop? left, TabStop? right): static bool
+NuxPdf.Layout.TabStop.op_Inequality(TabStop? left, TabStop? right): static bool
+NuxPdf.Layout.TabStop: sealed record : IEquatable<TabStop>, in NuxPdf
+NuxPdf.Layout.Table.AddColumn(double? width = null, TextAlignment alignment = TextAlignment.Left): TableColumn
+NuxPdf.Layout.Table.AddHeaderRow(params string[] cells): TableRow
+NuxPdf.Layout.Table.AddRow(params string[] cells): TableRow
+NuxPdf.Layout.Table.AllowRowsToSplit: bool { get; set; }
+NuxPdf.Layout.Table.Border: PdfPen? { get; set; }
+NuxPdf.Layout.Table.CellPadding: double { get; set; }
+NuxPdf.Layout.Table.Columns: Collection<TableColumn> { get; }
+NuxPdf.Layout.Table.HeaderRowCount: int { get; set; }
+NuxPdf.Layout.Table.Rows: Collection<TableRow> { get; }
+NuxPdf.Layout.Table.SpaceAfter: double { get; set; }
+NuxPdf.Layout.Table.SpaceBefore: double { get; set; }
+NuxPdf.Layout.Table.TextStyle: TextStyle { get; set; }
+NuxPdf.Layout.Table.new()
+NuxPdf.Layout.Table: sealed class : Block, in NuxPdf
+NuxPdf.Layout.TableCell.Alignment: TextAlignment? { get; set; }
+NuxPdf.Layout.TableCell.Background: PdfColor? { get; set; }
+NuxPdf.Layout.TableCell.Borders: Borders? { get; set; }
+NuxPdf.Layout.TableCell.ColumnSpan: int { get; set; }
+NuxPdf.Layout.TableCell.RowSpan: int { get; set; }
+NuxPdf.Layout.TableCell.TextStyle: TextStyle { get; set; }
+NuxPdf.Layout.TableCell.VerticalAlignment: VerticalAlignment { get; set; }
+NuxPdf.Layout.TableCell.new()
+NuxPdf.Layout.TableCell: sealed class : BlockContainer, in NuxPdf
+NuxPdf.Layout.TableColumn.Alignment: TextAlignment { get; set; }
+NuxPdf.Layout.TableColumn.Weight: double { get; set; }
+NuxPdf.Layout.TableColumn.Width: double? { get; set; }
+NuxPdf.Layout.TableColumn.new()
+NuxPdf.Layout.TableColumn: sealed class, in NuxPdf
+NuxPdf.Layout.TableOfContents.MaxLevel: int { get; set; }
+NuxPdf.Layout.TableOfContents.new()
+NuxPdf.Layout.TableOfContents: sealed class : Block, in NuxPdf
+NuxPdf.Layout.TableRow.AddCell(string text = "", int columnSpan = 1, int rowSpan = 1): TableCell
+NuxPdf.Layout.TableRow.Background: PdfColor? { get; set; }
+NuxPdf.Layout.TableRow.Cells: Collection<TableCell> { get; }
+NuxPdf.Layout.TableRow.Height: double? { get; set; }
+NuxPdf.Layout.TableRow.Item[int index]: TableCell { get; }
+NuxPdf.Layout.TableRow.KeepWithNext: bool { get; set; }
+NuxPdf.Layout.TableRow.MinHeight: double { get; set; }
+NuxPdf.Layout.TableRow.TextStyle: TextStyle { get; set; }
+NuxPdf.Layout.TableRow.new()
+NuxPdf.Layout.TableRow: sealed class, in NuxPdf
+NuxPdf.Layout.TextFrame.AddImage(PdfImage image, double? width = null, string? altText = null): ImageBlock
+NuxPdf.Layout.TextFrame.AddParagraph(string text = ""): Paragraph
+NuxPdf.Layout.TextFrame.AddParagraph(string text, ParagraphStyle style): Paragraph
+NuxPdf.Layout.TextFrame.AddParagraph(string text, string style): Paragraph
+NuxPdf.Layout.TextFrame.AddTable(): Table
+NuxPdf.Layout.TextFrame.Background: PdfColor? { get; set; }
+NuxPdf.Layout.TextFrame.Border: PdfPen? { get; set; }
+NuxPdf.Layout.TextFrame.Content: BlockContainer { get; }
+NuxPdf.Layout.TextFrame.Height: double? { get; set; }
+NuxPdf.Layout.TextFrame.HorizontalReference: FrameReference { get; set; }
+NuxPdf.Layout.TextFrame.Left: double { get; set; }
+NuxPdf.Layout.TextFrame.Padding: double { get; set; }
+NuxPdf.Layout.TextFrame.TextStyle: TextStyle { get; set; }
+NuxPdf.Layout.TextFrame.Top: double { get; set; }
+NuxPdf.Layout.TextFrame.VerticalReference: FrameReference { get; set; }
+NuxPdf.Layout.TextFrame.Width: double? { get; set; }
+NuxPdf.Layout.TextFrame.new()
+NuxPdf.Layout.TextFrame: sealed class : Block, in NuxPdf
+NuxPdf.Layout.TextStyle.Bold: bool? { get; set; }
+NuxPdf.Layout.TextStyle.Color: PdfColor? { get; set; }
+NuxPdf.Layout.TextStyle.Font: PdfFontFamily? { get; set; }
+NuxPdf.Layout.TextStyle.Italic: bool? { get; set; }
+NuxPdf.Layout.TextStyle.Size: double? { get; set; }
+NuxPdf.Layout.TextStyle.Subscript: bool? { get; set; }
+NuxPdf.Layout.TextStyle.Superscript: bool? { get; set; }
+NuxPdf.Layout.TextStyle.Underline: bool? { get; set; }
+NuxPdf.Layout.TextStyle.new()
+NuxPdf.Layout.TextStyle: sealed class, in NuxPdf
+NuxPdf.Objects.PdfArray.Add(PdfObject item): void [Experimental NUXPDF001]
+NuxPdf.Objects.PdfArray.Count: int { get; } [Experimental NUXPDF001]
+NuxPdf.Objects.PdfArray.GetEnumerator(): IEnumerator<PdfObject> [Experimental NUXPDF001]
+NuxPdf.Objects.PdfArray.Item[int index]: PdfObject { get; } [Experimental NUXPDF001]
+NuxPdf.Objects.PdfArray.Items: List<PdfObject> { get; } [Experimental NUXPDF001]
+NuxPdf.Objects.PdfArray.Number(int index): double [Experimental NUXPDF001]
+NuxPdf.Objects.PdfArray.new() [Experimental NUXPDF001]
+NuxPdf.Objects.PdfArray.new(IEnumerable<PdfObject> items) [Experimental NUXPDF001]
+NuxPdf.Objects.PdfArray.new(params double[] numbers) [Experimental NUXPDF001]
+NuxPdf.Objects.PdfArray: sealed class : PdfObject, IEnumerable, IEnumerable<PdfObject>, in NuxPdf [Experimental NUXPDF001]
+NuxPdf.Objects.PdfBool.False: static readonly PdfBool [Experimental NUXPDF001]
+NuxPdf.Objects.PdfBool.Of(bool value): static PdfBool [Experimental NUXPDF001]
+NuxPdf.Objects.PdfBool.True: static readonly PdfBool [Experimental NUXPDF001]
+NuxPdf.Objects.PdfBool.Value: bool { get; } [Experimental NUXPDF001]
+NuxPdf.Objects.PdfBool: sealed class : PdfObject, in NuxPdf [Experimental NUXPDF001]
+NuxPdf.Objects.PdfDictionary.ContainsKey(string key): bool [Experimental NUXPDF001]
+NuxPdf.Objects.PdfDictionary.Entries: Dictionary<string, PdfObject> { get; } [Experimental NUXPDF001]
+NuxPdf.Objects.PdfDictionary.Get(string key): PdfObject? [Experimental NUXPDF001]
+NuxPdf.Objects.PdfDictionary.GetArray(string key): PdfArray? [Experimental NUXPDF001]
+NuxPdf.Objects.PdfDictionary.GetDict(string key): PdfDictionary? [Experimental NUXPDF001]
+NuxPdf.Objects.PdfDictionary.GetInt(string key, int fallback = 0): int [Experimental NUXPDF001]
+NuxPdf.Objects.PdfDictionary.GetName(string key): string? [Experimental NUXPDF001]
+NuxPdf.Objects.PdfDictionary.GetNumber(string key): double? [Experimental NUXPDF001]
+NuxPdf.Objects.PdfDictionary.GetOrCreateDict(string key): PdfDictionary [Experimental NUXPDF001]
+NuxPdf.Objects.PdfDictionary.GetText(string key): string? [Experimental NUXPDF001]
+NuxPdf.Objects.PdfDictionary.Item[string key]: PdfObject? { get; set; } [Experimental NUXPDF001]
+NuxPdf.Objects.PdfDictionary.Remove(string key): bool [Experimental NUXPDF001]
+NuxPdf.Objects.PdfDictionary.Set(string key, double value): void [Experimental NUXPDF001]
+NuxPdf.Objects.PdfDictionary.Set(string key, long value): void [Experimental NUXPDF001]
+NuxPdf.Objects.PdfDictionary.Set(string key, string name): void [Experimental NUXPDF001]
+NuxPdf.Objects.PdfDictionary.SetText(string key, string? text): void [Experimental NUXPDF001]
+NuxPdf.Objects.PdfDictionary.new() [Experimental NUXPDF001]
+NuxPdf.Objects.PdfDictionary.new(PdfDictionary copyFrom) [Experimental NUXPDF001]
+NuxPdf.Objects.PdfDictionary: sealed class : PdfObject, in NuxPdf [Experimental NUXPDF001]
+NuxPdf.Objects.PdfName.ToString(): override string [Experimental NUXPDF001]
+NuxPdf.Objects.PdfName.Value: string { get; } [Experimental NUXPDF001]
+NuxPdf.Objects.PdfName.new(string value) [Experimental NUXPDF001]
+NuxPdf.Objects.PdfName: sealed class : PdfObject, in NuxPdf [Experimental NUXPDF001]
+NuxPdf.Objects.PdfNull.Instance: static readonly PdfNull [Experimental NUXPDF001]
+NuxPdf.Objects.PdfNull: sealed class : PdfObject, in NuxPdf [Experimental NUXPDF001]
+NuxPdf.Objects.PdfNumber.AsInt: int { get; } [Experimental NUXPDF001]
+NuxPdf.Objects.PdfNumber.AsLong: long { get; } [Experimental NUXPDF001]
+NuxPdf.Objects.PdfNumber.IsInteger: bool { get; } [Experimental NUXPDF001]
+NuxPdf.Objects.PdfNumber.Value: double { get; } [Experimental NUXPDF001]
+NuxPdf.Objects.PdfNumber.new(double value) [Experimental NUXPDF001]
+NuxPdf.Objects.PdfNumber.new(long value) [Experimental NUXPDF001]
+NuxPdf.Objects.PdfNumber: sealed class : PdfObject, in NuxPdf [Experimental NUXPDF001]
+NuxPdf.Objects.PdfObject.Resolve(): PdfObject [Experimental NUXPDF001]
+NuxPdf.Objects.PdfObject: abstract class, in NuxPdf [Experimental NUXPDF001]
+NuxPdf.Objects.PdfRef.Value: PdfObject { get; set; } [Experimental NUXPDF001]
+NuxPdf.Objects.PdfRef.new(PdfObject value) [Experimental NUXPDF001]
+NuxPdf.Objects.PdfRef: sealed class : PdfObject, in NuxPdf [Experimental NUXPDF001]
+NuxPdf.Objects.PdfStream.Create(byte[] data, bool compress = true, PdfDictionary? dict = null): static PdfStream [Experimental NUXPDF001]
+NuxPdf.Objects.PdfStream.Decode(): byte[] [Experimental NUXPDF001]
+NuxPdf.Objects.PdfStream.Dictionary: PdfDictionary { get; } [Experimental NUXPDF001]
+NuxPdf.Objects.PdfStream.RawData: ReadOnlyMemory<byte> { get; set; } [Experimental NUXPDF001]
+NuxPdf.Objects.PdfStream.new(PdfDictionary dict, ReadOnlyMemory<byte> rawData) [Experimental NUXPDF001]
+NuxPdf.Objects.PdfStream: sealed class : PdfObject, in NuxPdf [Experimental NUXPDF001]
+NuxPdf.Objects.PdfString.Bytes: byte[] { get; } [Experimental NUXPDF001]
+NuxPdf.Objects.PdfString.FromText(string text): static PdfString [Experimental NUXPDF001]
+NuxPdf.Objects.PdfString.Hex: bool { get; } [Experimental NUXPDF001]
+NuxPdf.Objects.PdfString.ToText(): string [Experimental NUXPDF001]
+NuxPdf.Objects.PdfString.new(byte[] bytes, bool hex = false) [Experimental NUXPDF001]
+NuxPdf.Objects.PdfString: sealed class : PdfObject, in NuxPdf [Experimental NUXPDF001]
+NuxPdf.PageSize.A3: static readonly PageSize
+NuxPdf.PageSize.A4: static readonly PageSize
+NuxPdf.PageSize.A5: static readonly PageSize
+NuxPdf.PageSize.Deconstruct(out double Width, out double Height): void
+NuxPdf.PageSize.Equals(PageSize other): bool
+NuxPdf.PageSize.Equals(object obj): override bool
+NuxPdf.PageSize.GetHashCode(): override int
+NuxPdf.PageSize.Height: double { get; init; }
+NuxPdf.PageSize.Landscape(): PageSize
+NuxPdf.PageSize.Legal: static readonly PageSize
+NuxPdf.PageSize.Letter: static readonly PageSize
+NuxPdf.PageSize.Portrait(): PageSize
+NuxPdf.PageSize.Tabloid: static readonly PageSize
+NuxPdf.PageSize.ToString(): override string
+NuxPdf.PageSize.Width: double { get; init; }
+NuxPdf.PageSize.new(double Width, double Height)
+NuxPdf.PageSize.op_Equality(PageSize left, PageSize right): static bool
+NuxPdf.PageSize.op_Inequality(PageSize left, PageSize right): static bool
+NuxPdf.PageSize: readonly struct : IEquatable<PageSize>, in NuxPdf
+NuxPdf.PdfArtifactKind.Footer = 1
+NuxPdf.PdfArtifactKind.Header = 0
+NuxPdf.PdfArtifactKind.Layout = 4
+NuxPdf.PdfArtifactKind.Page = 5
+NuxPdf.PdfArtifactKind.Pagination = 3
+NuxPdf.PdfArtifactKind.Watermark = 2
+NuxPdf.PdfArtifactKind: enum of int, in NuxPdf
+NuxPdf.PdfColor.B: double { get; init; }
+NuxPdf.PdfColor.Black: static readonly PdfColor
+NuxPdf.PdfColor.Blue: static readonly PdfColor
+NuxPdf.PdfColor.DarkGray: static readonly PdfColor
+NuxPdf.PdfColor.Deconstruct(out double R, out double G, out double B): void
+NuxPdf.PdfColor.Equals(PdfColor other): bool
+NuxPdf.PdfColor.Equals(object obj): override bool
+NuxPdf.PdfColor.FromGray(double level): static PdfColor
+NuxPdf.PdfColor.FromHex(string hex): static PdfColor
+NuxPdf.PdfColor.FromRgb(byte r, byte g, byte b): static PdfColor
+NuxPdf.PdfColor.G: double { get; init; }
+NuxPdf.PdfColor.GetHashCode(): override int
+NuxPdf.PdfColor.Gray: static readonly PdfColor
+NuxPdf.PdfColor.Green: static readonly PdfColor
+NuxPdf.PdfColor.LightGray: static readonly PdfColor
+NuxPdf.PdfColor.R: double { get; init; }
+NuxPdf.PdfColor.Red: static readonly PdfColor
+NuxPdf.PdfColor.ToString(): override string
+NuxPdf.PdfColor.White: static readonly PdfColor
+NuxPdf.PdfColor.new(double R, double G, double B)
+NuxPdf.PdfColor.op_Equality(PdfColor left, PdfColor right): static bool
+NuxPdf.PdfColor.op_Inequality(PdfColor left, PdfColor right): static bool
+NuxPdf.PdfColor: readonly struct : IEquatable<PdfColor>, in NuxPdf
+NuxPdf.PdfContentLayer.Over = 0
+NuxPdf.PdfContentLayer.Under = 1
+NuxPdf.PdfContentLayer: enum of int, in NuxPdf
+NuxPdf.PdfDocument.AddPage(): PdfPage
+NuxPdf.PdfDocument.AddPage(PageSize size): PdfPage
+NuxPdf.PdfDocument.Catalog: PdfDictionary { get; } [Experimental NUXPDF001]
+NuxPdf.PdfDocument.CompressObjects: bool { get; set; }
+NuxPdf.PdfDocument.Dispose(): void
+NuxPdf.PdfDocument.Form: PdfForm? { get; }
+NuxPdf.PdfDocument.ImportPages(PdfDocument source, int start = 0, int count = -1): IReadOnlyList<PdfPage>
+NuxPdf.PdfDocument.Info: PdfDocumentInfo { get; }
+NuxPdf.PdfDocument.InsertPage(int index, PageSize size): PdfPage
+NuxPdf.PdfDocument.Language: string? { get; set; }
+NuxPdf.PdfDocument.Merge(params PdfDocument[] documents): static PdfDocument
+NuxPdf.PdfDocument.MovePage(int from, int to): void
+NuxPdf.PdfDocument.Open(Stream stream, PdfOpenOptions options): static PdfDocument
+NuxPdf.PdfDocument.Open(Stream stream, string? password = null): static PdfDocument
+NuxPdf.PdfDocument.Open(byte[] data, PdfOpenOptions options): static PdfDocument
+NuxPdf.PdfDocument.Open(byte[] data, string? password = null): static PdfDocument
+NuxPdf.PdfDocument.Open(string path, PdfOpenOptions options): static PdfDocument
+NuxPdf.PdfDocument.Open(string path, string? password = null): static PdfDocument
+NuxPdf.PdfDocument.OpenAsync(Stream stream, CancellationToken cancellationToken): static Task<PdfDocument>
+NuxPdf.PdfDocument.OpenAsync(Stream stream, PdfOpenOptions options, CancellationToken cancellationToken = default): static Task<PdfDocument>
+NuxPdf.PdfDocument.OpenAsync(Stream stream, string? password = null, CancellationToken cancellationToken = default): static Task<PdfDocument>
+NuxPdf.PdfDocument.OpenAsync(string path, CancellationToken cancellationToken): static Task<PdfDocument>
+NuxPdf.PdfDocument.OpenAsync(string path, PdfOpenOptions options, CancellationToken cancellationToken = default): static Task<PdfDocument>
+NuxPdf.PdfDocument.OpenAsync(string path, string? password = null, CancellationToken cancellationToken = default): static Task<PdfDocument>
+NuxPdf.PdfDocument.Outline: PdfOutline { get; }
+NuxPdf.PdfDocument.Pages: IReadOnlyList<PdfPage> { get; }
+NuxPdf.PdfDocument.PrintScaling: bool { get; set; }
+NuxPdf.PdfDocument.RemovePage(int index): void
+NuxPdf.PdfDocument.Reproducible: bool { get; set; }
+NuxPdf.PdfDocument.Save(Stream stream): void
+NuxPdf.PdfDocument.Save(string path): void
+NuxPdf.PdfDocument.SaveAsync(Stream stream, CancellationToken cancellationToken = default): Task
+NuxPdf.PdfDocument.SaveAsync(string path, CancellationToken cancellationToken = default): Task
+NuxPdf.PdfDocument.Security: PdfSecurity { get; }
+NuxPdf.PdfDocument.Structure: PdfStructureTree { get; }
+NuxPdf.PdfDocument.ToArray(): byte[]
+NuxPdf.PdfDocument.Trailer: PdfDictionary { get; } [Experimental NUXPDF001]
+NuxPdf.PdfDocument.Warnings: IReadOnlyList<PdfWarning> { get; }
+NuxPdf.PdfDocument.new()
+NuxPdf.PdfDocument: sealed class : IDisposable, in NuxPdf
+NuxPdf.PdfDocumentInfo.Author: string? { get; set; }
+NuxPdf.PdfDocumentInfo.CreationDate: DateTimeOffset? { get; set; }
+NuxPdf.PdfDocumentInfo.Creator: string? { get; set; }
+NuxPdf.PdfDocumentInfo.Keywords: string? { get; set; }
+NuxPdf.PdfDocumentInfo.ModificationDate: DateTimeOffset? { get; set; }
+NuxPdf.PdfDocumentInfo.Producer: string? { get; set; }
+NuxPdf.PdfDocumentInfo.Subject: string? { get; set; }
+NuxPdf.PdfDocumentInfo.Title: string? { get; set; }
+NuxPdf.PdfDocumentInfo: sealed class, in NuxPdf
+NuxPdf.PdfEncryptionAlgorithm.Aes128 = 2
+NuxPdf.PdfEncryptionAlgorithm.Aes256 = 3
+NuxPdf.PdfEncryptionAlgorithm.None = 0
+NuxPdf.PdfEncryptionAlgorithm.Rc4 = 1
+NuxPdf.PdfEncryptionAlgorithm: enum of int, in NuxPdf
+NuxPdf.PdfException: abstract class : Exception, ISerializable, in NuxPdf
+NuxPdf.PdfFieldType.CheckBox = 2
+NuxPdf.PdfFieldType.Choice = 5
+NuxPdf.PdfFieldType.PushButton = 4
+NuxPdf.PdfFieldType.RadioGroup = 3
+NuxPdf.PdfFieldType.Signature = 6
+NuxPdf.PdfFieldType.Text = 1
+NuxPdf.PdfFieldType.Unknown = 0
+NuxPdf.PdfFieldType: enum of int, in NuxPdf
+NuxPdf.PdfFont.Ascent: double { get; }
+NuxPdf.PdfFont.Descent: double { get; }
+NuxPdf.PdfFont.Face: PdfFontFace { get; }
+NuxPdf.PdfFont.LineHeight: double { get; }
+NuxPdf.PdfFont.MeasureWidth(string text): double
+NuxPdf.PdfFont.Size: double { get; }
+NuxPdf.PdfFont.SyntheticBold: bool { get; init; }
+NuxPdf.PdfFont.SyntheticItalic: bool { get; init; }
+NuxPdf.PdfFont.new(PdfFontFace face, double size)
+NuxPdf.PdfFont: sealed class, in NuxPdf
+NuxPdf.PdfFontCollection.AddBytes(byte[] font, string? name = null): PdfFontCollection
+NuxPdf.PdfFontCollection.AddFile(string path): PdfFontCollection
+NuxPdf.PdfFontCollection.AddFolder(string path, bool includeSubfolders = false): PdfFontCollection
+NuxPdf.PdfFontCollection.AddResources(Assembly assembly, string? prefix = null): PdfFontCollection
+NuxPdf.PdfFontCollection.AddStream(Stream font, string? name = null): PdfFontCollection
+NuxPdf.PdfFontCollection.FamilyNames: IReadOnlyList<string> { get; }
+NuxPdf.PdfFontCollection.GetFace(string family, bool bold = false, bool italic = false): PdfFontFace
+NuxPdf.PdfFontCollection.GetFamily(string name): PdfFontFamily
+NuxPdf.PdfFontCollection.GetFont(string family, double size, bool bold = false, bool italic = false): PdfFont
+NuxPdf.PdfFontCollection.SkippedFiles: IReadOnlyList<PdfSkippedFontFile> { get; }
+NuxPdf.PdfFontCollection.TryGetFamily(string name, out PdfFontFamily? family): bool
+NuxPdf.PdfFontCollection.new()
+NuxPdf.PdfFontCollection: sealed class, in NuxPdf
+NuxPdf.PdfFontFace.Ascent: abstract double { get; }
+NuxPdf.PdfFontFace.CanDisplay(string text): bool
+NuxPdf.PdfFontFace.Courier: static PdfFontFace { get; }
+NuxPdf.PdfFontFace.CourierBold: static PdfFontFace { get; }
+NuxPdf.PdfFontFace.CourierBoldOblique: static PdfFontFace { get; }
+NuxPdf.PdfFontFace.CourierOblique: static PdfFontFace { get; }
+NuxPdf.PdfFontFace.Descent: abstract double { get; }
+NuxPdf.PdfFontFace.FamilyName: virtual string { get; }
+NuxPdf.PdfFontFace.FromBytes(byte[] font, int faceIndex = 0): static PdfFontFace
+NuxPdf.PdfFontFace.FromFile(string path, int faceIndex = 0): static PdfFontFace
+NuxPdf.PdfFontFace.GetAdvance(int codePoint): abstract double
+NuxPdf.PdfFontFace.Helvetica: static PdfFontFace { get; }
+NuxPdf.PdfFontFace.HelveticaBold: static PdfFontFace { get; }
+NuxPdf.PdfFontFace.HelveticaBoldOblique: static PdfFontFace { get; }
+NuxPdf.PdfFontFace.HelveticaOblique: static PdfFontFace { get; }
+NuxPdf.PdfFontFace.Kerning: bool { get; }
+NuxPdf.PdfFontFace.LineHeightFactor: abstract double { get; }
+NuxPdf.PdfFontFace.Name: abstract string { get; }
+NuxPdf.PdfFontFace.TimesBold: static PdfFontFace { get; }
+NuxPdf.PdfFontFace.TimesBoldItalic: static PdfFontFace { get; }
+NuxPdf.PdfFontFace.TimesItalic: static PdfFontFace { get; }
+NuxPdf.PdfFontFace.TimesRoman: static PdfFontFace { get; }
+NuxPdf.PdfFontFace.WithKerning(bool kerning): PdfFontFace
+NuxPdf.PdfFontFace: abstract class, in NuxPdf
+NuxPdf.PdfFontFamily.Arimo: static PdfFontFamily { get; }
+NuxPdf.PdfFontFamily.Bold: PdfFontFace { get; }
+NuxPdf.PdfFontFamily.BoldItalic: PdfFontFace { get; }
+NuxPdf.PdfFontFamily.Courier: static PdfFontFamily { get; }
+NuxPdf.PdfFontFamily.Cousine: static PdfFontFamily { get; }
+NuxPdf.PdfFontFamily.FromFiles(string regular, string? bold = null, string? italic = null, string? boldItalic = null): static PdfFontFamily
+NuxPdf.PdfFontFamily.Get(bool bold, bool italic): PdfFontFace
+NuxPdf.PdfFontFamily.Helvetica: static PdfFontFamily { get; }
+NuxPdf.PdfFontFamily.Italic: PdfFontFace { get; }
+NuxPdf.PdfFontFamily.Name: string { get; init; }
+NuxPdf.PdfFontFamily.Regular: PdfFontFace { get; }
+NuxPdf.PdfFontFamily.Times: static PdfFontFamily { get; }
+NuxPdf.PdfFontFamily.Tinos: static PdfFontFamily { get; }
+NuxPdf.PdfFontFamily.new(PdfFontFace regular, PdfFontFace? bold = null, PdfFontFace? italic = null, PdfFontFace? boldItalic = null)
+NuxPdf.PdfFontFamily: sealed class, in NuxPdf
+NuxPdf.PdfFontNotFoundException.ClosestName: string? { get; }
+NuxPdf.PdfFontNotFoundException.FamilyName: string { get; }
+NuxPdf.PdfFontNotFoundException.RegisteredFamilies: IReadOnlyList<string> { get; }
+NuxPdf.PdfFontNotFoundException: sealed class : PdfException, ISerializable, in NuxPdf
+NuxPdf.PdfForm.Fields: IReadOnlyList<PdfFormField> { get; }
+NuxPdf.PdfForm.FindField(string name): PdfFormField?
+NuxPdf.PdfForm.Flatten(): void
+NuxPdf.PdfForm.Item[string name]: PdfFormField { get; }
+NuxPdf.PdfForm: sealed class, in NuxPdf
+NuxPdf.PdfFormField.Dictionary: PdfDictionary { get; } [Experimental NUXPDF001]
+NuxPdf.PdfFormField.IsChecked: bool { get; }
+NuxPdf.PdfFormField.IsReadOnly: bool { get; }
+NuxPdf.PdfFormField.MaxLength: int? { get; }
+NuxPdf.PdfFormField.Name: string { get; }
+NuxPdf.PdfFormField.Options: IReadOnlyList<string> { get; }
+NuxPdf.PdfFormField.SetChecked(bool isChecked): void
+NuxPdf.PdfFormField.SetValue(string value): void
+NuxPdf.PdfFormField.States: IReadOnlyList<string> { get; }
+NuxPdf.PdfFormField.Type: PdfFieldType { get; }
+NuxPdf.PdfFormField.Value: string? { get; }
+NuxPdf.PdfFormField: sealed class, in NuxPdf
+NuxPdf.PdfFormatException.new(string message)
+NuxPdf.PdfFormatException.new(string message, Exception inner)
+NuxPdf.PdfFormatException: sealed class : PdfException, ISerializable, in NuxPdf
+NuxPdf.PdfGraphics.BeginArtifact(): void
+NuxPdf.PdfGraphics.BeginArtifact(PdfArtifactKind kind): void
+NuxPdf.PdfGraphics.BeginMarkedContent(PdfStructureElement element): void
+NuxPdf.PdfGraphics.ClipRectangle(double x, double y, double width, double height): void
+NuxPdf.PdfGraphics.Dispose(): void
+NuxPdf.PdfGraphics.DrawEllipse(PdfPen? pen, PdfColor? fill, double x, double y, double width, double height): void
+NuxPdf.PdfGraphics.DrawImage(PdfImage image, double x, double y, double width): double
+NuxPdf.PdfGraphics.DrawImage(PdfImage image, double x, double y, double width, double height): void
+NuxPdf.PdfGraphics.DrawLine(PdfPen pen, double x1, double y1, double x2, double y2): void
+NuxPdf.PdfGraphics.DrawPage(PdfPage page, double x, double y, double width): double
+NuxPdf.PdfGraphics.DrawPage(PdfPage page, double x, double y, double width, double height): void
+NuxPdf.PdfGraphics.DrawPath(PdfPen? pen, PdfColor? fill, Action<PdfPathBuilder> build): void
+NuxPdf.PdfGraphics.DrawPolygon(PdfPen? pen, PdfColor? fill, params ValueTuple<double, double>[] points): void
+NuxPdf.PdfGraphics.DrawRectangle(PdfPen? pen, PdfColor? fill, PdfRect bounds): void
+NuxPdf.PdfGraphics.DrawRectangle(PdfPen? pen, PdfColor? fill, double x, double y, double width, double height): void
+NuxPdf.PdfGraphics.DrawRoundedRectangle(PdfPen? pen, PdfColor? fill, double x, double y, double width, double height, double radius): void
+NuxPdf.PdfGraphics.DrawString(string text, PdfFont font, PdfColor color, double x, double y): void
+NuxPdf.PdfGraphics.DrawText(string text, PdfFont font, PdfColor color, PdfRect bounds, TextAlignment alignment = TextAlignment.Left, VerticalAlignment verticalAlignment = VerticalAlignment.Top): double
+NuxPdf.PdfGraphics.EndMarkedContent(): void
+NuxPdf.PdfGraphics.MeasureString(string text, PdfFont font): PdfSize
+NuxPdf.PdfGraphics.Page: PdfPage { get; }
+NuxPdf.PdfGraphics.Restore(): void
+NuxPdf.PdfGraphics.Rotate(double degrees): void
+NuxPdf.PdfGraphics.Rotate(double degrees, double centerX, double centerY): void
+NuxPdf.PdfGraphics.Save(): void
+NuxPdf.PdfGraphics.Scale(double scaleX, double scaleY): void
+NuxPdf.PdfGraphics.SetOpacity(double opacity): void
+NuxPdf.PdfGraphics.Transform(double a, double b, double c, double d, double e, double f): void
+NuxPdf.PdfGraphics.Translate(double offsetX, double offsetY): void
+NuxPdf.PdfGraphics: sealed class : IDisposable, in NuxPdf
+NuxPdf.PdfImage.FromBytes(byte[] data): static PdfImage
+NuxPdf.PdfImage.FromBytes(byte[] data, PdfImageOptions options): static PdfImage
+NuxPdf.PdfImage.FromFile(string path): static PdfImage
+NuxPdf.PdfImage.FromFile(string path, PdfImageOptions options): static PdfImage
+NuxPdf.PdfImage.FromStream(Stream stream): static PdfImage
+NuxPdf.PdfImage.FromStream(Stream stream, PdfImageOptions options): static PdfImage
+NuxPdf.PdfImage.PixelHeight: int { get; }
+NuxPdf.PdfImage.PixelWidth: int { get; }
+NuxPdf.PdfImage: sealed class, in NuxPdf
+NuxPdf.PdfImageOptions.Default: static PdfImageOptions { get; }
+NuxPdf.PdfImageOptions.MaxDecodedSize: long { get; init; }
+NuxPdf.PdfImageOptions.MaxPixels: long { get; init; }
+NuxPdf.PdfImageOptions.new()
+NuxPdf.PdfImageOptions: sealed class, in NuxPdf
+NuxPdf.PdfNotSupportedException.new(string message)
+NuxPdf.PdfNotSupportedException.new(string message, Exception inner)
+NuxPdf.PdfNotSupportedException: sealed class : PdfException, ISerializable, in NuxPdf
+NuxPdf.PdfOpenOptions.MaxDecodedSize: long { get; init; }
+NuxPdf.PdfOpenOptions.Password: string? { get; init; }
+NuxPdf.PdfOpenOptions.Strict: bool { get; init; }
+NuxPdf.PdfOpenOptions.new()
+NuxPdf.PdfOpenOptions: sealed class, in NuxPdf
+NuxPdf.PdfOutline.Add(string title, PdfPage page, double top = 0): PdfOutlineItem
+NuxPdf.PdfOutline.Items: Collection<PdfOutlineItem> { get; }
+NuxPdf.PdfOutline: sealed class, in NuxPdf
+NuxPdf.PdfOutlineItem.Add(string title, PdfPage page, double top = 0): PdfOutlineItem
+NuxPdf.PdfOutlineItem.Children: Collection<PdfOutlineItem> { get; }
+NuxPdf.PdfOutlineItem.Dictionary: PdfDictionary { get; } [Experimental NUXPDF001]
+NuxPdf.PdfOutlineItem.Expanded: bool { get; set; }
+NuxPdf.PdfOutlineItem.Page: PdfPage? { get; set; }
+NuxPdf.PdfOutlineItem.Title: string { get; set; }
+NuxPdf.PdfOutlineItem.Top: double { get; set; }
+NuxPdf.PdfOutlineItem.new(string title, PdfPage page, double top = 0)
+NuxPdf.PdfOutlineItem: sealed class, in NuxPdf
+NuxPdf.PdfPage.AddLink(PdfRect area, PdfPage target, double targetTop = 0): void
+NuxPdf.PdfPage.AddLink(PdfRect area, string url): void
+NuxPdf.PdfPage.CreateGraphics(PdfContentLayer layer = PdfContentLayer.Over): PdfGraphics
+NuxPdf.PdfPage.Dictionary: PdfDictionary { get; } [Experimental NUXPDF001]
+NuxPdf.PdfPage.Document: PdfDocument { get; }
+NuxPdf.PdfPage.Graphics: PdfGraphics { get; }
+NuxPdf.PdfPage.Height: double { get; }
+NuxPdf.PdfPage.Rotation: int { get; set; }
+NuxPdf.PdfPage.Size: PageSize { get; set; }
+NuxPdf.PdfPage.Width: double { get; }
+NuxPdf.PdfPage: sealed class, in NuxPdf
+NuxPdf.PdfPasswordException.new(string message)
+NuxPdf.PdfPasswordException.new(string message, Exception inner)
+NuxPdf.PdfPasswordException: sealed class : PdfException, ISerializable, in NuxPdf
+NuxPdf.PdfPathBuilder.Close(): PdfPathBuilder
+NuxPdf.PdfPathBuilder.CurveTo(double x1, double y1, double x2, double y2, double x3, double y3): PdfPathBuilder
+NuxPdf.PdfPathBuilder.LineTo(double x, double y): PdfPathBuilder
+NuxPdf.PdfPathBuilder.MoveTo(double x, double y): PdfPathBuilder
+NuxPdf.PdfPathBuilder.Rectangle(double x, double y, double width, double height): PdfPathBuilder
+NuxPdf.PdfPathBuilder: sealed class, in NuxPdf
+NuxPdf.PdfPen.Black(double width = 1): static PdfPen
+NuxPdf.PdfPen.Color: PdfColor { get; init; }
+NuxPdf.PdfPen.DashPattern: double[]? { get; init; }
+NuxPdf.PdfPen.Deconstruct(out PdfColor Color, out double Width): void
+NuxPdf.PdfPen.Equals(PdfPen? other): bool
+NuxPdf.PdfPen.Equals(object? obj): override bool
+NuxPdf.PdfPen.GetHashCode(): override int
+NuxPdf.PdfPen.ToString(): override string
+NuxPdf.PdfPen.Width: double { get; init; }
+NuxPdf.PdfPen.new(PdfColor Color, double Width = 1)
+NuxPdf.PdfPen.op_Equality(PdfPen? left, PdfPen? right): static bool
+NuxPdf.PdfPen.op_Inequality(PdfPen? left, PdfPen? right): static bool
+NuxPdf.PdfPen: sealed record : IEquatable<PdfPen>, in NuxPdf
+NuxPdf.PdfPermissions.All = 3900
+NuxPdf.PdfPermissions.Annotate = 32
+NuxPdf.PdfPermissions.Assemble = 1024
+NuxPdf.PdfPermissions.CopyContent = 16
+NuxPdf.PdfPermissions.ExtractForAccessibility = 512
+NuxPdf.PdfPermissions.FillForms = 256
+NuxPdf.PdfPermissions.Modify = 8
+NuxPdf.PdfPermissions.None = 0
+NuxPdf.PdfPermissions.Print = 4
+NuxPdf.PdfPermissions.PrintHighQuality = 2048
+NuxPdf.PdfPermissions: flags enum of int, in NuxPdf
+NuxPdf.PdfRect.Bottom: double { get; }
+NuxPdf.PdfRect.Deconstruct(out double X, out double Y, out double Width, out double Height): void
+NuxPdf.PdfRect.Equals(PdfRect other): bool
+NuxPdf.PdfRect.Equals(object obj): override bool
+NuxPdf.PdfRect.GetHashCode(): override int
+NuxPdf.PdfRect.Height: double { get; init; }
+NuxPdf.PdfRect.Right: double { get; }
+NuxPdf.PdfRect.ToString(): override string
+NuxPdf.PdfRect.Width: double { get; init; }
+NuxPdf.PdfRect.X: double { get; init; }
+NuxPdf.PdfRect.Y: double { get; init; }
+NuxPdf.PdfRect.new(double X, double Y, double Width, double Height)
+NuxPdf.PdfRect.op_Equality(PdfRect left, PdfRect right): static bool
+NuxPdf.PdfRect.op_Inequality(PdfRect left, PdfRect right): static bool
+NuxPdf.PdfRect: readonly struct : IEquatable<PdfRect>, in NuxPdf
+NuxPdf.PdfSecurity.Algorithm: PdfEncryptionAlgorithm { get; }
+NuxPdf.PdfSecurity.Encrypt(string userPassword, string ownerPassword, PdfPermissions permissions = PdfPermissions.All): void
+NuxPdf.PdfSecurity.HasOwnerAccess: bool { get; }
+NuxPdf.PdfSecurity.KeyLength: int { get; }
+NuxPdf.PdfSecurity.Permissions: PdfPermissions { get; }
+NuxPdf.PdfSecurity.RemoveEncryption(): void
+NuxPdf.PdfSecurity.WasEncrypted: bool { get; }
+NuxPdf.PdfSecurity.WillEncrypt: bool { get; }
+NuxPdf.PdfSecurity: sealed class, in NuxPdf
+NuxPdf.PdfSize.Deconstruct(out double Width, out double Height): void
+NuxPdf.PdfSize.Equals(PdfSize other): bool
+NuxPdf.PdfSize.Equals(object obj): override bool
+NuxPdf.PdfSize.GetHashCode(): override int
+NuxPdf.PdfSize.Height: double { get; init; }
+NuxPdf.PdfSize.ToString(): override string
+NuxPdf.PdfSize.Width: double { get; init; }
+NuxPdf.PdfSize.new(double Width, double Height)
+NuxPdf.PdfSize.op_Equality(PdfSize left, PdfSize right): static bool
+NuxPdf.PdfSize.op_Inequality(PdfSize left, PdfSize right): static bool
+NuxPdf.PdfSize: readonly struct : IEquatable<PdfSize>, in NuxPdf
+NuxPdf.PdfSkippedFontFile.Deconstruct(out string Source, out string Reason): void
+NuxPdf.PdfSkippedFontFile.Equals(PdfSkippedFontFile? other): bool
+NuxPdf.PdfSkippedFontFile.Equals(object? obj): override bool
+NuxPdf.PdfSkippedFontFile.GetHashCode(): override int
+NuxPdf.PdfSkippedFontFile.Reason: string { get; init; }
+NuxPdf.PdfSkippedFontFile.Source: string { get; init; }
+NuxPdf.PdfSkippedFontFile.ToString(): override string
+NuxPdf.PdfSkippedFontFile.new(string Source, string Reason)
+NuxPdf.PdfSkippedFontFile.op_Equality(PdfSkippedFontFile? left, PdfSkippedFontFile? right): static bool
+NuxPdf.PdfSkippedFontFile.op_Inequality(PdfSkippedFontFile? left, PdfSkippedFontFile? right): static bool
+NuxPdf.PdfSkippedFontFile: sealed record : IEquatable<PdfSkippedFontFile>, in NuxPdf
+NuxPdf.PdfStructureElement.AddChild(string type): PdfStructureElement
+NuxPdf.PdfStructureElement.AltText: string? { get; set; }
+NuxPdf.PdfStructureElement.Attach(): void
+NuxPdf.PdfStructureElement.Attributes: PdfDictionary? { get; set; } [Experimental NUXPDF001]
+NuxPdf.PdfStructureElement.Language: string? { get; set; }
+NuxPdf.PdfStructureElement.Parent: PdfStructureElement? { get; }
+NuxPdf.PdfStructureElement.Type: string { get; }
+NuxPdf.PdfStructureElement: sealed class, in NuxPdf
+NuxPdf.PdfStructureTree.Root: PdfStructureElement { get; }
+NuxPdf.PdfStructureTree: sealed class, in NuxPdf
+NuxPdf.PdfUnit.Cm(double value): static double
+NuxPdf.PdfUnit.Inch(double value): static double
+NuxPdf.PdfUnit.Mm(double value): static double
+NuxPdf.PdfUnit: static class, in NuxPdf
+NuxPdf.PdfWarning.Equals(PdfWarning? other): bool
+NuxPdf.PdfWarning.Equals(object? obj): override bool
+NuxPdf.PdfWarning.GetHashCode(): override int
+NuxPdf.PdfWarning.IsRepair: bool { get; }
+NuxPdf.PdfWarning.Kind: PdfWarningKind { get; }
+NuxPdf.PdfWarning.Message: string { get; }
+NuxPdf.PdfWarning.ObjectNumber: int? { get; }
+NuxPdf.PdfWarning.Offset: long? { get; }
+NuxPdf.PdfWarning.ToString(): override string
+NuxPdf.PdfWarning: sealed class : IEquatable<PdfWarning>, in NuxPdf
+NuxPdf.PdfWarningKind.AnnotationsNotDrawn = 24
+NuxPdf.PdfWarningKind.AttachmentsNotImported = 16
+NuxPdf.PdfWarningKind.CrossReferenceRebuilt = 1
+NuxPdf.PdfWarningKind.FieldNotDrawn = 22
+NuxPdf.PdfWarningKind.FieldValueCut = 20
+NuxPdf.PdfWarningKind.FieldValueNotAllowed = 23
+NuxPdf.PdfWarningKind.HeaderMisplaced = 0
+NuxPdf.PdfWarningKind.LastSaveNotRead = 3
+NuxPdf.PdfWarningKind.MetadataNotUpdated = 11
+NuxPdf.PdfWarningKind.MissingCharacter = 15
+NuxPdf.PdfWarningKind.ObjectRepaired = 5
+NuxPdf.PdfWarningKind.ObjectUnreadable = 4
+NuxPdf.PdfWarningKind.OutlineItemSkipped = 13
+NuxPdf.PdfWarningKind.OutlineRepaired = 12
+NuxPdf.PdfWarningKind.PageRotationAssumed = 10
+NuxPdf.PdfWarningKind.PageSizeAssumed = 9
+NuxPdf.PdfWarningKind.PageTreeNodeSkipped = 8
+NuxPdf.PdfWarningKind.RightToLeftText = 21
+NuxPdf.PdfWarningKind.StreamLengthRepaired = 6
+NuxPdf.PdfWarningKind.StreamNotDecoded = 7
+NuxPdf.PdfWarningKind.TrailerRepaired = 2
+NuxPdf.PdfWarningKind.UsageRightsRemoved = 19
+NuxPdf.PdfWarningKind.WarningsOmitted = 14
+NuxPdf.PdfWarningKind.XfaFormNotRead = 17
+NuxPdf.PdfWarningKind.XfaFormRemoved = 18
+NuxPdf.PdfWarningKind: enum of int, in NuxPdf
+NuxPdf.TextAlignment.Center = 1
+NuxPdf.TextAlignment.Justify = 3
+NuxPdf.TextAlignment.Left = 0
+NuxPdf.TextAlignment.Right = 2
+NuxPdf.TextAlignment: enum of int, in NuxPdf
+NuxPdf.VerticalAlignment.Bottom = 2
+NuxPdf.VerticalAlignment.Center = 1
+NuxPdf.VerticalAlignment.Top = 0
+NuxPdf.VerticalAlignment: enum of int, in NuxPdf

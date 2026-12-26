@@ -27,6 +27,7 @@ public sealed partial class PdfDocument
     internal PdfRef FormOf(PdfPage page)
     {
         var source = page.Document;
+        using var turn = source.TakeTurn();
         bool same = ReferenceEquals(source, this);
         if (!same) source.Security.RequireOwnerAccess("draw its pages on others");
         // What is still being drawn on the page belongs to it, and a box that cannot be drawn by is put right.
@@ -259,7 +260,7 @@ public sealed partial class PdfDocument
     internal void CannotTell(string doubt, PdfDocument into)
     {
         if (_log.Strict) _log.Add(PdfWarningKind.StreamNotDecoded, UsedResources.Kept(doubt));
-        into._log.Note(PdfWarningKind.StreamNotDecoded, UsedResources.Kept(doubt));
+        into._log.Note(PdfWarningKind.StreamNotDecoded, UsedResources.Kept(doubt), isRepair: true);
     }
 
     // For the pages of this document that are drawn on others of it.

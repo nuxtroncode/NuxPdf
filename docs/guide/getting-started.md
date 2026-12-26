@@ -18,7 +18,18 @@ dotnet add package NuxPdf --prerelease
 
 That is all: no licence key and no setup. `--prerelease` takes the newest version, pre-releases included.
 
-The package brings its own guide for assistants. If yours asks for permission to read it, allow it.
+The package brings its own guide for assistants. So that yours finds it, copy this line into your project, once:
+
+```text
+PDFs in this project are made in C# with the NuGet package NuxPdf. Before you make or change one, read AGENTS.md and docs/guide/ai-assistants.md in the package folder: ~/.nuget/packages/nuxpdf/<version>/
+```
+
+Claude Code reads `CLAUDE.md` and Codex reads `AGENTS.md`, both in the folder of your project: put the line into the file of
+your assistant, or into both. On Windows, `~` is your user folder, such as `C:\Users\Ada`. Leave `<version>` as
+it is written. If your packages are in another folder, `dotnet nuget locals global-packages --list` prints which. You add the line
+yourself: NuxPdf writes nothing into your project.
+
+If your assistant asks for permission to read the guide, allow it.
 
 ## 2. Say what you want
 

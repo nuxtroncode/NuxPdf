@@ -51,6 +51,8 @@ public enum PdfArtifactKind
 /// font size or a transformation is not a number (NaN), or comes to a number beyond 2,147,483,647 either way, an
 /// infinite one included: the largest whole number that a reader of PDF has to read. Nothing of that call is drawn,
 /// and what was drawn before it, and what it found open, stay as they were.
+/// <para>A drawing call throws <see cref="InvalidOperationException"/> while another thread draws on any page of the document,
+/// changes the document or saves it: see <see cref="PdfDocument"/>. Nothing of that call is drawn.</para>
 /// </remarks>
 public sealed class PdfGraphics : IDisposable
 {
@@ -89,7 +91,7 @@ public sealed class PdfGraphics : IDisposable
     /// <exception cref="ObjectDisposedException">The graphics object has been disposed.</exception>
     public void BeginMarkedContent(PdfStructureElement element)
     {
-        CheckOpen();
+        using var turn = Begin();
         ArgumentNullException.ThrowIfNull(element);
         if (!ReferenceEquals(element.Document, _page.Document))
             throw new ArgumentException($"The structure element does not belong to the document that is drawn on. Make one in the structure of this document, for example with {nameof(Page)}.{nameof(PdfPage.Document)}.{nameof(PdfDocument.Structure)}.{nameof(PdfStructureTree.Root)}.{nameof(PdfStructureElement.AddChild)}(\"P\"), and draw for that.", nameof(element));
@@ -150,7 +152,7 @@ public sealed class PdfGraphics : IDisposable
 
     private void StartArtifact(string? properties)
     {
-        CheckOpen();
+        using var turn = Begin();
         CloseTag();
         if (_artifactDepth++ > 0 || _foreignArtifact) return;
         if (properties is null) _sb.Append("/Artifact BMC\n");
@@ -164,7 +166,7 @@ public sealed class PdfGraphics : IDisposable
     /// <exception cref="ObjectDisposedException">The graphics object has been disposed.</exception>
     public void EndMarkedContent()
     {
-        CheckOpen();
+        using var turn = Begin();
         if (_artifactDepth > 0) { if (--_artifactDepth == 0 && !_foreignArtifact) Op("EMC"); }
         else CloseTag();
     }
@@ -220,16 +222,26 @@ public sealed class PdfGraphics : IDisposable
     /// <summary>The exception that refuses a number of page content.</summary>
     internal static ArgumentOutOfRangeException Refusal(double v) =>
         new(null, v, string.Create(System.Globalization.CultureInfo.InvariantCulture,
-            $"A coordinate, size or other number of the page's content {(double.IsNaN(v) ? "is not a number (NaN)" : $"comes to {v}")}, and it has to be a number of at most {MaxNumber} either way: the largest whole number that a reader of PDF has to read. Nothing of this call was drawn. Look for the value among the positions and sizes the call was given; for a layout document, among its page size, font sizes, margins, indents, spacing and widths."));
+            $"A coordinate, size or other number of the page's content {(double.IsNaN(v) ? "is not a number (NaN)" : "comes to " + v.ToString(System.Globalization.CultureInfo.InvariantCulture))}, and it has to be a number of at most {MaxNumber} either way: the largest whole number that a reader of PDF has to read. Nothing of this call was drawn. Look for the value among the positions and sizes the call was given; for a layout document, among its page size, font sizes, margins, indents, spacing and widths."));
 
     /// <summary>The content drawn so far and not yet committed, for the tests.</summary>
     internal string ContentSoFar => _sb.ToString();
 
-    private void CheckOpen()
+    /// <summary>
+    /// What every call that draws starts with. It is refused while another thread uses the document
+    /// (<see cref="PdfDocument.TakeTurn"/>), which this thread then has until what is returned is disposed of, and
+    /// when the surface is closed.
+    /// </summary>
+    private PdfDocument.Turn Begin()
     {
+        var turn = _page.Document.TakeTurn();
         if (_closed)
+        {
+            turn.Dispose();
             throw new ObjectDisposedException(nameof(PdfGraphics), $"This {nameof(PdfGraphics)} is closed: it was disposed of, or the document was saved. Ask the page for a new one with {nameof(PdfPage)}.{nameof(PdfPage.Graphics)} or {nameof(PdfPage.CreateGraphics)}.");
+        }
         _mark = _sb.Length;
+        return turn;
     }
 
     /// <summary>
@@ -241,7 +253,7 @@ public sealed class PdfGraphics : IDisposable
     /// </summary>
     private T AsOne<T>(Func<T> draw)
     {
-        CheckOpen();
+        using var turn = Begin();
         int mark = _sb.Length, registered = _page.Registered.Count, saveDepth = _saveDepth, artifactDepth = _artifactDepth, mcid = _page.NextMcid;
         var openTag = _openTag;
         bool outermost = _undo is null;
@@ -298,13 +310,13 @@ public sealed class PdfGraphics : IDisposable
     /// pdf.Save("draft.pdf");
     /// </code>
     /// </example>
-    public void Save() { CheckOpen(); _saveDepth++; Op("q"); }
+    public void Save() { using var turn = Begin(); _saveDepth++; Op("q"); }
     /// <summary>
     /// Goes back to the coordinate system, clipping area and opacity of the last <see cref="Save"/> that was not
     /// restored yet. It does nothing when there is none.
     /// </summary>
     /// <exception cref="ObjectDisposedException">The graphics object has been disposed.</exception>
-    public void Restore() { CheckOpen(); if (_saveDepth > 0) { _saveDepth--; Op("Q"); } }
+    public void Restore() { using var turn = Begin(); if (_saveDepth > 0) { _saveDepth--; Op("Q"); } }
 
     /// <summary>
     /// Moves the origin, so that what is drawn afterwards is <paramref name="offsetX"/> points further right and
@@ -345,7 +357,7 @@ public sealed class PdfGraphics : IDisposable
     /// </summary>
     public void Transform(double a, double b, double c, double d, double e, double f)
     {
-        CheckOpen();
+        using var turn = Begin();
         Num(a); Num(b); Num(c); Num(d); Num(e); Num(f); Op("cm");
     }
 
@@ -355,7 +367,7 @@ public sealed class PdfGraphics : IDisposable
     /// <exception cref="ObjectDisposedException">The graphics object has been disposed.</exception>
     public void SetOpacity(double opacity)
     {
-        CheckOpen();
+        using var turn = Begin();
         // Refused, not clamped: 50 is more likely a percentage than "as opaque as can be". False for NaN too.
         if (!(opacity >= 0 && opacity <= 1))
             throw new ArgumentOutOfRangeException(nameof(opacity), opacity, string.Create(System.Globalization.CultureInfo.InvariantCulture,
@@ -371,7 +383,7 @@ public sealed class PdfGraphics : IDisposable
     /// </summary>
     public void ClipRectangle(double x, double y, double width, double height)
     {
-        CheckOpen();
+        using var turn = Begin();
         Num(x); Num(y); Num(width); Num(height); Op("re W n");
     }
 
@@ -399,7 +411,7 @@ public sealed class PdfGraphics : IDisposable
 
     private void Setup(PdfPen? pen, PdfColor? fill)
     {
-        CheckOpen();
+        using var turn = Begin();
         if (pen != null) Stroke(pen);
         if (fill != null) Fill(fill.Value);
     }
@@ -411,7 +423,7 @@ public sealed class PdfGraphics : IDisposable
     /// <exception cref="ArgumentNullException"><paramref name="pen"/> is null. Nothing is drawn.</exception>
     public void DrawLine(PdfPen pen, double x1, double y1, double x2, double y2)
     {
-        CheckOpen();
+        using var turn = Begin();
         ArgumentNullException.ThrowIfNull(pen);
         Setup(pen, null);
         Num(x1); Num(y1); _sb.Append("m "); Num(x2); Num(y2); Op("l S");
@@ -428,6 +440,7 @@ public sealed class PdfGraphics : IDisposable
     /// <param name="height">The height, downwards from <paramref name="y"/>.</param>
     public void DrawRectangle(PdfPen? pen, PdfColor? fill, double x, double y, double width, double height)
     {
+        using var turn = Begin();
         Setup(pen, fill);
         Num(x); Num(y); Num(width); Num(height); _sb.Append("re ");
         Paint(pen, fill);
@@ -454,7 +467,7 @@ public sealed class PdfGraphics : IDisposable
     /// <exception cref="ArgumentOutOfRangeException">The radius is below 0 or not a number (NaN). Nothing is drawn.</exception>
     public void DrawRoundedRectangle(PdfPen? pen, PdfColor? fill, double x, double y, double width, double height, double radius)
     {
-        CheckOpen();
+        using var turn = Begin();
         // A radius that is not a number (NaN) is refused with the numbers of the path.
         if (radius < 0)
             throw new ArgumentOutOfRangeException(nameof(radius), radius, string.Create(System.Globalization.CultureInfo.InvariantCulture,
@@ -529,7 +542,7 @@ public sealed class PdfGraphics : IDisposable
     /// </exception>
     public void DrawPath(PdfPen? pen, PdfColor? fill, Action<PdfPathBuilder> build)
     {
-        CheckOpen();
+        using var turn = Begin();
         ArgumentNullException.ThrowIfNull(build);
         AsOne(() =>
         {
@@ -566,7 +579,7 @@ public sealed class PdfGraphics : IDisposable
     /// </summary>
     internal void DrawSpacedString(string text, PdfFont font, PdfColor color, double x, double y, double spaceExtra, int from, bool continues = false)
     {
-        CheckOpen();
+        using var turn = Begin();
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(font);
         // Refused as they would be with text to draw.
@@ -626,7 +639,7 @@ public sealed class PdfGraphics : IDisposable
     /// </summary>
     internal void DrawRow(char character, int count, double pitch, PdfFont font, PdfColor color, double x, double y)
     {
-        CheckOpen();
+        using var turn = Begin();
         Checked(x); Checked(y); Checked(font.Size);
         if (count <= 0) return;
         // A character the reader is told is wider or narrower than the layout measured it would put the copies out of
@@ -727,7 +740,7 @@ public sealed class PdfGraphics : IDisposable
     /// <exception cref="ArgumentNullException"><paramref name="text"/> or <paramref name="font"/> is null. Nothing is drawn.</exception>
     public double DrawText(string text, PdfFont font, PdfColor color, PdfRect bounds, TextAlignment alignment = TextAlignment.Left, VerticalAlignment verticalAlignment = VerticalAlignment.Top)
     {
-        CheckOpen();
+        using var turn = Begin();
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(font);
         return AsOne(() => DrawLines(text, font, color, bounds, alignment, verticalAlignment));
@@ -768,7 +781,7 @@ public sealed class PdfGraphics : IDisposable
     /// <exception cref="ArgumentNullException"><paramref name="image"/> is null. Nothing is drawn.</exception>
     public void DrawImage(PdfImage image, double x, double y, double width, double height)
     {
-        CheckOpen();
+        using var mine = Begin();
         ArgumentNullException.ThrowIfNull(image);
         // Refused before the picture is registered on the page, so that one that is not drawn is not saved with it.
         Checked(width); Checked(-height); Checked(x); Checked(y + height);
@@ -784,7 +797,7 @@ public sealed class PdfGraphics : IDisposable
     /// <exception cref="ArgumentNullException"><paramref name="image"/> is null. Nothing is drawn.</exception>
     public double DrawImage(PdfImage image, double x, double y, double width)
     {
-        CheckOpen();
+        using var turn = Begin();
         ArgumentNullException.ThrowIfNull(image);
         double h = image.HeightAt(width);
         DrawImage(image, x, y, width, h);
@@ -850,7 +863,7 @@ public sealed class PdfGraphics : IDisposable
     /// </example>
     public void DrawPage(PdfPage page, double x, double y, double width, double height)
     {
-        CheckOpen();
+        using var turn = Begin();
         CheckSource(page);
         // Refused before anything of the page is copied.
         Checked(width); Checked(-height); Checked(x); Checked(y + height);
@@ -876,8 +889,9 @@ public sealed class PdfGraphics : IDisposable
     /// <exception cref="ArgumentException"><paramref name="page"/> is the page that is drawn on.</exception>
     public double DrawPage(PdfPage page, double x, double y, double width)
     {
-        CheckOpen();
+        using var turn = Begin();
         CheckSource(page);
+        using var ofPage = page.Document.TakeTurn();
         // The size is that of the page as it is drawn, so a box that cannot be drawn by is put right first.
         page.CheckSize();
         double height = width * page.Height / page.Width;
@@ -899,8 +913,12 @@ public sealed class PdfGraphics : IDisposable
     /// Drawing with this object afterwards throws <see cref="ObjectDisposedException"/>. Saving the document does
     /// this for every graphics object still open.
     /// </summary>
+    /// <exception cref="InvalidOperationException">Another thread is using the document at this moment. The drawing stays open.</exception>
     public void Dispose()
     {
+        // A surface that is closed has nothing to do with whoever uses the document now.
+        if (_closed) return;
+        using var turn = _page.Document.TakeTurn();
         if (_closed) return;
         CloseTag();
         while (_artifactDepth > 0) EndMarkedContent();

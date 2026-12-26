@@ -125,8 +125,9 @@ public sealed class LayoutWarning : IEquatable<LayoutWarning>
     /// </summary>
     public string Message { get; }
     /// <summary>
-    /// The page it happened on; the first page of the document is 1. For something that is repeated on later
-    /// pages, such as a header row, it is the first of them.
+    /// The page it happened on, counted through the document; the first page is 1, also where the numbers on the pages
+    /// start elsewhere (<see cref="Section.FirstPageNumber"/>). For something that is repeated on later pages, such as
+    /// a header row, it is the first of them.
     /// </summary>
     public int PageNumber { get; }
     /// <summary>
