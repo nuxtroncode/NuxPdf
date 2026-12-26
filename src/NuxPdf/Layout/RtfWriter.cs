@@ -509,6 +509,8 @@ internal sealed class RtfWriter
         sb.Append("\\clbrdr").Append(edge).Append("\\brdrs\\brdrw").Append(PenWidth(pen)).Append("\\brdrcf").Append(Color(pen.Color));
     }
 
+    private const double RoomForALetter = 12;
+
     private bool _nested; // the row of the text that is being written holds a table
 
     /// <summary>
@@ -535,7 +537,13 @@ internal sealed class RtfWriter
         var widths = new double[columnCount];
         double fixedTotal = columns.Sum(c => c.Width ?? 0), weightTotal = columns.Where(c => c.Width is null).Sum(c => Math.Max(0.0001, c.Weight));
         double remaining = Math.Max(0, width - fixedTotal);
-        for (int i = 0; i < columnCount; i++) widths[i] = columns[i].Width ?? remaining * Math.Max(0.0001, columns[i].Weight) / weightTotal;
+        for (int i = 0; i < columnCount; i++)
+        {
+            widths[i] = columns[i].Width ?? remaining * Math.Max(0.0001, columns[i].Weight) / weightTotal;
+            // Where the columns with a width leave nothing for one without, the PDF shows its text all the same, a letter to a
+            // line, and warns of it. A word processor does not show a cell without a width, so there it gets the room for a letter.
+            if (columns[i].Width is null && fixedTotal > 0 && width > 0 && widths[i] - 2 * t.CellPadding < 1) widths[i] = 2 * t.CellPadding + RoomForALetter;
+        }
         double total = widths.Sum();
         if (total > width && total > 0) for (int i = 0; i < columnCount; i++) widths[i] *= width / total;
         var offsets = new double[columnCount + 1];

@@ -193,4 +193,33 @@ public static class RtfTests
         Equal(("Shared", 1), Target(rtf, "shared"), "its own bookmark");
         Equal(1, Regex.Matches(rtf, @"\\bkmkstart _Toc000001\}").Count, "that of a heading");
     }
+
+    private static int[] CellEdges(double?[] columns, double padding = 4, double textWidth = 468)
+    {
+        var doc = new Document { Font = PdfFontFamily.Helvetica };
+        doc.PageSetup.Margins = new Margins(72, (612 - textWidth) / 2, 72, (612 - textWidth) / 2);
+        var table = doc.AddSection().AddTable();
+        table.CellPadding = padding;
+        foreach (var width in columns) table.Columns.Add(new TableColumn { Width = width });
+        table.AddRow(columns.Select(_ => "Text").ToArray());
+        return Regex.Matches(doc.ToRtf(), @"\\cellx(\d+)").Select(match => int.Parse(match.Groups[1].Value)).ToArray();
+    }
+
+    [Theory]
+    [InlineData(new double[] { 468, 0 }, 4, "8976 9360")]        // of 488 points, made narrower to the 468 there are
+    [InlineData(new double[] { 300, 0, 300 }, 4, "4529 4831 9360")]
+    [InlineData(new double[] { 460, 0 }, 4, "8970 9360")]        // eight points are the padding alone
+    [InlineData(new double[] { 450, 0 }, 4, "9000 9360")]        // enough for the content, and as it was
+    [InlineData(new double[] { 100, 0, 0 }, 4, "2000 5680 9360")]
+    public static void AColumnThatTheOthersLeaveNothingHasRoomForALetter(double[] columns, double padding, string edges) =>
+        // NUXPDF-198: its cells had no width, and a word processor shows nothing of them. 0 stands for a column without a width.
+        Equal(edges, string.Join(" ", CellEdges(columns.Select(width => width == 0 ? (double?)null : width).ToArray(), padding)));
+
+    [Fact]
+    public static void NoColumnIsMadeWhereTheMarginsLeaveNoPage() =>
+        Assert.Equal(["0"], CellEdges([null, 100], textWidth: -50).Take(1).Select(edge => edge.ToString()));
+
+    [Fact]
+    public static void ColumnsWithoutWidthsShareASmallTableAsBefore() =>
+        Equal("40 80 120", string.Join(" ", CellEdges([null, null, null], textWidth: 6)));
 }
