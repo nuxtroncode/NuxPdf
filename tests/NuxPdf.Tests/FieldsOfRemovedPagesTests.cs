@@ -16,7 +16,7 @@ public static class FieldsOfRemovedPagesTests
     /// "pick" has a button a on page 1 and a button b on page 2. Two entries have the name "twice": one on page 1, one on page 2. The third
     /// page has nothing.
     /// </summary>
-    private static byte[] Form(string form = "") => RawPdf.Build("/Root 1 0 R", [
+    private static byte[] Form(string form = "", string ofPage1 = "") => RawPdf.Build("/Root 1 0 R", [
         $"<</Type /Catalog /Pages 2 0 R /AcroForm <</Fields [10 0 R 11 0 R 12 0 R 15 0 R 18 0 R 21 0 R 22 0 R] /DR <</Font <</F 9 0 R>>>> {form}>>>>",
         "<</Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3>>",
         "<</Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Annots [10 0 R 13 0 R 16 0 R 19 0 R 21 0 R]>>",
@@ -36,7 +36,7 @@ public static class FieldsOfRemovedPagesTests
         "<</FT /Btn /Ff 32768 /T (pick) /Kids [19 0 R 20 0 R]>>",
         "<</Type /Annot /Subtype /Widget /F 4 /Parent 18 0 R /Rect [20 80 30 90] /AS /Off /AP <</N <</a 6 0 R>>>>>>",
         "<</Type /Annot /Subtype /Widget /F 4 /Parent 18 0 R /Rect [20 80 30 90] /AS /Off /AP <</N <</b 6 0 R>>>>>>",
-        $"<<{Text} /T (twice) /V (of page 1) /Rect [20 50 280 70]>>",
+        $"<<{Text} /T (twice) /V (of page 1) {ofPage1} /Rect [20 50 280 70]>>",
         $"<<{Text} /T (twice) /V (of page 2) /Rect [20 50 280 70]>>"]);
 
     private static string Listed(PdfDocument doc) => string.Join(", ", (doc.Form?.Fields ?? []).Select(field => $"{field.Name}={field.Value}{(field.States.Count > 0 ? "[" + string.Join(' ', field.States) + "]" : "")}"));
@@ -245,10 +245,12 @@ public static class FieldsOfRemovedPagesTests
     public static void ListsAndFilesAgreeForRandomForms()
     {
         int went = 0;
+        long looked = 0, lookedWhole = 0;
         for (int seed = 0; seed < 400; seed++)
         {
             var random = new Random(seed);
-            const int pages = 4;
+            const int pages = 8;
+            var roots = new List<int>();
             var objects = new List<string> { "", "" };
             var annotations = Enumerable.Range(0, pages).Select(_ => new List<int>()).ToArray();
             for (int i = 0; i < pages; i++) objects.Add("");
@@ -268,14 +270,22 @@ public static class FieldsOfRemovedPagesTests
                     }
                     if (kids.Count > 0 && random.Next(12) == 0) kids.Add(kids[0]);
                     if (random.Next(12) == 0) annotations[random.Next(pages)].Add(number);
+                    if (!fields && random.Next(8) == 0)
+                    {
+                        // One list of places for two fields.
+                        objects.Add($"[{string.Join(' ', kids.Select(kid => kid + " 0 R"))}]");
+                        int list = objects.Count;
+                        objects.Add($"<</T (g) /FT /Tx /Kids {list} 0 R>>");
+                        roots.Add(objects.Count);
+                        return $"{name} /FT /Tx /V (v{number}) /Kids {list} 0 R";
+                    }
                     return $"{name} /FT /Tx /V (v{number}) /Kids [{string.Join(' ', kids.Select(kid => kid + " 0 R"))}]";
                 }
                 int page = random.Next(pages);
                 if (random.Next(10) > 0) annotations[page].Add(number);
                 if (random.Next(12) == 0) annotations[random.Next(pages)].Add(number);
-                return $"{name} /Type /Annot /Subtype /Widget /FT /Tx /V (v{number}) /Rect [0 0 90 20] {(random.Next(2) == 0 ? $"/P {3 + page} 0 R" : "")}";
+                return $"{name} /Type /Annot /Subtype /Widget /FT /Tx /V (v{number}) {(random.Next(4) == 0 ? "/MaxLen " + random.Next(1, 9) : "")} /Rect [0 0 90 20] {(random.Next(2) == 0 ? $"/P {3 + page} 0 R" : "")}";
             }
-            var roots = new List<int>();
             for (int i = random.Next(1, 8); i > 0; i--)
             {
                 objects.Add("");
@@ -287,17 +297,117 @@ public static class FieldsOfRemovedPagesTests
             objects[1] = $"<</Type /Pages /Count {pages} /Kids [{string.Join(' ', Enumerable.Range(3, pages).Select(page => page + " 0 R"))}]>>";
             for (int i = 0; i < pages; i++) objects[2 + i] = $"<</Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Annots [{string.Join(' ', annotations[i].Select(one => one + " 0 R"))}]>>";
             var doc = PdfDocument.Open(RawPdf.Build("/Root 1 0 R", [.. objects]));
-            int before = doc.Form!.Fields.Count;
-            for (int i = random.Next(1, pages); i > 0; i--)
+            // Beside it one whose fields are all gone through after each page, as they are once a dictionary was handed out.
+            var whole = PdfDocument.Open(RawPdf.Build("/Root 1 0 R", [.. objects]));
+            var (held, heldOfWhole) = (doc.Form!.Fields, whole.Form!.Fields);
+            whole.HandedOut = true;
+            for (int i = 0; i < held.Count; i++)
+                if (random.Next(3) == 0)
+                    foreach (var one in new[] { held[i], heldOfWhole[i] }) one.SetValue(i % 2 == 0 ? "\u4e2d" : "far too long for the field that it is in");
+            int before = held.Count;
+            for (int i = random.Next(1, pages + 2); i > 0; i--)
             {
-                doc.RemovePage(random.Next(doc.Pages.Count));
-                if (random.Next(2) == 0) _ = doc.Form!.Fields.Count;
+                // Now and then something else comes between.
+                int between = random.Next(20), page = random.Next(doc.Pages.Count);
+                foreach (var one in new[] { doc, whole })
+                {
+                    if (between == 0) one.ToArray();
+                    if (between == 1) one.ImportPages(PdfDocument.Open(RawPdf.Build("/Root 1 0 R", [.. objects])), 0, 2);
+                    if (one.Pages.Count > 1) one.RemovePage(page);
+                }
+                int asks = random.Next(4);
+                if (asks == 0) continue;
+                foreach (var one in new[] { doc, whole }) _ = asks == 1 ? one.Form?.Fields.Count : one.Warnings.Count;
+                Equal(All(whole, heldOfWhole), All(doc, held), $"seed {seed}, {doc.Pages.Count} pages left:");
             }
             string listed = Listed(doc);
-            went += before - doc.Form!.Fields.Count;
+            went += before - (doc.Form?.Fields.Count ?? 0);
+            Equal(Listed(whole), listed, $"seed {seed}, both ways:");
+            True(!doc.HandedOut, "the fields of the removed pages alone are to be looked at");
+            (looked, lookedWhole) = (looked + doc.FieldsLookedAt, lookedWhole + whole.FieldsLookedAt);
+            foreach (var one in new[] { doc, whole }) one.Reproducible = true;
+            True(whole.ToArray().AsSpan().SequenceEqual(doc.ToArray()), $"seed {seed}: the files differ");
             Equal(Listed(PdfDocument.Open(doc.ToArray())), listed, $"seed {seed}:");
             Equal(listed, Listed(doc), $"seed {seed}, after the save:");
         }
         True(went > 200, $"only {went} fields went");
+        True(looked < lookedWhole * 9 / 10, $"{looked} fields were looked at, and {lookedWhole} where each page has all of them gone through");
+
+        // The fields that were held from the start, those that are listed, and what is said of them.
+        static string All(PdfDocument doc, IReadOnlyList<PdfFormField> held) => string.Join('\n', held.Select(field => $"{field.Name}={field.Value} {field.Dict.GetText("V")} {field.Type} {field.MaxLength}")
+            .Append(string.Join(' ', (doc.Form?.Fields ?? []).Select(field => held.ToList().IndexOf(field)))).Concat(doc.Warnings.Select(warning => warning.Message)));
+    }
+
+    /// <summary>What a removed page costs follows its own fields, and not all pages and fields.</summary>
+    [Fact]
+    public static void ARemovedPageCostsWhatItsFieldsAre()
+    {
+        const int pages = 200, each = 5;
+        var objects = new List<string>
+        {
+            $"<</Type /Catalog /Pages 2 0 R /AcroForm <</Fields [{string.Join(' ', Enumerable.Range(3 + pages, pages * each).Select(one => one + " 0 R"))}]>>>>",
+            $"<</Type /Pages /Count {pages} /Kids [{string.Join(' ', Enumerable.Range(3, pages).Select(page => page + " 0 R"))}]>>",
+        };
+        for (int i = 0; i < pages; i++) objects.Add($"<</Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Annots [{string.Join(' ', Enumerable.Range(3 + pages + i * each, each).Select(one => one + " 0 R"))}]>>");
+        // The first field of every page has one name: together they are one field.
+        for (int i = 0; i < pages * each; i++) objects.Add($"<<{Text} /T ({(i % each == 0 ? "same" : "f" + i)}) /V (v{i}) /Rect [20 20 280 40]>>");
+        var doc = PdfDocument.Open(RawPdf.Build("/Root 1 0 R", [.. objects]));
+        var (last, same) = (doc.Form![$"f{pages * each - 1}"], doc.Form["same"]);
+        for (int i = 1; i < pages; i++)
+        {
+            doc.RemovePage(0);
+            Equal($"v{pages * each - 1}", last.Value);
+            Equal($"v{i * each}", same.Value);
+            Equal(1 + (pages - i) * (each - 1), doc.Form.Fields.Count);
+        }
+        True(doc.FieldsLookedAt < 4 * pages * each, $"{doc.FieldsLookedAt} fields were looked at");
+        Equal("same, f996, f997, f998, f999", string.Join(", ", doc.Form.Fields.Select(field => field.Name)));
+
+        // What the program changes by hand counts from the next page on.
+        doc = PdfDocument.Open(RawPdf.Build("/Root 1 0 R", [.. objects]));
+        last = doc.Form![$"f{pages * each - 1}"];
+        var kept = doc.Form["f1"];
+        for (int i = 0; i < 3; i++)
+        {
+            doc.RemovePage(1);
+            _ = last.Value;
+        }
+        doc.Pages[1].Dictionary.GetArray("Annots")!.Add(doc.Pages[0].Dictionary.GetArray("Annots")![1]);
+        doc.RemovePage(0);
+        True(doc.Form.Fields.Contains(kept), "a field that was put on another page by hand stays");
+        doc.RemovePage(0);
+        True(!doc.Form.Fields.Contains(kept), "and goes with that page");
+    }
+
+    /// <summary>Warnings of fields whose first entry went are put anew in the order of the file, whatever order the page lists the fields in.</summary>
+    [Fact]
+    public static void WarningsStayInTheOrderOfTheFile()
+    {
+        string said = "";
+        foreach (bool whole in new[] { true, false })
+        {
+            // On page 3 the two are listed the other way round.
+            var objects = new List<string>
+            {
+                "<</Type /Catalog /Pages 2 0 R /AcroForm <</Fields [7 0 R 8 0 R 9 0 R 10 0 R]>>>>",
+                "<</Type /Pages /Count 4 /Kids [3 0 R 4 0 R 5 0 R 6 0 R]>>",
+                "<</Type /Page /Parent 2 0 R /MediaBox [0 0 300 200]>>",
+                "<</Type /Page /Parent 2 0 R /MediaBox [0 0 300 200]>>",
+                "<</Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Annots [8 0 R 7 0 R]>>",
+                "<</Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Annots [9 0 R 10 0 R]>>",
+            };
+            foreach (string name in new[] { "a", "b", "a", "b" }) objects.Add($"<<{Text} /T ({name}) /MaxLen 3 /Rect [20 20 280 40]>>");
+            var doc = PdfDocument.Open(RawPdf.Build("/Root 1 0 R", [.. objects]));
+            foreach (var field in doc.Form!.Fields) field.SetValue("too long");
+            doc.HandedOut = whole;
+            for (int i = 0; i < 3; i++)
+            {
+                doc.RemovePage(0);
+                // Each name has one, and one for being there twice.
+                Equal(4, doc.Warnings.Count);
+            }
+            string now = string.Join('\n', doc.Warnings.Select(warning => warning.Message));
+            if (whole) said = now; else Equal(said, now);
+        }
     }
 }

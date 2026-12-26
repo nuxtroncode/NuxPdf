@@ -36,13 +36,13 @@ public sealed class PdfOutlineItem
     public PdfOutlineItem(string title, PdfPage page, double top = 0)
         : this((page ?? throw new ArgumentNullException(nameof(page))).Document, new PdfDictionary(), null)
     {
-        Dictionary["Title"] = PdfString.FromText(title ?? throw new ArgumentNullException(nameof(title)));
+        Dict["Title"] = PdfString.FromText(title ?? throw new ArgumentNullException(nameof(title)));
         (OwnPage, OwnTop) = (page, CheckTop(top, nameof(top)));
     }
 
     internal PdfOutlineItem(PdfDocument document, PdfDictionary dictionary, PdfRef? reference)
     {
-        (Document, Dictionary, Ref) = (document, dictionary, reference ?? new PdfRef(dictionary));
+        (Document, Dict, Ref) = (document, dictionary, reference ?? new PdfRef(dictionary));
         Children = new PdfOutlineItemList(this);
     }
 
@@ -53,18 +53,21 @@ public sealed class PdfOutlineItem
     /// that was set with <see cref="Page"/> or <see cref="Top"/>.
     /// </summary>
     [Experimental(LowLevel.Id, Message = LowLevel.Message)]
-    public PdfDictionary Dictionary { get; }
+    public PdfDictionary Dictionary { get { Document.HandsOut(); return Dict; } }
+
+    /// <summary>The dictionary for what does not hand it to the program.</summary>
+    internal PdfDictionary Dict { get; }
 
     /// <summary>The text of the bookmark. A bookmark of a file that has no title, or something that is no text as its title, reads as "".</summary>
     /// <exception cref="ArgumentNullException">It is set to null.</exception>
     public string Title
     {
-        get => Dictionary.Get("Title") is PdfString text ? text.ToText() : "";
+        get => Dict.Get("Title") is PdfString text ? text.ToText() : "";
         set
         {
             ArgumentNullException.ThrowIfNull(value);
             // The same text writes nothing, so a title that was read from a file keeps its bytes.
-            if (value != Title) Dictionary["Title"] = PdfString.FromText(value);
+            if (value != Title) Dict["Title"] = PdfString.FromText(value);
         }
     }
 
@@ -83,8 +86,8 @@ public sealed class PdfOutlineItem
             if (ReferenceEquals(value, Page)) return;
             if (value != null && !ReferenceEquals(value.Document, Document)) throw new ArgumentException(PdfOutline.OtherDocument, nameof(value));
             (OwnTop, OwnPage) = (value is null ? 0 : Top, value);
-            Dictionary.Remove("A");
-            if (value is null) Dictionary.Remove("Dest");
+            Dict.Remove("A");
+            if (value is null) Dict.Remove("Dest");
         }
     }
 
@@ -121,7 +124,7 @@ public sealed class PdfOutlineItem
             if (value.Equals(Top)) return;
             OwnPage ??= Page ?? throw new InvalidOperationException("The bookmark leads to no page of the document, so there is no place on a page to scroll to. Set Page first.");
             OwnTop = value;
-            Dictionary.Remove("A");
+            Dict.Remove("A");
         }
     }
 
@@ -151,8 +154,8 @@ public sealed class PdfOutlineItem
     /// </summary>
     private PdfArray? Destination()
     {
-        var value = Dictionary.Get("Dest");
-        if (value is null && Dictionary.Get("A") is PdfDictionary action && action.GetName("S") == "GoTo") value = action.Get("D");
+        var value = Dict.Get("Dest");
+        if (value is null && Dict.Get("A") is PdfDictionary action && action.GetName("S") == "GoTo") value = action.Get("D");
         return value is PdfArray { Count: > 0 } array ? array : null;
     }
 }

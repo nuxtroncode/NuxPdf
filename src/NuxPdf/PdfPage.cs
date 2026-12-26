@@ -215,7 +215,7 @@ public sealed class PdfPage
     /// <see cref="PdfDocument.ImportPages"/> from that file reads all its pages again, see there.</para>
     /// </remarks>
     [Experimental(LowLevel.Id, Message = LowLevel.Message)]
-    public PdfDictionary Dictionary { get { Document.Touch(); return Dict; } }
+    public PdfDictionary Dictionary { get { Document.HandsOut(); Document.Touch(); return Dict; } }
 
     /// <summary>The page dictionary for what only reads it: asking for it is no sign that the page may have been changed.</summary>
     internal PdfDictionary Dict { get; }
@@ -402,7 +402,8 @@ public sealed class PdfPage
             if (value % 90 != 0)
                 throw new ArgumentOutOfRangeException(nameof(value), value, string.Create(System.Globalization.CultureInfo.InvariantCulture,
                     $"The rotation is {value} degrees, and a page turns only by a multiple of 90: 0, 90, 180 or 270."));
-            Dictionary.Set("Rotate", (long)((value % 360 + 360) % 360));
+            Document.Touch();
+            Dict.Set("Rotate", (long)((value % 360 + 360) % 360));
         }
     }
 

@@ -56,10 +56,14 @@ public sealed partial class PdfDocument : IDisposable
 
     /// <summary>The trailer dictionary (holds /Root and /Info).</summary>
     [Experimental(LowLevel.Id, Message = LowLevel.Message)]
-    public PdfDictionary Trailer { get { Touch(); PlaceLayers(); return TrailerAsItIs; } }
+    public PdfDictionary Trailer { get { HandsOut(); return OwnTrailer; } }
     /// <summary>The document catalog, for low-level access.</summary>
     [Experimental(LowLevel.Id, Message = LowLevel.Message)]
-    public PdfDictionary Catalog { get { Touch(); PlaceLayers(); return CatalogAsItIs; } }
+    public PdfDictionary Catalog { get { HandsOut(); return OwnCatalog; } }
+
+    /// <summary>The two for a property that reads or changes something in them, and hands neither to the program.</summary>
+    internal PdfDictionary OwnTrailer { get { Touch(); PlaceLayers(); return TrailerAsItIs; } }
+    internal PdfDictionary OwnCatalog { get { Touch(); PlaceLayers(); return CatalogAsItIs; } }
     /// <summary>
     /// The title, author, dates and other information about the document, to read or to change. A new document has
     /// the producer "NuxPdf" and the time it was made, and no title.
@@ -143,6 +147,23 @@ public sealed partial class PdfDocument : IDisposable
     /// <summary>How often an object of the document may have been handed out.</summary>
     internal int Touches { get; private set; }
     internal int FieldListsChanged;
+
+    /// <summary>
+    /// Whether the program may hold a dictionary of the document, and so may change anything at any time. What NuxPdf asks for
+    /// itself can count too, which costs time and changes nothing.
+    /// </summary>
+    internal bool HandedOut { get; set; }
+
+    /// <summary>Takes note that a dictionary is given to the program. What asks in the middle of a call is NuxPdf itself.</summary>
+    internal void HandsOut()
+    {
+        if (Volatile.Read(ref _changedBy) != Environment.CurrentManagedThreadId) HandedOut = true;
+    }
+
+    /// <summary>Counted when pages come, the document is saved or the form is flattened: when the fields and the pages they are on change in another way than by removing pages.</summary>
+    internal int FieldTreeChanges;
+    /// <summary>Counted for the tests of what removed pages cost: fields that were held against them.</summary>
+    internal long FieldsLookedAt;
 
     /// <summary>The arrays of content streams that <see cref="PdfPage.CheckContent"/> has looked at: pages can share one.</summary>
     internal readonly HashSet<PdfArray> ContentArraysChecked = new(ReferenceEqualityComparer.Instance);
@@ -451,6 +472,7 @@ public sealed partial class PdfDocument : IDisposable
         Info.StampCreationDate(DateTimeOffset.Now);
         _log = new PdfWarningLog(strict: false);
         OnlyImportedInto = true;
+        HandedOut = false;
     }
 
     // The file it was opened from: saving refuses the objects of any other. Null for a document that was made here.
@@ -482,6 +504,7 @@ public sealed partial class PdfDocument : IDisposable
         if (_log.Strict) _ = Outline;
         // Nothing of it has been handed out yet.
         AsOpened = OnlyImportedInto = true;
+        HandedOut = false;
     }
 
     private readonly PdfWarningLog _log;
@@ -666,8 +689,8 @@ public sealed partial class PdfDocument : IDisposable
         get => CatalogAsItIs.GetDict("ViewerPreferences")?.GetName("PrintScaling") != "None";
         set
         {
-            if (!value) Catalog.GetOrCreateDict("ViewerPreferences").Set("PrintScaling", "None");
-            else Catalog.GetDict("ViewerPreferences")?.Remove("PrintScaling");
+            if (!value) OwnCatalog.GetOrCreateDict("ViewerPreferences").Set("PrintScaling", "None");
+            else OwnCatalog.GetDict("ViewerPreferences")?.Remove("PrintScaling");
         }
     }
 
@@ -675,7 +698,7 @@ public sealed partial class PdfDocument : IDisposable
     public string? Language
     {
         get => CatalogAsItIs.GetText("Lang");
-        set => Catalog.SetText("Lang", value);
+        set => OwnCatalog.SetText("Lang", value);
     }
 
     /// <summary>
@@ -1318,6 +1341,7 @@ public sealed partial class PdfDocument : IDisposable
         bool only = OnlyImportedInto;
         Touch();
         OnlyImportedInto = only;
+        FieldTreeChanges++;
         if (!_importers.TryGetValue(source, out var importer)) _importers[source] = importer = new Importer(source, this);
         // The objects of an opened file are read on demand, so damage in what the pages need is found here. The
         // reader reports it as a warning of the source, or throws PdfFormatException for a source that was
@@ -1853,6 +1877,7 @@ public sealed partial class PdfDocument : IDisposable
             // After the two above, so that the tags and bookmarks they have just built are covered as well.
             if (_removedPages.Count > 0) CountAnnotations();
             FollowRemovedPages();
+            FieldTreeChanges++;
             RemovedPages.Drop(this, _removedPages);
             // A damaged file can have a bookmark that stays beneath a tag of a removed page as well, and every
             // reference to it was cut with the tag. The bookmarks are linked and counted as they are shown (NUXPDF-119).
