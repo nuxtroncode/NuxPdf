@@ -177,6 +177,9 @@ internal sealed class UsedResources
         }
         private int _asked;
 
+        /// <summary>The names that content which draws with the list has in no list of its own.</summary>
+        public IReadOnlyList<string> Lacking => _lackingInOrder;
+
         /// <summary>Content that was read already.</summary>
         public void Content(ReadOnlySpan<byte> content) => Take(read.Scan(content) is var (all, cost) ? (all, cost, null) : ([], 0, "The content of a page names more than NuxPdf keeps here."));
 
@@ -563,7 +566,9 @@ internal sealed class NamedByPages(IReadOnlyList<PdfDictionary> pages, Dictionar
 /// whatever a list of a page, of anything that the pages draw, or of something met so far has under it. The lists are gone
 /// through only when the first name is asked for, and all of them before it is answered. A name that leads to more than a few different things is not followed: then all of the list is kept.
 /// </remarks>
-internal sealed class DrawingNames(long most = long.MaxValue)
+/// <param name="most">How much of the lists is gone through.</param>
+/// <param name="below">Whether the lists of what a list names, and of what the annotations of a page look like, are gone through with it.</param>
+internal sealed class DrawingNames(long most = long.MaxValue, bool below = true)
 {
     private static readonly string[] Drawing = ["XObject", "Pattern", "Font", "ExtGState"];
     private const int Few = 8;
@@ -603,6 +608,9 @@ internal sealed class DrawingNames(long most = long.MaxValue)
         return _names.TryGetValue(name, out var found) ? found : None;
     }
 
+    /// <summary>Every name that the lists have something under, or null where they name more than may be gone through.</summary>
+    public IReadOnlyCollection<string>? Names() => Under("") is null ? null : _names.Keys;
+
     private void Take(PdfDictionary list)
     {
         if (!_known.Add(list)) return;
@@ -614,7 +622,7 @@ internal sealed class DrawingNames(long most = long.MaxValue)
             {
                 if (!_names.TryGetValue(key, out var those)) _names[key] = [value];
                 else if (those is not null && !those.Exists(one => ReferenceEquals(one, value))) { if (those.Count < Few) those.Add(value); else _names[key] = null; }
-                Below(value, 0);
+                if (below) Below(value, 0);
             }
         }
     }
@@ -625,7 +633,7 @@ internal sealed class DrawingNames(long most = long.MaxValue)
         var list = page.GetDict("Resources");
         for (var (up, steps) = (page.GetDict("Parent"), 0); up is not null && list is null && steps < 32; up = up.GetDict("Parent"), steps++) list = up.GetDict("Resources");
         Add(list);
-        if (page.GetArray("Annots") is not { } annotations) return;
+        if (!below || page.GetArray("Annots") is not { } annotations) return;
         _steps += annotations.Count;
         foreach (var item in annotations.Items)
         {

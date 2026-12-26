@@ -264,6 +264,13 @@ public sealed partial class PdfDocument : IDisposable
         return names;
     }
     private DrawingNames? _namesAsOpened;
+    /// <summary>What the lists of some pages alone have under each name, as they are now: not the lists of what they name.</summary>
+    internal DrawingNames NamesOf(IEnumerable<PdfDictionary> pages)
+    {
+        var names = new DrawingNames(_file is null ? long.MaxValue : ListEntriesFree + _file.Length / BytesPerListEntry, below: false);
+        foreach (var page in pages) names.AddPage(page);
+        return names;
+    }
     /// <summary>For the tests: whether what the lists have under each name is kept for the next call.</summary>
     internal bool KeepsNamesThatDraw => AsOpened && _namesAsOpened is not null;
     internal const long ListEntriesFree = 100_000, BytesPerListEntry = 2;

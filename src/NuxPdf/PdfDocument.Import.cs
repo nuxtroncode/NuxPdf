@@ -233,6 +233,13 @@ public sealed partial class PdfDocument
         /// <param name="layersLeft">What <see cref="Begin"/> said.</param>
         private void End(List<PdfDictionary> copies, bool layersLeft)
         {
+            // What a list that was cut gets after all is copied like everything else of the call.
+            for (bool whole = true; whole;)
+            {
+                whole = false;
+                foreach (var importer in _later.Prepend(this)) whole |= importer.MakeWhole();
+                if (whole) foreach (var importer in _later.Prepend(this)) importer.Drain();
+            }
             if (HasRefused) AskAgainForWhatWasRefused(copies);
             if (_layers is not null) EnterLayers(copies, layersLeft);
         }
@@ -605,6 +612,95 @@ public sealed partial class PdfDocument
         private NamedByPages? _named;
         private readonly Dictionary<PdfObject, int> _namedHere = new(ReferenceEqualityComparer.Instance);
         private bool _toldOfLists;
+        // The calls so far, in the importer that makes the first copies.
+        private int _callOfLists;
+        // The pages of the call, and what their lists have under each name: in the importer that makes the first copies.
+        private List<PdfDictionary> _pagesHere = [];
+        private DrawingNames? _namesHere;
+        // The lists that this importer has cut for forms and fonts whose content draws under a name that the list lacks, by each such name: see MakeWhole.
+        private readonly Dictionary<string, List<CutList>> _lacked = new(StringComparer.Ordinal);
+        // The one that WhatIsUsed has just made, until the copy that gets it is there.
+        private CutList? _cut;
+
+        /// <summary>A list of its own that a form or a font got with less than it names, and what it does not have of it.</summary>
+        private sealed class CutList(int call, PdfDictionary from, List<(string Kind, string Name, PdfObject Value)> left, IReadOnlyList<string> lacking)
+        {
+            public readonly int Call = call;
+            public readonly PdfDictionary From = from;
+            public readonly IReadOnlyList<string> Lacking = lacking;
+            // What was left out, until the copy has it after all.
+            public List<(string Kind, string Name, PdfObject Value)>? Left = left;
+            // The copy of what draws with the list.
+            public PdfDictionary? Holder;
+        }
+
+        /// <summary>Takes note of the copy that draws with a list that was cut.</summary>
+        private void Got(CutList? cut, PdfDictionary holder)
+        {
+            _cut = null;
+            if (cut is null || cut.Holder is not null) return;
+            cut.Holder = holder;
+            foreach (string name in cut.Lacking)
+            {
+                if (!_lacked.TryGetValue(name, out var those)) _lacked[name] = those = [];
+                those.Add(cut);
+            }
+        }
+
+        /// <summary>
+        /// Gives forms and fonts of earlier calls the whole of their lists, at the end of a call. A form is copied once, with the
+        /// entries of its list that it uses, and the pages of every later call draw the same copy. What it shows under a name
+        /// that its list lacks is whatever the list of the page that draws it has there, and that can draw with the names of the
+        /// form. In the call that copied the form, the name was followed through the lists as they were. A program that holds a
+        /// list can put something else under the name between two calls, and no sign of that reaches the document. So in a
+        /// later call from a source that is no longer as it was opened, a copy gets what was left out of its list as soon as a
+        /// list of a page of the call has the name, or a list of anything that the call copied. Nothing that the copy has is
+        /// changed, and no second copy is made. What a list names is either copied in the call, and its list is among those,
+        /// or it has its copy from an earlier call, which looked at it in the same way.
+        /// </summary>
+        /// <returns>Whether a list got something.</returns>
+        private bool MakeWhole()
+        {
+            if (_lacked.Count == 0 || _source.AsOpened) return false;
+            var first = _first ?? this;
+            bool any = false;
+            foreach (var lists in new[] { first._met, first._namesHere ??= _source.NamesOf(first._pagesHere) })
+            {
+                // Null where the lists name more than is gone through: then every name counts as found.
+                var names = lists.Names();
+                // The shorter of the two is gone through.
+                if (names is not null && names.Count < _lacked.Count) foreach (string name in names) any |= MakeWhole(name, first._callOfLists);
+                else foreach (string name in _lacked.Keys.ToList()) if (names?.Contains(name) != false) any |= MakeWhole(name, first._callOfLists);
+            }
+            return any;
+        }
+
+        private bool MakeWhole(string name, int call)
+        {
+            if (!_lacked.TryGetValue(name, out var cuts)) return false;
+            bool any = false;
+            int stay = 0;
+            for (int i = 0; i < cuts.Count; i++)
+            {
+                var cut = cuts[i];
+                // In the call that made it, the name was followed.
+                if (cut.Call == call) { cuts[stay++] = cut; continue; }
+                if (cut.Left is null) continue;
+                var list = cut.Holder!["Resources"]?.Resolve();
+                if ((list as PdfDictionary ?? (list as PdfStream)?.Dictionary) is { } whole)
+                    foreach (var (kind, entry, value) in cut.Left)
+                    {
+                        if (!whole.ContainsKey(kind)) whole[kind] = new PdfDictionary();
+                        if (whole[kind]!.Resolve() is PdfDictionary names && !names.ContainsKey(entry)) names[entry] = CopyInto(cut.From, value, levels: 2);
+                    }
+                cut.Left = null;
+                any = true;
+            }
+            if (stay == 0) _lacked.Remove(name);
+            else cuts.RemoveRange(stay, cuts.Count - stay);
+            return any;
+        }
+
         // The lists that were made in this call for fonts. A font can be in the very list that it names, and be no object of its own: the reference ends that ring.
         private readonly Dictionary<PdfObject, PdfRef> _listsOfFonts = new(ReferenceEqualityComparer.Instance);
 
@@ -619,7 +715,9 @@ public sealed partial class PdfDocument
             // What one call may read and look up is limited, and it reads anew what the program can have changed since the last one.
             _used = _source.ContentRead();
             _listsOfFonts.Clear();
+            _callOfLists++;
             var here = pages.Select(page => page.Dict).Distinct<PdfDictionary>(ReferenceEqualityComparer.Instance).ToList();
+            (_pagesHere, _namesHere) = (here, null);
             foreach (var page in here) UsedResources.Count(page, _listsHere);
             // A page can also have a list of its own that names what other pages show. With every page of the source in the call, nothing is of others.
             _namedHere.Clear();
@@ -713,6 +811,7 @@ public sealed partial class PdfDocument
         private PdfObject WhatIsUsed(PdfObject entry, PdfObject by, bool page = false)
         {
             var first = _first ?? this;
+            _cut = null;
             if (first._listsOfFonts.TryGetValue(by, out var made)) return made;
             bool refused = true;
             try
@@ -725,9 +824,10 @@ public sealed partial class PdfDocument
                 var own = first.KindsOfItsOwn(list);
                 bool? ofOthers = own is null ? false : first.NamesWhatOthersName(list, own, glance: true);
                 if (!shared && ofOthers == false) { refused = false; return entry; }
+                UsedResources.Users? found = null;
                 UsedResources.Users Find()
                 {
-                    var users = first._used.Of(list);
+                    var users = found = first._used.Of(list);
                     if (page) users.Page((PdfDictionary)by);
                     else
                     {
@@ -756,7 +856,17 @@ public sealed partial class PdfDocument
                     List<(string Kind, PdfDictionary Some)>? less = null;
                     foreach (string kind in own)
                         if (NamedByPages.Without(list.GetDict(kind)!, named, one => !inUse.Contains(one) && first.IsNamedElsewhere(one) is var elsewhere && (told &= elsewhere is not null) && elsewhere == true) is { } some) (less ??= []).Add((kind, some));
-                    if (told && less is not null) foreach (var (kind, some) in less) (used ??= new PdfDictionary(list))[kind] = some;
+                    if (told && less is not null)
+                    {
+                        // What it draws under a name that it lacks is not its own, and can be another thing in a later call: see MakeWhole.
+                        List<(string, string, PdfObject)>? left = !page && found?.Lacking.Count > 0 ? [] : null;
+                        foreach (var (kind, some) in less)
+                        {
+                            (used ??= new PdfDictionary(list))[kind] = some;
+                            if (left is not null) foreach (var (name, value) in list.GetDict(kind)!.Entries) if (!some.ContainsKey(name)) left.Add((kind, name, value));
+                        }
+                        if (left is { Count: > 0 }) _cut = new CutList(first._callOfLists, list, left, found!.Lacking);
+                    }
                 }
                 refused = false;
                 if (used is null) return entry;
@@ -927,9 +1037,14 @@ public sealed partial class PdfDocument
                     // The copy remembers the file it came from: how much its data may unpack to, whether damage
                     // in it is refused, and its number there for a message. Damage that is found in it from now
                     // on is a matter of the document it is copied into.
+                    _cut = null;
                     var entries = s.Dictionary["Resources"] is { } listed && WhatIsUsed(listed, s) is var used && !ReferenceEquals(used, listed)
                         ? new PdfDictionary(s.Dictionary) { ["Resources"] = used } : s.Dictionary;
-                    return new PdfStream(CopyEntries(entries), s.RawData) { Origin = s.Origin, OriginNumber = s.OriginNumber, Home = _target.Log };
+                    var cut = _cut;
+                    _cut = null;
+                    var copy = new PdfStream(CopyEntries(entries), s.RawData) { Origin = s.Origin, OriginNumber = s.OriginNumber, Home = _target.Log };
+                    Got(cut, copy.Dictionary);
+                    return copy;
                 case PdfDictionary d: return CopyEntries(d);
                 case PdfArray a:
                     Enter(a, a.Count);
@@ -958,6 +1073,7 @@ public sealed partial class PdfDocument
                 if (PdfDocument.LeadsToPart(d, key)) continue;
                 // Of what is no stream, a Type 3 font draws with resources.
                 var entry = key == "Resources" && d.ContainsKey("CharProcs") ? WhatIsUsed(given, d) : given;
+                if (key == "Resources" && d.ContainsKey("CharProcs")) Got(_cut, nd);
                 if (_stays is null) nd[key] = Copy(entry);
                 else if (WhatDraws(d, key, entry) is { } drawn) nd[key] = drawn;
             }

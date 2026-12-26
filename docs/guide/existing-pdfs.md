@@ -274,6 +274,14 @@ object a full copy of that list. NuxPdf sees that too:
   named 100,000 things and one for every two bytes of the file, and no further. A list whose entries are not
   all told by then is kept whole, with the warning, and a document opened with `Strict` is refused. A list
   whose entries the first lists tell is not: in a file whose pages all name the same, that is every list.
+- A form object can draw under a name that its own list lacks; a viewer then takes the name from the page
+  that draws it. NuxPdf follows such a name through the lists of all pages. Once your program has taken a page
+  or another object from the source, it does so anew in every call, as the program can have put something else
+  under the name. In a file of thousands of pages that each draw such a form object, importing page by page
+  from such a source took about seven times as long when we measured it as it would without following the
+  names, and four times the memory. And where a later call into the
+  same document brings a page whose list has such a name, a form object that an earlier call brought gets back
+  everything its list names.
 
 Still kept, without a warning: what form objects of different pages share only among themselves, when no
 page's own list names it; a form object that a list names and no page shows, with what it shows; and what
