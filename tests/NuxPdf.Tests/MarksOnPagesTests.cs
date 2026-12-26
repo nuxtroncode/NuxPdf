@@ -97,6 +97,7 @@ public static class MarksOnPagesTests
     [Theory]
     [InlineData("BT ET", "1: 0"), InlineData("/P <</MCID 0>> BDC EMC", "2: 1"), InlineData("/P<</Lang(en)/MCID 0>>BDC EMC /P<</MCID\n1>>BDC EMC", "3: 2"),
      InlineData("/P <</MCID 1>> BDC EMC /P <</MCID 7>> BDC EMC", "1: 0"), InlineData("/P <</MCID % why\r +0.0>> BDC EMC", "2: 1"), InlineData("/P <</#4dCID 0>> BDC EMC", "2: 1"),
+     InlineData("/P <</MCID 0>> BDC EMC /P <</MCID 0000000000000000000000001>> BDC EMC", "3: 2"), InlineData("/P <</MCID %/a %/b\n%/c\n%\n0>> BDC EMC %/d", "2: 1"),
      InlineData("/P <</MCID 2147483647>> BDC EMC /P <</MCID 2147483646>> BDC EMC /P <</MCID -1>> BDC EMC /P <</MCID x>> BDC EMC /P <</MCID", "1: 0")]
     [InlineData("/P /Pr BDC EMC", "2: 1"), InlineData("/P /Other BDC EMC", "1: 0"), InlineData("/P /Huge BDC EMC", "1: 0"), InlineData("/P /None BDC EMC", "1: 0")]
     [InlineData("/Fm Do", "2: 1"), InlineData("/Own Do", "2: 1"), InlineData("/Outer Do", "2: 1"), InlineData("/Ring Do", "1: 0"), InlineData("/Named Do", "2: 1"), InlineData("/Im Do", "1: 0")]
@@ -121,7 +122,7 @@ public static class MarksOnPagesTests
     }
 
     /// <summary>The content of a page may be divided between any two words.</summary>
-    [Theory, InlineData("/P <</MCID", "0>> BDC EMC"), InlineData("/P <</MCID ", "\n", "0>> BDC EMC"), InlineData("/P <<", "/MCID 0>> BDC EMC"), InlineData("/P /Pr", "BDC EMC"), InlineData("/Fm % name", "Do")]
+    [Theory, InlineData("/P <</MCID", "0000000000000000000000000>> BDC EMC"), InlineData("/P <</MCID", "0>> BDC EMC"), InlineData("/P <</MCID ", "\n", "0>> BDC EMC"), InlineData("/P <<", "/MCID 0>> BDC EMC"), InlineData("/P /Pr", "BDC EMC"), InlineData("/Fm % name", "Do")]
     public static void ANumberIsFoundAcrossTheStreamsOfAPage(params string[] streams) =>
         Equal("2: 1", Stamped(Pages(streams, "/XObject <</Fm 5 0 R>> /Properties <</Pr <</MCID 0>>>>", RawPdf.Stream("/Type /XObject /Subtype /Form /BBox [0 0 9 9]", "/P <</MCID 0>> BDC EMC"u8.ToArray()))));
 
@@ -166,16 +167,72 @@ public static class MarksOnPagesTests
         Equal(4, done, "pages that were given a number:");
     }
 
-    /// <summary>The same for forms: one page can draw many that each hold many numbers, and what they hold together is put together for it.</summary>
+    /// <summary>The same for forms: each page can draw many that hold many numbers, and what they hold together is put together for it. The first page is served.</summary>
     [Fact]
-    public static void AMillionNumbersInTheFormsOfAPageAreRefused()
+    public static void AMillionNumbersInFormsThatPagesShareAreRefused()
     {
         const int forms = 24;
-        var marks = new StringBuilder();
-        for (int i = 0; i < 50_000; i++) marks.Append("/P <</MCID ").Append(i).Append(">> BDC EMC\n");
-        string form = RawPdf.Stream("/Type /XObject /Subtype /Form /BBox [0 0 9 9]", Encoding.Latin1.GetBytes(marks.ToString()));
-        byte[] file = Page(string.Concat(Enumerable.Range(0, forms).Select(i => $"/F{i} Do ")), $"/XObject <<{string.Concat(Enumerable.Range(0, forms).Select(i => $"/F{i} {5 + i} 0 R "))}>>", [.. Enumerable.Repeat(form, forms)]);
-        Throws<PdfFormatException>(() => Stamped(file));
+        var doc = PdfDocument.Open(TwoPages(string.Concat(Enumerable.Range(0, forms).Select(i => $"/F{i} Do ")), $"/XObject <<{string.Concat(Enumerable.Range(0, forms).Select(i => $"/F{i} {7 + i} 0 R "))}>>",
+            [.. Enumerable.Repeat(RawPdf.Stream("/Type /XObject /Subtype /Form /BBox [0 0 9 9]", Marks(50_000)), forms)]));
+        Stamp(doc.Pages[0]);
+        Throws<PdfFormatException>(() => Stamp(doc.Pages[1]));
+    }
+
+    private static byte[] Marks(int count, int from = 0) => Encoding.Latin1.GetBytes(string.Concat(Enumerable.Range(from, count).Select(i => $"/P <</MCID {i}>> BDC EMC\n")));
+
+    /// <summary>Two pages with the content of object 5, of which the second has object 6 as well. Objects 7 and more are given.</summary>
+    private static byte[] TwoPages(string content, string resources = "", params string[] more) => RawPdf.Build("/Root 1 0 R", ["<</Type /Catalog /Pages 2 0 R>>", "<</Type /Pages /Kids [3 0 R 4 0 R] /Count 2>>",
+        $"<</Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents [5 0 R 6 0 R] /Resources <<{resources}>>>>", $"<</Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 5 0 R /Resources <<{resources}>>>>",
+        RawPdf.Stream("", Encoding.Latin1.GetBytes(content)), RawPdf.Stream("", "/P <</MCID 1>> BDC EMC"u8.ToArray()), .. more]);
+
+    /// <summary>So are they where no number has to be left out, and each page puts them together with a few of its own.</summary>
+    [Fact]
+    public static void ManyNumbersThatPagesShareBesideTheirOwnAreRefused()
+    {
+        const int pages = 200;
+        var doc = PdfDocument.Open(RawPdf.Build("/Root 1 0 R", ["<</Type /Catalog /Pages 2 0 R>>", $"<</Type /Pages /Kids [{string.Join(" ", Enumerable.Range(4, pages).Select(i => i + " 0 R"))}] /Count {pages}>>", RawPdf.Stream("", Marks(100_000, from: 5)),
+            .. Enumerable.Range(0, pages).Select(i => $"<</Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents [3 0 R {4 + pages + i} 0 R]>>"), .. Enumerable.Repeat(RawPdf.Stream("", Marks(1, from: 2)), pages)]));
+        int done = 0;
+        Throws<PdfFormatException>(() => { foreach (var page in doc.Pages) { page.Graphics.BeginMarkedContent(doc.Structure.Root.AddChild("P")); done++; } });
+        Equal(12, done, "pages that were given a number:");
+    }
+
+    /// <summary>A stream that is packed twice can hold many more numbers than it has bytes in the file, and those count though they are read once.</summary>
+    [Fact]
+    public static void NumbersPackedIntoNextToNothingAreRefused()
+    {
+        static byte[] Packed(byte[] data)
+        {
+            using var to = new MemoryStream();
+            using (var z = new System.IO.Compression.ZLibStream(to, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true)) z.Write(data);
+            return to.ToArray();
+        }
+        byte[] twice = Packed(Packed(Marks(1_500_000)));
+        True(twice.Length < 400_000, $"{twice.Length:N0} bytes");
+        Throws<PdfFormatException>(() => Stamped(RawPdf.Build("/Root 1 0 R", "<</Type /Catalog /Pages 2 0 R>>", "<</Type /Pages /Kids [3 0 R] /Count 1>>", "<</Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R>>",
+            RawPdf.Stream("/Filter [/FlateDecode /FlateDecode]", twice))));
+    }
+
+    /// <summary>What a stream holds is kept for the next page that has it, and what the first page has beside it is not of that page.</summary>
+    [Fact]
+    public static void APageHasNothingOfWhatAnotherHasBesideTheSameContent()
+    {
+        var doc = PdfDocument.Open(TwoPages("/P <</MCID 0>> BDC EMC"));
+        foreach (var page in doc.Pages) Stamp(page);
+        Equal("3: 2, 2: 1", $"{Places(doc)}, {Places(doc, 1)}");
+    }
+
+    /// <summary>Content that is one page's alone is read once, so any number of pages can have much of it.</summary>
+    [Fact]
+    public static void ManyPagesWithManyMarksOfTheirOwnAreNotRefused()
+    {
+        const int pages = 1_000;
+        string content = RawPdf.Stream("", Marks(2_100));
+        var doc = PdfDocument.Open(RawPdf.Build("/Root 1 0 R", ["<</Type /Catalog /Pages 2 0 R>>", $"<</Type /Pages /Kids [{string.Join(" ", Enumerable.Range(3, pages).Select(i => i + " 0 R"))}] /Count {pages}>>",
+            .. Enumerable.Range(0, pages).Select(i => $"<</Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents {3 + pages + i} 0 R>>"), .. Enumerable.Repeat(content, pages)]));
+        var element = doc.Structure.Root.AddChild("P");
+        foreach (var page in doc.Pages) page.Graphics.BeginMarkedContent(element);
+        True(doc.Pages.All(page => page.NextMcid == 2_101), "each page has the number after its own");
     }
 
     /// <summary>What pages share is unpacked once to look for numbers in it.</summary>

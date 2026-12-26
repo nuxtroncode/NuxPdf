@@ -691,6 +691,8 @@ public sealed class PdfPage
     internal int NextMcid;
     // For a page of a file: the numbers that its content holds already. It is read when content is first drawn for a tag.
     private HashSet<int>? _mcidsThere;
+    // How many of them are its own. As many can be left out: they are in the file for this page alone.
+    private int _mcidsOfItsOwn;
 
     /// <summary>The number of new marked content: the next one that nothing on the page has.</summary>
     /// <exception cref="PdfFormatException">What the page holds is refused. Nothing has changed.</exception>
@@ -698,11 +700,13 @@ public sealed class PdfPage
     {
         if (_ofAFile)
         {
-            _mcidsThere ??= Document.NumbersOnPage(this);
+            _mcidsThere ??= Document.NumbersOnPage(this, out _mcidsOfItsOwn);
             int free = NextMcid;
             while (_mcidsThere.Contains(free)) free++;
             // Each that is left out is a place in the list that the page has in the tag tree.
-            if (free > NextMcid) Document.CountMarkSteps(free - NextMcid);
+            int leftOut = free - NextMcid, paid = Math.Min(leftOut, _mcidsOfItsOwn);
+            if (leftOut > paid) Document.CountMarkSteps(leftOut - paid);
+            _mcidsOfItsOwn -= paid;
             NextMcid = free;
         }
         return NextMcid++;

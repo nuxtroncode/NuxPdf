@@ -20,16 +20,17 @@ public sealed partial class PdfDocument
     /// <param name="Drawn">The names it draws.</param>
     /// <param name="Properties">The names of the properties it marks content with.</param>
     /// <param name="Last">A name at the end, of which the next stream of the page says what it is for.</param>
-    /// <param name="First">The first word, for the stream before. Null when there is none in it.</param>
+    /// <param name="First">The first word, for the stream before, up to four letters of it. Null when there is none in it.</param>
+    /// <param name="FirstNumber">The number that the first word is.</param>
     /// <param name="Of">What the stream was when it was read.</param>
-    private sealed record MarksInStream(HashSet<int>? Numbers, HashSet<string>? Drawn, HashSet<string>? Properties, string? Last, string? First,
+    private sealed record MarksInStream(HashSet<int>? Numbers, HashSet<string>? Drawn, HashSet<string>? Properties, string? Last, string? First, int? FirstNumber,
         (ReadOnlyMemory<byte>, PdfObject?, PdfObject?) Of);
 
     // Each stream is read once, however many pages have it.
     private readonly Dictionary<PdfStream, MarksInStream> _marks = new(ReferenceEqualityComparer.Instance);
 
-    // What is read for this in all, as in UsedResources; and how many forms of pages are looked at and places left empty, which each page
-    // can have of what all pages share.
+    // What is read for this in all, as in UsedResources; and what pages do again with what was read for another: numbers that are put
+    // together, forms that are looked at and places left empty in the tag tree. What is read once has no such limit, however much it is.
     private const int MostInOneStream = 64 * 1024 * 1024;
     private const long FreeMarkBytes = 256L << 20, MarkBytesPerByte = 100, FreeMarkSteps = 1_000_000, MarkStepsPerPage = 1_000;
     private long _markBytes, _mayReadMarks = FreeMarkBytes, _markSteps;
@@ -38,19 +39,30 @@ public sealed partial class PdfDocument
     internal void CountMarkSteps(long steps)
     {
         if ((_markSteps += steps) > FreeMarkSteps + MarkStepsPerPage * _pages.Count)
-            throw PdfFormatException.Refusal(PdfWarningLog.Say($"The pages of the document hold more than {FreeMarkSteps + MarkStepsPerPage * _pages.Count:N0} numbers of marked content (/MCID) and forms, counted for each page. NuxPdf does not add tagged content to them, because a file can be made to use up time and memory this way."), null);
+            throw PdfFormatException.Refusal(PdfWarningLog.Say($"The pages of the document share content with numbers of marked content (/MCID) and forms, which are more than {FreeMarkSteps + MarkStepsPerPage * _pages.Count:N0} when they are counted for each page. NuxPdf does not add tagged content to them, because a file can be made to use up time and memory this way."), null);
     }
 
     /// <summary>The numbers of marked content that a page holds, in its content and in the forms that this draws.</summary>
-    internal HashSet<int> NumbersOnPage(PdfPage page)
+    /// <param name="page">The page.</param>
+    /// <param name="ofItsOwn">How many of them are in content that no page before had.</param>
+    internal HashSet<int> NumbersOnPage(PdfPage page, out int ofItsOwn)
     {
         HashSet<int>? all = null;
-        void Take(HashSet<int>? some)
+        // Whether that is a set of this page, and not the one of a stream, which other pages use and is not changed.
+        bool own = false, allAgain = false;
+        int fresh = 0;
+        void Take(HashSet<int>? some, bool again)
         {
             if (some is null or { Count: 0 }) return;
-            if (all is null) { all = some; return; }   // of the stream itself, which is not changed
-            CountMarkSteps(some.Count);
-            all = [.. all, .. some];
+            if (!again) fresh += some.Count;
+            if (all is null) { (all, allAgain) = (some, again); return; }
+            if (!own)
+            {
+                if (allAgain) CountMarkSteps(all.Count);
+                (all, own) = ([.. all], true);
+            }
+            if (again) CountMarkSteps(some.Count);
+            all.UnionWith(some);
         }
         var single = new HashSet<int>();
         var seen = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
@@ -59,16 +71,15 @@ public sealed partial class PdfDocument
         while (open.TryPop(out var content))
         {
             string? last = null;
-            void Is(string? word)
+            void Is(MarksInStream next)
             {
-                if (last == "MCID") { if (NumberIn(word) is { } number) single.Add(number); }
-                else if (word == "Do") Form(last!);
-                else if (word == "BDC") Property(last!);
+                if (last == "MCID") { if (next.FirstNumber is { } number) single.Add(number); }
+                else if (next.First == "Do") Form(last!);
+                else if (next.First == "BDC") Property(last!);
             }
             void Form(string name)
             {
                 if (content.Resources?.GetDict("XObject")?.Get(name) is not PdfStream form || form.Dictionary.GetName("Subtype") == "Image" || !seen.Add(form)) return;
-                CountMarkSteps(1);
                 open.Push(([form], form.Dictionary.GetDict("Resources") ?? content.Resources));
             }
             void Property(string name)
@@ -77,25 +88,29 @@ public sealed partial class PdfDocument
             }
             foreach (var stream in content.Streams)
             {
-                var marks = MarksIn(stream);
-                if (last is not null && marks.First is not null) Is(marks.First);
+                var marks = MarksIn(stream, out bool again);
+                if (again) CountMarkSteps(1 + ((marks.Drawn?.Count ?? 0) + (marks.Properties?.Count ?? 0)) / 10);
+                if (last is not null && marks.First is not null) Is(marks);
                 if (marks.First is not null) last = marks.Last;
-                Take(marks.Numbers);
-                CountMarkSteps(((marks.Drawn?.Count ?? 0) + (marks.Properties?.Count ?? 0)) / 10);
+                Take(marks.Numbers, again);
                 foreach (string name in marks.Drawn ?? []) Form(name);
                 foreach (string name in marks.Properties ?? []) Property(name);
             }
         }
-        Take(single);
+        Take(single, again: false);
+        ofItsOwn = fresh;
         return all ?? [];
     }
 
-    private MarksInStream MarksIn(PdfStream stream)
+    /// <param name="stream">The stream.</param>
+    /// <param name="again">Whether it was read before.</param>
+    private MarksInStream MarksIn(PdfStream stream, out bool again)
     {
         var state = StateOf(stream);
-        if (_marks.TryGetValue(stream, out var known) && known.Of.Equals(state)) return known;
+        again = _marks.TryGetValue(stream, out var known) && known.Of.Equals(state);
+        if (again) return known!;
         _mayReadMarks += MarkBytesPerByte * stream.RawData.Length;
-        var found = new MarksInStream(null, null, null, null, null, state);
+        var found = new MarksInStream(null, null, null, null, null, null, state);
         (string Why, Exception? Cause)? unread = null;
         var limit = DecodeLimit.Here(stream, MostInOneStream);
         try
@@ -117,6 +132,8 @@ public sealed partial class PdfDocument
             Filters.Report(stream, _log, PdfWarningKind.StreamNotDecoded, Filters.Capital(Filters.Describe(stream)) + " could not be read: " + why
                 + " The content stays as it is. NuxPdf could not see whether it holds marked content, which a screen reader may then take for what is drawn here with a tag.", null, cause);
         }
+        // A file has some bytes for each number. Packed twice and more, a few can stand for millions, and those count.
+        if (found.Numbers is { } many && many.Count > stream.RawData.Length) CountMarkSteps(many.Count - stream.RawData.Length);
         return _marks[stream] = found;
     }
 
@@ -125,45 +142,71 @@ public sealed partial class PdfDocument
         HashSet<int>? numbers = null;
         HashSet<string>? drawn = null, properties = null;
         string? last = null;
+        var words = new Words(d);
+        words.GoTo(0);
+        string? first = words.Word.IsEmpty ? null : System.Text.Encoding.Latin1.GetString(words.Word[..Math.Min(4, words.Word.Length)]);
+        int? firstNumber = words.Number;
         for (int at = d.IndexOf((byte)'/'); at >= 0;)
         {
             int start = ++at;
             while (at < d.Length && !PdfParser.IsWs(d[at]) && !PdfParser.IsDelim(d[at])) at++;
             var name = d[start..at];
-            var word = Word(d, at);
-            if (word.IsEmpty) last = NameText.Written(name);
+            words.GoTo(at);
+            if (words.Word.IsEmpty) last = NameText.Written(name);
             else if (name.SequenceEqual("MCID"u8) || (name.Contains((byte)'#') && NameText.Written(name) == "MCID"))
             {
-                if (NumberIn(word) is { } number) (numbers ??= []).Add(number);
+                if (words.Number is { } number) (numbers ??= []).Add(number);
             }
-            else if (word.SequenceEqual("Do"u8)) (drawn ??= new(StringComparer.Ordinal)).Add(NameText.Written(name));
-            else if (word.SequenceEqual("BDC"u8)) (properties ??= new(StringComparer.Ordinal)).Add(NameText.Written(name));
+            else if (words.Word.SequenceEqual("Do"u8)) (drawn ??= new(StringComparer.Ordinal)).Add(NameText.Written(name));
+            else if (words.Word.SequenceEqual("BDC"u8)) (properties ??= new(StringComparer.Ordinal)).Add(NameText.Written(name));
             int next = d[at..].IndexOf((byte)'/');
             at = next < 0 ? -1 : at + next;
         }
-        var first = Word(d, 0);
-        return new(numbers, drawn, properties, last, first.IsEmpty ? null : System.Text.Encoding.Latin1.GetString(first), state);
+        return new(numbers, drawn, properties, last, first, firstNumber, state);
     }
 
-    /// <summary>What comes next in some content, behind white space and comments, up to 20 bytes of it. Empty when nothing does.</summary>
-    private static ReadOnlySpan<byte> Word(ReadOnlySpan<byte> d, int at)
+    /// <summary>
+    /// What comes next in some content, behind white space and comments. It is asked for from one place after another, and a comment
+    /// can hold any number of these: so what was passed over once, and the word that was found behind it, is not gone through again.
+    /// </summary>
+    private ref struct Words(ReadOnlySpan<byte> content)
     {
-        while (at < d.Length && (PdfParser.IsWs(d[at]) || d[at] == '%'))
+        private readonly ReadOnlySpan<byte> _d = content;
+        // The part of a line whose end is known, what was passed over last, and where the word is that was read last.
+        private int _lineFrom, _lineEnd, _passedFrom, _passedTo, _wordAt = -1;
+
+        /// <summary>The word, or one byte of what is none. Empty where nothing comes.</summary>
+        public ReadOnlySpan<byte> Word { get; private set; }
+
+        /// <summary>The number that it is. Null for one that is none, or beyond any that is given to new content.</summary>
+        public int? Number { get; private set; }
+
+        public void GoTo(int from)
         {
-            if (d[at] != '%') { at++; continue; }
-            int end = d[at..].IndexOfAny((byte)'\r', (byte)'\n');
-            if (end < 0) return default;
-            at += end;
+            int at = from;
+            while (at < _d.Length && (PdfParser.IsWs(_d[at]) || _d[at] == '%'))
+            {
+                // Each line end in what was passed over led to the same word.
+                if (_d[at] is (byte)'\r' or (byte)'\n' && at >= _passedFrom && at < _passedTo) at = _passedTo;
+                else if (_d[at] != '%') at++;
+                else
+                {
+                    if (at < _lineFrom || at >= _lineEnd)
+                    {
+                        int end = _d[at..].IndexOfAny((byte)'\r', (byte)'\n');
+                        (_lineFrom, _lineEnd) = (at, end < 0 ? _d.Length : at + end);
+                    }
+                    at = _lineEnd;
+                }
+            }
+            (_passedFrom, _passedTo) = (from, at);
+            if (at == _wordAt) return;
+            _wordAt = at;
+            int stop = at;
+            while (stop < _d.Length && !PdfParser.IsWs(_d[stop]) && !PdfParser.IsDelim(_d[stop])) stop++;
+            Word = _d[at..(stop == at && at < _d.Length ? at + 1 : stop)];
+            Number = double.TryParse(Word, System.Globalization.NumberStyles.AllowLeadingSign | System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out double number)
+                && number is > -1 and < int.MaxValue ? (int)number : null;
         }
-        int start = at;
-        while (at < d.Length && at < start + 20 && !PdfParser.IsWs(d[at]) && !PdfParser.IsDelim(d[at])) at++;
-        return d[start..(at == start && at < d.Length ? at + 1 : at)];
     }
-
-    private static int? NumberIn(string? word) => word is null ? null : NumberIn(System.Text.Encoding.Latin1.GetBytes(word));
-
-    /// <summary>The number that a word is. Null for one that is none, or beyond any that is given to new content.</summary>
-    private static int? NumberIn(ReadOnlySpan<byte> word) =>
-        double.TryParse(word, System.Globalization.NumberStyles.AllowLeadingSign | System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out double number)
-            && number is > -1 and < int.MaxValue ? (int)number : null;
 }
