@@ -614,7 +614,8 @@ the form from that one.
   saved and opened again, NuxPdf cannot tell it from one that has its form twice: setting a field then
   takes the XFA form out, with what was filled in. If you remove pages from such a file, what they
   showed may still be in the XFA form, and NuxPdf cannot take it out: the same warning says so after the
-  file is saved. Do not pass it on as a file without those pages.
+  file is saved, when one of the removed pages was in the file as it was opened. Do not pass it on as a
+  file without those pages.
 - A file can ask viewers to make its pages from the XFA form (`/NeedsRendering`). `XfaFormNotRead` is
   given for it too, also when it has fields. If you set a field, the request is taken out with the XFA form
   and viewers show the pages that are in the file, so look at them before you use the result.

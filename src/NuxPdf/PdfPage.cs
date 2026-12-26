@@ -684,6 +684,9 @@ public sealed class PdfPage
     /// <summary>The page was copied from another document; its links may point at pages that were not copied.</summary>
     internal bool Imported;
 
+    /// <summary>Whether the page was in the file when the document was opened.</summary>
+    internal bool CameWithTheFile;
+
     /// <summary>Whether a text of the page that is written from right to left was listed as a warning.</summary>
     internal bool ListedRightToLeft;
 

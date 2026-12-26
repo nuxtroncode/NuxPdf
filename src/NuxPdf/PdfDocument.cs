@@ -995,7 +995,7 @@ public sealed partial class PdfDocument : IDisposable
                 // needs no repair when it is opened again.
                 node["MediaBox"] = new PdfArray(0, 0, PageSize.Letter.Width, PageSize.Letter.Height);
             }
-            var page = new PdfPage(this, nodeRef as PdfRef ?? new PdfRef(node), node, loaded: true);
+            var page = new PdfPage(this, nodeRef as PdfRef ?? new PdfRef(node), node, loaded: true) { CameWithTheFile = true };
             // A page is turned by a multiple of 90 degrees or not at all. Anything else is read as the nearest
             // of them, and what is not a number as not turned.
             if (node.Get("Rotate") is { } turn && !(turn is PdfNumber { } degrees && degrees.Value % 90 == 0 && Math.Abs(degrees.Value) <= int.MaxValue))
@@ -1119,7 +1119,11 @@ public sealed partial class PdfDocument : IDisposable
         _pageOf.Remove(page.Dictionary);
         _wasPage.Add(page.Dictionary);
         _removedPages.Add(page.Dictionary);
+        RemovedAPageOfTheFile |= page.CameWithTheFile;
     }
+
+    /// <summary>Whether a page was removed that the file had when it was opened: not one that was added or imported since.</summary>
+    internal bool RemovedAPageOfTheFile { get; private set; }
 
     /// <summary>
     /// Moves a page to another place; the pages between move up or down by one. Links and bookmarks still lead to the
