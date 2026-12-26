@@ -509,6 +509,27 @@ public static class FlattenedFieldTests
         True(!Unpacked(Saved(doc)).Contains("For the office", StringComparison.Ordinal), "the hidden field's description went");
     }
 
+    /// <summary>
+    /// NUXPDF-167: a tag that names the drawing of a hidden field as its content, by a number in the drawing, goes with the
+    /// field. Left without the drawing, the reference would name the content of the page that has the number.
+    /// </summary>
+    [Theory]
+    [InlineData("<</Type /MCR /Pg 3 0 R /Stm 10 0 R /MCID 0>>")]
+    [InlineData("<</Type /MCR /Pg 3 0 R /Stm 10 0 R /StmOwn 7 0 R /MCID 0>>")]
+    [InlineData("[<</Type /OBJR /Obj 7 0 R>> <</Type /MCR /Pg 3 0 R /Stm 10 0 R /MCID 0>>]")]
+    public static void ATagOfTheDrawingOfAHiddenFieldNamesNoContentOfThePage(string content)
+    {
+        var doc = Flattened(File(tags: "/K [15 0 R 16 0 R]", root: "0 [15 0 R]", ofPage: "/Contents 17 0 R /StructParents 0", more:
+        [
+            "<</Type /StructElem /S /P /P 9 0 R /Pg 3 0 R /K 0>>", $"{Element} {content} /Alt (For the office)>>",
+            RawPdf.Stream("", "/P <</MCID 0>> BDC 0 0 9 9 re f EMC"u8.ToArray()),
+        ]));
+        var kids = doc.Catalog.GetDict("StructTreeRoot")!.Get("K");
+        var left = (kids as PdfArray)?.Items.Select(kid => (PdfDictionary)kid.Resolve()).ToList() ?? [(PdfDictionary)kids!];
+        Equal("P", string.Join(' ', left.Select(kid => kid.GetName("S"))), "the tags:");
+        True(!Unpacked(Saved(doc)).Contains("/MCR", StringComparison.Ordinal), "nothing refers to the drawing");
+    }
+
     [Fact]
     public static void TheNameOfATagThatWentIsNotListed()
     {
