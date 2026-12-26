@@ -57,8 +57,8 @@ doc.Save("table.pdf");
   column, and the width that has room for all that were cut there. Make the document with the longest values the
   columns will hold, and look at the warnings.
 - Text that reads well in two lines gives no such warning: a part number that goes on after its hyphen
-  (`AB-` and `1234`), an address, a path, a code of 32 characters or more, a text of more than 60 without a
-  place to break, and Chinese, Japanese, Korean, Thai and other scripts that break between any two characters. Nor does
+  (`AB-` and `1234`), an address, a path, a code of letters and digits mixed that has 32 characters or more, a text
+  of more than 60 without a place to break, and Chinese, Japanese, Korean, Thai and other scripts that break between any two characters. Nor does
   text outside a table.
 
 ## Borders and colors

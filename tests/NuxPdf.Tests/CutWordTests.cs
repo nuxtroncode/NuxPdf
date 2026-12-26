@@ -97,6 +97,7 @@ public static class CutWordTests
     }
 
     [Theory]
+    [InlineData("数\u0301abc", 2, false)]                       // the letter that has the mark decides
     [InlineData("AB12-3456", 5, false)]   // a part number, not a date
     [InlineData("数量数量数量数量数量数量数量", 2, false)]     // no spaces between words: any place will do
     [InlineData("รายการสินค้าทั้งหมดของเรา", 2, false)]
@@ -321,5 +322,101 @@ public static class CutWordTests
         Assert.Empty(Cuts(doc));
         table.Columns[0].Width = enough - 2;
         Assert.Single(Cuts(doc));
+    }
+
+    // The width that is named is enough, and hardly more than that.
+    private static void TheWidthNamedIsTheLeast(Document doc)
+    {
+        var table = doc.Sections[0].Blocks.OfType<Table>().Single();
+        double enough = WidthNamed(Assert.Single(Cuts(doc)));
+        table.Columns[0].Width = enough;
+        Assert.Empty(Cuts(doc));
+        table.Columns[0].Width = enough - 0.05;
+        Assert.Single(Cuts(doc));
+    }
+
+    [Fact]
+    public static void TheWidthNamedIsRoundedUp()
+    {
+        var font = new PdfFont(PdfFontFamily.Helvetica.Regular, 11);
+        double padding = 2 * new Table().CellPadding;
+        for (int k = 0; k < 40; k++)
+        {
+            string word = "Quantity" + new string((char)('a' + k % 26), 5 + k % 7);
+            var doc = InColumn(40, word);
+            doc.FontSize = 11;
+            True(WidthNamed(Assert.Single(Cuts(doc))) >= font.MeasureWidth(word) + padding - 0.0002, "the width named for " + word);
+            TheWidthNamedIsTheLeast(doc);
+        }
+    }
+
+    [Fact]
+    public static void TheWidestOfTheWordsThatAreCutDecidesWhereverItIs()
+    {
+        TheWidthNamedIsTheLeast(InColumn(50, "1234567890123456", "12345678901", "123456789012"));
+        TheWidthNamedIsTheLeast(InColumn(50, "12345678901 1234567890123456 123456789012"));
+    }
+
+    [Fact]
+    public static void TheWidthNamedCountsTheHyphenOfASoftHyphen()
+    {
+        // Two points less than the hyphen needs and the word is whole all the same, but its hyphen is not there.
+        double width = new PdfFont(PdfFontFamily.Helvetica.Regular, 10).MeasureWidth("Hochleistungs-");
+        Near(Math.Ceiling((width + 2 * new Table().CellPadding) * 100 - 0.0001) / 100, WidthNamed(Assert.Single(Cuts(InColumn(40, "Hochleistungs\u00ADbohrer")))), "the width");
+    }
+
+    [Fact]
+    public static void TheWidthNamedCountsTheKerningBetweenTwoTexts()
+    {
+        var doc = InColumn(40, "");
+        doc.Font = PdfFontFamily.Arimo;
+        var font = new PdfFont(PdfFontFamily.Arimo.Regular, 10);
+        True(font.MeasureWidth("AV") < font.MeasureWidth("A") + font.MeasureWidth("V") - 0.5, "the font has kerning for the pair");
+        doc.Sections[0].Blocks.OfType<Table>().Single().Rows[0].Cells[0].AddParagraph("QuantityA").AddText("Vquantity");
+        TheWidthNamedIsTheLeast(doc);
+    }
+
+    [Theory]
+    [InlineData(60, 1)]
+    [InlineData(61, 0)]
+    public static void NoColumnIsMadeForATextOfMoreThanSixtyCharacters(int length, int warnings) =>
+        Assert.Equal(warnings, Cuts(InColumn(58, new string('n', length))).Count);
+
+    [Theory]
+    [InlineData("a@b", true)]
+    [InlineData("www.example", true)]
+    [InlineData("ftp://x", true)]
+    [InlineData("/var/log", true)]
+    [InlineData("C:\\Users\\x", true)]
+    [InlineData("Quantity/Amount", false)]
+    [InlineData("Quantity\\Amount", false)]
+    [InlineData("@quantity", false)]
+    [InlineData("quantity@", false)]
+    [InlineData("31/12/2026", false)]
+    public static void WhatIsAnAddress(string text, bool address) => Assert.Equal(address, LineBreaks.IsAddress(text));
+
+    [Fact]
+    public static void ADocumentThatIsLaidOutMoreThanOnceHasOneWarning()
+    {
+        // The contents list and the number of pages ask for a second pass.
+        var doc = NewDocument();
+        var section = doc.AddSection();
+        section.AddTableOfContents();
+        section.AddParagraph("Pages: ").AddPageCount();
+        for (int i = 0; i < 80; i++) section.AddHeading("Heading " + i);
+        var table = section.AddTable();
+        table.AddColumn(70);
+        table.AddRow("1,597,655,039.41");
+        var warning = Assert.Single(Cuts(doc));
+        True(warning.PageNumber > 2 && warning.PageNumber == doc.Render().Pages.Count, "the page where it is in the end");
+    }
+
+    [Fact]
+    public static void WhatWasCutBeforeAListItemWasLaidOutBesideItsMarkerDoesNotCount()
+    {
+        var doc = InColumn(80, "");
+        var item = doc.Sections[0].Blocks.OfType<Table>().Single().Rows[0].Cells[0].AddParagraph("1,597,655,039.4");
+        (item.Alignment, item.ListMarker, item.LeftIndent, item.FirstLineIndent) = (TextAlignment.Center, "Article 12", 10, 25);
+        Near(90.28, WidthNamed(Assert.Single(Cuts(doc))), "the width");
     }
 }

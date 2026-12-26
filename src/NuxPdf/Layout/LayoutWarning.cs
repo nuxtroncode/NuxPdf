@@ -89,8 +89,8 @@ public enum LayoutWarningKind
     /// table and the column, and the width that has room for each one that was cut in that column. Given once for a column
     /// of a table, on the first page it happens on. Text that is cut where it can go on in another line gives none: at a
     /// place where a line may break, after a hyphen or a slash that is not between the digits of a number or a date,
-    /// anywhere in an address, a path, a code of 32 characters or more, or a text of more than 60, and between the
-    /// characters of a script without spaces, such as Chinese.
+    /// anywhere in an address, a path, a code of letters and digits mixed that has 32 characters or more, or a text of more
+    /// than 60, and between the characters of a script without spaces, such as Chinese.
     /// </summary>
     WordCut,
 }
