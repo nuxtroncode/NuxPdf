@@ -166,6 +166,7 @@ internal sealed class RtfWriter
             _pageIsEmpty = _pagesBreak = true;
             int start = body.Length;
             Blocks(body, section.BlockList, baseStyle, width, 0, null);
+            WriteBreak(body);
             _pagesBreak = false;
             // A section has at least one paragraph in RTF. LibreOffice shows its page only when that has a character:
             // \~ is a space.
@@ -247,8 +248,19 @@ internal sealed class RtfWriter
     /// </summary>
     private static double DistanceOfNothing(double distance, double margin) => Math.Max(0, Math.Min(distance, margin - 1));
 
-    /// <summary>What makes a paragraph part of a table cell: nothing in the text, 1 in a cell, 2 in a table inside a cell, and so on.</summary>
-    private static string InCell(int depth) => depth switch { 0 => "", 1 => "\\intbl", _ => "\\intbl\\itap" + depth.ToString(CultureInfo.InvariantCulture) };
+    /// <summary>
+    /// What follows \pard and says where a paragraph is: in the text, in a cell, in a table inside a cell, and so on. The
+    /// first paragraph of the text after a page break starts the new page itself.
+    /// </summary>
+    private string Place(int depth)
+    {
+        if (depth == 0 && _breakIsDue)
+        {
+            _breakIsDue = false;
+            return "\\pagebb";
+        }
+        return depth switch { 0 => "", 1 => "\\intbl", _ => "\\intbl\\itap" + depth.ToString(CultureInfo.InvariantCulture) };
+    }
 
     /// <summary>
     /// The end of a cell. A program that does not know tables inside cells passes over \nestcell and reads the \par
@@ -259,7 +271,6 @@ internal sealed class RtfWriter
     // depth: how many tables the blocks are inside. cellEnd: they fill a table cell, so the last one ends the cell instead of a paragraph.
     private void Blocks(RtfText sb, IReadOnlyList<Block> blocks, ResolvedStyle style, double width, int depth, TextAlignment? align, bool cellEnd = false)
     {
-        string inCell = InCell(depth);
         for (int i = 0; i < blocks.Count; i++)
         {
             bool last = cellEnd && i == blocks.Count - 1;
@@ -276,25 +287,25 @@ internal sealed class RtfWriter
                     _pagesBreak = pagesBreak;
                     break;
                 case TableOfContents toc:
-                    sb.Append("\\pard").Append(inCell).Append("{\\field\\flddirty{\\*\\fldinst TOC \\\\o \"1-").Append(toc.MaxLevel)
+                    sb.Append("\\pard").Append(Place(depth)).Append("{\\field\\flddirty{\\*\\fldinst TOC \\\\o \"1-").Append(toc.MaxLevel)
                       .Append("\" \\\\h \\\\u}{\\fldrslt Update this field to build the table of contents.}}").Append(end).Append('\n');
                     break;
                 case PageBreak:
                     BreakPage(sb, depth);
-                    if (last) sb.Append("\\pard").Append(inCell).Append(end).Append('\n');
+                    if (last) sb.Append("\\pard").Append(Place(depth)).Append(end).Append('\n');
                     break;
                 case Spacer s:
-                    sb.Append("\\pard").Append(inCell).Append("\\sb0\\sa0\\sl-").Append(Math.Max(1, Twips(s.Height))).Append("\\slmult0\\fs2 ").Append(end).Append('\n');
+                    sb.Append("\\pard").Append(Place(depth)).Append("\\sb0\\sa0\\sl-").Append(Math.Max(1, Twips(s.Height))).Append("\\slmult0\\fs2 ").Append(end).Append('\n');
                     break;
                 case HorizontalLine r:
-                    sb.Append("\\pard").Append(inCell).Append("\\sb").Append(Twips(r.SpaceBefore)).Append("\\sa").Append(Twips(r.SpaceAfter))
+                    sb.Append("\\pard").Append(Place(depth)).Append("\\sb").Append(Twips(r.SpaceBefore)).Append("\\sa").Append(Twips(r.SpaceAfter))
                       .Append("\\sl-20\\slmult0\\brdrb\\brdrs\\brdrw").Append(PenWidth(r.Pen)).Append("\\brdrcf").Append(Color(r.Pen.Color))
                       .Append("\\fs2 ").Append(end).Append('\n');
                     break;
                 case ImageBlock im:
                 {
                     var (w, h) = im.SizeIn(width);
-                    sb.Append("\\pard").Append(inCell).Append(AlignWord(im.Alignment)).Append("\\sb").Append(Twips(im.SpaceBefore)).Append("\\sa").Append(Twips(im.SpaceAfter))
+                    sb.Append("\\pard").Append(Place(depth)).Append(AlignWord(im.Alignment)).Append("\\sb").Append(Twips(im.SpaceBefore)).Append("\\sa").Append(Twips(im.SpaceAfter))
                       .Append("{\\pict").Append(im.Image.IsJpeg ? "\\jpegblip" : "\\pngblip")
                       .Append("\\picw").Append(im.Image.PixelWidth).Append("\\pich").Append(im.Image.PixelHeight)
                       .Append("\\picwgoal").Append(Twips(w)).Append("\\pichgoal").Append(Twips(h)).Append('\n');
@@ -306,10 +317,11 @@ internal sealed class RtfWriter
             }
             if (TakesRoom(blocks[i])) _pageIsEmpty = false;
         }
-        if (cellEnd && blocks.Count == 0) sb.Append("\\pard").Append(inCell).Append(CellEnd(depth)).Append('\n');
+        if (cellEnd && blocks.Count == 0) sb.Append("\\pard").Append(Place(depth)).Append(CellEnd(depth)).Append('\n');
     }
 
     private bool _pageIsEmpty; // nothing that takes room was written since the section or the page began
+    private bool _breakIsDue;  // a new page is to be started, and nothing was written since
     private bool _pagesBreak;  // what is written is the text of a section, and not in a header, a footer or a text frame
 
     /// <summary>
@@ -319,8 +331,19 @@ internal sealed class RtfWriter
     private void BreakPage(RtfText sb, int depth)
     {
         if (!_pagesBreak || depth > 0) return;
-        if (!_pageIsEmpty) sb.Append("\\pard\\page\\par\n");
-        _pageIsEmpty = true;
+        if (_pageIsEmpty) return;
+        WriteBreak(sb);
+        _breakIsDue = _pageIsEmpty = true;
+    }
+
+    /// <summary>
+    /// Writes a page break that is due where no paragraph follows that could start the page: before a table, at the
+    /// end of a section, and before another page break. It stands in a paragraph a point high.
+    /// </summary>
+    private void WriteBreak(RtfText sb)
+    {
+        if (_breakIsDue) sb.Append("\\pard\\plain\\sb0\\sa0\\sl-20\\slmult0\\fs2\\page\\par\n");
+        _breakIsDue = false;
     }
 
     /// <summary>Whether a page is no longer empty for the PDF when it has this block.</summary>
@@ -355,7 +378,7 @@ internal sealed class RtfWriter
         var style = format.Text;
         bool list = p.ListMarker is { Length: > 0 };
         if (format.PageBreakBefore) BreakPage(sb, depth);
-        sb.Append("\\pard\\plain").Append(InCell(depth));
+        sb.Append("\\pard\\plain").Append(Place(depth));
         // The paragraph is written in the style it was given, by the number of that style, and with the
         // outline level it has, which makes it a heading for the word processor. A paragraph that was given
         // its level by hand, or has it from the base style, is written as it always was: in the heading style
@@ -485,12 +508,11 @@ internal sealed class RtfWriter
     /// <param name="end">What the paragraph after it ends with.</param>
     private void Table(RtfText sb, Table t, ResolvedStyle inherited, double width, int outside, string end)
     {
-        string around = InCell(outside);
         int depth = outside + 1;
         int columnCount = t.ColumnCount();
         if (columnCount == 0)
         {
-            if (end != "\\par") sb.Append("\\pard").Append(around).Append(end).Append('\n');
+            if (end != "\\par") sb.Append("\\pard").Append(Place(outside)).Append(end).Append('\n');
             return;
         }
         var columns = new List<TableColumn>(t.ColumnList);
@@ -511,7 +533,7 @@ internal sealed class RtfWriter
         var mergeLeft = new int[columnCount];
         var mergeSource = new TableCell?[columnCount];
         double savedRight = _rightEdge;
-        if (t.SpaceBefore > 0) sb.Append("\\pard").Append(around).Append("\\sb0\\sa0\\sl-").Append(Math.Max(1, Twips(t.SpaceBefore))).Append("\\slmult0\\fs2\\par\n");
+        if (t.SpaceBefore > 0) sb.Append("\\pard").Append(Place(outside)).Append("\\sb0\\sa0\\sl-").Append(Math.Max(1, Twips(t.SpaceBefore))).Append("\\slmult0\\fs2\\par\n");
         for (int r = 0; r < t.RowList.Count; r++)
         {
             var row = t.RowList[r];
@@ -563,10 +585,10 @@ internal sealed class RtfWriter
                 if ((cell?.Background ?? row.Background) is { } bg) definition.Append("\\clcbpat").Append(Color(bg));
                 definition.Append("\\cellx").Append(Twips(offsets[slot.Col + slot.Span])).Append('\n');
             }
-            if (outside == 0) { sb.Append(definition); _nested = false; }
+            if (outside == 0) { WriteBreak(sb); sb.Append(definition); _nested = false; }
             foreach (var slot in slots)
             {
-                if (slot.Cell is null || slot.Continues) { sb.Append("\\pard").Append(InCell(depth)).Append(CellEnd(depth)).Append('\n'); continue; }
+                if (slot.Cell is null || slot.Continues) { sb.Append("\\pard").Append(Place(depth)).Append(CellEnd(depth)).Append('\n'); continue; }
                 double cellWidth = offsets[slot.Col + slot.Span] - offsets[slot.Col];
                 cellWidth -= 2 * LayoutEngine.SidePadding(t.CellPadding, cellWidth);
                 _rightEdge = cellWidth;
@@ -581,6 +603,6 @@ internal sealed class RtfWriter
             else (_nested ? sb.Append(definition) : sb).Append("\\row\n");
         }
         _rightEdge = savedRight;
-        sb.Append("\\pard").Append(around).Append("\\sb0\\sa0\\sl-").Append(Math.Max(1, Twips(t.SpaceAfter))).Append("\\slmult0\\fs2").Append(end).Append('\n');
+        sb.Append("\\pard").Append(Place(outside)).Append("\\sb0\\sa0\\sl-").Append(Math.Max(1, Twips(t.SpaceAfter))).Append("\\slmult0\\fs2").Append(end).Append('\n');
     }
 }
