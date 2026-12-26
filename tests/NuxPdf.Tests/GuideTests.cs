@@ -549,7 +549,32 @@ public static class GuideTests
             Equal(4, Regex.Matches(content, @"/P <</MCID").Count, "paragraphs in the page content: three lines of text and the banner");
         },
         ["TableBasics"] = run => Pages(run, "table.pdf", 1),
-        ["TableBordersAndColors"] = run => Pages(run, "table-styled.pdf", 1),
+        ["TableFromObjects"] = run =>
+        {
+            var texts = PageContent.OfAll(run.Bytes("order-lines.pdf")).Single().Texts;
+            Equal("Item|Description|Quantity|Price|Delivery|Amount|BN-120|Park bench, oak|4|389.50|9 Mar 2027|1,558.00|PL-004|Hedge plants, hornbeam|250|1.35|337.50|Total|1,895.50",
+                string.Join("|", texts.Select(text => text.Value)), "the texts, with an empty cell where the date is null");
+            // The amounts end at the right margin, 540, less the padding of 4. "Total" is at the left of the table.
+            foreach (var text in texts.Where(text => text.Value is "Amount" or "1,558.00" or "337.50" or "1,895.50")) Close(536, text.Right, 0.01, text.Value);
+            Close(76, texts.Single(text => text.Value == "Total").X, 0.01, "Total");
+        },
+        ["TableGroupsFromObjects"] = run =>
+        {
+            var pdf = run.Open("deals.pdf");
+            var page = PageContent.Of(pdf.Pages.Single());
+            Equal("Customer|E-mail|Revenue|Margin|North|Fairhaven Boats|Second year|office@fairhaven.example|18,200|4,100|Tidewater Tours|9,400|-350|Total North|27,600|3,750|" +
+                "South|Hillside Farm|info@hillside.example|12,750|2,980|Total South|12,750|2,980", string.Join("|", page.Texts.Select(text => text.Value)));
+            Equal("-350", string.Join(", ", page.Texts.Where(text => text.Color.R > 0.6).Select(text => text.Value)), "in red");
+            Equal(8.0, page.Texts.Single(text => text.Value == "Second year").Size, "the smaller line");
+            // The links are underlined.
+            Equal(7, page.Lines.Where(line => line.Width == 0.5).Select(line => Math.Round(line.Y1, 2)).Distinct().Count(), "a line beneath each of the seven rows under the header");
+            True(page.Lines.All(line => line.IsHorizontal), "and no other");
+        },
+        ["TableBordersAndColors"] = run =>
+        {
+            var lines = PageContent.OfAll(run.Bytes("table-styled.pdf")).Single().Lines;
+            Equal("0.5, 0.5, 0.5, 0.5, 1, 1", string.Join(", ", lines.Select(line => line.Width.ToString(CultureInfo.InvariantCulture))), "thin lines beneath two rows of two cells, and one above the total");
+        },
         ["TableSpans"] = run =>
         {
             // In the order they are drawn: Monday, Morning, Algebra, Room 12, Biology, Lab 3.

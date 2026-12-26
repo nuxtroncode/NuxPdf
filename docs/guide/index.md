@@ -14,7 +14,7 @@ One page for each task. Every program on these pages is whole, and the tests of 
 - [Good documents](good-documents.md): what an invoice, a report, a letter, a price list and other common kinds need and what is easily forgotten, and three designed looks to start from.
 - [Rebuild a PDF from an example](rebuild-from-an-example.md): give an assistant a PDF, a screenshot or a photo, and have it write the code for your own data. A side bar beneath a table that grows.
 - [Text and paragraphs](text-and-paragraphs.md): headings, bold and italic text, alignment, indents, spacing, borders around a paragraph, lists, links, tab stops and named styles.
-- [Tables](tables.md): columns, header rows that repeat on every page, borders and colors, cells that span, rows of an exact height, and tables over many pages.
+- [Tables](tables.md): columns, a table from a list of objects, header rows that repeat on every page, borders and colors, cells that span, rows of an exact height, and tables over many pages.
 - [Page size, margins, headers and footers](page-setup.md): paper size, landscape pages, margins, headers and footers with page numbers, and sections.
 - [Images](images.md): PNG and JPEG pictures from a file, a stream or bytes, with the description a screen reader needs.
 - [Fonts](fonts.md): the three font families that come with NuxPdf, your own fonts by name, and what happens when a font is not there.

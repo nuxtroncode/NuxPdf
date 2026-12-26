@@ -1,0 +1,97 @@
+using System.Globalization;
+using NuxPdf;
+using NuxPdf.Layout;
+
+public static class TypedTableSamples
+{
+    public static void TableFromObjects()
+    {
+        #region Sample: TableFromObjects
+        var lines = new List<OrderLine>
+        {
+            new("BN-120", "Park bench, oak", 4, 389.50m, new DateOnly(2027, 3, 9)),
+            new("PL-004", "Hedge plants, hornbeam", 250, 1.35m, null),
+        };
+
+        var doc = new Document { Title = "Order", Language = "en-GB" };
+        var section = doc.AddSection();
+
+        // The culture that numbers and dates are written with is said once, here.
+        var table = section.AddTable<OrderLine>(CultureInfo.GetCultureInfo("en-GB"));
+        table.AddColumn("Item", line => line.Sku, width: 60);
+        table.AddColumn("Description", line => line.Description);
+        // A number stands at the right by itself. A value that is null leaves its cell empty.
+        table.AddColumn("Quantity", line => line.Quantity, "N0", width: 60);
+        table.AddColumn("Price", line => line.Price, "N2", width: 60);
+        table.AddColumn("Delivery", line => line.Delivery, "d MMM yyyy", width: 75);
+        table.AddColumn("Amount", line => line.Quantity * line.Price, "N2", width: 75);
+
+        // One row for each object. With no objects: one row that says so, across the table.
+        table.AddRows(lines, "Nothing was ordered.");
+        // "Total" covers the columns before the amount. The row above stays on the page of the total.
+        var total = table.AddTotalRow("Total", lines.Sum(line => line.Quantity * line.Price));
+        total.TextStyle = new TextStyle { Bold = true };
+
+        doc.Save("order-lines.pdf");
+        #endregion
+    }
+
+    #region Types: TableFromObjects
+    public record OrderLine(string Sku, string Description, int Quantity, decimal Price, DateOnly? Delivery);
+    #endregion
+
+    public static void TableGroupsFromObjects()
+    {
+        #region Sample: TableGroupsFromObjects
+        var deals = new List<Deal>
+        {
+            new("North", "Fairhaven Boats", "office@fairhaven.example", 18200m, 4100m, "Second year"),
+            new("North", "Tidewater Tours", null, 9400m, -350m, null),
+            new("South", "Hillside Farm", "info@hillside.example", 12750m, 2980m, null),
+        };
+        var loss = new TextStyle { Color = PdfColor.FromHex("#B3261E") };
+        var small = new TextStyle { Size = 8, Color = PdfColor.Gray };
+
+        var doc = new Document { Title = "Deals by region", Language = "en-US" };
+        var table = doc.AddSection().AddTable<Deal>(CultureInfo.GetCultureInfo("en-US"));
+        table.Border = null;
+        table.RowBorder = new PdfPen(PdfColor.LightGray, 0.5);
+
+        // cell: is called for each cell, after its text is in it. Here it adds a smaller line beneath the text.
+        table.AddColumn("Customer", deal => deal.Customer, cell: (cell, deal) =>
+        {
+            if (deal.Note is { } note) cell.AddParagraph(note).TextStyle = small;
+        });
+        // Without a value the cell is empty, and yours to fill: a link, a picture, text in two styles.
+        table.AddColumn("E-mail", (cell, deal) =>
+        {
+            if (deal.Email is { } email) cell.AddParagraph().AddLink(email, "mailto:" + email);
+        }, width: 150);
+        table.AddColumn("Revenue", deal => deal.Revenue, "N0", width: 70);
+        // A color that depends on the value.
+        table.AddColumn("Margin", deal => deal.Margin, "N0", width: 70, cell: (cell, deal) =>
+        {
+            if (deal.Margin < 0) cell.TextStyle = loss;
+        });
+
+        // A group is a loop of your own: its name across the table, its rows, its total.
+        foreach (var region in deals.GroupBy(deal => deal.Region))
+        {
+            var name = table.AddSpanningRow(region.Key);
+            name.TextStyle = new TextStyle { Bold = true };
+            name.KeepWithNext = true;                 // the name is never the last row of a page
+            table.AddRows(region);
+            // The values go into the last columns, here Revenue and Margin.
+            table.AddTotalRow($"Total {region.Key}", region.Sum(deal => deal.Revenue), region.Sum(deal => deal.Margin));
+        }
+        // With groups, the row for no objects is yours.
+        if (deals.Count == 0) table.AddSpanningRow("No deals in this period.");
+
+        doc.Save("deals.pdf");
+        #endregion
+    }
+
+    #region Types: TableGroupsFromObjects
+    public record Deal(string Region, string Customer, string? Email, decimal Revenue, decimal Margin, string? Note);
+    #endregion
+}

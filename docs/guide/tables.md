@@ -1,6 +1,6 @@
 ---
 title: Tables
-description: Columns, header rows that repeat on every page, borders and colors, cells that span, rows of an exact height, tables over many pages, and rows kept together.
+description: Columns, a table from a list of objects, repeated header rows, borders and colors, cells that span, exact row heights, long tables, and rows kept together.
 order: 30
 ---
 
@@ -61,6 +61,139 @@ doc.Save("table.pdf");
   of more than 60 without a place to break, and Chinese, Japanese, Korean, Thai and other scripts that break between any two characters. Nor does
   text outside a table.
 
+## A table from a list of objects
+
+When the rows come from a list of your own objects, such as the lines of an invoice, say each column once: its
+header, the value it shows of an object, and how that value is written.
+
+```csharp sample=TableFromObjects
+using System.Globalization;
+using NuxPdf;
+using NuxPdf.Layout;
+
+var lines = new List<OrderLine>
+{
+    new("BN-120", "Park bench, oak", 4, 389.50m, new DateOnly(2027, 3, 9)),
+    new("PL-004", "Hedge plants, hornbeam", 250, 1.35m, null),
+};
+
+var doc = new Document { Title = "Order", Language = "en-GB" };
+var section = doc.AddSection();
+
+// The culture that numbers and dates are written with is said once, here.
+var table = section.AddTable<OrderLine>(CultureInfo.GetCultureInfo("en-GB"));
+table.AddColumn("Item", line => line.Sku, width: 60);
+table.AddColumn("Description", line => line.Description);
+// A number stands at the right by itself. A value that is null leaves its cell empty.
+table.AddColumn("Quantity", line => line.Quantity, "N0", width: 60);
+table.AddColumn("Price", line => line.Price, "N2", width: 60);
+table.AddColumn("Delivery", line => line.Delivery, "d MMM yyyy", width: 75);
+table.AddColumn("Amount", line => line.Quantity * line.Price, "N2", width: 75);
+
+// One row for each object. With no objects: one row that says so, across the table.
+table.AddRows(lines, "Nothing was ordered.");
+// "Total" covers the columns before the amount. The row above stays on the page of the total.
+var total = table.AddTotalRow("Total", lines.Sum(line => line.Quantity * line.Price));
+total.TextStyle = new TextStyle { Bold = true };
+
+doc.Save("order-lines.pdf");
+
+public record OrderLine(string Sku, string Description, int Quantity, decimal Price, DateOnly? Delivery);
+```
+
+- `section.AddTable<OrderLine>(culture)` makes a `Table<OrderLine>`. It is a `Table`: everything on this page works on
+  it, and its rows and cells are ordinary ones. `table.AddRow("a", "b")` still adds a row from texts.
+- `AddColumn(header, value, format, width, alignment)` adds a column. `value` is a function of one object. A text is
+  shown as it is. A number or a date is written with `format` and the culture of the table, never that of the computer.
+  Anything else is shown as its `ToString()` gives it. `null` leaves the cell empty: write `line => line.Phone ?? "none"` for
+  a text in its place.
+- A column whose function gives a number (`int`, `decimal`, `double` and the like) is aligned at the right, any other at
+  the left, unless you give an `alignment`. A function that makes the text itself, such as `line => $"{line.Quantity} kg"`, gives a
+  text, and writes its numbers as the computer does: use `line.Quantity.ToString("N0", culture)` inside it.
+- The headers are in `table.HeaderRow`, a row like the one `AddHeaderRow` adds. Give it your look:
+  `table.HeaderRow.Background = accent;`.
+- `AddRows(objects, emptyText)` reads the sequence once, adds a row for each object and returns how many there were. With
+  none, it adds one row with `emptyText` across the table, or no row when you leave `emptyText` out.
+- `AddRow(object)` adds the row of one object and returns it, for what depends on the object, such as its `Background`.
+- **Add every column before the first object.** One added later throws `InvalidOperationException`. The values are read when
+  the row is added: a later change to the object does not change the table.
+- When a function or a format fails, `AddRow` and `AddRows` throw `InvalidOperationException`. It names the object by its
+  number and the column by its header, and has the first exception as its `InnerException`. An object that is `null` throws
+  `ArgumentNullException`. The table is then as it was before the call.
+
+### Groups, totals, and cells that depend on the object
+
+```csharp sample=TableGroupsFromObjects
+using System.Globalization;
+using NuxPdf;
+using NuxPdf.Layout;
+
+var deals = new List<Deal>
+{
+    new("North", "Fairhaven Boats", "office@fairhaven.example", 18200m, 4100m, "Second year"),
+    new("North", "Tidewater Tours", null, 9400m, -350m, null),
+    new("South", "Hillside Farm", "info@hillside.example", 12750m, 2980m, null),
+};
+var loss = new TextStyle { Color = PdfColor.FromHex("#B3261E") };
+var small = new TextStyle { Size = 8, Color = PdfColor.Gray };
+
+var doc = new Document { Title = "Deals by region", Language = "en-US" };
+var table = doc.AddSection().AddTable<Deal>(CultureInfo.GetCultureInfo("en-US"));
+table.Border = null;
+table.RowBorder = new PdfPen(PdfColor.LightGray, 0.5);
+
+// cell: is called for each cell, after its text is in it. Here it adds a smaller line beneath the text.
+table.AddColumn("Customer", deal => deal.Customer, cell: (cell, deal) =>
+{
+    if (deal.Note is { } note) cell.AddParagraph(note).TextStyle = small;
+});
+// Without a value the cell is empty, and yours to fill: a link, a picture, text in two styles.
+table.AddColumn("E-mail", (cell, deal) =>
+{
+    if (deal.Email is { } email) cell.AddParagraph().AddLink(email, "mailto:" + email);
+}, width: 150);
+table.AddColumn("Revenue", deal => deal.Revenue, "N0", width: 70);
+// A color that depends on the value.
+table.AddColumn("Margin", deal => deal.Margin, "N0", width: 70, cell: (cell, deal) =>
+{
+    if (deal.Margin < 0) cell.TextStyle = loss;
+});
+
+// A group is a loop of your own: its name across the table, its rows, its total.
+foreach (var region in deals.GroupBy(deal => deal.Region))
+{
+    var name = table.AddSpanningRow(region.Key);
+    name.TextStyle = new TextStyle { Bold = true };
+    name.KeepWithNext = true;                 // the name is never the last row of a page
+    table.AddRows(region);
+    // The values go into the last columns, here Revenue and Margin.
+    table.AddTotalRow($"Total {region.Key}", region.Sum(deal => deal.Revenue), region.Sum(deal => deal.Margin));
+}
+// With groups, the row for no objects is yours.
+if (deals.Count == 0) table.AddSpanningRow("No deals in this period.");
+
+doc.Save("deals.pdf");
+
+public record Deal(string Region, string Customer, string? Email, decimal Revenue, decimal Margin, string? Note);
+```
+
+- `table.AddSpanningRow(text)` adds a row with one cell across the table, with its text at the left. Every table has it.
+  Add the columns first: the cell covers those there are.
+- `table.AddTotalRow(label, values)` adds a row with the label at the left and the values in the **last** columns, from left
+  to right. The label covers the columns that get no value. A number or a date is written in the format of its column, a text
+  as it is, and `null` leaves its cell empty.
+- **`AddTotalRow` also sets `KeepWithNext` on the row above**, so that a total is never alone at the top of a page. The new row
+  has no look of its own.
+- Values in an array of numbers are given as objects: `table.AddTotalRow("Total", sums.Cast<object?>().ToArray())`.
+- A table does not sort, group or add up: do that with your list, before you add the rows.
+
+### What it does not do
+
+- `T` has to be a type with a name. An anonymous type, from `Select(x => new { ... })`, cannot be written between the
+  angle brackets: make it a `record`.
+- No column is as wide as its content: give the narrow columns a width, and look at `doc.Warnings` for `ColumnTooNarrow`.
+- It does not read properties by their names, and there are no attributes to put on a class: a column is always a function.
+
 ## Borders and colors
 
 ```csharp sample=TableBordersAndColors
@@ -71,8 +204,9 @@ var doc = new Document { Title = "Invoice" };
 var section = doc.AddSection();
 
 var table = section.AddTable();
-// No lines around the cells. A cell can still have lines of its own.
+// No lines around the cells, but a thin one beneath each row. A cell can still have lines of its own.
 table.Border = null;
+table.RowBorder = new PdfPen(PdfColor.LightGray, 0.5);
 table.CellPadding = 6;
 table.AddColumn();
 table.AddColumn(90, TextAlignment.Right);
@@ -98,6 +232,7 @@ doc.Save("table-styled.pdf");
 | Set on | Property | What it does |
 |---|---|---|
 | the table | `Border` | The pen for the lines around every cell, or `null` for none |
+| the table | `RowBorder` | The pen for a line beneath each row that is not a header row; `null`, as it is at first, for none |
 | the table | `CellPadding` | The space inside each cell, in points |
 | the table, a row, a cell | `TextStyle` | A `TextStyle` for the text in it |
 | a row, a cell | `Background` | A fill color |
@@ -106,6 +241,13 @@ doc.Save("table-styled.pdf");
 | a row | `Height` | The exact height of the row, in points; see "Rows of an exact height" |
 | a cell | `Borders` | Its own lines: `Left`, `Top`, `Right`, `Bottom`, or `Borders.All(pen)` |
 | a cell | `Alignment`, `VerticalAlignment` | Where its content sits |
+
+- A new table has a thin gray `Border`. For lines beneath the rows and no others, set `Border = null` and a `RowBorder`, as
+  above. With both, `RowBorder` is the line beneath each row and `Border` draws the rest.
+- A cell with `Borders` of its own has only those, not the lines of the table. So the total above has a line over it and none
+  beneath, and `cell.Borders = Borders.None` takes the line away from one cell, such as the name of a group.
+- The last row has the line too, and so has each part of a row that is divided between pages. A table inside a cell has a
+  `RowBorder` of its own. For a line beneath the header row, give the cells of that row `Borders`.
 
 ## Cells that span columns or rows
 
