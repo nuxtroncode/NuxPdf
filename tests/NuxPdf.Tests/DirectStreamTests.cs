@@ -354,7 +354,7 @@ public static class DirectStreamTests
         Assert.Equal(file, doc.ToArray());
         Assert.Same(outer, doc.Catalog["X"]);
         var back = PdfDocument.Open(file);
-        Assert.Empty(back.Warnings.Where(warning => !warning.Message.Contains("Ring")));
+        Assert.DoesNotContain(back.Warnings, warning => !warning.Message.Contains("Ring"));
         Assert.Equal("THE-STREAM", TextOf(back.Catalog.Get("X")));
         Assert.Same(back.Catalog.Get("X"), back.Catalog.Get("Y"));
         Assert.Equal("Yes", back.Catalog.GetDict("Z")!.GetName("Mine"));
