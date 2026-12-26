@@ -359,8 +359,11 @@ public static class AccessibilityTests
         quote.StructureType = "BlockQuote";
         Numbered(quote, "a)");
         Numbered(s.AddTable().AddRow().AddCell("").AddHeading("In a cell", 6), "7");
+        var plain = s.AddParagraph("Without a level");
+        plain.StructureType = "H";
+        Numbered(plain, "8");
         var pdf = doc.Render();
-        Equal("H1(Lbl) L(LI(Lbl LBody) LI(Lbl LBody)) H2(Lbl) L(LI(Lbl LBody) LI(Lbl LBody)) H3(Lbl) L(LI(Lbl LBody)) Table(TR(TD(H6(Lbl))))",
+        Equal("H1(Lbl) L(LI(Lbl LBody) LI(Lbl LBody)) H2(Lbl) L(LI(Lbl LBody) LI(Lbl LBody)) H3(Lbl) L(LI(Lbl LBody)) Table(TR(TD(H6(Lbl)))) H(Lbl)",
             TagsIn(pdf.Structure.Root));
         // The number is read first, then the text.
         var texts = PageContent.OfAll(pdf.ToArray())[0].Texts;
