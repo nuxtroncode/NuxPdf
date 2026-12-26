@@ -915,7 +915,10 @@ public sealed class PdfFormField
     /// </summary>
     public bool IsReadOnly => (Flags & 1) != 0;
 
-    /// <summary>The current value: text for text and choice fields, the selected state name for buttons.</summary>
+    /// <summary>
+    /// The current value: text for text and choice fields, the selected state name for buttons. Null when the field has none,
+    /// and for a list in which several options are chosen: those are in the dictionary of the field alone (<c>/V</c>).
+    /// </summary>
     /// <remarks>
     /// A long value may be stored as a stream. It is a text string all the same and is read like one, see
     /// <see cref="PdfString.ToText"/>.
@@ -926,7 +929,20 @@ public sealed class PdfFormField
     /// before count towards.
     /// </exception>
     /// <exception cref="PdfNotSupportedException">The value is stored as a stream that is packed in a way NuxPdf cannot unpack.</exception>
-    public string? Value => Inherited("V") is var value && value is PdfName name ? name.Value : _form.Texts.Of(value);
+    public string? Value
+    {
+        get
+        {
+            var value = Inherited("V");
+            // A list that takes several values may keep the one it has in an array.
+            if (value is PdfArray { Count: 1 } one && one[0] is PdfString only && Type == PdfFieldType.Choice) value = only;
+            return value is PdfName name ? TextOf(name.Value) : _form.Texts.Of(value);
+        }
+    }
+
+    // The states are looked through only for a name that is not UTF-8.
+    private string TextOf(string name) => !NameText.HasOtherBytes(name) ? name
+        : Type is PdfFieldType.CheckBox or PdfFieldType.RadioGroup ? ReadStates().TextOf(name) : NameText.Readable(name);
 
     internal IEnumerable<PdfDictionary> Widgets()
     {
@@ -942,14 +958,25 @@ public sealed class PdfFormField
     /// For check boxes and radio groups: the names of the "on" states. Empty for every other field; what a drop-down or a
     /// list can be set to is in <see cref="Options"/>.
     /// </summary>
+    /// <remarks>
+    /// A name that the file does not have in UTF-8, as the format asks, is read as its other texts are: <c>ä</c> is an ä.
+    /// <see cref="SetValue"/> takes that text and <see cref="Value"/> gives it. Only where two states of the field would read
+    /// the same does one have characters in place of its bytes that are no text (U+DC80 to U+DCFF).
+    /// <para>
+    /// A form can call its states <c>0</c>, <c>1</c> and so on, and have a text for each button beside them (<c>/Opt</c>).
+    /// The numbers are given here. <see cref="SetValue"/> takes such a text too, where it is not the name of a state.
+    /// </para>
+    /// </remarks>
     public IReadOnlyList<string> States
     {
         get
         {
             if (Type is not (PdfFieldType.CheckBox or PdfFieldType.RadioGroup)) return new List<string>();
-            return _form.States.Of(AllWidgets().Select(one => one.Widget));
+            return ReadStates().Texts;
         }
     }
+
+    private StateTexts ReadStates() => _form.States.Of(AllWidgets().Select(one => one.Widget));
 
     /// <summary>
     /// For drop-downs and lists: the values of the options, in the order of the file, each for
@@ -1132,7 +1159,8 @@ public sealed class PdfFormField
     /// A value that the form does not allow, as it is none of the <see cref="Options"/> of a field that takes no other or is
     /// longer than <see cref="MaxLength"/>, is stored too, and <see cref="PdfDocument.Warnings"/> says so until the field is
     /// set to one that is allowed: see <see cref="PdfWarningKind.FieldValueNotAllowed"/>. A radio group or a check box
-    /// refuses such a value instead.
+    /// refuses such a value instead. It takes the name of a state, and the text that the form has for one (<c>/Opt</c>)
+    /// where no state has that name: see <see cref="States"/>.
     /// </para>
     /// <para>
     /// Where the form is in the file as an XFA form too, that one is taken out, as it would keep the old value, and
@@ -1194,6 +1222,9 @@ public sealed class PdfFormField
             {
                 if (w.Get("DA") is PdfString) entry.FontOf(w, out _);
                 w.Get("Q");
+                BorderOf(w);
+                foreach (string color in new[] { "BG", "BC" })
+                    if (w.GetDict("MK")?.GetArray(color) is { Count: 1 or 3 or 4 } parts) for (int i = 0; i < parts.Count; i++) parts.Number(i);
             }
         }
         string? whyNot = WhyNotAllowed(value, options);
@@ -1258,8 +1289,15 @@ public sealed class PdfFormField
     {
         // Looked up, and not listed: any number of fields can share the states of one.
         var everywhere = StateOf(AllWidgets().Select(one => one.Widget), state);
-        if (state is not (null or "Off") && everywhere is { First: not null, Has: false } && States is var all)
-            throw new ArgumentException($"Field '{PdfForm.Cut(Name)}' has no state '{PdfForm.Cut(state)}'. Available: {string.Join(", ", all.Take(10).Select(PdfForm.Cut))}{(all.Count > 10 ? $", and {all.Count - 10} more" : "")}.", "value");
+        if (state is not (null or "Off") && everywhere is { First: not null, Has: false })
+        {
+            var texts = ReadStates();
+            var all = texts.Texts;
+            // What the file calls the state goes on from here, and not what a program calls it.
+            state = texts.NameOf(state) ?? StateOfOption(state)
+                ?? throw new ArgumentException($"Field '{PdfForm.Cut(Name)}' has no state '{PdfForm.Cut(state)}'. Available: {string.Join(", ", all.Take(10).Select(one => PdfForm.Cut(one) + (OptionOf(texts.NameOf(one) ?? one) is { } text && text != one ? $" ({PdfForm.Cut(text)})" : "")))}{(all.Count > 10 ? $", and {all.Count - 10} more" : "")}.", "value");
+            everywhere.Has = true;
+        }
         // A list of widgets that several entries share is gone through once, and gives each of them the same state.
         var shared = _doubles is null ? null : new Dictionary<PdfArray, string>(ReferenceEqualityComparer.Instance);
         var plan = new List<(PdfFormField Entry, string State, bool Walk)>();
@@ -1269,7 +1307,7 @@ public sealed class PdfFormField
             if (kids is not null && shared!.TryGetValue(kids, out string? known)) { plan.Add((entry, known, false)); continue; }
             var own = _doubles is null ? everywhere : StateOf(entry.Widgets(), state);
             if (state is not (null or "Off") && own is { First: not null, Has: false })
-                throw new PdfNotSupportedException($"Field '{PdfForm.Cut(Name)}' cannot be set to the state '{PdfForm.Cut(state)}': the file has several fields of this name, and the boxes of one of them have no such state, so the page could not show the value in every place. Nothing has been changed. {nameof(SetChecked)} checks every box of a check box of this name, each with its own state.");
+                throw new PdfNotSupportedException($"Field '{PdfForm.Cut(Name)}' cannot be set to the state '{PdfForm.Cut(TextOf(state))}': the file has several fields of this name, and the boxes of one of them have no such state, so the page could not show the value in every place. Nothing has been changed. {nameof(SetChecked)} checks every box of a check box of this name, each with its own state.");
             string takes = state ?? own.First ?? everywhere.First ?? "Yes";
             if (kids is not null) shared![kids] = takes;
             plan.Add((entry, takes, true));
@@ -1286,6 +1324,54 @@ public sealed class PdfFormField
             }
         }
     }
+
+    /// <summary>
+    /// The buttons of an entry that the file gives a text of their own beside the name of their state (/Opt, ISO 32000-1,
+    /// 12.7.4.2.3), which is often a number then: each with its state and its text, in the order of the buttons. A button
+    /// is left out where it is not certain that the text is its own: one with no state or several, or whose number names
+    /// another text of the list than its place does, as after a button was taken out.
+    /// </summary>
+    private IEnumerable<(string State, string Text)> ButtonOptions()
+    {
+        if (Inherited("Opt") is not PdfArray { Count: > 0 } opt) yield break;
+        var texts = new TextsOnce(_form.Texts);
+        string? TextAt(int at) => at < opt.Count && opt[at] is PdfString s ? texts.Of(s) : null;
+        var kids = _dict.GetArray("Kids");
+        for (int i = 0; i < Math.Min(opt.Count, kids?.Count ?? 1); i++)
+        {
+            if (TextAt(i) is not { } text || (kids is null ? _dict : kids[i]) is not PdfDictionary button || button.GetDict("AP")?.Get("N") is not PdfDictionary n) continue;
+            var states = n.Entries.Keys.Where(IsState).Take(2).ToList();
+            if (states.Count != 1) continue;
+            if (int.TryParse(states[0], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int number) && number != i && TextAt(number) is { } other && other != text) continue;
+            yield return (states[0], text);
+        }
+    }
+
+    /// <summary>The state of the buttons that have a text, or null where none has it, or not all that have it are of one state, in every entry.</summary>
+    private string? StateOfOption(string text)
+    {
+        // An empty text says nothing of a button.
+        if (text.Length == 0) return null;
+        string? state = null;
+        // Entries that share their buttons and texts are looked at once, so that no file makes the work the square of its size.
+        var shared = _doubles is null ? null : new HashSet<(PdfArray?, PdfObject?)>();
+        foreach (var entry in Entries())
+        {
+            if (shared is not null && entry._dict.GetArray("Kids") is { } kids && !shared.Add((kids, entry.Inherited("Opt")))) continue;
+            bool has = false;
+            foreach (var (its, option) in entry.ButtonOptions())
+            {
+                if (option != text) continue;
+                if (its != (state ??= its)) return null;
+                has = true;
+            }
+            if (!has) return null;
+        }
+        return state;
+    }
+
+    /// <summary>The text of a state, for a message.</summary>
+    private string? OptionOf(string state) => ButtonOptions().Where(option => option.State == state).Select(option => option.Text).FirstOrDefault();
 
     /// <summary>
     /// Draws what a text field, a drop-down or a list shows on one widget, for <see cref="SetValue"/> and for
@@ -1338,7 +1424,7 @@ public sealed class PdfFormField
         double w = Math.Abs(rect.Number(2) - rect.Number(0)), h = Math.Abs(rect.Number(3) - rect.Number(1));
         // The size of the appearance is written whatever it shows.
         Num(w); Num(h);
-        var sb = Background(widget, w, h);
+        var sb = Background(widget, w, h, out double border);
         why = null;
         if (bare) return sb.Length > 0 ? Finish(sb, w, h, null) : null;
         if (text && (Flags & Password) != 0) return Finish(sb, w, h, null);
@@ -1352,7 +1438,7 @@ public sealed class PdfFormField
             turned = (turn.AsInt % 360 + 360) % 360;
             if (turned % 90 != 0 || turn.Value != turn.AsInt) { why = "its widget is turned by something other than a quarter turn"; return null; }
             // It is laid out upright, in a box as wide as the side its lines run along, and the appearance is turned.
-            if (turned != 180) { (w, h) = (h, w); sb = Background(widget, w, h); }
+            if (turned != 180) { (w, h) = (h, w); sb = Background(widget, w, h, out border); }
         }
         var chosen = builtIn ? BuiltInFont(widget, out why) : FontOf(widget, out why);
         _fontStands = chosen is null && !builtIn;
@@ -1511,26 +1597,61 @@ public sealed class PdfFormField
 
         // A character of a comb may take the whole width of its box, up to the edge of the field.
         double edge = places is null ? 1 : 0;
+        var lines = list ? rows.Select(row => Drawable(row.Text)).ToList() : multiline ? Wrapped() : [shown];
+        double baseline = (h - size) / 2 + size * 0.22, beside = 2, top = 2;
+        // What a border wider than 1 point would cover of the text: the text goes aside where it has room, and the border is
+        // drawn no wider than what is left. So all that shows with the thinnest border shows with every other.
+        if (sb.Length > 0 && lines.Count > 0)
+        {
+            const double Apart = 0.5, Tail = 0.22, Accent = 0.22;
+            double block = lines.Count * leading;
+            if (border > 1 && (list || multiline)) top = Math.Clamp((h - block) / 2, 2, border + 1);
+            double first = multiline ? h - top - size * 0.9 : baseline, last = multiline ? first - (lines.Count - 1) * leading : baseline;
+            // The row of a chosen option is coloured from one side to the other.
+            double above = list ? top : h - first - size * (Math.Max(f.Face.CapHeight, 0.72) + (lines.TrueForAll(line => Ascii.IsValid(line)) ? 0 : Accent)) - Apart;
+            double below = list ? h - top - block : last - size * Tail - Apart;
+            sb = Background(widget, w, h, out border, above, below);
+            var measure = new PdfFont(f.Face, size);
+            double sides = double.PositiveInfinity;
+            if (places is null)
+            {
+                double widest = lines.Max(measure.MeasureWidth);
+                if (border > 1) beside = Math.Clamp((w - widest) / 2, 2, border + 1);
+                double start = StartOfLine(quadding, w, beside, widest);
+                sides = Math.Min(start, w - start - widest) - Apart;
+            }
+            else
+            {
+                int i = 0;
+                foreach (var rune in shown.EnumerateRunes())
+                {
+                    double middle = places.Middle(i++);
+                    sides = Math.Min(sides, Math.Min(middle, w - middle) - measure.MeasureWidth(rune.ToString()) / 2 - Apart);
+                }
+            }
+            sb = Background(widget, w, h, out border, above, below, sides);
+        }
         sb.Append("/Tx BMC q ").Append(Num(edge)).Append(' ').Append(Num(edge)).Append(' ').Append(Num(Math.Max(0, w - 2 * edge))).Append(' ').Append(Num(Math.Max(0, h - 2 * edge))).Append(" re W n ");
+        double bar = Math.Max(1, border);
         foreach (var row in rows.Where(row => choice!.Picked.Contains(row.Option)))
-            sb.Append("q 0.6 0.75 0.85 rg 1 ").Append(Num(row.Top - leading)).Append(' ').Append(Num(Math.Max(0, w - 2)))
+            sb.Append("q 0.6 0.75 0.85 rg ").Append(Num(bar)).Append(' ').Append(Num(row.Top + 2 - top - leading)).Append(' ').Append(Num(Math.Max(0, w - 2 * bar)))
               .Append(' ').Append(Num(leading)).Append(" re f Q ");
         sb.Append("BT ").Append(f.Operators(size)).Append(' ');
         void Show(string line, double y, bool ofValue = true)
         {
-            double end = ShowLine(sb, f, size, quadding, w, line, y);
+            double end = ShowLine(sb, f, size, quadding, w, beside, line, y);
             if (ofValue && !IsCut) IsCut = CutOff(f, size, line, end, y, w, h, edge);
         }
         // Of a list, only the chosen options are its value: that others are cut, or are further up or down, loses nothing.
-        if (list) foreach (var row in rows) Show(Drawable(row.Text), row.Top - size * 0.9, choice!.Picked.Contains(row.Option));
+        if (list) for (int i = 0; i < rows.Count; i++) Show(lines[i], rows[i].Top + 2 - top - size * 0.9, choice!.Picked.Contains(rows[i].Option));
         else if (multiline)
         {
-            double y = h - 2 - size * 0.9;
-            foreach (string line in Wrapped()) { Show(line, y); y -= leading; }
+            double y = h - top - size * 0.9;
+            foreach (string line in lines) { Show(line, y); y -= leading; }
         }
         else
         {
-            double y = (h - size) / 2 + size * 0.22;
+            double y = baseline;
             if (places is null) Show(shown, y);
             else
             {
@@ -2134,16 +2255,63 @@ public sealed class PdfFormField
         return new ReadFont(new FieldFace(glyphs, capitals > 0 ? capitals : 660), null);
     }
 
-    /// <summary>The widget's background and border, which the old appearance carried.</summary>
-    private static StringBuilder Background(PdfDictionary widget, double w, double h)
+    /// <summary>
+    /// The widget's background and border, which the old appearance carried. <paramref name="border"/> is what the border
+    /// takes at the left and the right of the field. Above, below and beside the text it takes no more than the room there,
+    /// but for the 1 point that it always had.
+    /// </summary>
+    private static StringBuilder Background(PdfDictionary widget, double w, double h, out double border, double above = double.PositiveInfinity, double below = double.PositiveInfinity, double beside = double.PositiveInfinity)
     {
+        border = 0;
         var sb = new StringBuilder();
-        if (widget.GetDict("MK") is { } mk)
+        if (widget.GetDict("MK") is not { } mk) return sb;
+        if (ColorOps(mk.GetArray("BG"), fill: true) is { } bg) sb.Append(bg).Append("0 0 ").Append(Num(w)).Append(' ').Append(Num(h)).Append(" re f ");
+        if (ColorOps(mk.GetArray("BC"), fill: false) is not { } bc) return sb;
+        var (width, style, dashes) = BorderOf(widget);
+        // One that is wider than the field has room for fills it.
+        if (width > 1) width = Math.Min(width, Math.Max(1, Math.Min(w, h) / 2));
+        double room = Math.Max(1, style == "U" ? below : Math.Min(Math.Min(above, below), beside));
+        // Raised or sunk, it takes its width twice.
+        bool twice = style is "B" or "I" && Math.Min(w, h) >= 4 * width;
+        if (twice && Math.Min(width, Math.Max(1, room / 2)) is var each && 2 * each <= room) width = each; else (twice, width) = (false, Math.Min(width, room));
+        string half = Num(width / 2);
+        sb.Append(bc).Append(Num(width)).Append(" w ");
+        if (style == "U")
         {
-            if (ColorOps(mk.GetArray("BG"), fill: true) is { } bg) sb.Append(bg).Append("0 0 ").Append(Num(w)).Append(' ').Append(Num(h)).Append(" re f ");
-            if (ColorOps(mk.GetArray("BC"), fill: false) is { } bc) sb.Append(bc).Append("1 w 0.5 0.5 ").Append(Num(w - 1)).Append(' ').Append(Num(h - 1)).Append(" re S ");
+            sb.Append("0 ").Append(half).Append(" m ").Append(Num(w)).Append(' ').Append(half).Append(" l S ");
+            return sb;
         }
+        border = width;
+        if (style == "D") sb.Append(dashes);
+        sb.Append(half).Append(' ').Append(half).Append(' ').Append(Num(w - width)).Append(' ').Append(Num(h - width)).Append(" re S ");
+        // Raised or sunk: inside the border one more of its width, light and dark, or dark and light.
+        if (!twice) return sb;
+        border = 2 * width;
+        string near = Num(width), inner = Num(2 * width), right = Num(w - width), innerRight = Num(w - 2 * width), top = Num(h - width), innerTop = Num(h - 2 * width);
+        sb.Append(style == "B" ? "1 g " : "0.5 g ").Append($"{near} {near} m {near} {top} l {right} {top} l {innerRight} {innerTop} l {inner} {innerTop} l {inner} {inner} l f ");
+        sb.Append(style == "B" ? "0.5 g " : "0.75 g ").Append($"{near} {near} m {right} {near} l {right} {top} l {innerRight} {innerTop} l {innerRight} {inner} l {inner} {inner} l f ");
         return sb;
+    }
+
+    /// <summary>
+    /// The width of a widget's border in points, its style (S, D, B, I or U) and the operator of its dashes: by its border style
+    /// (/BS), or where it has none by /Border (ISO 32000-1, 12.5.2 and 12.5.4). What neither says, or says wrongly, is 1 point, solid, and dashes of 3 points.
+    /// </summary>
+    private static (double Width, string Style, string Dashes) BorderOf(PdfDictionary widget)
+    {
+        var style = widget.GetDict("BS");
+        var older = style is null ? widget.GetArray("Border") : null;
+        var width = style is not null ? style.Get("W") : older is { Count: >= 3 } ? older[2] : null;
+        var dashes = style is not null ? style.GetArray("D") : older is { Count: >= 4 } ? older[3] as PdfArray : null;
+        string dash = "[3] 0 d ";
+        // Many widgets can share a list without end, and no border has more than a few lengths.
+        if (dashes is { Count: >= 1 and <= 10 } && Enumerable.Range(0, dashes.Count).Select(i => dashes[i] is PdfNumber n ? n.Value : -1).ToList() is var lengths && lengths.TrueForAll(one => one >= 0) && lengths.Exists(one => one >= 0.01))
+            dash = "[" + string.Join(' ', lengths.Select(one => Num(Math.Min(one, PdfGraphics.MaxNumber)))) + "] 0 d ";
+        string kind = style is not null ? style.GetName("S") ?? "S" : dashes is { Count: > 0 } ? "D" : "S";
+        // By the format a width of 0 is no border. But public forms that say 0 beside a color for the border show a thin line
+        // in the drawings they came with, and a field that lost it when it is set would look unlike the others.
+        if (width is PdfNumber { Value: >= 0 and < 0.001 }) return (1, "S", dash);
+        return (width is PdfNumber { Value: >= 0 } of ? of.Value : 1, kind, dash);
     }
 
     /// <summary>
@@ -2184,14 +2352,17 @@ public sealed class PdfFormField
         return false;
     }
 
-    /// <summary>One line of text with its baseline at <paramref name="y"/>, placed as the field's quadding says. Gives where it ends.</summary>
-    private static double ShowLine(StringBuilder sb, FieldFont f, double size, int quadding, double width, string line, double y)
+    /// <summary>One line of text with its baseline at <paramref name="y"/>, placed as the field's quadding says, so far from the sides. Gives where it ends.</summary>
+    private static double ShowLine(StringBuilder sb, FieldFont f, double size, int quadding, double width, double beside, string line, double y)
     {
         double textWidth = new PdfFont(f.Face, size).MeasureWidth(line);
-        double x = Math.Max(2, quadding switch { 1 => (width - textWidth) / 2, 2 => width - textWidth - 2, _ => 2 });
+        double x = StartOfLine(quadding, width, beside, textWidth);
         ShowText(sb, f, line, x, y);
         return x + textWidth;
     }
+
+    private static double StartOfLine(int quadding, double width, double beside, double textWidth)
+        => Math.Max(2, quadding switch { 1 => (width - textWidth) / 2, 2 => width - textWidth - beside, _ => beside });
 
     /// <summary>A text in one piece that starts at a point.</summary>
     private static void ShowText(StringBuilder sb, FieldFont f, string line, double x, double y)

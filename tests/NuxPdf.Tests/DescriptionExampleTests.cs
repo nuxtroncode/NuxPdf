@@ -80,9 +80,10 @@ public static class DescriptionExampleTests
         [nameof(DescriptionExamples.AddText)] = ("total.pdf", "", pdf => ContentOf(pdf.Pages.Single()).Contains("0.8 0 0 rg") && FontPrograms(pdf.ToArray()).Count == 2),
         [nameof(DescriptionExamples.AddNumbered)] = ("steps.pdf", "", pdf => Regex.Matches(ContentOf(pdf.Pages.Single()), "/Lbl ").Count == 3),
         [nameof(DescriptionExamples.AddTable)] = ("table.pdf", "", pdf => Texts(pdf).Select(text => text.Tag).Order().SequenceEqual(["TD", "TD", "TH", "TH"])
-            // The second column ends at the right margin, 540, less the 4 points of padding.
-            && Texts(pdf).Where(text => text.Value is "Amount" or "1,200.00").All(text => Math.Abs(text.Right - 536) < 0.001)
-            && PageContent.Of(pdf.Pages.Single()).Fills.Select(fill => fill.Area.Width) is var widths && widths.SequenceEqual([388, 80])),
+            // The second column ends at the right margin, 540, less the 6 points of padding.
+            && Texts(pdf).Where(text => text.Value is "Amount" or "1,200.00").All(text => Math.Abs(text.Right - 534) < 0.001)
+            && PageContent.Of(pdf.Pages.Single()).Fills.Select(fill => fill.Area.Width) is var widths && widths.SequenceEqual([388, 80])
+            && PageContent.Of(pdf.Pages.Single()).Lines.All(line => line.IsHorizontal)),
         [nameof(DescriptionExamples.AddImage)] = ("logo.pdf", "", pdf => ContentOf(pdf.Pages.Single()).Contains("q 120 0 0 -60 72 ")),
     };
 

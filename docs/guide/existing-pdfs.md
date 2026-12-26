@@ -56,6 +56,9 @@ all.Save("advising-forms.pdf");
 With no students `all` has no pages, and `Save` throws `InvalidOperationException`. Decide what happens then: no file
 and a message, or a page that says so.
 
+For one kind of document with "Page 1 of 2" on each, no merge is needed: one `Document` with
+[page numbers that start again](page-setup.md#page-numbers-that-start-again) keeps its tags, bookmarks and links.
+
 `ImportPages` copies the pages when it is called. The document they come from does not have to be
 saved first, and what happens to it afterwards does not change the copy.
 
@@ -88,8 +91,8 @@ such files, with their number. To keep them, open the file that has them and imp
 document. A file that belongs to a page, as in a note with a paper clip, comes along with the page.
 
 Page labels, the language, the scripts and the output intents (`/OutputIntents`) of a document stay behind
-too, and no warning says so. A document that you opened and import into keeps its own. A file made with
-`Merge` has no title and no language: set `Info.Title` and `Language` before you save it.
+too, and no warning says so. A document that you opened, or rendered from a `Document`, and import into keeps its own.
+A file made with `Merge` has no title and no language: set `Info.Title` and `Language` before you save it.
 
 So do the parts of a print job (`/DPart`): a file for a printer can divide its pages into parts, one for each
 recipient, with a record of whom each is for (`/DPM`). A page that names its part would bring the records of all,
@@ -711,9 +714,37 @@ Repair, TrailerRepaired: The file has no trailer that could be read, which is wh
   last, and `CrossReferenceRebuilt` says that the table was found without the line that leads to it. Where the
   table is lost too, nothing says whether all the objects of that save are there. They are not used then: you
   get the document as it was before that save, and the warning `LastSaveNotRead` says so. Ask for the file
-  again if you need its last state. In rare kinds of damage an earlier state is read with no warning at all,
-  or a mix of two states with the warning that the table was rebuilt and no word of the mix. (Where the table of the earlier save cannot be used either, the objects are
-  looked for as above, and the ones that were saved last are used.)
+  again if you need its last state. Where the last line of the file names the table of an earlier save
+  although a later save with its table follows, the file is read from the later table, and
+  `CrossReferenceRebuilt` says so. That is done in one case only: the later table is whole, stands directly
+  before that line, names the document catalog, and leads back to the table the line names by the table
+  before it that each table names. In any other case, a comment or a second such line between the two for
+  one, or a later table that is damaged itself, the file is read from the table the line names, as it always
+  was: you get the earlier state, and no warning says so. Where the objects have to be looked for, as above, in a file whose last save
+  is cut off, the objects of that save that are still there are used with those of the save before it: the
+  document can be a mix of two states, and a warning of the kind `CrossReferenceRebuilt` says that.
+- A file that is written for old and new readers keeps objects in object streams, has them as free in its
+  table, and names the cross-reference stream that lists them in a last table of its own. Where the file is
+  cut off in that last table, the stream is read all the same, so the document keeps its pages, and
+  `LastSaveNotRead` says so. Where it is cut off exactly before that table, nothing in the file shows that
+  something is missing: the objects in object streams are missing from the document then.
+- One entry of a dictionary that cannot be read, a value that is no value or a name that lost its `/`, no
+  longer loses the whole object, a page for one. The dictionary is read without that entry, and
+  `ObjectRepaired` shows what was left out, as the file has it. This is done for a dictionary that stands by
+  itself as an object, for one fault, and only where it can be told which entry is lost. The object is still
+  lost, with `ObjectUnreadable`, where that cannot be told: where a second thing cannot be read, where a value
+  stands in the place of a name after an entry whose value is a name, where the dictionary, a string or an
+  array ends in the place of a value, where a string does not end, and where more than 80 bytes would have to
+  be passed over. Damage to a byte that opens or closes an array or a dictionary is of both kinds: it depends
+  on what follows. The object is also lost where it is a stream or is in an object stream, and where it says
+  how the file is encrypted. A document catalog is not read without what leads to its pages, nor a group of
+  pages without its list: the file is read as one whose catalog or page tree cannot be read.
+- An object stream starts with a list that says where each of its objects starts. Where the list gives a
+  place and the objects of the stream, which stand one after the other, show that the object does not start
+  there, that object is not used: it is missing, and `ObjectUnreadable` says so. A list need not be in the
+  order of the objects. In one that is not, only a place where no object starts shows a fault, and a place
+  that is the start of another object is used as it stands. A stream in which something
+  else is damaged too, so that its objects no longer show where each starts, is read by its list as it is.
 - A file that has no document catalog of its own left, but has a PDF attached that is not packed, is read as
   that PDF, and the warning `TrailerRepaired` says so. If the attached PDF is protected, its password is needed.
   The same is done for a file that has a catalog but no page left, when the last trailer in it is that of a

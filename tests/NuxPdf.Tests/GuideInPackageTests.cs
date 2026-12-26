@@ -146,6 +146,17 @@ public static class GuideInPackageTests
         True(!File.Exists(Path.Combine(GuideSamples.RepositoryRoot, "AGENTS.md")), "the repository has no AGENTS.md at its root");
     }
 
+    /// <summary>The line a developer copies into a project, in the words it was tried with. A page with other words would show something nobody tried.</summary>
+    [Fact]
+    public static void TheLineForAProjectIsTheSameWhereverItIsShown()
+    {
+        const string line = "PDFs in this project are made in C# with the NuGet package NuxPdf. Before you make or change one, read AGENTS.md and " +
+            "docs/guide/ai-assistants.md in the package folder: ~/.nuget/packages/nuxpdf/<version>/";
+        foreach (string text in new[] { Read("README.md"), Page("getting-started.md"), Page("describe-your-pdf.md") })
+            Equal(line, string.Join(" / ", text.Split('\n').Where(row => row.StartsWith("PDFs in this project", StringComparison.Ordinal))),
+                $"the line in the page that starts \"{text.Split('\n').First(row => row.StartsWith('#'))}\";");
+    }
+
     // What the packed pages may say about whether the package is published: PackedWordingTests.
 
     [Fact]
@@ -368,7 +379,8 @@ public static class GuideMistakeTests
 
     [Fact, Row("That a row has a property that makes it a header row, that a section has more than one kind of header, or that a page number is an object you make first",
         """`table.AddHeaderRow("No.", "Name")` adds a row that is repeated on every page of the table.""",
-        "A section has one header and one footer: `section.Header`, `section.Footer`.", "In a paragraph, `AddPageNumber()` and `AddPageCount()` write the numbers")]
+        "A section has one header and one footer: `section.Header`, `section.Footer`.", "In a paragraph, `AddPageNumber()` and `AddPageCount()` write the numbers.",
+        "They start again, with a count of their own, in a section with `section.FirstPageNumber = 1`: letters in one file need no merge for that")]
     public static void HeaderRowsHeadersFootersAndPageNumbersHaveCallsOfTheirOwn()
     {
         Equal("Header, Footer", string.Join(", ", typeof(Section).GetProperties().Where(property => property.PropertyType == typeof(BlockContainer)).Select(property => property.Name)),
@@ -386,6 +398,12 @@ public static class GuideMistakeTests
         string second = TextOf(pdf.Pages[1]);
         True(second.Contains("Header") && second.Contains("No.Name") && second.Contains("Page 2 of 2"),
             "the second page has the header, the header row again and its page number: " + second);
+        var letter = doc.AddSection();
+        letter.FirstPageNumber = 1;
+        letter.Footer.AddParagraph().AddText("Page ").AddPageNumber().AddText(" of ").AddPageCount();
+        pdf = doc.Render();
+        Equal("Page 1 of 1", TextOf(pdf.Pages[2]), "the page of a letter whose numbers start again");
+        Assert.Contains("Page 2 of 2", TextOf(pdf.Pages[1]));
     }
 
     [Fact, Row("That `row.Height` is the least height of a row",

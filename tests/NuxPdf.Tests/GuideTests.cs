@@ -347,6 +347,36 @@ public static class GuideTests
     private static void Close(double expected, double actual, double within, string what) =>
         True(Math.Abs(expected - actual) <= within, FormattableString.Invariant($"{what}: expected {expected:0.###} but was {actual:0.###}"));
 
+    /// <summary>
+    /// The one page of a look of good-documents.md, after what holds for all three: title, language, paper, tags, text
+    /// between the margins, none smaller than 8.5 points, and each text with a contrast of 4.5 to 1 against what is behind it.
+    /// </summary>
+    private static PageContent Look(Run run, string file, string title, string language, PageSize paper, double margin)
+    {
+        var pdf = run.Open(file);
+        Equal(title, pdf.Info.Title);
+        Equal(language, pdf.Language);
+        True(pdf.Catalog.GetDict("StructTreeRoot") is not null, file + " is tagged");
+        var page = pdf.Pages.Single();
+        Close(paper.Width, page.Width, 0.01, "the paper is as wide as the sample says");
+        Close(paper.Height, page.Height, 0.01, "the paper is as high as the sample says");
+        var content = PageContent.Of(page);
+        foreach (var text in content.Texts.Where(text => text.Value.Trim() != ""))
+        {
+            True(text.X >= margin - 0.05 && text.Right <= paper.Width - margin + 0.05, $"\"{text.Value}\" is between the margins of {file}");
+            True(text.Size >= 8.5, $"\"{text.Value}\" is {text.Size} points");
+            var behind = content.Fills.LastOrDefault(fill => fill.Area.X <= text.X && fill.Area.X + fill.Area.Width >= text.X
+                && fill.Area.Y <= text.Y && fill.Area.Y + fill.Area.Height >= text.Y)?.Color ?? PdfColor.White;
+            double a = Luminance(text.Color), b = Luminance(behind), contrast = (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
+            True(contrast >= 4.5, $"\"{text.Value}\" in {file} has a contrast of {contrast:0.0} to 1");
+        }
+        return content;
+
+        // As the accessibility rules for web content (WCAG 2) define it.
+        static double Luminance(PdfColor color) => 0.2126 * Linear(color.R) + 0.7152 * Linear(color.G) + 0.0722 * Linear(color.B);
+        static double Linear(double part) => part <= 0.04045 ? part / 12.92 : Math.Pow((part + 0.055) / 1.055, 2.4);
+    }
+
     private static PdfFont BodyFont => new(PdfFontFamily.Arimo.Regular, 11);
     private static double WidthOf(string text) => BodyFont.MeasureWidth(text);
 
@@ -583,6 +613,12 @@ public static class GuideTests
             True(text.Y > PdfUnit.Mm(20) && text.Y < PdfUnit.Mm(20) + 12, "the first line is just beneath the top margin");
         },
         ["HeaderAndFooter"] = run => True(run.Open("header-footer.pdf").Pages.Count >= 2, "80 paragraphs take more than a page"),
+        ["PageNumbersThatStartAgain"] = run =>
+        {
+            var pdf = run.Open("delivery-notes.pdf");
+            Assert.Equal(["Page 1 of 2", "Page 2 of 2", "Page 1 of 1"], pdf.Pages.Select(page => string.Concat(PageContent.Of(page).Texts.Where(text => text.Artifact == "Footer").Select(text => text.Value))));
+            Equal(4, pdf.Catalog.GetDict("PageLabels")!.GetArray("Nums")!.Items.Count, "a range of page labels for each note, each with where it starts:");
+        },
         ["SectionsWithTheirOwnPageSetup"] = run =>
         {
             var pdf = run.Open("sections.pdf");
@@ -1016,7 +1052,7 @@ public static class GuideTests
         ["ReportWithATable"] = run =>
         {
             var pdf = run.Open("report.pdf");
-            Equal(4, pdf.Pages.Count, "the comment in the sample says \"Page 2 of 4\"");
+            Equal(5, pdf.Pages.Count, "the comment in the sample says \"Page 2 of 5\"");
             Equal("Staff directory", pdf.Info.Title);
             Equal("en-US", pdf.Language);
             True(pdf.Catalog.GetDict("StructTreeRoot") is not null, "the file is tagged");
@@ -1030,13 +1066,14 @@ public static class GuideTests
                 var text = TextStarts(page);
                 Close(right, text[0].X + WidthOf("Example Valley Residents' Association"), 1.5, "the header ends at the right margin");
                 Close(left, text[1].X, 0.01, "the footer starts at the left margin");
-                Close(right, text[2].X + WidthOf($"Page {i + 1} of 4"), 0.01, "the page number ends at the right margin");
+                Close(right, text[2].X + WidthOf($"Page {i + 1} of 5"), 0.01, "the page number ends at the right margin");
                 Close(text[1].Y, text[2].Y, 0.001, "the two parts of the footer are one line");
-                // The three columns, from the cells of the first row on the page: 40 points, what is left, and 60.
-                var cells = Regex.Matches(ContentOf(page), @"([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+) re S").Take(3).ToList();
-                Equal(3, cells.Count, $"page {i + 1} has rows of the table");
-                Close(left, Number(cells[0].Groups[1]), 0.01, "the table starts at the left margin");
-                Equal("40, 381.89, 60", string.Join(", ", cells.Select(cell => Math.Round(Number(cell.Groups[3]), 2).ToString(CultureInfo.InvariantCulture))), "the widths of the columns");
+                // The three columns, from the colored head of the table on each page: 40 points, what is left, and 60.
+                var content = PageContent.Of(page);
+                Equal(3, content.Fills.Count, $"page {i + 1} has the head of the table, and no other color");
+                Close(left, content.Fills[0].Area.X, 0.01, "the table starts at the left margin");
+                Equal("40, 381.89, 60", string.Join(", ", content.Fills.Select(fill => Math.Round(fill.Area.Width, 2).ToString(CultureInfo.InvariantCulture))), "the widths of the columns");
+                True(content.Lines.Count > 0 && content.Lines.All(line => line.IsHorizontal && line.Width == 0.5), "thin lines across, and no boxes");
             }
         },
         ["MailingLabels"] = run =>
@@ -1114,6 +1151,70 @@ public static class GuideTests
                 "the logo has the description a screen reader says");
             Equal(3, FontPrograms(run.Bytes("welcome.pdf")).Count, "all three are embedded");
             Equal("20, 11, 11, 11, 11, 11", string.Join(", ", TextStarts(page).Select(start => start.Size)), "the heading, three parts of a paragraph and two of another");
+        },
+        // The three looks of good-documents.md.
+        ["ACleanBusinessLook"] = run =>
+        {
+            Equal("", run.Printed["ACleanBusinessLook"], "the warnings;");
+            var page = Look(run, "clean.pdf", "Repair order R-1042", "en-GB", PageSize.A4, PdfUnit.Mm(20));
+            double left = PdfUnit.Mm(20), right = PageSize.A4.Width - left;
+            var logo = page.Pictures.Single();
+            Close(left, logo.Area.X, 0.01, "the logo starts at the left margin");
+            Close(90, logo.Area.Width, 0.01, "the width of the logo");
+            Close(right, page.Texts.Where(text => text.Value.Contains("Springfield")).Max(text => text.Right), 0.05, "the address ends at the right margin");
+            // Each label stands above its value.
+            foreach (var (label, value) in new[] { ("Number", "R-1042"), ("Customer", "Jules Fairhaven"), ("Ready on", "12 March 2027") })
+            {
+                var above = page.Texts.First(text => text.Value == label);
+                True(page.Texts.Any(text => text.Value == value && Math.Abs(text.X - above.X) < 0.01 && text.Y > above.Y && text.Y < above.Y + 20), $"{value} stands beneath {label}");
+            }
+            // No boxes: a line of half a point beneath each of the three rows, and none upright.
+            True(page.Lines.All(line => line.IsHorizontal && line.Width == 0.5), "the table has thin lines across only");
+            Equal(3, page.Lines.Select(line => Math.Round(line.Y1, 1)).Distinct().Count(), "a line beneath each row");
+            Equal("Bold", page.Texts.Single(text => text.Value == "£126.00").Font.Split('-')[^1], "the total is bold");
+        },
+        ["ABoldReportLook"] = run =>
+        {
+            Equal("", run.Printed["ABoldReportLook"], "the warnings;");
+            var page = Look(run, "bold.pdf", "The library in spring", "en-US", PageSize.Letter, 54);
+            Close(28, page.Texts.Single(text => text.Value == "The library in spring" && text.Color == PdfColor.White).Size, 0.01, "the title in the band");
+            // The band is as high as its text needs: with a title of one line, and with one of two.
+            var longer = Look(run, "bold-long.pdf", "Sales and service report for the northern region, November 2026", "en-US", PageSize.Letter, 54);
+            Equal(2, longer.Texts.Where(text => text.Size == 28).Select(text => Math.Round(text.Y, 1)).Distinct().Count(), "the lines of the long title;");
+            foreach (var look in new[] { page, longer })
+            {
+                var band = look.Fills[0].Area;
+                Equal((0.0, 0.0, 612.0), (Math.Round(band.X, 2), Math.Round(band.Y, 2), Math.Round(band.Width, 2)), "the band goes from edge to edge;");
+                var last = look.Texts.Where(text => text.Color == PdfColor.White && text.Value.StartsWith("Visits and")).Single();
+                Close(band.Height - 54, last.Y + last.Descent, 5, "the last line in the band stands as far from its end as the first from its start");
+                Close(band.Height + 22, look.Fills[1].Area.Y, 6, "the cards start a gap beneath the band");
+            }
+            Equal(2, longer.Texts.Count(text => text.Value.StartsWith("No visits were counted")), "without figures the text and the table say so;");
+            Equal("29,635, 16,085, 3", string.Join(", ", page.Texts.Where(text => text.Size == 22).Select(text => text.Value)), "the figures on the cards");
+            // Three cards and the second row of the table are pale.
+            var pale = page.Fills.Where(fill => fill.Color.R > 0.9).ToList();
+            Equal(3, pale.Count(fill => fill.Area.Height > 40), "the cards;");
+            Equal(1, pale.Where(fill => fill.Area.Height < 40).Select(fill => Math.Round(fill.Area.Y, 1)).Distinct().Count(), "the pale rows;");
+            Equal("The library in spring", run.Open("bold.pdf").Outline.Items.First().Title, "the title in the band is a bookmark;");
+        },
+        ["AClassicLook"] = run =>
+        {
+            Equal("", run.Printed["AClassicLook"], "the warnings;");
+            var empty = Look(run, "classic-empty.pdf", "An evening of chamber music", "en-GB", PageSize.A5, PdfUnit.Mm(20));
+            True(empty.Texts.Any(text => text.Value == "The program is not known yet."), "without pieces the page says so");
+            var page = Look(run, "classic.pdf", "An evening of chamber music", "en-GB", PageSize.A5, PdfUnit.Mm(20));
+            True(page.Texts.All(text => text.Font.Contains("Tinos")), "all of the text is in the serif family");
+            // The frame is 10 mm from the edges of the paper: two upright lines and two across.
+            double edge = PdfUnit.Mm(10);
+            Equal(2, page.Lines.Count(line => line.IsVertical && (Math.Abs(line.X1 - edge) < 0.01 || Math.Abs(line.X1 - (PageSize.A5.Width - edge)) < 0.01)), "the sides of the frame");
+            var title = page.Texts.Single(text => text.Value == "An evening of chamber music");
+            Close(PageSize.A5.Width / 2, (title.X + title.Right) / 2, 0.05, "the title is one line in the middle");
+            foreach (string time in new[] { "19:30", "20:05", "20:50", "21:25" })
+            {
+                var at = page.Texts.Single(text => text.Value.EndsWith(time));
+                Close(PageSize.A5.Width - PdfUnit.Mm(20), at.Right, 0.05, time + " ends at the right margin");
+                True(page.Dots.Count(dot => Math.Abs(dot.Y - at.Y) < 0.05) > 10, "dots lead to " + time);
+            }
         },
         ["InvoiceFromYourClasses"] = run =>
         {
@@ -1203,8 +1304,8 @@ public static class GuideTests
     [InlineData("rearranged.pdf", 2, "A, page 2")]
     [InlineData("flattened.pdf", 1, "Ada Lovelace")]
     [InlineData("accessible.pdf", null, "Enrollment report", "Engineering 412")]
-    [InlineData("report.pdf", 1, "Example Valley Residents' Association", "Staff directory Page 1 of 4", "No. Name Ext. 1 Person 1 2001")]
-    [InlineData("report.pdf", 4, "Example Valley Residents' Association", "Staff directory Page 4 of 4", "No. Name Ext.", "120 Person 120 2120")]
+    [InlineData("report.pdf", 1, "Example Valley Residents' Association", "Staff directory Page 1 of 5", "No. Name Ext. 1 Person 1 2001")]
+    [InlineData("report.pdf", 5, "Example Valley Residents' Association", "Staff directory Page 5 of 5", "No. Name Ext.", "120 Person 120 2120")]
     [InlineData("side-bar.pdf", 2, "PRICES", "Item Price", "Item 60 570.00")]
     [InlineData("guests.pdf", null, "Ada Winter", "Գրիգոր")]
     [InlineData("stamped-corner.pdf", 3, "Copy for the archive", "A, page 3")]
@@ -1219,6 +1320,9 @@ public static class GuideTests
     [InlineData("invoice-2027-014.pdf", 1, "Northwind Traders 12 Harbour Road Springfield", "Date: 5 March 2027 Please pay by 4 April 2027", "Description Quantity Unit price Amount Workshop, day 1 1.5 £480.00 £720.00", "Invoice 2027-014 Page 1 of 2")]
     [InlineData("invoice-2027-014.pdf", 2, "Description Quantity Unit price Amount", "£1,310.45", "seat reservations", "Net £33,710.45", "VAT 20% £6,742.09", "Total £40,452.54", "Invoice 2027-014 Page 2 of 2")]
     [InlineData("invoice-2027-015.pdf", 1, "Ada Winter Date: 5 March 2027 Due on receipt", "Nothing to invoice", "Total £0.00", "Page 1 of 1")]
+    [InlineData("clean.pdf", null, "Repair order", "Jules Fairhaven", "Brakes", "1.5 £42.00 £63.00", "Total £126.00", "Page 1 of 1")]
+    [InlineData("bold.pdf", null, "The library in spring", "29,635", "Central was the busiest branch, with 62% of all visits.", "Mill Lane 3,980 2,655")]
+    [InlineData("classic.pdf", null, "An evening of chamber music", "Before the interval", "19:30", "Arranged for the whole ensemble")]
     [InlineData("member-letters.pdf", 1, "Ada Winter 1 Mill Lane Springfield Dear Ada Winter,", "since April 2019.", "Please pay $45.50 by March 31, 2027.")]
     [InlineData("member-letters.pdf", 2, "Ben Okafor 7 High Street Dear Ben Okafor,", "since November 2024.", "Your membership is paid for this year.")]
     public static void AnIndependentReaderFindsTheTextOfWhatTheSamplesMade(string file, int? page, params string[] expected)

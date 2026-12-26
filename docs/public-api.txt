@@ -190,6 +190,7 @@ NuxPdf.Layout.ParagraphStyleCollection.Heading6: ParagraphStyle { get; }
 NuxPdf.Layout.ParagraphStyleCollection.Item[string name]: ParagraphStyle { get; }
 NuxPdf.Layout.ParagraphStyleCollection.Normal: ParagraphStyle { get; }
 NuxPdf.Layout.ParagraphStyleCollection: sealed class : IEnumerable, IEnumerable<ParagraphStyle>, IReadOnlyCollection<ParagraphStyle>, in NuxPdf
+NuxPdf.Layout.Section.FirstPageNumber: int? { get; set; }
 NuxPdf.Layout.Section.Footer: BlockContainer { get; }
 NuxPdf.Layout.Section.Header: BlockContainer { get; }
 NuxPdf.Layout.Section.PageSetup: PageSetup? { get; set; }

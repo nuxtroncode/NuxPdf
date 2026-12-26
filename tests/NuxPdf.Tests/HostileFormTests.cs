@@ -13,7 +13,7 @@ using static TestSupport;
 /// </summary>
 public static class HostileFormTests
 {
-    private const long MB = 1 << 20;
+    internal const long MB = 1 << 20;
 
     /// <summary>
     /// A file of one page with a form. Object 5 is a font, 6 the list of the annotations of the page, 7 that of the fields of
@@ -29,7 +29,7 @@ public static class HostileFormTests
     private static string Refs(int from, int count) => string.Join(' ', Enumerable.Range(from, count).Select(i => i + " 0 R"));
 
     /// <summary>What the calling thread allocates for some work, which has to stay below a bound.</summary>
-    private static void Costs(long most, string what, Action work)
+    internal static void Costs(long most, string what, Action work)
     {
         long used = ThreadCpu.Cost(work).Bytes;
         True(used < most, $"{what} took {used / MB} MB, and may take {most / MB}");
