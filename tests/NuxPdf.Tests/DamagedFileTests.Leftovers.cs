@@ -274,4 +274,91 @@ public static partial class DamagedFileTests
         int begins = twice.Length - line.Length;
         Assert.Equal(MixOfTwoStates(begins).Replace("the end of that later save is lost, with its table", "the table of that later save cannot be used", StringComparison.Ordinal), doc.Warnings[1].Message);
     }
+
+    // ---- the file is cut off in an object that it has an earlier version of ----------------------------
+
+    private static string EarlierVersionUsed(int number, int earlier, int later, string why) =>
+        $"Object {number} is the last of the file, at byte {later}, and the file is cut off in it: {why} The object was saved before, and that earlier version of it, at byte {earlier}, is used. What the last save changed in it is missing from the document.";
+
+    [Fact]
+    public static void AnObjectTheFileIsCutOffInGivesWayToTheVersionOfItThatWasSavedBefore()
+    {
+        // The table of the first save cannot be read, so the objects are looked for, and of each the one that
+        // stands last is used. The file is cut off in the page of the second save: that page cannot be read, and
+        // the document had no page, although the page of the first save is whole.
+        byte[] first = Edit(SavedOnce, " 65535 f ", " 65535 x ");
+        string page = SaveAfter(first, 700).Objects;
+        int whole = page.IndexOf(">>", StringComparison.Ordinal) + 2, earlier = At(first, "3 0 obj");
+        var doc = Repaired(first.Then(page[..40]), Nothing,
+            W(PdfWarningKind.CrossReferenceRebuilt, "The cross-reference table of the file, which says where each object is, could not be used: The table at byte " + LastTableOf(first) + " has an entry at byte " + At(first, "0000000000 65535 x") + " that says neither 'n', for an object in use, nor 'f', for a free one. The objects were found by reading through the whole file instead."),
+            W(PdfWarningKind.CrossReferenceRebuilt, MixOfTwoStates(first.Length), offset: first.Length),
+            W(PdfWarningKind.ObjectUnreadable, EarlierVersionUsed(3, earlier, first.Length, $"The data ends at byte {first.Length + 40} in object 3, where a value should stand: the file is cut off or the object is damaged."), obj: 3, offset: first.Length));
+        Equal("300", Widths(doc));
+
+        // Wherever the file is cut off in that page, the document has a page: the earlier one, or the later one
+        // from where its dictionary is whole, as before. One place is as it was: after the first '<', which reads
+        // as a string that is empty, so the page of the later save is no page.
+        for (int length = "3 0 obj".Length; length <= page.Length; length++)
+        {
+            var cut = PdfDocument.Open(first.Then(page[..length]));
+            if (length == "3 0 obj\n<".Length) { Equal(0, cut.Pages.Count); continue; }
+            Equal(length < whole ? "300" : "700", Widths(cut), $"cut off after {length} bytes of the page:");
+            Equal(length < whole, cut.Warnings.Any(w => w.Message.StartsWith("Object 3 is the last of the file", StringComparison.Ordinal)), $"the warning, cut off after {length} bytes of the page:");
+        }
+    }
+
+    [Theory]
+    // A later version that is damaged in the middle of the file.
+    [InlineData("3 0 obj\n<</Type /Page /Parent 2 0 R /MediaBox [0 0 700 300) ) (>>\nendobj\n", true)]
+    // The same as the last object of the file: it has its end, so the file is not cut off in it.
+    [InlineData("3 0 obj\n<</Type /Page /Parent 2 0 R /MediaBox [0 0 700 300) ) (>>\nendobj\n", false)]
+    // An object that is whole and empty is null: so a save gives an object up.
+    [InlineData("3 0 obj\nendobj\n", true)]
+    [InlineData("3 0 obj\nendobj\n", false)]
+    [InlineData("3 0 obj endobj", false)]
+    public static void AnObjectThatIsDamagedOrEmptyAndNotCutOffIsMissingAsBefore(string later, bool withTable)
+    {
+        // The page of the later save cannot be read. The page of the save before it is one that the later save
+        // changed or took out, and it does not come back: a program is told that the page is missing.
+        byte[] first = Edit(SavedOnce, " 65535 f ", " 65535 x ");
+        var (_, table, line) = SaveAfter(first, 700);
+        var doc = PdfDocument.Open(first.Then(later + (withTable ? table + line : "")));
+        Equal(0, doc.Pages.Count);
+        Assert.DoesNotContain(doc.Warnings, w => w.Message.Contains("earlier version", StringComparison.Ordinal));
+        Assert.Contains(doc.Warnings, w => w.Kind == PdfWarningKind.ObjectUnreadable && w.ObjectNumber == 3);
+    }
+
+    [Fact]
+    public static void AnObjectTheFileIsCutOffInThatHasNoEarlierVersionIsMissingAsBefore()
+    {
+        byte[] first = Edit(SavedOnce, " 65535 f ", " 65535 x ");
+        // The page tree of the later save names a second page, and the file is cut off in that one.
+        string tree = "2 0 obj\n<</Type /Pages /Kids [3 0 R 6 0 R] /Count 2>>\nendobj\n", cut = "6 0 obj\n<</Type /Page /Parent 2 0 R /Media";
+        var doc = PdfDocument.Open(first.Then(tree + cut));
+        Equal("300", Widths(doc));
+        Assert.DoesNotContain(doc.Warnings, w => w.Message.Contains("earlier version", StringComparison.Ordinal));
+        Assert.Contains(doc.Warnings, w => w.Kind == PdfWarningKind.ObjectUnreadable && w.ObjectNumber == 6);
+
+        // An object with that number in the data of a stream is one of another file, a PDF that is attached
+        // without being packed: it is no earlier version of the page.
+        string attached = "5 0 obj\n" + RawPdf.Stream("", Encoding.ASCII.GetBytes("6 0 obj\n<</Type /Page /Parent 2 0 R /MediaBox [0 0 900 300]>>\nendobj\n")) + "\nendobj\n";
+        doc = PdfDocument.Open(first.Then(attached + tree + cut));
+        Equal("300", Widths(doc));
+        Assert.DoesNotContain(doc.Warnings, w => w.Message.Contains("earlier version", StringComparison.Ordinal));
+        // Outside of a stream the same object is the earlier version.
+        doc = PdfDocument.Open(first.Then("6 0 obj\n<</Type /Page /Parent 2 0 R /MediaBox [0 0 900 300]>>\nendobj\n" + tree + cut));
+        Equal("300 900", Widths(doc));
+    }
+
+    [Fact]
+    public static void ManyVersionsOfAnObjectThatAreCutOffCostNoMoreThanReadingOneOfThem()
+    {
+        // One earlier version is tried, the last. Each of these reads to the end of the file for the end of its data.
+        byte[] first = Edit(SavedOnce, " 65535 f ", " 65535 x ");
+        string versions = string.Concat(Enumerable.Repeat("3 0 obj\n<</Length 9>>\nstream\nabc\n", 40_000));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var doc = PdfDocument.Open(first.Then(versions));
+        Equal(0, doc.Pages.Count);
+        InTime(clock.Elapsed < TimeSpan.FromSeconds(5), $"it took {clock.Elapsed.TotalSeconds:0.0} seconds");
+    }
 }

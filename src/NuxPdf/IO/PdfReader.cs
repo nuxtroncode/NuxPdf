@@ -779,6 +779,8 @@ internal sealed partial class PdfReader
     private long _scanLeft;
     // Where something stands that cannot be read, in whatever way it is looked at: nothing looks at it again.
     private readonly HashSet<int> _broken = new();
+    // Where the objects were looked for: the object that the file is cut off in, and where the version of it before that one is.
+    private (int Number, int At, int Before)? _beforeTheCut;
     // The objects that only another PDF has, one in the data of a stream for one, that is protected in its own way.
     private Dictionary<int, int>? _withheld;
     // The objects that were loaded while a rebuild reads through the file, before it knows where everything is.
@@ -1237,6 +1239,7 @@ internal sealed partial class PdfReader
             try { Rebuild(); return LoadCore(num, out generation); }
             catch (PdfFormatException e) when (!e.IsRefusal) { failure = e; }
         }
+        if (EarlierVersion(num, failure, out generation) is { } earlier) return earlier;
         Warn(PdfWarningKind.ObjectUnreadable, Unreadable(num, "", failure.Message), num, cause: failure);
         generation = NoObject;
         return PdfNull.Instance;
@@ -2030,6 +2033,7 @@ internal sealed partial class PdfReader
     {
         _rebuilt = true;
         _rebuilds++;
+        _beforeTheCut = null;
         // What is found from here on is kept as where it is in the bytes, and told so.
         _placesFrom = 0;
         _xref.Clear();
@@ -2196,6 +2200,12 @@ internal sealed partial class PdfReader
                 foreach (int number in withheld?.Keys.ToArray() ?? []) _xref.Remove(number);
                 foreach (var (number, entry) in own) { _xref[number] = entry; Look(number, entry); }
             }
+            // NUXPDF-199. The object that the file is cut off in, where it was saved before: see EarlierVersion. No
+            // 'endobj' follows it, so it is not an object that is whole and empty, which is null by the format.
+            if (replaced && all[^1] is var (cut, cutAt) && _xref.TryGetValue(cut, out var used) && used.Type == 1 && used.A == cutAt && PdfParser.IndexOf(_d, "endobj", cutAt) < 0)
+                for (int k = all.Count - 2; k >= 0 && _beforeTheCut is null; k--)
+                    // One in the data of a stream is that of another file.
+                    if (all[k].Number == cut && Rank(all[k].At) <= Rank(cutAt)) _beforeTheCut = (cut, cutAt, all[k].At);
             // A trailer goes before the cross-reference streams, and of those the last goes first.
             for (int k = tables.Count - 1; k >= 0; k--)
             {
@@ -2365,6 +2375,34 @@ internal sealed partial class PdfReader
         else if (catalogNumber != null && catalogNumber != namedNumber)
             Warn(PdfWarningKind.TrailerRepaired,
                 Say($"The trailer of the file does not lead to a document catalog (its /Root is missing or damaged). Object {catalogNumber}, {says}, is used."), catalogNumber);
+    }
+
+    /// <summary>
+    /// NUXPDF-199. A file that was saved again has an object several times, and where the objects are looked for,
+    /// the one that stands last in the file is used. Where the file is cut off in that one, what it held would be
+    /// missing: every page of the document, where it is the page, although the version of the save before it is
+    /// whole. So the version before it is used, and only for that object: the last of the file, with no end. An
+    /// object that is damaged anywhere else is null as it was, and so is one that is whole and empty, by which
+    /// a save can give an object up: an earlier version of those would bring back what was taken out.
+    /// One version is tried, so this takes no longer than reading one object.
+    /// </summary>
+    /// <param name="num">The number of the object.</param>
+    /// <param name="failure">Why the version that stands last cannot be read.</param>
+    /// <param name="generation">The generation of the version that is used.</param>
+    /// <returns>The earlier version, or null when there is none that can be read.</returns>
+    private PdfObject? EarlierVersion(int num, PdfFormatException failure, out long generation)
+    {
+        generation = NoObject;
+        if (_beforeTheCut is not { } cut || cut.Number != num || !_xref.TryGetValue(num, out var last) || last.Type != 1 || last.A != cut.At) return null;
+        _xref[num] = new Entry { Type = 1, A = cut.Before };
+        try
+        {
+            var value = LoadCore(num, out generation);
+            Warn(PdfWarningKind.ObjectUnreadable,
+                Say($"Object {num} is the last of the file, at byte {cut.At}, and the file is cut off in it: {failure.Message} The object was saved before, and that earlier version of it, at byte {cut.Before}, is used. What the last save changed in it is missing from the document."), num, cut.At, failure);
+            return value;
+        }
+        catch (PdfFormatException e) when (!e.IsRefusal) { _xref[num] = last; generation = NoObject; return null; }
     }
 
     /// <summary>

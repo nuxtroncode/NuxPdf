@@ -708,9 +708,12 @@ Repair, TrailerRepaired: The file has no trailer that could be read, which is wh
 - When the table of a file is lost, its objects are found by reading through the whole file, those that are
   packed together in object streams too, as NuxPdf writes them by default. Where the file has an object
   several times, from earlier saves, the one that was saved last is used. The document catalog is looked for
-  in the same way when the trailer that names it is lost with the table. Where the version that was saved last
-  cannot be read, an earlier one is used, so a page that was taken out can be back: the warning
-  `ObjectUnreadable` says so. The objects of a PDF that is attached without being packed do not take the place
+  in the same way when the trailer that names it is lost with the table. Where the catalog that was saved last
+  cannot be read or is none, an earlier one is used, and where the file is cut off in its last object, the version of that
+  object from the save before it is used: the warning `ObjectUnreadable` says so, and what the last save
+  changed there is missing. Any other object whose last version cannot be read is missing, with the same
+  warning, and so is one that a save left empty: an earlier version of those is not used, because it would
+  bring back what a save took out, a page for one. The objects of a PDF that is attached without being packed do not take the place
   of the objects of the file, as long as the attachment itself is whole. Where its length is wrong or missing,
   or the file is cut off in it, nothing tells its objects from a later save of the file, and its pages can be
   the ones you get.

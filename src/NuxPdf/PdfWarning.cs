@@ -54,8 +54,8 @@ public enum PdfWarningKind
     /// An object could not be read and is treated as null: what it held, a page's content or a font for
     /// example, is missing from the document. Or an object is only a reference to another object, which is one
     /// again, through 64 objects or more or round in a circle: it leads to no object and is treated as null.
-    /// Or the version of an object that was saved last could not be read, or is not the document catalog it
-    /// should be, and an earlier version in the file is used. Or an object is missing, and only a protected PDF
+    /// Or the version of the document catalog that was saved last could not be read or is none, or the file is
+    /// cut off in its last object, and an earlier version in the file is used. Or an object is missing, and only a protected PDF
     /// that is attached to the file has one with its number, which cannot be read without that protection.
     /// Or objects were taken from an attached PDF, and whether it is protected could not be found out.
     /// Or the list of an object stream gives a place for an object where, by the objects of the stream, it does not start,
