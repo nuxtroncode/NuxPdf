@@ -2643,8 +2643,8 @@ public static class ParagraphStyleTests
             var actual = await Made(made.Named, i < WithPages, $"document {i}");
             // The RTF differs by the entries of the style sheet and by the numbers that name the styles.
             string rtf = Regex.Replace(actual.Rtf, @"\{\\s1\d\\sbasedon\d+[^{}]*;\}", "");
-            rtf = Regex.Replace(rtf, @"\\pard\\plain(\\intbl)?\\s1[0-7]\\outlinelevel(\d)", m => $"\\pard\\plain{m.Groups[1].Value}\\s{int.Parse(m.Groups[2].Value) + 1}\\outlinelevel{m.Groups[2].Value}");
-            rtf = Regex.Replace(rtf, @"\\pard\\plain(\\intbl)?\\s1[0-7](?![0-9])", "\\pard\\plain$1");
+            rtf = Regex.Replace(rtf, @"\\pard\\plain(\\intbl(?:\\itap\d+)?)?\\s1[0-7]\\outlinelevel(\d)", m => $"\\pard\\plain{m.Groups[1].Value}\\s{int.Parse(m.Groups[2].Value) + 1}\\outlinelevel{m.Groups[2].Value}");
+            rtf = Regex.Replace(rtf, @"\\pard\\plain(\\intbl(?:\\itap\d+)?)?\\s1[0-7](?![0-9])", "\\pard\\plain$1");
             Equal(expected.Rtf, rtf, $"the RTF of document {i}");
             Interlocked.Add(ref s_pages, SamePages(expected.Pages, actual.Pages, $"document {i}"));
             if (actual.Pages is not null) Interlocked.Increment(ref s_withPagesDone);
