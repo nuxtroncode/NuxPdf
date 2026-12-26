@@ -1,0 +1,271 @@
+using System.Text.RegularExpressions;
+using NuxPdf;
+using NuxPdf.Layout;
+using Xunit;
+using static TestSupport;
+
+/// <summary>The warning for a word or a number that is wider than its table cell and goes on in the next line.</summary>
+public static class CutWordTests
+{
+    private const LayoutWarningKind Kind = LayoutWarningKind.WordCut;
+
+    private static Document NewDocument(double fontSize = 10) => new() { Font = PdfFontFamily.Helvetica, FontSize = fontSize, Tagged = false };
+
+    private static List<LayoutWarning> Cuts(Document doc)
+    {
+        doc.Render();
+        return doc.Warnings.Where(warning => warning.Kind == Kind).ToList();
+    }
+
+    private static Document InColumn(double width, params string[] texts)
+    {
+        var doc = NewDocument();
+        var table = doc.AddSection().AddTable();
+        table.AddColumn(width);
+        foreach (string text in texts) table.AddRow(text);
+        return doc;
+    }
+
+    private static double WidthNamed(LayoutWarning warning) =>
+        double.Parse(Regex.Match(warning.Message, @"([\d.]+) points have room").Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+
+    [Fact]
+    public static void AnAmountThatIsCutInTwoIsReportedWithTheWidthThatHasRoom()
+    {
+        var doc = NewDocument();
+        var table = doc.AddSection().AddTable();
+        table.AddColumn();
+        table.AddColumn(70, TextAlignment.Right);
+        table.AddHeaderRow("Item", "Total");
+        table.AddRow("Steel", "1,597,655,039.41");
+        table.AddRow("Copper", "7.10");
+        table.AddRow("Everything", "21,597,655,039.41");
+
+        var warning = Assert.Single(Cuts(doc));
+        Assert.Single(doc.Warnings);
+        Assert.Equal(1, warning.PageNumber);
+        Assert.Same(table, warning.Source);
+        double enough = WidthNamed(warning);
+        Assert.Equal("\"1,597,655,039.41\" in column 2 of a table in the text of a section on page 1, the table that begins \"Item\", is wider than its cell, " +
+            $"so it was cut in two after \"1,597,655,\" and goes on in the next line. The column is 70 points wide; {enough.ToString(System.Globalization.CultureInfo.InvariantCulture)} points have room for each word and number that was cut there.", warning.Message);
+
+        // The width named has room for the widest, and one that is a little less has not.
+        table.Columns[1].Width = enough;
+        Assert.Empty(Cuts(doc));
+        table.Columns[1].Width = enough - 0.05;
+        Assert.StartsWith("\"21,597,655,039.41\"", Assert.Single(Cuts(doc)).Message);
+    }
+
+    [Theory]
+    // Numbers, dates and words.
+    [InlineData("1,597,655,039.41", true)]
+    [InlineData("1.597.655.039,41", true)]
+    [InlineData("EUR1.597.655.039", true)]
+    [InlineData("1234567890123456", true)]
+    [InlineData("12:30:15.1234567", true)]
+    [InlineData("2026-12-26", true, 40)]
+    [InlineData("31/12/2026", true, 40)]
+    [InlineData("Quantityquantity", true)]
+    [InlineData("Стоимостьтовара", true)]
+    [InlineData("GB29NWBK60161331926819", true)]
+    [InlineData("Donaudampfschifffahrtsgesellschaftskapitänsmütze", true)]
+    // After a mark that ends a piece of a name.
+    [InlineData("PO-2027-ABCD", false, 48)]
+    [InlineData("AB12-CD34-EF56", false, 48)]
+    [InlineData("first_second_third", false, 48)]
+    // Addresses, paths and long codes.
+    [InlineData("https://example.org/reports/2026/annual", false)]
+    [InlineData("www.averylongnamewithoutanyplace.example", false)]
+    [InlineData("maximiliane.averylongname@tidewater.example", false)]
+    [InlineData("/var/log/averylongnameofafolderhere/file", false)]
+    [InlineData("C:\\Users\\averylongnameofafolderhere", false)]
+    [InlineData("d41d8cd98f00b204e9800998ecf8427e", false)]
+    [InlineData("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", false)]
+    // Rows of marks.
+    [InlineData("******************************", false)]
+    [InlineData("______________________________", false)]
+    [InlineData("..............................", false)]
+    // Room for all of it, and a place to break.
+    [InlineData("1,597.41", false)]
+    [InlineData("state-of-the-art", false)]
+    [InlineData("quan\u00ADtity\u00ADquan\u00ADtity", false)]
+    public static void OnlyACutThatSpoilsAWordOrANumberIsReported(string text, bool reported, double width = 58)
+    {
+        var doc = InColumn(width, text);
+        Assert.Equal(reported ? 1 : 0, Cuts(doc).Count);
+        if (reported) Assert.Contains($"\"{text}\"", doc.Warnings[0].Message);
+    }
+
+    [Theory]
+    [InlineData("数量数量数量数量数量数量数量", 2, false)]     // no spaces between words: any place will do
+    [InlineData("รายการสินค้าทั้งหมดของเรา", 2, false)]
+    [InlineData("共1597655039元", 5, true)]                     // a number in such a text is a number all the same
+    [InlineData("共1597655039元", 1, false)]
+    [InlineData("-1234", 1, true)]                              // a sign without its number
+    [InlineData("v1.2.3", 5, true)]
+    [InlineData("AB-1234", 3, false)]
+    [InlineData("1234-5678", 5, true)]
+    [InlineData("e\u0301te\u0301s", 2, true)]                   // a mark belongs to its letter
+    public static void WhereACutDoesHarm(string text, int at, bool harm) => Assert.Equal(harm, LineBreaks.IsHarmfulCut(text, at));
+
+    [Fact]
+    public static void OneWarningIsGivenForAColumnAndNamesTheFirstPageItIsSeenOn()
+    {
+        var doc = NewDocument();
+        var table = doc.AddSection().AddTable();
+        for (int i = 0; i < 3; i++) table.AddColumn(50);
+        for (int i = 0; i < 300; i++) table.AddRow("Row " + i, i < 100 ? "1" : "123,456,789.00", i < 200 ? "2" : "987,654,321.00");
+
+        var cuts = Cuts(doc);
+        Assert.Equal(2, cuts.Count);
+        var pages = PageContent.OfAll(doc.ToArray());
+        for (int i = 0; i < 2; i++)
+        {
+            string first = i == 0 ? "123,456," : "987,654,";
+            int page = Enumerable.Range(0, pages.Count).First(n => pages[n].AllText.Contains(first)) + 1;
+            Assert.Equal(page, cuts[i].PageNumber);
+            Assert.Contains($"in column {i + 2} of a table in the text of a section on page {page},", cuts[i].Message);
+        }
+        True(cuts[0].PageNumber > 1 && cuts[1].PageNumber > cuts[0].PageNumber, "the two columns are cut on different pages");
+    }
+
+    [Fact]
+    public static void InARowThatIsDividedThePageIsThatOfTheWord()
+    {
+        var doc = NewDocument();
+        var table = doc.AddSection().AddTable();
+        table.AddColumn(60);
+        table.AddColumn();
+        table.AddRow(string.Concat(Enumerable.Repeat("word\n", 80)) + "123,456,789,000.00", "beside it");
+        Assert.Equal(2, Assert.Single(Cuts(doc)).PageNumber);
+
+        // Also in a paragraph with a border, and in rows that a cell joins.
+        table.Rows[0][0].Blocks.OfType<Paragraph>().First().Borders = Borders.All(PdfPen.Black());
+        Assert.Equal(2, Assert.Single(Cuts(doc)).PageNumber);
+        table.Rows.Clear();
+        var row = table.AddRow();
+        row.AddCell(string.Concat(Enumerable.Repeat("word\n", 80)) + "123,456,789,000.00", rowSpan: 2);
+        row.AddCell("beside it");
+        table.AddRow("and beneath");
+        Assert.Equal(2, Assert.Single(Cuts(doc)).PageNumber);
+    }
+
+    [Fact]
+    public static void TheWidthNamedCountsIndentsPaddingAndBorders()
+    {
+        var doc = NewDocument();
+        var table = doc.AddSection().AddTable();
+        table.CellPadding = 7;
+        table.AddColumn(60);
+        var paragraph = table.AddRow()[0].AddParagraph("a 123,456,789.00");
+        (paragraph.LeftIndent, paragraph.RightIndent, paragraph.Padding) = (9, 5, 3);
+        paragraph.Borders = Borders.All(PdfPen.Black(2));
+        double enough = WidthNamed(Assert.Single(Cuts(doc)));
+        table.Columns[0].Width = enough;
+        Assert.Empty(Cuts(doc));
+        table.Columns[0].Width = enough - 0.05;
+        Assert.Single(Cuts(doc));
+
+        // A first line that starts further right than the others.
+        paragraph.Borders = null;
+        paragraph.FirstLineIndent = 11;
+        table.Rows.Clear();
+        var second = table.AddRow()[0].AddParagraph("123,456,789.00");
+        (second.LeftIndent, second.FirstLineIndent) = (4, 11);
+        table.Columns[0].Width = 60;
+        table.Columns[0].Width = enough = WidthNamed(Assert.Single(Cuts(doc)));
+        Assert.Empty(Cuts(doc));
+        table.Columns[0].Width = enough - 0.05;
+        Assert.Single(Cuts(doc));
+    }
+
+    [Fact]
+    public static void ACellAcrossColumnsIsNamedByAllOfThem()
+    {
+        var doc = NewDocument();
+        var table = doc.AddSection().AddTable();
+        for (int i = 0; i < 4; i++) table.AddColumn(20);
+        var row = table.AddRow("a");
+        row.AddCell("123,456,789.00", columnSpan: 2);
+        row.AddCell("b");
+        var warning = Assert.Single(Cuts(doc));
+        Assert.Contains("in a cell across columns 2 to 3 of a table", warning.Message);
+        Assert.Contains("These columns are 40 points wide", warning.Message);
+    }
+
+    [Fact]
+    public static void WhatIsNotInAColumnOfATextWidthGivesNoWarning()
+    {
+        // In the text of a section, in a frame, and in a frame that is in a cell.
+        const string number = "123,456,789,123,456.00";
+        var doc = NewDocument();
+        doc.PageSetup.Margins = new Margins(72, 280, 72, 280);
+        var section = doc.AddSection();
+        section.AddParagraph(number);
+        section.AddTextFrame(0, 300, 40).AddParagraph(number);
+        var table = section.AddTable();
+        table.AddColumn();
+        var cell = table.AddRow()[0];
+        cell.AddTextFrame(0, 400, 40).AddParagraph(number);
+        Assert.Empty(Cuts(doc));
+
+        // The word beside the frame in the cell is reported, once.
+        cell.AddParagraph(number);
+        cell.AddTextFrame(0, 500, 40).AddParagraph("987,654,321,123.00");
+        Assert.StartsWith($"\"{number}\"", Assert.Single(Cuts(doc)).Message);
+    }
+
+    [Fact]
+    public static void ATableInACellAndATableInAFooterAreNamedByTheirPlace()
+    {
+        var doc = NewDocument();
+        var section = doc.AddSection();
+        var outer = section.AddTable();
+        outer.AddColumn(200);
+        var cell = outer.AddRow()[0];
+        cell.AddParagraph("The outer cell");
+        var inner = cell.AddTable();
+        inner.AddColumn();
+        inner.AddColumn(50);
+        inner.AddRow("x", "123,456,789.00");
+        var footer = section.Footer.AddTable();
+        footer.AddColumn(30);
+        footer.AddRow("Confidential");
+        section.AddPageBreak();
+        section.AddParagraph("The second page has the footer too");
+
+        var cuts = Cuts(doc);
+        Assert.Equal(2, cuts.Count);
+        var inCell = cuts.Single(warning => ReferenceEquals(warning.Source, inner));
+        Assert.Contains("in column 2 of a table in a cell of another table on page 1", inCell.Message);
+        Assert.Contains("in column 1 of a table in the footer on page 1", cuts.Single(warning => ReferenceEquals(warning.Source, footer)).Message);
+    }
+
+    [Fact]
+    public static void AColumnWithoutRoomIsReportedOnceOnly()
+    {
+        var doc = NewDocument();
+        var table = doc.AddSection().AddTable();
+        table.AddColumn(468);
+        table.AddColumn();
+        table.AddRow("one", "three");
+        doc.Render();
+        Assert.Equal(LayoutWarningKind.ColumnWithoutRoom, Assert.Single(doc.Warnings).Kind);
+
+        // One that was given a width too small for a letter has no other warning.
+        table.Columns[1].Width = 5;
+        table.Columns[0].Width = 100;
+        Assert.Single(Cuts(doc));
+    }
+
+    [Fact]
+    public static void AListItemThatIsLaidOutTwiceForItsMarkerIsReportedOnTheLineThatIsDrawn()
+    {
+        var doc = NewDocument();
+        var table = doc.AddSection().AddTable();
+        table.AddColumn(50);
+        var item = table.AddRow()[0].AddParagraph("12,345,678.00");
+        (item.ListMarker, item.LeftIndent, item.Alignment) = ("1000.", 10, TextAlignment.Right);
+        Assert.Single(Cuts(doc));
+    }
+}

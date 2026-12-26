@@ -204,7 +204,8 @@ public static class HeaderBookmarkAndPaddingTests
         section.Header.AddParagraph(string.Join('\n', Enumerable.Repeat("line", 90)));
         for (int i = 0; i < 2; i++) { if (i > 0) section.AddPageBreak(); Fill(section, "b"); }
         var pdf = RoundTrip(doc.Render());
-        Equal(LayoutWarningKind.HeaderOrFooterTooTall, Assert.Single(doc.Warnings).Kind);
+        // The padding leaves the cells too narrow for their words, which has a warning of its own.
+        Equal(LayoutWarningKind.HeaderOrFooterTooTall, Assert.Single(doc.Warnings, w => w.Kind != LayoutWarningKind.WordCut).Kind);
         Equal(2, pdf.Pages.Count);
         var font = new PdfFont(PdfFontFace.Helvetica, doc.FontSize);
         foreach (var page in pdf.Pages)

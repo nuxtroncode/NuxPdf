@@ -51,9 +51,15 @@ doc.Save("table.pdf");
 - A new table has thin grey lines around every cell and 4 points of padding inside each. In a cell that is
   too narrow for its padding, the padding at the left and the right is smaller, so that the content starts
   inside the cell. That leaves the text hardly any room: it then has a letter to a line.
-- A word or a number that is wider than its column is cut and goes on in the next line of the cell, and no
-  warning says so: in a column of 60 points, `1,234,567,890.00` is `1,234,567,` with `890.00` beneath it. Look at
-  the narrow columns with the longest values they will hold.
+- A word or a number that is wider than its column is cut and goes on in the next line of the cell: in a column of
+  60 points, `1,234,567,890.00` is `1,234,567,` with `890.00` beneath it. `doc.Warnings` then has a warning of the kind
+  `WordCut`, one for each such column of a table. Its message names the first word or number that was cut, the page, the
+  column, and the width that has room for all that were cut there. Make the document with the longest values the
+  columns will hold, and look at the warnings.
+- Text that reads well in two lines gives no such warning: a part number that goes on after its hyphen
+  (`AB-` and `1234`), an address, a path, a code of 32 characters or more, a text of more than 60 without a
+  place to break, and Chinese, Japanese, Korean, Thai and other scripts that break between any two characters. Nor does
+  text outside a table.
 
 ## Borders and colors
 

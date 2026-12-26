@@ -61,6 +61,12 @@ internal sealed class LayoutContext
     /// </summary>
     public Dictionary<TableRow, (Table Table, int Column, double Left, double Room)>? ColumnsWithoutRoom;
 
+    /// <summary>
+    /// The words that were cut in two since a cell of a table took those of its content, each with the line it starts on and
+    /// the width its content needs to hold it whole. Null while there is none.
+    /// </summary>
+    public List<CutWord>? CutWords;
+
     private List<(Paragraph Heading, int Level, bool Inside)>? _headings;
 
     /// <summary>
@@ -106,6 +112,21 @@ internal sealed class LayoutContext
         if (!ReferenceEquals(kept.Face, face) || kept.Left != left || kept.Right != right) kept = (face, left, right, face.GetKerning(left, right));
         return kept.Value;
     }
+}
+
+/// <summary>A word or a number that did not fit on a line and goes on in the next one: all of it, and what is on its first lines.</summary>
+internal sealed record CutWord(string Text, string Start, LineFragment Line, double ContentWidth)
+{
+    /// <summary>The column of the table that it is in.</summary>
+    public CutColumn Column = null!;
+}
+
+/// <summary>A column of a table, or the columns that a cell spans, in which words were cut, and the width that has room for all of them.</summary>
+internal sealed class CutColumn
+{
+    public required Table Table;
+    public int Column, Span;
+    public double Width, Needed;
 }
 
 /// <summary>State shared by fragments while they are drawn onto pages.</summary>
@@ -165,6 +186,10 @@ internal sealed class RenderContext
         if (!_warned.TryGetValue(kind, out var sources)) _warned[kind] = sources = new HashSet<object>(ReferenceEqualityComparer.Instance);
         if (sources.Add(source)) Warnings.Add(new LayoutWarning(kind, message(PageNumber), PageNumber, source));
     }
+
+    private HashSet<(Table, int Column, int Span)>? _cut;
+    /// <summary>Whether this is the first word cut in its column that is drawn: one warning is given for a column.</summary>
+    public bool IsFirstCutIn(CutColumn column) => (_cut ??= new()).Add((column.Table, column.Column, column.Span));
 
     /// <summary>Where a bookmark is: the paragraph links to it lead to, and another that has it too, if one has.</summary>
     public sealed class BookmarkPlace
@@ -963,6 +988,8 @@ internal sealed class RowFragment : TableRowsFragment
         public int RowSpan = 1;
         /// <summary>The number of the first column the cell is in; the first column is 1.</summary>
         public int Column;
+        /// <summary>The first word of the content that was cut in two, or null.</summary>
+        public CutWord? Cut;
         /// <summary>The content is taller than the room between the padding of a row with an exact height.</summary>
         public bool TooTall;
         /// <summary>The content is so tall that it would pass the bottom edge of the cell, and is cut off there.</summary>
@@ -1277,7 +1304,7 @@ internal sealed class RowFragment : TableRowsFragment
         SplitEagerly = SplitEagerly, Height = Height, InGroup = InGroup, Cells = new List<CellBox>(Cells),
     };
 
-    internal static CellBox CloneBox(CellBox c) => new() { X = c.X, Width = c.Width, Background = c.Background, VAlign = VerticalAlignment.Top, Borders = c.Borders, Tag = c.Tag };
+    internal static CellBox CloneBox(CellBox c) => new() { X = c.X, Width = c.Width, Background = c.Background, VAlign = VerticalAlignment.Top, Borders = c.Borders, Tag = c.Tag, Cut = c.Cut };
 
     /// <summary>Computes the row height from its cells (used for rows without row spans).</summary>
     public void Finish(double minHeight)
@@ -1352,6 +1379,19 @@ internal sealed class RowFragment : TableRowsFragment
         rc.Warn(LayoutWarningKind.TableMadeNarrower, table, page =>
             $"The columns of a table in {Where(rc)} on page {page}{TableStart(table)} are {Points(columns)} points wide together and there is room for {Points(room)}, " +
             $"so each was made narrower, to {Points(room / columns * 100)} % of its width{(table.ColumnList.Any(c => c.Width is null) || table.ColumnCount() > table.ColumnList.Count ? ", and nothing was left for a column without a width" : "")}.");
+    }
+
+    /// <summary>Records that a word or a number of the cell was cut in two, where the line it starts on is in this part of the cell.</summary>
+    private static void WarnOfCut(RenderContext rc, CellBox c, CutWord cut)
+    {
+        if (!c.Content.Any(f => ReferenceEquals(f, cut.Line) || f is BorderedParagraphFragment p && p.Lines.Contains(cut.Line)) || !rc.IsFirstCutIn(cut.Column)) return;
+        var (table, column, span) = (cut.Column.Table, cut.Column.Column, cut.Column.Span);
+        // Rounded up, so that the width named is enough.
+        string enough = Points(Math.Ceiling(cut.Column.Needed * 100 - 0.0001) / 100);
+        rc.Warnings.Add(new LayoutWarning(LayoutWarningKind.WordCut,
+            $"\"{cut.Text}\" in {(span == 1 ? $"column {column}" : $"a cell across columns {column} to {column + span - 1}")} of a table in {Where(rc)} on page {rc.PageNumber}{TableStart(table)} is wider than its cell, " +
+            $"so it was cut in two after \"{cut.Start}\" and goes on in the next line. {(span == 1 ? "The column is" : "These columns are")} {Points(cut.Column.Width)} points wide; {enough} points have room for each word and number that was cut there.",
+            rc.PageNumber, table));
     }
 
     private static string TableStart(Table table)
@@ -1446,6 +1486,7 @@ internal sealed class RowFragment : TableRowsFragment
     private void DrawContent(CellBox c, PdfGraphics g, double x, double cy, RenderContext? rc)
     {
         // A table among the content is in a cell, whatever this table is in.
+        if (rc != null && c.Cut is { } cut) WarnOfCut(rc, c, cut);
         string? around = rc?.Container;
         if (rc != null) rc.Container = "a cell of another table";
         for (int i = 0; i < c.Content.Count; i++)
@@ -1575,8 +1616,11 @@ internal static class LayoutEngine
         double w = tf.Width ?? Math.Max(1, size.Width - setup.Margins.Right - x);
         double room = ctx.ImageRoom;
         ctx.ImageRoom = double.PositiveInfinity;
+        int cuts = ctx.CutWords?.Count ?? 0;
         var children = LayoutBlocks(tf.Content.BlockList, Math.Max(1, w - 2 * pad), ctx, tf.TextStyle.ApplyTo(style), parent);
         ctx.ImageRoom = room;
+        // A frame in a cell has a width of its own: what is cut in it has nothing to do with the column.
+        ctx.CutWords?.RemoveRange(cuts, ctx.CutWords.Count - cuts);
         double content = 0;
         for (int i = 0; i < children.Count; i++) content += (i > 0 ? children[i].TopSpace : 0) + children[i].Height;
         if (children.Count > 0) content -= children[^1].TrailingSpace;
@@ -1765,6 +1809,7 @@ internal static class LayoutEngine
         double insetLeft = insets?.Left ?? 0, insetRight = insets?.Right ?? 0;
         double left = format.LeftIndent + insetLeft, lineWidth = Math.Max(1, width - format.LeftIndent - format.RightIndent - insetLeft - insetRight);
         double rightEdge = left + lineWidth;
+        int cutsBefore = ctx.CutWords?.Count ?? 0;
 
         var lines = new List<LineFragment>();
         var current = new List<Piece>();
@@ -1777,6 +1822,7 @@ internal static class LayoutEngine
         var group = new List<Piece>();
         bool groupMayBreak = false;
         List<int>? places = null;
+        bool? groupIsAddress = null;    // not looked at
         bool numbered = false;  // a page number of a paragraph in a cell
         // Where a word that is cut may be cut on the line that is being filled: after which piece and character, and the width up to there.
         List<(int Piece, int At, double Width)>? cutPlaces = null;
@@ -2048,6 +2094,7 @@ internal static class LayoutEngine
             }
             pendingSpaces.Clear();
             group.Clear();
+            groupIsAddress = null;
         }
 
         // A piece made of a part of another, which keeps its kerning where it starts with the other's start.
@@ -2058,6 +2105,28 @@ internal static class LayoutEngine
             Width = pc.Font.MeasureWidth(pc.Text[from..to]), Kern = from == 0 ? pc.Kern : 0, BreakAfter = to == pc.Text.Length && pc.BreakAfter,
         };
 
+        // The text from piece "s" up to the next place where a line may break, where that is a word or a number: it is not too
+        // long for one, and no part of an address.
+        string? WordFrom(int s)
+        {
+            if (groupIsAddress ??= LineBreaks.IsAddress(group.Count == 1 ? group[0].Text : string.Concat(group.Select(piece => piece.Text)))) return null;
+            int length = 0, end = s;
+            do length += group[end].Text.Length; while (length <= LineBreaks.LongestWord && !group[end++].BreakAfter && end < group.Count);
+            return length > LineBreaks.LongestWord ? null : end == s + 1 ? group[s].Text : string.Concat(group.Skip(s).Take(end - s).Select(piece => piece.Text));
+        }
+
+        // The width of that text on a line of its own, with the hyphen where it ends with a soft hyphen.
+        double WidthOf(int s, int length)
+        {
+            double w = 0;
+            for (int k = s; length > 0; k++)
+            {
+                w += (k == s ? 0 : group[k].Kern) + group[k].Width + (group[k].EndsWithSoftHyphen ? HyphenWidth(group[k]) : 0);
+                length -= group[k].Text.Length;
+            }
+            return w;
+        }
+
         // Rule 8. The group from piece "s" on starts a line and has no place to break at which the line fits. It is
         // cut, a line at a time, after the last of the characters that end the pieces of an address or a number in
         // the second half of what fits, else after the last character that fits: at least one to a line, never
@@ -2067,6 +2136,8 @@ internal static class LayoutEngine
         {
             int k = s, c = 0;   // where the line starts: in piece k, at character c
             bool cutOnce = false;
+            string? whole = ctx.InCell ? WordFrom(s) : null;    // null once a warning of the cut is certain, or none can come
+            double start = Indent();
             while (true)
             {
                 double room = Available() + 0.01, w = 0, fitWidth = 0;
@@ -2136,6 +2207,17 @@ internal static class LayoutEngine
                 }
                 if (rest) return group.Count;
                 FinishLine(false);
+                if (whole != null)
+                {
+                    int at = cutAt;
+                    for (int n = s; n < cutPiece; n++) at += group[n].Text.Length;
+                    if (at >= whole.Length) whole = null;
+                    else if (LineBreaks.IsHarmfulCut(whole, at))
+                    {
+                        (ctx.CutWords ??= new()).Add(new CutWord(whole, whole[..at], lines[^1], start + WidthOf(s, whole.Length) + format.RightIndent + insetRight));
+                        whole = null;
+                    }
+                }
                 cutOnce = true;
                 (k, c) = cutAt >= group[cutPiece].Text.Length ? (cutPiece + 1, 0) : (cutPiece, cutAt);
                 if (k >= group.Count) return k;
@@ -2177,7 +2259,10 @@ internal static class LayoutEngine
 
         // The first thing the first line shows, wherever the alignment, spaces or a tab put it, has to be clear of the marker.
         if (!besideMarker && marker != null && lines[0].Pieces.Find(static pc => pc.Style.Underline || (pc.IsTab ? pc.Leader != TabLeader.None : !pc.IsSpace)) is { } first && first.X < clearOfMarker)
+        {
+            ctx.CutWords?.RemoveRange(cutsBefore, ctx.CutWords.Count - cutsBefore);
             return LayoutParagraph(p, width, ctx, inherited, parent, previous, alignOverride, tagIsParent, besideMarker: true);
+        }
 
         // Structure: list items become L > LI > (Lbl, LBody); everything else is a P or heading.
         PdfStructureElement? tag = null, markerTag = null;
@@ -2310,6 +2395,7 @@ internal static class LayoutEngine
         var exact = new double?[t.RowList.Count]; // the height of each row that has an exact one
         var covered = new int[columnCount]; // rows still covered by a span from above, per column
         var spanning = new List<(int Row, RowFragment.CellBox Box)>();
+        List<CutColumn>? cutColumns = null;
 
         for (int r = 0; r < t.RowList.Count; r++)
         {
@@ -2358,12 +2444,14 @@ internal static class LayoutEngine
                     var align = cell.AlignmentIn(columns[col]);
                     double room = ctx.ImageRoom;
                     bool inCell = ctx.InCell;
+                    int cuts = ctx.CutWords?.Count ?? 0;
                     ctx.InCell = true;
                     // What runs over beneath the image is blank: only the padding above it takes from its room.
                     ctx.ImageRoom = room - t.CellPadding;
                     box.Content = LayoutBlocks(cell.BlockList, Math.Max(1, box.Width - 2 * t.CellPadding), ctx, cell.TextStyle.ApplyTo(rowStyle), box.Tag, align, mergeSingleParagraph: true);
                     ctx.ImageRoom = room;
                     ctx.InCell = inCell;
+                    if (ctx.CutWords is { } words && words.Count > cuts) TakeCuts(box, span, words, cuts);
                 }
                 box.ContentHeight = RowFragment.ContentHeightOf(box.Content);
                 // Content is laid out for a width of one point at least. Where a column that was given no width has less,
@@ -2377,6 +2465,21 @@ internal static class LayoutEngine
                 }
                 frag.Cells.Add(box);
                 col += span;
+            }
+
+            // The words cut in the cell that was laid out last. Of a cell without room for any text, the table has a warning.
+            void TakeCuts(RowFragment.CellBox box, int span, List<CutWord> words, int from)
+            {
+                if (!(box.Width - 2 * t.CellPadding < 1 && (columns[col].Width is null || ctx.Narrowed?.ContainsKey(t.RowList[0]) == true)))
+                {
+                    CutColumn? column = null;
+                    if (cutColumns != null) foreach (var known in cutColumns) if (known.Column == col + 1 && known.Span == span) column = known;
+                    if (column is null) (cutColumns ??= new()).Add(column = new CutColumn { Table = t, Column = col + 1, Span = span, Width = box.Width });
+                    for (int k = from; k < words.Count; k++) column.Needed = Math.Max(column.Needed, words[k].ContentWidth + 2 * t.CellPadding);
+                    box.Cut = words[from];
+                    box.Cut.Column = column;
+                }
+                words.RemoveRange(from, words.Count - from);
             }
 
             foreach (var cell in row.CellList)

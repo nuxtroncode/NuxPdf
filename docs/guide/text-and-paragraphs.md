@@ -77,7 +77,8 @@ keep text together:
 8. A part with no break place that is wider than a whole line starts a line and is cut after the
    last of `/ \ - . , : ; @ _ ? & = #` in the second half of what fits, else after the last
    character that fits. At least one character to a line, never inside a surrogate pair, never
-   before a combining mark. No hyphen, no warning.
+   before a combining mark. No hyphen is drawn. In a table, a warning tells of a word or a number cut so: see
+   [Tables](tables.md).
 9. A font without U+2010 or U+2011 draws `-`. One without U+202F draws its no-break space, and one
    without U+00A0 a space. The line and paragraph separators (U+2028, U+2029) break the line as a
    line end does; `DrawString`, one line, draws a space for each.

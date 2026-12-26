@@ -246,7 +246,7 @@ when one is forgotten. A named style or `doc.PageSetup` changes the whole docume
 hold different types, `LayoutWarning` and `PdfWarning`, so `Concat` of them does not compile: print one after the other, or
 join their texts, `doc.Warnings.Select(w => w.Message).Concat(pdf.Warnings.Select(w => w.Message))`. An empty list does not
 prove the page right: open the PDF and look at every kind of page. Say what you could not look at.
-In narrow columns look for words, dates and amounts that are broken in the middle: no warning says so. Make the column wider.
+A word, a date or an amount too wide for its table column is broken in the middle, and a warning names the width it needs. Make the column wider.
 Try the program with data it was not given. [Describe your PDF](describe-your-pdf.md) has a unit test to start from, under "Test your PDF":
 
 - nobody in the data, more rows than a page holds, a very long name, a missing optional value;
