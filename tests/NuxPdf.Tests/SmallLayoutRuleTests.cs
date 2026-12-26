@@ -108,7 +108,9 @@ public static class SmallLayoutRuleTests
         turned.Sections[0].PageSetup.Landscape = true;
         string rtf = turned.ToRtf();
         Assert.Equal(1, rtf.Split("\\lndscpsxn").Length - 1);
-        Assert.Contains("\\landscape", rtf);
+        Assert.Contains("\\paperw16838\\paperh11906\\marg", rtf);
+        // The word for a file in landscape is not used where a section is in portrait (NUXPDF-152).
+        Assert.DoesNotContain("\\landscape", rtf);
     }
 
     [Fact]

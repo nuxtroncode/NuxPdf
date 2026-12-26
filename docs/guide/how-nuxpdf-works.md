@@ -64,9 +64,10 @@ Many documents can be made at the same time. Each public class is of one of thre
   same bytes and doing the same with them gives an equal list. A `Document` (the flow model) with its sections, paragraphs, tables and
   styles is for one thread too while it is being built or changed. Nothing is tied to the thread
   that made it: documents made in parallel can be handed to one thread that merges them, as long as
-  only one thread uses a document at any moment. Do not draw on the pages of one document in parallel, as
-  with `Parallel.ForEach(pdf.Pages, ...)`: you can get an exception, a saved file in which some
-  of the text is missing, or a call that never returns. A named style (`ParagraphStyle`) belongs to the one
+  only one thread uses a document at any moment. Async code may go on on another thread after an `await`,
+  as it does in a web application. Do not draw on the pages of one document in parallel, as
+  with `Parallel.ForEach(pdf.Pages, ...)`: see [Two threads in one document](#two-threads-in-one-document).
+  A named style (`ParagraphStyle`) belongs to the one
   document whose `Styles` it was added to and cannot be used in another, so no two documents share
   one. For the same styles in every document, write a method that adds them and call it for each.
 - **Shared while nothing changes it.** A finished `Document` can be rendered, saved and exported to
@@ -84,6 +85,27 @@ Many documents can be made at the same time. Each public class is of one of thre
 The culture of the thread makes no difference: the same document gives the same PDF and the same RTF
 under every `CultureInfo.CurrentCulture`. One exception: `AddNumbered` with a number below 0 writes the minus
 sign of the culture at the moment you call it.
+
+### Two threads in one document
+
+When two threads use one `PdfDocument` at the same moment, the call that comes second throws
+`InvalidOperationException` with a message that starts "Another thread is using this PdfDocument at this
+moment". It changes nothing, and the call of the other thread goes on undisturbed. From `Parallel.ForEach` the
+exception comes in an `AggregateException`. The remedy is in the program: draw one page after the other, or
+[make a document on each thread and merge them](existing-pdfs.md#build-in-parallel-then-merge).
+
+- **What is caught.** Drawing and ending a drawing, adding, moving, removing and importing pages, being the source of
+  `ImportPages`, `Merge` or `DrawPage`, saving, links, adding and removing bookmarks, setting or flattening form
+  fields, setting the document information, the language, or the size or rotation of a page, and asking for what
+  leads to the parts of a document: `pdf.Form`, `pdf.Outline`, `pdf.Structure`, `pdf.Catalog`, `pdf.Trailer` or
+  `page.Dictionary`.
+- **What is not caught.** Two calls that do not overlap, so a program with this mistake can work in one run and
+  throw in the next: a test that passes does not show that it is right. Two threads that draw on one page in turn
+  get their drawing in any order. Reading, such as `page.Width`, `field.Value` or `pdf.Warnings`, changes
+  to the objects that `page.Dictionary` and `pdf.Catalog` give, and `pdf.Security` are not
+  looked at. A change to a single bookmark, such as `item.Page`, is refused in some cases and not in others. Nor
+  is a `Document` of the flow model that one thread changes while another changes or renders it.
+- The callback of `DrawPath` is part of that call. While it runs, no other thread can use the document.
 
 ## No setup, and nothing global
 

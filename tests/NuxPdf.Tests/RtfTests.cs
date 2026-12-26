@@ -59,18 +59,13 @@ public static class RtfTests
             hanging.LineSpacing = 1.15;
             s.AddTable().AddRow("a", "b");
 
-            // Values nobody means to set, one for each place where the writer puts a number that is not a
-            // length: a font size, a line spacing, the parts of a colour (which can no longer be odd) and the depth of a table of contents.
+            // Values nobody means to set, in the other places where the writer puts a number that can be negative:
+            // the space above a paragraph, and the depth of a table of contents.
             // What a word processor makes of them is its affair; the file must still be the same file.
             var odd = s.AddParagraph("Odd values.");
-            odd.TextStyle.Size = -8;
             odd.TextStyle.Color = new PdfColor(0.2, 0.5, 0.9);
-            odd.LineSpacing = -1.5;
             odd.SpaceBefore = -3;
             s.AddTableOfContents().MaxLevel = -2;
-            var tight = s.AddTable();
-            tight.CellPadding = -2;
-            tight.AddRow("c");
             return doc.ToRtf();
         }
         var saved = System.Globalization.CultureInfo.CurrentCulture;
@@ -79,7 +74,7 @@ public static class RtfTests
             System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
             string expected = Produce();
             True(expected.Contains("\\fi-490") && expected.Contains("\\fi-360"), "sanity: the two negative indents are written with an ASCII minus sign");
-            foreach (string negative in new[] { "\\fs-16", "\\sl-360\\slmult1", "\\sb-60", "TOC \\\\o \"1--2\"", "\\trgaph-40" })
+            foreach (string negative in new[] { "\\sb-60", "TOC \\\\o \"1--2\"" })
                 True(expected.Contains(negative), $"sanity: the file holds {negative}, a negative number with an ASCII minus sign");
             foreach (var name in new[] { "sv-SE", "nb-NO", "fi-FI", "de-DE", "fr-FR", "tr-TR", "ar-SA", "fa-IR" })
             {
@@ -152,5 +147,50 @@ public static class RtfTests
         Equal(0, depth, "every group is closed;");
         int field = rtf.IndexOf("the link}}}", StringComparison.Ordinal);
         True(field > 0 && rtf.IndexOf(" after}", field, StringComparison.Ordinal) > field, "the text after the link follows the field: " + rtf);
+    }
+
+    // ---- bookmarks (NUXPDF-140) ----
+
+    /// <summary>The words of the paragraph a link to the bookmark leads to, and how often its name is defined.</summary>
+    private static (string Words, int Times) Target(string rtf, string bookmark)
+    {
+        var starts = Regex.Matches(rtf, @"\{\\\*\\bkmkstart bm_" + bookmark + @"_\d+\}[^\n]*");
+        return (string.Join("|", starts.Select(start => Regex.Match(start.Value, @"\{\\f\d[^ ]* ([^}]*)\}").Groups[1].Value)), starts.Count);
+    }
+
+    [Fact]
+    public static void ABookmarkThatTwoParagraphsHaveIsDefinedOnceAtTheLastInTheText()
+    {
+        var doc = new Document();
+        var first = doc.AddSection();
+        first.AddParagraph().AddInternalLink("go", "twice").AddPageReference("header");
+        first.AddParagraph("one").Bookmark = "twice";
+        first.AddTable().AddRow().AddCell().AddParagraph("two").Bookmark = "twice";
+        first.AddTextFrame(0, 0, 100).Content.AddParagraph("three").Bookmark = "twice";
+        first.Header.AddParagraph("above").Bookmark = "header";
+        first.Footer.AddParagraph("below").Bookmark = "header";
+        first.Footer.AddParagraph("foot").Bookmark = "both";
+        var second = doc.AddSection();
+        second.Header.AddParagraph("later").Bookmark = "header";
+        second.Header.AddParagraph("head").Bookmark = "twice";
+        second.AddParagraph("text").Bookmark = "both";
+        string rtf = doc.ToRtf();
+        Equal(("three", 1), Target(rtf, "twice"), "the last in the text");
+        Equal(("above", 1), Target(rtf, "header"), "the first in a header or footer, where the text has none");
+        Equal(("text", 1), Target(rtf, "both"), "the text before a footer");
+    }
+
+    [Fact]
+    public static void AParagraphThatIsInTheDocumentTwiceDefinesItsBookmarksOnce()
+    {
+        var doc = new Document();
+        var section = doc.AddSection();
+        var heading = section.AddHeading("Shared");
+        heading.Bookmark = "shared";
+        section.Blocks.Add(heading);
+        string rtf = doc.ToRtf();
+        Equal(2, Regex.Matches(rtf, @"Shared\}").Count, "the text is there twice");
+        Equal(("Shared", 1), Target(rtf, "shared"), "its own bookmark");
+        Equal(1, Regex.Matches(rtf, @"\\bkmkstart _Toc000001\}").Count, "that of a heading");
     }
 }

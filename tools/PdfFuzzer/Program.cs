@@ -46,7 +46,7 @@ if (outDir != null) Directory.CreateDirectory(outDir);
 string assets = Path.Combine(AppContext.BaseDirectory, "assets");
 var corpus = new List<(string Name, byte[] Data, string Password)>();
 foreach (string file in Directory.GetFiles(assets, "*.pdf").OrderBy(f => f, StringComparer.Ordinal))
-    corpus.Add((Path.GetFileName(file), File.ReadAllBytes(file), Path.GetFileName(file).StartsWith("enc-") ? "owner" : ""));
+    corpus.Add((Path.GetFileName(file), File.ReadAllBytes(file), DamagedPdfs.PasswordOf(Path.GetFileName(file))));
 foreach (bool compress in new[] { true, false })
 {
     var d = new Document { Title = "Fuzz seed", Author = "PdfFuzzer", Tagged = true };

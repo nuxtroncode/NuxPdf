@@ -30,6 +30,40 @@ public static class FilledLockedFormManySavesTests
         return doc.ToArray();
     }
 
+    /// <summary>
+    /// NUXPDF-154. A save that failed while the document was being written, because the program made something hold itself,
+    /// has written part of it: what is before that thing in the file. Once that is taken back the form is saved again, and
+    /// what may not be changed is refused as ever. It was refused for the order of the entries of the metadata.
+    /// </summary>
+    [Theory]
+    [InlineData("the catalog")]
+    [InlineData("the page")]
+    [InlineData("the field")]
+    [InlineData("the information")]
+    public static void AFormIsSavedAgainAfterASaveThatFailedWhileItWasWritten(string where)
+    {
+        foreach (int before in new[] { 0, 1, 2 })
+        {
+            var doc = PdfDocument.Open(LockedWithMetadata());
+            doc.Form!["name"].SetValue("Ada Lovelace");
+            for (int save = 0; save < before; save++) doc.ToArray();
+            var holder = where switch { "the catalog" => doc.Catalog, "the page" => doc.Pages[0].Dictionary, "the field" => doc.Form["name"].Dictionary, _ => doc.Trailer.GetDict("Info")! };
+            for (int failure = 0; failure < 2; failure++)
+            {
+                holder["Itself"] = holder;
+                Assert.Contains("holds itself", Assert.Throws<InvalidOperationException>(() => doc.ToArray()).Message);
+                holder.Remove("Itself");
+            }
+            holder.Set("Other", 1L);
+            Refusal(doc, "something other than the values of fields was changed");
+            holder.Remove("Other");
+            doc.Form["name"].SetValue("Grace Hopper");
+            var read = PdfDocument.Open(TestOutput.Record(doc.ToArray()));
+            Equal("Grace Hopper", read.Form!["name"].Value, $"{where}, after {before} saves:");
+            True(!read.Security.HasOwnerAccess, "owner access without the password");
+        }
+    }
+
     private static string Refusal(PdfDocument doc, string says)
     {
         using var stream = new MemoryStream();
@@ -269,7 +303,7 @@ public static class FilledLockedFormManySavesTests
     /// <summary>
     /// The same work on two documents, one that keeps its second reading and one that reads the file anew at every
     /// save, as every document did before: values, saves, other changes that are made and taken back, bytes that are
-    /// changed and put back, and a catalog that holds itself for a while, so that a save fails while this document is
+    /// changed and put back, and a catalog, a page or a field that holds itself for a while, so that a save fails while this document is
     /// written and before the second reading is touched. Every save is refused by both with the same words, fails in
     /// both with the same words, or gives the same file.
     /// </summary>
@@ -282,6 +316,8 @@ public static class FilledLockedFormManySavesTests
         byte[] file = assets ? Locked() : LockedWithMetadata();
         int place = PlaceOfTheNameField(file);
         int saved = 0, refused = 0, refusedByBytes = 0, failed = 0, savedAfterOne = 0;
+        // What holds itself for a while: the catalog, which is written first, and what is written after some of the rest.
+        static PdfDictionary Holder(PdfDocument doc, int which) => which switch { 0 => doc.Catalog, 1 => doc.Pages[0].Dictionary, _ => doc.Form!["agree"].Dictionary };
         for (int seed = 0; seed < 160; seed++)
         {
             var random = new Random(seed);
@@ -297,11 +333,12 @@ public static class FilledLockedFormManySavesTests
             }
             var log = new System.Text.StringBuilder($"{kind}, seed {seed}:");
             int other = 0;
-            bool bytesChanged = false, holdsItself = false, notSavedBefore = false, afterAFailure = false;
+            bool bytesChanged = false, holdsItself = false, notSavedBefore = false;
             int steps = random.Next(3, 18), savesBefore = saved + refused + failed;
             for (int step = 0; step < steps; step++)
             {
                 int what = step == steps - 1 ? 0 : random.Next(14);
+                int which = random.Next(3);
                 // Before its first save a document has not read all of the file, and reads the changed bytes itself.
                 if (what == 11 && saved + refused + failed == savesBefore) what = 4;
                 string value = "Person " + random.Next(1000);
@@ -320,11 +357,7 @@ public static class FilledLockedFormManySavesTests
                     True(results[0] == results[1], $"{log}: the document that keeps its second reading and the one that reads anew differ.\n{results[0][..Math.Min(600, results[0].Length)]}\n{results[1][..Math.Min(600, results[1].Length)]}");
                     string expected = holdsItself ? "failed: " : other > 0 || bytesChanged ? "refused: " : "";
                     string got = results[0].StartsWith("failed: ", StringComparison.Ordinal) ? "failed: " : results[0].StartsWith("refused: ", StringComparison.Ordinal) ? "refused: " : "";
-                    // A save that failed while this document was written has written part of it, and the second reading is
-                    // written whole for that save. Where a later save then finds a difference (the order of the entries of
-                    // the metadata, which got its /Length at another time), it is refused, with a new reading as well.
-                    if (!(afterAFailure && expected == "" && got == "refused: ")) Equal(expected, got, $"{log}: how the save ended: {results[0][..Math.Min(900, results[0].Length)]}");
-                    afterAFailure |= got == "failed: ";
+                    Equal(expected, got, $"{log}: how the save ended: {results[0][..Math.Min(900, results[0].Length)]}");
                     if (got == "failed: ") failed++; else if (got == "refused: ") refused++; else saved++;
                     if (got == "refused: " && bytesChanged && other == 0) refusedByBytes++;
                     if (got == "" && notSavedBefore) savedAfterOne++;
@@ -341,8 +374,8 @@ public static class FilledLockedFormManySavesTests
                         case 9: doc.Catalog.Remove("Other"); break;
                         case 10: if ((other & 2) == 0) doc.Pages[0].Dictionary.Set("Other", 1L); else doc.Pages[0].Dictionary.Remove("Other"); break;
                         case 11: bytes[place] = bytes[place] == (byte)'0' ? (byte)'7' : (byte)'0'; break;
-                        case 12: doc.Catalog["Itself"] = doc.Catalog; break;
-                        default: doc.Catalog.Remove("Itself"); break;
+                        case 12: Holder(doc, which)["Itself"] = Holder(doc, which); break;
+                        default: for (int one = 0; one < 3; one++) Holder(doc, one).Remove("Itself"); break;
                     }
                 if (what == 8) other |= 1;
                 if (what == 9) other &= ~1;

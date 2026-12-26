@@ -15,23 +15,31 @@ public static class AssistantSamples
         doc.PageSetup = new PageSetup { Size = PageSize.A4, Margins = new Margins(PdfUnit.Mm(20)) };
         var section = doc.AddSection();
 
-        // On every page: a header, and a footer with "Page 2 of 4" at the right margin.
+        // On every page: a header, and a footer with "Page 2 of 5" at the right margin.
         section.Header.AddParagraph("Example Valley Residents' Association").Alignment = TextAlignment.Right;
         var footer = section.Footer.AddParagraph();
         footer.TabStops.Add(TabStop.RightEdge());
         footer.AddText("Staff directory").AddTab();
         footer.AddText("Page ").AddPageNumber().AddText(" of ").AddPageCount();
 
-        section.AddHeading("Staff directory");
+        // Your color: from the logo or the project, or else one that suits the business.
+        var accent = PdfColor.FromHex("#3B4A6B");
+        section.AddHeading("Staff directory").TextStyle = new TextStyle { Color = accent };
         var table = section.AddTable();
         table.AddColumn(40, TextAlignment.Right);    // 40 points wide
         table.AddColumn();                           // shares the width that is left
         table.AddColumn(60, TextAlignment.Right);
-        // Bold, shaded, and shown again at the top of every page.
-        table.AddHeaderRow("No.", "Name", "Ext.");
+        // The look, for any table: no boxes, room around the text, a colored head, a thin line beneath each row.
+        table.Border = null;
+        table.CellPadding = 6;
+        var head = table.AddHeaderRow("No.", "Name", "Ext.");    // shown again at the top of every page
+        head.Background = accent;
+        head.TextStyle = new TextStyle { Bold = true, Color = PdfColor.White };
+        var line = new Borders { Bottom = new PdfPen(PdfColor.FromHex("#D0D5D8"), 0.5) };
         for (int i = 1; i <= 120; i++)
         {
-            table.AddRow(i.ToString(), $"Person {i}", (2000 + i).ToString());
+            var row = table.AddRow(i.ToString(), $"Person {i}", (2000 + i).ToString());
+            foreach (var cell in row.Cells) cell.Borders = line;
         }
 
         doc.Save("report.pdf");

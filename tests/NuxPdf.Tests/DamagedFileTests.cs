@@ -92,6 +92,7 @@ public static partial class DamagedFileTests
             Equal(expected[i].Object, got[i].ObjectNumber, $"the object number of warning {i + 1}:");
             Equal(expected[i].Offset, got[i].Offset, $"the offset of warning {i + 1}:");
             Equal(got[i].Message, got[i].ToString(), "a warning prints as its message:");
+            True(got[i].IsRepair, $"warning {i + 1} is a repair, as strict mode refuses the file for it");
         }
 
         // Strict mode: the same thing done to the same file is refused, at the moment the first damage is met.
@@ -184,9 +185,9 @@ public static partial class DamagedFileTests
     public static void AnObjectThatCannotBeReadIsNullAndReported()
     {
         byte[] file = RawPdf.Build("/Root 1 0 R", Catalog, Pages,
-            "<</Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Contents 4 0 R /Annots 5 0 R>>", Content, "<</Subtype /Link /Rect ]>>");
-        int bracket = At(file, "]>>");
-        string reason = $"The character ']' at byte {bracket} in object 5 cannot start a value.";
+            "<</Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Contents 4 0 R /Annots 5 0 R>>", Content, "[<</Subtype /Link>> )]");
+        int bracket = At(file, ")]");
+        string reason = $"The character ')' at byte {bracket} in object 5 cannot start a value.";
         Equal(0, PdfDocument.Open(file).Warnings.Count, "nothing is known when the file has just been opened:");
 
         var doc = Repaired(file, Save,
@@ -1114,7 +1115,7 @@ public static partial class DamagedFileTests
     {
         var data = new TheoryData<string, string>();
         foreach (string path in Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "assets"), "*.pdf").OrderBy(p => p, StringComparer.Ordinal))
-            data.Add(Path.GetFileName(path), Path.GetFileName(path).StartsWith("enc-", StringComparison.Ordinal) ? "owner" : "");
+            data.Add(Path.GetFileName(path), DamagedPdfs.PasswordOf(Path.GetFileName(path)));
         return data;
     }
 

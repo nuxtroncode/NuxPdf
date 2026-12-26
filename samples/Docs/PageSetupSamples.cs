@@ -44,6 +44,31 @@ public static class PageSetupSamples
         #endregion
     }
 
+    public static void PageNumbersThatStartAgain()
+    {
+        #region Sample: PageNumbersThatStartAgain
+        // Any data will do: here the number of a delivery note, and how many articles it has.
+        var notes = new[] { (Number: "D-1001", Articles: 40), (Number: "D-1002", Articles: 3) };
+
+        var doc = new Document { Title = "Delivery notes of 5 March 2027" };
+        foreach (var note in notes)
+        {
+            var section = doc.AddSection();
+            section.FirstPageNumber = 1;
+            section.AddHeading($"Delivery note {note.Number}");
+
+            var table = section.AddTable();
+            table.AddHeaderRow("Article", "Quantity");
+            for (int i = 1; i <= note.Articles; i++) table.AddRow($"Article {i}", "1");
+
+            // "Page 1 of 2" and "Page 2 of 2" on the first note, "Page 1 of 1" on the second.
+            section.Footer.AddParagraph("Page ").AddPageNumber().AddText(" of ").AddPageCount();
+        }
+
+        doc.Save("delivery-notes.pdf");
+        #endregion
+    }
+
     public static void SectionsWithTheirOwnPageSetup()
     {
         #region Sample: SectionsWithTheirOwnPageSetup

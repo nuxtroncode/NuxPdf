@@ -512,9 +512,10 @@ public sealed class PdfFontCollection
     /// <see cref="PdfFont.SyntheticItalic"/>), as text in a <see cref="Document"/> does.
     /// </summary>
     /// <param name="family">A family name, as for <see cref="GetFamily"/>.</param>
-    /// <param name="size">The size in points.</param>
+    /// <param name="size">The size in points, 0 or more.</param>
     /// <param name="bold">True for bold.</param>
     /// <param name="italic">True for italic.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The size is below 0, infinite or not a number.</exception>
     /// <exception cref="PdfFontNotFoundException">No font of that name is registered.</exception>
     /// <exception cref="IOException">The file of the font is gone, cut short or another font by the time the font is first used.</exception>
     /// <exception cref="PdfNotSupportedException">The file of the font is damaged by the time the font is first used.</exception>

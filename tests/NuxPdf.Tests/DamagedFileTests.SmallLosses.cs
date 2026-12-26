@@ -14,9 +14,9 @@ public static partial class DamagedFileTests
     // ---- the list of an object stream with an entry that is no number ----------------------------------
 
     /// <summary>A file whose catalog, page tree and page are in an object stream, object 4, with the list given; the table is a cross-reference stream.</summary>
-    private static byte[] PackedWithList(string list, bool pack = true, string after = "")
+    private static byte[] PackedWithList(string list, bool pack = true, string after = "", string before = "")
     {
-        string bodies = $"{Catalog} {Pages} {PageOf(200)} {after}";
+        string bodies = $"{before}{Catalog} {Pages} {PageOf(200)} {after}";
         byte[] data = Encoding.Latin1.GetBytes(list + bodies);
         string entries = $"/Type /ObjStm /N 3 /First {list.Length}";
         var text = new StringBuilder("%PDF-1.7\n");

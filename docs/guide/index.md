@@ -11,6 +11,7 @@ One page for each task. Every program on these pages is whole, and the tests of 
 - [For AI assistants](ai-assistants.md): an AI assistant reads this first. What NuxPdf is, five whole programs for the most common tasks, how to go from a description to a program, and the mistakes to avoid.
 - [Getting started](getting-started.md): install NuxPdf, have an assistant make a first PDF or write it yourself, and see what NuxPdf does not do.
 - [Describe your PDF](describe-your-pdf.md): have an AI assistant write the program. What to tell it, and three descriptions with their programs: an invoice from your classes, letters from JSON, a form from an object.
+- [Good documents](good-documents.md): what an invoice, a report, a letter, a price list and other common kinds need and what is easily forgotten, and three designed looks to start from.
 - [Rebuild a PDF from an example](rebuild-from-an-example.md): give an assistant a PDF, a screenshot or a photo, and have it write the code for your own data. A side bar beneath a table that grows.
 - [Text and paragraphs](text-and-paragraphs.md): headings, bold and italic text, alignment, indents, spacing, borders around a paragraph, lists, links, tab stops and named styles.
 - [Tables](tables.md): columns, header rows that repeat on every page, borders and colors, cells that span, rows of an exact height, and tables over many pages.
