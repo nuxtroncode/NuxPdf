@@ -145,6 +145,8 @@ internal sealed class RenderContext
     public bool Tagged;
     public readonly Dictionary<object, (PdfPage Page, double Top)> Targets = new();
     public readonly List<(PdfPage.PendingLink Link, object Target, int PageNumber)> PendingLinks = new();
+    /// <summary>The links in the headers and footers of a tagged document, page by page, with the words of each.</summary>
+    public readonly List<((string? Link, object? Target, string Label) Same, PdfPage Page, PdfRef Annot)> FurnitureLinks = new();
     private readonly List<(int Level, PdfOutlineItem Item)> _outlineStack = new();
     /// <summary>The number of the page that is being drawn, counted through the file; the first page is 1.</summary>
     public int PageNumber;
@@ -756,6 +758,7 @@ internal sealed class LineFragment : Fragment
                     annot = pending.Annot;
                 }
                 if (annot != null && linkTag != null) linkTag.AddAnnotation(g.Page, annot);
+                else if (annot != null && tagged && rc!.Furniture != null) rc.FurnitureLinks.Add(((first.Link, first.Target, label), g.Page, annot));
             }
             i = j;
         }

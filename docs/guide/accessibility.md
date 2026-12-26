@@ -65,6 +65,8 @@ doc.Save("accessible.pdf");
   header of its row.
 - Headers, footers, borders, backgrounds and the dots before a page number are marked as decoration,
   so a screen reader skips them.
+- A link in a header or a footer has a tag all the same, as every link must. The same link on all pages has one, after the
+  content of the document, so that it is not read on every page.
 - The language, the title and the metadata of the document are written.
 
 ## A table that is only layout
