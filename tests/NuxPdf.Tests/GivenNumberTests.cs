@@ -120,6 +120,25 @@ public static class GivenNumberTests
     }
 
     [Theory]
+    [InlineData("de-DE")]
+    [InlineData("en-US")]
+    public static void TheMessageDoesNotFollowTheLanguageOfTheComputer(string language)
+    {
+        var before = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo(language);
+            var below = Assert.Throws<ArgumentOutOfRangeException>(() => new Spacer(-0.5));
+            True(below.Message.StartsWith("The height of a spacer is -0.5, and it has to be ", StringComparison.Ordinal), below.Message);
+            var endless = Assert.Throws<ArgumentOutOfRangeException>(() => new TextFrame { Left = double.PositiveInfinity });
+            True(endless.Message.Contains(" is Infinity, and it has to be ", StringComparison.Ordinal), endless.Message);
+            var tooLarge = Assert.ThrowsAny<ArgumentException>(() => new PdfDocument().AddPage().Graphics.DrawLine(PdfPen.Black(1), 0, 0, 3000000000.5, 0));
+            True(tooLarge.Message.Contains(" comes to 3000000000.5, and it has to be ", StringComparison.Ordinal), tooLarge.Message);
+        }
+        finally { System.Globalization.CultureInfo.CurrentCulture = before; }
+    }
+
+    [Theory]
     [MemberData(nameof(Names))]
     public static void WhatCanBeMeantIsTaken(string name)
     {

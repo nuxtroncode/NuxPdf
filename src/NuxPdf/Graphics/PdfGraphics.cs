@@ -222,7 +222,7 @@ public sealed class PdfGraphics : IDisposable
     /// <summary>The exception that refuses a number of page content.</summary>
     internal static ArgumentOutOfRangeException Refusal(double v) =>
         new(null, v, string.Create(System.Globalization.CultureInfo.InvariantCulture,
-            $"A coordinate, size or other number of the page's content {(double.IsNaN(v) ? "is not a number (NaN)" : $"comes to {v}")}, and it has to be a number of at most {MaxNumber} either way: the largest whole number that a reader of PDF has to read. Nothing of this call was drawn. Look for the value among the positions and sizes the call was given; for a layout document, among its page size, font sizes, margins, indents, spacing and widths."));
+            $"A coordinate, size or other number of the page's content {(double.IsNaN(v) ? "is not a number (NaN)" : "comes to " + v.ToString(System.Globalization.CultureInfo.InvariantCulture))}, and it has to be a number of at most {MaxNumber} either way: the largest whole number that a reader of PDF has to read. Nothing of this call was drawn. Look for the value among the positions and sizes the call was given; for a layout document, among its page size, font sizes, margins, indents, spacing and widths."));
 
     /// <summary>The content drawn so far and not yet committed, for the tests.</summary>
     internal string ContentSoFar => _sb.ToString();

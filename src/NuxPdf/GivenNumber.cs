@@ -33,5 +33,5 @@ internal static class GivenNumber
 
     private static ArgumentOutOfRangeException Refuse(double value, string what, string parameter, string needed) =>
         new(parameter, value, string.Create(CultureInfo.InvariantCulture,
-            $"{what} is {(double.IsNaN(value) ? "not a number (NaN)" : $"{value}")}, and it has to be {needed}."));
+            $"{what} is {(double.IsNaN(value) ? "not a number (NaN)" : value.ToString(CultureInfo.InvariantCulture))}, and it has to be {needed}."));
 }
