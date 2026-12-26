@@ -171,8 +171,8 @@ new form fields, PDF/A, charts, barcodes, footnotes, and text in several columns
 - A font installed on the computer is not found by its name. Register its file: the guide
   [says how](https://www.nuxpdf.com/docs/fonts#a-font-of-your-own).
 - Pictures are JPEG or PNG. Save others as one of these first.
-- A photo in a PNG file with transparency or 16 bits a channel takes up to twice the room it needs. Use JPEG, or PNG
-  with 8 bits and no transparency.
+- A photo in a PNG file with transparency or 16 bits a channel takes up to twice the room it needs when the file is
+  interlaced or has a screenshot around the photo. Use JPEG, or PNG with 8 bits and no transparency.
 - The outlines of OpenType fonts with CFF outlines (most `.otf` files) are embedded whole. A `.ttf` font is cut down to
   the characters used.
 
