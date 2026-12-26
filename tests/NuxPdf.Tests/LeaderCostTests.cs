@@ -126,7 +126,7 @@ public static class LeaderCostTests
                 var starts = leader.Select(d => d.X).ToList();
                 var title = page.Texts.Last(text => text.Y == leader.Key && text.X < starts[0]);
                 var number = page.Texts.Single(text => text.Y == leader.Key && text.X > starts[^1]);
-                double titleEnd = title.X + FontOf(Family(family), title).MeasureWidth(title.Value), last = number.X - 2 + 0.01;
+                double titleEnd = title.X + FontOf(Family(family), title).MeasureWidth(title.Shown), last = number.X - 2 + 0.01;
                 Assert.All(leader, d => TestSupport.Equal(tagged ? "" : null, d.Run.Artifact, "a leader is decoration in a tagged document:"));
                 for (int k = 0; k < starts.Count; k++)
                 {

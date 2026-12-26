@@ -82,9 +82,17 @@ public static class LineEndInTagsTests
     [InlineData("aaaa bbbb    cccc", "aaaa bbbb |cccc")]
     // At a line break of the program, whatever makes it, and at none that ends the paragraph.
     [InlineData("one\ntwo", "one |two")]
-    [InlineData("one  \r\n  two", "one |  two")]
     [InlineData("one\u2028two\u2029three", "one |two |three")]
     [InlineData("one\n", "one")]
+    [InlineData("one\n\ntwo", "one |two")]
+    [InlineData("one\n\n", "one")]
+    // Nor before a line that starts with a space of its own.
+    [InlineData("one  \r\n  two", "one|  two")]
+    [InlineData("one\n\n two", "one| two")]
+    [InlineData("one\n\t two", "one| two")]
+    // A word whose last character shows nothing and is alone on the next line.
+    [InlineData("0123456789\u200B\nb", "0123456789 |b")]
+    [InlineData("a\n\u200B\nb", "a ||b")]
     // At a tab, whose line has text or not. A space in front of it is not doubled.
     [InlineData("a\tbbbbbbbb", "a |bbbbbbbb")]
     [InlineData("a \tbbbbbbbb", "a |bbbbbbbb")]
@@ -185,5 +193,92 @@ public static class LineEndInTagsTests
 
         Equal("one|two", Read(doc));
         Equal(0, doc.Warnings.Count, "warnings");
+    }
+
+    // ---- tabs ------------------------------------------------------------------------------------------------
+
+    [Theory]
+    // One space for a tab, and for several.
+    [InlineData("Name\tvalue", "Name |value")]
+    [InlineData("a\tb\tc", "a |b |c")]
+    [InlineData("a\t\t\tb", "a |b")]
+    // None where a space stands before the tab or after it, nor before the first text or behind the last.
+    [InlineData("a \tb", "a |b")]
+    [InlineData("a\t b", "a| b")]
+    [InlineData("\ta", "a")]
+    [InlineData("a\t", "a")]
+    [InlineData("a\t\nb", "a |b")]
+    [InlineData("a\n\tb", "a |b")]
+    // What shows nothing is no text.
+    [InlineData("a\t\u200B\tb", "a ||b")]
+    [InlineData("\u200B\tb", "|b")]
+    // Right-to-left letters come in the order they are given in.
+    [InlineData("\u05D0\u05D1\t\u05D2", "\u05D0\u05D1 |\u05D2")]
+    public static void ATabIsReadAsOneSpace(string text, string read)
+    {
+        Document Make(bool tagged)
+        {
+            var doc = Listing(60, tagged);
+            doc.Sections[0].AddParagraph(text);
+            return doc;
+        }
+
+        Equal(read, Read(Make(true)));
+        // A space of the program's own before a tab looks like an added one to PageContent.Shown.
+        if (!text.Contains(" \t")) Equal(Seen(Make(false)), Seen(Make(true)), "what is seen, without tags and with them:");
+        Equal(read.Count(c => c == ' ') - text.Count(c => c == ' '), Texts(Make(true)).Sum(t => t.Value.Count(c => c == ' ')) - Texts(Make(false)).Sum(t => t.Value.Count(c => c == ' ')), "spaces that only the tags have");
+    }
+
+    [Theory]
+    [InlineData(TabAlignment.Left)]
+    [InlineData(TabAlignment.Center)]
+    [InlineData(TabAlignment.Right)]
+    public static void TheSpaceOfATabMovesNothing(TabAlignment alignment)
+    {
+        Document Make(bool tagged)
+        {
+            var doc = Listing(40, tagged);
+            var p = doc.Sections[0].AddParagraph();
+            p.Alignment = TextAlignment.Justify;
+            p.TabStops.Add(new TabStop(120, alignment, TabLeader.Dots));
+            var underlined = new TextStyle { Underline = true };
+            p.AddText("Name", underlined).AddText("\t", underlined).AddText("12.50", underlined).AddText("\n").AddLink("a\tlink", "https://example.org/").AddText("\twith more words than one line of the page has room for");
+            return doc;
+        }
+
+        Equal("Name 12.50 a link with more words than one line of the page has room for", Read(Make(true)).Replace("|", ""));
+        Equal(Seen(Make(false)), Seen(Make(true)), "what is seen, without tags and with them:");
+    }
+
+    [Fact]
+    public static void AnEntryOfAContentsListIsReadWithASpaceBeforeItsPageAndWithoutTheDots()
+    {
+        var doc = Listing(40);
+        doc.Sections[0].AddTableOfContents();
+        doc.Sections[0].AddHeading("Scope");
+
+        var texts = Texts(doc).Where(text => text.Tag != "H1").ToList();
+        Equal("Scope |1", string.Join("|", texts.Where(text => text.Artifact is null).Select(text => text.Read)));
+        True(texts.Any(text => text.Artifact != null && text.Value.StartsWith("...", StringComparison.Ordinal)), "the dots are decoration");
+    }
+
+    [Fact]
+    public static void ThatNothingIsDrawnBetweenTheTextAndTheTabMakesNoDifference()
+    {
+        var doc = Listing(40);
+        var bold = new TextStyle { Bold = true };
+        doc.Sections[0].AddParagraph("a").AddText("\u200B", bold).AddText("\tb").AddText(" ", bold).AddText("\tc");
+
+        Equal("a b c", Read(doc).Replace("|", ""));
+    }
+
+    [Fact]
+    public static void ATabInDecorationIsNoSpace()
+    {
+        var doc = Listing(40);
+        doc.Sections[0].Header.AddParagraph("Name\tvalue");
+        doc.Sections[0].AddParagraph("text");
+
+        Equal("Name|value|text", string.Join("|", Texts(doc).Select(text => text.Value)));
     }
 }

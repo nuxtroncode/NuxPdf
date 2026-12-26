@@ -35,10 +35,10 @@ public static class LinesOfTextTests
     // ---- spaces --------------------------------------------------------------------------------------------
 
     [Theory]
-    // After a line end the spaces a line starts with are kept. Those before a line end are not on either line: one stands behind
-    // the last letter there, for those who read by the tags (NUXPDF-204), and it has no part in the layout.
-    [InlineData("one   \n   after", TextAlignment.Left, "one @0|   after@0")]
-    // The same is so where a line is broken. The line holds ten characters.
+    // After a line end the spaces a line starts with are kept. Those before a line end are not on either line.
+    [InlineData("one   \n   after", TextAlignment.Left, "one@0|   after@0")]
+    // Where a line is broken the spaces at that place are on neither line: one stands behind the last letter there, for those who
+    // read by the tags (NUXPDF-204), and it has no part in the layout. So it is at a tab. The line holds ten characters.
     [InlineData("aaaa bbbb    cccc", TextAlignment.Left, "aaaa bbbb @0|cccc@0")]
     // A word that does not fit after the spaces its paragraph starts with starts the line itself.
     [InlineData("       wide", TextAlignment.Left, "wide@0")]
@@ -49,7 +49,7 @@ public static class LinesOfTextTests
     [InlineData("  mid", TextAlignment.Center, "  mid@15")]
     // A line with a tab is left-aligned whatever its paragraph is, and the text after a tab is fitted from where
     // the tab ends. The line after it has the alignment of the paragraph.
-    [InlineData("a\tbbbb cc", TextAlignment.Right, "a@0|bbbb @36|cc@48")]
+    [InlineData("a\tbbbb cc", TextAlignment.Right, "a @0|bbbb @36|cc@48")]
     public static void SpacesAreKeptExceptWhereALineIsBrokenOrEnds(string text, TextAlignment alignment, string expected)
     {
         var doc = Listing();
@@ -281,14 +281,14 @@ public static class LinesOfTextTests
         Assert.All(lines.Take(3), line => Equal((Left, Pen, PdfColor.Black, (string?)null), (Math.Round(line.X1, 2), line.Width, line.Color, line.Artifact)));
         Near(Left + 200, lines[0].X2, "at a left stop the underline ends at the stop:");
         Near(Right, lines[1].X2, "with nothing after it the tab ends at the right edge, and its underline:");
-        var date = page.Texts.Single(text => text.Value == "Date:");
+        var date = page.Texts.Single(text => text.Shown == "Date:");
         Near(Left + 300, date.Right, "the text after the tab ends at its right stop:");
         Near(date.X, lines[2].X2, "the underline ends where the text after the tab starts:");
 
         // A tab alone: from the end of the text before it to the start of the text after it, as decoration. It is
         // where the underline of text in its style is, as wide and in its colour.
-        var (from, to, word) = (page.Texts.Single(text => text.Value == "from"), page.Texts.Single(text => text.Value == "to"), page.Texts.Single(text => text.Value == "word"));
-        Near(from.Right, lines[3].X1, "the underline of a tab starts where the tab does:");
+        var (from, to, word) = (page.Texts.Single(text => text.Shown == "from"), page.Texts.Single(text => text.Value == "to"), page.Texts.Single(text => text.Value == "word"));
+        Near(from.ShownRight, lines[3].X1, "the underline of a tab starts where the tab does:");
         Near(to.X, lines[3].X2, "the underline of a tab ends where the tab does:");
         Equal("", lines[3].Artifact, "a line under a tab alone is decoration:");
         Equal((lines[4].Width, lines[4].Color, Math.Round(lines[4].Y1 - word.Y, 3)), (lines[3].Width, lines[3].Color, Math.Round(lines[3].Y1 - from.Y, 3)));
@@ -321,12 +321,12 @@ public static class LinesOfTextTests
 
         Near(Right, price.Right, "the price ends at the right edge:");
         var underline = Assert.Single(page.Lines);
-        Equal((Math.Round(item.Right, 2), Math.Round(price.X, 2), ""), (Math.Round(underline.X1, 2), Math.Round(underline.X2, 2), underline.Artifact));
+        Equal((Math.Round(item.ShownRight, 2), Math.Round(price.X, 2), ""), (Math.Round(underline.X1, 2), Math.Round(underline.X2, 2), underline.Artifact));
         var dots = page.Dots;
         True(dots.Count > 50, $"there are {dots.Count} leader dots");
         // Each dot starts after the item and ends 2 points before the tab does, so 2 points before the price at least, to 0.01 points.
         Equal(PdfFontFamily.Arimo.Regular.Name, dots[0].Run.Font, "the font of the dots:");
-        double width = PdfFontFamily.Arimo.Regular.GetAdvance('.') * dots[0].Run.Size;        Assert.All(dots, dot => True(dot.Run.Artifact == "" && dot.X > item.Right && dot.X + width <= price.X - 2 + 0.01, "a dot is decoration, between the item and the price"));
+        double width = PdfFontFamily.Arimo.Regular.GetAdvance('.') * dots[0].Run.Size;        Assert.All(dots, dot => True(dot.Run.Artifact == "" && dot.X > item.ShownRight && dot.X + width <= price.X - 2 + 0.01, "a dot is decoration, between the item and the price"));
     }
 
     [Fact]

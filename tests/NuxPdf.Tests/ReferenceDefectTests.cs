@@ -128,14 +128,14 @@ public static class ReferenceDefectTests
         line.AddText("Name:").AddText("\t", new TextStyle { Underline = true }).AddText("Date:");
         var page = FirstPage(doc);
         // The tab itself works: "Date:" starts at the tab stop, 200 points from the left margin of 72.
-        var name = Assert.Single(page.Texts, text => text.Value == "Name:");
+        var name = Assert.Single(page.Texts, text => text.Shown == "Name:");
         var date = Assert.Single(page.Texts, text => text.Value == "Date:");
         Assert.Equal(72.0 + 200, date.X, tolerance: 0.01);
 
         var underline = Assert.Single(page.Lines);
         Assert.True(underline.IsHorizontal, "The underline is level.");
         // From the end of "Name:" to where "Date:" starts, just beneath the baseline.
-        Assert.Equal(name.Right, underline.X1, tolerance: 0.01);
+        Assert.Equal(name.ShownRight, underline.X1, tolerance: 0.01);
         Assert.Equal(date.X, underline.X2, tolerance: 0.01);
         Assert.InRange(underline.Y1 - name.Y, 0, 3);
     }

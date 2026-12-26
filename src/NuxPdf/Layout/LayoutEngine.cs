@@ -736,12 +736,12 @@ internal sealed class LineFragment : Fragment
             // A link gets its own structure element so the annotation can be tied to its text.
             PdfStructureElement? linkTag = isLink && Tag != null && tagged ? Tag.AddChild("Link") : null;
             g.Tag(linkTag ?? Tag);
-            // The space that the line is broken at, behind its last letter: a reader that goes by the tags does not see that a
-            // line ends there (ISO 32000-1, 14.8.2.5). It has no part in the layout and shows nothing.
-            bool endsLine = EndsWord && g.IsTagged && Piece.Drawn(first.Font.Face, text, last: true) != ' ' && Pieces.FindIndex(j, static pc => !pc.IsTab) < 0 && first.Font.Face.Has(' ');
-            if (endsLine) text += " ";
+            // The space that the line is broken at, or that a tab stands for, behind the last letter: a reader that goes by the
+            // tags sees neither the end of a line nor the gap of a tab (ISO 32000-1, 14.8.2.5). It has no part in the layout and shows nothing.
+            bool addSpace = g.IsTagged && WordEndsBefore(j) && Piece.Drawn(first.Font.Face, text, last: true) is not (' ' or -1) && first.Font.Face.Has(' ');
+            if (addSpace) text += " ";
             // Measured as it is drawn: each piece was joined when it was made.
-            g.DrawSpacedString(text, first.Font, first.Style.Color, x + first.X, y + Baseline - first.Style.Rise, SpaceExtra, kept, i > 0 && Pieces[i - 1] is { IsTab: false, IsSpace: false }, endsLine);
+            g.DrawSpacedString(text, first.Font, first.Style.Color, x + first.X, y + Baseline - first.Style.Rise, SpaceExtra, kept, i > 0 && Pieces[i - 1] is { IsTab: false, IsSpace: false }, addSpace);
             if (under is { } stroke)
             {
                 g.DrawLine(stroke.Pen, stroke.From, stroke.At, stroke.To, stroke.At);
@@ -762,6 +762,22 @@ internal sealed class LineFragment : Fragment
             }
             i = j;
         }
+    }
+
+    /// <summary>
+    /// Whether nothing drawn says that a word ends before the piece at <paramref name="next"/>: there the line ends between two
+    /// words, or there are tabs, and the text after them does not start with a space of its own.
+    /// </summary>
+    private bool WordEndsBefore(int next)
+    {
+        bool tab = false;
+        for (; next < Pieces.Count; next++)
+        {
+            var piece = Pieces[next];
+            if (piece.IsTab) tab = true;
+            else if (Piece.Drawn(piece.Font.Face, piece.Text, last: false) is var drawn and not -1) return tab && drawn != ' ';
+        }
+        return EndsWord;
     }
 
     /// <summary>
@@ -2306,7 +2322,18 @@ internal static class LayoutEngine
         }
         PlaceGroup();
         if (current.Count > 0 || lines.Count == 0) FinishLine(true);
-        lines[^1].EndsWord = false;
+        // No word ends unseen at the end of the last line, nor where the text of the next line starts with a space of its own.
+        // Where a line draws nothing, the word that ends with it has its last letter in the line above.
+        bool spaced = true;
+        for (int n = lines.Count - 1; n >= 0; n--)
+        {
+            if (spaced) lines[n].EndsWord = false;
+            int drawn = -1;
+            foreach (var piece in lines[n].Pieces)
+                if (!piece.IsTab && (drawn = Piece.Drawn(piece.Font.Face, piece.Text, last: false)) >= 0) break;
+            if (drawn >= 0) spaced = drawn == ' ';
+            else if (n > 0) lines[n - 1].EndsWord |= lines[n].EndsWord;
+        }
 
         // The first thing the first line shows, wherever the alignment, spaces or a tab put it, has to be clear of the marker.
         if (!besideMarker && marker != null && lines[0].Pieces.Find(static pc => pc.Style.Underline || (pc.IsTab ? pc.Leader != TabLeader.None : !pc.IsSpace)) is { } first && first.X < clearOfMarker)
