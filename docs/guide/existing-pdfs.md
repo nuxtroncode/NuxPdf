@@ -711,7 +711,11 @@ TrailerRepaired: The file has no trailer that could be read, which is where a PD
   get the document as it was before that save, and the warning `LastSaveNotRead` says so. Ask for the file
   again if you need its last state. Where the last line of the file names the table of an earlier save
   although a later save with its table follows, the file is read from the later table, and
-  `CrossReferenceRebuilt` says so. Where the objects have to be looked for, as above, in a file whose last save
+  `CrossReferenceRebuilt` says so. That is done in one case only: the later table is whole, stands directly
+  before that line, names the document catalog, and leads back to the table the line names by the table
+  before it that each table names. In any other case, a comment or a second such line between the two for
+  one, or a later table that is damaged itself, the file is read from the table the line names, as it always
+  was: you get the earlier state, and no warning says so. Where the objects have to be looked for, as above, in a file whose last save
   is cut off, the objects of that save that are still there are used with those of the save before it: the
   document can be a mix of two states, and a warning of the kind `CrossReferenceRebuilt` says that.
 - A file that is written for old and new readers keeps objects in object streams, has them as free in its
@@ -732,7 +736,9 @@ TrailerRepaired: The file has no trailer that could be read, which is where a PD
   pages without its list: the file is read as one whose catalog or page tree cannot be read.
 - An object stream starts with a list that says where each of its objects starts. Where the list gives a
   place and the objects of the stream, which stand one after the other, show that the object does not start
-  there, that object is not used: it is missing, and `ObjectUnreadable` says so. A stream in which something
+  there, that object is not used: it is missing, and `ObjectUnreadable` says so. A list need not be in the
+  order of the objects. In one that is not, only a place where no object starts shows a fault, and a place
+  that is the start of another object is used as it stands. A stream in which something
   else is damaged too, so that its objects no longer show where each starts, is read by its list as it is.
 - A file that has no document catalog of its own left, but has a PDF attached that is not packed, is read as
   that PDF, and the warning `TrailerRepaired` says so. If the attached PDF is protected, its password is needed.

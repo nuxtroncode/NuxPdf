@@ -51,6 +51,8 @@ public static partial class DamagedFileTests
     // It names another table as the one before it, or none: it is not the table of a later save of this file.
     [InlineData("/Size 4 /Root 1 0 R /Prev 15")]
     [InlineData("/Size 4 /Root 1 0 R")]
+    // And it names something else as the catalog: the trailer that is used is the one the line leads to.
+    [InlineData("/Size 4 /Root 2 0 R")]
     // It does not name the catalog.
     [InlineData("/Size 4 /Prev PREV")]
     public static void ATableAfterTheOneTheLineNamesThatDoesNotLeadToItIsLeftAloneAsBefore(string trailer)
@@ -196,6 +198,25 @@ public static partial class DamagedFileTests
         Equal(0, doc.Pages.Count, "the page tree is lost");
         Equal("Object 2, " + StartsElsewhere(page, Catalog.Length + 1), doc.Warnings[0].Message);
         Assert.DoesNotContain(doc.Warnings, w => w.ObjectNumber == 3);
+    }
+
+    [Fact]
+    public static void InAListInAnotherOrderOnlyAPlaceWhereNoObjectStartsShowsAFault()
+    {
+        int page = Catalog.Length + Pages.Length + 2;
+        const string before = "\u0002\u0000\u0004\u0000\u0002\u0000\u0004\u0001\u0002\u0000\u0004\u0002", after = "\u0002\u0000\u0004\u0001\u0002\u0000\u0004\u0002\u0002\u0000\u0004\u0000";
+        // The page first, and the entry of the page tree names the place of the page too: every place is one where
+        // an object starts. Which entry is wrong cannot be told, the file opens as it did, and no object is blamed.
+        var same = PdfDocument.Open(Edit(PackedWithList($"3 {page} 1 0 2 {page} ", pack: false), before, after));
+        Equal("Catalog", same.Catalog.GetName("Type"));
+        Assert.DoesNotContain(same.Warnings, w => w.Message.Contains("The list of object stream", StringComparison.Ordinal));
+        // The place of the page tree is that of its list, inside it: that object is not used, and the others are.
+        int inside = Catalog.Length + 1 + Pages.IndexOf("[3 0 R]", StringComparison.Ordinal);
+        var doc = PdfDocument.Open(Edit(PackedWithList($"3 {page} 1 0 2 {inside} ", pack: false), before, after));
+        Equal("Catalog", doc.Catalog.GetName("Type"));
+        var warning = Assert.Single(doc.Warnings, w => w.Kind == PdfWarningKind.ObjectUnreadable);
+        Equal(2, warning.ObjectNumber);
+        Assert.EndsWith($"gives byte {inside} of its objects for this one. The objects of the stream stand one after the other, and none of them starts there: a digit of the list is wrong. The list is not in the order of the objects, so where this one starts cannot be told, and it is not used.", warning.Message, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -1582,11 +1582,20 @@ internal sealed partial class PdfReader
         var inOrder = (int[])named.Clone();
         Array.Sort(inOrder);
         if (inOrder.AsSpan().SequenceEqual(starts)) return;
+        // Where at least half of the entries name the start of their own object, the list is in the order of the
+        // objects, and an entry that names another place is wrong. Otherwise the list has another order, which
+        // it may have: then only a place where no object starts shows a fault.
+        int own = 0;
+        for (int i = 0; i < n; i++) if (named[i] == starts[i]) own++;
+        bool byTurn = own * 2 >= n;
         for (int i = 0; i < n; i++)
         {
             // One that could not be read has been told of.
-            if (named[i] == starts[i] || result.Held != null && result.Held.TryGetValue(i, out var said) && said.Exists(w => w.Kind == PdfWarningKind.ObjectUnreadable)) continue;
-            var wrong = new PdfFormatException(Say($"The list of object stream {from.StreamNumber}, which says where each of its objects starts, gives byte {from.Offsets[i]} of its objects for this one. The objects of the stream stand one after the other, and by them this one starts at byte {starts[i] - from.First}: a digit of the list is wrong. Which of the two is right cannot be told, so neither is used."));
+            if (byTurn ? named[i] == starts[i] : Array.BinarySearch(starts, named[i]) >= 0) continue;
+            if (result.Held != null && result.Held.TryGetValue(i, out var said) && said.Exists(w => w.Kind == PdfWarningKind.ObjectUnreadable)) continue;
+            var wrong = new PdfFormatException(Say($"The list of object stream {from.StreamNumber}, which says where each of its objects starts, gives byte {from.Offsets[i]} of its objects for this one. The objects of the stream stand one after the other, and ") + (byTurn
+                ? Say($"by them this one starts at byte {starts[i] - from.First}: a digit of the list is wrong. Which of the two is right cannot be told, so neither is used.")
+                : "none of them starts there: a digit of the list is wrong. The list is not in the order of the objects, so where this one starts cannot be told, and it is not used."));
             result.Objects[i] = PdfNull.Instance;
             (result.Held ??= new Dictionary<int, List<Held>>())[i] = [new Held(PdfWarningKind.ObjectUnreadable, wrong.Message, null, null, wrong)];
         }
