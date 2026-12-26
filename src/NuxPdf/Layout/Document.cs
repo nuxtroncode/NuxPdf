@@ -1038,7 +1038,7 @@ public sealed class Document
                     links |= text;
                     if (end != null) break;
                 }
-                if (uncarried is { } alone && !cut) return (alone.Height, alone.Last, links, false);
+                if (uncarried is { } alone && !cut) return (alone.Height, alone.Last, links, links && above + alone.Height > room + 0.01);
                 return (total, last, links, links && (cut || above + total > room + 0.01));
             }
 

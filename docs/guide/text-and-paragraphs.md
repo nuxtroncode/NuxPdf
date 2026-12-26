@@ -174,8 +174,9 @@ Where pages break around a paragraph:
   its first row. When the next block is kept with the one after it, all of it counts, and so does the
   start of the block after it, as far as they fit on one page together.
 - Paragraphs that are each kept with the next and do not fit on one page together with the start of
-  what follows them, such as a long run of headings, fill their pages as they do without `KeepWithNext`. Only the
-  last of them is kept: it is on the page where the text after them starts. In a table cell this holds
+  what follows them, such as a long run of headings, fill their pages as they do without `KeepWithNext`.
+  Only the last of them is kept: it is on the page where the text after them starts. A run that fits
+  on a page stays together where what follows needs a page for itself. In a table cell this holds
   where each of the paragraphs fits on a page.
 - Blank space (`AddSpacer`), a rule (`AddHorizontalLine`), a text frame and a paragraph without text between
   the paragraph and the next block do not end that: a heading stays on the page of its text though one of
