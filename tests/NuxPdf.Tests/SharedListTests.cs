@@ -876,6 +876,13 @@ public static class SharedListTests
         held["X"] = new PdfRef(PdfStream.Create(Encoding.Latin1.GetBytes("/Red Do /Blue Do"), dict: new PdfDictionary { ["Type"] = new PdfName("XObject"), ["Subtype"] = new PdfName("Form"), ["BBox"] = new PdfArray(0, 0, 9, 9) }));
         Equal("01 02", Marks(Part(source, 0).ToArray()), "the third call, with a form that the program made:");
         Equal(0, first.Warnings.Count + second.Warnings.Count, "warnings:");
+        True(!source.KeepsNamesThatDraw, "nothing is kept of a source that has handed out an object");
+        // Only a source that has handed out nothing keeps what it found for its next call: a page a call would go through all lists each time.
+        var untouched = PdfDocument.Open(file, new PdfOpenOptions { Strict = strict });
+        Equal("01", Marks(Part(untouched, 0).ToArray()), "of a source as it was opened:");
+        True(untouched.KeepsNamesThatDraw, "kept while the source is as it was opened");
+        _ = untouched.Catalog;
+        True(!untouched.KeepsNamesThatDraw, "and no longer once it has handed out an object");
     }
 
     // ---- lists of the pages' own that name what all pages show (NUXPDF-174) ---------------------------------------

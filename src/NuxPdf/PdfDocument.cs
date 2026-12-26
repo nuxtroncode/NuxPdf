@@ -161,6 +161,7 @@ public sealed partial class PdfDocument : IDisposable
         if (!AsOpened) return;
         AsOpened = false;
         _pagesAsOpened = null;
+        _namesAsOpened = null;
         UsedByItsPages = null;
     }
 
@@ -251,14 +252,20 @@ public sealed partial class PdfDocument : IDisposable
     /// <remarks>
     /// It is made anew for each call of an import, and gone through only when a name is asked for. An answer of an earlier call could
     /// be old: whoever was given a list of the document can write to it later, without a sign of that, and a form that came to stand
-    /// under a name since would not be followed, so that what it draws would be cut from a list.
+    /// under a name since would not be followed, so that what it draws would be cut from a list. Only a document that is
+    /// <see cref="AsOpened"/> keeps it for its calls: nothing of it was handed out, so nothing of it can have changed.
     /// </remarks>
     internal DrawingNames NamesThatDraw()
     {
+        if (AsOpened && _namesAsOpened is { } kept) return kept;
         var names = new DrawingNames(_file is null ? long.MaxValue : ListEntriesFree + _file.Length / BytesPerListEntry);
         foreach (var page in _pages.Select(page => page.Dict).Concat(_removedPages)) names.AddPage(page);
+        _namesAsOpened = AsOpened ? names : null;
         return names;
     }
+    private DrawingNames? _namesAsOpened;
+    /// <summary>For the tests: whether what the lists have under each name is kept for the next call.</summary>
+    internal bool KeepsNamesThatDraw => AsOpened && _namesAsOpened is not null;
     internal const long ListEntriesFree = 100_000, BytesPerListEntry = 2;
 
     private (NamedByPages Named, int Touches, bool AsOpened, ulong Print)? _namedByPages;
