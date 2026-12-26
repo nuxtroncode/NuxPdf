@@ -181,4 +181,6 @@ pdf.Save("accessible-ua.pdf");
   whose `Structure` you have used is saved with tags, even when nothing in it got one. The element has to
   come from the `Structure` of the document you draw on: one of another document throws
   `ArgumentException`. Elements can be in one another 500 deep.
-- Tags of pages imported from another PDF are not carried over.
+- Tags of pages imported from another PDF are not carried over, nor are those of the links and form fields on them. The
+  document that receives the pages keeps its own tags as they are. What you draw on such a page with
+  `g.BeginMarkedContent` gets its tag, and the text that was there stays without one.

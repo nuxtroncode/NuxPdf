@@ -83,6 +83,8 @@ Imported pages lose their tags for screen readers and their bookmarks: neither i
 [Bookmarks of a file](#bookmarks-of-a-file) has a loop that makes the bookmarks anew. A
 file made only of imported pages is not tagged at all, even when every document it came from was. See
 [Accessible PDFs](accessibility.md).
+Links, form fields and comments come along without a tag as well. In a tagged file that you import into, the tags
+stay those of its own pages, and a checker such as veraPDF names the imported links as links without a tag.
 
 Files that are attached to a document are not carried over either. The document that receives the pages
 then has a warning of the kind `AttachmentsNotImported` in its `Warnings`, once for each document that has

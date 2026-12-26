@@ -1347,6 +1347,8 @@ public sealed partial class PdfDocument : IDisposable
     /// <see cref="PdfImage"/> is there once. In memory each document that came keeps its own. The fonts and pictures of
     /// opened files are copied for each file. When only some pages of a file that NuxPdf wrote are imported, its embedded TrueType fonts
     /// are saved with the glyphs that these pages show.</para>
+    /// <para>Tags are not copied: the pages come without them, and so does what is on them, such as links and form fields. The
+    /// tags of this document stay those of its own pages.</para>
     /// <para>Bookmarks are not copied, and those of this document stay as they are. To keep the bookmarks of the
     /// source, add them to <see cref="Outline"/> with the copies of their pages, which are returned here in the
     /// order of the pages of the source.</para>

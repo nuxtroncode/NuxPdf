@@ -1042,7 +1042,7 @@ public sealed partial class PdfDocument
                         ? new PdfDictionary(s.Dictionary) { ["Resources"] = used } : s.Dictionary;
                     var cut = _cut;
                     _cut = null;
-                    var copy = new PdfStream(CopyEntries(entries), s.RawData) { Origin = s.Origin, OriginNumber = s.OriginNumber, Home = _target.Log };
+                    var copy = new PdfStream(CopyEntries(entries, ofStream: true), s.RawData) { Origin = s.Origin, OriginNumber = s.OriginNumber, Home = _target.Log };
                     Got(cut, copy.Dictionary);
                     return copy;
                 case PdfDictionary d: return CopyEntries(d);
@@ -1063,7 +1063,7 @@ public sealed partial class PdfDocument
         /// The copy of a dictionary, which is not asked what it is: that of a stream can say anything of itself, an annotation for
         /// one, and viewers draw it as the picture or the form that it is.
         /// </summary>
-        private PdfDictionary CopyEntries(PdfDictionary d)
+        private PdfDictionary CopyEntries(PdfDictionary d, bool ofStream = false)
         {
             Enter(d, d.Entries.Count);
             var nd = new PdfDictionary();
@@ -1071,6 +1071,7 @@ public sealed partial class PdfDocument
             {
                 // What a link names there is a part of a print job, whatever it says of itself.
                 if (PdfDocument.LeadsToPart(d, key)) continue;
+                if (_stays is null && key is "StructParent" or "StructParents" && (ofStream || HasATag(d)) && IsTagNumber(given)) continue;
                 // Of what is no stream, a Type 3 font draws with resources.
                 var entry = key == "Resources" && d.ContainsKey("CharProcs") ? WhatIsUsed(given, d) : given;
                 if (key == "Resources" && d.ContainsKey("CharProcs")) Got(_cut, nd);
@@ -1080,6 +1081,24 @@ public sealed partial class PdfDocument
             _depth--;
             return nd;
         }
+
+        /// <summary>
+        /// Whether an entry is the number under which the tag tree of the source has the tag of what holds it (ISO 32000-1,
+        /// 14.7.4.4). Tags do not come along, and in the target the number is that of something else, or of nothing.
+        /// </summary>
+        private static bool IsTagNumber(PdfObject value)
+        {
+            try { return value.Resolve() is PdfNumber; }
+            // A source in strict mode refuses to give it. It is copied like any other entry, which refuses the call.
+            catch (PdfFormatException refusal) when (refusal.IsRefusal) { return false; }
+        }
+
+        /// <summary>
+        /// Whether a dictionary that is no stream is taken for an annotation or a field: one that a page lists or the form has, or that
+        /// has a place on a page (/Rect) or says that it is an annotation. In any other an entry of that name can mean anything, and
+        /// stays. What a program keeps for itself (/PieceInfo) is judged in the same way: a stream in it, or a dictionary with a /Rect, loses the entry.
+        /// </summary>
+        private bool HasATag(PdfDictionary dict) => _shown.Contains(dict) || dict.ContainsKey("Rect") || dict.GetName("Type") == "Annot" || IsKnown(dict);
 
         // The streams of the source that something holds itself, each with the reference that stands for it: in the importer that makes the first copies.
         private readonly Dictionary<PdfStream, PdfRef> _direct = new(ReferenceEqualityComparer.Instance);
@@ -1494,7 +1513,7 @@ public sealed partial class PdfDocument
                     // One of a call that was refused can lack something. It is asked for when the field arrives again.
                     bool whole = true;
                     foreach (var entry in field.Dict.Entries)
-                        if (entry.Key is not ("Kids" or "Parent") && !copy.ContainsKey(entry.Key)) whole &= Put(copy, entry.Key, field.Dict, entry.Value, needed: field.Call == _call);
+                        if (entry.Key is not ("Kids" or "Parent") && !copy.ContainsKey(entry.Key) && !(entry.Key is "StructParent" or "StructParents" && IsTagNumber(entry.Value))) whole &= Put(copy, entry.Key, field.Dict, entry.Value, needed: field.Call == _call);
                     if (field.Parent?.Group is { } above) copy["Parent"] = above;
                     if (!copy.ContainsKey("Kids")) copy["Kids"] = new PdfArray();
                     field.Made = whole;

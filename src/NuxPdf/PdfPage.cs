@@ -38,7 +38,11 @@ public sealed class PdfPage
         _needsIsolation = loaded;
         _contentUnchecked = loaded;
         _sizeUnchecked = loaded;
+        _ofAFile = loaded;
     }
+
+    // Whether the page was opened or imported, and not made here.
+    private readonly bool _ofAFile;
 
     // For a page that came from a file: whether it is of a size that can be drawn on has not been looked at yet.
     private bool _sizeUnchecked;
@@ -683,7 +687,31 @@ public sealed class PdfPage
     // Whether what reading the content of the page takes was counted for the document.
     private bool _contentCounted;
 
+    /// <summary>The lowest number that new marked content can have, for all that this library knows of the page. <see cref="TakeMcid"/> gives it.</summary>
     internal int NextMcid;
+    // For a page of a file: the numbers that its content holds already. It is read when content is first drawn for a tag.
+    private HashSet<int>? _mcidsThere;
+    // How many of them are its own. As many can be left out: they are in the file for this page alone.
+    private int _mcidsOfItsOwn;
+
+    /// <summary>The number of new marked content: the next one that nothing on the page has.</summary>
+    /// <exception cref="PdfFormatException">What the page holds is refused. Nothing has changed.</exception>
+    internal int TakeMcid()
+    {
+        if (_ofAFile)
+        {
+            _mcidsThere ??= Document.NumbersOnPage(this, out _mcidsOfItsOwn);
+            int free = NextMcid;
+            while (_mcidsThere.Contains(free)) free++;
+            // Each that is left out is a place in the list that the page has in the tag tree.
+            int leftOut = free - NextMcid, paid = Math.Min(leftOut, _mcidsOfItsOwn);
+            if (leftOut > paid) Document.CountMarkSteps(leftOut - paid);
+            _mcidsOfItsOwn -= paid;
+            NextMcid = free;
+        }
+        return NextMcid++;
+    }
+
     /// <summary>The page was copied from another document; its links may point at pages that were not copied.</summary>
     internal bool Imported;
 

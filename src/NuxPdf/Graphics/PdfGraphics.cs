@@ -89,6 +89,10 @@ public sealed class PdfGraphics : IDisposable
     /// <exception cref="ArgumentNullException"><paramref name="element"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="element"/> belongs to another document, or to no document.</exception>
     /// <exception cref="ObjectDisposedException">The graphics object has been disposed.</exception>
+    /// <exception cref="PdfFormatException">
+    /// The page came from a file, whose pages hold far more marked content than a document can need, or from one that was opened with
+    /// <see cref="PdfOpenOptions.Strict"/> and its content cannot be read. It is read when content is first drawn for an element.
+    /// </exception>
     public void BeginMarkedContent(PdfStructureElement element)
     {
         using var turn = Begin();
@@ -96,8 +100,8 @@ public sealed class PdfGraphics : IDisposable
         if (!ReferenceEquals(element.Document, _page.Document))
             throw new ArgumentException($"The structure element does not belong to the document that is drawn on. Make one in the structure of this document, for example with {nameof(Page)}.{nameof(PdfPage.Document)}.{nameof(PdfDocument.Structure)}.{nameof(PdfStructureTree.Root)}.{nameof(PdfStructureElement.AddChild)}(\"P\"), and draw for that.", nameof(element));
         if (_foreignArtifact || _artifactDepth > 0) return;
+        int mcid = _page.TakeMcid();
         CloseTag();
-        int mcid = _page.NextMcid++;
         if (_undo is null) element.AddContent(_page, mcid);
         else _undo.Add(element.AddContentToTakeBack(_page, mcid));
         _sb.Append(PdfName.Token(element.Type)).Append(" <</MCID ").Append(mcid).Append(">> BDC\n");
