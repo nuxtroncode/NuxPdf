@@ -406,7 +406,7 @@ public static class TypedTableTests
         // An array of numbers is one argument for C#, and would be written as "System.Decimal[]".
         True(Thrown<ArgumentException>(() => table.AddTotalRow("Total", new[] { 1m, 2m })).Message.Contains("is a list"), "an array");
         var e = Thrown<InvalidOperationException>(() => table.AddTotalRow("Total", null, new TimeOnly(9, 30)));
-        True(e.Message.StartsWith("The row \"Total\", column \"Date\": FormatException: ") && e.InnerException is FormatException, e.Message);
+        True(e.Message.StartsWith("The row \"Total\", column \"Date\": a value of the type TimeOnly cannot be written with the format \"d MMM yyyy\". Give it as text. ") && e.InnerException is FormatException, e.Message);
         Throws<ArgumentNullException>(() => table.AddTotalRow(null!));
         Throws<ArgumentNullException>(() => table.AddTotalRow("Total", null!));
         Equal(before, Text(table), "the table");
@@ -453,6 +453,93 @@ public static class TypedTableTests
         one.AddColumn("Name", line => line.Name);
         string message = Thrown<ArgumentException>(() => one.AddTotalRow("Total", 1)).Message;
         True(message.StartsWith("The row \"Total\" was given 1 value. In a table of 1 column it has room for its name and 0."), message);
+    }
+
+    [Fact]
+    public static void ADurationIsAKindOfItsOwn()
+    {
+        var table = New<Line>();
+        table.AddColumn("Name", line => line.Name);
+        table.AddColumn("Took", line => TimeSpan.FromHours(line.Count), @"h\:mm");
+        table.AddColumn("When", line => new DateTime(2027, 1, 31), "HH:mm");
+        True(Thrown<ArgumentException>(() => table.AddTotalRow("Until", new DateTime(2027, 1, 31, 10, 0, 0), null)).Message.Contains("\"Took\""), "a date under durations");
+        True(Thrown<ArgumentException>(() => table.AddTotalRow("Sum", null, TimeSpan.FromHours(5))).Message.Contains("\"When\""), "a duration under dates");
+        Equal("Sum|5:30|", Text(table.AddTotalRow("Sum", TimeSpan.FromHours(5.5), null)));
+        // As the guide says it.
+        var sum = TimeSpan.FromHours(27.5);
+        Equal("Sum|3:30|", Text(table.AddTotalRow("Sum", sum, null)), "the format leaves out the day");
+        Equal("Sum|27:30|", Text(table.AddTotalRow("Sum", $"{(int)sum.TotalHours}:{sum:mm}", null)));
+    }
+
+    [Fact]
+    public static void ARefusedTotalSaysHowItIsGivenAsText()
+    {
+        static string Hint<TValue>(string format, object value)
+        {
+            var table = New<Line>();
+            table.AddColumn("Name", line => line.Name);
+            table.AddColumn("Of", _ => default(TValue)!, format);
+            string message = Thrown<ArgumentException>(() => table.AddTotalRow("All", value)).Message;
+            return message[message.IndexOf("value.ToString", StringComparison.Ordinal)..].Split(" (Parameter")[0];
+        }
+        // Where the column takes any type its own format is the one; of another kind it would be the mistake that is refused.
+        Equal("value.ToString(\"N2\", culture).", Hint<object>("N2", 5m));
+        Equal("value.ToString(@\"h\\:mm\", culture).", Hint<object>(@"h\:mm", TimeSpan.Zero));
+        Equal("value.ToString(\"N0\", culture).", Hint<DateOnly>("d MMM yyyy", 5));
+        Equal("value.ToString(\"d\", culture).", Hint<decimal>("N2", new DateOnly(2027, 1, 31)));
+        Equal("value.ToString(\"t\", culture).", Hint<decimal>("N2", new TimeOnly(9, 30)));
+        Equal("value.ToString(\"g\", culture).", Hint<decimal>("N2", TimeSpan.Zero));
+        Equal("value.ToString().", Hint<decimal>("N2", true));
+        var table = New<Line>();
+        table.AddColumn("Name", line => line.Name);
+        table.AddColumn("When", _ => DateTime.Now, "g");
+        string mixed = Thrown<InvalidOperationException>(() => table.AddTotalRow("Until", new DateOnly(2027, 1, 31))).Message;
+        True(mixed.Contains("type DateOnly") && mixed.Contains("format \"g\""), mixed);
+    }
+
+    [Fact]
+    public static void AnAsyncFunctionThatFillsCellsIsRefused()
+    {
+        var table = New<Line>();
+        static async void Fill(TableCell cell, Line line) { await Task.Yield(); cell.AddParagraph(line.Name); }
+        foreach (var add in new Action[] {
+            () => table.AddColumn("Mail", async (cell, line) => { await Task.Yield(); cell.AddParagraph(line.Name); }),
+            () => table.AddColumn("Mail", line => line.Name, cell: async (cell, line) => { await Task.Yield(); cell.AddParagraph(line.Name); }),
+            () => table.AddColumn("Mail", Fill) })
+        {
+            var e = Thrown<ArgumentException>(add);
+            True(e.ParamName == "cell" && e.Message.Contains("\"Mail\" is async"), e.Message);
+            True(table.Columns.Count == 0 && table.Rows.Count == 0, "the table");
+        }
+    }
+
+    private class NoWords;
+    private readonly struct NoWordsEither;
+    private sealed class SaysItsName { public override string ToString() => GetType().ToString(); }
+
+    [Fact]
+    public static void AValueThatWouldBeShownAsTheNameOfItsTypeIsRefused()
+    {
+        var table = New<object>();
+        table.AddColumn("Name", _ => "x");
+        table.AddColumn("Any", value => value);
+        table.AddRow("text");
+        string before = Text(table);
+        foreach (var value in new[] { new NoWords(), new NoWordsEither(), (Func<int>)(() => 1), new object(), new Tuple<NoWords>[0].GetEnumerator() })
+        {
+            var e = Thrown<InvalidOperationException>(() => table.AddRow(value));
+            True(e.InnerException is ArgumentException && e.Message.StartsWith("Object 2 of this table, column \"Any\": ") && e.Message.Contains("no ToString() of its own"), e.Message);
+            var total = Thrown<ArgumentException>(() => table.AddTotalRow("All", value));
+            True(total.ParamName == "values" && total.Message.StartsWith("Value 1 of the row \"All\" is of the type "), total.Message);
+            Equal(before, Text(table), "the table");
+        }
+        True(!table.Rows[^1].KeepWithNext, "the row above");
+        // A name that is given on purpose, the type itself as a value, and what says something else.
+        foreach (object value in new object[] { new SaysItsName(), typeof(NoWords), typeof(object).GetType(), DayOfWeek.Monday, true, new Person("Ada"), (1, "a"), new { A = 1 } })
+        {
+            Equal("x|" + value, Text(table.AddRow(value)));
+            Equal("All|" + value, Text(table.AddTotalRow("All", value)));
+        }
     }
 
     private readonly struct Plain;

@@ -110,6 +110,9 @@ public record OrderLine(string Sku, string Description, int Quantity, decimal Pr
   a text in its place.
 - `AddColumn` throws `ArgumentException` for a function that gives a list or a task (an `async` function), and for a `format`
   with a function that gives a text or another type without formats. Give one text: `line => string.Join(", ", line.Tags)`.
+  A value of a class without a `ToString()` of its own is refused when its row is added: give a member, `line => line.Customer.Name`.
+- No function of a column can be `async`, also not one that fills cells: the table does not wait for it. Get the values
+  first, then make the table.
 - A column whose function gives a number (`int`, `decimal`, `double` and the like) is aligned at the right, any other at
   the left, unless you give an `alignment`. A function that makes the text itself, such as `line => $"{line.Quantity} kg"`, gives a
   text, and writes its numbers as the computer does: use `line.Quantity.ToString("N0", culture)` inside it.
@@ -189,6 +192,8 @@ public record Deal(string Region, string Customer, string? Email, decimal Revenu
 - In a column with a format, a total is a number under numbers and a date or a time under those, and is written in that
   format. Any other value there, such as a count under dates, throws `ArgumentException`: give it as text,
   `count.ToString("N0", culture)`. So does any value but a text under a function that gives `object`.
+- Give a total of durations as text, `$"{(int)sum.TotalHours}:{sum:mm}"`: the format `@"h\:mm"` leaves out whole days, and
+  writes 27.5 hours as 3:30.
 - **`AddTotalRow` also sets `KeepWithNext` on the row above**, so that a total is never alone at the top of a page. The new row
   has no look of its own.
 - Values in an array of numbers are given as objects: `table.AddTotalRow("Total", sums.Cast<object?>().ToArray())`.
