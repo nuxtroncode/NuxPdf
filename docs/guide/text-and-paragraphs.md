@@ -153,9 +153,10 @@ doc.Save("paragraphs.pdf");
 Between paragraphs, a section also takes `AddPageBreak()`, `AddSpacer(height)` and `AddHorizontalLine()`, which
 draws a horizontal line. Each returns what it added, as `AddParagraph` does.
 
-A font size or a `LineSpacing` below 0, a spacer, an image or a text frame of a size below 0, and NaN for any
-measure throw `ArgumentOutOfRangeException`, most of them where they are set and the rest when the document is
-laid out. The space around a paragraph can be negative: `SpaceBefore = -6` moves it up.
+A measure that can never be meant throws `ArgumentOutOfRangeException` where it is set: NaN for any of them, a font
+size or a `LineSpacing` below 0, a spacer, an image or a text frame of a size below 0, a padding below 0 in a table or a
+text frame, and an indent, a margin or the place of a text frame that is infinite. The space around a paragraph can be negative:
+`SpaceBefore = -6` moves it up.
 
 `Justify` makes the spaces of a full line wider, so that the line ends at the right edge. The spaces a
 line starts with keep their width. The last line of a paragraph is not justified, and nor is a line that

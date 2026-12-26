@@ -198,9 +198,11 @@ public sealed class ParagraphStyle
     /// </summary>
     public TextAlignment? Alignment { get => _alignment; set => _alignment = Changed(value); }
     /// <summary>Space above the paragraph, in points.</summary>
-    public double? SpaceBefore { get => _spaceBefore; set => _spaceBefore = Changed(value); }
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a number.</exception>
+    public double? SpaceBefore { get => _spaceBefore; set => _spaceBefore = Changed(value) is { } given ? Paragraph.CheckSpaceBefore(given) : null; }
     /// <summary>Space beneath the paragraph, in points. A paragraph without a style has 6.</summary>
-    public double? SpaceAfter { get => _spaceAfter; set => _spaceAfter = Changed(value); }
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a number.</exception>
+    public double? SpaceAfter { get => _spaceAfter; set => _spaceAfter = Changed(value) is { } given ? Paragraph.CheckSpaceAfter(given) : null; }
     /// <summary>Multiplier applied to the font's natural line height, 0 or more.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is below 0, infinite or not a number.</exception>
     public double? LineSpacing { get => _lineSpacing; set => _lineSpacing = Changed(value) is { } spacing ? Paragraph.CheckLineSpacing(spacing) : null; }
@@ -211,12 +213,14 @@ public sealed class ParagraphStyle
     /// <exception cref="ArgumentOutOfRangeException">The value is not a number.</exception>
     public double? LineHeight { get => _lineHeight; set => _lineHeight = Paragraph.CheckLineHeight(Changed(value)); }
     /// <summary>Distance in points from the left edge of the text area to the paragraph.</summary>
-    public double? LeftIndent { get => _leftIndent; set => _leftIndent = Changed(value); }
+    /// <exception cref="ArgumentOutOfRangeException">The value is infinite or not a number.</exception>
+    public double? LeftIndent { get => _leftIndent; set => _leftIndent = Changed(value) is { } given ? Paragraph.CheckLeftIndent(given) : null; }
     /// <summary>Distance in points from the paragraph to the right edge of the text area.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is infinite or not a number.</exception>
     public double? RightIndent { get => _rightIndent; set => _rightIndent = Changed(value) is { } indent ? Paragraph.CheckRightIndent(indent) : null; }
     /// <summary>How far in points the first line starts right of the left indent; a negative value lets it hang to the left.</summary>
-    public double? FirstLineIndent { get => _firstLineIndent; set => _firstLineIndent = Changed(value); }
+    /// <exception cref="ArgumentOutOfRangeException">The value is infinite or not a number.</exception>
+    public double? FirstLineIndent { get => _firstLineIndent; set => _firstLineIndent = Changed(value) is { } given ? Paragraph.CheckFirstLineIndent(given) : null; }
     /// <summary>Keeps the paragraph on the same page as the block that follows. The heading styles have it on.</summary>
     public bool? KeepWithNext { get => _keepWithNext; set => _keepWithNext = Changed(value); }
     /// <summary>Starts every paragraph of this style on a new page.</summary>
@@ -229,7 +233,7 @@ public sealed class ParagraphStyle
     /// </summary>
     public Borders? Borders { get => _borders; set => _borders = Changed(value); }
     /// <summary>Space in points between each border line and the text.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is infinite or not a number.</exception>
     public double? Padding { get => _padding; set => _padding = Changed(value) is { } padding ? Paragraph.CheckPadding(padding) : null; }
     /// <summary>
     /// Tab stops for tab characters in the text. While the list is empty, the stops of the style this one is

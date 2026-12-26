@@ -59,16 +59,13 @@ public static class RtfTests
             hanging.LineSpacing = 1.15;
             s.AddTable().AddRow("a", "b");
 
-            // Values nobody means to set, one for each place where the writer puts a number that is not a
-            // length: the space above a paragraph and in a cell, and the depth of a table of contents.
+            // Values nobody means to set, in the other places where the writer puts a number that can be negative:
+            // the space above a paragraph, and the depth of a table of contents.
             // What a word processor makes of them is its affair; the file must still be the same file.
             var odd = s.AddParagraph("Odd values.");
             odd.TextStyle.Color = new PdfColor(0.2, 0.5, 0.9);
             odd.SpaceBefore = -3;
             s.AddTableOfContents().MaxLevel = -2;
-            var tight = s.AddTable();
-            tight.CellPadding = -2;
-            tight.AddRow("c");
             return doc.ToRtf();
         }
         var saved = System.Globalization.CultureInfo.CurrentCulture;
@@ -77,7 +74,7 @@ public static class RtfTests
             System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
             string expected = Produce();
             True(expected.Contains("\\fi-490") && expected.Contains("\\fi-360"), "sanity: the two negative indents are written with an ASCII minus sign");
-            foreach (string negative in new[] { "\\sb-60", "TOC \\\\o \"1--2\"", "\\trgaph-40" })
+            foreach (string negative in new[] { "\\sb-60", "TOC \\\\o \"1--2\"" })
                 True(expected.Contains(negative), $"sanity: the file holds {negative}, a negative number with an ASCII minus sign");
             foreach (var name in new[] { "sv-SE", "nb-NO", "fi-FI", "de-DE", "fr-FR", "tr-TR", "ar-SA", "fa-IR" })
             {
