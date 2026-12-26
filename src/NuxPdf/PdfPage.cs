@@ -774,7 +774,16 @@ public sealed class PdfPage
         // absolute one, is encoded here.
         // On Linux .NET reads /a/b, and everywhere //host/a, \\host\a and C:\a, as the address of a file, with a scheme
         // the text does not have. Those stay the text they are.
-        string address = Uri.TryCreate(uri, UriKind.Absolute, out var parsed)
+        // http://host\a it does not read at all, though it reads http://host/a\b. Browsers read both, the backslash as a slash.
+        if (!Uri.TryCreate(uri, UriKind.Absolute, out var parsed) && uri.AsSpan().TrimStart(" \t\r\n") is var start
+            && (start.StartsWith("http:", StringComparison.OrdinalIgnoreCase) || start.StartsWith("https:", StringComparison.OrdinalIgnoreCase)))
+        {
+            int end = uri.AsSpan().IndexOfAny('?', '#');
+            if (end < 0) end = uri.Length;
+            string slashes = uri[..end].Replace('\\', '/') + uri[end..];
+            if (Uri.TryCreate(slashes, UriKind.Absolute, out parsed)) uri = slashes;
+        }
+        string address = parsed != null
             && uri.AsSpan().TrimStart(" \t\r\n").StartsWith(parsed.Scheme + ":", StringComparison.OrdinalIgnoreCase) ? parsed.AbsoluteUri : uri;
         action["URI"] = new PdfString(System.Text.Encoding.ASCII.GetBytes(LinkAddress.Encode(address)));
         return action;

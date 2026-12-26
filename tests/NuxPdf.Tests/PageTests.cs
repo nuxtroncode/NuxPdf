@@ -1052,6 +1052,9 @@ public static class PageTests
     // . and .. parts removed, a backslash as a slash, a / after a bare host, percent codes not encoded again.
     [InlineData("HTTP://Example.ORG:80/%41/../b\\c", "http://example.org/b/c")]
     [InlineData("http://example.org/a\\b", "http://example.org/a/b")]
+    [InlineData("http://example.org\\a\\b?q=c\\d", "http://example.org/a/b?q=c%5Cd")]    // .NET reads none of these three
+    [InlineData(" HTTPS:\\\\Example.org\\a", "https://example.org/a")]
+    [InlineData("https://example.org:8443\\", "https://example.org:8443/")]
     [InlineData("https://www.nuxpdf.com", "https://www.nuxpdf.com/")]
     [InlineData("HTTPS://Example.ORG:8443/./x/%C3%BC", "https://example.org:8443/x/%C3%BC")]
     public static void AnAbsoluteLinkAddressIsWrittenInItsStandardForm(string given, string written) =>
