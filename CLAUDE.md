@@ -1,6 +1,6 @@
 # NuxPdf
 
-A free, MIT-licensed PDF library for C# and .NET 10. [CONTRIBUTING.md](CONTRIBUTING.md) has the rules for
+A free, MIT-licensed PDF library for C# and .NET 10 and later. [CONTRIBUTING.md](CONTRIBUTING.md) has the rules for
 a change, and [docs/working-agreement.md](docs/working-agreement.md) how it gets from a ticket to `main`.
 
 ## When a maintainer says "release"

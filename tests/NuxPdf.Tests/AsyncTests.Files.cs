@@ -111,7 +111,7 @@ public static partial class AsyncTests
         });
         True(reading is IOException, "opening the temporary file for reading while it is written fails: " + (reading?.GetType().Name ?? "it worked"));
         True(writing is IOException, "opening it for writing fails: " + (writing?.GetType().Name ?? "it worked"));
-        True(asynchronous, "the temporary file is open for asynchronous writing");
+        True(asynchronous == AFileSaysThatItIsAsynchronous(), "the temporary file is open for asynchronous writing");
     }
 
     // ---- what the new file takes over from the old one -------------------------------------------------

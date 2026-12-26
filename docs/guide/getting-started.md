@@ -10,7 +10,7 @@ Install NuxPdf, then tell your AI assistant what you want. It writes the C# in y
 
 ## 1. Install
 
-In a .NET 10 project:
+In a project for .NET 10 or later:
 
 ```text
 dotnet add package NuxPdf --prerelease

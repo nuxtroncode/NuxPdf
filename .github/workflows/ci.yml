@@ -226,6 +226,16 @@ jobs:
           tools/test-check-environment.sh
           tools/test-check-packages.sh artifacts "$PACKAGE_VERSION" "$(git rev-parse HEAD)" .
           tools/test-test-installed-package.sh artifacts "$PACKAGE_VERSION" .
+      # NuxPdf is built for .NET 10, and a project for a later .NET can use it. From here on the job has
+      # the SDK of .NET 11 too, and dotnet takes the later one: so nothing above may move below this.
+      - name: Get .NET 11
+        if: matrix.part == 'packages'
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.0.x
+      - name: Install the package into a new project for .NET 11
+        if: matrix.part == 'packages'
+        run: tools/test-installed-package.sh artifacts "$PACKAGE_VERSION" . net11.0
       - name: Upload package
         if: matrix.part == 'packages'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
