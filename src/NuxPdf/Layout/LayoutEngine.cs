@@ -67,6 +67,12 @@ internal sealed class LayoutContext
     /// </summary>
     public List<CutWord>? CutWords;
 
+    /// <summary>
+    /// The words of <see cref="CutWords"/> that a warning is due for where they are drawn, by the line they start on. Null while
+    /// there is none. Here and not in the cell or the line: one more field in either makes every table slower, by a twentieth.
+    /// </summary>
+    public Dictionary<LineFragment, CutWord>? CutLines;
+
     private List<(Paragraph Heading, int Level, bool Inside)>? _headings;
 
     /// <summary>
@@ -187,6 +193,8 @@ internal sealed class RenderContext
         if (sources.Add(source)) Warnings.Add(new LayoutWarning(kind, message(PageNumber), PageNumber, source));
     }
 
+    /// <summary>See <see cref="LayoutContext.CutLines"/>.</summary>
+    public Dictionary<LineFragment, CutWord>? CutLines;
     private HashSet<(Table, int Column, int Span)>? _cut;
     /// <summary>Whether this is the first word cut in its column that is drawn: one warning is given for a column.</summary>
     public bool IsFirstCutIn(CutColumn column) => (_cut ??= new()).Add((column.Table, column.Column, column.Span));
@@ -995,8 +1003,6 @@ internal sealed class RowFragment : TableRowsFragment
         public int RowSpan = 1;
         /// <summary>The number of the first column the cell is in; the first column is 1.</summary>
         public int Column;
-        /// <summary>The first word of the content that was cut in two, or null.</summary>
-        public CutWord? Cut;
         /// <summary>The content is taller than the room between the padding of a row with an exact height.</summary>
         public bool TooTall;
         /// <summary>The content is so tall that it would pass the bottom edge of the cell, and is cut off there.</summary>
@@ -1311,7 +1317,7 @@ internal sealed class RowFragment : TableRowsFragment
         SplitEagerly = SplitEagerly, Height = Height, InGroup = InGroup, Cells = new List<CellBox>(Cells),
     };
 
-    internal static CellBox CloneBox(CellBox c) => new() { X = c.X, Width = c.Width, Background = c.Background, VAlign = VerticalAlignment.Top, Borders = c.Borders, Tag = c.Tag, Cut = c.Cut };
+    internal static CellBox CloneBox(CellBox c) => new() { X = c.X, Width = c.Width, Background = c.Background, VAlign = VerticalAlignment.Top, Borders = c.Borders, Tag = c.Tag };
 
     /// <summary>Computes the row height from its cells (used for rows without row spans).</summary>
     public void Finish(double minHeight)
@@ -1388,10 +1394,19 @@ internal sealed class RowFragment : TableRowsFragment
             $"so each was made narrower, to {Points(room / columns * 100)} % of its width{(table.ColumnList.Any(c => c.Width is null) || table.ColumnCount() > table.ColumnList.Count ? ", and nothing was left for a column without a width" : "")}.");
     }
 
-    /// <summary>Records that a word or a number of the cell was cut in two, where the line it starts on is in this part of the cell.</summary>
-    private static void WarnOfCut(RenderContext rc, CellBox c, CutWord cut)
+    /// <summary>Records the words and numbers that were cut in two on the lines of this part of the cell.</summary>
+    private static void WarnOfCuts(RenderContext rc, CellBox c)
     {
-        if (!c.Content.Any(f => ReferenceEquals(f, cut.Line) || f is BorderedParagraphFragment p && p.Lines.Contains(cut.Line)) || !rc.IsFirstCutIn(cut.Column)) return;
+        foreach (var f in c.Content)
+        {
+            if (f is LineFragment one) WarnOfCut(rc, one);
+            else if (f is BorderedParagraphFragment p) foreach (var line in p.Lines) WarnOfCut(rc, line);
+        }
+    }
+
+    private static void WarnOfCut(RenderContext rc, LineFragment line)
+    {
+        if (!rc.CutLines!.TryGetValue(line, out var cut) || !rc.IsFirstCutIn(cut.Column)) return;
         var (table, column, span) = (cut.Column.Table, cut.Column.Column, cut.Column.Span);
         // Rounded up, so that the width named is enough.
         string enough = Points(Math.Ceiling(cut.Column.Needed * 100 - 0.0001) / 100);
@@ -1493,7 +1508,7 @@ internal sealed class RowFragment : TableRowsFragment
     private void DrawContent(CellBox c, PdfGraphics g, double x, double cy, RenderContext? rc)
     {
         // A table among the content is in a cell, whatever this table is in.
-        if (rc != null && c.Cut is { } cut) WarnOfCut(rc, c, cut);
+        if (rc?.CutLines != null) WarnOfCuts(rc, c);
         string? around = rc?.Container;
         if (rc != null) rc.Container = "a cell of another table";
         for (int i = 0; i < c.Content.Count; i++)
@@ -1666,6 +1681,50 @@ internal static class LayoutEngine
     }
 
     // ---- paragraphs -----------------------------------------------------------------------
+
+    // The next three are apart from the layout of a paragraph, which all text goes through: a cut in a cell is rare.
+
+    /// <summary>
+    /// The text from piece <paramref name="s"/> up to the next place where a line may break, where that is a word or a
+    /// number: it is not too long for one, and no part of an address. <paramref name="isAddress"/> is null until it is known.
+    /// </summary>
+    private static string? WordFrom(List<Piece> group, int s, ref bool? isAddress)
+    {
+        if (isAddress ??= LineBreaks.IsAddress(group.Count == 1 ? group[0].Text : string.Concat(group.Select(piece => piece.Text)))) return null;
+        int length = 0, end = s;
+        do length += group[end].Text.Length; while (length <= LineBreaks.LongestWord && !group[end++].BreakAfter && end < group.Count);
+        return length > LineBreaks.LongestWord ? null : end == s + 1 ? group[s].Text : string.Concat(group.Skip(s).Take(end - s).Select(piece => piece.Text));
+    }
+
+    /// <summary>The width of a text that starts with piece <paramref name="s"/>, on a line of its own, with the hyphen where it ends with a soft hyphen.</summary>
+    private static double WidthOf(List<Piece> group, int s, int length)
+    {
+        double w = 0;
+        for (int k = s; length > 0; k++)
+        {
+            w += (k == s ? 0 : group[k].Kern) + group[k].Width + (group[k].EndsWithSoftHyphen ? HyphenWidth(group[k]) : 0);
+            length -= group[k].Text.Length;
+        }
+        return w;
+    }
+
+    /// <summary>
+    /// Records that a word was cut after character <paramref name="cutAt"/> of piece <paramref name="cutPiece"/>, where that
+    /// does harm. The word is null afterwards when no later cut of it matters.
+    /// </summary>
+    private static void NoteCut(LayoutContext ctx, List<Piece> group, int s, int cutPiece, int cutAt, ref string? word, LineFragment line, double beside)
+    {
+        int at = cutAt;
+        for (int n = s; n < cutPiece; n++) at += group[n].Text.Length;
+        if (at < word!.Length)
+        {
+            if (!LineBreaks.IsHarmfulCut(word, at)) return;
+            (ctx.CutWords ??= new()).Add(new CutWord(word, word[..at], line, beside + WidthOf(group, s, word.Length)));
+        }
+        word = null;
+    }
+
+    private static double HyphenWidth(Piece pc) => pc.Font.Face.Has('-') ? pc.Font.MeasureWidth("-") : 0;
 
     private enum TokenKind { Word, Space, Break, Tab }
     /// <summary>A word of the text; <paramref name="Field"/> says whether it is the page count or a page reference, which the last pass may write again.</summary>
@@ -1984,7 +2043,6 @@ internal static class LayoutEngine
         }
 
         // The width of the hyphen that is drawn where the line breaks at the soft hyphen that ends a piece.
-        static double HyphenWidth(Piece pc) => pc.Font.Face.Has('-') ? pc.Font.MeasureWidth("-") : 0;
 
         double Spaces()
         {
@@ -2112,28 +2170,6 @@ internal static class LayoutEngine
             Width = pc.Font.MeasureWidth(pc.Text[from..to]), Kern = from == 0 ? pc.Kern : 0, BreakAfter = to == pc.Text.Length && pc.BreakAfter,
         };
 
-        // The text from piece "s" up to the next place where a line may break, where that is a word or a number: it is not too
-        // long for one, and no part of an address.
-        string? WordFrom(int s)
-        {
-            if (groupIsAddress ??= LineBreaks.IsAddress(group.Count == 1 ? group[0].Text : string.Concat(group.Select(piece => piece.Text)))) return null;
-            int length = 0, end = s;
-            do length += group[end].Text.Length; while (length <= LineBreaks.LongestWord && !group[end++].BreakAfter && end < group.Count);
-            return length > LineBreaks.LongestWord ? null : end == s + 1 ? group[s].Text : string.Concat(group.Skip(s).Take(end - s).Select(piece => piece.Text));
-        }
-
-        // The width of that text on a line of its own, with the hyphen where it ends with a soft hyphen.
-        double WidthOf(int s, int length)
-        {
-            double w = 0;
-            for (int k = s; length > 0; k++)
-            {
-                w += (k == s ? 0 : group[k].Kern) + group[k].Width + (group[k].EndsWithSoftHyphen ? HyphenWidth(group[k]) : 0);
-                length -= group[k].Text.Length;
-            }
-            return w;
-        }
-
         // Rule 8. The group from piece "s" on starts a line and has no place to break at which the line fits. It is
         // cut, a line at a time, after the last of the characters that end the pieces of an address or a number in
         // the second half of what fits, else after the last character that fits: at least one to a line, never
@@ -2143,7 +2179,7 @@ internal static class LayoutEngine
         {
             int k = s, c = 0;   // where the line starts: in piece k, at character c
             bool cutOnce = false;
-            string? whole = ctx.InCell ? WordFrom(s) : null;    // null once a warning of the cut is certain, or none can come
+            string? whole = ctx.InCell ? WordFrom(group, s, ref groupIsAddress) : null;    // null once a warning of the cut is certain, or none can come
             double start = Indent();
             while (true)
             {
@@ -2214,17 +2250,7 @@ internal static class LayoutEngine
                 }
                 if (rest) return group.Count;
                 FinishLine(false);
-                if (whole != null)
-                {
-                    int at = cutAt;
-                    for (int n = s; n < cutPiece; n++) at += group[n].Text.Length;
-                    if (at >= whole.Length) whole = null;
-                    else if (LineBreaks.IsHarmfulCut(whole, at))
-                    {
-                        (ctx.CutWords ??= new()).Add(new CutWord(whole, whole[..at], lines[^1], start + WidthOf(s, whole.Length) + format.RightIndent + insetRight));
-                        whole = null;
-                    }
-                }
+                if (whole != null) NoteCut(ctx, group, s, cutPiece, cutAt, ref whole, lines[^1], start + format.RightIndent + insetRight);
                 cutOnce = true;
                 (k, c) = cutAt >= group[cutPiece].Text.Length ? (cutPiece + 1, 0) : (cutPiece, cutAt);
                 if (k >= group.Count) return k;
@@ -2482,9 +2508,12 @@ internal static class LayoutEngine
                     CutColumn? column = null;
                     if (cutColumns != null) foreach (var known in cutColumns) if (known.Column == col + 1 && known.Span == span) column = known;
                     if (column is null) (cutColumns ??= new()).Add(column = new CutColumn { Table = t, Column = col + 1, Span = span, Width = box.Width });
-                    for (int k = from; k < words.Count; k++) column.Needed = Math.Max(column.Needed, words[k].ContentWidth + 2 * t.CellPadding);
-                    box.Cut = words[from];
-                    box.Cut.Column = column;
+                    for (int k = from; k < words.Count; k++)
+                    {
+                        words[k].Column = column;
+                        column.Needed = Math.Max(column.Needed, words[k].ContentWidth + 2 * t.CellPadding);
+                        (ctx.CutLines ??= new(ReferenceEqualityComparer.Instance)).TryAdd(words[k].Line, words[k]);
+                    }
                 }
                 words.RemoveRange(from, words.Count - from);
             }

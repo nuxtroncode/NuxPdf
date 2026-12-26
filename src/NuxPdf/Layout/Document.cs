@@ -578,12 +578,14 @@ public sealed class Document
         List<PageRecord> pages;
         Dictionary<TableRow, (Table Table, double Columns, double Room)>? narrowed;
         Dictionary<TableRow, (Table Table, int Column, double Left, double Room)>? withoutRoom;
+        Dictionary<LineFragment, CutWord>? cutLines;
         for (int attempt = 0; ; attempt++)
         {
             var ctx = new LayoutContext { PageCount = guess, KnownPages = known, Document = this, Tagged = Tagged };
             pages = Paginate(ctx, style, root, out var landed);
             narrowed = ctx.Narrowed;
             withoutRoom = ctx.ColumnsWithoutRoom;
+            cutLines = ctx.CutLines;
             bool countStable = !ctx.UsedPageCount || pages.Count == guess;
             // The usual case: only the footer shows the total. Redo just the footers instead of everything.
             if (countStable && ctx.FurnitureUsesPageCount && pages.Count != guess && !RefreshFurniture(pages, ctx, style)) countStable = false;
@@ -603,7 +605,7 @@ public sealed class Document
         }
 
         // Warnings are gathered here, where each fragment is drawn once, and not in the layout passes above.
-        var rc = new RenderContext { Pdf = pdf, Tagged = Tagged, Narrowed = narrowed, ColumnsWithoutRoom = withoutRoom };
+        var rc = new RenderContext { Pdf = pdf, Tagged = Tagged, Narrowed = narrowed, ColumnsWithoutRoom = withoutRoom, CutLines = cutLines };
         // Only for this render: what is drawn on the document afterwards is listed in its own warnings alone.
         using var listed = pdf.ListTextWarnings((kind, message) => rc.Warnings.Add(new LayoutWarning(
             kind == PdfWarningKind.RightToLeftText ? LayoutWarningKind.RightToLeftText : LayoutWarningKind.MissingCharacter, message, rc.PageNumber, null)));
