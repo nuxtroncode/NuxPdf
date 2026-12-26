@@ -621,6 +621,7 @@ public sealed partial class PdfDocument
             // A page can also have a list of its own that names what other pages show. With every page of the source in the call, nothing is of others.
             _namedHere.Clear();
             _toldOfLists = false;
+            _glance = Math.Min(GlanceOfACall, (long)Glance * Math.Max(1, here.Count));
             _named = _source.NamedByItsPages();
             if (here.Count >= _named.Pages) _named = null;
             else if (here.Count > 0)
@@ -649,8 +650,10 @@ public sealed partial class PdfDocument
         }
 
         // How much of the lists of the pages of a source is gone through, in all its calls, before the content is read instead: see NamesWhatOthersName.
-        // Most files are answered within it, and no content is read for a list that names nothing of other pages.
-        private const int Glance = 200_000;
+        // It is this much for each page of the call, up to a hundred pages: one page is read sooner than the lists of a long file are counted,
+        // and for many pages the count is less work than reading each.
+        private const int Glance = 2_000, GlanceOfACall = 200_000;
+        private long _glance = Glance;
 
         /// <summary>The kinds of a list that are the own of what draws with it and name something by a reference: only that can be of another page too.</summary>
         private List<string>? KindsOfItsOwn(PdfDictionary list)
@@ -669,12 +672,12 @@ public sealed partial class PdfDocument
         /// <param name="list">The list.</param>
         /// <param name="kinds">Its kinds: see <see cref="KindsOfItsOwn"/>.</param>
         /// <param name="glance">
-        /// Whether to go through no more than 200,000 entries of the lists. Where the pages name the same, the second list tells. Where they
-        /// name nothing of each other, every list is needed for the first page, and beyond that many it is less work to see that the page uses all that it names.
+        /// Whether to go through no more than 2,000 entries of the lists for each page of the call, and 200,000 at most. Where the pages name the same, the second
+        /// list tells. Where they name nothing of each other, every list is needed for the first page, and beyond that many it is less work to see that the page uses all that it names.
         /// </param>
         private bool? NamesWhatOthersName(PdfDictionary list, List<string> kinds, bool glance)
         {
-            long until = glance ? Glance : long.MaxValue;
+            long until = glance ? _glance : long.MaxValue;
             foreach (string kind in kinds)
                 foreach (var value in list.GetDict(kind)!.Entries.Values)
                     if (value is PdfRef named && IsNamedElsewhere(named, until) is not false and var elsewhere) return elsewhere;

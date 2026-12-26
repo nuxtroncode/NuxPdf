@@ -1001,10 +1001,16 @@ public static class SharedListTests
         Equal("00", Marks(Part(Open(strict: true), 0).ToArray()), "the first page:");
         if (count > 3)
         {
-            // Lists that name nothing of each other tell nothing however many are gone through: after 200,000 entries the content is read instead.
+            // Lists that name nothing of each other tell nothing however many are gone through: after 2,000 entries for each page of the
+            // call the content is read instead. That is one list of 4,000 here for a page a call, and 30 for 58 pages in one call.
             var source = Open();
             for (int i = 2; i < count; i++) Equal(i.ToString("00"), Marks(Part(source, i).ToArray()), "a page a call:");
-            True(source.ListEntriesCounted is > 200_000 and <= 204_100, $"{source.ListEntriesCounted} entries were gone through");
+            True(source.ListEntriesCounted is > 2_000 and <= 4_100, $"{source.ListEntriesCounted} entries were gone through, a page a call");
+            source = Open();
+            var many = new PdfDocument();
+            many.ImportPages(source, 2, count - 2);
+            Equal(string.Join(' ', Enumerable.Range(2, count - 2).Select(i => i.ToString("00"))), Marks(many.ToArray()), "58 pages in a call:");
+            True(source.ListEntriesCounted is > 116_000 and <= 120_100, $"{source.ListEntriesCounted} entries were gone through for 58 pages in a call");
         }
         var pdf = Open();
         pdf.RemovePage(0);
