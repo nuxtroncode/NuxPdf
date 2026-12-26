@@ -295,6 +295,7 @@ doc.Save("lists-and-links.pdf");
   first, and lets through `http`, `https` and `mailto`, for example.
 - Any paragraph can have a `Bookmark`. `AddInternalLink(text, bookmark)` jumps to it, and
   `AddPageReference(bookmark)` writes the number of the page it is on. That number is a link as well.
+  A number in a heading is in its bookmark and in the table of contents too.
   A bookmark in a header or a footer is on the first page of its section, unless a paragraph of the text has
   the same one.
   Where no paragraph has the bookmark, the link leads nowhere and the number is 0, and `doc.Warnings` has a

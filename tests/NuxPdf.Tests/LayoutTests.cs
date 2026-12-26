@@ -176,6 +176,38 @@ public static class LayoutTests
         True(doc.ToRtf().Contains("FrameCell"), "RTF keeps the frame content");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public static void ANumberInAHeadingIsInItsBookmarkAndInTheContentsListToo(bool tagged)
+    {
+        // NUXPDF-202: "See page 7" had the bookmark "See page ". The second letter counts its pages from 11.
+        var doc = new Document { Font = PdfFontFamily.Helvetica, FontSize = 11, Tagged = tagged };
+        var first = doc.AddSection();
+        first.AddTableOfContents();
+        first.AddPageBreak();
+        first.AddHeading("See page ").AddPageReference("target").AddText(", not ").AddPageReference("nowhere").ListMarker = "1.";
+        first.AddHeading("Page ").AddPageNumber().AddLineBreak().AddText("of ").AddPageCount();
+        var second = doc.AddSection();
+        second.FirstPageNumber = 11;
+        second.AddParagraph("A page before it");
+        second.AddPageBreak();
+        var table = second.AddTable();
+        for (int i = 0; i < 60; i++) table.AddRow("Row " + i);
+        table.AddRow()[0].AddHeading("Cell on ").AddPageNumber().AddText(" of ").AddPageCount().Bookmark = "target";
+        second.AddPageBreak();
+        second.AddParagraph("The last page");
+
+        byte[] saved = TestOutput.Record(doc.ToArray());
+        string[] titles = ["1. See page 13, not 0", "Page 2 of 2", "Cell on 13 of 14"];
+        Assert.Equal(titles, PdfDocument.Open(saved).Outline.Items.Select(item => item.Title));
+        var pages = PageContent.OfAll(saved);
+        string Flat(int page) => string.Join(' ', string.Join(' ', pages[page].Texts.Select(text => text.Value)).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).Replace(" ,", ",");
+        foreach (string title in titles) Assert.Contains(title, Flat(0));
+        Assert.Contains(titles[1], Flat(1));
+        Assert.Contains(titles[2], Flat(4));
+    }
+
     [Fact]
     public static void TableOfContentsBookmarksAndReferences()
     {

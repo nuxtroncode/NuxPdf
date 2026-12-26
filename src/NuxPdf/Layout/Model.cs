@@ -729,38 +729,43 @@ public sealed class Paragraph : Block
     /// The text on one line, for a bookmark, an entry of a contents list or a message. Line breaks and tabs that follow
     /// one another, with the spaces beside them, are one space, and nothing at the start or the end.
     /// </summary>
-    internal string PlainText
+    internal string PlainText => TextOnOneLine(null);
+
+    // The numbers are what the page numbers, page counts and page references in it show. Without them they are left out.
+    private string TextOnOneLine(Func<Inline, int>? numbers)
     {
-        get
+        string text = string.Concat(Inlines.Select(i => i.Kind switch { InlineKind.Text => i.Text, InlineKind.LineBreak => "\n", InlineKind.Tab => "\t", _ => numbers?.Invoke(i).ToString() ?? "" }));
+        int at = text.AsSpan().IndexOfAny(Breaks);
+        if (at < 0) return text;
+        var line = new System.Text.StringBuilder(text.Length);
+        for (int from = 0; ;)
         {
-            string text = string.Concat(Inlines.Select(i => i.Kind switch { InlineKind.Text => i.Text, InlineKind.LineBreak => "\n", InlineKind.Tab => "\t", _ => "" }));
-            int at = text.AsSpan().IndexOfAny(Breaks);
-            if (at < 0) return text;
-            var line = new System.Text.StringBuilder(text.Length);
-            for (int from = 0; ;)
-            {
-                line.Append(text.AsSpan(from, at - from).TrimEnd(' '));
-                for (from = at; from < text.Length && (text[from] == ' ' || Breaks.Contains(text[from]));) from++;
-                if (from == text.Length) return line.ToString();
-                if (line.Length > 0) line.Append(' ');
-                int next = text.AsSpan(from).IndexOfAny(Breaks);
-                if (next < 0) return line.Append(text, from, text.Length - from).ToString();
-                at = from + next;
-            }
+            line.Append(text.AsSpan(from, at - from).TrimEnd(' '));
+            for (from = at; from < text.Length && (text[from] == ' ' || Breaks.Contains(text[from]));) from++;
+            if (from == text.Length) return line.ToString();
+            if (line.Length > 0) line.Append(' ');
+            int next = text.AsSpan(from).IndexOfAny(Breaks);
+            if (next < 0) return line.Append(text, from, text.Length - from).ToString();
+            at = from + next;
         }
     }
     /// <summary>
     /// The text of a heading in the bookmarks and in a contents list: with its <see cref="ListMarker"/>, where that is a
     /// number or a word, such as "2.1". A bullet says nothing there.
     /// </summary>
-    internal string TitleText
+    /// <param name="page">The number of the page the heading is on.</param>
+    /// <param name="pageCount">The number of the last page, as the heading shows it.</param>
+    /// <param name="pages">The pages the bookmarks are on, for the page references in it.</param>
+    internal string TitleText(int page, int pageCount, IReadOnlyDictionary<object, int> pages)
     {
-        get
+        string marker = ListMarker?.Trim() ?? "", text = TextOnOneLine(inline => inline.Kind switch
         {
-            string marker = ListMarker?.Trim() ?? "";
-            if (!marker.EnumerateRunes().Any(rune => System.Text.Rune.IsLetter(rune) || System.Text.Rune.IsNumber(rune))) return PlainText;
-            return string.IsNullOrWhiteSpace(PlainText) ? marker : marker + " " + PlainText;
-        }
+            InlineKind.PageNumber => page,
+            InlineKind.PageCount => pageCount,
+            _ => pages.GetValueOrDefault(inline.Target!),
+        });
+        if (!marker.EnumerateRunes().Any(rune => System.Text.Rune.IsLetter(rune) || System.Text.Rune.IsNumber(rune))) return text;
+        return string.IsNullOrWhiteSpace(text) ? marker : marker + " " + text;
     }
 
     private static readonly System.Buffers.SearchValues<char> Breaks = System.Buffers.SearchValues.Create("\t\n\v\f\r\u2028\u2029");
