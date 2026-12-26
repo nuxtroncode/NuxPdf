@@ -153,8 +153,10 @@ public sealed partial class PdfDocument
         if (_informationAsOpened is not null) WarnOfXfa(_informationAsOpened);
         if (_informationAsOpened is null)
         {
-            // A document made here: its packet is made anew from the document information on every save.
-            Catalog["Metadata"] = MetadataStream(null, XmpPacket.Create(InformationForXmp(modified)));
+            // A document made here: its packet is made anew from the document information on every save. One that the
+            // program put in the catalog itself is left as it is: it says what the program wants said.
+            if (!ReferenceEquals(Catalog["Metadata"], _metadataWritten) && Catalog.Get("Metadata") is PdfStream) return;
+            Catalog["Metadata"] = _metadataWritten = MetadataStream(null, XmpPacket.Create(InformationForXmp(modified)));
             return;
         }
         var named = Catalog["Metadata"];

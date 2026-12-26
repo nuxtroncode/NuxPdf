@@ -1511,4 +1511,26 @@ public static partial class MetadataTests
         Equal("Another title", xmp.Title);
         Equal(null, xmp.Keywords);
     }
+
+    [Fact]
+    public static void APacketThatTheProgramPutInADocumentItMadeIsWrittenAsItIs()
+    {
+        // NUXPDF-197: saving put its own packet in the place of this one.
+        var doc = new PdfDocument();
+        doc.AddPage();
+        doc.Info.Title = "Title";
+        doc.ToArray();   // a packet of this save is no packet of the program
+        byte[] own = Encoding.UTF8.GetBytes(Forms["one description"]);
+        doc.Catalog["Metadata"] = new PdfRef(PdfStream.Create(own, compress: false));
+        for (int save = 1; save <= 2; save++)
+            Assert.Equal(own, ((PdfStream)PdfDocument.Open(doc.ToArray()).Catalog.Get("Metadata")!).Decode());
+
+        // Taken out again, or something that is no packet: the document gets one of its own, as before.
+        foreach (var none in new PdfObject?[] { null, new PdfDictionary() })
+        {
+            if (none is null) doc.Catalog.Remove("Metadata"); else doc.Catalog["Metadata"] = none;
+            doc.Info.Title = "Later " + (none is null);
+            Equal(doc.Info.Title, Packet.Of(PdfDocument.Open(doc.ToArray())).Title);
+        }
+    }
 }

@@ -1101,7 +1101,9 @@ cannot make `OpenAsync` allocate what it claims.
 - `Info` holds the title, the author and the other document information of a file. Many files say the
   same once more in their XMP metadata. When you change any of it in a file you opened, saving changes
   it in both places. The rest of the XMP is kept as it is, the PDF/A or PDF/UA identification included.
-  `Info` gives what the document information says, not what the XMP says.
+  `Info` gives what the document information says, not what the XMP says. A document that you make with NuxPdf gets
+  its XMP from `Info` on every save, unless you put XMP of your own in its `Catalog`: that is written as it is, and
+  what you change in `Info` is not brought into it.
 - To take a value out, set it to `null`: `pdf.Info.Author = null`. An empty text does the same to the
   old value. A value that you change or clear goes from every property of the XMP that repeats it: a title
   in other languages, the keywords among the subjects (`dc:subject`), the names that old files use. It goes
