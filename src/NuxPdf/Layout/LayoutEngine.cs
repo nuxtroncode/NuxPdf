@@ -1050,16 +1050,16 @@ internal enum Keeping { Kept, AsFits, Forced }
 /// </summary>
 internal sealed class PartsMade
 {
-    private Dictionary<(SpanGroupFragment, double, Keeping, bool), (Fragment Head, Fragment? Tail)?>? _parts;
+    private Dictionary<(SpanGroupFragment, double, Keeping, bool, bool), (Fragment Head, Fragment? Tail)?>? _parts;
 
-    public bool TryGet(SpanGroupFragment of, double available, Keeping keeping, bool dropSpace, out (Fragment Head, Fragment? Tail)? parts)
+    public bool TryGet(SpanGroupFragment of, double available, Keeping keeping, bool dropSpace, bool starts, out (Fragment Head, Fragment? Tail)? parts)
     {
         parts = null;
-        return _parts != null && _parts.TryGetValue((of, available, keeping, dropSpace), out parts);
+        return _parts != null && _parts.TryGetValue((of, available, keeping, dropSpace, starts), out parts);
     }
 
-    public void Add(SpanGroupFragment of, double available, Keeping keeping, bool dropSpace, (Fragment Head, Fragment? Tail)? parts) =>
-        (_parts ??= new()).Add((of, available, keeping, dropSpace), parts);
+    public void Add(SpanGroupFragment of, double available, Keeping keeping, bool dropSpace, bool starts, (Fragment Head, Fragment? Tail)? parts) =>
+        (_parts ??= new()).Add((of, available, keeping, dropSpace, starts), parts);
 }
 
 /// <summary>A row of a table, or the rows that cells spanning them join: what is divided between pages by the rules of a row.</summary>
@@ -1098,13 +1098,14 @@ internal abstract class TableRowsFragment : Fragment
     private Divided? _divided;
 
     // made: the parts made so far of the piece that this one is in; null for a piece of a page.
-    internal (Fragment Head, Fragment? Tail)? Split(double available, bool dropSpace, PartsMade? made = null)
+    // starts: nothing is above it in the part of the page, or it was given a page that has room for its start.
+    internal (Fragment Head, Fragment? Tail)? Split(double available, bool dropSpace, PartsMade? made = null, bool starts = true)
     {
         made ??= new PartsMade();
-        return Divide(available, Keeping.Kept, dropSpace, made) ?? Divide(available, Keeping.AsFits, dropSpace, made) ?? Divide(available, Keeping.Forced, dropSpace, made);
+        return Divide(available, Keeping.Kept, dropSpace, made, starts) ?? Divide(available, Keeping.AsFits, dropSpace, made, starts) ?? Divide(available, Keeping.Forced, dropSpace, made, starts);
     }
 
-    internal abstract (Fragment Head, Fragment? Tail)? Divide(double available, Keeping keeping, bool dropSpace, PartsMade made);
+    internal abstract (Fragment Head, Fragment? Tail)? Divide(double available, Keeping keeping, bool dropSpace, PartsMade made, bool starts);
 
     /// <summary>
     /// Notes, before it is drawn, that no row of its table is right above it, but the top of a page or of a cell, or
@@ -1323,7 +1324,7 @@ internal sealed class RowFragment : TableRowsFragment
         return first == 0 ? 0 : Math.Max(0, Math.Min(Height, first + 2 * Padding) - MinimumHeight);
     }
 
-    internal override (Fragment Head, Fragment? Tail)? Divide(double available, Keeping keeping, bool dropSpace, PartsMade made)
+    internal override (Fragment Head, Fragment? Tail)? Divide(double available, Keeping keeping, bool dropSpace, PartsMade made, bool starts)
     {
         if (!CanSplit) return null;
         double room = available - 2 * Padding;
@@ -1334,7 +1335,7 @@ internal sealed class RowFragment : TableRowsFragment
         {
             var hc = CloneBox(c);
             var tc = CloneBox(c);
-            (hc.Content, tc.Content) = DivideCell(c.Content, room, keeping, dropSpace, Padding, made);
+            (hc.Content, tc.Content) = DivideCell(c.Content, room, keeping, dropSpace, Padding, made, starts);
             // Blank space is no part of its own: a part holds more than space, and space left at the foot of a
             // part ends there. Where only space is left, nothing goes on to a next part.
             if (tc.Content.All(f => f is GapFragment)) tc.Content = [];
@@ -1360,8 +1361,11 @@ internal sealed class RowFragment : TableRowsFragment
         return (head, tail);
     }
 
-    /// <summary>The content of a cell divided into what is on this page and what goes on to the next.</summary>
-    internal static (IReadOnlyList<Fragment> Head, IReadOnlyList<Fragment> Tail) DivideCell(IReadOnlyList<Fragment> content, double room, Keeping keeping, bool dropSpace, double padding, PartsMade made)
+    /// <summary>
+    /// The content of a cell divided into what is on this page and what goes on to the next. Starts says that the cell has the room
+    /// of a whole page, or room for all that its start is kept with.
+    /// </summary>
+    internal static (IReadOnlyList<Fragment> Head, IReadOnlyList<Fragment> Tail) DivideCell(IReadOnlyList<Fragment> content, double room, Keeping keeping, bool dropSpace, double padding, PartsMade made, bool starts)
     {
         double used = 0;
         int k = 0;
@@ -1385,7 +1389,7 @@ internal sealed class RowFragment : TableRowsFragment
         if (!kept || !next.KeepWithNext && (k == 0 || next.SplitEagerly || next is not TableRowsFragment))
         {
             double rest = room - used - (k == 0 ? 0 : next.TopSpace);
-            part = next is TableRowsFragment row ? (keeping == Keeping.Forced && k == 0 ? row.Split(rest, dropSpace, made) : row.Divide(rest, keeping == Keeping.Kept ? Keeping.Kept : Keeping.AsFits, false, made)) : next.Split(rest);
+            part = next is TableRowsFragment row ? (keeping == Keeping.Forced && k == 0 ? row.Split(rest, dropSpace, made, starts) : row.Divide(rest, keeping == Keeping.Kept ? Keeping.Kept : Keeping.AsFits, false, made, starts && k == 0)) : next.Split(rest);
             if (part is { } begins && EndsWithMarker(begins.Head) && (kept || Shows(k))) part = null;
             first = part;
             // A first part kept as tall as its row's least height that does not fit here goes on whole to the
@@ -1402,6 +1406,9 @@ internal sealed class RowFragment : TableRowsFragment
         // Not after a piece that is kept with the next: two lines of a paragraph stay together at either end.
         if (kept) while (k > 0 && content[k - 1].KeepWithNext) k--;
         else if (k > 0 && EndsWithMarker(content[k - 1]) && Shows(k - 1)) k--;
+        // What does not fit in the room of a whole page is kept together on no page: the cell would stay empty for as long as
+        // others of the row go on. It gives as much as fits.
+        if (kept && starts && k == 0) return DivideCell(content, room, Keeping.AsFits, dropSpace, padding, made, starts);
         var placed = content.Take(k).ToList();
         // Space that does not fit where the part ends is dropped there: it starts no part.
         int resume = k;
@@ -1418,7 +1425,7 @@ internal sealed class RowFragment : TableRowsFragment
             // inside cells would double the work with each.
             bool again = k == 0 && resume == 0;
             bool shorten = dropSpace && LastShown(piece, room + padding + 0.01) > room + padding + 0.01;
-            if (!again && (shorten || piece is SpanGroupFragment)) first = piece is TableRowsFragment row ? row.Split(room, dropSpace, made) : piece.Split(room);
+            if (!again && (shorten || piece is SpanGroupFragment)) first = piece is TableRowsFragment row ? row.Split(room, dropSpace, made, starts && resume == 0) : piece.Split(room);
             // Of rows no more than their first piece is placed, also where that alone is taller than the room: placed
             // whole, they would have every line after the first beneath the page.
             if (shorten && first is { } started
@@ -1864,7 +1871,8 @@ internal static class LayoutEngine
     /// nothing more follows. The list holds the place of the last fragment of each block of the chain, and is emptied.
     /// In a chain that is longer than the room of an empty page, though each of its blocks fits there,
     /// nothing is kept with the next block but the last of its text, with what follows the chain: it fills its pages,
-    /// as it does in the text of a section. A block that is taller than that room alone is divided by its own rule.
+    /// as it does in the text of a section. That last one is not kept either where no page holds it with the start of what
+    /// follows. A block that is taller than that room alone is divided by its own rule.
     /// </summary>
     private static void EndChain(List<Fragment> result, List<int> ends, double room)
     {
@@ -1882,6 +1890,16 @@ internal static class LayoutEngine
             }
             if (each && Fragment.LeadingKeepHeight(result, first, out _) > room + 0.01)
                 for (int k = 0; k < last; k++) result[ends[k]].KeepWithNext = result[ends[k]].Carried = false;
+        }
+        // Nor is the last of its text, where that fits on a page but not with the start of what follows.
+        if (last >= 0 && !double.IsPositiveInfinity(room))
+        {
+            int from = last > 0 ? ends[last - 1] + 1 : ends[0];
+            while (last == 0 && from > 0 && result[from - 1].KeepWithNext && !result[from - 1].IsPageBreak) from--;
+            double height = 0;
+            for (int i = from; i <= ends[last]; i++) height += result[i].Height + (i > from ? result[i].TopSpace : 0);
+            if (height <= room + 0.01 && Fragment.LeadingKeepHeight(result, from, out _) > room + 0.01)
+                for (int k = last; k < ends.Count; k++) result[ends[k]].KeepWithNext = result[ends[k]].Carried = false;
         }
         ends.Clear();
     }

@@ -385,6 +385,35 @@ public static class ListMarkerTests
         True(moved > 0, $"the item starts a page at {moved} heights");
     }
 
+    /// <summary>What no page holds together is not kept together and starts where it is: the cell stayed empty for as long as the other one went on.</summary>
+    [Theory]
+    [InlineData(true, 0, true, "aaaaaa | 10000.Wordwordonetwo |  |  | ")]
+    [InlineData(false, 0, true, "aaaaaa | 10000.Wordwordonetwo |  |  | ")]
+    [InlineData(true, 1, true, "xaaaaaa | 10000.Wordwordonetwo |  |  | ")]
+    [InlineData(true, 0, false, "aaaaaaaaaaaaaaaaaaaa")] // taller than a page by itself
+    [InlineData(false, 1, false, "xaaaaaaaaaaaaaaaaaaaa")]
+    public static void ACellDoesNotStayEmptyForWhatNoPageHoldsTogether(bool border, int above, bool fits, string expected)
+    {
+        var doc = Paper(out var s, 11, 300, 150);
+        var table = s.AddTable();
+        table.AddColumn(70);
+        table.AddColumn(100);
+        var cell = table.AddRow("", string.Join("\n", Enumerable.Repeat("beside", 40))).Cells[0];
+        if (above > 0) cell.AddParagraph("x");
+        cell.AddParagraph(string.Join("\n", Enumerable.Repeat("a", fits ? 6 : 20))).KeepWithNext = true;
+        var item = cell.AddParagraph("Wordword one two");
+        (item.ListMarker, item.LeftIndent) = ("10000.", 5);
+        if (border) item.Borders = Borders.All(PdfPen.Black());
+        var pages = Pages(doc).Select(page => Letters(page.Texts.Where(t => t.X < 90))).ToList();
+        Equal(5, pages.Count, "pages");
+        if (fits) Equal(expected, string.Join(" | ", pages), "the cell on each page:");
+        else
+        {
+            Equal(expected + "10000.Wordwordonetwo", string.Concat(pages), "all of the cell:");
+            True(pages.TakeWhile(text => text.Length > 0).Count() == pages.Count(text => text.Length > 0), "no page before its end is empty: " + string.Join(" | ", pages));
+        }
+    }
+
     [Fact]
     public static void AMarkerOnALineOfItsOwnStaysOnThePaperBeneathAHeaderThatLeavesNoRoom()
     {

@@ -246,17 +246,17 @@ internal sealed class SpanGroupFragment : TableRowsFragment
 
     // ---- dividing -------------------------------------------------------------------------
 
-    internal override (Fragment Head, Fragment? Tail)? Divide(double available, Keeping keeping, bool dropSpace, PartsMade made)
+    internal override (Fragment Head, Fragment? Tail)? Divide(double available, Keeping keeping, bool dropSpace, PartsMade made, bool starts)
     {
-        if (!made.TryGet(this, available, keeping, dropSpace, out var parts))
+        if (!made.TryGet(this, available, keeping, dropSpace, starts, out var parts))
         {
-            parts = MakeParts(available, keeping, dropSpace, made);
-            made.Add(this, available, keeping, dropSpace, parts);
+            parts = MakeParts(available, keeping, dropSpace, made, starts);
+            made.Add(this, available, keeping, dropSpace, starts, parts);
         }
         return parts;
     }
 
-    private (Fragment Head, Fragment? Tail)? MakeParts(double available, Keeping keeping, bool dropSpace, PartsMade made)
+    private (Fragment Head, Fragment? Tail)? MakeParts(double available, Keeping keeping, bool dropSpace, PartsMade made, bool starts)
     {
         int n = Count, k = 0;
         double top = 0;
@@ -265,13 +265,13 @@ internal sealed class SpanGroupFragment : TableRowsFragment
         // The row the room ends in is divided where a row of its own would be: a row that keeps together moves
         // whole unless it starts the part. Otherwise the cut is above it.
         var row = Row(k);
-        if (row.CanSplit && (k == 0 || keeping != Keeping.Kept || row.SplitEagerly) && Within(k, top, available, keeping, dropSpace, made) is { } within) return within;
+        if (row.CanSplit && (k == 0 || keeping != Keeping.Kept || row.SplitEagerly) && Within(k, top, available, keeping, dropSpace, made, starts) is { } within) return within;
         // A first part that shows nothing, rows without content above the cut, is made only where nothing else
         // can be: a less careful division may show something of the row the room ends in.
-        if (k > 0 && Between(k, top, available, keeping, dropSpace, made) is { } between && (keeping == Keeping.Forced || Shows(between.Head))) return between;
+        if (k > 0 && Between(k, top, available, keeping, dropSpace, made, starts) is { } between && (keeping == Keeping.Forced || Shows(between.Head))) return between;
         // Nothing of the first row can be placed in the room, and it cannot be divided: it is placed whole, as a
         // row of its own is, and the rows after it go on.
-        return keeping == Keeping.Forced && k == 0 && n > 1 ? Between(1, HeightOf(0), available, keeping, dropSpace, made) : null;
+        return keeping == Keeping.Forced && k == 0 && n > 1 ? Between(1, HeightOf(0), available, keeping, dropSpace, made, starts) : null;
     }
 
     private static bool Shows(Fragment part)
@@ -315,9 +315,9 @@ internal sealed class SpanGroupFragment : TableRowsFragment
         return part;
     }
 
-    private static (IReadOnlyList<Fragment> Head, IReadOnlyList<Fragment> Tail) Cut(RowFragment.CellBox box, double room, Keeping keeping, bool dropSpace, double padding, PartsMade made)
+    private static (IReadOnlyList<Fragment> Head, IReadOnlyList<Fragment> Tail) Cut(RowFragment.CellBox box, double room, Keeping keeping, bool dropSpace, double padding, PartsMade made, bool starts)
     {
-        var cut = RowFragment.DivideCell(box.Content, room, keeping, dropSpace, padding, made);
+        var cut = RowFragment.DivideCell(box.Content, room, keeping, dropSpace, padding, made, starts);
         // Blank space is no part of its own, as in a row.
         if (cut.Tail.All(f => f is GapFragment)) cut.Tail = [];
         return cut;
@@ -378,7 +378,7 @@ internal sealed class SpanGroupFragment : TableRowsFragment
     /// in the room is placed. Null where nothing of the row can be placed, or where all of it could but the row is
     /// taller by its least height: such a row is not divided.
     /// </summary>
-    private (Fragment Head, Fragment? Tail)? Within(int k, double top, double available, Keeping keeping, bool dropSpace, PartsMade made)
+    private (Fragment Head, Fragment? Tail)? Within(int k, double top, double available, Keeping keeping, bool dropSpace, PartsMade made, bool starts)
     {
         var row = Row(k);
         double padding = row.Padding;
@@ -393,7 +393,7 @@ internal sealed class SpanGroupFragment : TableRowsFragment
             double from = c < own ? top : above[c - own].Top;
             // Of a cell that is cut off no more is placed than it shows where it is not divided.
             double shown = box.ContentHeight - CutOff(box, padding);
-            cuts[c] = Cut(box, Math.Min(available - from - 2 * padding, shown), keeping, dropSpace, padding, made);
+            cuts[c] = Cut(box, Math.Min(available - from - 2 * padding, shown), keeping, dropSpace, padding, made, starts && from == 0);
             left |= cuts[c].Tail.Count > 0;
             // How tall the part of row k must be for what the cell places.
             double reach = from + Math.Min(RowFragment.ContentHeightOf(cuts[c].Head), shown) + 2 * padding - top;
@@ -462,7 +462,7 @@ internal sealed class SpanGroupFragment : TableRowsFragment
     /// have an exact height, and too little room for what is left of a cell, the row above the cut becomes taller by
     /// what the page has room for, if it has no exact height, and what is left then has a row of its own before them.
     /// </summary>
-    private (Fragment Head, Fragment? Tail)? Between(int count, double height, double available, Keeping keeping, bool dropSpace, PartsMade made)
+    private (Fragment Head, Fragment? Tail)? Between(int count, double height, double available, Keeping keeping, bool dropSpace, PartsMade made, bool starts)
     {
         var above = Above(count);
         var cuts = new List<(IReadOnlyList<Fragment> Head, IReadOnlyList<Fragment> Tail)>(above.Count);
@@ -470,7 +470,7 @@ internal sealed class SpanGroupFragment : TableRowsFragment
         foreach (var (box, row, top) in above)
         {
             double padding = Row(row).Padding;
-            var cut = Cut(box, Math.Min(height, available) - top - 2 * padding, keeping == Keeping.Forced ? Keeping.AsFits : keeping, false, padding, made);
+            var cut = Cut(box, Math.Min(height, available) - top - 2 * padding, keeping == Keeping.Forced ? Keeping.AsFits : keeping, false, padding, made, starts: false);
             cuts.Add(cut);
             needsRow |= NeedsRow(cut.Tail, CutOff(box, padding), padding, count, row + box.RowSpan - count);
         }
@@ -479,7 +479,7 @@ internal sealed class SpanGroupFragment : TableRowsFragment
         {
             // Where the room ends in the first row, that was divided within it before, if it can be.
             bool tried = keeping == Keeping.Forced && count == 1 && last.CanSplit && height > available + 0.01;
-            if (!tried && Within(count - 1, height - HeightOf(count - 1), available, keeping, dropSpace, made) is { } within) return within;
+            if (!tried && Within(count - 1, height - HeightOf(count - 1), available, keeping, dropSpace, made, starts) is { } within) return within;
             // Nothing of the cells has room beside what is left of a row, and nothing else is in it: a part of that
             // alone would be followed by the same rows again.
             if (count == 1 && _leadIsRest) return null;
