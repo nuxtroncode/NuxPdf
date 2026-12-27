@@ -399,7 +399,7 @@ public sealed class PdfFont
     /// <param name="face">The typeface, such as <c>PdfFontFamily.Arimo.Bold</c> or one that
     /// <see cref="PdfFontFace.FromFile"/> loaded.</param>
     /// <param name="size">The font size in points, 0 or more.</param>
-    /// <exception cref="ArgumentOutOfRangeException">The size is below 0, infinite or not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The size is below 0, larger than 2,147,483,647 or not a number.</exception>
     public PdfFont(PdfFontFace face, double size)
     {
         ArgumentNullException.ThrowIfNull(face);

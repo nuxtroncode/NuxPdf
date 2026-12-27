@@ -489,7 +489,7 @@ Chapter 2: page 2
 ```
 
 To add a bookmark, give its title and its page. A third value says how far down the page it leads, in
-points from the top. `Add` of a bookmark puts the new one beneath it:
+points from the top, where NaN, an infinite number and one beyond 6.81E+38 either way throw `ArgumentOutOfRangeException`. `Add` of a bookmark puts the new one beneath it:
 
 ```csharp sample=AddBookmarks
 using NuxPdf;

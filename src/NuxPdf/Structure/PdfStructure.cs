@@ -45,7 +45,8 @@ public sealed class PdfStructureElement
 
     /// <summary>Creates a child element. It becomes part of the tree once it or a descendant receives content.</summary>
     /// <exception cref="InvalidOperationException">The child would be more than 500 levels beneath the <see cref="PdfStructureTree.Root"/>.</exception>
-    public PdfStructureElement AddChild(string type) => _depth < MaxDepth ? new(type, this)
+    /// <exception cref="ArgumentNullException"><paramref name="type"/> is null.</exception>
+    public PdfStructureElement AddChild(string type) => _depth < MaxDepth ? new(type ?? throw new ArgumentNullException(nameof(type)), this)
         : throw new InvalidOperationException(PdfWarningLog.Say($"Structure elements can be nested {MaxDepth} levels deep, and this one would be deeper. No sound document needs that: add it to an element further up."));
 
     /// <summary>Adds the element to the tree now, even if it stays empty (an empty table cell, for example).</summary>
@@ -114,7 +115,7 @@ public sealed class PdfStructureTree
             {
                 listed[a.Page] = annotations = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
                 if (a.Page.Dictionary.GetArray("Annots") is { } annots)
-                    foreach (var item in annots.Items) annotations.Add(item.Resolve());
+                    foreach (var item in annots.Items) if (item is not null) annotations.Add(item.Resolve());
             }
             return annotations.Contains(a.Annot.Resolve());
         }

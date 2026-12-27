@@ -105,7 +105,7 @@ public sealed class PdfNumber : PdfObject
     public PdfNumber(long value) { Value = value; IsInteger = true; }
     /// <summary>
     /// Makes a number that may have decimals, of which 12 are written. One that is not a number (NaN) or infinite is
-    /// written as 0.
+    /// written as 0, and one beyond 3.403E+38 either way, the largest that a PDF can hold, as about that.
     /// </summary>
     public PdfNumber(double value) { Value = value; IsInteger = false; }
     /// <summary>
@@ -135,6 +135,8 @@ public sealed class PdfNumber : PdfObject
     private static string Precise(double v)
     {
         if (double.IsNaN(v) || double.IsInfinity(v)) v = 0;
+        // What the reader reads for a number that no PDF can hold is written for it.
+        if (Math.Abs(v) > LargestReal) v = Math.CopySign(LargestFloat, v);
         // From 2 to the power of 63 on, a number without a decimal point is a whole number of more digits than
         // the 64 bits hold that programs keep one in, and they say so. With the point it is a real number, as it
         // was read. Every digit is written, so that it is read back as the number it is.
@@ -171,7 +173,8 @@ public sealed class PdfName : PdfObject
     /// <summary>Makes a name.</summary>
     /// <param name="value">The name without its slash: "Page" for /Page. Characters that need it are escaped when the
     /// name is written.</param>
-    public PdfName(string value) => Value = value;
+    /// <exception cref="ArgumentNullException"><paramref name="value"/> is null.</exception>
+    public PdfName(string value) => Value = value ?? throw new ArgumentNullException(nameof(value));
     /// <summary>
     /// The name with its slash in front, for a message or a log. Characters are not escaped as they are in a file.
     /// </summary>
@@ -239,7 +242,8 @@ public sealed class PdfString : PdfObject
     /// </summary>
     /// <param name="bytes">The bytes of the string.</param>
     /// <param name="hex">Whether to write it in hexadecimal; see <see cref="Hex"/>.</param>
-    public PdfString(byte[] bytes, bool hex = false) { Bytes = bytes; Hex = hex; }
+    /// <exception cref="ArgumentNullException"><paramref name="bytes"/> is null.</exception>
+    public PdfString(byte[] bytes, bool hex = false) { Bytes = bytes ?? throw new ArgumentNullException(nameof(bytes)); Hex = hex; }
 
     /// <summary>Creates a PDF "text string" (document info, form values, etc.).</summary>
     /// <remarks>
@@ -298,7 +302,17 @@ public sealed class PdfArray : PdfObject, IEnumerable<PdfObject>
     /// <summary>Makes an empty array.</summary>
     public PdfArray() { }
     /// <summary>Makes an array of these objects, in their order.</summary>
-    public PdfArray(IEnumerable<PdfObject> items) => Items.AddRange(items);
+    /// <exception cref="ArgumentNullException"><paramref name="items"/> or one of the objects is null. <see cref="PdfNull.Instance"/> is the null of a PDF.</exception>
+    public PdfArray(IEnumerable<PdfObject> items)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        Items.AddRange(items);
+        for (int i = 0; i < Items.Count; i++)
+            if (Items[i] is null) throw new ArgumentNullException(nameof(items), string.Create(CultureInfo.InvariantCulture, $"Object {i + 1} of the array is null. {UsePdfNull}"));
+    }
+    /// <summary>For a null where an object has to be: what to give for the null that a PDF knows.</summary>
+    internal const string UsePdfNull = $"For the null of a PDF, give {nameof(PdfNull)}.{nameof(PdfNull.Instance)}.";
+
     /// <summary>Makes an array of numbers, such as a rectangle: <c>new PdfArray(0, 0, 612, 792)</c>.</summary>
     public PdfArray(params double[] numbers)
     {
@@ -309,11 +323,12 @@ public sealed class PdfArray : PdfObject, IEnumerable<PdfObject>
     public int Count => Items.Count;
     /// <summary>The entry at an index, counted from 0, with a reference followed to its object.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The array has no entry at the index.</exception>
-    public PdfObject this[int index] => Items[index].Resolve();
+    public PdfObject this[int index] => Items[index]?.Resolve() ?? PdfNull.Instance;   // a null that a program put into the list is refused when it is saved
     /// <summary>
     /// Adds an object at the end. Add a <see cref="PdfRef"/> for an object that other places refer to as well.
     /// </summary>
-    public void Add(PdfObject item) => Items.Add(item);
+    /// <exception cref="ArgumentNullException"><paramref name="item"/> is null. <see cref="PdfNull.Instance"/> is the null of a PDF.</exception>
+    public void Add(PdfObject item) => Items.Add(item ?? throw new ArgumentNullException(nameof(item), $"The object to add is null. {UsePdfNull}"));
     /// <summary>The number at an index, counted from 0, or 0 when the entry there is not a number.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The array has no entry at the index.</exception>
     public double Number(int index) => this[index] is PdfNumber n ? n.Value : 0;
@@ -328,7 +343,7 @@ public sealed class PdfArray : PdfObject, IEnumerable<PdfObject>
     {
         o.Enter(this, Items.Count);
         o.Ascii("[");
-        for (int i = 0; i < Items.Count; i++) { if (i > 0) o.Ascii(" "); Items[i].Write(o); }
+        for (int i = 0; i < Items.Count; i++) { if (i > 0) o.Ascii(" "); (Items[i] ?? throw o.NullAt($"Object {i + 1} of an array")).Write(o); }
         o.Ascii("]");
         o.Leave();
     }
@@ -349,7 +364,8 @@ public sealed class PdfDictionary : PdfObject
     /// Makes a dictionary with the entries of another. The objects in them are shared, not copied; adding or removing
     /// an entry of one leaves the other as it is.
     /// </summary>
-    public PdfDictionary(PdfDictionary copyFrom) { foreach (var kv in copyFrom.Entries) Entries[kv.Key] = kv.Value; }
+    /// <exception cref="ArgumentNullException"><paramref name="copyFrom"/> is null.</exception>
+    public PdfDictionary(PdfDictionary copyFrom) { ArgumentNullException.ThrowIfNull(copyFrom); foreach (var kv in copyFrom.Entries) Entries[kv.Key] = kv.Value; }
 
     /// <summary>Gets or sets the raw (unresolved) value. Setting null removes the key.</summary>
     public PdfObject? this[string key]
@@ -369,7 +385,7 @@ public sealed class PdfDictionary : PdfObject
     /// <summary>Gets the resolved value, or null when missing or PDF null.</summary>
     public PdfObject? Get(string key)
     {
-        if (!Entries.TryGetValue(key, out var v)) return null;
+        if (!Entries.TryGetValue(key, out var v) || v is null) return null;
         v = v.Resolve();
         return v is PdfNull ? null : v;
     }
@@ -405,7 +421,8 @@ public sealed class PdfDictionary : PdfObject
     /// Stores a name under the key: <c>Set("Type", "Page")</c> writes /Type /Page. For a text use
     /// <see cref="SetText"/>.
     /// </summary>
-    public void Set(string key, string name) => Entries[key] = new PdfName(name);
+    /// <exception cref="ArgumentNullException"><paramref name="key"/> or <paramref name="name"/> is null. <see cref="Remove"/> takes an entry out.</exception>
+    public void Set(string key, string name) => Entries[key] = new PdfName(name ?? throw new ArgumentNullException(nameof(name)));
     /// <summary>Stores a whole number under the key, in place of what was there.</summary>
     public void Set(string key, long value) => Entries[key] = new PdfNumber(value);
     /// <summary>Stores a number that may have decimals under the key, in place of what was there.</summary>
@@ -441,6 +458,7 @@ public sealed class PdfDictionary : PdfObject
         foreach (var kv in Entries)
         {
             if (kv.Value is PdfNull) continue;
+            if (kv.Value is null) throw o.NullAt("The entry " + PdfName.Token(kv.Key));
             if (!first) o.Ascii(" ");
             first = false;
             PdfName.WriteName(o, kv.Key);

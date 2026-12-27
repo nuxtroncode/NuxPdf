@@ -298,7 +298,7 @@ internal static class FontFileReader
             fingerprint = Mix(fingerprint, os2[..os2Length]);
         }
         if (os2Length >= 10 && (U16(os2[8..]) & 0x000F) == 0x0002) throw new PdfNotSupportedException("This font's license flags do not permit embedding.");
-        if (!HasUnicodeCharacterMap(data, tables["cmap"])) throw new PdfNotSupportedException("Font has no Unicode character map.");
+        CheckCharacterMaps(data, tables["cmap"]);
         return new FontStructure(cff, tables, unitsPerEm, macStyle, locaFormat == 1, numHMetrics, numGlyphs, os2Length,
             Weight: os2Length >= 6 ? U16(os2[4..]) : 0, Width: os2Length >= 8 ? U16(os2[6..]) : 0, StyleFlags: os2Length >= 64 ? U16(os2[62..]) : 0);
     }
@@ -409,10 +409,10 @@ internal static class FontFileReader
     }
 
     /// <summary>
-    /// Whether the font has a character map that <see cref="TrueTypeFontFace"/> can use. Only the list of maps
+    /// Refuses a font without a character map that <see cref="TrueTypeFontFace"/> can use. Only the list of maps
     /// is read, and a font with an unusually long list is given the benefit of the doubt: loading it decides.
     /// </summary>
-    private static bool HasUnicodeCharacterMap(FontBytes data, (long Offset, long Length) cmap)
+    private static void CheckCharacterMaps(FontBytes data, (long Offset, long Length) cmap)
     {
         const int mostMapsLookedAt = 32;
         // Nothing is read outside the table. The messages are the ones the full check of the table gives
@@ -424,20 +424,23 @@ internal static class FontFileReader
         int count = U16(header[2..]);
         if (count > (cmap.Length - 4) / 8)
             throw new PdfNotSupportedException($"The font's 'cmap' table is damaged: it claims {FontTable.Number(count)} character maps of 8 bytes each at byte 4, and it is {FontTable.Number(cmap.Length)} bytes long.");
-        if (count > mostMapsLookedAt) return true;
+        if (count > mostMapsLookedAt) return;
         Span<byte> records = stackalloc byte[8 * mostMapsLookedAt];
         records = records[..(8 * count)];
         data.Read(cmap.Offset + 4, records);
         Span<byte> format = stackalloc byte[2];
+        var unread = new List<(int, int, int)>();
         for (int i = 0; i < count; i++)
         {
             var record = records.Slice(i * 8, 8);
             long map = U32(record[4..]);
             if (map > cmap.Length - 2) throw CutShort(map);
             data.Read(cmap.Offset + map, format);
-            if (CharacterMap.Score(U16(record), U16(record[2..]), U16(format)) >= 0) return true;
+            var kind = (U16(record), U16(record[2..]), U16(format));
+            if (CharacterMap.Score(kind.Item1, kind.Item2, kind.Item3) >= 0) return;
+            unread.Add(kind);
         }
-        return false;
+        throw CharacterMap.NoneToUse(unread);
     }
 
     /// <summary>A check of one table. It is given the bytes of the table and the font the table belongs to.</summary>

@@ -99,10 +99,18 @@ public sealed class PdfFontFamily
     /// </code>
     /// </example>
     public static PdfFontFamily FromFiles(string regular, string? bold = null, string? italic = null, string? boldItalic = null) => new(
-        PdfFontFace.FromFile(regular),
-        bold is null ? null : PdfFontFace.FromFile(bold),
-        italic is null ? null : PdfFontFace.FromFile(italic),
-        boldItalic is null ? null : PdfFontFace.FromFile(boldItalic));
+        FromFile(regular, nameof(regular)),
+        bold is null ? null : FromFile(bold, nameof(bold)),
+        italic is null ? null : FromFile(italic, nameof(italic)),
+        boldItalic is null ? null : FromFile(boldItalic, nameof(boldItalic)));
+
+    private static PdfFontFace FromFile(string path, string parameter)
+    {
+        // What the system says of these names the path, whichever of the four files it is.
+        ArgumentException.ThrowIfNullOrEmpty(path, parameter);
+        if (path.Contains('\0')) throw new ArgumentException("The path of a font file has a character in it that no path can have (NUL).", parameter);
+        return PdfFontFace.FromFile(path);
+    }
 
     /// <summary>Family name written to RTF output; defaults to the regular face's family.</summary>
     /// <remarks>Given when the family is made, <c>new PdfFontFamily(face) { Name = "..." }</c>. A family does not change afterwards.</remarks>

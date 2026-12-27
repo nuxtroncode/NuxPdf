@@ -59,7 +59,7 @@ pdf.Save("drawing.pdf");
   that of its pixels, unless the file states another resolution across than down.
 - A `PdfPen` is a color and a line width, and can have a `DashPattern`. Pass `null` for the pen to
   fill a shape without an outline, or `null` for the fill to draw only the outline.
-- Colors: `PdfColor.FromHex("#1F3A5F")`, `PdfColor.FromRgb(31, 58, 95)` (parts from 0 to 255), `PdfColor.FromGray(0.5)`, and
+- Colors: `PdfColor.FromHex("#1F3A5F")` (six digits, with one `#` or none), `PdfColor.FromRgb(31, 58, 95)` (parts from 0 to 255), `PdfColor.FromGray(0.5)`, and
   names such as `PdfColor.Black`.
 
 | To draw | Use |
@@ -258,9 +258,10 @@ are embedded with it, because another page may have been given the same ones in 
 | `page.Graphics` | The page is taller than the limit, or wider than it when it is turned |
 
 A size that can never be meant is refused before anything is drawn, where it is given: `new PdfFont(face, size)`
-with a size, and `PdfPen` with a width or a length of a dash, that is below 0, NaN or infinite. So are a dash
-pattern of nothing but zeros (`ArgumentException`), and an area or a target of `page.AddLink` that holds NaN or an
-infinite number.
+with a size, and `PdfPen` with a width or a length of a dash, that is below 0, NaN, infinite or beyond the limit.
+So are a dash pattern of nothing but zeros (`ArgumentException`), an alignment or a layer that is not one of the values there are,
+and an area or a target of `page.AddLink` that holds NaN, an infinite number or one beyond 6.81E+38 either way,
+the most that a place in a PDF comes to.
 
 Colors and `SetOpacity` have limits of their own: from 0 to 1.
 

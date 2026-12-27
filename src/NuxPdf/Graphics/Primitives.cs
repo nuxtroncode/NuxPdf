@@ -59,13 +59,17 @@ public readonly record struct PdfColor
     public static PdfColor FromRgb(byte r, byte g, byte b) => new(r / 255.0, g / 255.0, b / 255.0);
 
     /// <summary>Parses "#RRGGBB" or "RRGGBB".</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="hex"/> is null.</exception>
+    /// <exception cref="FormatException">The text is anything else: six hexadecimal digits, with one # before them or none, are a color.</exception>
     public static PdfColor FromHex(string hex)
     {
         ArgumentNullException.ThrowIfNull(hex);
-        string digits = hex.TrimStart('#');
+        string digits = hex.StartsWith('#') ? hex[1..] : hex;
         // The parser of numbers takes spaces, and NUL characters at the end, as if they were not there.
         if (digits.Length == 6 && digits.All(char.IsAsciiHexDigit)) return FromRgb(Part(0), Part(2), Part(4));
         string shown = hex.Length <= 20 ? hex : hex[..(char.IsHighSurrogate(hex[19]) ? 19 : 20)] + "...";
+        // As in the messages about a file: what would break the line or steer what shows the message is shown as '?'.
+        shown = PdfForm.Cut(shown);
         throw new FormatException($"'{shown}' is not a color. Give six hexadecimal digits, with or without #, as #1A2B3C.");
 
         byte Part(int at) => byte.Parse(digits.AsSpan(at, 2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture);
@@ -105,15 +109,15 @@ public readonly record struct PdfColor
 /// <param name="Color">The color of the line.</param>
 /// <param name="Width">The width of the line in points, 0 or more. Zero is the thinnest line a viewer or printer can
 /// draw.</param>
-/// <exception cref="ArgumentOutOfRangeException">The width is below 0, infinite or not a number.</exception>
+/// <exception cref="ArgumentOutOfRangeException">The width is below 0, larger than 2,147,483,647 or not a number.</exception>
 public sealed record PdfPen(PdfColor Color, double Width = 1)
 {
-    private readonly double _width = CheckWidth(Width);
-    private static double CheckWidth(double width) => GivenNumber.Size(width, "The width of a pen", nameof(Width));
+    private readonly double _width = CheckWidth(Width, nameof(Width));
+    private static double CheckWidth(double width, string parameter) => GivenNumber.Size(width, "The width of a pen", parameter);
 
     /// <summary>The width of the line in points, 0 or more. Zero is the thinnest line a viewer or printer can draw.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is below 0, infinite or not a number.</exception>
-    public double Width { get => _width; init => _width = CheckWidth(value); }
+    /// <exception cref="ArgumentOutOfRangeException">The value is below 0, larger than 2,147,483,647 or not a number.</exception>
+    public double Width { get => _width; init => _width = CheckWidth(value, nameof(Width)); }
 
     // Never written to and never handed out, so a pen made from this one with "with" can share the array.
     private readonly double[]? _dashes;
@@ -122,7 +126,7 @@ public sealed record PdfPen(PdfColor Color, double Width = 1)
     /// Alternating dash and gap lengths in points; null or an empty array for a solid line. The pen keeps a copy of the array it is
     /// given and gives out a copy, so changing either array afterwards does not change the pen.
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">A length is below 0, infinite or not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A length is below 0, larger than 2,147,483,647 or not a number.</exception>
     /// <exception cref="ArgumentException">Every length is 0, which would draw nothing.</exception>
     public double[]? DashPattern
     {
@@ -142,8 +146,8 @@ public sealed record PdfPen(PdfColor Color, double Width = 1)
     internal ReadOnlySpan<double> Dashes => _dashes;
 
     /// <summary>Makes a solid black pen of a width in points, 1 when none is given.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The width is below 0, infinite or not a number.</exception>
-    public static PdfPen Black(double width = 1) => new(PdfColor.Black, width);
+    /// <exception cref="ArgumentOutOfRangeException">The width is below 0, larger than 2,147,483,647 or not a number.</exception>
+    public static PdfPen Black(double width = 1) => new(PdfColor.Black, CheckWidth(width, nameof(width)));
 
     /// <summary>
     /// Two pens are equal when they have the same color, the same width and the same dash and gap lengths,
