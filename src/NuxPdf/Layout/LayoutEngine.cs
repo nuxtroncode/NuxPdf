@@ -53,8 +53,11 @@ internal sealed class LayoutContext
     /// <summary>The numbers of the pages on which bookmarks and headings landed in the previous pass, as these pages show them.</summary>
     public Dictionary<object, int> KnownPages = new();
     public bool Tagged;
-    /// <summary>The list element each list paragraph belongs to, so neighbouring items share one list.</summary>
-    public Dictionary<Block, PdfStructureElement> Lists = new();
+    /// <summary>
+    /// The list element each list paragraph was put in when it was laid out last beneath that parent, so that the item after it
+    /// shares it. A table that is laid out again has new elements, and a program can add one paragraph in several places.
+    /// </summary>
+    public Dictionary<(PdfStructureElement Parent, Block Item), PdfStructureElement> Lists = new();
     /// <summary>
     /// The words of this pass that are the page count of a run (CountOf) or a page reference to Target. Where the passes
     /// do not settle, the last one writes into them the numbers it came to.
@@ -2647,11 +2650,9 @@ internal static class LayoutEngine
             }
             else if (p.ListMarker is { Length: > 0 })
             {
-                if (!ctx.Lists.TryGetValue(p, out var list))
-                {
-                    if (previous is not Paragraph { ListMarker.Length: > 0 } || !ctx.Lists.TryGetValue(previous, out list)) list = parent.AddChild("L");
-                    ctx.Lists[p] = list;
-                }
+                // The list of the item before it, or a new one: never the one this item had where it was laid out before.
+                if (previous is not Paragraph { ListMarker.Length: > 0 } || !ctx.Lists.TryGetValue((parent, previous), out var list)) list = parent.AddChild("L");
+                ctx.Lists[(parent, p)] = list;
                 var item = list.AddChild("LI");
                 markerTag = item.AddChild("Lbl");
                 tag = item.AddChild("LBody");
