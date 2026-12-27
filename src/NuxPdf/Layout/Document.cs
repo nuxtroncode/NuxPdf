@@ -389,7 +389,10 @@ public sealed class Document
         }
     }
 
-    private sealed class PageRecord
+    /// <summary>For the tests: called when a pass of the layout starts, with the list its pages go into.</summary>
+    internal Action<IReadOnlyList<PageRecord>>? PassStarts;
+
+    internal sealed class PageRecord
     {
         public PageSize Size;
         public List<(Fragment Fragment, double X, double Y, string? Artifact)> Items = new();
@@ -413,7 +416,7 @@ public sealed class Document
     /// For a page whose header or footer would leave the text too little: how tall each is and how much of that has
     /// room. Null for one that keeps the room it needs.
     /// </summary>
-    private sealed record Squeeze((double Height, double Room)? Header, (double Height, double Room)? Footer, PageSetup Setup, double Line)
+    internal sealed record Squeeze((double Height, double Room)? Header, (double Height, double Room)? Footer, PageSetup Setup, double Line)
     {
         public string Message(int section)
         {
@@ -581,13 +584,14 @@ public sealed class Document
         var known = new Dictionary<object, int>();
         Dictionary<object, int> landed;
         List<int> counts;
-        List<PageRecord> pages;
+        List<PageRecord>? pages;
         Dictionary<TableRow, (Table Table, double Columns, double Room)>? narrowed;
         Dictionary<TableRow, (Table Table, int Column, double Left, double Room)>? withoutRoom;
         Dictionary<LineFragment, CutWord>? cutLines;
         for (int attempt = 0; ; attempt++)
         {
             var ctx = new LayoutContext { KnownPages = known, PageCounts = guess, Document = this, Tagged = Tagged };
+            pages = null; // the pages of the pass before are let go of, so that only one layout is in memory at a time
             pages = Paginate(ctx, guess, style, root, out landed, out counts);
             narrowed = ctx.Narrowed;
             withoutRoom = ctx.ColumnsWithoutRoom;
@@ -705,6 +709,7 @@ public sealed class Document
     private List<PageRecord> Paginate(LayoutContext ctx, List<int> guess, ResolvedStyle style, PdfStructureElement? root, out Dictionary<object, int> landed, out List<int> counts)
     {
         var pages = new List<PageRecord>();
+        PassStarts?.Invoke(pages);
         var shown = counts = new List<int>(guess.Count); // the number of the last page so far, for each run
         var landedOn = new Dictionary<object, int>();
         landed = landedOn;
