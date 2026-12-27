@@ -128,6 +128,15 @@ public static class PlacedPageStateTests
             Assert.Throws<InvalidTimeZoneException>(() => g.DrawPath(Dashed, null, _ => { g.Restore(); g.Restore(); Line(g); throw new InvalidTimeZoneException(); }));
             g.Restore();
         }), "after a refused call:");
+        // The same with nothing restored afterwards, which would hide what the call left.
+        PdfGraphics? refused = null;
+        Equal(fill, After(g =>
+        {
+            refused = g;
+            Text(g);
+            Assert.Throws<InvalidTimeZoneException>(() => g.DrawPath(Dashed, null, _ => { Line(g); g.SetOpacity(0.5); throw new InvalidTimeZoneException(); }));
+        }), "after a refused call in the same state:");
+        Equal(1, Forms(refused!.Page.Dictionary.GetDict("Resources")).Count, "forms, as the opacity was taken back too:");
     }
 
     // ---- opacity ------------------------------------------------------------------------------------------
@@ -290,7 +299,9 @@ public static class PlacedPageStateTests
                      ("where they went with the state", false, g => { g.Save(); Line(g); g.Restore(); }),
                      ("after a refused dashed line", false, g => Assert.Throws<ArgumentOutOfRangeException>(() => g.DrawLine(Dashed, 0, double.NaN, 1, 1))),
                      ("after a refused solid line", true, g => { Line(g); Assert.Throws<ArgumentOutOfRangeException>(() => g.DrawLine(PdfPen.Black(), 0, double.NaN, 1, 1)); }),
-                     ("after a refused path", true, g => { Line(g); Assert.Throws<InvalidTimeZoneException>(() => g.DrawPath(PdfPen.Black(), null, _ => throw new InvalidTimeZoneException())); }),
+                     ("after a refused dashed path", false, g => Assert.Throws<InvalidTimeZoneException>(() => g.DrawPath(Dashed, null, _ => { Line(g); throw new InvalidTimeZoneException(); }))),
+                     ("after a refused path with bold text", true, g => { Line(g); Assert.Throws<InvalidTimeZoneException>(() => g.DrawPath(null, null, _ => { Text(g); throw new InvalidTimeZoneException(); })); }),
+                     ("after a refused solid path", true, g => { Line(g); Assert.Throws<InvalidTimeZoneException>(() => g.DrawPath(PdfPen.Black(), null, _ => throw new InvalidTimeZoneException())); }),
                  })
             Equal(wanted, SetBack(before), what + ", dashes are set back:");
     }
