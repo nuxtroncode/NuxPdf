@@ -298,8 +298,7 @@ public static class SilentLossTests
         }
         Equal(Box(same), Box(text), "DrawText:");
         string Rtf(string words) { var doc = new Document(); doc.AddSection().AddParagraph(words); return doc.ToRtf(); }
-        // One that ends the paragraph is left out there: a word processor would show an empty line for it.
-        Equal(Rtf(text.EndsWith('\r') ? same[..^1] : same), Rtf(text), "RTF:");
+        Equal(Rtf(same), Rtf(text), "RTF:");
     }
 
     [Fact]

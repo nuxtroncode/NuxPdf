@@ -93,7 +93,10 @@ public sealed class PdfGraphics : IDisposable
     /// The page came from a file, whose pages hold far more marked content than a document can need, or from one that was opened with
     /// <see cref="PdfOpenOptions.Strict"/> and its content cannot be read. It is read when content is first drawn for an element.
     /// </exception>
-    public void BeginMarkedContent(PdfStructureElement element)
+    public void BeginMarkedContent(PdfStructureElement element) => BeginContent(element, null);
+
+    /// <summary>The same, for content that a reader of the file gets <paramref name="actual"/> in place of (/ActualText), unless that is null.</summary>
+    private void BeginContent(PdfStructureElement element, string? actual)
     {
         using var turn = Begin();
         ArgumentNullException.ThrowIfNull(element);
@@ -104,7 +107,9 @@ public sealed class PdfGraphics : IDisposable
         CloseTag();
         if (_undo is null) element.AddContent(_page, mcid);
         else _undo.Add(element.AddContentToTakeBack(_page, mcid));
-        _sb.Append(PdfName.Token(element.Type)).Append(" <</MCID ").Append(mcid).Append(">> BDC\n");
+        _sb.Append(PdfName.Token(element.Type)).Append(" <</MCID ").Append(mcid);
+        if (actual != null) AppendActualText(_sb.Append(' '), actual);
+        _sb.Append(">> BDC\n");
         _openTag = element;
     }
 
@@ -698,14 +703,34 @@ public sealed class PdfGraphics : IDisposable
     /// </summary>
     internal void DrawReplacedString(string text, string actual, PdfFont font, PdfColor color, double x, double y) => AsOne(() =>
     {
-        // A text string in UTF-16BE with its byte order mark, written in hexadecimal.
-        _sb.Append("/Span <</ActualText <FEFF");
-        foreach (char c in actual) _sb.Append(((int)c).ToString("X4", System.Globalization.CultureInfo.InvariantCulture));
-        _sb.Append(">>> BDC\n");
+        AppendActualText(_sb.Append("/Span <<"), actual).Append(">> BDC\n");
         DrawString(text, font, color, x, y);
         Op("EMC");
         return 0;
     });
+
+    /// <summary>
+    /// The same, as content of its own of <paramref name="element"/>: one marked content that has the number and the text
+    /// that stands for it, with none inside another. What is open is ended first, and nothing is open afterwards. So the
+    /// text before it and after it is content of its own, and a reader that does not look into marked content within
+    /// marked content loses none of it. Inside decoration it is drawn as the other overload draws it.
+    /// </summary>
+    internal void DrawReplacedString(string text, string actual, PdfFont font, PdfColor color, double x, double y, PdfStructureElement element) => AsOne(() =>
+    {
+        if (_foreignArtifact || _artifactDepth > 0) { DrawReplacedString(text, actual, font, color, x, y); return 0; }
+        BeginContent(element, actual);
+        DrawString(text, font, color, x, y);
+        CloseTag();
+        return 0;
+    });
+
+    // A text string in UTF-16BE with its byte order mark, written in hexadecimal.
+    private static StringBuilder AppendActualText(StringBuilder sb, string actual)
+    {
+        sb.Append("/ActualText <FEFF");
+        foreach (char c in actual) sb.Append(((int)c).ToString("X4", System.Globalization.CultureInfo.InvariantCulture));
+        return sb.Append('>');
+    }
 
     /// <summary>
     /// The room that a text takes as <see cref="DrawString"/> draws it, on one line: its width, and the height of a line

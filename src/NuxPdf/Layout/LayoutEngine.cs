@@ -41,9 +41,10 @@ internal sealed class LayoutContext
     private LayoutContext? _again;
     /// <summary>What a paragraph with a page number needs to be laid out again when it is drawn. It does not hold what else this pass found.</summary>
     public LayoutContext Again => _again is { } again && again.PageCount == PageCount ? again : _again = new LayoutContext { PageCount = PageCount, KnownPages = KnownPages, Document = Document, InCell = true };
-    /// <summary>The sections whose header and footer leave no room for the text, and the blocks of these that are the same on every page, laid out for a page count.</summary>
+    /// <summary>The sections whose header and footer leave no room for the text.</summary>
     public readonly HashSet<Section> WithoutRoom = new();
-    public readonly Dictionary<(BlockContainer, int Index, int PageCount), List<Fragment>> SameOnEveryPage = new();
+    /// <summary>The blocks of headers and footers that are the same on every page, laid out for a run and its page count; in a section of <see cref="WithoutRoom"/> as one piece, for all runs alike (0).</summary>
+    public readonly Dictionary<(BlockContainer, int Index, int Run, int PageCount, bool Stacked), List<Fragment>> SameOnEveryPage = new();
     public Document? Document;
     /// <summary>The named styles that paragraphs are formatted by: the document's, or the defaults where there is no document.</summary>
     public ParagraphStyleCollection Styles => Document?.Styles ?? ParagraphStyleCollection.Default;
@@ -59,17 +60,6 @@ internal sealed class LayoutContext
     /// do not settle, the last one writes into them the numbers it came to.
     /// </summary>
     public List<(Piece Piece, int? CountOf, object? Target)> Numbers = new();
-
-    /// <summary>
-    /// The tables of this pass whose columns were made narrower than they were given, by their first row, with the
-    /// width of the columns together and the room there was. Null while there is none.
-    /// </summary>
-    public Dictionary<TableRow, (Table Table, double Columns, double Room)>? Narrowed;
-    /// <summary>
-    /// The tables with a column without a width that has content and no room for it, by their first row: the number of the
-    /// first such column, its width and the width of the table.
-    /// </summary>
-    public Dictionary<TableRow, (Table Table, int Column, double Left, double Room)>? ColumnsWithoutRoom;
 
     /// <summary>
     /// The words that were cut in two since a cell of a table took those of its content, each with the line it starts on and
@@ -144,6 +134,13 @@ internal sealed record CutWord(string Text, string Start, LineFragment Line, dou
     public CutColumn Column = null!;
 }
 
+/// <summary>
+/// What is wrong with the widths of a table where it was laid out. Its columns, that wide together, were made narrower to
+/// fit the room; or a column without a width, the first that has content, has no room for it and is that wide: Column is
+/// its number then, and else 0. The same table can be in several places, with another room in each.
+/// </summary>
+internal sealed record WidthFault(Table Table, int Column, double Width, double Room);
+
 /// <summary>A column of a table, or the columns that a cell spans, in which words were cut, and the width that has room for all of them.</summary>
 internal sealed class CutColumn
 {
@@ -159,9 +156,35 @@ internal sealed class RenderContext
     public bool Tagged;
     public readonly Dictionary<object, (PdfPage Page, double Top)> Targets = new();
     public readonly List<(PdfPage.PendingLink Link, object Target, int PageNumber)> PendingLinks = new();
-    /// <summary>The links in the headers and footers of a tagged document, page by page, with the words of each.</summary>
-    public readonly List<((string? Link, object? Target, string Label) Same, PdfPage Page, PdfRef Annot)> FurnitureLinks = new();
+    /// <summary>
+    /// The links in the headers and footers of a tagged document, page by page, with the words each begins with as the program
+    /// gave them: the same on every line and every page of the link.
+    /// </summary>
+    public readonly List<((string? Link, object? Target, string Words) Same, PdfPage Page, PdfRef Annot)> FurnitureLinks = new();
+    private Dictionary<(PdfStructureElement Paragraph, Inline Link), PdfStructureElement>? _linkTags;
+
+    /// <summary>
+    /// A paragraph and a link in it, each as the object it is. Two texts that hold the same are equal, and are two links all
+    /// the same; and one paragraph that a program adds in two places has a link in each.
+    /// </summary>
+    private sealed class SameLink : IEqualityComparer<(PdfStructureElement Paragraph, Inline Link)>
+    {
+        public bool Equals((PdfStructureElement Paragraph, Inline Link) a, (PdfStructureElement Paragraph, Inline Link) b) => ReferenceEquals(a.Paragraph, b.Paragraph) && ReferenceEquals(a.Link, b.Link);
+        public int GetHashCode((PdfStructureElement Paragraph, Inline Link) key) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(key.Link);
+    }
+
     private readonly List<(int Level, PdfOutlineItem Item)> _outlineStack = new();
+    /// <summary>
+    /// The element of a link in the paragraph with the tag <paramref name="paragraph"/>: one for all the lines, pages and
+    /// formattings of the link (<see cref="Piece.LinkOf"/>). Null where <paramref name="make"/> is false and the link has none yet.
+    /// </summary>
+    public PdfStructureElement? LinkTag(PdfStructureElement paragraph, Inline link, bool make)
+    {
+        _linkTags ??= new(new SameLink());
+        if (_linkTags.TryGetValue((paragraph, link), out var tag)) return tag;
+        return make ? _linkTags[(paragraph, link)] = paragraph.AddChild("Link") : null;
+    }
+
     /// <summary>The number of the page that is being drawn, counted through the file; the first page is 1.</summary>
     public int PageNumber;
     /// <summary>The number that page shows, which starts again with a section that says so (<see cref="Section.FirstPageNumber"/>).</summary>
@@ -182,10 +205,6 @@ internal sealed class RenderContext
     /// or a bookmark to the page it was drawn on first.
     /// </summary>
     public bool Repeated;
-    /// <summary>The tables whose columns were made narrower (<see cref="LayoutContext.Narrowed"/>).</summary>
-    public Dictionary<TableRow, (Table Table, double Columns, double Room)>? Narrowed;
-    /// <summary>The tables with a column that has no room (<see cref="LayoutContext.ColumnsWithoutRoom"/>).</summary>
-    public Dictionary<TableRow, (Table Table, int Column, double Left, double Room)>? ColumnsWithoutRoom;
     /// <summary>
     /// What the content that is being drawn is inside of, in the words a warning uses: "a text frame" or
     /// "a cell of another table". Null for what is in the text of a section, a header or a footer itself.
@@ -200,6 +219,11 @@ internal sealed class RenderContext
     /// <see cref="PageBottom"/> in all of these.
     /// </summary>
     public double ContentEnd = double.PositiveInfinity;
+    /// <summary>
+    /// Whether a line of text that was drawn stands beneath the bottom edge of the paper, and no warning says so yet: the
+    /// table row it is in gives one (<see cref="LayoutWarningKind.RowTallerThanPage"/>).
+    /// </summary>
+    public bool TextOffPaper;
     /// <summary>The cell that content is being cut off at, in the coordinates of the page; null where nothing is cut off.</summary>
     public PdfRect? Clip;
     /// <summary>Frames that were met while content was being cut off. They are drawn once that has ended.</summary>
@@ -217,6 +241,9 @@ internal sealed class RenderContext
         if (!_warned.TryGetValue(kind, out var sources)) _warned[kind] = sources = new HashSet<object>(ReferenceEqualityComparer.Instance);
         if (sources.Add(source)) Warnings.Add(new LayoutWarning(kind, message(PageNumber), PageNumber, source));
     }
+
+    /// <summary>Whether a warning of the kind was recorded about the part of the document.</summary>
+    public bool Warned(LayoutWarningKind kind, object source) => _warned.TryGetValue(kind, out var sources) && sources.Contains(source);
 
     /// <summary>See <see cref="LayoutContext.CutLines"/>.</summary>
     public Dictionary<LineFragment, CutWord>? CutLines;
@@ -465,6 +492,7 @@ internal sealed class FrameFragment : Fragment
             if (tagged) g.EndMarkedContent();
         }
         string? around = rc?.Container;
+        bool off = rc?.TextOffPaper == true;    // a frame has a warning of its own, and is not in the room of the row
         double end = rc?.ContentEnd ?? 0;
         if (rc != null) (rc.Container, rc.ContentEnd) = ("a text frame", double.PositiveInfinity);
         double cy = Y + Padding, bottom = cy;
@@ -479,7 +507,7 @@ internal sealed class FrameFragment : Fragment
             if (c.Height - c.TrailingSpace > 0.01 && !(c is LineFragment { Marker: null } line && line.Pieces.TrueForAll(piece => string.IsNullOrWhiteSpace(piece.Text) && !piece.IsTab)))
                 bottom = Math.Max(bottom, cy - c.TrailingSpace);
         }
-        if (rc != null) (rc.Container, rc.ContentEnd) = (around, end);
+        if (rc != null) (rc.Container, rc.ContentEnd, rc.TextOffPaper) = (around, end, off);
         if (rc != null && Sized != null && bottom > Y + H + 0.01) Warn(rc, Sized, bottom, g.Page.Height);
     }
 
@@ -509,8 +537,19 @@ internal sealed class Piece
     public string Text = "";
     public ResolvedStyle Style;
     public PdfFont Font = null!;
-    public string? Link;
-    public object? Target;
+    /// <summary>
+    /// For a piece of a link: what all the pieces of that link have in common, so that the tags have one element for the
+    /// link wherever its lines and its formatting divide it. It is the first of the texts that follow each other with the same
+    /// target and nothing shown between them, so it has the target of every piece of the link. Null for other text. Two
+    /// pieces that follow each other have the same target when they have the same link, and only then.
+    /// </summary>
+    public Inline? LinkOf;
+    /// <summary>The address that the piece is a link to; null for other text, and for a link to a place in the document.</summary>
+    public string? Link => LinkOf?.Link;
+    /// <summary>What the piece is a link to in the document: the name of a bookmark, or a paragraph. Null for other text.</summary>
+    public object? Target => LinkOf?.Target;
+    /// <summary>For the hyphen that is drawn inside a link, which is no part of the link's area: the link.</summary>
+    public Inline? HyphenOf;
     public double Width, X;
     /// <summary>The kerning between this piece and the one before it in its run, in points. It is not part of <see cref="Width"/>.</summary>
     public double Kern;
@@ -541,7 +580,7 @@ internal sealed class Piece
     /// no comparing.)
     /// </summary>
     public bool Joins(Piece before) =>
-        !IsTab && !before.IsTab && !IsHyphen && (ReferenceEquals(Font, before.Font) || Style == before.Style) && Link == before.Link && Equals(Target, before.Target);
+        !IsTab && !before.IsTab && !IsHyphen && (ReferenceEquals(Font, before.Font) || Style == before.Style) && ReferenceEquals(LinkOf, before.LinkOf);
 
     /// <summary>
     /// Whether a tab or text is underlined in one stroke with this piece: the two lines are in the same place and look
@@ -662,6 +701,8 @@ internal sealed class LineFragment : Fragment
         if (rc != null)
         {
             if (OnPage != null) (Pieces, SpaceExtra) = OnPage(rc.ShownNumber);
+            if (!rc.TextOffPaper && rc.Clip is null && y + Baseline > g.Page.Height + 0.01)
+                rc.TextOffPaper = Marker != null || Pieces.Exists(piece => !string.IsNullOrWhiteSpace(piece.Text));
             if (AnchorKeys != null && !rc.Repeated) foreach (var key in AnchorKeys)
             {
                 // A header or a footer is drawn on every page: its bookmark is on the first, unless the text has it too.
@@ -721,10 +762,11 @@ internal sealed class LineFragment : Fragment
             if (first.IsHyphen)
             {
                 // The hyphen at a soft hyphen where the line breaks: in the content of its paragraph, read as the
-                // soft hyphen. It is not part of a link or of a link's area.
-                g.Tag(Tag);
-                g.DrawReplacedString(first.Text, LineBreaks.SoftHyphen.ToString(), first.Font, first.Style.Color, x + first.X, y + Baseline - first.Style.Rise);
-                if (under is { } line) { g.DrawLine(line.Pen, line.From, line.At, line.To, line.At); under = null; }
+                // soft hyphen. Inside a link it is content of the link's element, where it is in the text, and not part of the link's area.
+                var ofLink = tagged && Tag != null && first.HyphenOf != null ? rc!.LinkTag(Tag, first.HyphenOf, make: false) : null;
+                g.Tag(ofLink is null ? Tag : null);
+                if (ofLink is null) g.DrawReplacedString(first.Text, LineBreaks.SoftHyphen.ToString(), first.Font, first.Style.Color, x + first.X, y + Baseline - first.Style.Rise);
+                else g.DrawReplacedString(first.Text, LineBreaks.SoftHyphen.ToString(), first.Font, first.Style.Color, x + first.X, y + Baseline - first.Style.Rise, ofLink);
                 i++;
                 continue;
             }
@@ -747,11 +789,13 @@ internal sealed class LineFragment : Fragment
             string text = sb.ToString();
             bool isLink = first.Link != null || first.Target != null;
             var area = new PdfRect(x + first.X, y, width, Height - TrailingSpace);
-            // An exact line height that is less than the size of the text: the area is that of the letters, which reach over the line.
-            if (isLink && area.Height < first.Font.Size)
+            // An exact line height that is less than the size of the text, or so much less than that of larger text beside it
+            // that this text stands beneath the line: the area is that of the letters, which reach over the line.
+            double stands = y + Baseline - first.Style.Rise;
+            if (isLink && (area.Height < first.Font.Size || stands > area.Bottom))
             {
-                double line = y + Baseline - first.Style.Rise, above = Math.Min(y, line - first.Font.Ascent);
-                area = new PdfRect(area.X, above, width, Math.Max(y + area.Height, line + first.Font.Descent) - above);
+                double above = Math.Min(y, stands - first.Font.Ascent);
+                area = new PdfRect(area.X, above, width, Math.Max(y + area.Height, stands + first.Font.Descent) - above);
             }
             // Where the content of a cell is cut off, a link is active only on the part of its text that is shown.
             if (isLink && rc?.Clip is { } clip)
@@ -763,8 +807,10 @@ internal sealed class LineFragment : Fragment
             // it would have no words to describe it.
             string label = isLink ? PdfFontFace.WithoutSteering(text).Trim() : "";
             isLink = label.Length > 0;
-            // A link gets its own structure element so the annotation can be tied to its text.
-            PdfStructureElement? linkTag = isLink && Tag != null && tagged ? Tag.AddChild("Link") : null;
+            // A link gets its own structure element so the annotation can be tied to its text: one for the whole link, with the
+            // text and the area of each line and each formatting it has (ISO 14289-1, 7.18.5). What is blank of a link that
+            // has begun is content of that element too, so that it is read where it is.
+            PdfStructureElement? linkTag = Tag != null && tagged && first.LinkOf != null ? rc!.LinkTag(Tag, first.LinkOf, isLink) : null;
             g.Tag(linkTag ?? Tag);
             // The space that the line is broken at, or that a tab stands for, behind the last letter: a reader that goes by the
             // tags sees neither the end of a line nor the gap of a tab (ISO 32000-1, 14.8.2.5). It has no part in the layout and shows nothing.
@@ -788,7 +834,7 @@ internal sealed class LineFragment : Fragment
                     annot = pending.Annot;
                 }
                 if (annot != null && linkTag != null) linkTag.AddAnnotation(g.Page, annot);
-                else if (annot != null && tagged && rc!.Furniture != null) rc.FurnitureLinks.Add(((first.Link, first.Target, label), g.Page, annot));
+                else if (annot != null && tagged && rc!.Furniture != null) rc.FurnitureLinks.Add(((first.Link, first.Target, first.LinkOf!.Text), g.Page, annot));
             }
             i = j;
         }
@@ -1147,6 +1193,8 @@ internal sealed class RowFragment : TableRowsFragment
     public double LeastHeight;
     /// <summary>The row of the document and its number in its table, header rows counted, which warnings name.</summary>
     public TableRow? Source;
+    /// <summary>For the first row of a table: what is wrong with the widths of the table here; null where nothing is.</summary>
+    public WidthFault? WidthFault;
     public int RowNumber;
     /// <summary>The room the page had for the row. The page breaker sets it when the row did not fit on an empty page.</summary>
     public double? RoomOnPage;
@@ -1197,6 +1245,26 @@ internal sealed class RowFragment : TableRowsFragment
             if (count > 0 && ContentHeightOf(count == c.Content.Count ? c.Content : c.Content.Take(count).ToList()) + 2 * Padding > room + 0.01) return 0;
         }
         return Height - least;
+    }
+
+    /// <summary>
+    /// How much more room the row needs to start than <see cref="MinimumHeight"/> says, where a cell starts with blank
+    /// space: that height does not count it, and beneath it the first of its text has to fit too. Space taller than the
+    /// limit counts for nothing: what follows it may start the next page.
+    /// </summary>
+    public double SpaceToStart(double limit)
+    {
+        if (!SplitEagerly || !CanSplit) return 0;
+        double first = 0;
+        foreach (var c in Cells)
+        {
+            double space = 0;
+            int k = 0;
+            for (; k < c.Content.Count && c.Content[k] is GapFragment; k++) space += c.Content[k].Height;
+            if (k == 0 || k == c.Content.Count || space > limit) continue;
+            first = Math.Max(first, space + c.Content[k].TopSpace + LeadingKeepHeight(c.Content, k, out _));
+        }
+        return first == 0 ? 0 : Math.Max(0, Math.Min(Height, first + 2 * Padding) - MinimumHeight);
     }
 
     internal override (Fragment Head, Fragment? Tail)? Divide(double available, Keeping keeping, bool dropSpace, PartsMade made)
@@ -1290,8 +1358,10 @@ internal sealed class RowFragment : TableRowsFragment
             bool again = k == 0 && resume == 0;
             bool shorten = dropSpace && LastShown(piece, room + padding + 0.01) > room + padding + 0.01;
             if (!again && (shorten || piece is SpanGroupFragment)) first = piece is TableRowsFragment row ? row.Split(room, dropSpace, made) : piece.Split(room);
+            // Of rows no more than their first piece is placed, also where that alone is taller than the room: placed
+            // whole, they would have every line after the first beneath the page.
             if (shorten && first is { } started
-                && started.Head.Height - started.Head.TrailingSpace <= room + 0.01)
+                && (piece is TableRowsFragment || started.Head.Height - started.Head.TrailingSpace <= room + 0.01))
                 return (new List<Fragment> { started.Head }, Remainder<Fragment>.After(content, resume + 1, started.Tail));
             // Where the page has room for less than its first line, a paragraph goes on a line to a page, as it does
             // outside a table: it never runs whole over the bottom, but on paper that would show no line.
@@ -1382,12 +1452,12 @@ internal sealed class RowFragment : TableRowsFragment
     }
 
     // The parts of a row are the row the warnings name.
-    internal RowFragment Clone() => new() { Padding = Padding, RowTag = RowTag, CanSplit = CanSplit, Tag = Tag, Source = Source, RowNumber = RowNumber, CutOffHeight = CutOffHeight, InGroup = InGroup };
+    internal RowFragment Clone() => new() { Padding = Padding, RowTag = RowTag, CanSplit = CanSplit, Tag = Tag, Source = Source, WidthFault = WidthFault, RowNumber = RowNumber, CutOffHeight = CutOffHeight, InGroup = InGroup };
 
     /// <summary>The row once more, with a list of cells of its own that holds the same cells.</summary>
     internal RowFragment Copy() => new()
     {
-        Padding = Padding, RowTag = RowTag, CanSplit = CanSplit, Tag = Tag, Source = Source, RowNumber = RowNumber, ExactHeight = ExactHeight, LeastHeight = LeastHeight, CutOffHeight = CutOffHeight,
+        Padding = Padding, RowTag = RowTag, CanSplit = CanSplit, Tag = Tag, Source = Source, WidthFault = WidthFault, RowNumber = RowNumber, ExactHeight = ExactHeight, LeastHeight = LeastHeight, CutOffHeight = CutOffHeight,
         SplitEagerly = SplitEagerly, Height = Height, InGroup = InGroup, Cells = new List<CellBox>(Cells),
     };
 
@@ -1508,10 +1578,10 @@ internal sealed class RowFragment : TableRowsFragment
     private void Warn(RenderContext rc, double y)
     {
         if (Source is null) return;
-        if (rc.Narrowed != null && rc.Narrowed.TryGetValue(Source, out var narrowed)) WarnOfWidth(rc, narrowed.Table, narrowed.Columns, narrowed.Room);
-        if (rc.ColumnsWithoutRoom != null && rc.ColumnsWithoutRoom.TryGetValue(Source, out var without))
+        if (WidthFault is { Column: 0 } narrowed) WarnOfWidth(rc, narrowed.Table, narrowed.Width, narrowed.Room);
+        else if (WidthFault is { } without)
             rc.Warn(LayoutWarningKind.ColumnWithoutRoom, without.Table, page =>
-                $"Column {without.Column} of a table in {Where(rc)} on page {page}{TableStart(without.Table)} has no width, and the columns that have one leave it {Points(without.Left)} of the {Points(without.Room)} points " +
+                $"Column {without.Column} of a table in {Where(rc)} on page {page}{TableStart(without.Table)} has no width, and the columns that have one leave it {Points(without.Width)} of the {Points(without.Room)} points " +
                 "there are, which is too little for its content: the content runs over the edge of the column.");
         // The room beneath the header rows is known for the text of a section only, so only there is it reported.
         bool inText = rc.Container is null && rc.Furniture is null;
@@ -1552,6 +1622,16 @@ internal sealed class RowFragment : TableRowsFragment
             $"{Named(rc, page, first: true)} has an exact height of {Points(height)} points and the content in {cells} is taller, " +
             $"so it was cut off at the bottom edge of its cell: a row height of {Points(enough)} points shows all of it.");
     }
+
+    /// <summary>
+    /// Records that text of the row stands beneath the paper: the padding of its cells, and of the tables in them, leaves
+    /// a line no room on so low a page. A row that goes on a line to a page is reported once.
+    /// </summary>
+    private void WarnOfTextOffPaper(RenderContext rc, double room) =>
+        rc.Warn(LayoutWarningKind.RowTallerThanPage, Source!, page =>
+            $"{Named(rc, page, first: true)} has text beneath the bottom edge of the paper: the page has room for {Points(room)} points of the row, " +
+            $"which is too little for a line of text with the padding and the space above it. The cells of the table have a padding of {Points(Padding)} points. " +
+            $"Give the table, or a table inside its cells, a smaller {nameof(Table.CellPadding)}, or give the page more room: a taller page, or smaller margins, header or footer.");
 
     /// <summary>
     /// Draws the content of a cell that is taller than the cell, cut off at the edges of the cell. The text is
@@ -1606,6 +1686,8 @@ internal sealed class RowFragment : TableRowsFragment
     {
         bool tagged = rc?.Tagged == true;
         if (rc != null) Warn(rc, y);
+        bool outer = rc is { Container: null, Furniture: null }, off = !outer && rc?.TextOffPaper == true;
+        if (outer) rc!.TextOffPaper = false;
         // Attach the row and every cell in column order so empty cells still appear in the structure.
         if (tagged && RowTag != null)
         {
@@ -1625,6 +1707,12 @@ internal sealed class RowFragment : TableRowsFragment
             double cy = y + Padding + StartOf(c, ((InGroup ? rc?.PageBottom : rc?.ContentEnd) ?? double.PositiveInfinity) - y);
             if (c.Clipped) DrawClipped(c, g, x, y, cy, rc);
             else DrawContent(c, g, x, cy, rc);
+        }
+        if (rc?.TextOffPaper == true && Source != null)
+        {
+            // One warning is enough: where another says that the row runs over the page, its text does so with it.
+            if (RoomOnPage != null || RoomForStart != null || rc.Warned(LayoutWarningKind.SpanTallerThanPage, Source)) rc.TextOffPaper = off;
+            else if (outer) WarnOfTextOffPaper(rc, Math.Max(0, rc.PageBottom - y));
         }
         if (Cells.Any(c => c.Borders != null))
         {
@@ -1886,7 +1974,7 @@ internal static class LayoutEngine
 
     private enum TokenKind { Word, Space, Break, Tab }
     /// <summary>A word of the text; <paramref name="Field"/> says whether it is the page count or a page reference, which the last pass may write again.</summary>
-    private readonly record struct Token(TokenKind Kind, string Text, ResolvedStyle Style, string? Link, object? Target, InlineKind Field = InlineKind.Text);
+    private readonly record struct Token(TokenKind Kind, string Text, ResolvedStyle Style, Inline? LinkOf, object? Target, InlineKind Field = InlineKind.Text);
 
     private static IEnumerable<Token> Tokenize(Paragraph p, LayoutContext ctx, ResolvedStyle baseStyle)
     {
@@ -1894,6 +1982,14 @@ internal static class LayoutEngine
         // start of the next text, or a line break that was added after it. So it waits for what follows.
         bool returned = false;
         int taken = 0; // the marks an inline starts with that went to the word before it
+        // The link that the text shown last is part of; null when it is none. A text with the same target that is shown next goes
+        // on with it. A text that shows nothing, an empty one for one, stands between nothing.
+        Inline? linkOf = null;
+        Inline? LinkOf(Inline inline)
+        {
+            if (inline.Link is null && inline.Target is null || inline.Kind == InlineKind.PageNumber) return linkOf = null;
+            return linkOf is null || linkOf.Link != inline.Link || !Equals(linkOf.Target, inline.Target) ? linkOf = inline : linkOf;
+        }
         for (int n = 0; n < p.Inlines.Count; n++)
         {
             var inline = p.Inlines[n];
@@ -1902,8 +1998,9 @@ internal static class LayoutEngine
             object? target = inline.Target;
             switch (inline.Kind)
             {
-                case InlineKind.LineBreak: returned = false; yield return new Token(TokenKind.Break, "", style, null, null); continue;
+                case InlineKind.LineBreak: returned = false; linkOf = null; yield return new Token(TokenKind.Break, "", style, null, null); continue;
                 case InlineKind.Tab:
+                    linkOf = null;
                     if (returned) { returned = false; yield return new Token(TokenKind.Break, "", style, null, null); }
                     yield return new Token(TokenKind.Tab, "", style, null, null); continue;
                 case InlineKind.PageNumber:
@@ -1944,7 +2041,7 @@ internal static class LayoutEngine
                 if (c == ' ')
                 {
                     while (i < text.Length && text[i] == ' ') i++;
-                    yield return new Token(TokenKind.Space, text[start..i], style, inline.Link, target);
+                    yield return new Token(TokenKind.Space, text[start..i], style, LinkOf(inline), target);
                 }
                 else
                 {
@@ -1953,7 +2050,7 @@ internal static class LayoutEngine
                     string? marks = i == text.Length && inline.Kind == InlineKind.Text ? MarksAfter(p, ref n, ref taken, style, inline, baseStyle) : null;
                     // Only now, with its marks: how many of them were taken is counted in the text as it is.
                     word = LineBreaks.WithoutHidden(word + marks);
-                    if (word.Length > 0) yield return new Token(TokenKind.Word, word, style, inline.Link, target, inline.Kind);
+                    if (word.Length > 0) yield return new Token(TokenKind.Word, word, style, LinkOf(inline), target, inline.Kind);
                     if (marks is not null) break;
                 }
             }
@@ -2100,11 +2197,11 @@ internal static class LayoutEngine
 
         // A piece of text that follows the piece made before it. Where the two are in one run, the font's
         // kerning between them is measured, as it is drawn.
-        Piece MakePiece(string text, ResolvedStyle s, string? link, object? target, bool space)
+        Piece MakePiece(string text, ResolvedStyle s, bool space, Inline? linkOf)
         {
             var font = FontOf(s);
             text = font.Face.Joined(text);
-            var pc = new Piece { Text = text, Style = s, Font = font, Link = link, Target = target, Width = font.MeasureWidth(text), IsSpace = space };
+            var pc = new Piece { Text = text, Style = s, Font = font, LinkOf = linkOf, Width = font.MeasureWidth(text), IsSpace = space };
             if (before is null || !pc.Joins(before)) drawnBefore = -1;
             int first = Piece.Drawn(font.Face, text, last: false);
             if (first >= 0)
@@ -2136,7 +2233,7 @@ internal static class LayoutEngine
             // A font without "-" draws no hyphen there: the soft hyphen is a place to break, not a character of the text.
             if (softHyphen != null && softHyphen.Font.Face.Has('-'))
             {
-                var hyphen = new Piece { Text = "-", Style = softHyphen.Style, Font = softHyphen.Font, Width = HyphenWidth(softHyphen), IsHyphen = true };
+                var hyphen = new Piece { Text = "-", Style = softHyphen.Style, Font = softHyphen.Font, HyphenOf = softHyphen.LinkOf, Width = HyphenWidth(softHyphen), IsHyphen = true };
                 current.Add(hyphen);
                 usedWidth += hyphen.Width;
             }
@@ -2258,7 +2355,7 @@ internal static class LayoutEngine
                     if (from > 0 || to < pc.Text.Length)
                     {
                         string sub = pc.Text[from..to];
-                        part = new Piece { Text = sub, Style = pc.Style, Font = pc.Font, Link = pc.Link, Target = pc.Target, IsSpace = pc.IsSpace, Width = pc.Font.MeasureWidth(sub), Kern = pc.Kern };
+                        part = new Piece { Text = sub, Style = pc.Style, Font = pc.Font, LinkOf = pc.LinkOf, IsSpace = pc.IsSpace, Width = pc.Font.MeasureWidth(sub), Kern = pc.Kern };
                         int first = Piece.Drawn(face, sub, last: false);
                         if (first < 0) part.Kern = 0;
                         else if (from > 0) part.Kern = drawnBefore >= 0 ? ctx.Kerning(face, drawnBefore, first) * pc.Font.Size : 0;
@@ -2323,7 +2420,7 @@ internal static class LayoutEngine
         // A piece made of a part of another, which keeps its kerning where it starts with the other's start.
         Piece Part(Piece pc, int from, int to) => new()
         {
-            Text = pc.Text[from..to], Style = pc.Style, Font = pc.Font, Link = pc.Link, Target = pc.Target, IsSpace = pc.IsSpace,
+            Text = pc.Text[from..to], Style = pc.Style, Font = pc.Font, LinkOf = pc.LinkOf, IsSpace = pc.IsSpace,
             Number = pc.Number is { } own ? own with { DigitsBefore = own.DigitsBefore + from } : null,
             Width = pc.Font.MeasureWidth(pc.Text[from..to]), Kern = from == 0 ? pc.Kern : 0, BreakAfter = to == pc.Text.Length && pc.BreakAfter,
         };
@@ -2419,10 +2516,10 @@ internal static class LayoutEngine
         {
             switch (t.Kind)
             {
-                case TokenKind.Space: PlaceGroup(); pendingSpaces.Add(MakePiece(t.Text, t.Style, t.Link, t.Target, true)); break;
+                case TokenKind.Space: PlaceGroup(); pendingSpaces.Add(MakePiece(t.Text, t.Style, true, t.LinkOf)); break;
                 case TokenKind.Word:
                     bool ownPage = t.Field == InlineKind.PageNumber;
-                    group.Add(MakePiece(t.Text, t.Style, t.Link, ownPage ? null : t.Target, false));
+                    group.Add(MakePiece(t.Text, t.Style, false, t.LinkOf));
                     if (ownPage && ctx.InCell && !ctx.InFurniture)
                     {
                         group[^1].Number = new(int.Parse(t.Text), t.Target!);
@@ -2586,12 +2683,13 @@ internal static class LayoutEngine
         for (int i = 0; i < columnCount; i++)
             widths[i] = columns[i].Width ?? remaining * Math.Max(0.0001, columns[i].Weight) / weightTotal;
         double total = widths.Sum();
+        WidthFault? fault = null;
         if (total > width && total > 0)
         {
             for (int i = 0; i < columnCount; i++) widths[i] *= width / total;
             // Not for a difference that adding the widths up can make, nor for one that the message, which has two
             // decimals, would give as "to 100 % of its width".
-            if (total > width + 0.01 && width < total * 0.9999) (ctx.Narrowed ??= new(ReferenceEqualityComparer.Instance))[t.RowList[0]] = (t, total, width);
+            if (total > width + 0.01 && width < total * 0.9999) fault = new WidthFault(t, 0, total, width);
         }
         var offsets = new double[columnCount + 1];
         for (int i = 0; i < columnCount; i++) offsets[i + 1] = offsets[i] + widths[i];
@@ -2606,6 +2704,8 @@ internal static class LayoutEngine
         var exact = new double?[t.RowList.Count]; // the height of each row that has an exact one
         var covered = new int[columnCount]; // rows still covered by a span from above, per column
         var spanning = new List<(int Row, RowFragment.CellBox Box)>();
+        // In a tagged document: the cells that are joined with cells of rows further down, each with the first row it does not reach.
+        List<(int End, RowFragment.CellBox Box)>? joinedDown = null;
         List<CutColumn>? cutColumns = null;
 
         // What an image without a width in a row beneath the header rows leaves room for: the header rows that are
@@ -2684,11 +2784,13 @@ internal static class LayoutEngine
                 box.ContentHeight = RowFragment.ContentHeightOf(box.Content);
                 // Content is laid out for a width of one point at least. Where a column that was given no width has less,
                 // what it shows runs over its edge. A table made narrower has a warning that says so.
-                if (cell != null && fixedTotal > 0 && columns[col].Width is null && box.Width - 2 * t.CellPadding < 1 && ctx.Narrowed?.ContainsKey(t.RowList[0]) != true && box.Content.Any(Shows))
-                    (ctx.ColumnsWithoutRoom ??= new(ReferenceEqualityComparer.Instance)).TryAdd(t.RowList[0], (t, col + 1, box.Width, width));
+                if (cell != null && fixedTotal > 0 && columns[col].Width is null && box.Width - 2 * t.CellPadding < 1 && fault is null && box.Content.Any(Shows))
+                    fault = new WidthFault(t, col + 1, box.Width, width);
                 if (rowSpan > 1)
                 {
                     spanning.Add((r, box));
+                    // No more of these at a time than the table has columns.
+                    if (box.Tag != null) (joinedDown ??= new()).Add((r + rowSpan, box));
                     for (int k = 0; k < span; k++) covered[col + k] = rowSpan - 1;
                 }
                 frag.Cells.Add(box);
@@ -2698,7 +2800,7 @@ internal static class LayoutEngine
             // The words cut in the cell that was laid out last. Of a cell without room for any text, the table has a warning.
             void TakeCuts(RowFragment.CellBox box, int span, List<CutWord> words, int from)
             {
-                if (!(box.Width - 2 * t.CellPadding < 1 && (columns[col].Width is null || ctx.Narrowed?.ContainsKey(t.RowList[0]) == true)))
+                if (!(box.Width - 2 * t.CellPadding < 1 && (columns[col].Width is null || fault is { Column: 0 })))
                 {
                     CutColumn? column = null;
                     if (cutColumns != null) foreach (var known in cutColumns) if (known.Column == col + 1 && known.Span == span) column = known;
@@ -2726,6 +2828,21 @@ internal static class LayoutEngine
                 if (col >= columnCount) break;
                 AddBox(null);
             }
+            // A row that cells joined from above cover wholly has no cell of its own. To the tags it is no row: an element for
+            // it would be a row of no columns, and the cells that cover it are joined over one row fewer (ISO 14289-1, 7.2).
+            joinedDown?.RemoveAll(joined => joined.End <= r);
+            if (frag.Cells.Count == 0 && frag.RowTag != null)
+            {
+                frag.RowTag = null;
+                foreach (var (_, box) in joinedDown ?? [])
+                {
+                    if (box.Tag?.Attributes is not { } attributes) continue;
+                    long joined = attributes.GetInt("RowSpan", 1) - 1;
+                    if (joined > 1) attributes.Set("RowSpan", joined);
+                    else attributes.Remove("RowSpan");
+                    if (!attributes.ContainsKey("RowSpan") && !attributes.ContainsKey("ColSpan") && !attributes.ContainsKey("Scope")) box.Tag.Attributes = null;
+                }
+            }
             rows.Add(frag);
         }
 
@@ -2750,6 +2867,7 @@ internal static class LayoutEngine
             while (stretched >= r && exact[stretched] != null) stretched--;
             if (stretched >= r) heights[stretched] += need - have;
         }
+        rows[0].WidthFault = fault;
         var headers = new List<Fragment>();
         // Header rows that hold more than an empty page has room for can stand on no page with all of their lines, and
         // nothing could follow a copy of them. They are divided between pages as other rows are, so that no line of

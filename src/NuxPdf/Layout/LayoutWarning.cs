@@ -10,7 +10,9 @@ public enum LayoutWarningKind
     ContentClipped,
     /// <summary>
     /// A table row with an exact height (<see cref="TableRow.Height"/>) is taller than the room an empty page
-    /// has for it. It is not divided and not made shorter, so it runs over the bottom margin.
+    /// has for it. It is not divided and not made shorter, so it runs over the bottom margin. Or a row without an exact
+    /// height has text beneath the bottom edge of the paper: the padding of its cells (<see cref="Table.CellPadding"/>)
+    /// or the margins leave a line no room on so low a page. The message says what to change. Given once for a row.
     /// </summary>
     RowTallerThanPage,
     /// <summary>

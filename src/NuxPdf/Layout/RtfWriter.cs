@@ -137,7 +137,7 @@ internal sealed class RtfWriter
                 case '\\': sb.Append("\\\\"); break;
                 case '{': sb.Append("\\{"); break;
                 case '}': sb.Append("\\}"); break;
-                case '\n': sb.Append("\\line "); break;
+                case '\n' or LineBreaks.LineSeparator or LineBreaks.ParagraphSeparator: sb.Append("\\line "); break;
                 case '\r': if (i + 1 < text.Length && text[i + 1] != '\n') sb.Append("\\line "); break;
                 case '\t': sb.Append("\\tab "); break;
                 case '\v' or '\f': sb.Append(' '); break; // as the PDF draws them
@@ -149,6 +149,10 @@ internal sealed class RtfWriter
         }
         return sb.ToString();
     }
+
+    /// <summary>A text that is one line, as the title of the document and the marker of a list are: a space stands for each line end.</summary>
+    private static string EscapeLine(string text) =>
+        Escape(text.Replace("\r\n", " ").Replace('\r', ' ').Replace('\n', ' ').Replace(LineBreaks.LineSeparator, ' ').Replace(LineBreaks.ParagraphSeparator, ' '));
 
     public string Write()
     {
@@ -168,7 +172,7 @@ internal sealed class RtfWriter
             var section = _doc.SectionList[i];
             var setup = section.OwnPageSetup ?? _doc.PageSetup;
             var size = setup.Effective;
-            double width = size.Width - setup.Margins.Left - setup.Margins.Right;
+            double width = Math.Max(1, size.Width - setup.Margins.Left - setup.Margins.Right); // as in the PDF, where the margins leave none
             _rightEdge = width;
             _textHeight = size.Height - setup.Margins.Top - setup.Margins.Bottom;
             if (_textHeight <= 0) _textHeight = double.PositiveInfinity;
@@ -210,7 +214,7 @@ internal sealed class RtfWriter
         // a style can have a font or a colour that no paragraph uses. A tab stop at the right edge is written
         // for the text width of the first section, whose page is the page of the file.
         var first = (_doc.SectionList.FirstOrDefault()?.OwnPageSetup ?? _doc.PageSetup);
-        _rightEdge = first.Effective.Width - first.Margins.Left - first.Margins.Right;
+        _rightEdge = Math.Max(1, first.Effective.Width - first.Margins.Left - first.Margins.Right);
         var sheet = new RtfText();
         foreach (var added in _doc.Styles.Added)
         {
@@ -246,9 +250,9 @@ internal sealed class RtfWriter
             sb.Append(' ').Append(ParagraphStyleCollection.RtfHeadingName(level)).Append(";}");
         }
         sb.Append(sheet).Append("}\n{\\info");
-        if (_doc.Title != null) sb.Append("{\\title ").Append(Escape(_doc.Title)).Append('}');
-        if (_doc.Author != null) sb.Append("{\\author ").Append(Escape(_doc.Author)).Append('}');
-        if (_doc.Subject != null) sb.Append("{\\subject ").Append(Escape(_doc.Subject)).Append('}');
+        if (_doc.Title != null) sb.Append("{\\title ").Append(EscapeLine(_doc.Title)).Append('}');
+        if (_doc.Author != null) sb.Append("{\\author ").Append(EscapeLine(_doc.Author)).Append('}');
+        if (_doc.Subject != null) sb.Append("{\\subject ").Append(EscapeLine(_doc.Subject)).Append('}');
         sb.Append("}\n");
         var firstSize = first.Effective;
         sb.Append("\\paperw").Append(Twips(firstSize.Width)).Append("\\paperh").Append(Twips(firstSize.Height));
@@ -342,7 +346,7 @@ internal sealed class RtfWriter
                     // RTF output keeps the frame's content in the text flow at the point where it was added.
                     bool pagesBreak = _pagesBreak;
                     _pagesBreak = false;
-                    Blocks(sb, tf.Content.BlockList, tf.TextStyle.ApplyTo(style), tf.Width ?? width, depth, align, last);
+                    Blocks(sb, tf.Content.BlockList, tf.TextStyle.ApplyTo(style), Math.Max(1, tf.Width ?? width), depth, align, last);
                     _pagesBreak = pagesBreak;
                     break;
                 case TableOfContents toc:
@@ -519,19 +523,22 @@ internal sealed class RtfWriter
             // A paragraph that is in the document twice has its bookmarks where it is first: a name is defined once.
             foreach (var n in names.Where(_bookmarksWritten.Add)) sb.Append("{\\*\\bkmkstart ").Append(n).Append("}{\\*\\bkmkend ").Append(n).Append('}');
         }
-        if (list) { sb.Append('{'); RunFormat(sb, style); sb.Append(Escape(p.ListMarker!)).Append("\\tab }"); }
+        if (list) { sb.Append('{'); RunFormat(sb, style); sb.Append(EscapeLine(p.ListMarker!)).Append("\\tab }"); }
         bool returned = false; // the text before ended with a carriage return, which is not written yet
-        foreach (var inline in p.Inlines)
+        var last = BreakAtEnd(p);
+        for (int n = 0; n < p.Inlines.Count; n++)
         {
+            var inline = p.Inlines[n];
+            string text = n == last.Inline ? inline.Text.Remove(last.At, last.Length) : inline.Text;
             var s = inline.Style?.ApplyTo(style) ?? style;
             if (inline is { Kind: not InlineKind.Text } or { Text.Length: > 0 })
             {
                 if (returned && inline.Kind != InlineKind.LineBreak && !(inline.Kind == InlineKind.Text && inline.Text[0] == '\n')) sb.Append("\\line ");
-                returned = inline.Kind == InlineKind.Text && inline.Text[^1] == '\r';
+                returned = inline.Kind == InlineKind.Text && text is [.., '\r'];
             }
             switch (inline.Kind)
             {
-                case InlineKind.LineBreak: sb.Append("\\line "); break;
+                case InlineKind.LineBreak: if (n != last.Inline) sb.Append("\\line "); break;
                 case InlineKind.Tab: sb.Append("\\tab "); break;
                 case InlineKind.PageNumber: Field(sb, "PAGE", "1", s); break;
                 case InlineKind.PageCount: Field(sb, _pageCount, "1", s); break;
@@ -539,13 +546,36 @@ internal sealed class RtfWriter
                 default:
                     // The address stands in quotes in the field instruction. Percent-encoded as a URI, it holds no
                     // quote, backslash or brace that could end the quotes, the instruction or the group.
-                    if (inline.Link != null) Field(sb, "HYPERLINK \"" + Escape(Objects.LinkAddress.Encode(inline.Link)) + "\"", Escape(inline.Text), s);
-                    else if (inline.Target != null) Field(sb, "HYPERLINK \\\\l \"" + BookmarkFor(inline.Target) + "\"", Escape(inline.Text), s);
-                    else { sb.Append('{'); RunFormat(sb, s); sb.Append(Escape(inline.Text)).Append('}'); }
+                    if (inline.Link != null) Field(sb, "HYPERLINK \"" + Escape(Objects.LinkAddress.Encode(inline.Link)) + "\"", Escape(text), s);
+                    else if (inline.Target != null) Field(sb, "HYPERLINK \\\\l \"" + BookmarkFor(inline.Target) + "\"", Escape(text), s);
+                    else { sb.Append('{'); RunFormat(sb, s); sb.Append(Escape(text)).Append('}'); }
                     break;
             }
         }
         sb.Append(terminator).Append('\n');
+    }
+
+    /// <summary>
+    /// The line break that a paragraph ends with, also where spaces follow it. In the PDF there is no line after it, and a
+    /// word processor would show an empty one. The values are the inline it is in, or -1 where there is none, and the
+    /// characters to leave out of its text. A carriage return with nothing after it is not among them: it is not written.
+    /// </summary>
+    private static (int Inline, int At, int Length) BreakAtEnd(Paragraph p)
+    {
+        bool spaces = false;
+        for (int n = p.Inlines.Count - 1; n >= 0; n--)
+        {
+            string text = p.Inlines[n].Text;
+            if (p.Inlines[n].Kind == InlineKind.LineBreak) return (n, 0, 0);
+            if (p.Inlines[n].Kind != InlineKind.Text) break;
+            int end = text.TrimEnd(' ').Length;
+            spaces |= end < text.Length;
+            if (end == 0) continue;
+            if (text[end - 1] is not ('\n' or '\r' or LineBreaks.LineSeparator or LineBreaks.ParagraphSeparator) || text[end - 1] == '\r' && !spaces) break;
+            int length = spaces && end > 1 && text[end - 1] == '\n' && text[end - 2] == '\r' ? 2 : 1;
+            return (n, end - length, length);
+        }
+        return (-1, 0, 0);
     }
 
     /// <summary>

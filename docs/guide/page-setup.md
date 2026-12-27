@@ -29,7 +29,12 @@ doc.Save("a4-landscape.pdf");
 - `PageSize` has `Letter`, `Legal`, `Tabloid`, `A3`, `A4` and `A5`. For any other size write
   `new PageSize(width, height)`, in points. A width or height that is 0, below 0, NaN or infinite is no size:
   setting `PageSetup.Size` to it throws `ArgumentOutOfRangeException`.
-- The margins are one inch (72 points) on every side unless you set them.
+- The margins are one inch (72 points) on every side unless you set them. Margins that leave no room are taken as they
+  are, and there is no warning for that. Where they leave no width, each line has one letter; where they leave no height,
+  each page has one line. A table row is not divided there: when text of it is beneath the paper, `doc.Warnings` says so. A
+  left margin wider than the page, or a top margin higher than it, puts all text off the paper.
+- A page can be of any size, without a warning. The PDF standard's notes on what viewers can handle give 14,400 units
+  (200 inches, 5.08 m) for the longest side, so a longer banner or drawing may not be shown everywhere.
 - `PdfUnit.Inch`, `PdfUnit.Mm` and `PdfUnit.Cm` turn a measure into points.
 
 ## Headers, footers and page numbers
