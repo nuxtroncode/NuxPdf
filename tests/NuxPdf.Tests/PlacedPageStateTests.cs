@@ -221,6 +221,43 @@ public static class PlacedPageStateTests
         Equal("S,Type", string.Join(",", group.Entries.Keys.Order(StringComparer.Ordinal)), "neither isolated (/I) nor a knockout group (/K):");
     }
 
+    /// <summary>
+    /// NUXPDF-215: what lies outside a page that is a transparency group by itself showed in some readers where the page was drawn turned,
+    /// with an opacity or as an isolated group or a knockout group, or with something see-through on it. PDFBox shows two
+    /// pixels of it at the edge of a group that has no clip around it. Other pages are drawn as they were.
+    /// </summary>
+    [Theory]
+    [InlineData("", 1, false)]
+    [InlineData("", 0.5, false)]
+    [InlineData("/Group <</S /Transparency>>", 1, true)]
+    [InlineData("/Group <</S /Transparency>>", 0.5, true)]
+    [InlineData("/Group <</S /Transparency /I true>>", 0.5, true)]
+    [InlineData("/Group <</S /Transparency /I true>>", 1, true)]
+    [InlineData("/Group <</S /Transparency /K true>>", 1, true)]
+    [InlineData("/Group <</S /Other>>", 0.5, false)]
+    public static void NothingOutsideATurnedPageIsShown(string group, double opacity, bool clipped)
+    {
+        // The page is the middle of what is drawn on it.
+        var page = Page("0 0 200 200 re f", "", "/CropBox [50 50 150 150] " + group).Pages[0];
+        var target = new PdfDocument();
+        var g = target.AddPage(new PageSize(200, 200)).Graphics;
+        g.Rotate(20, 100, 100);
+        if (opacity < 1) g.SetOpacity(opacity);
+        g.DrawPage(page, 50, 50, 100, 100);
+        Equal(clipped, g.ContentSoFar.Contains(" cm 0 0 1 1 re W n /UbP1 Do Q"), "a clip around it:");
+        var drawn = IndependentReader.Render(TestOutput.Record(target.ToArray()));
+        var (cos, sin) = (Math.Cos(Math.PI / 9), Math.Sin(Math.PI / 9));
+        int inside = 0;
+        for (int row = 0; row < 200; row++)
+            for (int column = 0; column < 200; column++)
+            {
+                double x = column + 0.5 - 100, y = row + 0.5 - 100, from = Math.Max(Math.Abs(cos * x + sin * y), Math.Abs(cos * y - sin * x));
+                if (from > (clipped ? 52 : 55)) Equal(White, drawn.Pixel(column, row), $"outside the page, at {column}, {row}:");
+                else if (from < 48 && drawn.Pixel(column, row).R is var gray && Math.Abs(gray - 255 * (1 - opacity)) < 2) inside++;
+            }
+        True(inside > 9000, $"{inside} pixels of the page are shown");
+    }
+
     /// <summary>A page with a faded page on it is drawn on another, and imported, as any page is.</summary>
     [Fact]
     public static void AFadedPageComesAlongWithThePageItIsOn()

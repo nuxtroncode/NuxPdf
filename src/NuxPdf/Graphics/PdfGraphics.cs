@@ -933,7 +933,8 @@ public sealed class PdfGraphics : IDisposable
         Checked(width); Checked(-height); Checked(x); Checked(y + height);
         AsOne(() =>
         {
-            string name = PdfDocument.Register(_page, "XObject", "UbP", _page.Document.FormOf(page, asOne: _changed.SeeThrough));
+            var (form, clip) = _page.Document.FormOf(page, asOne: _changed.SeeThrough);
+            string name = PdfDocument.Register(_page, "XObject", "UbP", form);
             bool skipped = _openTag is null && _artifactDepth == 0 && !_foreignArtifact;
             if (skipped) _sb.Append("/Artifact BMC\n");
             _sb.Append("q ");
@@ -942,6 +943,7 @@ public sealed class PdfGraphics : IDisposable
             // The page begins with the state that every page begins with. Its opacity is that of the form as a whole.
             if (_changed.Fill) _sb.Append("0 g ");
             if (_changed.Line) _sb.Append("0 G 1 w [] 0 d ");
+            if (clip) _sb.Append("0 0 1 1 re W n ");
             _sb.Append(PdfName.Token(name)).Append(" Do Q\n");
             if (skipped) Op("EMC");
             return true;

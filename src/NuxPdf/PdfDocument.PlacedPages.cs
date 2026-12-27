@@ -28,7 +28,11 @@ public sealed partial class PdfDocument
     /// </summary>
     /// <param name="page">The page.</param>
     /// <param name="asOne">For a page that is drawn with an opacity: it is to fade as a whole, and not each thing on it by itself.</param>
-    internal PdfRef FormOf(PdfPage page, bool asOne = false)
+    /// <returns>
+    /// The form, and whether it is to be drawn inside a clip of its unit square. The form cuts off what lies outside the page by itself
+    /// (ISO 32000-1, 8.10.2), but some readers do not where it is a transparency group and is drawn turned.
+    /// </returns>
+    internal (PdfRef Form, bool Clip) FormOf(PdfPage page, bool asOne = false)
     {
         var source = page.Document;
         using var turn = source.TakeTurn();
@@ -80,9 +84,11 @@ public sealed partial class PdfDocument
                 $"{IO.Filters.Capital(InWords(page))} was drawn on a page without {left:N0} thing{(left == 1 ? "" : "s")} that a viewer shows on it: stamps, comments and form fields lie on top of a page and are no part of its content. Flatten the form of its document first to have the fields drawn too, or copy the whole page with {nameof(ImportPages)}. This is said once for each document that pages are drawn from."));
         }
         // A page that is a transparency group by itself, as those of many programs are, needs nothing for that.
-        if (!asOne || (last.Form.Value as PdfStream)?.Dictionary.GetDict("Group")?.GetName("S") == "Transparency") return last.Form;
+        // A second group around it would keep what blends on it from what is beneath the page.
+        if ((last.Form.Value as PdfStream)?.Dictionary.GetDict("Group")?.GetName("S") == "Transparency") return (last.Form, true);
+        if (!asOne) return (last.Form, false);
         if (last.AsOne is null) placed.Forms[page] = last = last with { AsOne = new PdfRef(AsOne(last.Form)) };
-        return last.AsOne!;
+        return (last.AsOne!, false);
     }
 
     /// <summary>
