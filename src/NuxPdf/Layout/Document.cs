@@ -652,8 +652,10 @@ public sealed class Document
             if (record.Squeezed is { } squeezed)
                 rc.Warn(LayoutWarningKind.HeaderOrFooterTooTall, record.Section, _ => squeezed.Message(SectionList.IndexOf(record.Section) + 1));
             bool beneathRow = false; // whether the piece above is a row of a table and no repeated header row
-            foreach (var (fragment, x, y, artifact) in record.Drawn())
+            var drawn = record.Drawn().ToList();
+            for (int i = 0; i < drawn.Count; i++)
             {
+                var (fragment, x, y, artifact) = drawn[i];
                 if (artifact is null && !beneathRow && fragment is TableRowsFragment rows) rows.StartsPart();
                 beneathRow = artifact is null && fragment is TableRowsFragment;
                 rc.ContentEnd = string.IsNullOrEmpty(artifact) && record.Bottom - record.Top > 0.01 ? record.Bottom : double.PositiveInfinity;
@@ -662,6 +664,9 @@ public sealed class Document
                 rc.Artifact = wrap ? artifact : null;
                 rc.Furniture = string.IsNullOrEmpty(artifact) ? null : artifact;
                 rc.Repeated = artifact is { Length: 0 };
+                // Rows beneath repeated header rows belong to them; those of a header or a footer do not belong to the text.
+                if (fragment is TableRowsFragment { Seen: false })
+                    TableRowsFragment.DrawBackgrounds(drawn.Skip(i).TakeWhile(next => (next.Artifact ?? "") == (artifact ?? "")).Select(next => (next.Fragment, next.X, next.Y)), g, rc);
                 fragment.Draw(g, x, y, rc);
                 if (wrap) g.EndMarkedContent();
             }

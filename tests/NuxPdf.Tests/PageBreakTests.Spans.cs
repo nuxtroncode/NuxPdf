@@ -382,10 +382,11 @@ public static partial class PageBreakTests
     /// <summary>
     /// A group that fits on its page is laid out as it was before NUXPDF-94, to the byte: the change divides only
     /// groups that do not fit. The tagged file has another value since NUXPDF-204: its lines end with a space.
+    /// Both have another since NUXPDF-217: the gray of the cell is drawn before the line above it, not over half of that.
     /// </summary>
     [Theory]
-    [InlineData(false, "523d18f0b69a384753e2380386eb5eacad1c56214a84184fc37002f0282cb658")]
-    [InlineData(true, "a87bcd65f1c8ad4eee19339a3c3f4e308024f977bd164c124229d75d996c9ec1")]
+    [InlineData(false, "b859dbb824f86f3a5e93e1f4e394e8bd50e331f6ed77a2089928cbc98e65f35a")]
+    [InlineData(true, "875a289563bc7def7636662d2e7b971c07c1b03f49a3fa3381a80f551760cadc")]
     public static void AGroupThatFitsOnItsPageGivesTheBytesItAlwaysGave(bool tagged, string sha256)
     {
         var doc = Doc(out var s);
