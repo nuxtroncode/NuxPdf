@@ -343,6 +343,48 @@ public static class ListMarkerTests
         Equal((wide ? marker + " " : "") + "One Two", pages[1].AllText);
     }
 
+    /// <summary>
+    /// NUXPDF-215: in a cell the number stayed behind where the item has a border, where all that is above it is to be kept
+    /// with it, and at the start of a table in the cell. The pages have every height at which the item is divided.
+    /// </summary>
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, true, false)]
+    [InlineData(false, true, true)]
+    [InlineData(true, true, true)]
+    public static void InACellAMarkerOnALineOfItsOwnIsNotLeftAtTheEndOfAPage(bool border, bool keptAbove, bool inner)
+    {
+        int moved = 0;
+        for (double height = 90; height < 170; height++)
+        {
+            var doc = Paper(out var s, 11, 300, height);
+            var table = s.AddTable();
+            table.AddColumn(70);
+            table.AddColumn(100);
+            var row = table.AddRow("", string.Join("\n", Enumerable.Repeat("beside", 14)));
+            for (int i = 0; i < 4; i++) row.Cells[0].AddParagraph("above").KeepWithNext = keptAbove;
+            var cell = row.Cells[0];
+            if (inner)
+            {
+                var table2 = new Table();
+                table2.AddColumn(60);
+                cell.Add(table2);
+                cell = table2.AddRow("").Cells[0];
+            }
+            var item = cell.AddParagraph("Wordwords one two");
+            (item.ListMarker, item.LeftIndent) = ("10000.", 5);
+            if (border) item.Borders = Borders.All(PdfPen.Black(0.5));
+            var pages = Pages(doc);
+            Equal("aboveaboveaboveabove10000.Wordwordsonetwo", string.Concat(pages.Select(page => Letters(page.Texts.Where(t => t.X < 90 && !t.Shown.StartsWith("beside", StringComparison.Ordinal))))), $"what is in the cell, height {height}:");
+            int at = pages.FindIndex(page => page.Texts.Any(t => t.Shown == "10000."));
+            True(pages[at].Texts.Any(t => t.Shown.StartsWith("Word", StringComparison.Ordinal)), $"the text starts on the page of its number, height {height}");
+            if (at > 0 && !pages[at].Texts.Any(t => t.Shown == "above")) moved++;
+        }
+        True(moved > 0, $"the item starts a page at {moved} heights");
+    }
+
     [Fact]
     public static void AMarkerOnALineOfItsOwnStaysOnThePaperBeneathAHeaderThatLeavesNoRoom()
     {

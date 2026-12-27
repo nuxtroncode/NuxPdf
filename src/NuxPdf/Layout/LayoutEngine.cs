@@ -690,6 +690,8 @@ internal sealed class LineFragment : Fragment
     public Func<int, (List<Piece> Pieces, double SpaceExtra)>? OnPage;
     public Piece? Marker;
     public PdfStructureElement? MarkerTag;
+    /// <summary>The line holds the marker of a list and nothing else: the text had no room beside it, and starts on the next line.</summary>
+    public bool MarkerAlone;
     public List<object>? AnchorKeys;
     public (int Level, Paragraph Heading)? Outline;
     /// <summary>
@@ -1376,11 +1378,15 @@ internal sealed class RowFragment : TableRowsFragment
         // keeps its rows together unless it starts the part, as it does at the top of a page.
         var next = content[k];
         bool kept = keeping == Keeping.Kept;
+        // Whether something is above a piece in this part. The marker of a list whose text starts on the next line then goes
+        // on to the next part with it, also where nothing else is kept together.
+        bool Shows(int before) => content.Take(before).Any(f => f is not GapFragment);
         (Fragment Head, Fragment? Tail)? part = null, first = null;
         if (!kept || !next.KeepWithNext && (k == 0 || next.SplitEagerly || next is not TableRowsFragment))
         {
             double rest = room - used - (k == 0 ? 0 : next.TopSpace);
             part = next is TableRowsFragment row ? (keeping == Keeping.Forced && k == 0 ? row.Split(rest, dropSpace, made) : row.Divide(rest, keeping == Keeping.Kept ? Keeping.Kept : Keeping.AsFits, false, made)) : next.Split(rest);
+            if (part is { } begins && EndsWithMarker(begins.Head) && (kept || Shows(k))) part = null;
             first = part;
             // A first part kept as tall as its row's least height that does not fit here goes on whole to the
             // next part, as such a row does on a page.
@@ -1395,6 +1401,7 @@ internal sealed class RowFragment : TableRowsFragment
         }
         // Not after a piece that is kept with the next: two lines of a paragraph stay together at either end.
         if (kept) while (k > 0 && content[k - 1].KeepWithNext) k--;
+        else if (k > 0 && EndsWithMarker(content[k - 1]) && Shows(k - 1)) k--;
         var placed = content.Take(k).ToList();
         // Space that does not fit where the part ends is dropped there: it starts no part.
         int resume = k;
@@ -1428,6 +1435,16 @@ internal sealed class RowFragment : TableRowsFragment
         }
         return (placed, Remainder<Fragment>.After(content, resume));
     }
+
+    /// <summary>Whether the marker of a list is the last thing in a piece, or in a cell of it, so that its text is not there.</summary>
+    private static bool EndsWithMarker(Fragment f) => f switch
+    {
+        LineFragment line => line.MarkerAlone,
+        BorderedParagraphFragment p => p.Lines is [.., { MarkerAlone: true }],
+        RowFragment row => row.Cells.Exists(c => c.Content.Count > 0 && EndsWithMarker(c.Content[^1])),
+        SpanGroupFragment group => group.Rows.Any(EndsWithMarker),
+        _ => false,
+    };
 
     /// <summary>
     /// How far beneath the top of a piece the last of what it shows starts: the top of its last line of text, and
@@ -2670,7 +2687,7 @@ internal static class LayoutEngine
         if (format.OutlineLevel > 0) lines[0].Outline = (format.OutlineLevel, p);
 
         // A marker whose text starts on the next line is not left alone at the end of a page.
-        if (besideMarker && lines.Count > 1 && lines[0].Pieces.Count == 0) lines[0].KeepWithNext = true;
+        if (besideMarker && lines.Count > 1 && lines[0].Pieces.Count == 0) lines[0].KeepWithNext = lines[0].MarkerAlone = true;
         if (numbered && ctx.NumberInCells is null) NumberLines(lines, p, width, ctx.Again, inherited, alignOverride);
 
         var result = new List<Fragment>();
