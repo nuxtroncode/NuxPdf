@@ -660,9 +660,9 @@ doc.Save("heading-styles.pdf");
 ## RTF output is experimental
 
 `ToRtf`, `SaveRtf` and `SaveRtfAsync` of a `Document` write it as Rich Text Format. This output is
-experimental: it has been checked as text only, not in a word processor. What a word processor shows
-may differ from the PDF, and the output may change between versions of NuxPdf. Look at the result in the
-word processors your users have before you rely on it.
+experimental: it has been checked in LibreOffice Writer, and only briefly in Microsoft Word. What a
+word processor shows may differ from the PDF, and the output may change between versions of NuxPdf.
+Look at the result in the word processors your users have before you rely on it.
 
 It writes sections, headers and footers with page-number fields, formatting, lists, tab stops, paragraph
 borders, tables with spans and borders, images, links and bookmarks. Known limits:

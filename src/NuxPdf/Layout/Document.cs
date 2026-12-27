@@ -213,15 +213,15 @@ public sealed class Document
     /// <summary>
     /// Returns the document as Rich Text Format, which word processors open for further editing.
     /// The word processor does its own line and page breaking, so pagination can differ from the PDF.
-    /// RTF export is experimental: it has not been checked in a word processor, so what one shows may differ from
-    /// the PDF, and the output may change between versions.
+    /// RTF export is experimental: it has been checked only briefly in Microsoft Word, so what a word processor
+    /// shows may differ from the PDF, and the output may change between versions.
     /// </summary>
     public string ToRtf() => new RtfWriter(this).Write();
 
     /// <summary>
     /// Saves the document as Rich Text Format to a file: the text that <see cref="ToRtf"/> gives.
-    /// RTF export is experimental: it has not been checked in a word processor, so what one shows may differ from
-    /// the PDF, and the output may change between versions.
+    /// RTF export is experimental: it has been checked only briefly in Microsoft Word, so what a word processor
+    /// shows may differ from the PDF, and the output may change between versions.
     /// </summary>
     /// <remarks>
     /// The file is put in place as <see cref="Save(string)"/> puts it in place, and what is said there holds here: a
@@ -349,8 +349,8 @@ public sealed class Document
     /// <summary>
     /// Saves the document as Rich Text Format to a file, writing it asynchronously: the same bytes as
     /// <see cref="SaveRtf"/>. Making the text runs on the calling thread: only the writing is asynchronous.
-    /// RTF export is experimental: it has not been checked in a word processor, so what one shows may differ from
-    /// the PDF, and the output may change between versions.
+    /// RTF export is experimental: it has been checked only briefly in Microsoft Word, so what a word processor
+    /// shows may differ from the PDF, and the output may change between versions.
     /// </summary>
     /// <remarks>
     /// The file is put in place as <see cref="SaveAsync(string, CancellationToken)"/> puts it in place, and what is
