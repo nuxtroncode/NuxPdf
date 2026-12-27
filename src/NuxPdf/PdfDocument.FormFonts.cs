@@ -136,11 +136,13 @@ public sealed partial class PdfDocument
                     continue;
                 }
                 if (IsMissing(kind, chosen, theirs)) continue;
+                NoteForm();
                 if (ours is null)
                 {
                     if (form.GetDict("DR") is not { } resources) form["DR"] = resources = new PdfDictionary();
                     resources[kind] = ours = new PdfDictionary();
                 }
+                NoteKind(ours);
                 ours[chosen] = CopyInto(_sourceForm.GetDict("DR")!.GetDict(kind)!, theirs, InKind(form, kind));
                 // What is compared with it next has to find it there.
                 Drain(needed: false);

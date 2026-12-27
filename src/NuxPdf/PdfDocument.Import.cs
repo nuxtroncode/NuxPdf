@@ -525,12 +525,18 @@ public sealed partial class PdfDocument
         // In the importer that makes the first copies: what the form of the target said before the call that is running put anything into it.
         private FormAsItWas? _formAsItWas;
 
-        /// <summary>The form of a target as a call found it: what the catalog had for it, and the entries of the form, of its resources (/DR) and of each kind of them.</summary>
-        private sealed record FormAsItWas(PdfObject? InCatalog, List<(PdfDictionary Of, KeyValuePair<string, PdfObject>[] Entries)> Parts, HashSet<(string Kind, string Name)>? Missing);
+        /// <summary>
+        /// The form of a target as a call found it: what the catalog had for it, and the entries of the form and of its resources (/DR),
+        /// and of each kind of them that the call put something into or took something out of.
+        /// </summary>
+        private sealed record FormAsItWas(PdfObject? InCatalog, List<(PdfDictionary Of, KeyValuePair<string, PdfObject>[] Entries)> Parts, HashSet<(string Kind, string Name)>? Missing)
+        {
+            public HashSet<PdfDictionary>? Kinds;
+        }
 
         /// <summary>
         /// Takes note of the form of the target, once in a call and before its first field is put there. Only a call that brings
-        /// fields does it, and it goes through the resources of the form once, as the call itself does for each of the source.
+        /// fields does it. The fonts and other kinds of resources are noted when the call first changes one: see <see cref="NoteKind"/>.
         /// </summary>
         private void NoteForm()
         {
@@ -541,13 +547,19 @@ public sealed partial class PdfDocument
             if (catalog.GetDict("AcroForm") is { } form)
             {
                 parts.Add((form, [.. form.Entries]));
-                if (form.GetDict("DR") is { } resources)
-                {
-                    parts.Add((resources, [.. resources.Entries]));
-                    foreach (var kind in resources.Entries.Values) if (kind.Resolve() is PdfDictionary names) parts.Add((names, [.. names.Entries]));
-                }
+                if (form.GetDict("DR") is { } resources) parts.Add((resources, [.. resources.Entries]));
             }
             first._formAsItWas = new(catalog["AcroForm"], parts, _target._missingFormNames is { } missing ? new(missing) : null);
+        }
+
+        /// <summary>
+        /// Takes note of one kind of the resources of the target's form, the fonts for one, before the call that is running first changes
+        /// it. A call that finds every font of its source there already, as each call after the first from one file does, notes none.
+        /// </summary>
+        private void NoteKind(PdfDictionary names)
+        {
+            NoteForm();
+            if ((_first ?? this)._formAsItWas is { } was && (was.Kinds ??= new(ReferenceEqualityComparer.Instance)).Add(names)) was.Parts.Add((names, [.. names.Entries]));
         }
 
         /// <summary>
@@ -1888,6 +1900,7 @@ public sealed partial class PdfDocument
                 foreach (var entry in names.Entries.ToList())
                     if (entry.Value is PdfRef place && first._later.Prepend(first).Any(importer => importer._refused.ContainsKey(place)))
                     {
+                        NoteKind(names);
                         names.Remove(entry.Key);
                         LeftOut(kind.Key, entry.Key);
                     }
@@ -1917,10 +1930,11 @@ public sealed partial class PdfDocument
                     have[kind.Key] = ours = new PdfDictionary();
                 }
                 foreach (var entry in theirs.Entries)
-                    if (!ours.ContainsKey(entry.Key) && !IsMissing(kind.Key, entry.Key, entry.Value) && !Put(ours, entry.Key, theirs, entry.Value, InKind(form, kind.Key)))
-                    {
-                        LeftOut(kind.Key, entry.Key);
-                    }
+                {
+                    if (ours.ContainsKey(entry.Key) || IsMissing(kind.Key, entry.Key, entry.Value)) continue;
+                    NoteKind(ours);
+                    if (!Put(ours, entry.Key, theirs, entry.Value, InKind(form, kind.Key))) LeftOut(kind.Key, entry.Key);
+                }
             }
         }
     }
