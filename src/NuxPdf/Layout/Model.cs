@@ -1460,9 +1460,8 @@ public sealed class TableRow
     /// an empty page has room for (beneath the header rows, where the table has them) starts at the top of a page
     /// and runs over the bottom margin and off the page; <see cref="Document.Warnings"/> then holds a
     /// <see cref="LayoutWarningKind.RowTallerThanPage"/> warning. That warning and the one for a cell that spans
-    /// rows are given for a table in the text of a section, not for one inside a cell, a header, a footer or a
-    /// text frame. A header row with an exact
-    /// height has that height on every page it is repeated on.
+    /// rows are given for a table in the text of a section, not for one in a header, a footer or a text frame.
+    /// A header row with an exact height has that height on every page it is repeated on.
     /// </para>
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not a number.</exception>
