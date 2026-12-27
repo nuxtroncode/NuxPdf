@@ -434,4 +434,46 @@ public static class MergedFieldLookTests
             Equal("Helvetica Helvetica", FontOf(doc, "std") + " " + FontOf(doc, "fourth"));
         }
     }
+
+    /// <summary>
+    /// Each of many forms costs what is in it, and not what is in the form they come into. Going through that for each took
+    /// 7 seconds and 2 GB for 4,000 forms with two fields.
+    /// </summary>
+    [Theory, InlineData(true), InlineData(false)]
+    public static void MergingManyFormsCostsByTheirNumber(bool sameNames)
+    {
+        (PdfDocument Merged, long Bytes) Cost(int count)
+        {
+            var files = Enumerable.Range(0, count).Select(i => PdfDocument.Open(Simple(sameNames ? "a" : "a" + i, Courier))).ToArray();
+            PdfDocument? merged = null;
+            var (_, bytes) = ThreadCpu.Cost(() => merged = PdfDocument.Merge(files));
+            return (merged!, bytes);
+        }
+        Cost(20);
+        var (few, many) = (Cost(500), Cost(2_000));
+        True(many.Bytes < 6 * few.Bytes, $"2,000 forms took {many.Bytes >> 20} MB, and 500 took {few.Bytes >> 20} MB");
+        Assert.Equal(Enumerable.Range(0, 2_000).Select(i => sameNames ? i == 0 ? "a" : $"a_{i + 1}" : "a" + i), many.Merged.Form!.Fields.Select(field => field.Name));
+    }
+
+    /// <summary>The names that are taken are known after each way in which the form changes between two documents that come.</summary>
+    [Fact]
+    public static void AFieldGetsANameThatIsFreeWhateverCameBefore()
+    {
+        PdfDocument Source(params string[] names) => PdfDocument.Open(Form("/DA (/F1 14 Tf 0 g) /DR <</Font <</F1 {F}>>>>", Courier, names));
+        var doc = PdfDocument.Open(Form("/DA (/F1 14 Tf 0 g) /DR <</Font <</F1 {F}>>>>", Courier, ["a", "a_3"]));
+        string Names() => string.Join(' ', doc.Form!.Fields.Select(field => field.Name));
+        var paged = Source("a", "b", "a_2");
+        doc.ImportPages(Source("a"));
+        doc.ImportPages(Source("a", "b"));
+        doc.ImportPages(paged, 0, 1);
+        doc.ImportPages(Source("a_2"));
+        doc.ImportPages(paged, 1, 2);
+        Equal("a a_3 a_2 a_4 b a_5 b_2 a_2_3 a_2_2", Names());
+        doc.RemovePage(2);
+        doc.ImportPages(Source("a"));
+        doc.Form!["b"].Dictionary.SetText("T", "a_9");
+        doc.ImportPages(Source("b", "a_9"));
+        Equal("", string.Join(' ', doc.Form!.Fields.GroupBy(field => field.Name).Where(group => group.Count() > 1).Select(group => group.Key)), "names that two have:");
+        Assert.Contains(" b ", Names() + " ");
+    }
 }

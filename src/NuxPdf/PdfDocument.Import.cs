@@ -1568,8 +1568,9 @@ public sealed partial class PdfDocument
         /// With <paramref name="settled"/> the list is as this importer left it, and <paramref name="kept"/> are
         /// only the fields that arrive: every field it placed is there, in the order of the source, from the
         /// place its run says. The new ones go in between, which is what making the list anew comes to.
+        /// With <paramref name="nothingThere"/> nothing of this importer is in the list.
         /// </remarks>
-        private bool Place(List<PdfObject> list, List<Field> kept, Run? run = null, bool settled = false)
+        private bool Place(List<PdfObject> list, List<Field> kept, Run? run = null, bool settled = false, bool nothingThere = false)
         {
             if (!kept.Exists(field => !field.Placed || field.Arrives)) return false;
             bool added = false;
@@ -1587,7 +1588,7 @@ public sealed partial class PdfDocument
                 }
                 return added;
             }
-            var present = new HashSet<PdfObject>(list, ReferenceEqualityComparer.Instance);
+            var present = new HashSet<PdfObject>(nothingThere ? [] : list, ReferenceEqualityComparer.Instance);
             var ours = new List<PdfObject>(kept.Count);
             var theirs = run is null ? null : new List<Field>(kept.Count);
             foreach (var field in kept)
@@ -1606,9 +1607,12 @@ public sealed partial class PdfDocument
             }
             if (!added) return false;
             // What is in the list from an earlier call and is not among these fields now stays where it is.
-            int at = list.FindIndex(_placed.Contains);
-            var moved = new HashSet<PdfObject>(ours, ReferenceEqualityComparer.Instance);
-            list.RemoveAll(moved.Contains);
+            int at = nothingThere ? -1 : list.FindIndex(_placed.Contains);
+            if (!nothingThere)
+            {
+                var moved = new HashSet<PdfObject>(ours, ReferenceEqualityComparer.Instance);
+                list.RemoveAll(moved.Contains);
+            }
             at = at < 0 ? list.Count : Math.Min(at, list.Count);
             list.InsertRange(at, ours);
             if (run is not null) (run.Fields, run.At) = (theirs!, at);
@@ -1628,6 +1632,9 @@ public sealed partial class PdfDocument
         private void BringFields(int left)
         {
             bool changed = false, fresh = _placed.Count == 0;
+            // Merging thousands of forms, each a source of its own: what is at the top of the form of the target is not gone through for each.
+            TopNames? top = null;
+            var arrived = new List<PdfDictionary>();
             // The pages are counted first: fewer imported than there are cannot be all of them, and asking each
             // page in every call was half the square of the pages again.
             bool everyPage = _importedPages.Count >= _source._pages.Count && _source._pages.TrueForAll(page => ++_source.PagesAskedByImports > 0 && _importedPages.Contains(page.Dict));
@@ -1726,10 +1733,12 @@ public sealed partial class PdfDocument
                 var form = _target.CatalogAsItIs.GetOrCreateDict("AcroForm");
                 if (form.GetArray("Fields") is not { } fields) form["Fields"] = fields = new PdfArray();
                 _target.FindMissingFormNames(form);
-                var present = settled ? null : new HashSet<PdfObject>(fields.Items, ReferenceEqualityComparer.Instance);
+                if (fresh && _form is not null && _target.OnlyImportedInto) top = _target._topNames is { } known && known.Lists == _target.FieldListsChanged ? known : _target._topNames = new(fields.Items);
+                // Nothing of an importer that has placed nothing is in the list.
+                var present = settled ? null : new HashSet<PdfObject>(top is null ? fields.Items : [], ReferenceEqualityComparer.Instance);
                 // Names that fields of other documents, or of the target itself, have at the top of the form.
                 // In a settled call they are the ones that were there when this importer last looked.
-                var taken = settled ? _foreign : null;
+                var taken = settled ? _foreign : top?.Names;
                 if (taken is null)
                 {
                     _foreign = taken = new HashSet<string>();
@@ -1748,13 +1757,13 @@ public sealed partial class PdfDocument
                     {
                         if (name.Length <= 1000)
                         {
-                            if (NameFor(name, taken) is var chosen && copy.GetText("T") != chosen) copy.SetText("T", chosen);
+                            if (NameFor(name, taken, top) is var chosen && copy.GetText("T") != chosen) copy.SetText("T", chosen);
                         }
                         else
                         {
                             if (!named.TryGetValue(name, out var known))
                             {
-                                string has = NameFor(name, taken);
+                                string has = NameFor(name, taken, top);
                                 named[name] = known = (has, PdfString.FromText(has), null);
                             }
                             var had = copy.Get("T");
@@ -1770,11 +1779,12 @@ public sealed partial class PdfDocument
                             if (value is PdfString { Bytes.Length: > 1000 } text) copy[key] = Shared(text); else Put(copy, key, _sourceForm, value, needed: root.Call == _call);
                     // A form that does not say how text is aligned has it at the left.
                     if (!copy.ContainsKey("Q") && form.GetInt("Q") != 0 && TypeOf(root) is not ("Btn" or "Sig")) copy.Set("Q", 0);
+                    if (top is not null) arrived.Add(copy);
                 }
                 bool first = fields.Count == 0;
                 // Asked before the first field comes: after that nothing tells the form's own fields from imported ones.
                 if (PdfForm.OnlyXfa(_target, form)) _target.FormWasOnlyXfa = true;
-                if (Place(fields.Items, roots, _form is null ? null : _rootRun, settled))
+                if (Place(fields.Items, roots, _form is null ? null : _rootRun, settled, nothingThere: top is not null))
                 {
                     CopyFormSettings(form, first);
                     PdfForm.XfaIsBehind(_target, form, PdfForm.XfaLacksImported);
@@ -1793,6 +1803,11 @@ public sealed partial class PdfDocument
             {
                 _target._form = null;
                 _target.FieldListsChanged++;
+                if (top is not null)
+                {
+                    foreach (var copy in arrived) top.Add(copy);
+                    top.Lists = _target.FieldListsChanged;
+                }
             }
             if (_form is null) return;
             // The lists are as the runs say if they were so before, or if nothing of this importer was in any.
@@ -1803,11 +1818,14 @@ public sealed partial class PdfDocument
         /// Two documents can each bring a field of the same name, and a viewer would take them for one field with
         /// one value. The one that comes later gets a number after its name: name_2, name_3 and so on.
         /// </summary>
-        private string NameFor(string name, HashSet<string> taken)
+        /// <param name="name">The name in the source.</param>
+        /// <param name="taken">The names that are taken.</param>
+        /// <param name="top">The same names, where they are those of the target.</param>
+        private string NameFor(string name, HashSet<string> taken, TopNames? top)
         {
             if (_names.TryGetValue(name, out var chosen) && !taken.Contains(chosen)) return chosen;
             chosen = name;
-            for (int n = 2; taken.Contains(chosen) || (chosen != name && ((_form?.Names ?? _sourceNames).Contains(chosen) || _given.ContainsKey(chosen))); n++)
+            for (int n = top?.FirstFree(name) ?? 2; taken.Contains(chosen) || (chosen != name && ((_form?.Names ?? _sourceNames).Contains(chosen) || _given.ContainsKey(chosen))); n++)
                 chosen = name + "_" + n;
             if (_names.TryGetValue(name, out var before) && --_given[before] == 0) _given.Remove(before);
             _given[chosen] = _given.GetValueOrDefault(chosen) + 1;
