@@ -690,6 +690,10 @@ public static class SharedListTests
                 var (seconds, bytes) = ThreadCpu.Cost(() => { if (import) made = Part(source, 0); else source.ToArray(); });
                 // A save looks at all that has one list together, so that comes to its end.
                 Equal(import || lists, made.Warnings.Any(warning => warning.Message.Contains("cannot tell")), "told:");
+                // What is told says how much is looked up, and what kind of file comes to it (NUXPDF-200).
+                if (import || lists)
+                    True(made.Warnings.Any(warning => warning.Kind == PdfWarningKind.StreamNotDecoded && warning.Message.StartsWith("The pages and the forms in them name more than NuxPdf looks up here: over 4,000,000 look-ups in one call or one save, and 4 more for each byte of their content,")
+                        && warning.Message.Contains("Everything in the list of resources was kept")), "the warning says the bound: " + string.Join(" | ", made.Warnings.Select(warning => warning.Message)));
                 True(bytes < 1L << 30, $"{bytes >> 20} MB");
                 if (seconds < 4) break;
                 InTime(attempt < 3, $"{(import ? "an import" : "a save")} took {seconds:0.00} s, measured three times");

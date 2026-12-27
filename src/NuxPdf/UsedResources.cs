@@ -347,9 +347,13 @@ internal sealed class UsedResources
     private long _unpacked, _steps, _raw;
     private string? _spent;
 
+    // Said of a sound file too, where form objects lie many deep in one another and each has a list of its own: every one of them is
+    // looked at from each that leads to it, so a thousand of them, a hundred deep, come to some ten million look-ups.
+    private static readonly string TooMuchToLookUp = PdfWarningLog.Say($"The pages and the forms in them name more than NuxPdf looks up here: over {FreeSteps:N0} look-ups in one call or one save, and {StepsPerByte} more for each byte of their content, which form objects that lie many deep in one another come to when each has a list of its own.");
+
     private void Work(long steps)
     {
-        if ((_steps += steps) > FreeSteps + StepsPerByte * _raw) _spent ??= "The pages and the forms in them name more than NuxPdf looks up here.";
+        if ((_steps += steps) > FreeSteps + StepsPerByte * _raw) _spent ??= TooMuchToLookUp;
     }
 
     private void Pay(PdfStream stream) { if (_paid.Add(stream)) _raw += stream.RawData.Length; }

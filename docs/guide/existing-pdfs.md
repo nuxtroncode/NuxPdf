@@ -262,6 +262,13 @@ the pages that share a list for this and looks for the names in it:
   `StreamNotDecoded` in `Warnings`: content that is damaged, that unpacks to more than NuxPdf reads (far more than content of its size does), or that
   is nested more than 100 deep, and a list that the settings of the form fields have too. So look
   at the warnings when pages are taken out to withhold them.
+- The same holds where the pages and their form objects name more than NuxPdf looks up: one call, or one
+  save, looks up 4,000,000 names and 4 more for each byte of the content it reads, and then keeps everything
+  in the lists it has not finished, with that warning. Ordinary files stay far below. A file that is not
+  damaged can reach it when its form objects lie many deep in one another and each has a list of its own,
+  as each is then looked at from every one that leads to it: 1,000 form objects, 100 deep and 10 side by
+  side, each with a copy of one list that names them all, came to more than 8,000,000 when we tried it.
+  The bound keeps a file made to do harm from costing minutes, so it is not raised for such a file.
 - A document that was opened with `Strict` is refused instead: when such a page is imported, and when the
   document is saved after another page that shares the list was removed. Not for the settings of the form
   fields: they do not make a page doubtful, so with `Strict` that is a warning too.
