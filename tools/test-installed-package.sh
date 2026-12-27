@@ -7,17 +7,19 @@
 #     beside the assembly;
 #   - "dotnet list package" and obj/project.assets.json say what the page says they say;
 #   - each of the five programs of the page, pasted into Program.cs as it is shown, builds and runs.
-#   tools/test-installed-package.sh <folder holding the packages> <their version> <the repository they were built in>
+#   tools/test-installed-package.sh <folder holding the packages> <their version> <the repository they were built in> [<framework>]
+# The project is made for .NET 10, or for the framework that is named, such as net11.0. The dotnet that is found has to know it.
 # CI runs it after packing. Nothing is fetched: the project takes packages from that folder only.
 # It unpacks them into a packages folder of its own, so that a NuxPdf of the same version that
 # this machine installed earlier is not what gets looked at.
 # tools/test-test-installed-package.sh holds it to packages it must refuse.
 set -uo pipefail
 
-usage="usage: test-installed-package.sh <folder> <version> <repository>"
+usage="usage: test-installed-package.sh <folder> <version> <repository> [<framework>]"
 packages=$(cd "${1:?$usage}" && pwd)
 version=${2:?$usage}
 repository=$(cd "${3:?$usage}" && pwd)
+framework=${4:-net10.0}
 export DOTNET_NOLOGO=true DOTNET_CLI_TELEMETRY_OPTOUT=true
 
 work=$(mktemp -d)
@@ -55,7 +57,7 @@ cat > "$project/app.csproj" <<EOF
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>$framework</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
@@ -156,4 +158,4 @@ for number in 1 2 3 4 5; do
 done
 
 if [ "$failed" -ne 0 ]; then exit 1; fi
-echo "The installed package OK: NuxPdf $version copies nothing into a project, its guide is at nuxpdf/$version/docs/guide/ under the global packages folder, and the $count programs of ai-assistants.md build and run as shown."
+echo "The installed package OK in a project for $framework: NuxPdf $version copies nothing into a project, its guide is at nuxpdf/$version/docs/guide/ under the global packages folder, and the $count programs of ai-assistants.md build and run as shown."

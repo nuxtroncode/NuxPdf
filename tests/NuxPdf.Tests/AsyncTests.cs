@@ -590,10 +590,25 @@ public static partial class AsyncTests
                 isAsync = file is FileStream { IsAsync: true };
                 return wrapped = new AsyncOnlyStream(file, canRead: false, canSeek: false);
             });
-            True(isAsync, "the file is opened for asynchronous writing");
+            True(isAsync == AFileSaysThatItIsAsynchronous(), "the file is opened for asynchronous writing");
             AllAre(wrapped!, "SaveAsync(path)", "WriteAsync", "FlushAsync");
         }
         finally { Directory.Delete(folder, recursive: true); }
+    }
+
+    /// <summary>
+    /// What <see cref="FileStream.IsAsync"/> says here of a file that was opened with <see cref="FileOptions.Asynchronous"/>.
+    /// On Linux it is true with .NET 10 and false with .NET 11.
+    /// </summary>
+    private static bool AFileSaysThatItIsAsynchronous()
+    {
+        string path = Path.GetTempFileName();
+        try
+        {
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.None, 1, FileOptions.Asynchronous);
+            return file.IsAsync;
+        }
+        finally { File.Delete(path); }
     }
 
     /// <summary>A synchronization context that counts what is posted to it, as the one of a UI thread would get it.</summary>
