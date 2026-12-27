@@ -17,21 +17,49 @@ public static class HeaderMemoryTests
         return doc;
     }
 
-    [Fact]
-    public static void APassOfTheLayoutStartsWithoutThePagesOfTheOneBefore()
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static List<WeakReference> PartsOf(IReadOnlyList<Document.PageRecord> pages)
     {
-        var doc = WithContents(20, section => section.Footer.AddParagraph("Footer"));
-        var passes = new List<WeakReference>();
-        var alive = new List<int>();
+        var parts = new List<WeakReference> { new(pages) };
+        foreach (var page in pages)
+            foreach (var (part, _, _, _) in page.Drawn())
+            {
+                parts.Add(new(part));
+                if (part is RowFragment row) parts.AddRange(row.Cells.SelectMany(cell => cell.Content).Select(content => new WeakReference(content)));
+            }
+        return parts;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public static void APassOfTheLayoutStartsWithoutAnyPartOfTheOneBefore(bool cutWords)
+    {
+        var doc = WithContents(20, section => section.Footer.AddParagraph("Page ").AddPageNumber());
+        for (int i = 0; i < 20; i++)
+        {
+            var table = doc.Sections[0].AddTable();
+            table.AddColumn(cutWords ? 12 : 300);
+            table.AddColumn();
+            table.AddRow("Unbreakable" + i, "x");
+        }
+        IReadOnlyList<Document.PageRecord>? before = null;
+        var alive = new List<(int Alive, int Of)>();
         doc.PassStarts = pages =>
         {
-            GC.Collect();
-            alive.Add(passes.Count(pass => pass.IsAlive));
-            passes.Add(new WeakReference(pages));
+            if (before != null)
+            {
+                var parts = PartsOf(before);
+                before = null;
+                GC.Collect();
+                alive.Add((parts.Count(part => part.IsAlive), parts.Count));
+            }
+            before = pages;
         };
         doc.Render();
-        Assert.True(passes.Count > 1, "The contents list took one pass, so the test shows nothing.");
-        Assert.All(alive, count => Assert.Equal(0, count));
+        Assert.Equal(cutWords, doc.Warnings.Any(warning => warning.Kind == LayoutWarningKind.ColumnTooNarrow));
+        Assert.NotEmpty(alive); // more than one pass
+        Assert.All(alive, pass => Assert.True(pass.Alive == 0 && pass.Of > 60, $"{pass.Alive} of {pass.Of} parts of the pass before are alive"));
     }
 
     private static string Long(string word) => string.Join(' ', Enumerable.Repeat(word, 200));
@@ -137,5 +165,45 @@ public static class HeaderMemoryTests
         Assert.Equal([LayoutWarningKind.ColumnWithoutRoom, LayoutWarningKind.TableMadeNarrower], doc.Warnings.Select(warning => warning.Kind));
         Assert.Contains("leave it 0 of the 300 points", doc.Warnings[0].Message);
         Assert.Contains("room for 200", doc.Warnings[1].Message);
+    }
+
+    [Fact]
+    public static void ASectionListedTwiceShowsTheCountOfEachOfItsRunsWhereTheCountsDoNotSettle()
+    {
+        static string Lines(string text, int count) => string.Join('\n', Enumerable.Range(1, count).Select(i => $"{text}{i:000}"));
+        var doc = new Document { Font = PdfFontFamily.Helvetica };
+        // With a count of two digits its text takes nine pages, and with a count of one digit ten.
+        var section = doc.AddSection();
+        section.Footer.AddParagraph("Of ").AddPageCount();
+        section.AddParagraph(Lines("F", 364));
+        var kept = section.AddParagraph(Lines("K", 46) + "\n");
+        kept.KeepWithNext = true;
+        for (int i = 0; i < 40; i++) kept.AddPageCount().AddText(" ");
+        section.AddParagraph(Lines("N", 3));
+        section.AddParagraph(Lines("T", 10));
+        // The second time it is numbered on from one page, so that its count is ten there and that settles.
+        var between = doc.AddSection();
+        between.FirstPageNumber = 1;
+        between.AddParagraph("Text");
+        doc.Sections.Add(section);
+        var footers = TestSupport.RoundTrip(doc.Render()).Pages.Select(page => PageContent.Of(page).Texts[0].Value).ToList();
+        Assert.Equal([.. Enumerable.Repeat("Of 9", 9), "Text", .. Enumerable.Repeat("Of 10", 9)], footers);
+    }
+
+    [Fact]
+    public static void ATallHeaderOfASectionListedTwiceIsDrawnWholeOnlyOnItsFirstPages()
+    {
+        var doc = new Document { PageSetup = new PageSetup { Size = PageSize.A5 } };
+        var section = doc.AddSection();
+        section.FirstPageNumber = 1;
+        section.Header.AddParagraph(string.Join(' ', Enumerable.Repeat("word", 3000)));
+        for (int i = 0; i < 3; i++) section.AddParagraph("Body").PageBreakBefore = i > 0;
+        doc.Sections.Add(section);
+        var lines = TestSupport.RoundTrip(doc.Render()).Pages.Select(page => PageContent.Of(page).Texts.Count).ToList();
+        // The first page has a header of its own, laid out before it is known that it is too tall.
+        Assert.Equal(6, lines.Count);
+        Assert.Equal(lines[0], lines[1]);
+        Assert.True(lines[2] < lines[1]);
+        Assert.All(lines.Skip(2), count => Assert.Equal(lines[2], count));
     }
 }

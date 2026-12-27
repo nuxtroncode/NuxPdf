@@ -43,7 +43,7 @@ internal sealed class LayoutContext
     public LayoutContext Again => _again is { } again && again.PageCount == PageCount ? again : _again = new LayoutContext { PageCount = PageCount, KnownPages = KnownPages, Document = Document, InCell = true };
     /// <summary>The sections whose header and footer leave no room for the text.</summary>
     public readonly HashSet<Section> WithoutRoom = new();
-    /// <summary>The blocks of headers and footers that are the same on every page, laid out for a page count; as one piece in a section of <see cref="WithoutRoom"/>.</summary>
+    /// <summary>The blocks of headers and footers that are the same on every page, laid out for a run and its page count; in a section of <see cref="WithoutRoom"/> as one piece, for all runs alike (0).</summary>
     public readonly Dictionary<(BlockContainer, int Index, int Run, int PageCount, bool Stacked), List<Fragment>> SameOnEveryPage = new();
     public Document? Document;
     /// <summary>The named styles that paragraphs are formatted by: the document's, or the defaults where there is no document.</summary>

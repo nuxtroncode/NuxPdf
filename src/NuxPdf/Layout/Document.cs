@@ -512,7 +512,8 @@ public sealed class Document
         var result = new List<List<Fragment>>(container.BlockList.Count);
         for (int i = 0; i < container.BlockList.Count; i++)
         {
-            var key = (container, i, ctx.Run, ctx.PageCount, stacked);
+            // The one piece is shared by all runs of a section that is listed twice: only where it is drawn first is all of it drawn.
+            var key = (container, i, stacked ? 0 : ctx.Run, ctx.PageCount, stacked);
             if (!ctx.SameOnEveryPage.TryGetValue(key, out var pieces))
             {
                 ctx.UsedPageNumber = false;
@@ -607,7 +608,9 @@ public sealed class Document
         for (int attempt = 0; ; attempt++)
         {
             var ctx = new LayoutContext { KnownPages = known, PageCounts = guess, Document = this, Tagged = Tagged };
-            pages = null; // the pages of the pass before are let go of, so that only one layout is in memory at a time
+            // The pages of the pass before are let go of, and the lines of theirs with cut words, so that only one layout is in memory at a time.
+            pages = null;
+            cutLines = null;
             pages = Paginate(ctx, guess, style, root, out landed, out counts);
             cutLines = ctx.CutLines;
             bool guessed = counts.SequenceEqual(guess);
