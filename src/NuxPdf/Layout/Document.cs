@@ -983,7 +983,7 @@ public sealed class Document
             // carried block, which then counts as it does when nothing keeps it: blank space moves no heading.
             (double Height, Fragment? Last, bool Links, bool Long) NextBlocksStart(int b, double above)
             {
-                double total = 0, room = bottom - top;
+                double total = 0, room = bottom - top, beforeLastText = 0;
                 Fragment? last = null;
                 bool links = false, cut = false;
                 (double Height, Fragment Last)? uncarried = null;
@@ -1025,17 +1025,20 @@ public sealed class Document
                     bool text = !carried && end is null;
                     if (n > b + 1 && total + start > room + 0.01)
                     {
-                        // More kept text than a page holds is a long chain. Anything else is what the chain ends before.
-                        cut = links && end is null;
+                        // More kept text than a page holds is a long chain. So is kept text that fits on a page, but
+                        // not with the start of what follows it, where that start fits on a page with the last of the
+                        // text. Anything else is what the chain ends before.
+                        cut = links && (end is null || total - beforeLastText + start <= room + 0.01);
                         break;
                     }
+                    if (text) beforeLastText = total;
                     total += start;
                     last = end;
                     if (!carried) uncarried = null;
                     links |= text;
                     if (end != null) break;
                 }
-                if (uncarried is { } alone && !cut) return (alone.Height, alone.Last, links, false);
+                if (uncarried is { } alone && !cut) return (alone.Height, alone.Last, links, links && above + alone.Height > room + 0.01);
                 return (total, last, links, links && (cut || above + total > room + 0.01));
             }
 

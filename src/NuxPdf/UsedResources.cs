@@ -421,6 +421,10 @@ internal sealed class UsedResources
         return _read[stream] = names;
     }
 
+    /// <summary>Whether a stream can have a name in it: false only where it was read whole and does not.</summary>
+    public bool CanName(PdfStream stream, string name) => !_read.TryGetValue(stream, out var known) || known.Doubt is not null || known.All.Contains(name)
+        || !known.From.Equals((stream.RawData, stream.Dictionary.Get("Filter"), stream.Dictionary.Get("DecodeParms")));
+
     private void Hold(long names)
     {
         if ((_held += names) < 1_000_000) return;

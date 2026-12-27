@@ -390,6 +390,138 @@ public static partial class PageBreakTests
     }
 
     [Theory]
+    [InlineData("text", true, false, false, 10)]
+    [InlineData("text", true, false, false, 0)]
+    [InlineData("text", true, false, false, 30)]
+    [InlineData("text", false, false, false, 10)]
+    [InlineData("text", true, true, false, 10)]
+    [InlineData("text", false, true, false, 0)]
+    [InlineData("text", true, false, true, 10)]
+    [InlineData("text", true, true, true, 0)]
+    [InlineData("table", true, false, false, 20)]
+    [InlineData("table", false, true, false, 0)]
+    [InlineData("picture", true, false, false, 10)]
+    [InlineData("picture", false, false, true, 0)]
+    [InlineData("text in a cell", true, false, false, 10)]
+    [InlineData("text in a cell", false, true, false, 0)]
+    public static void HeadingsThatFitOnAPageOnlyWithoutWhatFollowsFillTheirPages(string after, bool spacers, bool a4, bool furniture, int above)
+    {
+        // From 10 to 24 headings, each kept with the next. Some of these runs fit on one page, but not with the
+        // first lines of what follows: such a run cannot be on one page with that either, so it fills its pages as a
+        // longer one does, and no heading is alone on a page. The last heading is on the page of what follows.
+        for (int count = 10; count <= 24; count++)
+        {
+            var pageCounts = new List<int>();
+            foreach (bool kept in new[] { false, true })
+            {
+                var doc = Doc(out var s);
+                if (a4) s.PageSetup = new PageSetup { Size = PageSize.A4 };
+                if (furniture)
+                {
+                    s.Header.AddParagraph("TOP");
+                    s.Footer.AddParagraph("FOOT");
+                }
+                BlockContainer c = s;
+                if (after == "text in a cell")
+                {
+                    var outer = s.AddTable();
+                    outer.AllowRowsToSplit = true;
+                    c = outer.AddRow().AddCell();
+                }
+                if (above > 0) c.AddParagraph(Lines("A", above));
+                for (int i = 1; i <= count; i++)
+                {
+                    c.AddHeading($"HD{i:000}", 2).KeepWithNext = kept;
+                    if (spacers) c.AddSpacer(6);
+                }
+                switch (after)
+                {
+                    case "table":
+                        var t = c.AddTable();
+                        t.AddHeaderRow("TH001");
+                        for (int r = 1; r <= 5; r++) t.AddRow($"N{r:000}");
+                        break;
+                    case "picture":
+                        c.AddImage(PdfImage.FromFile(Asset("logo.png")), 100);
+                        break;
+                    default: c.AddParagraph(Lines("N", 6)); break;
+                }
+                var pages = Pages(doc);
+                pageCounts.Add(pages.Count);
+                if (!kept) continue;
+                string where = $"{count} headings: " + Where(pages, "A", "HD", "TH", "N");
+                True(pages.Count <= pageCounts[0] + 1, $"{pages.Count} pages, and {pageCounts[0]} without keeping; {where}");
+                int last = pages.FindIndex(page => page.Texts.Any(text => text.Shown == $"HD{count:000}"));
+                True(after == "picture" ? pages[last].Pictures.Count == 1 : pages[last].Texts.Any(text => text.Shown == "N001"), $"the last heading is with what follows it; {where}");
+                foreach (var page in pages)
+                {
+                    var shown = page.Texts.Where(text => text.Artifact is null).ToList();
+                    True(shown.Count != 1 || page.Pictures.Count > 0 || !shown[0].Shown.StartsWith("HD"), $"a heading is alone on a page; {where}");
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("a row that needs the page", true)]
+    [InlineData("a row that needs the page", false)]
+    [InlineData("a picture that needs the page", true)]
+    [InlineData("a kept paragraph and a row that have no page together", true)]
+    public static void AFewHeadingsBeforeWhatNeedsThePageStayTogether(string after, bool spacers)
+    {
+        // Three headings fit on a page many times over. What follows them fits on a page too, but not with the
+        // last heading: that makes no long chain of them, and they are not parted at the foot of a page.
+        for (int fill = 38; fill <= 47; fill++)
+        {
+            var doc = Doc(out var s);
+            s.AddParagraph(Lines("A", fill));
+            for (int i = 1; i <= 3; i++)
+            {
+                s.AddHeading($"HD{i:000}", 2);
+                if (spacers) s.AddSpacer(6);
+            }
+            // A paragraph of 36 lines fits on a page with the headings, but not with the row of 200 points after it.
+            bool paragraph = after.StartsWith("a kept paragraph");
+            if (paragraph) Kept(s, "K", 36);
+            if (after == "a picture that needs the page") s.AddImage(Photo, 468);
+            else s.AddTable().AddRow("N001").Height = paragraph ? 200 : 640;
+            var pages = Pages(doc);
+            string where = $"{fill} lines above: {Where(pages, "A", "HD", "K", "N")}";
+            True(pages.Count(page => page.Texts.Any(text => text.Shown.StartsWith("HD"))) == 1, where);
+            if (paragraph) True(pages.Single(page => page.Texts.Any(text => text.Shown == "K001")).Texts.Any(text => text.Shown == "HD003"), where);
+        }
+    }
+
+    [Theory]
+    [InlineData("nothing", 0, 7)]
+    [InlineData("nothing", 10, 7)]
+    [InlineData("a page break", 0, 7)]
+    [InlineData("a picture that needs the page", 0, 7)]
+    [InlineData("a picture that needs the page", 0, 0)]
+    public static void HeadingsALittleLongerThanAPageWithNothingToStayWithFillTheirPages(string after, int above, double space)
+    {
+        // The first heading is not alone on a page with the others on the next: the first page is filled.
+        for (int count = 15; count <= 19; count++)
+        {
+            var doc = Doc(out var s);
+            if (above > 0) s.AddParagraph(Lines("A", above));
+            for (int i = 1; i <= count; i++)
+            {
+                s.AddHeading($"HD{i:000}", 2);
+                if (space > 0) s.AddSpacer(space);
+            }
+            if (after == "a page break") { s.AddPageBreak(); s.AddParagraph("N001"); }
+            if (after == "a picture that needs the page") s.AddImage(Photo, 468);
+            var pages = Pages(doc);
+            string where = $"{count} headings: " + Where(pages, "A", "HD", "N");
+            // A run that fits on a page is on one page, whole. A longer one starts where the text above it ends.
+            var each = pages.Select(page => page.Texts.Count(text => text.Shown.StartsWith("HD"))).ToList();
+            True(each.Contains(count) || each[0] >= 5, where);
+            AllOnce(pages, Bottom, new[] { ("HD", count) }, blankPages: after == "a picture that needs the page" ? 1 : 0);
+        }
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public static void WhatFollowsEndlessSpaceInACellStartsTheNextPage(bool twoCells)

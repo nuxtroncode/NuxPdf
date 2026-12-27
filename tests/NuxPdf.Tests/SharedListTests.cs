@@ -270,11 +270,11 @@ public static class SharedListTests
     {
         byte[] file = Doubtful(how);
         PdfDocument Open(bool strict = false) => PdfDocument.Open(file, new PdfOpenOptions { Strict = strict, MaxDecodedSize = how == "large" ? 1000 : 1 << 20 });
-        void Told(PdfDocument by, string after)
+        void Told(PdfDocument by, string after, int others = 0)
         {
             var warning = by.Warnings.Single(warning => warning.Message.Contains("cannot tell"));
             Equal(PdfWarningKind.StreamNotDecoded, warning.Kind);
-            True(by.Warnings.Count == 1, $"one warning after {after}: {string.Join(" / ", by.Warnings)}");
+            True(by.Warnings.Count == 1 + others, $"one warning, and {others} more, after {after}: {string.Join(" / ", by.Warnings)}");
         }
 
         var part = Part(Open(), 1);
@@ -301,7 +301,9 @@ public static class SharedListTests
             var target = new PdfDocument();
             target.AddPage().Graphics.DrawPage(Open().Pages[1], 0, 0, 100);
             Equal("00 01 02", Marks(target.ToArray()), "drawn:");
-            Told(target, "drawing");
+            // The other says that numbers of marked content may be in the form that could not be read.
+            Told(target, "drawing", how == "deep" ? 0 : 1);
+            Equal(how == "deep" ? 0 : 1, target.Warnings.Count(warning => warning.Message.Contains("/MCID")));
         }
 
         // A file that was opened strict is refused, by every call and not only by the first.

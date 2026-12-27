@@ -36,6 +36,21 @@ internal sealed record ContentEnd(int Unclosed, byte[] Closing, List<int> ExtraR
     public List<int> Artifacts { get; private init; } = [];
 
     /// <summary>
+    /// Where each number of marked content (/MCID) stands: from its slash, and as far as the end of the number. It is one in the dictionary
+    /// right before BDC or DP, and not in a dictionary within that. Not one that may be data of an inline image: see <see cref="NumbersInDoubt"/>.
+    /// </summary>
+    public List<(int From, int To)> Numbers { get; private init; } = [];
+
+    /// <summary>Whether there are numbers, or what looks like them, that are not among the <see cref="Numbers"/>, as they may be data of an inline image.</summary>
+    public bool NumbersInDoubt { get; private init; }
+
+    /// <summary>Puts white space in the place of the <see cref="Numbers"/>, in as many bytes: every other place stays what it was.</summary>
+    public void TakeNumbersOut(Span<byte> content)
+    {
+        foreach (var (from, to) in Numbers) content[from..to].Fill((byte)' ');
+    }
+
+    /// <summary>
     /// Whether what comes after the content is read as if it stood alone, apart from saved states: nothing but those is
     /// open, nothing is in doubt, no operand waits for its operator, and it does not end with an inline image.
     /// </summary>
@@ -73,18 +88,26 @@ internal sealed record ContentEnd(int Unclosed, byte[] Closing, List<int> ExtraR
         int depth = 0, marked = 0, markedAtText = 0, i = 0, perhapsSaved = 0, perhapsRestored = 0, perhapsMarked = 0, perhapsUsed = 0;
         // The operands since the last operator, and where the last and the one before it stand if they are /Artifact.
         int operands = 0, before = -1, last = -1;
+        // Where the /MCID stands that the next object is the number of.
+        int mcid = -1;
+        // The numbers in the last operand, and whether the last object is one of them: a number after it makes it part of something else.
+        var given = new List<(int From, int To)>();
+        bool justGiven = false, numbersInDoubt = false;
         bool inText = false, path = false, lost = false, perhapsText = false, doubtsImages = false;
         void Item(bool name = false)
         {
-            if (within.Count == 0) { operands++; (before, last) = (last, -1); }
+            mcid = -1;
+            justGiven = false;
+            if (within.Count == 0) { given.Clear(); operands++; (before, last) = (last, -1); }
             if (within.Count > 0 && (name || (within[^1] & Odd) != 0)) within[^1] ^= Odd;
         }
         // Behind the last EI, and which of the restores too many come right after one.
         int imageEnd = -1;
         var behind = new List<int>();
         // How everything stood behind the last inline image, until its end is known not to be certain.
-        (int Extra, int Depth, int Marked, bool InText, bool Path, int Artifacts)? atImage = null;
+        (int Extra, int Depth, int Marked, bool InText, bool Path, int Artifacts, int Numbers)? atImage = null;
         var artifacts = new List<int>();
+        var numbers = new List<(int From, int To)>();
         // An operator that one viewer runs and another does not.
         void Perhaps(int op)
         {
@@ -107,6 +130,8 @@ internal sealed record ContentEnd(int Unclosed, byte[] Closing, List<int> ExtraR
             perhapsSaved += Math.Max(0, depth - was.Depth);
             extra.RemoveRange(was.Extra, extra.Count - was.Extra);
             artifacts.RemoveRange(was.Artifacts, artifacts.Count - was.Artifacts);
+            numbersInDoubt |= numbers.Count > was.Numbers;
+            numbers.RemoveRange(was.Numbers, numbers.Count - was.Numbers);
             depth = was.Depth;
             marked = Math.Max(marked, was.Marked);
             if (inText || was.InText) (inText, perhapsText) = (false, true);
@@ -121,11 +146,14 @@ internal sealed record ContentEnd(int Unclosed, byte[] Closing, List<int> ExtraR
             if (IsOfNumber(c))
             {
                 while (++i < d.Length && IsOfNumber(d[i])) { }
+                int numbered = mcid;
+                if (justGiven) given.RemoveAt(given.Count - 1);
                 Item();
                 // "1q" is a number and an operator to one viewer, and a word that means nothing to another.
                 int from = i;
                 while (i < d.Length && kinds[d[i]] == 0) i++;
                 if (i > from) Perhaps(Operator(d[from..i]));
+                else if (numbered >= 0) { given.Add((numbered, i)); justGiven = true; }
                 continue;
             }
             if (c == '%') { while (i < d.Length && d[i] != '\n' && d[i] != '\r') i++; continue; }
@@ -170,6 +198,9 @@ internal sealed record ContentEnd(int Unclosed, byte[] Closing, List<int> ExtraR
             {
                 Item(name: true);
                 if (within.Count == 0 && !lost && d[start..i].SequenceEqual("Artifact"u8)) last = start;
+                // Behind a key, the dictionary is odd.
+                else if (lost) numbersInDoubt |= IsMcid(d[start..i]);
+                else if (within.Count == 1 && within[0] == (Dictionary | Odd) && IsMcid(d[start..i])) mcid = start - 1;
                 continue;
             }
             // No operator that counts here has more than three characters.
@@ -179,7 +210,7 @@ internal sealed record ContentEnd(int Unclosed, byte[] Closing, List<int> ExtraR
             if (within.Count > 0 && (within[^1] & ~Odd) == Image && op == ('I' | 'D' << 8))
             {
                 within.RemoveAt(within.Count - 1);
-                if (AfterImage(d, i) is var after and >= 0) { i = imageEnd = after; atImage = (extra.Count, depth, marked, inText, path, artifacts.Count); }
+                if (AfterImage(d, i) is var after and >= 0) { i = imageEnd = after; atImage = (extra.Count, depth, marked, inText, path, artifacts.Count, numbers.Count); }
                 // What follows may be data of the image or content. A viewer can take an EI for one only before some
                 // operators: EMC is one of them, and does nothing here.
                 else { lost = true; ends.Write("EI EMC "u8); }
@@ -196,6 +227,9 @@ internal sealed record ContentEnd(int Unclosed, byte[] Closing, List<int> ExtraR
             {
                 int tag = (op, operands) switch { ('B' | 'M' << 8 | 'C' << 16, 1) => last, ('B' | 'D' << 8 | 'C' << 16, 2) => before, _ => -1 };
                 if (tag >= 0) artifacts.Add(tag);
+                if (op is ('B' | 'D' << 8 | 'C' << 16) or ('D' | 'P' << 8)) numbers.AddRange(given);
+                given.Clear();
+                justGiven = false;
                 (operands, before, last) = (0, -1, -1);
             }
             switch (op)
@@ -255,6 +289,8 @@ internal sealed record ContentEnd(int Unclosed, byte[] Closing, List<int> ExtraR
         return new ContentEnd(depth + perhapsSaved + perhapsRestored, closing, extra, behind, perhapsRestored)
         {
             Artifacts = artifacts,
+            Numbers = numbers,
+            NumbersInDoubt = numbersInDoubt,
             DoubtsImages = doubtsImages,
             Settled = closing.Length == 0 && perhapsSaved == 0 && perhapsRestored == 0 && operands == 0 && !afterImage && !doubtsImages,
         };
@@ -289,6 +325,9 @@ internal sealed record ContentEnd(int Unclosed, byte[] Closing, List<int> ExtraR
     {
         for (; times > 0; times--) to.Write(what);
     }
+
+    // A name can have any letter as #xx.
+    private static bool IsMcid(ReadOnlySpan<byte> name) => name.SequenceEqual("MCID"u8) || (name.Length > 4 && name.Contains((byte)'#') && Objects.NameText.Written(name) == "MCID");
 
     private static bool OnlyWhite(ReadOnlySpan<byte> d)
     {
