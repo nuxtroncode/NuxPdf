@@ -778,11 +778,13 @@ internal sealed class LineFragment : Fragment
             string text = sb.ToString();
             bool isLink = first.Link != null || first.Target != null;
             var area = new PdfRect(x + first.X, y, width, Height - TrailingSpace);
-            // An exact line height that is less than the size of the text: the area is that of the letters, which reach over the line.
-            if (isLink && area.Height < first.Font.Size)
+            // An exact line height that is less than the size of the text, or so much less than that of larger text beside it
+            // that this text stands beneath the line: the area is that of the letters, which reach over the line.
+            double stands = y + Baseline - first.Style.Rise;
+            if (isLink && (area.Height < first.Font.Size || stands > area.Bottom))
             {
-                double line = y + Baseline - first.Style.Rise, above = Math.Min(y, line - first.Font.Ascent);
-                area = new PdfRect(area.X, above, width, Math.Max(y + area.Height, line + first.Font.Descent) - above);
+                double above = Math.Min(y, stands - first.Font.Ascent);
+                area = new PdfRect(area.X, above, width, Math.Max(y + area.Height, stands + first.Font.Descent) - above);
             }
             // Where the content of a cell is cut off, a link is active only on the part of its text that is shown.
             if (isLink && rc?.Clip is { } clip)
@@ -1234,6 +1236,26 @@ internal sealed class RowFragment : TableRowsFragment
         return Height - least;
     }
 
+    /// <summary>
+    /// How much more room the row needs to start than <see cref="MinimumHeight"/> says, where a cell starts with blank
+    /// space: that height does not count it, and beneath it the first of its text has to fit too. Space taller than the
+    /// limit counts for nothing: what follows it may start the next page.
+    /// </summary>
+    public double SpaceToStart(double limit)
+    {
+        if (!SplitEagerly || !CanSplit) return 0;
+        double first = 0;
+        foreach (var c in Cells)
+        {
+            double space = 0;
+            int k = 0;
+            for (; k < c.Content.Count && c.Content[k] is GapFragment; k++) space += c.Content[k].Height;
+            if (k == 0 || k == c.Content.Count || space > limit) continue;
+            first = Math.Max(first, space + c.Content[k].TopSpace + LeadingKeepHeight(c.Content, k, out _));
+        }
+        return first == 0 ? 0 : Math.Max(0, Math.Min(Height, first + 2 * Padding) - MinimumHeight);
+    }
+
     internal override (Fragment Head, Fragment? Tail)? Divide(double available, Keeping keeping, bool dropSpace, PartsMade made)
     {
         if (!CanSplit) return null;
@@ -1325,8 +1347,10 @@ internal sealed class RowFragment : TableRowsFragment
             bool again = k == 0 && resume == 0;
             bool shorten = dropSpace && LastShown(piece, room + padding + 0.01) > room + padding + 0.01;
             if (!again && (shorten || piece is SpanGroupFragment)) first = piece is TableRowsFragment row ? row.Split(room, dropSpace, made) : piece.Split(room);
+            // Of rows no more than their first piece is placed, also where that alone is taller than the room: placed
+            // whole, they would have every line after the first beneath the page.
             if (shorten && first is { } started
-                && started.Head.Height - started.Head.TrailingSpace <= room + 0.01)
+                && (piece is TableRowsFragment || started.Head.Height - started.Head.TrailingSpace <= room + 0.01))
                 return (new List<Fragment> { started.Head }, Remainder<Fragment>.After(content, resume + 1, started.Tail));
             // Where the page has room for less than its first line, a paragraph goes on a line to a page, as it does
             // outside a table: it never runs whole over the bottom, but on paper that would show no line.

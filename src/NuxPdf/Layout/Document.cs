@@ -987,9 +987,19 @@ public sealed class Document
             // beneath the run, with that of the row's own start. Such a row starts the next page instead, with the
             // rows above it that it is kept with, if it fits on a page beneath its header rows. A taller one starts
             // where it is.
-            double MoreToStart(Fragment? last, double beneath) =>
+            double MoreForLeastHeight(Fragment? last, double beneath) =>
                 last is RowFragment { SplitEagerly: true, CanSplit: true, LeastHeight: > 0 } row && row.Height <= bottom - top - HeaderHeight(row) + 0.01
                     ? row.MoreToStart(beneath + row.MinimumHeight) : 0;
+
+            // The same, and for a row with a cell that starts with a little blank space, where the first of the text beneath
+            // that space has no room: the row would start with its other cells, or its header rows, alone.
+            double MoreToStart(Fragment? last, double beneath)
+            {
+                double more = MoreForLeastHeight(last, beneath);
+                if (more > 0 || last is not RowFragment row) return more;
+                double room = bottom - top - HeaderHeight(row), space = row.SpaceToStart(room / 4);
+                return space > 0 && row.MinimumHeight + space <= room + 0.01 ? space : 0;
+            }
 
             // Height the blocks after index b need in order to begin on the same page: the start of the next block,
             // and where all of that is kept with the block after it, the start of that one too, and so on, as far
@@ -1075,19 +1085,20 @@ public sealed class Document
             {
                 NewPage();
                 openedFor = f;
-                if (f.RepeatOnNewPage != null && LeaveRoom()) foreach (var h in f.RepeatOnNewPage) Place(h, "");
+                if (f.RepeatOnNewPage != null && HeadersLeaveRoom(f)) foreach (var h in f.RepeatOnNewPage) Place(h, "");
+            }
 
-                bool LeaveRoom()
-                {
-                    double room = bottom - top, beneath = room - HeaderHeight(f);
-                    if (f is SpanGroupFragment group)
-                        return group.StartsIn(beneath) || group.StartsWithExactRowTallerThan(room) || (!group.StartsIn(room) && group.PlacedIn(beneath).Reach(beneath) <= beneath + 0.01);
-                    if (f is not RowFragment { CanSplit: true } row) return true;
-                    if (row.MinimumHeight > beneath + 0.01) return false;
-                    // That height counts no space at the start of a cell, and the space may leave no room for what
-                    // follows it. So a row that is divided there is divided to see where what it shows ends.
-                    return row.Height <= beneath + 0.01 || RowFragment.Reach(row.SplitDroppingSpace(beneath)?.Head ?? row, beneath) <= beneath + 0.01;
-                }
+            // Whether the header rows of a fragment are repeated above it on a new page, as said above.
+            bool HeadersLeaveRoom(Fragment f)
+            {
+                double room = bottom - top, beneath = room - HeaderHeight(f);
+                if (f is SpanGroupFragment group)
+                    return group.StartsIn(beneath) || group.StartsWithExactRowTallerThan(room) || (!group.StartsIn(room) && group.PlacedIn(beneath).Reach(beneath) <= beneath + 0.01);
+                if (f is not RowFragment { CanSplit: true } row) return true;
+                if (row.MinimumHeight > beneath + 0.01) return false;
+                // That height counts no space at the start of a cell, and the space may leave no room for what
+                // follows it. So a row that is divided there is divided to see where what it shows ends.
+                return row.Height <= beneath + 0.01 || RowFragment.Reach(row.SplitDroppingSpace(beneath)?.Head ?? row, beneath) <= beneath + 0.01;
             }
 
             // Whether the fragment is rows joined by a cell, taller than a page, of which something can be shown right
@@ -1096,6 +1107,19 @@ public sealed class Document
             bool StartsBeneathHeader(List<Fragment> fragments, int i) =>
                 i > 0 && fragments[i] is SpanGroupFragment { SplitEagerly: true, RepeatOnNewPage: { Count: > 0 } heads } group
                 && ReferenceEquals(fragments[i - 1], heads[^1]) && group.StartsIn(bottom - y);
+
+            // Whether a row of an exact height is taller than the room that its header rows leave it on any page. It runs
+            // over the bottom beneath them then, wherever they are. Header rows that leave no room at all are another matter.
+            bool NeverFitsBeneathHeader(Fragment f) => f is RowFragment { ExactHeight: not null, CanSplit: false } && HeaderHeight(f) is > 0 and var above && above < bottom - top && above + f.Height > bottom - top + 0.01;
+
+            // Whether such a row comes first beneath its header rows, and these start the page. Another page would have
+            // them in the same place: the row is placed here, so that they are not alone on this one.
+            bool SameOnNextPage(List<Fragment> fragments, int i) =>
+                i > 0 && NeverFitsBeneathHeader(fragments[i]) && ReferenceEquals(fragments[i - 1], fragments[i].RepeatOnNewPage![^1]) && y <= top + HeaderHeight(fragments[i]) + 0.01;
+
+            // Whether the fragments start with header rows above such a row: they start a page.
+            bool HeaderStartsPage(List<Fragment> fragments) =>
+                fragments.Find(static f => f.RepeatOnNewPage != null) is { } first && NeverFitsBeneathHeader(first);
 
             for (int b = 0; b < blocks.Count; b++)
             {
@@ -1144,7 +1168,8 @@ public sealed class Document
                         inLong = nextStart.Value.Long || inLongChain && nextStart.Value.Links;
                         inLongChain |= inLong;
                     }
-                    double more = MoreToStart(last, bottom - y - lead - run);
+                    double beneathRun = bottom - y - lead - run, more = MoreToStart(last, beneathRun);
+                    bool movesForLeastHeight = more > 0 && MoreForLeastHeight(last, beneathRun) > 0;
                     run += more;
                     double needed = lead + run;
                     // What it must stay with can never be on one page with it, though the space above it is dropped
@@ -1171,18 +1196,25 @@ public sealed class Document
                         }
                     }
                     if (gaveUp) needed = divisible ? lead + f.MinimumHeight : own;
+                    // Not where a heading is kept with the table: it would be alone then.
+                    if (gaveUp && i == 0 && !atTop && (b == 0 || !endsKept[b - 1]) && HeaderStartsPage(fragments)) needed = double.PositiveInfinity;
 
                     // Space that would be alone on its page is dropped there when what does not fit beneath it is
                     // taller than a page with the space above it, or counts as that, or is a row that could start
                     // beneath the space but for its least height: that starts the page instead. Anything else that
                     // fits on a page still moves to the next one and leaves the space behind, and so does a page break.
-                    if ((lead + run > bottom - top || more > 0 || PageTall(f)) && !atTop && y + needed > bottom + 0.01 && OnlySpace(page))
+                    if ((lead + run > bottom - top || movesForLeastHeight || PageTall(f)) && !atTop && y + needed > bottom + 0.01 && OnlySpace(page))
                     {
                         page.Items.Clear();
                         y = top;
                         atTop = true;
                     }
                     if (!atTop && y + needed > bottom + 0.01 && StartsBeneathHeader(fragments, i)) openedFor = f;
+                    else if (!atTop && y + needed > bottom + 0.01 && SameOnNextPage(fragments, i))
+                    {
+                        openedFor = f;
+                        atTop = true;
+                    }
                     else if (!atTop && y + needed > bottom + 0.01)
                     {
                         // Page-number fields inside the block must reflect the page it actually lands on.

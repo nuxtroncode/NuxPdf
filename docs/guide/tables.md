@@ -399,8 +399,11 @@ taller than a page starts where it is, beneath the header rows, and continues on
 - Where the space at the top of a part of a cell leaves no room for what follows it, the space is
   dropped there, and what follows starts the part. Where it would still run so far past the bottom of
   the page that a line of it is wholly beneath the page, it is divided as it would be at the top of a
-  page, if its first part then fits; otherwise it is placed whole. A row that fits on the
-  next page moves there whole, with its space.
+  page, if its first part then fits; otherwise it is placed whole. A row of a table inside the cell is
+  divided there too where its first part does not fit, if it can be divided. A row that fits on the next page moves there
+  whole, with its space.
+- A row starts at the foot of a page only where the first lines of each cell have room, beneath the space that the cell
+  starts with too. Space taller than a quarter of the page's room does not count.
 - Space alone on a page is dropped where what follows it needs more than a page to start, such as a
   row whose cell keeps all of its lines together: that starts the page instead of the next one. So does
   a row that could be divided beneath the space and moves only for its `MinHeight`. What else fits on a
@@ -411,7 +414,8 @@ taller than a page starts where it is, beneath the header rows, and continues on
   which shows no line, it stays whole.
 - Where the header and footer leave a page less room than a line, or less than a piece that cannot
   be divided, that piece goes on a page of its own and runs over the bottom margin. No warning is
-  given: make the header, footer or margins smaller.
+  given: make the header, footer or margins smaller. Where the `CellPadding` alone takes the room of so low a page, text
+  can be beneath the paper.
 - Each part of a divided cell has its background and all four of its borders.
 - The header rows are repeated above each part of a row, except where they would leave no room for
   its first lines: then the row starts the page without them. Above rows that a cell joins and that
@@ -596,7 +600,8 @@ Row 3 (header rows counted) of a table in the text of a section on page 1, the r
   is plain text of its paragraph.
 - A row with an exact height is never divided between two pages, also when `AllowRowsToSplit` is
   `true`. When it does not fit at the bottom of a page, it moves to the next one whole. A header row
-  with an exact height has that height on every page.
+  with an exact height has that height on every page. A row that has too little room beneath its header rows on any
+  page is placed beneath them all the same and runs over the bottom margin, with a warning.
 - A cell that spans rows is as tall as its rows together. When its content needs more, the last of
   its rows that has no exact height becomes taller. When all of them have one, the content is cut off.
 - Rows that are joined by such a cell stay on one page when they fit on one. (When the cell holds a picture

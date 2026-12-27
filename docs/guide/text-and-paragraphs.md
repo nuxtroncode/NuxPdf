@@ -159,6 +159,8 @@ A measure that can never be meant throws `ArgumentOutOfRangeException` where it 
 size or a `LineSpacing` below 0, a spacer, an image or a text frame of a size below 0, a padding below 0 in a table or a
 text frame, and an indent, a margin or the place of a text frame that is infinite. The space around a paragraph can be negative:
 `SpaceBefore = -6` moves it up.
+An indent is taken as it is, without a warning: text with a `LeftIndent` wider than its table column starts outside the
+column, and one wider than the page puts it off the paper.
 
 `Justify` makes the spaces of a full line wider, so that the line ends at the right edge. The spaces a
 line starts with keep their width, and so do no-break spaces. The last line of a paragraph is not justified, and nor is a line that

@@ -210,11 +210,10 @@ public static class MissingTextTests
     private const double SpacerInside = 630;
 
     [Fact]
-    public static void APieceWhoseFirstPartStillRunsOverIsNotDividedBeneathSpace()
+    public static void ANestedRowGoesOnALineToAPageBeneathSpaceAsItDoesWithoutIt()
     {
-        // The page has room for less than two lines. Beneath a spacer the cell holds a nested row of fifteen
-        // lines: divided, its first part would still run over the bottom, so it is placed whole as before, and
-        // the page count does not grow with the number of its lines.
+        // The page has room for less than two lines. Beneath a spacer the cell holds a nested row of fifteen lines. Placed
+        // whole, thirteen of them would be beneath the paper (NUXPDF-140): it goes on a line to a page, as without the spacer.
         var doc = new Document { Font = PdfFontFamily.Helvetica, FontSize = 9, Tagged = false };
         var section = doc.AddSection();
         section.PageSetup = new PageSetup { Size = new PageSize(474, 37), Margins = new Margins(2), FooterDistance = 5 };
@@ -223,7 +222,7 @@ public static class MissingTextTests
         cell.AddSpacer(29);
         cell.AddTable().AddRow(string.Join("\n", Enumerable.Range(1, 15).Select(i => $"L{i:00}")), "Beside");
         var pages = PageContent.OfAll(doc.Render().ToArray());
-        Equal(1, pages.Count, "pages: " + string.Join(" | ", pages.Select(page => page.AllText)));
+        Assert.Equal(Enumerable.Range(1, 15).Select(i => $"L{i:00}"), pages.Select(page => Assert.Single(page.Texts, text => text.Value.StartsWith('L') && text.Y < 37).Value));
     }
 
     [Fact]
