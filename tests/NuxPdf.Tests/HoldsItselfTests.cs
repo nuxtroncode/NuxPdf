@@ -948,6 +948,30 @@ public static class HoldsItselfTests
             Assert.Contains("so page 3, which leads to it, cannot be imported.", Assert.Throws<InvalidOperationException>(() => new PdfDocument().ImportPages(source, first, 4 - first)).Message);
     }
 
+    /// <summary>An element whose own content was on a removed page stays for what is in the elements beneath it, however deep, and one with nothing else goes.</summary>
+    [Fact]
+    public static void AnElementStaysForWhatIsBeneathIt()
+    {
+        var doc = new PdfDocument();
+        var section = doc.Structure.Root.AddChild("Sect");
+        var alone = doc.Structure.Root.AddChild("Note");
+        var text = section.AddChild("Div").AddChild("P");
+        void Mark(PdfPage page, PdfStructureElement element) { page.Graphics.BeginMarkedContent(element); page.Graphics.EndMarkedContent(); }
+        Mark(doc.AddPage(), text);
+        var second = doc.AddPage();
+        Mark(second, section);
+        Mark(second, alone);
+        doc.RemovePage(1);
+        var types = new List<string>();
+        void Walk(PdfObject? kid)
+        {
+            if (kid?.Resolve() is PdfArray list) foreach (var one in list.Items) Walk(one);
+            else if (kid?.Resolve() is PdfDictionary element) { types.Add(element.GetName("S")!); Walk(element["K"]); }
+        }
+        Walk(PdfDocument.Open(doc.ToArray()).Catalog.GetDict("StructTreeRoot")!["K"]);
+        Equal("Document Sect Div P", string.Join(' ', types));
+    }
+
     /// <summary>On a small stack too, where a method that calls itself for each level ends the process.</summary>
     [Fact]
     public static void StructureElementsAreFiveHundredDeepAtTheMost() => WithAStackOf(256 << 10, () =>

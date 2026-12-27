@@ -98,7 +98,7 @@ A file made with `Merge` has no title and no language: set `Info.Title` and `Lan
 
 So do the parts of a print job (`/DPart`): a file for a printer can divide its pages into parts, one for each
 recipient, with a record of whom each is for (`/DPM`). A page that names its part would bring the records of all,
-so the record of its own part stays behind as well.
+so the record of its own part stays behind as well, and so does a link that leads to a part.
 
 What a page itself holds comes along, whatever it does. A link or a button on it can run a script, start a program,
 send a form to an address or open another file, and so can opening the page (`/AA`). NuxPdf runs none of it, takes none
@@ -363,7 +363,7 @@ A removed page is not in the saved file at all. What else goes with it, and what
   [share one list of them](#pages-that-share-one-list-of-pictures-and-fonts). In such a file the first save
   after a page was removed reads the content of the pages that stay;
 - the parts of a print job (`/DPartRoot`) that only had removed pages, with what they say of whom they were for. A
-  part that keeps some of its pages begins and ends with those.
+  part that keeps some of its pages begins and ends with those. A link to a part that goes is removed too.
 
 Saving always writes the whole file anew, so no earlier copy of the page is left in it. Parts of a
 document that are not tied to a page are not edited: the document's metadata, attached files, scripts,

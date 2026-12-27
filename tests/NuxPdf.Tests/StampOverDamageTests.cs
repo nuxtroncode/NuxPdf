@@ -311,6 +311,19 @@ public static class StampOverDamageTests
         Equal(1600, drawn.InkIn(RedAt).Pixels, "pixels of the first:");
     }
 
+    /// <summary>A Q too many in a page would give back the state from before its content, and a fence around it has one to give: the square would be black and twice as large.</summary>
+    [Fact]
+    public static void DrawingBeneathAPageThatRestoresTooOftenChangesNothingOnIt()
+    {
+        byte[] file = Page("", "1 0 0 rg 0.5 0 0 0.5 0 0 cm Q 10 10 50 50 re f");
+        Equal(625, IndependentReader.Render(file).InkIn(new Area(5, 5, 30, 30)).Pixels, "pixels before:");
+        var doc = PdfDocument.Open(file);
+        using (var g = doc.Pages[0].CreateGraphics(PdfContentLayer.Under)) g.DrawRectangle(null, PdfColor.FromRgb(0, 0, 255), 140, 10, 40, 40);
+        var drawn = IndependentReader.Render(doc.ToArray());
+        Equal(625 + 1600, drawn.InkIn().Pixels, "pixels in all:");
+        Equal(((byte)255, (byte)0, (byte)0), drawn.Pixel(20, 45), "the square of the page:");
+    }
+
     /// <summary>Two pages have one list of annotations. A link that is put on one of them is on that one.</summary>
     [Fact]
     public static void ALinkIsOnOnePageWhereTwoShareTheirAnnotations()

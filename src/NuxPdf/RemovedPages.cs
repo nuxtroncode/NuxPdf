@@ -191,6 +191,7 @@ internal sealed class RemovedPages
             if (PruneTree(tree, "Names", OnRemovedPage, _visited) is { Empty: true, Changed: true }) names.Remove("Dests");
         }
 
+        RemoveParts();   // before the links, which can lead to one
         RemoveLinks();
 
         // The bookmarks are pruned where they are kept, and written as every save writes them. A bookmark of a
@@ -236,7 +237,6 @@ internal sealed class RemovedPages
         }
 
         if (_fieldWent) _held.Add(_doc.XfaTakenOut);
-        RemoveParts();
         var read = new UsedResources();
         FindWhatOnlyRemovedPagesShow(read);
         if (_kinds.Count > 0 || _own.Count > 0) TakeOutOfLists(read);
@@ -674,7 +674,7 @@ internal sealed class RemovedPages
         return seen;
     }
 
-    // A link that leads to a removed page is removed, as it is when a page is imported without its target.
+    // A link that leads to a removed page, or to a part of a print job that goes, is removed, as it is when a page is imported without its target.
     private void RemoveLinks()
     {
         foreach (var page in _doc.Pages)
@@ -683,7 +683,8 @@ internal sealed class RemovedPages
             int removed = annots.Items.RemoveAll(item =>
             {
                 if (item.Resolve() is not PdfDictionary annotation || annotation.GetName("Subtype") != "Link") return false;
-                if (!LeadsToGone(annotation["Dest"]) && !LeadsToGone(annotation["A"])) return false;
+                if (!LeadsToGone(annotation["Dest"]) && !LeadsToGone(annotation["A"]) && !(annotation.GetDict("A") is { } action
+                    && action.Entries.Any(entry => PdfDocument.LeadsToPart(action, entry.Key) && IsPartThatGoes(entry.Value, link: true)))) return false;
                 Gone(annotation, "StructParent");   // so that its tag goes with it
                 _liveAnnotations.Remove(annotation);
                 return true;

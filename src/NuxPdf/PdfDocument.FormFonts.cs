@@ -128,7 +128,7 @@ public sealed partial class PdfDocument
             ulong? print = null;
             // How much is compared in full, for all the names together.
             int left = (int)Math.Min(MostCompared, _mayCompare);
-            if (theirs is not null && ours?.Get(name) is not null)
+            if (theirs is not null && ours is not null && (ours.Get(name) is not null || IsMissing(kind, name, theirs)))
             {
                 // Many forms can each have another font under one name: only one that may be the same is compared.
                 if (!_prints.TryGetValue(theirs.Resolve(), out print)) _prints[theirs.Resolve()] = print = Print(theirs);

@@ -435,6 +435,32 @@ public static class MergedFieldLookTests
         }
     }
 
+    /// <summary>A field lacks its font, and many forms bring the same font under that name: it comes once, under another name, whether the field is of the file or came first.</summary>
+    [Theory, InlineData(false), InlineData(true)]
+    public static void AFontThatAFieldLacksComesOnceFromManyForms(bool imported)
+    {
+        var doc = PdfDocument.Open(Form("", Times, ["first /DA (/F1 14 Tf 0 g)"]));
+        if (imported) { var target = new PdfDocument(); target.ImportPages(doc); doc = target; }
+        for (int i = 0; i < 5; i++)
+        {
+            doc.ImportPages(PdfDocument.Open(Simple("c" + i, Courier)));
+            doc.ImportPages(PdfDocument.Open(Simple("t" + i, Times)));
+        }
+        Equal("none", FontOf(doc, "first"));
+        for (int i = 0; i < 5; i++) Equal("Courier Times-Roman", FontOf(doc, "c" + i) + " " + FontOf(doc, "t" + i));
+        Equal("F1_2 F1_3", string.Join(' ', FormOf(doc).GetDict("DR")!.GetDict("Font")!.Entries.Keys.Order(StringComparer.Ordinal)));
+    }
+
+    /// <summary>A field that has its font in resources of its own lacks nothing: what comes later keeps its name.</summary>
+    [Fact]
+    public static void AFieldWithResourcesOfItsOwnLacksNoFont()
+    {
+        var doc = PdfDocument.Open(Form("", Times, ["first /DA (/F1 14 Tf 0 g) /DR <</Font <</F1 <</Type /Font /Subtype /Type1 /BaseFont /Times-Roman>>>>>>"]));
+        doc.ImportPages(PdfDocument.Open(Simple("second", Courier)));
+        Equal("Courier", FontOf(doc, "second"));
+        Equal("F1", string.Join(' ', FormOf(doc).GetDict("DR")!.GetDict("Font")!.Entries.Keys));
+    }
+
     /// <summary>
     /// Each of many forms costs what is in it, and not what is in the form they come into. Going through that for each took
     /// 7 seconds and 2 GB for 4,000 forms with two fields.

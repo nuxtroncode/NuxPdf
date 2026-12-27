@@ -26,7 +26,8 @@ for (int i = 0; i < count; i++)
     var used = System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime;
     bool done;
     while (!(done = task.Wait(TimeSpan.FromSeconds(1))) && clock.Elapsed < TimeSpan.FromMinutes(10) && System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime - used < TimeSpan.FromSeconds(60)) { }
-    if (!done) { problems++; Console.WriteLine($"HANG seed {seed} case {i}"); continue; }
+    // It cannot be stopped, and what it goes on using would count for the next ones too.
+    if (!done) { Console.WriteLine($"HANG seed {seed} case {i}: stopped here, after {i} random documents and {problems} other problems"); return 1; }
     if (clock.ElapsedMilliseconds > 3000 && bytes != null) Console.WriteLine($"slow: seed {seed} case {i} took {clock.ElapsedMilliseconds} ms for {PdfDocument.Open(bytes).Pages.Count} pages");
     if (error != null)
     {

@@ -736,7 +736,8 @@ public sealed class PdfPage
         {
             if (item.Resolve() is not PdfDictionary annot || annot.GetName("Subtype") != "Link") return false;
             if (Dangling(annot.Get("Dest"))) return true;
-            return annot.GetDict("A") is { } action && action.GetName("S") == "GoTo" && Dangling(action.Get("D"));
+            // The parts of a print job never come along.
+            return annot.GetDict("A") is { } action && (action.GetName("S") == "GoTo" && Dangling(action.Get("D")) || action.GetName("S") == "GoToDp" && !action.Entries.Keys.Any(key => PdfDocument.LeadsToPart(action, key)));
         });
         if (removed > 0 && annots.Count == 0) Dictionary.Remove("Annots");
     }

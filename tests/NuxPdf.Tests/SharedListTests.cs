@@ -446,6 +446,19 @@ public static class SharedListTests
         Equal(named.Contains("/X1", StringComparison.Ordinal) ? 1 : 0, both.Warnings.Count, "both, a page a call:");
     }
 
+    /// <summary>What the settings of a form name and a page showed that is not there is not told of where a page that is there shows it too.</summary>
+    [Fact]
+    public static void WhatAPageThatStaysShowsTooIsNotToldOf()
+    {
+        var pages = Simple(2);
+        for (int i = 0; i < 2; i++) pages[i] = pages[i] with { OfPage = $"/Resources <</XObject <</X{i} @x0>>>> /Annots [@field{i}]" };
+        var less = PdfDocument.Open(Shared(pages, "own", "/AcroForm <</Fields [@field0 @field1] /DR <</XObject <</X0 @x0>>>>>>", "",
+            ("field0", "<</Type /Annot /Subtype /Widget /FT /Tx /T (a) /Rect [0 0 9 9]>>"), ("field1", "<</Type /Annot /Subtype /Widget /FT /Tx /T (b) /Rect [0 0 9 9]>>")));
+        less.RemovePage(0);
+        Equal("00", Marks(less.ToArray()));
+        Equal(0, less.Warnings.Count, "warnings:");
+    }
+
     // ---- what it costs -------------------------------------------------------------------------------------
 
     /// <summary>
