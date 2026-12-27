@@ -237,10 +237,6 @@ public static class RtfTests
         Equal(edges, string.Join(" ", CellEdges(columns.Select(width => width == 0 ? (double?)null : width).ToArray(), padding)));
 
     [Fact]
-    public static void NoColumnIsMadeWhereTheMarginsLeaveNoPage() =>
-        Assert.Equal(["0"], CellEdges([null, 100], textWidth: -50).Take(1).Select(edge => edge.ToString()));
-
-    [Fact]
     public static void ColumnsWithoutWidthsShareASmallTableAsBefore() =>
         Equal("40 80 120", string.Join(" ", CellEdges([null, null, null], textWidth: 6)));
 
@@ -291,5 +287,74 @@ public static class RtfTests
         // Space that fills the page ends it. Where it cannot, in a cell or a text frame, space too tall for a page is a point high.
         Equal("20 20 20 20 20 1 20 20 12000 31680", string.Join(" ", Regex.Matches(rtf, @"\\sl-(\d+)").Select(match => match.Groups[1].Value)));
         True(Regex.Matches(rtf, @"\\[a-z]+(-?\d+)").All(match => Math.Abs(long.Parse(match.Groups[1].Value)) <= 31_680), "no number is larger");
+    }
+
+    [Theory]
+    [InlineData("a\nb", "a\\line b")]
+    [InlineData("a\u2028b\u2029c", "a\\line b\\line c")]
+    [InlineData("a\n", "a")]
+    [InlineData("a\r\n", "a")]
+    [InlineData("a\r", "a")]
+    [InlineData("a\u2029", "a")]
+    [InlineData("a\n\n", "a\\line ")]
+    [InlineData("a\r\r\n", "a\\line ")]
+    [InlineData("a\r\r", "a\\line ")]
+    [InlineData("a\r\r  ", "a\\line   ")]
+    [InlineData("a\n  ", "a  ")]
+    [InlineData("a\r\n  ", "a  ")]
+    [InlineData("a\r  ", "a  ")]
+    [InlineData("\n", "")]
+    [InlineData("a\n b", "a\\line  b")]
+    public static void AParagraphHasTheLinesOfThePdf(string text, string expected)
+    {
+        var doc = new Document { Font = PdfFontFamily.Helvetica };
+        doc.AddSection().AddParagraph(text);
+        Equal(expected, Regex.Match(doc.ToRtf(), @"\\pard\\plain[^{]*\{\\f0\\fs22\\cf1 (.*)\}\\par").Groups[1].Value);
+    }
+
+    [Theory]
+    [InlineData(new[] { "a", "\n" }, 0)]
+    [InlineData(new[] { "a\r", "\n" }, 0)]
+    [InlineData(new[] { "a\r", "  " }, 0)]
+    [InlineData(new[] { "a\r", "\n  ", "" }, 0)]
+    [InlineData(new[] { "a", "break" }, 0)]
+    [InlineData(new[] { "a\r", "break" }, 0)]
+    [InlineData(new[] { "a", "break", " " }, 0)]
+    [InlineData(new[] { "a", "break", "break" }, 1)]
+    [InlineData(new[] { "a\n", "break" }, 1)]
+    [InlineData(new[] { "a", "break", "b" }, 1)]
+    [InlineData(new[] { "a\r", "b" }, 1)]
+    public static void ALineBreakThatEndsAParagraphOfSeveralTextsIsNotWritten(string[] texts, int breaks)
+    {
+        var doc = new Document { Font = PdfFontFamily.Helvetica };
+        var p = doc.AddSection().AddParagraph();
+        foreach (string text in texts) if (text == "break") p.AddLineBreak(); else p.AddText(text);
+        Equal(breaks, Regex.Count(doc.ToRtf(), @"\\line "));
+    }
+
+    [Fact]
+    public static void TheTitleAndAMarkerAreOneLine()
+    {
+        var doc = new Document { Title = "One\r\ntwo\nthree\rfour\u2028five", Author = "A\nB", Subject = "C\u2029D" };
+        doc.AddSection().AddParagraph("text").ListMarker = "1\n2";
+        string rtf = doc.ToRtf();
+        Assert.Contains("{\\title One two three four five}", rtf);
+        Assert.Contains("{\\author A B}{\\subject C D}", rtf);
+        Assert.Contains("1 2\\tab }", rtf);
+        Assert.DoesNotContain("\\line ", rtf);
+    }
+
+    [Fact]
+    public static void WhereTheMarginsLeaveNoWidthColumnsAndPicturesStillHaveOne()
+    {
+        var doc = new Document { PageSetup = new PageSetup { Size = new PageSize(100, 300), Margins = new Margins(60) } };
+        var s = doc.AddSection();
+        var t = s.AddTable();
+        t.AddColumn(); t.AddColumn(30);
+        t.AddRow("a", "b");
+        s.AddImage(PdfImage.FromFile(Asset("logo.png")));
+        var edges = Regex.Matches(doc.ToRtf(), @"\\cellx(-?\d+)").Select(m => int.Parse(m.Groups[1].Value)).ToList();
+        True(edges.Count == 2 && edges[0] > 0 && edges[1] > edges[0], $"the edges of the cells: {string.Join(", ", edges)}");
+        Assert.Matches(@"\\picwgoal[1-9]", doc.ToRtf());
     }
 }
