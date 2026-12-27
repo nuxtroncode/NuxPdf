@@ -184,6 +184,8 @@ handout.Save("two-to-a-sheet.pdf");
   `g.DrawRectangle(null, PdfColor.White, x, y, width, height)` first.
 - It looks as it does by itself, whatever was drawn before it: colors, pens and fonts that you used change nothing in it.
   `SetOpacity` before it fades it as a whole, as it does a picture: what is covered on the page stays covered.
+  A page that blends with what is beneath it (Multiply, Lighten and the like) and is drawn with an opacity has other
+  colors there in some viewers: where they have to be the same everywhere, draw it without an opacity.
 - Its text stays text, and the page is in the file once, on however many pages it is drawn. What you draw on it
   afterwards does not show: call `DrawPage` again for that. The call ends the graphics that are open on the page.
 - Only what is on the page is drawn. Its links, comments, stamps and form fields are not, nor its tags and their
