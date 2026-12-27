@@ -109,15 +109,15 @@ public readonly record struct PdfColor
 /// <param name="Color">The color of the line.</param>
 /// <param name="Width">The width of the line in points, 0 or more. Zero is the thinnest line a viewer or printer can
 /// draw.</param>
-/// <exception cref="ArgumentOutOfRangeException">The width is below 0, infinite or not a number.</exception>
+/// <exception cref="ArgumentOutOfRangeException">The width is below 0, larger than 2,147,483,647 or not a number.</exception>
 public sealed record PdfPen(PdfColor Color, double Width = 1)
 {
-    private readonly double _width = CheckWidth(Width);
-    private static double CheckWidth(double width) => GivenNumber.Size(width, "The width of a pen", nameof(Width));
+    private readonly double _width = CheckWidth(Width, nameof(Width));
+    private static double CheckWidth(double width, string parameter) => GivenNumber.Size(width, "The width of a pen", parameter);
 
     /// <summary>The width of the line in points, 0 or more. Zero is the thinnest line a viewer or printer can draw.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is below 0, infinite or not a number.</exception>
-    public double Width { get => _width; init => _width = CheckWidth(value); }
+    /// <exception cref="ArgumentOutOfRangeException">The value is below 0, larger than 2,147,483,647 or not a number.</exception>
+    public double Width { get => _width; init => _width = CheckWidth(value, nameof(Width)); }
 
     // Never written to and never handed out, so a pen made from this one with "with" can share the array.
     private readonly double[]? _dashes;
@@ -126,7 +126,7 @@ public sealed record PdfPen(PdfColor Color, double Width = 1)
     /// Alternating dash and gap lengths in points; null or an empty array for a solid line. The pen keeps a copy of the array it is
     /// given and gives out a copy, so changing either array afterwards does not change the pen.
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">A length is below 0, infinite or not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A length is below 0, larger than 2,147,483,647 or not a number.</exception>
     /// <exception cref="ArgumentException">Every length is 0, which would draw nothing.</exception>
     public double[]? DashPattern
     {
@@ -146,8 +146,8 @@ public sealed record PdfPen(PdfColor Color, double Width = 1)
     internal ReadOnlySpan<double> Dashes => _dashes;
 
     /// <summary>Makes a solid black pen of a width in points, 1 when none is given.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The width is below 0, infinite or not a number.</exception>
-    public static PdfPen Black(double width = 1) => new(PdfColor.Black, width);
+    /// <exception cref="ArgumentOutOfRangeException">The width is below 0, larger than 2,147,483,647 or not a number.</exception>
+    public static PdfPen Black(double width = 1) => new(PdfColor.Black, CheckWidth(width, nameof(width)));
 
     /// <summary>
     /// Two pens are equal when they have the same color, the same width and the same dash and gap lengths,

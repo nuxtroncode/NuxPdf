@@ -78,7 +78,8 @@ public sealed class Table<T> : Table
     /// <exception cref="ArgumentException"><paramref name="value"/> gives a list or a task; there is a
     /// <paramref name="format"/> and it gives a type that has none, such as a text; or <paramref name="cell"/> is async.</exception>
     /// <exception cref="InvalidOperationException">The table has a row made from an object: add the columns first.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is below 0, above 2,147,483,647 or not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is below 0, above 2,147,483,647 or not a number, or
+    /// <paramref name="alignment"/> is not one of <see cref="TextAlignment"/>.</exception>
     public TableColumn AddColumn<TValue>(string header, Func<T, TValue> value, string? format = null, double? width = null, TextAlignment? alignment = null, Action<TableCell, T>? cell = null)
     {
         ArgumentNullException.ThrowIfNull(header);
@@ -109,7 +110,8 @@ public sealed class Table<T> : Table
     /// <exception cref="ArgumentNullException"><paramref name="header"/> or <paramref name="cell"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="cell"/> is async: the table does not wait for it.</exception>
     /// <exception cref="InvalidOperationException">The table has a row made from an object: add the columns first.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is below 0, above 2,147,483,647 or not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is below 0, above 2,147,483,647 or not a number, or
+    /// <paramref name="alignment"/> is not one of <see cref="TextAlignment"/>.</exception>
     public TableColumn AddColumn(string header, Action<TableCell, T> cell, double? width = null, TextAlignment alignment = TextAlignment.Left)
     {
         ArgumentNullException.ThrowIfNull(header);
@@ -195,10 +197,12 @@ public sealed class Table<T> : Table
     /// <exception cref="InvalidOperationException">The value or the cell of a column could not be made. The message names the
     /// object, by its number among those of this table, and the column; <see cref="Exception.InnerException"/> is what was thrown.</exception>
     /// <exception cref="OperationCanceledException">The function of a column threw it: it comes through as it is.</exception>
-    public TableRow AddRow(T item)
+    public TableRow AddRow(T item) => AddRow(item, nameof(item));
+
+    private TableRow AddRow(T item, string parameter)
     {
         int number = _objects + 1;
-        if (item is null) throw new ArgumentNullException(nameof(item), $"Object {number} of this table is null.");
+        if (item is null) throw new ArgumentNullException(parameter, $"Object {number} of this table is null.");
         // It is added when it is whole.
         var row = new TableRow { Table = this };
         foreach (var column in ColumnList)
@@ -251,7 +255,7 @@ public sealed class Table<T> : Table
         int rows = RowList.Count, objects = _objects, count = 0;
         try
         {
-            foreach (var item in items) { AddRow(item); count++; }
+            foreach (var item in items) { AddRow(item, nameof(items)); count++; }
         }
         catch
         {

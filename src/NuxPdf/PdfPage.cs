@@ -437,8 +437,10 @@ public sealed class PdfPage
     /// The page was given, through <see cref="Dictionary"/>, a box with a number beyond 2,147,483,647 either way,
     /// and the page is turned so that this number is written here. Drawing up to such an edge throws the same.
     /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="layer"/> is not one of <see cref="PdfContentLayer"/>.</exception>
     public PdfGraphics CreateGraphics(PdfContentLayer layer = PdfContentLayer.Over)
     {
+        GivenNumber.OneOf(layer, "The layer to draw on", nameof(layer));
         using var turn = Document.TakeTurn();
         // A page of a file is given a size that can be drawn on, where the file gave it another.
         CheckSize();
@@ -798,7 +800,7 @@ public sealed class PdfPage
     /// written as a slash; everywhere else it is percent-encoded. Percent codes already in it are not encoded a second time. A relative address keeps its text, with the
     /// characters an address may not hold percent-encoded.
     /// </param>
-    /// <exception cref="ArgumentOutOfRangeException">A number of the area is infinite or not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A number of the area is infinite, not a number, or larger than a number of a PDF can be, 3.403E+38.</exception>
     public void AddLink(PdfRect area, string url)
     {
         ArgumentNullException.ThrowIfNull(url);
@@ -845,14 +847,14 @@ public sealed class PdfPage
     /// <param name="targetTop">Distance from the top of that page, as it is shown, to scroll to.</param>
     /// <exception cref="ArgumentNullException"><paramref name="target"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="target"/> belongs to another document.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">A number of the area, or <paramref name="targetTop"/>, is infinite or not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A number of the area, or <paramref name="targetTop"/>, is infinite, not a number, or larger than a number of a PDF can be, 3.403E+38.</exception>
     public void AddLink(PdfRect area, PdfPage target, double targetTop = 0)
     {
         ArgumentNullException.ThrowIfNull(target);
         if (!ReferenceEquals(target.Document, Document))
             throw new ArgumentException($"The page belongs to another document. A link leads to a page of its own document: copy the page with {nameof(PdfDocument.ImportPages)}, which returns the copies, and link to the copy.", nameof(target));
         CheckLinkArea(area);
-        GivenNumber.Finite(targetTop, "The place on the page that a link leads to", nameof(targetTop));
+        GivenNumber.InFile(targetTop, "The place on the page that a link leads to", nameof(targetTop));
         using var turn = Document.TakeTurn();
         AddPageLink(area, null).SetTarget(target, targetTop);
     }
@@ -860,7 +862,7 @@ public sealed class PdfPage
     private static void CheckLinkArea(PdfRect area)
     {
         foreach (double number in (ReadOnlySpan<double>)[area.X, area.Y, area.Width, area.Height])
-            GivenNumber.Finite(number, "A number of the area of a link", nameof(area));
+            GivenNumber.InFile(number, "A number of the area of a link", nameof(area));
     }
 
     /// <summary>Creates a link whose target is filled in later (for forward references).</summary>

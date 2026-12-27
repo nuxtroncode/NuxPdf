@@ -176,7 +176,7 @@ public sealed class ParagraphStyle
     /// <summary>The font family of the text. Null (the default) takes it from the style this one is based on.</summary>
     public PdfFontFamily? Font { get => _font; set => _font = Changed(value); }
     /// <summary>The font size in points. Null (the default) takes it from the style this one is based on.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is below 0, infinite or not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is below 0, larger than 2,147,483,647 or not a number.</exception>
     public double? Size { get => _size; set => _size = GivenNumber.Size(Changed(value), "The size of text", nameof(value)); }
     /// <summary>The colour of the text. Null (the default) takes it from the style this one is based on.</summary>
     public PdfColor? Color { get => _color; set => _color = Changed(value); }
@@ -196,30 +196,31 @@ public sealed class ParagraphStyle
     /// for paragraphs that nothing else aligns: a cell with an alignment, or a column that is centred or
     /// right-aligned, comes first.
     /// </summary>
-    public TextAlignment? Alignment { get => _alignment; set => _alignment = Changed(value); }
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="TextAlignment"/>.</exception>
+    public TextAlignment? Alignment { get => _alignment; set => _alignment = Paragraph.CheckAlignment(Changed(value)); }
     /// <summary>Space above the paragraph, in points.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is less than -2,147,483,647 or not a number.</exception>
     public double? SpaceBefore { get => _spaceBefore; set => _spaceBefore = Changed(value) is { } given ? Paragraph.CheckSpaceBefore(given) : null; }
     /// <summary>Space beneath the paragraph, in points. A paragraph without a style has 6.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is less than -2,147,483,647 or not a number.</exception>
     public double? SpaceAfter { get => _spaceAfter; set => _spaceAfter = Changed(value) is { } given ? Paragraph.CheckSpaceAfter(given) : null; }
     /// <summary>Multiplier applied to the font's natural line height, 0 or more.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is below 0, infinite or not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is below 0, larger than 2,147,483,647 or not a number.</exception>
     public double? LineSpacing { get => _lineSpacing; set => _lineSpacing = Changed(value) is { } spacing ? Paragraph.CheckLineSpacing(spacing) : null; }
     /// <summary>
     /// Fixed distance in points from one line to the next, which replaces <see cref="LineSpacing"/>. Null takes
     /// it from the style this one is based on; 0 says that there is no fixed distance, whatever that style says.
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is larger than 2,147,483,647 or not a number.</exception>
     public double? LineHeight { get => _lineHeight; set => _lineHeight = Paragraph.CheckLineHeight(Changed(value)); }
     /// <summary>Distance in points from the left edge of the text area to the paragraph.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is infinite or not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is beyond 2,147,483,647 either way, or not a number.</exception>
     public double? LeftIndent { get => _leftIndent; set => _leftIndent = Changed(value) is { } given ? Paragraph.CheckLeftIndent(given) : null; }
     /// <summary>Distance in points from the paragraph to the right edge of the text area.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is infinite or not a number.</exception>
     public double? RightIndent { get => _rightIndent; set => _rightIndent = Changed(value) is { } indent ? Paragraph.CheckRightIndent(indent) : null; }
     /// <summary>How far in points the first line starts right of the left indent; a negative value lets it hang to the left.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is infinite or not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is beyond 2,147,483,647 either way, or not a number.</exception>
     public double? FirstLineIndent { get => _firstLineIndent; set => _firstLineIndent = Changed(value) is { } given ? Paragraph.CheckFirstLineIndent(given) : null; }
     /// <summary>Keeps the paragraph on the same page as the block that follows. The heading styles have it on.</summary>
     public bool? KeepWithNext { get => _keepWithNext; set => _keepWithNext = Changed(value); }
@@ -233,7 +234,7 @@ public sealed class ParagraphStyle
     /// </summary>
     public Borders? Borders { get => _borders; set => _borders = Changed(value); }
     /// <summary>Space in points between each border line and the text.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is infinite or not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is larger than 2,147,483,647, infinite or not a number.</exception>
     public double? Padding { get => _padding; set => _padding = Changed(value) is { } padding ? Paragraph.CheckPadding(padding) : null; }
     /// <summary>
     /// Tab stops for tab characters in the text. While the list is empty, the stops of the style this one is

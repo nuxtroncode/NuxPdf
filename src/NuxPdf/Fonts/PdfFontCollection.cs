@@ -482,7 +482,7 @@ public sealed class PdfFontCollection
 
     private PdfFontFamily Named(string name, string parameter)
     {
-        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(name, parameter);
         var table = Volatile.Read(ref _table);
         return Find(table, name) ?? throw NotFound(table, name);
     }
@@ -517,7 +517,7 @@ public sealed class PdfFontCollection
     /// <param name="size">The size in points, 0 or more.</param>
     /// <param name="bold">True for bold.</param>
     /// <param name="italic">True for italic.</param>
-    /// <exception cref="ArgumentOutOfRangeException">The size is below 0, infinite or not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The size is below 0, larger than 2,147,483,647 or not a number.</exception>
     /// <exception cref="PdfFontNotFoundException">No font of that name is registered.</exception>
     /// <exception cref="IOException">The file of the font is gone, cut short or another font by the time the font is first used.</exception>
     /// <exception cref="PdfNotSupportedException">The file of the font is damaged by the time the font is first used.</exception>

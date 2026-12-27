@@ -256,9 +256,9 @@ are embedded with it, because another page may have been given the same ones in 
 | `page.Graphics` | The page is taller than the limit, or wider than it when it is turned |
 
 A size that can never be meant is refused before anything is drawn, where it is given: `new PdfFont(face, size)`
-with a size, and `PdfPen` with a width or a length of a dash, that is below 0, NaN or infinite. So are a dash
-pattern of nothing but zeros (`ArgumentException`), and an area or a target of `page.AddLink` that holds NaN or an
-infinite number.
+with a size, and `PdfPen` with a width or a length of a dash, that is below 0, NaN, infinite or beyond the limit.
+So are a dash pattern of nothing but zeros (`ArgumentException`), an alignment or a layer that is not one of the values there are,
+and an area or a target of `page.AddLink` that holds NaN, an infinite number or one beyond 3.403E+38, the largest number of a PDF.
 
 Colors and `SetOpacity` have limits of their own: from 0 to 1.
 
