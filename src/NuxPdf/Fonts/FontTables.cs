@@ -115,11 +115,13 @@ internal sealed class CharacterMap
     /// </summary>
     internal static int Score(int platform, int encoding, int format) => (platform, encoding, format) switch
     {
-        (3, 10, 12) or (0, 4, 12) or (0, 6, 12) => 4,
-        (3, 1, 4) => 3,
-        (0, _, 4) => 2,
-        (3, 0, 4) => 1,
-        (3, 1, 6) or (0, not 5, 6) => 0,
+        (3, 10, 12) or (0, 4, 12) or (0, 6, 12) => 5,
+        (3, 1, 4) => 4,
+        (0, _, 4) => 3,
+        (3, 0, 4) => 2,
+        // Formats that belong to another encoding. They read the same, and are used where there is nothing better.
+        (3, 1, 12) or (0, not 5, 12) or (3, 10, 4) => 1,
+        (3, 1 or 10, 6) or (0, not 5, 6) => 0,
         _ => -1,
     };
 
