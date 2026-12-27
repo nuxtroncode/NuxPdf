@@ -65,7 +65,7 @@ the PDFs, above all that of `vague`.
 
 ## What it needs
 
-Linux, bash, git and the .NET 10 SDK; `qpdf`; `pdftotext` and `pdftoppm` from Poppler (the `pdftotext`
+Linux, bash, git, the .NET 11 SDK to pack NuxPdf and the .NET 10 runtime beside it; `qpdf`; `pdftotext` and `pdftoppm` from Poppler (the `pdftotext`
 of Xpdf has no `-bbox`); `verapdf` on the `PATH`; Java, and `NUXPDF_PDFBOX_JAR` with the path of PDFBox's jar.
 `.github/workflows/ci.yml` has the versions CI uses. When a tool is missing, `check` says so, judges
 nothing and records nothing.

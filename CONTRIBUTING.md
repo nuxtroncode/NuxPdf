@@ -55,12 +55,23 @@ output are named where the checking is described.
     dotnet test
     dotnet run --project samples/Demo -- tests/assets out
 
+The package has two builds of NuxPdf, one for .NET 10 and one for .NET 11, made from the same code with the same public
+names and the same behaviour. Which SDK you have decides what those commands do:
+
+- **The .NET 11 SDK, with the .NET 10 runtime beside it,** builds both, and runs the tests and the samples on .NET 10.
+  This is what CI has. Without the .NET 10 runtime the tests of that build run on .NET 11.
+- **The .NET 10 SDK alone** is enough for everyday work: it builds and tests NuxPdf for .NET 10. It cannot make the build
+  for .NET 11, so `dotnet pack` stops and says so, and the package check needs .NET 11 too. CI tests the other build.
+
+`dotnet test -p:TestFramework=net11.0` tests the build for .NET 11, and the same property on `dotnet build` and
+`dotnet run --project samples/Demo` takes it there (`Directory.Build.props`). The two lie beside each other, in a folder each under `tests/NuxPdf.Tests/bin/Release`.
+
 The library has no dependencies outside this repository; keep it that way. Tests use xUnit. If generated PDFs change, also check them
 with an independent tool such as `qpdf --check` and by opening them in a viewer.
 
 CI divides the tests over several jobs; you do not have to. A new test class needs nothing for that.
 `dotnet run --project tools/TestParts -c Release -- run files` runs one part as CI does, after a
-Release build. docs/working-agreement.md, "CI", says how the parts are made.
+Release build, and with `net11.0` at the end the same part for .NET 11. docs/working-agreement.md, "CI", says how the parts are made.
 
 A check that something is fast enough calls `InTime` (`tests/NuxPdf.Tests/TestSupport.cs`), not `True`:
 every comparison of two times, and every limit that is less than about ten times what was measured.
@@ -68,8 +79,8 @@ On GitHub it gives a warning instead of a failure. What does not depend on the m
 memory a call takes or the number of times something is done, is checked with `True` and apart from the
 time, so that it still fails there.
 
-The tests need the .NET 10 SDK as Microsoft builds it, from https://dotnet.microsoft.com/download,
-which CI uses too. It brings its own zlib, and some tests expect the exact bytes, or sizes, that it
+The tests need .NET as Microsoft builds it, from https://dotnet.microsoft.com/download,
+which CI uses too. It brings its own zlib, the same in .NET 10 and .NET 11, and some tests expect the exact bytes, or sizes, that it
 compresses to. Another build, such as a Linux distribution's package that uses the system's zlib,
 compresses differently. The tests that depend on that are then skipped and say why, or run what they
 can first and are reported as skipped; all other tests run. On GitHub Actions they fail instead, so
