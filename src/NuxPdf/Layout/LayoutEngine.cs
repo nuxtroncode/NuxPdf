@@ -156,9 +156,26 @@ internal sealed class RenderContext
     public bool Tagged;
     public readonly Dictionary<object, (PdfPage Page, double Top)> Targets = new();
     public readonly List<(PdfPage.PendingLink Link, object Target, int PageNumber)> PendingLinks = new();
-    /// <summary>The links in the headers and footers of a tagged document, page by page, with the words of each.</summary>
-    public readonly List<((string? Link, object? Target, string Label) Same, PdfPage Page, PdfRef Annot)> FurnitureLinks = new();
+    /// <summary>
+    /// The links in the headers and footers of a tagged document, page by page, with the words each begins with as the program
+    /// gave them: the same on every line and every page of the link.
+    /// </summary>
+    public readonly List<((string? Link, object? Target, string Words) Same, PdfPage Page, PdfRef Annot)> FurnitureLinks = new();
+    private Dictionary<Inline, PdfStructureElement>? _linkTags;
     private readonly List<(int Level, PdfOutlineItem Item)> _outlineStack = new();
+    /// <summary>
+    /// The element of a link in the paragraph with the tag <paramref name="paragraph"/>: one for all the lines, pages and
+    /// formattings of the link (<see cref="Piece.LinkOf"/>). Null where <paramref name="make"/> is false and the link has none yet.
+    /// </summary>
+    public PdfStructureElement? LinkTag(PdfStructureElement paragraph, Inline? link, bool make)
+    {
+        if (link is null) return make ? paragraph.AddChild("Link") : null;
+        // Two texts that hold the same are equal, and are two links all the same.
+        _linkTags ??= new(ReferenceEqualityComparer.Instance);
+        if (_linkTags.TryGetValue(link, out var tag) && ReferenceEquals(tag.Parent, paragraph)) return tag;
+        return make ? _linkTags[link] = paragraph.AddChild("Link") : null;
+    }
+
     /// <summary>The number of the page that is being drawn, counted through the file; the first page is 1.</summary>
     public int PageNumber;
     /// <summary>The number that page shows, which starts again with a section that says so (<see cref="Section.FirstPageNumber"/>).</summary>
@@ -502,8 +519,18 @@ internal sealed class Piece
     public string Text = "";
     public ResolvedStyle Style;
     public PdfFont Font = null!;
-    public string? Link;
-    public object? Target;
+    /// <summary>
+    /// For a piece of a link: what all the pieces of that link have in common, so that the tags have one element for the
+    /// link wherever its lines and its formatting divide it. It is the first of the texts that follow each other with the same
+    /// target and nothing between them, so it has the target of every piece of the link. Null for other text.
+    /// </summary>
+    public Inline? LinkOf;
+    /// <summary>The address that the piece is a link to; null for other text, and for a link to a place in the document.</summary>
+    public string? Link => LinkOf?.Link;
+    /// <summary>What the piece is a link to in the document: the name of a bookmark, or a paragraph. Null for other text.</summary>
+    public object? Target => LinkOf?.Target;
+    /// <summary>For the hyphen that is drawn inside a link, which is no part of the link's area: the link.</summary>
+    public Inline? HyphenOf;
     public double Width, X;
     /// <summary>The kerning between this piece and the one before it in its run, in points. It is not part of <see cref="Width"/>.</summary>
     public double Kern;
@@ -534,7 +561,8 @@ internal sealed class Piece
     /// no comparing.)
     /// </summary>
     public bool Joins(Piece before) =>
-        !IsTab && !before.IsTab && !IsHyphen && (ReferenceEquals(Font, before.Font) || Style == before.Style) && Link == before.Link && Equals(Target, before.Target);
+        !IsTab && !before.IsTab && !IsHyphen && (ReferenceEquals(Font, before.Font) || Style == before.Style)
+        && (ReferenceEquals(LinkOf, before.LinkOf) || Link == before.Link && Equals(Target, before.Target));
 
     /// <summary>
     /// Whether a tab or text is underlined in one stroke with this piece: the two lines are in the same place and look
@@ -714,10 +742,12 @@ internal sealed class LineFragment : Fragment
             if (first.IsHyphen)
             {
                 // The hyphen at a soft hyphen where the line breaks: in the content of its paragraph, read as the
-                // soft hyphen. It is not part of a link or of a link's area.
-                g.Tag(Tag);
-                g.DrawReplacedString(first.Text, LineBreaks.SoftHyphen.ToString(), first.Font, first.Style.Color, x + first.X, y + Baseline - first.Style.Rise);
-                if (under is { } line) { g.DrawLine(line.Pen, line.From, line.At, line.To, line.At); under = null; }
+                // soft hyphen. Inside a link it is content of the link's element, where it is in the text, and not part of the link's area.
+                var ofLink = tagged && Tag != null && first.HyphenOf != null ? rc!.LinkTag(Tag, first.HyphenOf, make: false) : null;
+                g.Tag(ofLink is null ? Tag : null);
+                if (ofLink is null) g.DrawReplacedString(first.Text, LineBreaks.SoftHyphen.ToString(), first.Font, first.Style.Color, x + first.X, y + Baseline - first.Style.Rise);
+                else g.DrawReplacedString(first.Text, LineBreaks.SoftHyphen.ToString(), first.Font, first.Style.Color, x + first.X, y + Baseline - first.Style.Rise, ofLink);
+                if (under is { } line) { g.Tag(ofLink); g.DrawLine(line.Pen, line.From, line.At, line.To, line.At); under = null; }
                 i++;
                 continue;
             }
@@ -756,8 +786,10 @@ internal sealed class LineFragment : Fragment
             // it would have no words to describe it.
             string label = isLink ? PdfFontFace.WithoutSteering(text).Trim() : "";
             isLink = label.Length > 0;
-            // A link gets its own structure element so the annotation can be tied to its text.
-            PdfStructureElement? linkTag = isLink && Tag != null && tagged ? Tag.AddChild("Link") : null;
+            // A link gets its own structure element so the annotation can be tied to its text: one for the whole link, with the
+            // text and the area of each line and each formatting it has (ISO 14289-1, 7.18.5). What is blank of a link that
+            // has begun is content of that element too, so that it is read where it is.
+            PdfStructureElement? linkTag = Tag != null && tagged && (isLink || first.LinkOf != null) ? rc!.LinkTag(Tag, first.LinkOf, isLink) : null;
             g.Tag(linkTag ?? Tag);
             // The space that the line is broken at, or that a tab stands for, behind the last letter: a reader that goes by the
             // tags sees neither the end of a line nor the gap of a tab (ISO 32000-1, 14.8.2.5). It has no part in the layout and shows nothing.
@@ -781,7 +813,7 @@ internal sealed class LineFragment : Fragment
                     annot = pending.Annot;
                 }
                 if (annot != null && linkTag != null) linkTag.AddAnnotation(g.Page, annot);
-                else if (annot != null && tagged && rc!.Furniture != null) rc.FurnitureLinks.Add(((first.Link, first.Target, label), g.Page, annot));
+                else if (annot != null && tagged && rc!.Furniture != null) rc.FurnitureLinks.Add(((first.Link, first.Target, first.LinkOf!.Text), g.Page, annot));
             }
             i = j;
         }
@@ -1881,7 +1913,7 @@ internal static class LayoutEngine
 
     private enum TokenKind { Word, Space, Break, Tab }
     /// <summary>A word of the text; <paramref name="Field"/> says whether it is the page count or a page reference, which the last pass may write again.</summary>
-    private readonly record struct Token(TokenKind Kind, string Text, ResolvedStyle Style, string? Link, object? Target, InlineKind Field = InlineKind.Text);
+    private readonly record struct Token(TokenKind Kind, string Text, ResolvedStyle Style, Inline? LinkOf, object? Target, InlineKind Field = InlineKind.Text);
 
     private static IEnumerable<Token> Tokenize(Paragraph p, LayoutContext ctx, ResolvedStyle baseStyle)
     {
@@ -1889,9 +1921,13 @@ internal static class LayoutEngine
         // start of the next text, or a line break that was added after it. So it waits for what follows.
         bool returned = false;
         int taken = 0; // the marks an inline starts with that went to the word before it
+        // The link that the texts before this one are, where they follow each other with one target and nothing between them.
+        Inline? linkOf = null;
         for (int n = 0; n < p.Inlines.Count; n++)
         {
             var inline = p.Inlines[n];
+            if (inline.Link is null && inline.Target is null || inline.Kind == InlineKind.PageNumber) linkOf = null;
+            else if (linkOf is null || linkOf.Link != inline.Link || !Equals(linkOf.Target, inline.Target)) linkOf = inline;
             var style = inline.Style?.ApplyTo(baseStyle) ?? baseStyle;
             string text = inline.Text;
             object? target = inline.Target;
@@ -1939,7 +1975,7 @@ internal static class LayoutEngine
                 if (c == ' ')
                 {
                     while (i < text.Length && text[i] == ' ') i++;
-                    yield return new Token(TokenKind.Space, text[start..i], style, inline.Link, target);
+                    yield return new Token(TokenKind.Space, text[start..i], style, linkOf, target);
                 }
                 else
                 {
@@ -1948,7 +1984,7 @@ internal static class LayoutEngine
                     string? marks = i == text.Length && inline.Kind == InlineKind.Text ? MarksAfter(p, ref n, ref taken, style, inline, baseStyle) : null;
                     // Only now, with its marks: how many of them were taken is counted in the text as it is.
                     word = LineBreaks.WithoutHidden(word + marks);
-                    if (word.Length > 0) yield return new Token(TokenKind.Word, word, style, inline.Link, target, inline.Kind);
+                    if (word.Length > 0) yield return new Token(TokenKind.Word, word, style, linkOf, target, inline.Kind);
                     if (marks is not null) break;
                 }
             }
@@ -2095,11 +2131,11 @@ internal static class LayoutEngine
 
         // A piece of text that follows the piece made before it. Where the two are in one run, the font's
         // kerning between them is measured, as it is drawn.
-        Piece MakePiece(string text, ResolvedStyle s, string? link, object? target, bool space)
+        Piece MakePiece(string text, ResolvedStyle s, bool space, Inline? linkOf)
         {
             var font = FontOf(s);
             text = font.Face.Joined(text);
-            var pc = new Piece { Text = text, Style = s, Font = font, Link = link, Target = target, Width = font.MeasureWidth(text), IsSpace = space };
+            var pc = new Piece { Text = text, Style = s, Font = font, LinkOf = linkOf, Width = font.MeasureWidth(text), IsSpace = space };
             if (before is null || !pc.Joins(before)) drawnBefore = -1;
             int first = Piece.Drawn(font.Face, text, last: false);
             if (first >= 0)
@@ -2131,7 +2167,7 @@ internal static class LayoutEngine
             // A font without "-" draws no hyphen there: the soft hyphen is a place to break, not a character of the text.
             if (softHyphen != null && softHyphen.Font.Face.Has('-'))
             {
-                var hyphen = new Piece { Text = "-", Style = softHyphen.Style, Font = softHyphen.Font, Width = HyphenWidth(softHyphen), IsHyphen = true };
+                var hyphen = new Piece { Text = "-", Style = softHyphen.Style, Font = softHyphen.Font, HyphenOf = softHyphen.LinkOf, Width = HyphenWidth(softHyphen), IsHyphen = true };
                 current.Add(hyphen);
                 usedWidth += hyphen.Width;
             }
@@ -2253,7 +2289,7 @@ internal static class LayoutEngine
                     if (from > 0 || to < pc.Text.Length)
                     {
                         string sub = pc.Text[from..to];
-                        part = new Piece { Text = sub, Style = pc.Style, Font = pc.Font, Link = pc.Link, Target = pc.Target, IsSpace = pc.IsSpace, Width = pc.Font.MeasureWidth(sub), Kern = pc.Kern };
+                        part = new Piece { Text = sub, Style = pc.Style, Font = pc.Font, LinkOf = pc.LinkOf, IsSpace = pc.IsSpace, Width = pc.Font.MeasureWidth(sub), Kern = pc.Kern };
                         int first = Piece.Drawn(face, sub, last: false);
                         if (first < 0) part.Kern = 0;
                         else if (from > 0) part.Kern = drawnBefore >= 0 ? ctx.Kerning(face, drawnBefore, first) * pc.Font.Size : 0;
@@ -2318,7 +2354,7 @@ internal static class LayoutEngine
         // A piece made of a part of another, which keeps its kerning where it starts with the other's start.
         Piece Part(Piece pc, int from, int to) => new()
         {
-            Text = pc.Text[from..to], Style = pc.Style, Font = pc.Font, Link = pc.Link, Target = pc.Target, IsSpace = pc.IsSpace,
+            Text = pc.Text[from..to], Style = pc.Style, Font = pc.Font, LinkOf = pc.LinkOf, IsSpace = pc.IsSpace,
             Number = pc.Number is { } own ? own with { DigitsBefore = own.DigitsBefore + from } : null,
             Width = pc.Font.MeasureWidth(pc.Text[from..to]), Kern = from == 0 ? pc.Kern : 0, BreakAfter = to == pc.Text.Length && pc.BreakAfter,
         };
@@ -2414,10 +2450,10 @@ internal static class LayoutEngine
         {
             switch (t.Kind)
             {
-                case TokenKind.Space: PlaceGroup(); pendingSpaces.Add(MakePiece(t.Text, t.Style, t.Link, t.Target, true)); break;
+                case TokenKind.Space: PlaceGroup(); pendingSpaces.Add(MakePiece(t.Text, t.Style, true, t.LinkOf)); break;
                 case TokenKind.Word:
                     bool ownPage = t.Field == InlineKind.PageNumber;
-                    group.Add(MakePiece(t.Text, t.Style, t.Link, ownPage ? null : t.Target, false));
+                    group.Add(MakePiece(t.Text, t.Style, false, t.LinkOf));
                     if (ownPage && ctx.InCell && !ctx.InFurniture)
                     {
                         group[^1].Number = new(int.Parse(t.Text), t.Target!);
@@ -2602,6 +2638,8 @@ internal static class LayoutEngine
         var exact = new double?[t.RowList.Count]; // the height of each row that has an exact one
         var covered = new int[columnCount]; // rows still covered by a span from above, per column
         var spanning = new List<(int Row, RowFragment.CellBox Box)>();
+        // In a tagged document: the cells that are joined with cells of rows further down, each with the first row it does not reach.
+        List<(int End, RowFragment.CellBox Box)>? joinedDown = null;
         List<CutColumn>? cutColumns = null;
 
         // What an image without a width in a row beneath the header rows leaves room for: the header rows that are
@@ -2685,6 +2723,8 @@ internal static class LayoutEngine
                 if (rowSpan > 1)
                 {
                     spanning.Add((r, box));
+                    // No more of these at a time than the table has columns.
+                    if (box.Tag != null) (joinedDown ??= new()).Add((r + rowSpan, box));
                     for (int k = 0; k < span; k++) covered[col + k] = rowSpan - 1;
                 }
                 frag.Cells.Add(box);
@@ -2721,6 +2761,21 @@ internal static class LayoutEngine
                 while (col < columnCount && coveredNow[col] > 0) col++;
                 if (col >= columnCount) break;
                 AddBox(null);
+            }
+            // A row that cells joined from above cover wholly has no cell of its own. To the tags it is no row: an element for
+            // it would be a row of no columns, and the cells that cover it are joined over one row fewer (ISO 14289-1, 7.2).
+            joinedDown?.RemoveAll(joined => joined.End <= r);
+            if (frag.Cells.Count == 0 && frag.RowTag != null)
+            {
+                frag.RowTag = null;
+                foreach (var (_, box) in joinedDown ?? [])
+                {
+                    if (box.Tag?.Attributes is not { } attributes) continue;
+                    long joined = attributes.GetInt("RowSpan", 1) - 1;
+                    if (joined > 1) attributes.Set("RowSpan", joined);
+                    else attributes.Remove("RowSpan");
+                    if (!attributes.ContainsKey("RowSpan") && !attributes.ContainsKey("ColSpan") && !attributes.ContainsKey("Scope")) box.Tag.Attributes = null;
+                }
             }
             rows.Add(frag);
         }

@@ -36,6 +36,8 @@ internal sealed class PageContent
     {
         /// <summary>The text a reader is told the run stands for (/ActualText of the marked content it is in), innermost; null where none is given.</summary>
         public string? ActualText { get; init; }
+        /// <summary>The number of the marked content the run is in (/MCID), by which a tag names it as its content; null where it has none.</summary>
+        public int? Mcid { get; init; }
         /// <summary>
         /// Where each character of the run starts, from the left edge of the paper. A font of the fourteen standard
         /// ones that the file gives no widths for is measured by the widths every reader has for it.
@@ -175,7 +177,7 @@ internal sealed class PageContent
     {
         var state = new State();
         var saved = new Stack<State>();
-        var marked = new Stack<(string Tag, string? Artifact, string? Actual)>();
+        var marked = new Stack<(string Tag, string? Artifact, string? Actual, int? Mcid)>();
         var operands = new List<object>();
         // The path that is being built: each part is a rectangle or a row of points joined by straight lines.
         var path = new List<(bool IsRectangle, List<(double X, double Y)> Points)>();
@@ -260,7 +262,7 @@ internal sealed class PageContent
             if (Math.Abs(endY - y) > 0.0001) throw new NotSupportedException("Text that is not level is not read.");
             double size = state.FontSize * Math.Abs(matrix.D);
             Texts.Add(new Text(text.ToString(), x, y, widthKnown ? endX - x : double.NaN, size, font.Ascent / 1000 * size, font.Descent / 1000 * size,
-                state.FillColor, font.Name, state.Clip, Tag(), Artifact()) { ActualText = marked.FirstOrDefault(entry => entry.Actual != null).Actual, Starts = starts, EndBeforeLast = OnPaper(matrix, beforeLast, 0).X });
+                state.FillColor, font.Name, state.Clip, Tag(), Artifact()) { ActualText = marked.FirstOrDefault(entry => entry.Actual != null).Actual, Mcid = marked.FirstOrDefault(entry => entry.Mcid != null).Mcid, Starts = starts, EndBeforeLast = OnPaper(matrix, beforeLast, 0).X });
             textMatrix = new Matrix(1, 0, 0, 1, advance, 0).Then(textMatrix);
         }
 
@@ -313,7 +315,7 @@ internal sealed class PageContent
                 case "Tj": Show(new[] { operands[0] }); break;
                 case "TJ": Show((List<object>)operands[0]); break;
 
-                case "BMC": marked.Push((((PdfName)operands[0]).Value, ((PdfName)operands[0]).Value == "Artifact" ? "" : null, null)); break;
+                case "BMC": marked.Push((((PdfName)operands[0]).Value, ((PdfName)operands[0]).Value == "Artifact" ? "" : null, null, null)); break;
                 case "BDC":
                 {
                     string tag = ((PdfName)operands[0]).Value;
@@ -321,7 +323,8 @@ internal sealed class PageContent
                     if (tag == "Artifact") artifact = operands[1] is Dictionary<string, object> properties && properties.GetValueOrDefault("Subtype") is PdfName kind ? kind.Value : "";
                     string? actual = operands[1] is Dictionary<string, object> { } spoken && spoken.GetValueOrDefault("ActualText") is byte[] said
                         ? said is [0xFE, 0xFF, ..] ? Encoding.BigEndianUnicode.GetString(said, 2, said.Length - 2) : Encoding.Latin1.GetString(said) : null;
-                    marked.Push((tag, artifact, actual));
+                    int? mcid = operands[1] is Dictionary<string, object> { } numbered && numbered.GetValueOrDefault("MCID") is double number ? (int)number : null;
+                    marked.Push((tag, artifact, actual, mcid));
                     break;
                 }
                 case "EMC":
