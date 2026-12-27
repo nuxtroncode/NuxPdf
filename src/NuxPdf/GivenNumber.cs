@@ -52,10 +52,19 @@ internal static class GivenNumber
     public static double Space(double value, string what, string parameter) =>
         value >= -Most ? value : throw Refuse(value, what, parameter, $"a number from -{Most} up");
 
-    /// <summary>A place that is written into the file and not into a page: at most as large as a number of a PDF can be.</summary>
+    /// <summary>
+    /// The most that a size or a place read from a file comes to, rounded up: two numbers of a file apart from each other,
+    /// each of which is at most <see cref="Objects.PdfNumber.LargestFloat"/> either way.
+    /// </summary>
+    internal const double MostFromFile = 6.81e38;
+
+    /// <summary>
+    /// A place that is written into the file and not into a page. Whatever was read from a file is taken, such as the
+    /// height of a page: what is larger than a number of a PDF can be is written as the largest there is.
+    /// </summary>
     public static double InFile(double value, string what, string parameter) =>
-        Math.Abs(value) <= Objects.PdfNumber.LargestReal ? value
-            : throw Refuse(value, what, parameter, string.Create(CultureInfo.InvariantCulture, $"a number of at most {Objects.PdfNumber.LargestReal} either way, the largest that a PDF can hold"));
+        Math.Abs(value) <= MostFromFile ? value
+            : throw Refuse(value, what, parameter, string.Create(CultureInfo.InvariantCulture, $"a number of at most {MostFromFile} either way, the most that a place in a PDF comes to"));
 
     /// <summary>One of the values of an enum that has a name. Not for flags, which are added together.</summary>
     public static T OneOf<T>(T value, string what, string parameter) where T : struct, Enum =>

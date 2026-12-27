@@ -258,7 +258,8 @@ are embedded with it, because another page may have been given the same ones in 
 A size that can never be meant is refused before anything is drawn, where it is given: `new PdfFont(face, size)`
 with a size, and `PdfPen` with a width or a length of a dash, that is below 0, NaN, infinite or beyond the limit.
 So are a dash pattern of nothing but zeros (`ArgumentException`), an alignment or a layer that is not one of the values there are,
-and an area or a target of `page.AddLink` that holds NaN, an infinite number or one beyond 3.403E+38, the largest number of a PDF.
+and an area or a target of `page.AddLink` that holds NaN, an infinite number or one beyond 6.81E+38 either way,
+the most that a place in a PDF comes to.
 
 Colors and `SetOpacity` have limits of their own: from 0 to 1.
 

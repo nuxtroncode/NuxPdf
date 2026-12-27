@@ -32,7 +32,7 @@ public sealed class PdfOutlineItem
 
     /// <summary>Makes a bookmark that leads to a page. It is put into an outline with <c>Items.Add</c>, or beneath another bookmark with <c>Children.Add</c>.</summary>
     /// <exception cref="ArgumentNullException">The title or the page is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="top"/> is infinite, not a number, or larger than a number of a PDF can be, 3.403E+38.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="top"/> is infinite, not a number, or beyond 6.81E+38 either way, the most that a place in a PDF comes to.</exception>
     public PdfOutlineItem(string title, PdfPage page, double top = 0)
         : this((page ?? throw new ArgumentNullException(nameof(page))).Document, new PdfDictionary(), null)
     {
@@ -98,7 +98,7 @@ public sealed class PdfOutlineItem
     /// its target where that gives a place on the page, and is 0 otherwise.
     /// </summary>
     /// <exception cref="InvalidOperationException">It is set to another value while <see cref="Page"/> is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">The value is infinite, not a number, or larger than a number of a PDF can be, 3.403E+38.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is infinite, not a number, or beyond 6.81E+38 either way, the most that a place in a PDF comes to.</exception>
     public double Top
     {
         get
@@ -145,7 +145,7 @@ public sealed class PdfOutlineItem
     /// <summary>Adds a bookmark beneath this one, after those that are there.</summary>
     /// <exception cref="ArgumentException">The page belongs to another document.</exception>
     /// <exception cref="InvalidOperationException">The document would have more than 1,000,000 bookmarks.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="top"/> is infinite, not a number, or larger than a number of a PDF can be, 3.403E+38.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="top"/> is infinite, not a number, or beyond 6.81E+38 either way, the most that a place in a PDF comes to.</exception>
     public PdfOutlineItem Add(string title, PdfPage page, double top = 0) => PdfOutline.Add(Children, Document, title, page, top);
 
     /// <summary>
@@ -348,7 +348,7 @@ public sealed class PdfOutline
     /// <summary>Adds a bookmark at the top level, after those that are there.</summary>
     /// <exception cref="ArgumentException">The page belongs to another document.</exception>
     /// <exception cref="InvalidOperationException">The document would have more than 1,000,000 bookmarks.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="top"/> is infinite, not a number, or larger than a number of a PDF can be, 3.403E+38.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="top"/> is infinite, not a number, or beyond 6.81E+38 either way, the most that a place in a PDF comes to.</exception>
     public PdfOutlineItem Add(string title, PdfPage page, double top = 0) => Add(Items, Document, title, page, top);
 
     internal static PdfOutlineItem Add(Collection<PdfOutlineItem> to, PdfDocument document, string title, PdfPage page, double top)

@@ -12,9 +12,9 @@ public static class GivenNumberTests
 {
     private const double Nan = double.NaN, Inf = double.PositiveInfinity;
     // The largest number of a page, and of a file (NUXPDF-218): one beyond it was taken, and saving failed or wrote what strict mode refuses.
-    private const double Most = int.MaxValue, MostInFile = 3.403e38, Beyond = 2147483648;
+    private const double Most = int.MaxValue, MostInFile = 6.81e38, Beyond = 2147483648;
     private static readonly double[] NoSize = [-1, -0.001, Nan, Inf, -Inf, Beyond], NoWidth = [-1, -0.001, Nan, Inf, -Inf], NoSizeOrEndless = [-1, -0.001, Nan, -Inf], NotFinite = [Nan, Inf, -Inf],
-        NoPlace = [Nan, Inf, -Inf, Beyond, -Beyond], NoSpace = [Nan, -Inf, -Beyond], NoHeight = [Nan, Beyond, 1e300], NotInFile = [Nan, Inf, -Inf, 1e300, -1e300, 3.5e38], NotANumber = [Nan];
+        NoPlace = [Nan, Inf, -Inf, Beyond, -Beyond], NoSpace = [Nan, -Inf, -Beyond], NoHeight = [Nan, Beyond, 1e300], NotInFile = [Nan, Inf, -Inf, 1e300, -1e300, 6.82e38, -6.82e38], NotANumber = [Nan];
 
     /// <summary>One place that takes a number: what it is given, what it holds afterwards, what it refuses and what it takes.</summary>
     private sealed record Place(string Message, string Parameter, Func<double, double?> Give, double[] Refused, double[] Taken);
@@ -40,8 +40,8 @@ public static class GivenNumberTests
         ["AddSpacer"] = () => Made("The height of a spacer", "height", n => new Document().AddSection().AddSpacer(n).Height, NoSizeOrEndless, 0, 20, Inf),
         ["Spacer.Height"] = () => Set("The height of a spacer", new Spacer(5), (s, n) => s.Height = n, s => s.Height, NoSizeOrEndless, 0, 20, Inf),
         ["ImageBlock.Width"] = () => Set("The width of an image", new ImageBlock(PdfImage.FromFile(Asset("logo.png"))), (i, n) => i.Width = n, i => i.Width, NoSizeOrEndless, 0, 20, Inf),
-        ["TextFrame.Width"] = () => Set("The width of a text frame", new TextFrame(), (f, n) => f.Width = n, f => f.Width, NoWidth, 0, 20),
-        ["TextFrame.Height"] = () => Set("The height of a text frame", new TextFrame(), (f, n) => f.Height = n, f => f.Height, NoWidth, 0, 20),
+        ["TextFrame.Width"] = () => Set("The width of a text frame", new TextFrame(), (f, n) => f.Width = n, f => f.Width, NoWidth, 0, 20, 1e300),
+        ["TextFrame.Height"] = () => Set("The height of a text frame", new TextFrame(), (f, n) => f.Height = n, f => f.Height, NoWidth, 0, 20, 1e300),
         ["TableRow.Height"] = () => Set("The height of a table row", new TableRow(), (r, n) => r.Height = n, r => r.Height, NoHeight, 0, -5, 20, Most, Inf),
         ["Paragraph.LineSpacing"] = () => Set("The line spacing of a paragraph", new Paragraph(), (p, n) => p.LineSpacing = n, p => p.LineSpacing, NoSize, 0, 1.5, Most),
         ["ParagraphStyle.LineSpacing"] = () => Set("The line spacing of a paragraph", new Document().Styles.Add("Own"), (p, n) => p.LineSpacing = n, p => p.LineSpacing, NoSize, 0, 1.5, Most),
@@ -69,7 +69,7 @@ public static class GivenNumberTests
         ["TextFrame.Top"] = () => Set("The place of a text frame from the top", new TextFrame(), (o, n) => o.Top = n, o => o.Top, NoPlace, 0, -20, 14, Most, -Most),
         ["TextFrame.Padding"] = () => Set("The padding of a text frame", new TextFrame(), (o, n) => o.Padding = n, o => o.Padding, NoSize, 0, 6, Most),
         ["Table.CellPadding"] = () => Set("The padding of the cells of a table", new Table(), (o, n) => o.CellPadding = n, o => o.CellPadding, NoSize, 0, 6, Most),
-        ["TableColumn.Weight"] = () => Set("The weight of a table column", new TableColumn(), (o, n) => o.Weight = n, o => o.Weight, NoWidth, 0, 0.5, 3),
+        ["TableColumn.Weight"] = () => Set("The weight of a table column", new TableColumn(), (o, n) => o.Weight = n, o => o.Weight, NoWidth, 0, 0.5, 3, 1e300),
         ["TableRow.MinHeight"] = () => Set("The least height of a table row", new TableRow(), (o, n) => o.MinHeight = n, o => o.MinHeight, [Nan, Inf, -Inf, Beyond], 0, -5, 20),
         ["PageSetup.HeaderDistance"] = () => Set("The distance of the header", new PageSetup(), (o, n) => o.HeaderDistance = n, o => o.HeaderDistance, NoPlace, 0, -5, 20, Most, -Most),
         ["PageSetup.FooterDistance"] = () => Set("The distance of the footer", new PageSetup(), (o, n) => o.FooterDistance = n, o => o.FooterDistance, NoPlace, 0, -5, 20, Most, -Most),

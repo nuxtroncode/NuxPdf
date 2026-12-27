@@ -1,5 +1,6 @@
 using System.Reflection;
 using NuxPdf;
+using NuxPdf.Fonts;
 using NuxPdf.Layout;
 using NuxPdf.Objects;
 using Xunit;
@@ -190,10 +191,11 @@ public static class RefusedArgumentTests
     public static void ANumberThatNoPdfCanHoldIsWrittenAsTheLargest()
     {
         var doc = new PdfDocument();
-        doc.AddPage().Dictionary["Own"] = new PdfArray(1e300, -1e300, 3.403e38, 1e17, double.NaN);
+        doc.AddPage().Dictionary["Own"] = new PdfArray(1e300, -1e300, 3.4029e38, 1e17, double.NaN);
         var read = PdfDocument.Open(doc.ToArray(), new PdfOpenOptions { Strict = true });
         var own = read.Pages[0].Dictionary.GetArray("Own")!;
         True(own.Number(0) > 3.402e38 && own.Number(1) < -3.402e38, "written as the largest there is");
+        Equal(3.4029e38, own.Number(2), "one that is read as it is");
         Equal(1e17, own.Number(3));
         Equal(0.0, own.Number(4));
     }
@@ -225,15 +227,132 @@ public static class RefusedArgumentTests
         Equal(2, PdfDocument.Open(joined.ToArray()).Pages.Count);
     }
 
+    /// <summary>What the library reads from a file and hands out can be handed back, however odd the file is; a number like 1e300 is in no file.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(90)]
+    [InlineData(180)]
+    [InlineData(270)]
+    public static void WhatIsReadFromAFileCanBeGivenBack(int turn)
+    {
+        var made = new PdfDocument();
+        var first = made.AddPage();
+        made.Outline.Add("far", first, 100);
+        string text = System.Text.Encoding.Latin1.GetString(SaveOpen(made)), huge = "3" + new string('0', 38), beyond = "1" + new string('0', 39);
+        byte[] File(string from, string to, string at) => System.Text.Encoding.Latin1.GetBytes(System.Text.RegularExpressions.Regex.Replace(
+            System.Text.RegularExpressions.Regex.Replace(text, @"/MediaBox\s*\[[^\]]*\]", $"/Rotate {turn} /MediaBox [{from} {from} {to} {to}]"), @"/XYZ \S+ \S+ ", $"/XYZ {at} {at} "));
+        foreach (var (from, to) in new[] { ("-" + huge, huge), ("-" + beyond, beyond) })
+            foreach (string at in new[] { "-" + beyond, beyond })
+            {
+                var doc = PdfDocument.Open(File(from, to, at));
+                var (page, bookmark) = (doc.Pages[0], doc.Outline.Items[0]);
+                True(page.Height > 5e38 && Math.Max(Math.Abs(bookmark.Top), page.Height) > 5e38, "as odd as it was meant to be");
+                bookmark.Top = bookmark.Top;
+                doc.Outline.Add(bookmark.Title, bookmark.Page!, bookmark.Top);
+                doc.Outline.Add("end", page, page.Height);
+                bookmark.Children.Add(new PdfOutlineItem("beneath", page, -page.Height));
+                page.AddLink(new PdfRect(0, 0, page.Width, page.Height), "https://example.com");
+                page.AddLink(new PdfRect(0, 0, page.Width, page.Height), page, bookmark.Top);
+                var other = new PdfDocument();
+                other.Outline.Add(bookmark.Title, other.AddPage(), bookmark.Top);
+                Assert.Throws<ArgumentOutOfRangeException>(() => doc.Outline.Add("own", page, 1e300));
+                PdfDocument.Open(other.ToArray(), new PdfOpenOptions { Strict = true });
+                // What is written is a number that a PDF can hold, and what is read of it can be given back again.
+                var again = PdfDocument.Open(doc.ToArray(), new PdfOpenOptions { Strict = true });
+                Equal(3, again.Outline.Items.Count);
+                foreach (var item in again.Outline.Items.ToArray()) again.Outline.Add(item.Title, item.Page!, item.Top);
+                var written = again.Pages[0].Dictionary.GetArray("Annots")!;
+                Equal(2, written.Count);
+                foreach (var link in written) foreach (var number in ((PdfDictionary)link.Resolve()).GetArray("Rect")!) True(Math.Abs(((PdfNumber)number).Value) <= 3.403e38, "a number of a PDF");
+                PdfDocument.Merge(again, PdfDocument.Open(doc.ToArray())).ToArray();
+            }
+    }
+
+    [Fact]
+    public static void AnEntryThatIsNullReadsAsNone()
+    {
+        var dictionary = new PdfDictionary();
+        dictionary.Entries["A"] = null!;
+        True(dictionary.Get("A") is null && dictionary.GetArray("A") is null && dictionary.GetName("A") is null, "nothing is there");
+    }
+
     private static byte[] SaveOpen(PdfDocument doc) { doc.CompressObjects = false; return doc.ToArray(); }
 
-    private static byte[] FontWithMap(int platform, int encoding, params int[] map)
+    private static byte[] FontWithMap(int platform, int encoding, params int[] map) => FontWithMaps((platform, encoding, map));
+
+    /// <summary>The font with these character maps and no other, each given as numbers of two bytes.</summary>
+    private static byte[] FontWithMaps(params (int Platform, int Encoding, int[] Map)[] maps)
     {
-        var table = new List<byte> { 0, 0, 0, 1 };
+        var table = new List<byte>();
         void Two(int number) { table.Add((byte)(number >> 8)); table.Add((byte)number); }
-        Two(platform); Two(encoding); Two(0); Two(12);
-        foreach (int number in map) Two(number);
+        Two(0); Two(maps.Length);
+        int at = 4 + 8 * maps.Length;
+        foreach (var (platform, encoding, map) in maps)
+        {
+            Two(platform); Two(encoding); Two(0); Two(at);
+            at += 2 * map.Length;
+        }
+        foreach (int number in maps.SelectMany(one => one.Map)) Two(number);
         return HostileFiles.WithTable(File.ReadAllBytes(Ttf), "cmap", table.ToArray());
+    }
+
+    /// <summary>A map in which the letter A has this glyph, and no other character has one.</summary>
+    private static int[] MapOfA(int format, int glyph) => format switch
+    {
+        4 => [4, 32, 0, 4, 4, 1, 0, 'A', 0xFFFF, 0, 'A', 0xFFFF, (glyph - 'A') & 0xFFFF, 1, 0, 0],
+        6 => [6, 12, 0, 'A', 1, glyph],
+        _ => [12, 0, 0, 28, 0, 0, 0, 1, 0, 'A', 0, 'A', 0, glyph],
+    };
+
+    /// <summary>Every pair of a system and an encoding for Unicode is read in each of the formats 4, 6 and 12.</summary>
+    [Fact]
+    public static void EveryMapForUnicodeIsReadInTheThreeFormats()
+    {
+        foreach (var (platform, encoding) in new[] { (0, 0), (0, 1), (0, 2), (0, 3), (0, 4), (0, 6), (3, 1), (3, 10) })
+            foreach (int format in new[] { 4, 6, 12 })
+            {
+                var bytes = FontWithMap(platform, encoding, MapOfA(format, 36));
+                Equal(36, ((TrueTypeFontFace)PdfFontFace.FromBytes(bytes)).GlyphFor('A'), $"{platform}, {encoding}, {format}:");
+                new PdfFontCollection().AddBytes(bytes);
+            }
+    }
+
+    /// <summary>A font that was read before is read by the same map as before, wherever in the list the others are.</summary>
+    [Theory]
+    [InlineData(3, 1, 4, 3, 1, 6)]
+    [InlineData(3, 10, 12, 3, 1, 6)]
+    [InlineData(3, 0, 4, 0, 3, 6)]
+    [InlineData(3, 0, 4, 0, 3, 12)]
+    [InlineData(3, 1, 4, 3, 10, 4)]
+    [InlineData(3, 1, 4, 0, 3, 12)]
+    [InlineData(0, 3, 4, 3, 1, 12)]
+    [InlineData(3, 1, 12, 3, 1, 6)]
+    public static void TheBetterMapIsUsed(int platform, int encoding, int format, int otherPlatform, int otherEncoding, int otherFormat)
+    {
+        var (better, other) = ((platform, encoding, MapOfA(format, 36)), (otherPlatform, otherEncoding, MapOfA(otherFormat, 37)));
+        Equal(36, ((TrueTypeFontFace)PdfFontFace.FromBytes(FontWithMaps(better, other))).GlyphFor('A'), "first");
+        Equal(36, ((TrueTypeFontFace)PdfFontFace.FromBytes(FontWithMaps(other, better))).GlyphFor('A'), "last");
+    }
+
+    [Fact]
+    public static void TheLastNumberOfARowIsNoCharacter()
+    {
+        var face = (TrueTypeFontFace)PdfFontFace.FromBytes(FontWithMap(3, 1, 6, 16, 0, 0xFFFD, 4, 36, 37, 38, 39));
+        Equal(37, face.GlyphFor(0xFFFE));
+        Equal(0, face.GlyphFor(0xFFFF));
+        Equal(0, face.GlyphFor(0x10000));
+    }
+
+    /// <summary>The list of variants of characters (platform 0, encoding 5) is no character map, whatever its format says.</summary>
+    [Theory]
+    [InlineData(6)]
+    [InlineData(12)]
+    [InlineData(14)]
+    public static void AListOfVariantsIsNoCharacterMap(int format)
+    {
+        var map = MapOfA(format == 14 ? 12 : format, 36);
+        map[0] = format;
+        Equal("Font has no Unicode character map.", Assert.Throws<PdfNotSupportedException>(() => PdfFontFace.FromBytes(FontWithMap(0, 5, map))).Message);
     }
 
     [Theory]

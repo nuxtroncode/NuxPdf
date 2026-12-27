@@ -158,8 +158,8 @@ not fit beneath it, such as a tall table row, stays on its page, which can then 
 A measure that can never be meant throws `ArgumentOutOfRangeException` where it is set: NaN for any of them, a font
 size or a `LineSpacing` below 0, a spacer, an image or a text frame of a size below 0, a padding below 0 in a table or a
 text frame, and an indent, a margin or the place of a text frame that is infinite. So does one that no page can hold:
-a font size, line height, `LineSpacing`, padding or row height above 2,147,483,647, and an indent, a margin or the place of a text
-frame beyond that either way. An alignment that is not one of the values of `TextAlignment` throws the same.
+a font size, line height, `LineSpacing`, padding or finite row height above 2,147,483,647, and a `LeftIndent`, a
+`FirstLineIndent`, a margin or the place of a text frame beyond that either way. An alignment that is not one of the values of `TextAlignment` throws the same.
 The space around a paragraph can be negative: `SpaceBefore = -6` moves it up.
 An indent is taken as it is, without a warning: text with a `LeftIndent` wider than its table column starts outside the
 column, and one wider than the page puts it off the paper.

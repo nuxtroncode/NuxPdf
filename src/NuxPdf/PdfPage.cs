@@ -800,7 +800,7 @@ public sealed class PdfPage
     /// written as a slash; everywhere else it is percent-encoded. Percent codes already in it are not encoded a second time. A relative address keeps its text, with the
     /// characters an address may not hold percent-encoded.
     /// </param>
-    /// <exception cref="ArgumentOutOfRangeException">A number of the area is infinite, not a number, or larger than a number of a PDF can be, 3.403E+38.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A number of the area is infinite, not a number, or beyond 6.81E+38 either way, the most that a place in a PDF comes to.</exception>
     public void AddLink(PdfRect area, string url)
     {
         ArgumentNullException.ThrowIfNull(url);
@@ -847,7 +847,7 @@ public sealed class PdfPage
     /// <param name="targetTop">Distance from the top of that page, as it is shown, to scroll to.</param>
     /// <exception cref="ArgumentNullException"><paramref name="target"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="target"/> belongs to another document.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">A number of the area, or <paramref name="targetTop"/>, is infinite, not a number, or larger than a number of a PDF can be, 3.403E+38.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A number of the area, or <paramref name="targetTop"/>, is infinite, not a number, or beyond 6.81E+38 either way, the most that a place in a PDF comes to.</exception>
     public void AddLink(PdfRect area, PdfPage target, double targetTop = 0)
     {
         ArgumentNullException.ThrowIfNull(target);
