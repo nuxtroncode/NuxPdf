@@ -930,7 +930,9 @@ Repair, TrailerRepaired: The file has no trailer that could be read, which is wh
   the other: the one it was given and 63 such objects. An object that is the first of 64 such objects or
   more, or of some that lead round in a circle, is treated as null, with a warning of the kind
   `ObjectUnreadable`. It is found when something reads the object, and when the file is saved or its
-  pages are imported.
+  pages are imported. An object of this kind that leads somewhere stays what it is when the file is saved
+  and when its pages are imported or merged, without a warning: viewers do not all follow it, so a page
+  would show more, or less, than it did if the object it leads to were written in its place.
 - A page's resources, the fonts and pictures its content names, have to be a dictionary. Where a page
   has a number, an array, `null` or a missing object there instead, it has none of its own: it takes
   those of the group of pages above it, or is saved with empty ones when there are none. This is not
