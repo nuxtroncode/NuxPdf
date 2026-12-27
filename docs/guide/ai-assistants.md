@@ -13,7 +13,7 @@ protects existing PDFs. It does not turn HTML into PDF, read the text of a PDF, 
 [lines and boxes to write in](text-and-paragraphs.md), and tell the user. Never write the code of a PDF file by hand, for this or for
 anything else NuxPdf cannot do.
 
-**NuxPdf needs .NET 10 or later.** In a project for an older version, say so first. Then move it to `net10.0`, or add a small `net10.0` program to the
+**NuxPdf needs .NET 10, .NET 11 or later.** In a project for an older version, say so first. Then move it to `net10.0` or `net11.0`, or add a small `net10.0` program to the
 solution that makes the PDF.
 
 Code needs two `using` lines: `using NuxPdf;` and `using NuxPdf.Layout;`. Write only names that this guide shows or that are in `NuxPdf.xml`,
@@ -46,7 +46,8 @@ dotnet nuget locals global-packages --list
 ```
 
 - `nuxpdf/<version>/docs/guide/` in that folder is the guide. `index.md` lists its pages.
-- `nuxpdf/<version>/lib/net10.0/NuxPdf.xml` has the documentation comments of the public classes and methods.
+- `nuxpdf/<version>/lib/net10.0/NuxPdf.xml` has the documentation comments of the public classes and methods. The file in
+  `lib/net11.0/` is the same.
 
 `<version>`: `dotnet list package` prints it under "Resolved". The file `obj/project.assets.json` says all of this too: the folder
 under `packageFolders`, the files under `libraries`, in `NuxPdf/<version>`.

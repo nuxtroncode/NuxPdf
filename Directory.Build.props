@@ -1,0 +1,10 @@
+<Project>
+  <!-- For the tests, the samples and the tools. The packages in src/ have a file of their own, which takes nothing from here. -->
+  <PropertyGroup>
+    <!-- Which of the two builds of NuxPdf the tests and the samples run with: the one for .NET 10, or, with
+         -p:TestFramework=net11.0, the one for .NET 11. CONTRIBUTING.md, "Building and testing". -->
+    <TestFramework Condition="'$(TestFramework)' == ''">net10.0</TestFramework>
+    <!-- A program for .NET 10 runs on .NET 11 where .NET 10 is not installed, so that either SDK alone is enough to work here. -->
+    <RollForward>Major</RollForward>
+  </PropertyGroup>
+</Project>

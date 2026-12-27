@@ -81,7 +81,7 @@ public static class GuideInPackageTests
         foreach (string said in new[]
         {
             "`using NuxPdf;`", "`using NuxPdf.Layout;`", "\ndotnet nuget locals global-packages --list\n",
-            "`nuxpdf/<version>/docs/guide/`", "`nuxpdf/<version>/lib/net10.0/NuxPdf.xml`", "`dotnet list package` prints it under \"Resolved\"",
+            "`nuxpdf/<version>/docs/guide/`", "`nuxpdf/<version>/lib/net10.0/NuxPdf.xml`", "`lib/net11.0/` is the same", "`dotnet list package` prints it under \"Resolved\"",
             "`obj/project.assets.json`", "`packageFolders`", "`NuxPdf/<version>`", "\n| Do not assume | In NuxPdf |\n",
         })
             True(text.Contains(said, StringComparison.Ordinal), $"ai-assistants.md says {said.Trim()}");

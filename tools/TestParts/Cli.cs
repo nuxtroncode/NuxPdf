@@ -6,28 +6,34 @@ namespace NuxPdf.Tools.TestParts;
 /// <summary>Lists, checks and runs the parts. See Program.cs.</summary>
 public static class Cli
 {
-    private static readonly string TestsAsBuilt = Path.Combine("tests", "NuxPdf.Tests", "bin", "Release", "net10.0", "NuxPdf.Tests.dll");
+    /// <summary>The builds of NuxPdf, each of which the tests can be built for (Directory.Build.props). The first is the default.</summary>
+    public static readonly IReadOnlyList<string> Frameworks = ["net10.0", "net11.0"];
 
     public static int Run(string[] args, TextWriter output)
     {
-        if (args is ["check"]) return Told(Parts.Faults(Parts.All, filter => List(TestsAsBuilt, filter)), output) ? 0 : 1;
-        if (args is not ["run", var name] || Parts.All.FirstOrDefault(part => part.Name == name) is not { } wanted)
+        string framework = args is ["check", var one] ? one : args is ["run", _, var other] ? other : Frameworks[0];
+        string name = args is ["run", var asked, ..] ? asked : "";
+        var wanted = Parts.All.FirstOrDefault(part => part.Name == name);
+        if (args is not (["check"] or ["check", _] or ["run", _] or ["run", _, _]) || (args[0] == "run" && wanted is null) || !Frameworks.Contains(framework))
         {
-            output.WriteLine("Usage: TestParts check | TestParts run <" + string.Join("|", Parts.All.Select(part => part.Name)) + ">");
+            string frameworks = $"[{string.Join("|", Frameworks)}]";
+            output.WriteLine($"Usage: TestParts check {frameworks} | TestParts run <{string.Join("|", Parts.All.Select(part => part.Name))}> {frameworks}");
             return 2;
         }
+        string tests = Path.Combine("tests", "NuxPdf.Tests", "bin", "Release", framework, "NuxPdf.Tests.dll");
 
         // First of all: is every test in one of the parts? Each job asks, so no part can run while another misses a test.
-        if (!Told(Parts.Faults(Parts.All, filter => List(TestsAsBuilt, filter)), output)) return 1;
+        if (!Told(Parts.Faults(Parts.All, filter => List(tests, filter)), output)) return 1;
+        if (wanted is null) return 0;
 
         string[] chosen = [.. Parts.Filter(wanted, Parts.All)];
-        var expected = List(TestsAsBuilt, chosen);
+        var expected = List(tests, chosen);
         string report = Path.Combine(Path.GetTempPath(), $"nuxpdf-test-part-{Guid.NewGuid():N}.xml");
         try
         {
-            output.WriteLine($"Running the part '{name}': {expected.Count} test methods.");
+            output.WriteLine($"Running the part '{name}' for {framework}: {expected.Count} test methods.");
             output.Flush();
-            using var run = Start(TestsAsBuilt, [.. chosen, "-noLogo", "-longRunning", "300", "-result-xml", report], redirect: false);
+            using var run = Start(tests, [.. chosen, "-noLogo", "-longRunning", "300", "-result-xml", report], redirect: false);
             run.WaitForExit();
             var verdict = Verdict.Of(run.ExitCode, File.Exists(report) ? File.ReadAllText(report) : null, expected);
             // On a developer's machine a test that is too slow fails, as it does without this tool.
@@ -76,7 +82,7 @@ public static class Cli
 
     private static Process Start(string tests, IEnumerable<string> arguments, bool redirect)
     {
-        if (!File.Exists(tests)) throw new FileNotFoundException($"There is no {tests}. Build first: dotnet build -c Release. Run this from the root of the repository.");
+        if (!File.Exists(tests)) throw new FileNotFoundException($"There is no {tests}. Build first: dotnet build -c Release, with -p:TestFramework=net11.0 for the tests of the build for .NET 11. Run this from the root of the repository.");
         return Process.Start(new ProcessStartInfo("dotnet", [tests, .. arguments]) { RedirectStandardOutput = redirect, UseShellExecute = false })!;
     }
 }
