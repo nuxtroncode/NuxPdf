@@ -810,7 +810,7 @@ internal sealed class LineFragment : Fragment
             if (isLink && rc?.Clip is { } clip)
             {
                 area = RowFragment.Common(area, clip);
-                if (area.Width <= 0 || area.Height <= 0) isLink = false;
+                if (area.Width <= 0.01 || area.Height <= 0.01) isLink = false; // or as little as sums differ by
             }
             // Nothing of a link that is blank here is shown: a space where the line was broken, for example. An area for
             // it would have no words to describe it.
