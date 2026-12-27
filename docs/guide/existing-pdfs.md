@@ -272,6 +272,13 @@ the pages that share a list for this and looks for the names in it:
 - A document that was opened with `Strict` is refused instead: when such a page is imported, and when the
   document is saved after another page that shares the list was removed. Not for the settings of the form
   fields: they do not make a page doubtful, so with `Strict` that is a warning too.
+- A document opened with `Strict` can also refuse `ImportPages` or `DrawPage` for damage in a page that the
+  call does not bring: NuxPdf reads the lists of resources and of annotations of the other pages too, to tell
+  what belongs to which page. The message of the exception then ends by saying that what was refused is not in
+  the pages that were to be imported or drawn, and which page of the document leads to it. It says so only
+  where NuxPdf can tell: when everything that the pages of the call lead to can be read, and another page
+  leads to an object that is refused in the same words. It does not look into content for this, and in a
+  very large file it may say nothing.
 - When no page is left out, as in `Merge`, the list is copied as it is, and content is not read.
 
 Some programs give each page a list of its own that names the pictures of all pages, and some give each form

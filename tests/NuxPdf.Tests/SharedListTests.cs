@@ -1182,6 +1182,71 @@ public static class SharedListTests
         Equal(0, source.Warnings.Count + target.Warnings.Count, "warnings:");
     }
 
+    /// <summary>
+    /// A source in strict mode refuses an import for damage in a page that is not imported: the lists of resources and of
+    /// annotations of the other pages are read too, to tell what belongs to which page. The refusal then says that the damage
+    /// is not in the pages of the call, and which page leads to it (NUXPDF-200). It says so only where that is known: not when
+    /// a page of the call leads to the damaged object as well, and not for the page that has it.
+    /// </summary>
+    /// <param name="where">
+    /// What of the second page is damaged: an annotation, which is read because a form of the first page draws under a name that its
+    /// list lacks ("annotation"); the list of its annotations ("annotations"); a kind of its resources ("kind"); a form under the name
+    /// that the form of the first page lacks ("form"); or an annotation that the first page lists as well ("both").
+    /// </param>
+    [Theory, InlineData("annotation"), InlineData("annotations"), InlineData("kind"), InlineData("form"), InlineData("both")]
+    public static void ARefusalForDamageInAPageThatIsNotImportedSaysSo(string where)
+    {
+        string deep = new string('[', 230) + "1" + new string(']', 230);
+        var (second, bad) = where switch
+        {
+            "annotations" => ("/Resources <</XObject <</Red @red>>>> /Annots @bad", $"[{deep}]"),
+            "kind" => ("/Resources <</XObject @bad>>", $"<</Red @red /X {deep}>>"),
+            "form" => ("/Resources <</XObject <</Red @red /Lack @bad>>>>", Stream(Form + $" /X {deep}", "0 0 1 1 re f")),
+            _ => ("/Resources <</XObject <</Red @red>>>> /Annots [@bad]", $"<</Type /Annot /Subtype /Square /Rect [0 0 5 5] /X {deep}>>"),
+        };
+        byte[] file = Make([("catalog", "<</Type /Catalog /Pages @pages>>"), ("pages", "<</Type /Pages /Count 3 /Kids [@p0 @p1 @p2]>>"),
+            ("p0", $"<</Type /Page /Parent @pages /MediaBox [0 0 100 100] /Resources <</XObject <</F @f>>>> /Contents @c0 {(where == "both" ? "/Annots [@bad]" : "")}>>"), ("c0", Stream("", "/F Do")),
+            ("p1", $"<</Type /Page /Parent @pages /MediaBox [0 0 100 100] {second} /Contents @c1>>"), ("c1", Stream("", "/Red Do")),
+            ("p2", "<</Type /Page /Parent @pages /MediaBox [0 0 100 100] /Resources <</XObject <</Red @red>>>> /Contents @c1>>"),
+            ("f", Stream(Form + " /Resources <</XObject <</Red @red /Blue @blue>>>>", "% MARK07\n/Lack Do /Red Do")),
+            ("red", Stream(Form, "% MARK01\n1 0 0 rg 0 0 9 9 re f")), ("blue", Stream(Form, "% MARK02\n0 0 1 rg 50 50 9 9 re f")), ("bad", bad)]);
+        const string NotHere = "What was refused is not in the pages that were to be imported or drawn: everything that they lead to can be read.";
+        PdfDocument Strict() => PdfDocument.Open(file, new PdfOpenOptions { Strict = true });
+        string Refused(Action<PdfDocument, PdfDocument> call, PdfDocument? source = null)
+        {
+            var target = new PdfDocument();
+            string message = Assert.Throws<PdfFormatException>(() => call(source ?? Strict(), target)).Message;
+            Equal(0, target.Pages.Count(page => page.Imported), "pages that came:");
+            return message;
+        }
+        var calls = new (string What, Action<PdfDocument, PdfDocument> Call)[]
+        {
+            ("imported", (source, target) => target.ImportPages(source, 0, 1)),
+            ("drawn", (source, target) => target.AddPage(new PageSize(100, 100)).Graphics.DrawPage(source.Pages[0], 0, 0, 100)),
+        };
+        foreach (var (what, call) in calls)
+        {
+            string message = Refused(call);
+            True(message.StartsWith("Object ") && message.Contains("Open it without Strict"), $"{what}, what the source said stays: {message}");
+            if (where == "both") True(!message.Contains(NotHere), $"{what}, nothing is said of another page where a page of the call leads to the damage: {message}");
+            else True(message.EndsWith(NotHere + " It is page 2 of that document that leads to it. NuxPdf also reads the lists of resources and of annotations of the other pages, to tell what belongs to which page."), $"{what}: {message}");
+        }
+        // The page that has the damage, alone and with the first: nothing is said of another page.
+        True(!Refused((source, target) => target.ImportPages(source, 1, 1)).Contains(NotHere), "the damaged page itself");
+        True(!Refused((source, target) => target.ImportPages(source, 0, 2)).Contains(NotHere), "the damaged page with the first");
+        if (where is "annotation" or "form")
+        {
+            // A page that was removed is still read for the name, and has no number.
+            var removed = Strict();
+            removed.RemovePage(1);
+            True(Refused(calls[0].Call, removed).Contains(NotHere + " It is a page that was removed from that document that leads to it."), "after the page was removed");
+        }
+        // Without Strict the page comes, with what it shows.
+        var part = new PdfDocument();
+        part.ImportPages(PdfDocument.Open(file), 0, 1);
+        Equal("01 02 07", Marks(part.ToArray()), "imported without Strict:");
+    }
+
     // ---- lists of the pages' own that name what all pages show (NUXPDF-174) ---------------------------------------
 
     /// <summary>

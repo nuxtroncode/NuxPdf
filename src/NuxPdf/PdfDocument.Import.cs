@@ -156,6 +156,74 @@ public sealed partial class PdfDocument
         /// <summary>Copies pages of the source. It is called on the importer that makes the first copies.</summary>
         public List<PdfPage> Import(List<PdfPage> pages)
         {
+            try { return Copies(pages); }
+            catch (PdfFormatException refusal) when (refusal.IsRefusal)
+            {
+                if (OfAnotherPage(pages.ConvertAll(page => page.Dict), refusal) is { } told) throw told;
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// A refusal by a source in strict mode, with what it does not say itself: that the damage is not in the pages of the call
+        /// but in another page, and in which. A call reads the lists of resources and of annotations of the other pages as well,
+        /// to tell what belongs to which page, so damage there refuses it (NUXPDF-200). Null where that is not known: nothing is
+        /// said unless everything that the pages of the call lead to can be read, and another page leads to an object that is
+        /// refused in the same words. Only objects are read for it, no content, and no more than some hundred thousand.
+        /// </summary>
+        private PdfFormatException? OfAnotherPage(List<PdfDictionary> pages, PdfFormatException refusal)
+        {
+            // Without strict mode a refusal is about a limit, and reading here would add warnings to the source.
+            if (!_source._log.Strict) return null;
+            int left = 200_000;
+            var seen = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
+            var open = new Stack<PdfObject>();
+            // What a page leads to without going through another page: null when all of it can be read, or the refusal that was met. False when it is too much.
+            bool Reads(PdfDictionary page, bool withInherited, out PdfFormatException? met)
+            {
+                met = null;
+                open.Clear();
+                foreach (var (key, value) in page.Entries) if (key != "Parent") open.Push(value);
+                try
+                {
+                    // What the page takes from the nodes above it is its own as well.
+                    for (var (up, steps) = (page.GetDict("Parent"), 0); withInherited && up is not null && steps < 32; up = up.GetDict("Parent"), steps++)
+                        foreach (string key in Inherited) if (up[key] is { } taken) open.Push(taken);
+                    while (open.TryPop(out var at))
+                    {
+                        if (at is not (PdfRef or PdfDictionary or PdfArray or PdfStream) || !seen.Add(at)) continue;
+                        if (--left < 0) return false;
+                        switch (at)
+                        {
+                            case PdfRef named: if (named.Resolve() is var held && !IsPage(held)) open.Push(held); break;
+                            case PdfArray list: foreach (var item in list.Items) open.Push(item); break;
+                            case PdfStream stream: open.Push(stream.Dictionary); break;
+                            case PdfDictionary dict: if (!IsPage(dict)) foreach (var entry in dict.Entries.Values) open.Push(entry); break;
+                        }
+                    }
+                }
+                catch (PdfFormatException other) when (other.IsRefusal) { met = other; }
+                // Anything else that reading throws tells nothing, and must not take the place of the refusal.
+                catch (PdfFormatException) { return false; }
+                return true;
+            }
+            var here = new HashSet<PdfDictionary>(pages, ReferenceEqualityComparer.Instance);
+            foreach (var page in here) if (!Reads(page, withInherited: true, out var met) || met is not null) return null;
+            for (int i = 0; i < _source._pages.Count + _source._removedPages.Count; i++)
+            {
+                var page = i < _source._pages.Count ? _source._pages[i].Dict : _source._removedPages[i - _source._pages.Count];
+                if (here.Contains(page)) continue;
+                if (!Reads(page, withInherited: false, out var met)) return null;
+                if (met?.Message != refusal.Message) continue;
+                string which = i < _source._pages.Count ? PdfWarningLog.Say($"page {i + 1} of that document") : "a page that was removed from that document";
+                return PdfFormatException.Refusal(refusal.Message + $" What was refused is not in the pages that were to be imported or drawn: everything that they lead to can be read. It is {which} that leads to it. NuxPdf also reads the lists of resources and of annotations of the other pages, to tell what belongs to which page.", refusal);
+            }
+            return null;
+        }
+        private static readonly string[] Inherited = ["Resources", "MediaBox", "CropBox", "Rotate"];
+
+        private List<PdfPage> Copies(List<PdfPage> pages)
+        {
             if (pages.Count == 0) return new List<PdfPage>();
             bool layersLeft = Begin();
 
