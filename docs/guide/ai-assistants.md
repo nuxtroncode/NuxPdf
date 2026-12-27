@@ -136,7 +136,7 @@ using NuxPdf;
 using NuxPdf.Layout;
 
 var pdf = new PdfDocument();
-pdf.Info.Title = "Parking permit";
+pdf.Info.Title = "Visitor pass";
 // Asks the viewer to print at exact size.
 pdf.PrintScaling = false;
 // Positions are in points from the top-left corner of the page. y grows downwards.
@@ -145,21 +145,21 @@ var small = new PdfFont(PdfFontFamily.Arimo.Bold, 9);
 var normal = new PdfFont(PdfFontFamily.Arimo.Regular, 11);
 
 // One line of text. y is the line the letters stand on, not the top of the text.
-g.DrawString("NAME", small, PdfColor.Gray, 72, 100);
-g.DrawString("Jules Fairhaven", normal, PdfColor.Black, 72, 116);
+g.DrawString("VISITOR", small, PdfColor.Gray, 72, 100);
+g.DrawString("Rosa Winter", normal, PdfColor.Black, 72, 116);
 g.DrawLine(new PdfPen(PdfColor.Black, 0.5), 72, 120, 300, 120);
 
 // Ending at x = 540: measure the text, and start it that far to the left.
-string fee = "Fee paid: 125.00";
-g.DrawString(fee, normal, PdfColor.Black, 540 - g.MeasureString(fee, normal).Width, 116);
+string until = "Valid until 17:00";
+g.DrawString(until, normal, PdfColor.Black, 540 - g.MeasureString(until, normal).Width, 116);
 
 // Text wrapped in a box. The outline, no fill, then x, y, width and height: y is the top.
 g.DrawRectangle(new PdfPen(PdfColor.Gray, 0.75), null, 72, 150, 468, 48);
-string terms = "Valid for one vehicle. Show this permit behind the windscreen while the " +
-    "vehicle is parked on the grounds.";
-g.DrawText(terms, normal, PdfColor.Black, new PdfRect(78, 156, 456, 36));
+string rules = "Wear this pass where everybody can see it. In case of fire, follow your host to the " +
+    "meeting point. Please hand it back when you leave.";
+g.DrawText(rules, normal, PdfColor.Black, new PdfRect(78, 156, 456, 36));
 
-pdf.Save("permit.pdf");
+pdf.Save("pass.pdf");
 ```
 
 What is drawn like this is not tagged for screen readers. In a tagged `Document`, use `section.AddTextFrame(left, top, width)`.

@@ -194,7 +194,7 @@ public record Deal(string Region, string Customer, string? Email, decimal Revenu
 
 - `table.AddSpanningRow(text)` adds a row with one cell across the table, with its text at the left. Every table has it.
   Add the columns first: the cell covers those there are.
-- `table.AddTotalRow(label, values)` adds a row with the label at the left and the values in the **last** columns, from left
+- `table.AddTotalRow(label, values)`, only on a table from `AddTable<T>`, adds a row with the label at the left and the values in the **last** columns, from left
   to right. The label covers the columns before them. For a total under a column that is not the last, give `null` for each
   column after it that stays empty: `table.AddTotalRow("Total", pieces, null)`.
 - In a column with a format, a total is a number under numbers and a date or a time under those, and is written in that

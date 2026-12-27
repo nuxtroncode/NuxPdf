@@ -745,7 +745,7 @@ public sealed class PdfGraphics : IDisposable
     }
 
     /// <summary>Draws word-wrapped text inside a rectangle and returns the height the text occupies.</summary>
-    /// <remarks>Lines break where the lines of a paragraph do; a word wider than the rectangle is cut, so that a line is wider than it only where a single character is.</remarks>
+    /// <remarks>Lines break where the lines of a paragraph do; a word wider than the rectangle is cut, so that a line is wider than it only where a single character is. The first line begins at the top of the rectangle, so its capitals start a little lower.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> or <paramref name="font"/> is null. Nothing is drawn.</exception>
     public double DrawText(string text, PdfFont font, PdfColor color, PdfRect bounds, TextAlignment alignment = TextAlignment.Left, VerticalAlignment verticalAlignment = VerticalAlignment.Top)
     {
