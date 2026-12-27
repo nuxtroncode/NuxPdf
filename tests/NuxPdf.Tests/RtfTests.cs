@@ -90,7 +90,7 @@ public static class RtfTests
     [Fact]
     public static void TheReadmeAndTheDocumentationCommentsSayThatRtfExportIsExperimental()
     {
-        // No word processor has opened the output, so wherever a developer meets the export it says so.
+        // The output has been looked at only briefly in Microsoft Word, so wherever a developer meets the export it says so.
         string readme = File.ReadAllText(Path.Combine(GuideSamples.RepositoryRoot, "README.md")).Replace("\r\n", "\n");
         Assert.Contains("## RTF\n\n**RTF export is experimental.**", readme);
 

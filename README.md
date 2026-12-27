@@ -189,7 +189,7 @@ Most pages of the guide end with the limits of their subject.
 ## RTF
 
 **RTF export is experimental.** `doc.SaveRtf("report.rtf")` writes a flowing document as Rich Text Format. It has
-been checked as text only, not in a word processor. The guide has the
+been checked in LibreOffice Writer, and only briefly in Microsoft Word. The guide has the
 [limits](https://www.nuxpdf.com/docs/text-and-paragraphs#rtf-output-is-experimental).
 
 ## How it is checked
