@@ -547,7 +547,7 @@ public sealed class PdfPage
             if (unread is var (why, cause, failed))
                 IO.Filters.Report(failed, Document.Log, PdfWarningKind.StreamNotDecoded,
                     IO.Filters.Capital(ContentInWords) + " could not be read: " + why
-                    + " The content stays as it is. NuxPdf could not see whether it leaves the page turned, moved or scaled, so what is drawn over it may come out turned, moved or scaled too.",
+                    + " The content stays as it is. NuxPdf could not see whether it leaves the page turned, moved or scaled, so what is drawn over it may come out turned, moved, scaled or in other colors.",
                     RefAsItIs.Number > 0 ? RefAsItIs.Number : null, cause);
             return;
         }

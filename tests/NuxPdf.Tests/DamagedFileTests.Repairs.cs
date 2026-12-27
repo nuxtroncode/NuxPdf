@@ -1102,7 +1102,7 @@ public static partial class DamagedFileTests
         byte[] file = RawPdf.Build("/Root 1 0 R", Catalog, Pages, Page, RawPdf.Stream("/Filter /NoSuchDecode", Encoding.ASCII.GetBytes(Drawn)));
         var target = new PdfDocument();
         target.ImportPages(PdfDocument.Open(file, new PdfOpenOptions { Strict = strict }));
-        const string message = "The content of page 1 could not be read: A stream, which was imported from another file, where it is object 4, is packed with the filter 'NoSuchDecode', which NuxPdf cannot unpack. The content stays as it is. NuxPdf could not see whether it leaves the page turned, moved or scaled, so what is drawn over it may come out turned, moved or scaled too.";
+        const string message = "The content of page 1 could not be read: A stream, which was imported from another file, where it is object 4, is packed with the filter 'NoSuchDecode', which NuxPdf cannot unpack. The content stays as it is. NuxPdf could not see whether it leaves the page turned, moved or scaled, so what is drawn over it may come out turned, moved, scaled or in other colors.";
         if (strict)
         {
             Assert.Equal(message + StrictAdvice, Assert.Throws<PdfFormatException>(() => DrawOn(target, 0)).Message);

@@ -79,14 +79,15 @@ public sealed class PdfGraphics : IDisposable
     }
 
     /// <summary>
-    /// What of the graphics state is not as it is where a page begins, for <see cref="DrawPage(PdfPage, double, double, double, double)"/>:
-    /// a form begins with the state it is drawn in (ISO 32000-1, 8.10.1). A call that writes another operator of the graphics state, and does not
+    /// What of the graphics state is not as it is where a page begins, for <see cref="DrawPage(PdfPage, double, double, double, double)"/>
+    /// and for the outline of imitated bold text, which is to have no dashes: a form begins with the state it is drawn in (ISO 32000-1, 8.10.1). A call that writes another operator of the graphics state, and does not
     /// take it back itself as those for text do with Tr and Tc, needs a place here.
     /// </summary>
     /// <param name="Fill">The color of fills and of text (rg).</param>
     /// <param name="Line">The color, the width and the dashes of lines (RG, w, d).</param>
+    /// <param name="Dashed">The lines have dashes now.</param>
     /// <param name="SeeThrough">The opacity (ca and CA) is less than 1.</param>
-    private readonly record struct Changed(bool Fill, bool Line, bool SeeThrough);
+    private readonly record struct Changed(bool Fill, bool Line, bool Dashed, bool SeeThrough);
 
     // ---- tagging --------------------------------------------------------------------------
 
@@ -222,8 +223,9 @@ public sealed class PdfGraphics : IDisposable
     internal const double MaxNumber = int.MaxValue;
 
     // Where the content stood when the drawing call that is running began. A number that is refused takes the
-    // content back to there, so that half an operation is never left in the page.
+    // content back to there, so that half an operation is never left in the page, and what it had changed with it.
     private int _mark;
+    private Changed _changedAtMark;
 
     private string N(double v) => PdfNumber.Format(Checked(v));
     private StringBuilder Op(string op) => _sb.Append(op).Append('\n');
@@ -240,7 +242,7 @@ public sealed class PdfGraphics : IDisposable
     private double Checked(double v)
     {
         if (Math.Abs(v) <= MaxNumber) return v;   // false for NaN
-        _sb.Length = _mark;
+        (_sb.Length, _changed) = (_mark, _changedAtMark);
         throw Refusal(v);
     }
 
@@ -265,7 +267,7 @@ public sealed class PdfGraphics : IDisposable
             turn.Dispose();
             throw new ObjectDisposedException(nameof(PdfGraphics), $"This {nameof(PdfGraphics)} is closed: it was disposed of, or the document was saved. Ask the page for a new one with {nameof(PdfPage)}.{nameof(PdfPage.Graphics)} or {nameof(PdfPage.CreateGraphics)}.");
         }
-        _mark = _sb.Length;
+        (_mark, _changedAtMark) = (_sb.Length, _changed);
         return turn;
     }
 
@@ -422,6 +424,7 @@ public sealed class PdfGraphics : IDisposable
         var dashes = pen.Dashes;
         for (int i = 0; i < dashes.Length; i++) _sb.Append(i > 0 ? " " : "").Append(N(dashes[i]));
         _sb.Append("] 0 d ");
+        _changed = _changed with { Dashed = dashes.Length > 0 };
     }
 
     private void Line(PdfColor c, double width)
@@ -429,6 +432,15 @@ public sealed class PdfGraphics : IDisposable
         Num(c.R); Num(c.G); Num(c.B); _sb.Append("RG ");
         Num(width); _sb.Append("w ");
         _changed = _changed with { Line = true };
+    }
+
+    /// <summary>Text that follows is outlined as well as filled, which makes it bolder. The dashes of a pen that drew before are no part of that.</summary>
+    private void Bolder(PdfFont font, PdfColor color)
+    {
+        Line(color, font.Size * 0.03);
+        if (_changed.Dashed) _sb.Append("[] 0 d ");
+        _changed = _changed with { Dashed = false };
+        _sb.Append("2 Tr ");
     }
 
     private void Fill(PdfColor c)
@@ -631,11 +643,7 @@ public sealed class PdfGraphics : IDisposable
         // A missing italic face is imitated by slanting, a missing bold face by outlining the glyphs.
         _sb.Append(font.SyntheticItalic ? "Tf 1 0 0.2126 -1 " : "Tf 1 0 0 -1 ");
         Num(x); Num(y); _sb.Append("Tm ");
-        if (font.SyntheticBold)
-        {
-            Line(color, font.Size * 0.03);
-            _sb.Append("2 Tr ");
-        }
+        if (font.SyntheticBold) Bolder(font, color);
         if (spaceExtra == 0 || text.IndexOf(' ', from) < 0) binding.Encode(text, _sb, font.Face.Kerning);
         else
         {
@@ -695,11 +703,7 @@ public sealed class PdfGraphics : IDisposable
         Num(font.Size);
         _sb.Append(font.SyntheticItalic ? "Tf 1 0 0.2126 -1 " : "Tf 1 0 0 -1 ");
         Num(x); Num(y); _sb.Append("Tm ");
-        if (font.SyntheticBold)
-        {
-            Line(color, font.Size * 0.03);
-            _sb.Append("2 Tr ");
-        }
+        if (font.SyntheticBold) Bolder(font, color);
         _sb.Append(Math.Abs(spacing) < 1e-12 ? "0" : spacing.ToString("0.############", System.Globalization.CultureInfo.InvariantCulture)).Append(" Tc ");
         // Encode wrote the code between its brackets and " Tj": "(.) Tj" or "<0011> Tj". The brackets hold it once for each copy.
         _sb.Append(one[0]);

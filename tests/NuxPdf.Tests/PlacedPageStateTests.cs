@@ -1,12 +1,13 @@
 using System.Text;
 using NuxPdf;
+using NuxPdf.Layout;
 using NuxPdf.Objects;
 using Xunit;
 using static TestSupport;
 
 /// <summary>
 /// NUXPDF-214. A page drawn on a page looks as it does by itself, whatever was drawn before it: a form begins with the
-/// graphics state it is drawn in (ISO 32000-1, 8.10.1). An opacity fades it as a whole. The pages are drawn by PDFBox.
+/// graphics state it is drawn in (ISO 32000-1, 8.10.1). An opacity fades it as a whole. Nor does imitated bold text take the dashes of a line. The pages are drawn by PDFBox.
 /// </summary>
 public static class PlacedPageStateTests
 {
@@ -228,6 +229,105 @@ public static class PlacedPageStateTests
             Equal(White, page.Pixel(30, 30), "what is covered:");
             True(page.Pixel(100, 100) is { B: 255, R: > 124 and < 131 }, $"the middle: {page.Pixel(100, 100)}");
         }
+    }
+
+    // ---- imitated bold text ---------------------------------------------------------------------------------
+
+    /// <summary>Bold text is imitated with an outline, which takes no dashes from a pen that drew before it.</summary>
+    [Fact]
+    public static void ImitatedBoldTextHasNoDashes()
+    {
+        var bold = new PdfFont(Font.Face, 80) { SyntheticBold = true };
+        var calls = new (string What, Action<PdfGraphics> Draw)[]
+        {
+            ("DrawString", g => g.DrawString("Bo", bold, PdfColor.Black, 10, 120)),
+            ("DrawRow", g => g.DrawRow('B', 3, 60, bold, PdfColor.Black, 10, 120)),
+            ("DrawText", g => g.DrawText("Bo", bold, PdfColor.Black, new PdfRect(10, 50, 190, 150))),
+        };
+        var target = new PdfDocument();
+        foreach (var (_, draw) in calls)
+            foreach (var pen in new[] { new PdfPen(PdfColor.Red, 9), Dashed })
+            {
+                var g = Sheet(target);
+                g.DrawLine(pen, 0, 10, 200, 10);
+                draw(g);
+            }
+        var drawn = IndependentReader.RenderAll(TestOutput.Record(target.ToArray())).Select(page => Pixels(page, 40, 240)).ToList();
+        for (int i = 0; i < calls.Length; i++)
+        {
+            True(drawn[2 * i].Contains("(0, 0, 0)"), calls[i].What + " draws something");
+            True(drawn[2 * i] == drawn[2 * i + 1], calls[i].What + " looks the same after a dashed pen");
+        }
+    }
+
+    /// <summary>The dashes are set back where the page has them at that moment, and nothing is written where it has none.</summary>
+    [Fact]
+    public static void DashesAreSetBackOnlyWhereTheyAreLeft()
+    {
+        var bold = new PdfFont(Font.Face, 12) { SyntheticBold = true };
+        void Line(PdfGraphics g) => g.DrawLine(Dashed, 0, 10, 200, 10);
+        void Solid(PdfGraphics g) => g.DrawLine(PdfPen.Black(), 0, 10, 200, 10);
+        void Text(PdfGraphics g) => g.DrawString("x", bold, PdfColor.Black, 10, 20);
+        bool SetBack(Action<PdfGraphics> before)
+        {
+            var g = Sheet(new PdfDocument());
+            before(g);
+            int from = g.ContentSoFar.Length;
+            Text(g);
+            string text = g.ContentSoFar[from..];
+            True(text.Contains("0.36 w 2 Tr ") || text.Contains("0.36 w [] 0 d 2 Tr "), text);
+            return text.Contains(" d ");
+        }
+        foreach (var (what, wanted, before) in new (string, bool, Action<PdfGraphics>)[]
+                 {
+                     ("at first", false, _ => { }),
+                     ("after a solid line", false, Solid),
+                     ("after a dashed line", true, Line),
+                     ("after a dashed line and a solid one", false, g => { Line(g); Solid(g); }),
+                     ("after other bold text", false, g => { Line(g); Text(g); }),
+                     ("in a saved state", true, g => { Line(g); g.Save(); }),
+                     ("where the dashes are restored", true, g => { Line(g); g.Save(); Text(g); g.Restore(); }),
+                     ("where they went with the state", false, g => { g.Save(); Line(g); g.Restore(); }),
+                     ("after a refused dashed line", false, g => Assert.Throws<ArgumentOutOfRangeException>(() => g.DrawLine(Dashed, 0, double.NaN, 1, 1))),
+                     ("after a refused solid line", true, g => { Line(g); Assert.Throws<ArgumentOutOfRangeException>(() => g.DrawLine(PdfPen.Black(), 0, double.NaN, 1, 1)); }),
+                     ("after a refused path", true, g => { Line(g); Assert.Throws<InvalidTimeZoneException>(() => g.DrawPath(PdfPen.Black(), null, _ => throw new InvalidTimeZoneException())); }),
+                 })
+            Equal(wanted, SetBack(before), what + ", dashes are set back:");
+    }
+
+    /// <summary>In a document, bold text of a family without a bold face comes after dashed rules, borders of paragraphs and those of tables.</summary>
+    [Fact]
+    public static void BoldTextOfADocumentHasNoDashesOfItsRulesAndBorders()
+    {
+        byte[] With(double[]? dashes)
+        {
+            var pen = new PdfPen(PdfColor.Red, 2) { DashPattern = dashes };
+            var doc = new Document { Font = new PdfFontFamily(PdfFontFamily.Arimo.Regular), FontSize = 40 };
+            var section = doc.AddSection();
+            section.Add(new HorizontalLine { Pen = pen });
+            section.AddParagraph().AddBold("Rule");
+            var framed = section.AddParagraph();
+            framed.Borders = Borders.All(pen);
+            framed.AddBold("Frame");
+            var table = section.AddTable();
+            table.Border = pen;
+            for (int row = 0; row < 2; row++)
+                foreach (var cell in table.AddRow("", "").Cells) cell.AddParagraph().AddBold("Cell");
+            section.AddParagraph().AddBold("After");
+            return TestOutput.Record(doc.Render().ToArray());
+        }
+        // The rules and borders are red, and differ. The text is black.
+        static string Black(byte[] file)
+        {
+            var page = IndependentReader.Render(file);
+            var dark = new StringBuilder();
+            for (int row = 0; row < page.Height; row++)
+                for (int column = 0; column < page.Width; column++) if (page.Pixel(column, row) is { R: < 200 } pixel) dark.Append($"{column},{row}:{pixel.R} ");
+            return dark.ToString();
+        }
+        string solid = Black(With(null));
+        True(solid.Length > 10_000, "there is text");
+        True(solid == Black(With([3, 6])), "the text looks the same with dashed rules and borders");
     }
 
     // ---- fields -------------------------------------------------------------------------------------------
