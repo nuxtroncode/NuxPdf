@@ -161,19 +161,28 @@ internal sealed class RenderContext
     /// gave them: the same on every line and every page of the link.
     /// </summary>
     public readonly List<((string? Link, object? Target, string Words) Same, PdfPage Page, PdfRef Annot)> FurnitureLinks = new();
-    private Dictionary<Inline, PdfStructureElement>? _linkTags;
+    private Dictionary<(PdfStructureElement Paragraph, Inline Link), PdfStructureElement>? _linkTags;
+
+    /// <summary>
+    /// A paragraph and a link in it, each as the object it is. Two texts that hold the same are equal, and are two links all
+    /// the same; and one paragraph that a program adds in two places has a link in each.
+    /// </summary>
+    private sealed class SameLink : IEqualityComparer<(PdfStructureElement Paragraph, Inline Link)>
+    {
+        public bool Equals((PdfStructureElement Paragraph, Inline Link) a, (PdfStructureElement Paragraph, Inline Link) b) => ReferenceEquals(a.Paragraph, b.Paragraph) && ReferenceEquals(a.Link, b.Link);
+        public int GetHashCode((PdfStructureElement Paragraph, Inline Link) key) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(key.Link);
+    }
+
     private readonly List<(int Level, PdfOutlineItem Item)> _outlineStack = new();
     /// <summary>
     /// The element of a link in the paragraph with the tag <paramref name="paragraph"/>: one for all the lines, pages and
     /// formattings of the link (<see cref="Piece.LinkOf"/>). Null where <paramref name="make"/> is false and the link has none yet.
     /// </summary>
-    public PdfStructureElement? LinkTag(PdfStructureElement paragraph, Inline? link, bool make)
+    public PdfStructureElement? LinkTag(PdfStructureElement paragraph, Inline link, bool make)
     {
-        if (link is null) return make ? paragraph.AddChild("Link") : null;
-        // Two texts that hold the same are equal, and are two links all the same.
-        _linkTags ??= new(ReferenceEqualityComparer.Instance);
-        if (_linkTags.TryGetValue(link, out var tag) && ReferenceEquals(tag.Parent, paragraph)) return tag;
-        return make ? _linkTags[link] = paragraph.AddChild("Link") : null;
+        _linkTags ??= new(new SameLink());
+        if (_linkTags.TryGetValue((paragraph, link), out var tag)) return tag;
+        return make ? _linkTags[(paragraph, link)] = paragraph.AddChild("Link") : null;
     }
 
     /// <summary>The number of the page that is being drawn, counted through the file; the first page is 1.</summary>
@@ -522,7 +531,8 @@ internal sealed class Piece
     /// <summary>
     /// For a piece of a link: what all the pieces of that link have in common, so that the tags have one element for the
     /// link wherever its lines and its formatting divide it. It is the first of the texts that follow each other with the same
-    /// target and nothing between them, so it has the target of every piece of the link. Null for other text.
+    /// target and nothing shown between them, so it has the target of every piece of the link. Null for other text. Two
+    /// pieces that follow each other have the same target when they have the same link, and only then.
     /// </summary>
     public Inline? LinkOf;
     /// <summary>The address that the piece is a link to; null for other text, and for a link to a place in the document.</summary>
@@ -561,8 +571,7 @@ internal sealed class Piece
     /// no comparing.)
     /// </summary>
     public bool Joins(Piece before) =>
-        !IsTab && !before.IsTab && !IsHyphen && (ReferenceEquals(Font, before.Font) || Style == before.Style)
-        && (ReferenceEquals(LinkOf, before.LinkOf) || Link == before.Link && Equals(Target, before.Target));
+        !IsTab && !before.IsTab && !IsHyphen && (ReferenceEquals(Font, before.Font) || Style == before.Style) && ReferenceEquals(LinkOf, before.LinkOf);
 
     /// <summary>
     /// Whether a tab or text is underlined in one stroke with this piece: the two lines are in the same place and look
@@ -747,7 +756,6 @@ internal sealed class LineFragment : Fragment
                 g.Tag(ofLink is null ? Tag : null);
                 if (ofLink is null) g.DrawReplacedString(first.Text, LineBreaks.SoftHyphen.ToString(), first.Font, first.Style.Color, x + first.X, y + Baseline - first.Style.Rise);
                 else g.DrawReplacedString(first.Text, LineBreaks.SoftHyphen.ToString(), first.Font, first.Style.Color, x + first.X, y + Baseline - first.Style.Rise, ofLink);
-                if (under is { } line) { g.Tag(ofLink); g.DrawLine(line.Pen, line.From, line.At, line.To, line.At); under = null; }
                 i++;
                 continue;
             }
@@ -789,7 +797,7 @@ internal sealed class LineFragment : Fragment
             // A link gets its own structure element so the annotation can be tied to its text: one for the whole link, with the
             // text and the area of each line and each formatting it has (ISO 14289-1, 7.18.5). What is blank of a link that
             // has begun is content of that element too, so that it is read where it is.
-            PdfStructureElement? linkTag = Tag != null && tagged && (isLink || first.LinkOf != null) ? rc!.LinkTag(Tag, first.LinkOf, isLink) : null;
+            PdfStructureElement? linkTag = Tag != null && tagged && first.LinkOf != null ? rc!.LinkTag(Tag, first.LinkOf, isLink) : null;
             g.Tag(linkTag ?? Tag);
             // The space that the line is broken at, or that a tab stands for, behind the last letter: a reader that goes by the
             // tags sees neither the end of a line nor the gap of a tab (ISO 32000-1, 14.8.2.5). It has no part in the layout and shows nothing.
@@ -1921,20 +1929,25 @@ internal static class LayoutEngine
         // start of the next text, or a line break that was added after it. So it waits for what follows.
         bool returned = false;
         int taken = 0; // the marks an inline starts with that went to the word before it
-        // The link that the texts before this one are, where they follow each other with one target and nothing between them.
+        // The link that the text shown last is part of; null when it is none. A text with the same target that is shown next goes
+        // on with it. A text that shows nothing, an empty one for one, stands between nothing.
         Inline? linkOf = null;
+        Inline? LinkOf(Inline inline)
+        {
+            if (inline.Link is null && inline.Target is null || inline.Kind == InlineKind.PageNumber) return linkOf = null;
+            return linkOf is null || linkOf.Link != inline.Link || !Equals(linkOf.Target, inline.Target) ? linkOf = inline : linkOf;
+        }
         for (int n = 0; n < p.Inlines.Count; n++)
         {
             var inline = p.Inlines[n];
-            if (inline.Link is null && inline.Target is null || inline.Kind == InlineKind.PageNumber) linkOf = null;
-            else if (linkOf is null || linkOf.Link != inline.Link || !Equals(linkOf.Target, inline.Target)) linkOf = inline;
             var style = inline.Style?.ApplyTo(baseStyle) ?? baseStyle;
             string text = inline.Text;
             object? target = inline.Target;
             switch (inline.Kind)
             {
-                case InlineKind.LineBreak: returned = false; yield return new Token(TokenKind.Break, "", style, null, null); continue;
+                case InlineKind.LineBreak: returned = false; linkOf = null; yield return new Token(TokenKind.Break, "", style, null, null); continue;
                 case InlineKind.Tab:
+                    linkOf = null;
                     if (returned) { returned = false; yield return new Token(TokenKind.Break, "", style, null, null); }
                     yield return new Token(TokenKind.Tab, "", style, null, null); continue;
                 case InlineKind.PageNumber:
@@ -1975,7 +1988,7 @@ internal static class LayoutEngine
                 if (c == ' ')
                 {
                     while (i < text.Length && text[i] == ' ') i++;
-                    yield return new Token(TokenKind.Space, text[start..i], style, linkOf, target);
+                    yield return new Token(TokenKind.Space, text[start..i], style, LinkOf(inline), target);
                 }
                 else
                 {
@@ -1984,7 +1997,7 @@ internal static class LayoutEngine
                     string? marks = i == text.Length && inline.Kind == InlineKind.Text ? MarksAfter(p, ref n, ref taken, style, inline, baseStyle) : null;
                     // Only now, with its marks: how many of them were taken is counted in the text as it is.
                     word = LineBreaks.WithoutHidden(word + marks);
-                    if (word.Length > 0) yield return new Token(TokenKind.Word, word, style, linkOf, target, inline.Kind);
+                    if (word.Length > 0) yield return new Token(TokenKind.Word, word, style, LinkOf(inline), target, inline.Kind);
                     if (marks is not null) break;
                 }
             }

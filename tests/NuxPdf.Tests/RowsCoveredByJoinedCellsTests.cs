@@ -58,6 +58,25 @@ public static class RowsCoveredByJoinedCellsTests
         True(!header.GetDict("A")!.ContainsKey("RowSpan"), "the header cell is joined with no other row");
     }
 
+    /// <summary>Only the cells that reach over the row count one row fewer, and not one that ended above it.</summary>
+    [Fact]
+    public static void ACellThatEndsAboveTheRowKeepsItsRows()
+    {
+        var doc = new Document { Font = PdfFontFamily.Cousine, FontSize = 10 };
+        var table = doc.AddSection().AddTable();
+        table.AddColumn(100);
+        table.AddColumn(100);
+        table.AddRow().AddCell("A", rowSpan: 3);
+        table.Rows[0].AddCell("B");
+        table.AddRow("C");
+        table.AddRow("D");
+        table.AddRow().AddCell("E", rowSpan: 2);
+        table.Rows[3].AddCell("F", rowSpan: 2);
+        table.AddRow();
+
+        Equal("Document[Table[TR[TD(rows 3)[\"A\"] TD[\"B\"]] TR[TD[\"C\"]] TR[TD[\"D\"]] TR[TD[\"E\"] TD[\"F\"]]]]", TagTree.Of(TestOutput.Record(doc.Render().ToArray())));
+    }
+
     [Fact]
     public static void TheTableLooksAsItDoesWithoutTags()
     {

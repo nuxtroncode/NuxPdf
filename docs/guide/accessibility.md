@@ -59,7 +59,8 @@ doc.Save("accessible.pdf");
   and a table of contents are tagged, in reading order.
 - A link has one tag, which holds all of its text: also where the link runs over several lines or on to the next page,
   and where it has more than one formatting. Texts that you add one after the other with `AddLink` for the same address, or
-  with `AddInternalLink` for the same bookmark, are one link. With anything between them, a space for one, they are two.
+  with `AddInternalLink` and `AddPageReference` for the same bookmark, are one link. With anything between them that is
+  shown, or a tab or a line break that you add, they are two.
 - Where a line wraps, or you break it, and where a tab stands between two texts, there is a space for software that reads
   the tags, so that the words on both sides stay apart. Where a word is divided there is none.
 - List items that follow each other, of every level, are tagged as one list. Anything between two items, such as

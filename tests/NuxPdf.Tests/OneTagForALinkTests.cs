@@ -82,6 +82,61 @@ public static class OneTagForALinkTests
             "P[Link[\"above and above\" @1] \" \" Link[\"above\" @1]]]", TagTree.Of(Saved(doc)));
     }
 
+    /// <summary>
+    /// One rule for the tags and for the page: texts with one target that are shown one after the other are one link. A text
+    /// that shows nothing stands between nothing, whatever it is; a tab or a line break that the program adds does.
+    /// </summary>
+    [Fact]
+    public static void ATextThatShowsNothingStandsBetweenNothing()
+    {
+        var bold = new TextStyle { Bold = true };
+        Document Make(bool tagged)
+        {
+            var doc = Listing(60, tagged);
+            var section = doc.Sections[0];
+            section.AddParagraph().AddLink("aa", Address).AddText("").AddLink("bb", Address);
+            section.AddParagraph().AddLink("aa", Address).AddText("").AddLink("bb", Address, bold);
+            section.AddParagraph().AddLink("aa", Address).AddLink("", Address + "/2").AddLink("bb", Address);
+            section.AddParagraph().AddLink("aa", Address).AddLink("", Address + "/2", bold).AddLink("bb", Address, bold);
+            section.AddParagraph().AddLink("aa", Address).AddTab().AddLink("bb", Address);
+            section.AddParagraph().AddLink("aa", Address).AddLineBreak().AddLink("bb", Address);
+            section.AddParagraph().AddInternalLink("Page", "top").AddPageReference("top").Bookmark = "top";
+            return doc;
+        }
+
+        var pdf = Saved(Make(true));
+        Equal("Document[" +
+            "P[Link[\"aabb\" @1]] P[Link[\"aabb\" @1 @1]] P[Link[\"aabb\" @1]] P[Link[\"aabb\" @1 @1]] " +
+            "P[Link[\"aa \" @1] Link[\"bb\" @1]] P[Link[\"aa \" @1] Link[\"bb\" @1]] P[Link[\"Page1\" @1 @1]]]", TagTree.Of(pdf));
+        // The areas are those of the page without tags: one for each run of one formatting on a line.
+        Equal(Seen(Make(false)), Seen(Make(true)), "what is seen, without tags and with them:");
+        Equal("aabb|aa|bb|aabb|aa|bb|aa|bb|aa|bb|Page|1", string.Join("|", pdf.Pages[0].Dictionary.GetArray("Annots")!.Items.Select(item => ((PdfDictionary)item.Resolve()).GetText("Contents"))));
+    }
+
+    /// <summary>One paragraph in two cells of a row that goes on on the next page: each cell has its link, one for both pages.</summary>
+    [Fact]
+    public static void AParagraphInTwoCellsOfARowOverTwoPagesHasOneLinkInEachCell()
+    {
+        var doc = new Document { Font = PdfFontFamily.Cousine, FontSize = 10 };
+        var section = doc.AddSection();
+        section.PageSetup = new PageSetup { Size = new PageSize(220, 90), Margins = new Margins(20) };
+        var table = section.AddTable();
+        table.AllowRowsToSplit = true;
+        table.AddColumn();
+        table.AddColumn();
+        var row = table.AddRow("", "");
+        var paragraph = new Paragraph().AddLink("the terms of the contract between the parties, which are long", Address);
+        row.Cells[0].Blocks.Clear();
+        row.Cells[1].Blocks.Clear();
+        row.Cells[0].Add(paragraph);
+        row.Cells[1].Add(paragraph);
+        var pdf = Saved(doc);
+
+        True(pdf.Pages.Count >= 2, "the row is on more than one page");
+        string tree = TagTree.Of(pdf);
+        Assert.Matches(@"^Document\[Table\[TR\[TD\[Link\[[^\[\]]*@1 [^\[\]]*@2[^\[\]]*\]\] TD\[Link\[[^\[\]]*@1 [^\[\]]*@2[^\[\]]*\]\]\]\]\]$", tree);
+    }
+
     [Fact]
     public static void TheHyphenOfALineBrokenInsideALinkIsReadInItsPlace()
     {
