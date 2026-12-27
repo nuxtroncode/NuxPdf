@@ -18,7 +18,7 @@ public sealed class TextStyle
     /// <summary>
     /// The font size in points; null inherits it. Superscript and subscript are drawn at 0.62 of it.
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is below 0, infinite or not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is below 0, larger than 2,147,483,647 or not a number.</exception>
     public double? Size { get => _size; set => _size = GivenNumber.Size(value, "The size of text", nameof(value)); }
     private double? _size;
     /// <summary>The color of the text and of its underline; null inherits it.</summary>
@@ -79,7 +79,7 @@ internal readonly record struct ResolvedStyle(PdfFontFamily Font, double Size, P
 /// <param name="Bottom">The bottom margin in points. A footer that reaches further up makes the page's text end
 /// higher.</param>
 /// <param name="Left">The left margin in points.</param>
-/// <exception cref="ArgumentOutOfRangeException">A margin is infinite or not a number.</exception>
+/// <exception cref="ArgumentOutOfRangeException">A margin is beyond 2,147,483,647 either way, or not a number.</exception>
 public readonly record struct Margins(double Top, double Right, double Bottom, double Left)
 {
     private readonly double _top = Check(Top, nameof(Top));
@@ -87,24 +87,24 @@ public readonly record struct Margins(double Top, double Right, double Bottom, d
     private readonly double _bottom = Check(Bottom, nameof(Bottom));
     private readonly double _left = Check(Left, nameof(Left));
 
-    private static double Check(double margin, string side) => GivenNumber.Finite(margin, $"The {side} margin", side);
+    private static double Check(double margin, string side) => GivenNumber.Place(margin, $"The {side} margin", side);
 
     /// <summary>The top margin in points. A header that reaches further down moves the text down.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is infinite or not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is beyond 2,147,483,647 either way, or not a number.</exception>
     public double Top { get => _top; init => _top = Check(value, nameof(Top)); }
     /// <summary>The right margin in points.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is infinite or not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is beyond 2,147,483,647 either way, or not a number.</exception>
     public double Right { get => _right; init => _right = Check(value, nameof(Right)); }
     /// <summary>The bottom margin in points. A footer that reaches further up makes the page's text end higher.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is infinite or not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is beyond 2,147,483,647 either way, or not a number.</exception>
     public double Bottom { get => _bottom; init => _bottom = Check(value, nameof(Bottom)); }
     /// <summary>The left margin in points.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is infinite or not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is beyond 2,147,483,647 either way, or not a number.</exception>
     public double Left { get => _left; init => _left = Check(value, nameof(Left)); }
 
     /// <summary>Makes four margins of the same width, in points.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The width is infinite or not a number.</exception>
-    public Margins(double all) : this(GivenNumber.Finite(all, "The margin", nameof(all)), all, all, all) { }
+    /// <exception cref="ArgumentOutOfRangeException">The width is beyond 2,147,483,647 either way, or not a number.</exception>
+    public Margins(double all) : this(GivenNumber.Place(all, "The margin", nameof(all)), all, all, all) { }
 
     /// <summary>The margins as text, with a decimal point in every language.</summary>
     public override string ToString() => string.Create(System.Globalization.CultureInfo.InvariantCulture,
@@ -151,15 +151,15 @@ public sealed class PageSetup
     /// Distance from the top edge of the page to the top of the header, in points; 36 unless it is set. The text of a
     /// section keeps some height whatever is set: see <see cref="Section.Header"/>.
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is infinite or not a number.</exception>
-    public double HeaderDistance { get => _headerDistance; set => _headerDistance = GivenNumber.Finite(value, "The distance of the header", nameof(value)); }
+    /// <exception cref="ArgumentOutOfRangeException">The value is beyond 2,147,483,647 either way, or not a number.</exception>
+    public double HeaderDistance { get => _headerDistance; set => _headerDistance = GivenNumber.Place(value, "The distance of the header", nameof(value)); }
     private double _headerDistance = 36;
     /// <summary>
     /// Distance from the bottom edge of the page to the bottom of the footer, in points; 36 unless it is set. The text
     /// of a section keeps some height whatever is set: see <see cref="Section.Footer"/>.
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is infinite or not a number.</exception>
-    public double FooterDistance { get => _footerDistance; set => _footerDistance = GivenNumber.Finite(value, "The distance of the footer", nameof(value)); }
+    /// <exception cref="ArgumentOutOfRangeException">The value is beyond 2,147,483,647 either way, or not a number.</exception>
+    public double FooterDistance { get => _footerDistance; set => _footerDistance = GivenNumber.Place(value, "The distance of the footer", nameof(value)); }
     private double _footerDistance = 36;
 
     /// <summary>
@@ -223,12 +223,12 @@ public sealed class HorizontalLine : Block
     /// Space above the line in points, 6 unless it is set. It is left out at the top of a page, and where the line is
     /// the first thing in a table cell or a text frame.
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not a number.</exception>
-    public double SpaceBefore { get => _spaceBefore; set => _spaceBefore = GivenNumber.Number(value, "The space above a horizontal line", nameof(value)); }
+    /// <exception cref="ArgumentOutOfRangeException">The value is less than -2,147,483,647 or not a number.</exception>
+    public double SpaceBefore { get => _spaceBefore; set => _spaceBefore = GivenNumber.Space(value, "The space above a horizontal line", nameof(value)); }
     private double _spaceBefore = 6;
     /// <summary>Space beneath the line in points, 6 unless it is set.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not a number.</exception>
-    public double SpaceAfter { get => _spaceAfter; set => _spaceAfter = GivenNumber.Number(value, "The space beneath a horizontal line", nameof(value)); }
+    /// <exception cref="ArgumentOutOfRangeException">The value is less than -2,147,483,647 or not a number.</exception>
+    public double SpaceAfter { get => _spaceAfter; set => _spaceAfter = GivenNumber.Space(value, "The space beneath a horizontal line", nameof(value)); }
     private double _spaceAfter = 6;
 }
 
@@ -255,17 +255,19 @@ public sealed class ImageBlock : Block
     /// Whether the image is at the left (the default), in the middle or at the right of the room it has.
     /// <see cref="TextAlignment.Justify"/> counts as left.
     /// </summary>
-    public TextAlignment Alignment { get; set; } = TextAlignment.Left;
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="TextAlignment"/>.</exception>
+    public TextAlignment Alignment { get => _alignment; set => _alignment = GivenNumber.OneOf(value, "The alignment of an image", nameof(value)); }
+    private TextAlignment _alignment = TextAlignment.Left;
     /// <summary>
     /// Space above the image in points, 0 unless it is set. It is left out at the top of a page, and where the image is
     /// the first thing in a table cell or a text frame.
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not a number.</exception>
-    public double SpaceBefore { get => _spaceBefore; set => _spaceBefore = GivenNumber.Number(value, "The space above an image", nameof(value)); }
+    /// <exception cref="ArgumentOutOfRangeException">The value is less than -2,147,483,647 or not a number.</exception>
+    public double SpaceBefore { get => _spaceBefore; set => _spaceBefore = GivenNumber.Space(value, "The space above an image", nameof(value)); }
     private double _spaceBefore;
     /// <summary>Space beneath the image in points, 6 unless it is set.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not a number.</exception>
-    public double SpaceAfter { get => _spaceAfter; set => _spaceAfter = GivenNumber.Number(value, "The space beneath an image", nameof(value)); }
+    /// <exception cref="ArgumentOutOfRangeException">The value is less than -2,147,483,647 or not a number.</exception>
+    public double SpaceAfter { get => _spaceAfter; set => _spaceAfter = GivenNumber.Space(value, "The space beneath an image", nameof(value)); }
     private double _spaceAfter = 6;
     /// <summary>
     /// Description read aloud by screen readers. Leave null only for purely decorative images,
@@ -325,7 +327,8 @@ public enum TabLeader
 /// counts as the right edge.</param>
 /// <param name="Alignment">Which part of the text after the tab is put at the stop.</param>
 /// <param name="Leader">What fills the space up to the text.</param>
-/// <exception cref="ArgumentOutOfRangeException">The position is not a number.</exception>
+/// <exception cref="ArgumentOutOfRangeException">The position is not a number, or the alignment or the leader is not one of
+/// the values there are.</exception>
 public sealed record TabStop(double Position, TabAlignment Alignment = TabAlignment.Left, TabLeader Leader = TabLeader.None)
 {
     private readonly double _position = Check(Position);
@@ -335,8 +338,23 @@ public sealed record TabStop(double Position, TabAlignment Alignment = TabAlignm
     /// <exception cref="ArgumentOutOfRangeException">The value is not a number.</exception>
     public double Position { get => _position; init => _position = Check(value); }
 
+    private readonly TabAlignment _alignment = Check(Alignment);
+    private static TabAlignment Check(TabAlignment alignment) => GivenNumber.OneOf(alignment, "The alignment of a tab stop", nameof(Alignment));
+
+    /// <summary>Which part of the text after the tab is put at the stop.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="TabAlignment"/>.</exception>
+    public TabAlignment Alignment { get => _alignment; init => _alignment = Check(value); }
+
+    private readonly TabLeader _leader = Check(Leader, nameof(Leader));
+    private static TabLeader Check(TabLeader leader, string parameter) => GivenNumber.OneOf(leader, "The leader of a tab stop", parameter);
+
+    /// <summary>What fills the space up to the text.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="TabLeader"/>.</exception>
+    public TabLeader Leader { get => _leader; init => _leader = Check(value, nameof(Leader)); }
+
     /// <summary>A right-aligned stop at the right edge of the text area, whatever its width.</summary>
-    public static TabStop RightEdge(TabLeader leader = TabLeader.None) => new(double.PositiveInfinity, TabAlignment.Right, leader);
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="leader"/> is not one of <see cref="TabLeader"/>.</exception>
+    public static TabStop RightEdge(TabLeader leader = TabLeader.None) => new(double.PositiveInfinity, TabAlignment.Right, Check(leader, nameof(leader)));
 
     /// <summary>The stop as text, with a decimal point in every language.</summary>
     public override string ToString() => string.Create(System.Globalization.CultureInfo.InvariantCulture,
@@ -543,20 +561,22 @@ public sealed class Paragraph : Block
     /// its paragraphs is not read here: it is in <c>cell.Alignment</c> and <c>column.Alignment</c>, and comes
     /// after the paragraph's named style and before the base style when the document is laid out.
     /// </remarks>
-    public TextAlignment Alignment { get => OwnAlignment ?? FromStyle(static style => style.Alignment) ?? DefaultAlignment; set => OwnAlignment = value; }
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="TextAlignment"/>.</exception>
+    public TextAlignment Alignment { get => OwnAlignment ?? FromStyle(static style => style.Alignment) ?? DefaultAlignment; set => OwnAlignment = CheckAlignment(value); }
+    internal static TextAlignment? CheckAlignment(TextAlignment? alignment) => GivenNumber.OneOf(alignment, "The alignment of a paragraph", "value");
     /// <summary>
     /// Space above the paragraph, in points. It is left out at the top of a page, and where the paragraph is the first
     /// thing in a table cell or a text frame.
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is less than -2,147,483,647 or not a number.</exception>
     public double SpaceBefore { get => OwnSpaceBefore ?? FromStyle(static style => style.SpaceBefore) ?? DefaultSpaceBefore; set => OwnSpaceBefore = CheckSpaceBefore(value); }
-    internal static double CheckSpaceBefore(double space) => GivenNumber.Number(space, "The space above a paragraph", "value");
+    internal static double CheckSpaceBefore(double space) => GivenNumber.Space(space, "The space above a paragraph", "value");
     /// <summary>Space beneath the paragraph, in points. A paragraph without a style has 6.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is less than -2,147,483,647 or not a number.</exception>
     public double SpaceAfter { get => OwnSpaceAfter ?? FromStyle(static style => style.SpaceAfter) ?? DefaultSpaceAfter; set => OwnSpaceAfter = CheckSpaceAfter(value); }
-    internal static double CheckSpaceAfter(double space) => GivenNumber.Number(space, "The space beneath a paragraph", "value");
+    internal static double CheckSpaceAfter(double space) => GivenNumber.Space(space, "The space beneath a paragraph", "value");
     /// <summary>Multiplier applied to the font's natural line height, 0 or more.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is below 0, infinite or not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is below 0, larger than 2,147,483,647 or not a number.</exception>
     public double LineSpacing { get => OwnLineSpacing ?? FromStyle(static style => style.LineSpacing) ?? DefaultLineSpacing; set => OwnLineSpacing = CheckLineSpacing(value); }
     internal static double CheckLineSpacing(double spacing) => GivenNumber.Size(spacing, "The line spacing of a paragraph", "value");
     /// <summary>
@@ -565,18 +585,18 @@ public sealed class Paragraph : Block
     /// Setting null says that the paragraph has no fixed distance, also when its named style has one. A
     /// paragraph that did not set it reads the distance of its named style, and null when that has none.
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is larger than 2,147,483,647 or not a number.</exception>
     public double? LineHeight
     {
         // A style says "no fixed distance" with 0, which is null here, as it is for the layout.
         get => LineHeightSet ? OwnLineHeight : FromStyle(static style => style.LineHeight) is { } ofStyle && ofStyle > 0 ? ofStyle : null;
         set { OwnLineHeight = CheckLineHeight(value); LineHeightSet = true; }
     }
-    internal static double? CheckLineHeight(double? height) => height is { } given ? GivenNumber.Number(given, "The line height of a paragraph", "value") : null;
+    internal static double? CheckLineHeight(double? height) => height is { } given ? GivenNumber.AtMost(given, "The line height of a paragraph", "value") : null;
     /// <summary>How far the lines start from the left edge of the text area, in points. The default is 0.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is infinite or not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is beyond 2,147,483,647 either way, or not a number.</exception>
     public double LeftIndent { get => OwnLeftIndent ?? FromStyle(static style => style.LeftIndent) ?? 0; set => OwnLeftIndent = CheckLeftIndent(value); }
-    internal static double CheckLeftIndent(double indent) => GivenNumber.Finite(indent, "The left indent of a paragraph", "value");
+    internal static double CheckLeftIndent(double indent) => GivenNumber.Place(indent, "The left indent of a paragraph", "value");
     /// <summary>How far the lines end from the right edge of the text area, in points. The default is 0.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is infinite or not a number.</exception>
     public double RightIndent { get => OwnRightIndent ?? FromStyle(static style => style.RightIndent) ?? 0; set => OwnRightIndent = CheckRightIndent(value); }
@@ -585,9 +605,9 @@ public sealed class Paragraph : Block
     /// How much further right than <see cref="LeftIndent"/> the first line starts, in points. A negative number makes
     /// it hang out to the left. The default is 0.
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is infinite or not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is beyond 2,147,483,647 either way, or not a number.</exception>
     public double FirstLineIndent { get => OwnFirstLineIndent ?? FromStyle(static style => style.FirstLineIndent) ?? 0; set => OwnFirstLineIndent = CheckFirstLineIndent(value); }
-    internal static double CheckFirstLineIndent(double indent) => GivenNumber.Finite(indent, "The indent of the first line of a paragraph", "value");
+    internal static double CheckFirstLineIndent(double indent) => GivenNumber.Place(indent, "The indent of the first line of a paragraph", "value");
     /// <summary>
     /// Keeps this paragraph on the same page as the block that follows. The heading styles have it on. Blank space, a
     /// rule, a text frame and a paragraph without text that follow it are passed over: it is kept with the block after them.
@@ -727,9 +747,9 @@ public sealed class Paragraph : Block
     /// counts as 0. Where the lines and the padding at the left and the right leave the text no room, the padding there
     /// is smaller: as much as leaves the text one point, so that the box is no wider than the room of the paragraph.
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is infinite or not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is larger than 2,147,483,647, infinite or not a number.</exception>
     public double Padding { get => OwnPadding ?? FromStyle(static style => style.Padding) ?? 0; set => OwnPadding = CheckPadding(value); }
-    internal static double CheckPadding(double padding) => GivenNumber.Finite(padding, "The padding of a paragraph", "value");
+    internal static double CheckPadding(double padding) => GivenNumber.AtMost(GivenNumber.Finite(padding, "The padding of a paragraph", "value"), "The padding of a paragraph", "value");
 
     /// <summary>The room the line of a pen takes: its width.</summary>
     internal static double BorderWidth(PdfPen pen) => pen.Width;
@@ -912,12 +932,12 @@ public class BlockContainer
     /// Adds a block that was made with its constructor and returns it, so that it can still be changed: <c>var line =
     /// section.Add(new HorizontalLine { SpaceAfter = 12 });</c>.
     /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="block"/> is null.</exception>
     public T Add<T>(T block) where T : Block
     {
+        ArgumentNullException.ThrowIfNull(block);
         BlockList.Add(block);
-        // A null goes into the list as it always did; laying the document out is what refuses it.
-        Block? added = block;
-        if (added != null) added.Container = this;
+        block.Container = this;
         return block;
     }
 
@@ -975,6 +995,7 @@ public class BlockContainer
     public Paragraph AddParagraph(string text, string style)
     {
         ArgumentNullException.ThrowIfNull(style);
+        if (string.IsNullOrWhiteSpace(style)) throw new ArgumentException("The name of a style cannot be empty. Leave it out for a paragraph without a style.", nameof(style));
         var paragraph = AddParagraph(text);
         paragraph.Style = style;
         return paragraph;
@@ -1081,7 +1102,7 @@ public class BlockContainer
     /// <exception cref="ArgumentNullException"><paramref name="culture"/> is null.</exception>
     public Table<T> AddTable<T>(System.Globalization.CultureInfo culture) => Add(new Table<T>(culture));
     /// <summary>Adds a box placed at a fixed position on the page; see <see cref="TextFrame"/>.</summary>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="left"/> or <paramref name="top"/> is infinite or not a number, or
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="left"/> or <paramref name="top"/> is beyond 2,147,483,647 either way or not a number, or
     /// <paramref name="width"/> is below 0, infinite or not a number.</exception>
     public TextFrame AddTextFrame(double left, double top, double? width = null) => Add(new TextFrame
     {
@@ -1149,36 +1170,41 @@ public enum FrameReference
 public sealed class TextFrame : Block
 {
     /// <summary>Distance in points from the left reference to the frame's left edge.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is infinite or not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is beyond 2,147,483,647 either way, or not a number.</exception>
     public double Left { get => _left; set => _left = CheckLeft(value, nameof(value)); }
     private double _left;
-    internal static double CheckLeft(double left, string parameter) => GivenNumber.Finite(left, "The place of a text frame from the left", parameter);
+    internal static double CheckLeft(double left, string parameter) => GivenNumber.Place(left, "The place of a text frame from the left", parameter);
     /// <summary>Distance in points from the top reference to the frame's top edge.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is infinite or not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is beyond 2,147,483,647 either way, or not a number.</exception>
     public double Top { get => _top; set => _top = CheckTop(value, nameof(value)); }
     private double _top;
-    internal static double CheckTop(double top, string parameter) => GivenNumber.Finite(top, "The place of a text frame from the top", parameter);
+    internal static double CheckTop(double top, string parameter) => GivenNumber.Place(top, "The place of a text frame from the top", parameter);
     /// <summary>Width in points; null extends the frame to the right margin.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is below 0, infinite or not a number.</exception>
     public double? Width { get => _width; set => _width = CheckWidth(value, nameof(value)); }
     private double? _width;
-    internal static double? CheckWidth(double? width, string parameter) => GivenNumber.Size(width, "The width of a text frame", parameter);
+    internal static double? CheckWidth(double? width, string parameter) => GivenNumber.AnySize(width, "The width of a text frame", parameter);
     /// <summary>
     /// Height of the background and border in points; null, the default, fits the content. Content is never cut off:
     /// where it is taller it runs past the bottom edge, and <see cref="Document.Warnings"/> has a
     /// <see cref="LayoutWarningKind.TextFrameTooSmall"/> warning.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is below 0, infinite or not a number.</exception>
-    public double? Height { get => _height; set => _height = GivenNumber.Size(value, "The height of a text frame", nameof(value)); }
+    public double? Height { get => _height; set => _height = GivenNumber.AnySize(value, "The height of a text frame", nameof(value)); }
     private double? _height;
     /// <summary>
     /// Whether <see cref="Left"/> is measured from the left margin (the default) or from the left edge of the page.
     /// </summary>
-    public FrameReference HorizontalReference { get; set; } = FrameReference.Margin;
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="FrameReference"/>.</exception>
+    public FrameReference HorizontalReference { get => _horizontal; set => _horizontal = Check(value, nameof(value)); }
+    private FrameReference _horizontal = FrameReference.Margin;
+    private static FrameReference Check(FrameReference reference, string parameter) => GivenNumber.OneOf(reference, "What the place of a text frame is measured from", parameter);
     /// <summary>
     /// Whether <see cref="Top"/> is measured from the top margin (the default) or from the top edge of the page.
     /// </summary>
-    public FrameReference VerticalReference { get; set; } = FrameReference.Margin;
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="FrameReference"/>.</exception>
+    public FrameReference VerticalReference { get => _vertical; set => _vertical = Check(value, nameof(value)); }
+    private FrameReference _vertical = FrameReference.Margin;
     /// <summary>The color the frame is filled with, behind its content; null, the default, leaves it open.</summary>
     public PdfColor? Background { get; set; }
     /// <summary>
@@ -1189,7 +1215,7 @@ public sealed class TextFrame : Block
     /// Space between the frame's edges and its content, on all four sides, in points. At the left and the right it is
     /// smaller in a frame that is too narrow for it, so that the content starts inside the frame.
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is below 0, infinite or not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is below 0, larger than 2,147,483,647 or not a number.</exception>
     public double Padding { get => _padding; set => _padding = GivenNumber.Size(value, "The padding of a text frame", nameof(value)); }
     private double _padding;
     /// <summary>
@@ -1268,9 +1294,10 @@ public sealed class TableColumn
     public double? Width
     {
         get => _width;
-        set => _width = value is null or >= 0 and <= PdfGraphics.MaxNumber ? value
-            : throw new ArgumentOutOfRangeException(nameof(value), value, "The Width of a table column is 0 to 2147483647 points, or null for a share of the width that is left.");
+        set => _width = CheckWidth(value, nameof(value));
     }
+    internal static double? CheckWidth(double? width, string parameter) => width is null or >= 0 and <= PdfGraphics.MaxNumber ? width
+        : throw new ArgumentOutOfRangeException(parameter, width, "The Width of a table column is 0 to 2147483647 points, or null for a share of the width that is left.");
     private double? _width;
     /// <summary>
     /// This column's share of the width that the columns with a <see cref="Width"/> leave: a column of weight 2 gets
@@ -1278,13 +1305,16 @@ public sealed class TableColumn
     /// beside one of a greater weight. It is not used when <see cref="Width"/> is set.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is below 0, infinite or not a number.</exception>
-    public double Weight { get => _weight; set => _weight = GivenNumber.Size(value, "The weight of a table column", nameof(value)); }
+    public double Weight { get => _weight; set => _weight = GivenNumber.AnySize(value, "The weight of a table column", nameof(value)); }
     private double _weight = 1;
     /// <summary>
     /// How text in the column's cells is aligned; <see cref="TextAlignment.Left"/> unless it is set. The alignment of a
     /// cell, and one other than left on a paragraph, win over it.
     /// </summary>
-    public TextAlignment Alignment { get; set; } = TextAlignment.Left;
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="TextAlignment"/>.</exception>
+    public TextAlignment Alignment { get => _alignment; set => _alignment = CheckAlignment(value, nameof(value)); }
+    private TextAlignment _alignment = TextAlignment.Left;
+    internal static TextAlignment CheckAlignment(TextAlignment alignment, string parameter) => GivenNumber.OneOf(alignment, "The alignment of a table column", parameter);
 
     /// <summary>What the column shows of an object, where a <see cref="Table{T}"/> made it with a header.</summary>
     internal object? Shows;
@@ -1352,9 +1382,13 @@ public sealed class TableCell : BlockContainer
     /// </summary>
     public PdfColor? Background { get; set; }
     /// <summary>Where the content is placed when the cell is higher than it: at the top unless it is set.</summary>
-    public VerticalAlignment VerticalAlignment { get; set; } = VerticalAlignment.Top;
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="NuxPdf.VerticalAlignment"/>.</exception>
+    public VerticalAlignment VerticalAlignment { get => _vertical; set => _vertical = GivenNumber.OneOf(value, "The vertical alignment of a table cell", nameof(value)); }
+    private VerticalAlignment _vertical = VerticalAlignment.Top;
     /// <summary>Overrides the column's alignment for paragraphs in this cell.</summary>
-    public TextAlignment? Alignment { get; set; }
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="TextAlignment"/>.</exception>
+    public TextAlignment? Alignment { get => _alignment; set => _alignment = GivenNumber.OneOf(value, "The alignment of a table cell", nameof(value)); }
+    private TextAlignment? _alignment;
     /// <summary>
     /// Formatting for all text in the cell. It wins over the style of the row and of the table, and a paragraph's own
     /// formatting wins over it.
@@ -1412,8 +1446,8 @@ public sealed class TableRow
     /// pages, and its parts are as tall as what they hold.
     /// </para>
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is infinite or not a number.</exception>
-    public double MinHeight { get => _minHeight; set => _minHeight = GivenNumber.Finite(value, "The least height of a table row", nameof(value)); }
+    /// <exception cref="ArgumentOutOfRangeException">The value is larger than 2,147,483,647, infinite or not a number.</exception>
+    public double MinHeight { get => _minHeight; set => _minHeight = GivenNumber.AtMost(GivenNumber.Finite(value, "The least height of a table row", nameof(value)), "The least height of a table row", nameof(value)); }
     private double _minHeight;
     /// <summary>
     /// The exact height of the row in points, or null (the default) for a row that is as tall as its content.
@@ -1464,8 +1498,8 @@ public sealed class TableRow
     /// A header row with an exact height has that height on every page it is repeated on.
     /// </para>
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not a number.</exception>
-    public double? Height { get => _height; set => _height = value is { } height ? GivenNumber.Number(height, "The height of a table row", nameof(value)) : null; }
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a number, or a finite one larger than 2,147,483,647.</exception>
+    public double? Height { get => _height; set => _height = value is { } height && !double.IsPositiveInfinity(height) ? GivenNumber.AtMost(height, "The height of a table row", nameof(value)) : value; }
     private double? _height;
 
     /// <summary>
@@ -1706,7 +1740,7 @@ public class Table : Block
     /// Space between the edges of each cell and its content, on all four sides, in points. The default is 4. At the
     /// left and the right it is smaller in a cell that is too narrow for it, so that the content starts inside the cell.
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is below 0, infinite or not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is below 0, larger than 2,147,483,647 or not a number.</exception>
     public double CellPadding { get => _cellPadding; set => _cellPadding = GivenNumber.Size(value, "The padding of the cells of a table", nameof(value)); }
     private double _cellPadding = 4;
     /// <summary>Grid line pen, or null for no borders.</summary>
@@ -1742,12 +1776,12 @@ public class Table : Block
     /// Space above the table in points, 4 unless it is set. It is left out at the top of a page, and where the table is
     /// the first thing in a table cell or a text frame.
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not a number.</exception>
-    public double SpaceBefore { get => _spaceBefore; set => _spaceBefore = GivenNumber.Number(value, "The space above a table", nameof(value)); }
+    /// <exception cref="ArgumentOutOfRangeException">The value is less than -2,147,483,647 or not a number.</exception>
+    public double SpaceBefore { get => _spaceBefore; set => _spaceBefore = GivenNumber.Space(value, "The space above a table", nameof(value)); }
     private double _spaceBefore = 4;
     /// <summary>Space beneath the table in points, 10 unless it is set.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not a number.</exception>
-    public double SpaceAfter { get => _spaceAfter; set => _spaceAfter = GivenNumber.Number(value, "The space beneath a table", nameof(value)); }
+    /// <exception cref="ArgumentOutOfRangeException">The value is less than -2,147,483,647 or not a number.</exception>
+    public double SpaceAfter { get => _spaceAfter; set => _spaceAfter = GivenNumber.Space(value, "The space beneath a table", nameof(value)); }
     private double _spaceAfter = 10;
     /// <summary>
     /// When false (the default) a row moves to the next page as a whole; a row taller than a page starts where it
@@ -1764,10 +1798,11 @@ public class Table : Block
     /// <param name="width">The width in points, or null to share what the other columns leave, by
     /// <see cref="TableColumn.Weight"/>.</param>
     /// <param name="alignment">How text in the column is aligned.</param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is below 0, above 2,147,483,647 or not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is below 0, above 2,147,483,647 or not a number, or
+    /// <paramref name="alignment"/> is not one of <see cref="TextAlignment"/>.</exception>
     public TableColumn AddColumn(double? width = null, TextAlignment alignment = TextAlignment.Left)
     {
-        var c = new TableColumn { Width = width, Alignment = alignment };
+        var c = new TableColumn { Width = TableColumn.CheckWidth(width, nameof(width)), Alignment = TableColumn.CheckAlignment(alignment, nameof(alignment)) };
         ColumnList.Add(c);
         return c;
     }

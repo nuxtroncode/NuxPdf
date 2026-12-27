@@ -87,7 +87,7 @@ internal readonly ref struct FontTable
 /// map that large fonts have (format 12) is a list of runs: a first and a last character, and the glyph of the
 /// first; the glyphs of the others follow it. Seventeen runs can name every character there is, so such a map
 /// is kept as its runs. The other kind (format 4) holds 65,536 characters at the most, whose glyphs need not
-/// follow one another, and is kept as a glyph for each character.
+/// follow one another, and is kept as a glyph for each character, as is a map of one row of characters (format 6).
 /// </para>
 /// <para>
 /// Searching the runs for every character of a text would be slower than looking the character up, so the
@@ -115,12 +115,31 @@ internal sealed class CharacterMap
     /// </summary>
     internal static int Score(int platform, int encoding, int format) => (platform, encoding, format) switch
     {
-        (3, 10, 12) or (0, 4, 12) or (0, 6, 12) => 4,
-        (3, 1, 4) => 3,
-        (0, _, 4) => 2,
-        (3, 0, 4) => 1,
+        (3, 10, 12) or (0, 4, 12) or (0, 6, 12) => 5,
+        (3, 1, 4) => 4,
+        (0, _, 4) => 3,
+        (3, 0, 4) => 2,
+        // Formats that belong to another encoding. They read the same, and are used where there is nothing better.
+        (3, 1, 12) or (0, not 5, 12) or (3, 10, 4) => 1,
+        (3, 1 or 10, 6) or (0, not 5, 6) => 0,
         _ => -1,
     };
+
+    /// <summary>Whether a map is one for Unicode text, by the system and the encoding it is for. The list of variants of characters (platform 0, encoding 5) is no map.</summary>
+    private static bool IsForUnicode(int platform, int encoding) => platform == 0 && encoding != 5 || platform == 3 && encoding is 1 or 10;
+
+    /// <summary>
+    /// The refusal of a font of whose maps none has a <see cref="Score(int, int, int)"/>: it says which map for Unicode
+    /// the font has, where it has one.
+    /// </summary>
+    /// <param name="maps">The platform, the encoding and the format of each map.</param>
+    internal static PdfNotSupportedException NoneToUse(IEnumerable<(int Platform, int Encoding, int Format)> maps)
+    {
+        foreach (var (platform, encoding, format) in maps)
+            if (IsForUnicode(platform, encoding))
+                return new(PdfWarningLog.Say($"The font's Unicode character map is of a kind that NuxPdf does not read: format {format} for platform {platform} and encoding {encoding}."));
+        return new("Font has no Unicode character map.");
+    }
 
     /// <summary>Characters from <paramref name="First"/> to <paramref name="Last"/>, whose glyphs follow one another from <paramref name="Glyph"/> on.</summary>
     /// <param name="First">The first character of the run.</param>
@@ -214,15 +233,17 @@ internal sealed class CharacterMap
         long best = -1;
         int bestScore = -1;
         bool symbol = false;
+        var unread = new List<(int, int, int)>();
         for (int i = 0; i < maps; i++)
         {
             int record = 4 + i * 8;
             int platform = table.U16(record), encoding = table.U16(record + 2);
             long sub = table.U32(record + 4);
-            int score = Score(platform, encoding, table.U16(sub));
+            int format = table.U16(sub), score = Score(platform, encoding, format);
+            if (score < 0) unread.Add((platform, encoding, format));
             if (score > bestScore) (bestScore, best, symbol) = (score, sub, platform == 3 && encoding == 0);
         }
-        if (best < 0) throw new PdfNotSupportedException("Font has no Unicode character map.");
+        if (best < 0) throw NoneToUse(unread);
 
         long characters = 0;
         if (table.U16(best) == 12)
@@ -252,8 +273,18 @@ internal sealed class CharacterMap
             return runs is null ? null : new CharacterMap(false, inOrder ? runs : Apart(runs), null);
         }
 
-        // Format 4: four lists of the same length, one entry in each for a range of characters.
         var each = keep ? new Dictionary<int, int>() : null;
+        if (table.U16(best) == 6)
+        {
+            // Format 6: the first character, and a glyph for it and for each character after it.
+            int first = table.U16(best + 6), count = table.U16(best + 8);
+            table.Holds(best + 10, count, 2, "glyphs of characters");
+            for (int i = 0; each is not null && i < count && first + i < 0xFFFF; i++)
+                if (table.U16(best + 10 + 2L * i) is > 0 and var glyph && glyph < numGlyphs) each[first + i] = glyph;
+            return each is null ? null : new CharacterMap(false, [], each);
+        }
+
+        // Format 4: four lists of the same length, one entry in each for a range of characters.
         int segmentsTimesTwo = table.U16(best + 6);
         long endCodes = best + 14, startCodes = endCodes + segmentsTimesTwo + 2, deltas = startCodes + segmentsTimesTwo, rangeOffsets = deltas + segmentsTimesTwo;
         table.Holds(endCodes, 4L * segmentsTimesTwo + 2, 1, "bytes of character ranges");

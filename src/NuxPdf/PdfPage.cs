@@ -177,7 +177,7 @@ public sealed class PdfPage
             for (int i = 0; i < list.Items.Count; i++)
             {
                 Document.ContentChecks++;
-                var item = list.Items[i].Resolve();
+                var item = list[i];
                 if (item is PdfStream) continue;
                 if (item is PdfNull) { nulls++; continue; }
                 if (others++ == 0) { first = i; what = item; }
@@ -191,7 +191,7 @@ public sealed class PdfPage
                     about);
                 Document.ContentArraysChecked.Add(list);
             }
-            if (others + nulls > 0) list.Items.RemoveAll(item => item.Resolve() is not PdfStream);
+            if (others + nulls > 0) list.Items.RemoveAll(item => item is not null && item.Resolve() is not PdfStream);
         }
         else if (content is not (null or PdfNull or PdfStream or PdfArray))
         {
@@ -437,8 +437,10 @@ public sealed class PdfPage
     /// The page was given, through <see cref="Dictionary"/>, a box with a number beyond 2,147,483,647 either way,
     /// and the page is turned so that this number is written here. Drawing up to such an edge throws the same.
     /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="layer"/> is not one of <see cref="PdfContentLayer"/>.</exception>
     public PdfGraphics CreateGraphics(PdfContentLayer layer = PdfContentLayer.Over)
     {
+        GivenNumber.OneOf(layer, "The layer to draw on", nameof(layer));
         using var turn = Document.TakeTurn();
         // A page of a file is given a size that can be drawn on, where the file gave it another.
         CheckSize();
@@ -533,7 +535,7 @@ public sealed class PdfPage
     private void Settle(PdfArray list, int open, int close)
     {
         // Pages of a print run can all have the same content, and it is read once for them.
-        var only = close == open + 2 ? list.Items[open + 1].Resolve() as PdfStream : null;
+        var only = close == open + 2 ? list[open + 1] as PdfStream : null;
         if (only is not null && Document.SettledContent(only) is { } known)
         {
             if (known.Balanced is not null) list.Items[open + 1] = known.Balanced;
@@ -576,7 +578,7 @@ public sealed class PdfPage
         list.Items[close] = Operators("\n"u8, end.Closing, "Q "u8, end.Unclosed + 1);
         // Damage is told of for each page. And content that leaves thousands of things open would cost each page what closes them.
         if (only is not null && !read.Parts.Exists(part => part.Damaged) && end.Closing.Length + (long)end.Unclosed + infront < 1000)
-            Document.Settled(only, this, new(infront, end.Closing, end.Unclosed, ReferenceEquals(list.Items[open + 1].Resolve(), only) ? null : list.Items[open + 1]));
+            Document.Settled(only, this, new(infront, end.Closing, end.Unclosed, ReferenceEquals(list[open + 1], only) ? null : list.Items[open + 1]));
         static PdfRef Operators(ReadOnlySpan<byte> start, ReadOnlySpan<byte> first, ReadOnlySpan<byte> then, int times)
         {
             // Exactly as long as it gets: damaged content can leave millions open.
@@ -642,7 +644,7 @@ public sealed class PdfPage
         string Content() => ContentInWords;
         for (int i = from; i < to; i++)
         {
-            if (streams.Items[i].Resolve() is not PdfStream s) continue;
+            if (streams[i] is not PdfStream s) continue;
             var limit = IO.DecodeLimit.Here(s, Limit);
             // The first page that has a stream reads it for what it takes in the file. A page that is read again is so because
             // the program asks for it.
@@ -798,7 +800,7 @@ public sealed class PdfPage
     /// written as a slash; everywhere else it is percent-encoded. Percent codes already in it are not encoded a second time. A relative address keeps its text, with the
     /// characters an address may not hold percent-encoded.
     /// </param>
-    /// <exception cref="ArgumentOutOfRangeException">A number of the area is infinite or not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A number of the area is infinite, not a number, or beyond 6.81E+38 either way, the most that a place in a PDF comes to.</exception>
     public void AddLink(PdfRect area, string url)
     {
         ArgumentNullException.ThrowIfNull(url);
@@ -845,14 +847,14 @@ public sealed class PdfPage
     /// <param name="targetTop">Distance from the top of that page, as it is shown, to scroll to.</param>
     /// <exception cref="ArgumentNullException"><paramref name="target"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="target"/> belongs to another document.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">A number of the area, or <paramref name="targetTop"/>, is infinite or not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A number of the area, or <paramref name="targetTop"/>, is infinite, not a number, or beyond 6.81E+38 either way, the most that a place in a PDF comes to.</exception>
     public void AddLink(PdfRect area, PdfPage target, double targetTop = 0)
     {
         ArgumentNullException.ThrowIfNull(target);
         if (!ReferenceEquals(target.Document, Document))
             throw new ArgumentException($"The page belongs to another document. A link leads to a page of its own document: copy the page with {nameof(PdfDocument.ImportPages)}, which returns the copies, and link to the copy.", nameof(target));
         CheckLinkArea(area);
-        GivenNumber.Finite(targetTop, "The place on the page that a link leads to", nameof(targetTop));
+        GivenNumber.InFile(targetTop, "The place on the page that a link leads to", nameof(targetTop));
         using var turn = Document.TakeTurn();
         AddPageLink(area, null).SetTarget(target, targetTop);
     }
@@ -860,7 +862,7 @@ public sealed class PdfPage
     private static void CheckLinkArea(PdfRect area)
     {
         foreach (double number in (ReadOnlySpan<double>)[area.X, area.Y, area.Width, area.Height])
-            GivenNumber.Finite(number, "A number of the area of a link", nameof(area));
+            GivenNumber.InFile(number, "A number of the area of a link", nameof(area));
     }
 
     /// <summary>Creates a link whose target is filled in later (for forward references).</summary>

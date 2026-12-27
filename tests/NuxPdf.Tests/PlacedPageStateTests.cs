@@ -221,6 +221,80 @@ public static class PlacedPageStateTests
         Equal("S,Type", string.Join(",", group.Entries.Keys.Order(StringComparer.Ordinal)), "neither isolated (/I) nor a knockout group (/K):");
     }
 
+    /// <summary>
+    /// NUXPDF-215: what lies outside a page that is a transparency group by itself showed in some readers where the page was drawn turned,
+    /// with an opacity or as an isolated group or a knockout group, or with something see-through on it. PDFBox shows two
+    /// pixels of it at the edge of a group that has no clip around it. Other pages are drawn as they were.
+    /// </summary>
+    [Theory]
+    [InlineData("", 1, false)]
+    [InlineData("", 0.5, false)]
+    [InlineData("/Group <</S /Transparency>>", 1, true)]
+    [InlineData("/Group <</S /Transparency>>", 0.5, true)]
+    [InlineData("/Group <</S /Transparency /I true>>", 0.5, true)]
+    [InlineData("/Group <</S /Transparency /I true>>", 1, true)]
+    [InlineData("/Group <</S /Transparency /K true>>", 1, true)]
+    [InlineData("/Group <</S /Other>>", 0.5, false)]
+    public static void NothingOutsideATurnedPageIsShown(string group, double opacity, bool clipped)
+    {
+        // The page is the middle of what is drawn on it.
+        var page = Page("0 0 200 200 re f", "", "/CropBox [50 50 150 150] " + group).Pages[0];
+        var target = new PdfDocument();
+        var g = target.AddPage(new PageSize(200, 200)).Graphics;
+        g.Rotate(20, 100, 100);
+        if (opacity < 1) g.SetOpacity(opacity);
+        g.DrawPage(page, 50, 50, 100, 100);
+        Equal(clipped, g.ContentSoFar.Contains(" cm -0.005 -0.005 1.01 1.01 re W n /UbP1 Do Q"), "a clip half a point outside its edge:");
+        var drawn = IndependentReader.Render(TestOutput.Record(target.ToArray()));
+        var (cos, sin) = (Math.Cos(Math.PI / 9), Math.Sin(Math.PI / 9));
+        int inside = 0;
+        for (int row = 0; row < 200; row++)
+            for (int column = 0; column < 200; column++)
+            {
+                double x = column + 0.5 - 100, y = row + 0.5 - 100, from = Math.Max(Math.Abs(cos * x + sin * y), Math.Abs(cos * y - sin * x));
+                if (from > (clipped ? 52 : 55)) Equal(White, drawn.Pixel(column, row), $"outside the page, at {column}, {row}:");
+                else if (from < 48 && drawn.Pixel(column, row).R is var gray && Math.Abs(gray - 255 * (1 - opacity)) < 2) inside++;
+            }
+        True(inside > 9000, $"{inside} pixels of the page are shown");
+    }
+
+    /// <summary>
+    /// An upright page has no clip, whatever its opacity: readers cut it off right, and two clips on the same edge made white lines between
+    /// pages that touch. Nor does the clip of a turned one lie on that edge.
+    /// </summary>
+    [Fact]
+    public static void PagesThatTouchHaveNoClipOnTheirEdge()
+    {
+        var page = Page("0 0 200 200 re f", "", "/Group <</S /Transparency>>").Pages[0];
+        string Clip(Action<PdfGraphics> before, double width = 50, double height = 50)
+        {
+            var g = Sheet(new PdfDocument());
+            before(g);
+            g.DrawPage(page, 0, 0, width, height);
+            return System.Text.RegularExpressions.Regex.Match(g.ContentSoFar, @"cm ([^c]*re) W n /UbP1").Groups[1].Value;
+        }
+        Equal("", Clip(_ => { }), "upright:");
+        Equal("", Clip(g => g.SetOpacity(0.5)), "with an opacity:");
+        Equal("", Clip(g => { g.Translate(9, 9); g.Scale(2, -3); g.Rotate(90); }), "a quarter turn, mirrored:");
+        Equal("", Clip(g => { g.Rotate(30); g.Rotate(60, 100, 100); }), "a quarter in two turns:");
+        Equal("", Clip(g => { g.Save(); g.Rotate(30); g.Restore(); }), "a turn that was restored:");
+        Equal("", Clip(g => Assert.Throws<InvalidTimeZoneException>(() => g.DrawPath(PdfPen.Black(), null, _ => { g.Rotate(30); throw new InvalidTimeZoneException(); }))), "a turn that was refused:");
+        Equal("-0.01 -0.005 1.02 1.01 re", Clip(g => g.Rotate(30), 50, 100), "turned:");
+        Equal("-0.005 -0.005 1.01 1.01 re", Clip(g => { g.Scale(2, 2); g.Rotate(30); }), "turned and scaled:");
+        True(Clip(g => g.Transform(1, 0, 0.5, 1, 0, 0)).Length > 0, "skewed");
+
+        // Twenty pages that touch, on fractions of a point: no line between them is lighter than without a group.
+        var target = new PdfDocument();
+        foreach (var source in new[] { Page("0 g -1000 -1000 3000 3000 re f", "", "/CropBox [50 50 150 150]"), Page("0 g -1000 -1000 3000 3000 re f", "", "/CropBox [50 50 150 150] /Group <</S /Transparency>>") })
+        {
+            var g = target.AddPage(new PageSize(360, 300)).Graphics;
+            for (int i = 0; i < 5; i++) for (int k = 0; k < 4; k++) g.DrawPage(source.Pages[0], 20.3 + i * 60.37, 20.6 + k * 60.37, 60.37, 60.37);
+        }
+        var drawn = IndependentReader.RenderAll(TestOutput.Record(target.ToArray()));
+        int white = Enumerable.Range(24, 234).Count(row => drawn[1].Pixel(50, row).R > 200) + Enumerable.Range(24, 290).Count(column => drawn[1].Pixel(column, 50).R > 200);
+        Equal(0, white, "white pixels across the seams:");
+    }
+
     /// <summary>A page with a faded page on it is drawn on another, and imported, as any page is.</summary>
     [Fact]
     public static void AFadedPageComesAlongWithThePageItIsOn()

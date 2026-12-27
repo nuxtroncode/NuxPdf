@@ -478,9 +478,11 @@ public sealed class PdfFontCollection
     /// <exception cref="PdfFontNotFoundException">
     /// No font of that name is registered. The message lists the names that are, and names the closest one.
     /// </exception>
-    public PdfFontFamily GetFamily(string name)
+    public PdfFontFamily GetFamily(string name) => Named(name, nameof(name));
+
+    private PdfFontFamily Named(string name, string parameter)
     {
-        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(name, parameter);
         var table = Volatile.Read(ref _table);
         return Find(table, name) ?? throw NotFound(table, name);
     }
@@ -504,7 +506,7 @@ public sealed class PdfFontCollection
     /// <exception cref="PdfFontNotFoundException">No font of that name is registered.</exception>
     /// <exception cref="IOException">The file of the font is gone, cut short or another font by the time the font is first used.</exception>
     /// <exception cref="PdfNotSupportedException">The file of the font is damaged by the time the font is first used.</exception>
-    public PdfFontFace GetFace(string family, bool bold = false, bool italic = false) => GetFamily(family).Get(bold, italic);
+    public PdfFontFace GetFace(string family, bool bold = false, bool italic = false) => Named(family, nameof(family)).Get(bold, italic);
 
     /// <summary>
     /// A font at a size, ready for <see cref="PdfGraphics.DrawString"/>. When the family has no bold or no
@@ -515,13 +517,13 @@ public sealed class PdfFontCollection
     /// <param name="size">The size in points, 0 or more.</param>
     /// <param name="bold">True for bold.</param>
     /// <param name="italic">True for italic.</param>
-    /// <exception cref="ArgumentOutOfRangeException">The size is below 0, infinite or not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The size is below 0, larger than 2,147,483,647 or not a number.</exception>
     /// <exception cref="PdfFontNotFoundException">No font of that name is registered.</exception>
     /// <exception cref="IOException">The file of the font is gone, cut short or another font by the time the font is first used.</exception>
     /// <exception cref="PdfNotSupportedException">The file of the font is damaged by the time the font is first used.</exception>
     public PdfFont GetFont(string family, double size, bool bold = false, bool italic = false)
     {
-        var (face, imitateBold, imitateItalic) = GetFamily(family).Resolve(bold, italic);
+        var (face, imitateBold, imitateItalic) = Named(family, nameof(family)).Resolve(bold, italic);
         return new PdfFont(face, size) { SyntheticBold = imitateBold, SyntheticItalic = imitateItalic };
     }
 

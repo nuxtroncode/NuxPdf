@@ -59,7 +59,7 @@ pdf.Save("drawing.pdf");
   that of its pixels, unless the file states another resolution across than down.
 - A `PdfPen` is a color and a line width, and can have a `DashPattern`. Pass `null` for the pen to
   fill a shape without an outline, or `null` for the fill to draw only the outline.
-- Colors: `PdfColor.FromHex("#1F3A5F")`, `PdfColor.FromRgb(31, 58, 95)` (parts from 0 to 255), `PdfColor.FromGray(0.5)`, and
+- Colors: `PdfColor.FromHex("#1F3A5F")` (six digits, with one `#` or none), `PdfColor.FromRgb(31, 58, 95)` (parts from 0 to 255), `PdfColor.FromGray(0.5)`, and
   names such as `PdfColor.Black`.
 
 | To draw | Use |
@@ -184,6 +184,8 @@ handout.Save("two-to-a-sheet.pdf");
   `g.DrawRectangle(null, PdfColor.White, x, y, width, height)` first.
 - It looks as it does by itself, whatever was drawn before it: colors, pens and fonts that you used change nothing in it.
   `SetOpacity` before it fades it as a whole, as it does a picture: what is covered on the page stays covered.
+  A page that blends with what is beneath it (Multiply, Lighten and the like) has other colors there in some viewers when
+  it is drawn with an opacity. A page that is a transparency group by itself (`/Group`) has them without an opacity too.
 - Its text stays text, and the page is in the file once, on however many pages it is drawn. What you draw on it
   afterwards does not show: call `DrawPage` again for that. The call ends the graphics that are open on the page.
 - Only what is on the page is drawn. Its links, comments, stamps and form fields are not, nor its tags and their
@@ -256,9 +258,10 @@ are embedded with it, because another page may have been given the same ones in 
 | `page.Graphics` | The page is taller than the limit, or wider than it when it is turned |
 
 A size that can never be meant is refused before anything is drawn, where it is given: `new PdfFont(face, size)`
-with a size, and `PdfPen` with a width or a length of a dash, that is below 0, NaN or infinite. So are a dash
-pattern of nothing but zeros (`ArgumentException`), and an area or a target of `page.AddLink` that holds NaN or an
-infinite number.
+with a size, and `PdfPen` with a width or a length of a dash, that is below 0, NaN, infinite or beyond the limit.
+So are a dash pattern of nothing but zeros (`ArgumentException`), an alignment or a layer that is not one of the values there are,
+and an area or a target of `page.AddLink` that holds NaN, an infinite number or one beyond 6.81E+38 either way,
+the most that a place in a PDF comes to.
 
 Colors and `SetOpacity` have limits of their own: from 0 to 1.
 

@@ -233,6 +233,8 @@ For a font file with eleven bytes of its kerning overwritten, it prints:
   a `PdfFontNotFoundException` names them too. Look at `SkippedFiles` after registering if your
   application must not start without one of its fonts. A folder that does not exist throws a
   `DirectoryNotFoundException`.
+- Of the character maps of a font, those for Unicode in the formats 4, 6 and 12 are read. A font that has only
+  others is refused, and the reason says which one it has.
 - Web fonts (`.woff` and `.woff2` files) are not read. Use the font's `.ttf` or `.otf` file.
 - A collection file whose fonts have PostScript outlines (CFF), which most `.otc` files have, is not
   read, whether it is named `.otc` or `.ttc`. It is refused like any other file that is not a usable

@@ -343,6 +343,77 @@ public static class ListMarkerTests
         Equal((wide ? marker + " " : "") + "One Two", pages[1].AllText);
     }
 
+    /// <summary>
+    /// NUXPDF-215: in a cell the number stayed behind where the item has a border, where all that is above it is to be kept
+    /// with it, and at the start of a table in the cell. The pages have every height at which the item is divided.
+    /// </summary>
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, true, false)]
+    [InlineData(false, true, true)]
+    [InlineData(true, true, true)]
+    public static void InACellAMarkerOnALineOfItsOwnIsNotLeftAtTheEndOfAPage(bool border, bool keptAbove, bool inner)
+    {
+        int moved = 0;
+        for (double height = 90; height < 170; height++)
+        {
+            var doc = Paper(out var s, 11, 300, height);
+            var table = s.AddTable();
+            table.AddColumn(70);
+            table.AddColumn(100);
+            var row = table.AddRow("", string.Join("\n", Enumerable.Repeat("beside", 14)));
+            for (int i = 0; i < 4; i++) row.Cells[0].AddParagraph("above").KeepWithNext = keptAbove;
+            var cell = row.Cells[0];
+            if (inner)
+            {
+                var table2 = new Table();
+                table2.AddColumn(60);
+                cell.Add(table2);
+                cell = table2.AddRow("").Cells[0];
+            }
+            var item = cell.AddParagraph("Wordwords one two");
+            (item.ListMarker, item.LeftIndent) = ("10000.", 5);
+            if (border) item.Borders = Borders.All(PdfPen.Black(0.5));
+            var pages = Pages(doc);
+            Equal("aboveaboveaboveabove10000.Wordwordsonetwo", string.Concat(pages.Select(page => Letters(page.Texts.Where(t => t.X < 90 && !t.Shown.StartsWith("beside", StringComparison.Ordinal))))), $"what is in the cell, height {height}:");
+            int at = pages.FindIndex(page => page.Texts.Any(t => t.Shown == "10000."));
+            True(pages[at].Texts.Any(t => t.Shown.StartsWith("Word", StringComparison.Ordinal)), $"the text starts on the page of its number, height {height}");
+            if (at > 0 && !pages[at].Texts.Any(t => t.Shown == "above")) moved++;
+        }
+        True(moved > 0, $"the item starts a page at {moved} heights");
+    }
+
+    /// <summary>What no page holds together is not kept together and starts where it is: the cell stayed empty for as long as the other one went on.</summary>
+    [Theory]
+    [InlineData(true, 0, true, "aaaaaa | 10000.Wordwordonetwo |  |  | ")]
+    [InlineData(false, 0, true, "aaaaaa | 10000.Wordwordonetwo |  |  | ")]
+    [InlineData(true, 1, true, "xaaaaaa | 10000.Wordwordonetwo |  |  | ")]
+    [InlineData(true, 0, false, "aaaaaaaaaaaaaaaaaaaa")] // taller than a page by itself
+    [InlineData(false, 1, false, "xaaaaaaaaaaaaaaaaaaaa")]
+    public static void ACellDoesNotStayEmptyForWhatNoPageHoldsTogether(bool border, int above, bool fits, string expected)
+    {
+        var doc = Paper(out var s, 11, 300, 150);
+        var table = s.AddTable();
+        table.AddColumn(70);
+        table.AddColumn(100);
+        var cell = table.AddRow("", string.Join("\n", Enumerable.Repeat("beside", 40))).Cells[0];
+        if (above > 0) cell.AddParagraph("x");
+        cell.AddParagraph(string.Join("\n", Enumerable.Repeat("a", fits ? 6 : 20))).KeepWithNext = true;
+        var item = cell.AddParagraph("Wordword one two");
+        (item.ListMarker, item.LeftIndent) = ("10000.", 5);
+        if (border) item.Borders = Borders.All(PdfPen.Black());
+        var pages = Pages(doc).Select(page => Letters(page.Texts.Where(t => t.X < 90))).ToList();
+        Equal(5, pages.Count, "pages");
+        if (fits) Equal(expected, string.Join(" | ", pages), "the cell on each page:");
+        else
+        {
+            Equal(expected + "10000.Wordwordonetwo", string.Concat(pages), "all of the cell:");
+            True(pages.TakeWhile(text => text.Length > 0).Count() == pages.Count(text => text.Length > 0), "no page before its end is empty: " + string.Join(" | ", pages));
+        }
+    }
+
     [Fact]
     public static void AMarkerOnALineOfItsOwnStaysOnThePaperBeneathAHeaderThatLeavesNoRoom()
     {

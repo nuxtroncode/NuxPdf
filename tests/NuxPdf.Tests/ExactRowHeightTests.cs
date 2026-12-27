@@ -507,6 +507,39 @@ public static class ExactRowHeightTests
         Near(Top + 28, Sides(links[1]).Bottom, "the second link ends at the edge of the cell");
     }
 
+    /// <summary>NUXPDF-215: where a line starts where its cell ends, the sums differed in their last bits, and a link on it had an area without a height.</summary>
+    [Fact]
+    public static void ALinkThatStartsWhereItsCellEndsIsNoLink()
+    {
+        int beneath = 0;
+        for (int tenths = 60; tenths < 140; tenths++)
+        {
+            double size = tenths / 10.0, line = new PdfFont(PdfFontFamily.Helvetica.Regular, size).LineHeight;
+            for (int lines = 1; lines < 4; lines++)
+            {
+                var doc = NewDocument(tagged: true);
+                doc.FontSize = size;
+                var table = doc.AddSection().AddTable();
+                var row = table.AddRow();
+                row.Height = table.CellPadding + lines * line;
+                var cell = row.AddCell();
+                for (int i = 0; i < 4; i++)
+                {
+                    var p = cell.AddParagraph();
+                    p.SpaceAfter = 0;
+                    p.AddLink("link" + i, "https://example.org/" + i);
+                }
+                var pdf = RoundTrip(doc.Render());
+                var areas = pdf.Pages[0].Dictionary.GetArray("Annots")!.Items.Select(item => ((PdfDictionary)item.Resolve()).GetArray("Rect")!).ToList();
+                Equal(lines, areas.Count, $"links of text of {size} points in a cell of {lines} lines");
+                True(areas.TrueForAll(area => area.Number(3) - area.Number(1) > 0.9 * line), "each is as high as its line");
+                Equal(lines, Structure(pdf).Count(tag => tag == "Link"), "tags of links");
+                beneath += 4 - lines;
+            }
+        }
+        Equal(480, beneath, "links that are not shown");
+    }
+
     [Fact]
     public static void InTaggedOutputALinkThatIsCutOffCompletelyIsTextOfItsParagraphAndNoLink()
     {

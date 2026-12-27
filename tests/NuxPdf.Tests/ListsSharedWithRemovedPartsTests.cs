@@ -242,7 +242,7 @@ public static class ListsSharedWithRemovedPartsTests
     {
         var source = PdfDocument.Open(Colours());
         var target = same ? source : new PdfDocument();
-        PdfDictionary Draw(int page) => ColoursOf(target.FormOf(source.Pages[page]));
+        PdfDictionary Draw(int page) => ColoursOf(target.FormOf(source.Pages[page]).Form);
         var (alone, first, second) = (Draw(0), Draw(1), Draw(2));
         Assert.Same(first, second);
         Assert.NotSame(alone, first);
@@ -276,7 +276,7 @@ public static class ListsSharedWithRemovedPartsTests
         var target = new PdfDocument();
         string Next(int page)
         {
-            var resources = import ? target.ImportPages(source, page, 1)[0].Dictionary.GetDict("Resources")! : ((PdfStream)target.FormOf(source.Pages[page]).Value).Dictionary.GetDict("Resources")!;
+            var resources = import ? target.ImportPages(source, page, 1)[0].Dictionary.GetDict("Resources")! : ((PdfStream)target.FormOf(source.Pages[page]).Form.Value).Dictionary.GetDict("Resources")!;
             var state = resources.GetDict("ExtGState")!.GetDict("G7")!;
             return Encoding.ASCII.GetString(((PdfString)((PdfArray)state.GetArray("D")![0])[0]).Bytes) + "/" + state.GetInt("LW");
         }
@@ -307,7 +307,7 @@ public static class ListsSharedWithRemovedPartsTests
         var target = new PdfDocument();
         Equal(import ? "A B AB A B" : "A B A A B", string.Join(' ', Enumerable.Range(0, 5).Select(which =>
         {
-            var resources = import ? target.ImportPages(source, which, 1)[0].Dictionary.GetDict("Resources")! : ((PdfStream)target.FormOf(source.Pages[which]).Value).Dictionary.GetDict("Resources")!;
+            var resources = import ? target.ImportPages(source, which, 1)[0].Dictionary.GetDict("Resources")! : ((PdfStream)target.FormOf(source.Pages[which]).Form.Value).Dictionary.GetDict("Resources")!;
             return string.Concat(resources.GetDict("XObject")!.Entries.Keys.Order());
         })));
         Equal(import ? 3 : 2, source.UsedByItsPages!.Found, "times found:");
@@ -326,7 +326,7 @@ public static class ListsSharedWithRemovedPartsTests
         var target = new PdfDocument();
         string Next(int which)
         {
-            var resources = import ? target.ImportPages(source, which, 1)[0].Dictionary.GetDict("Resources")! : ((PdfStream)target.FormOf(source.Pages[which]).Value).Dictionary.GetDict("Resources")!;
+            var resources = import ? target.ImportPages(source, which, 1)[0].Dictionary.GetDict("Resources")! : ((PdfStream)target.FormOf(source.Pages[which]).Form.Value).Dictionary.GetDict("Resources")!;
             return string.Concat(resources.GetDict("XObject")!.Entries.Keys.Order());
         }
         string before = $"{Next(0)} {Next(1)}";
@@ -396,7 +396,7 @@ public static class ListsSharedWithRemovedPartsTests
         byte[] bytes = "/A Do"u8.ToArray();
         ((PdfRef)source.Pages[0].Dictionary.GetDict("Resources")!.GetDict("XObject")!["X"]!).Value = new PdfStream(new PdfDictionary { ["Subtype"] = new PdfName("Form") }, bytes);
         var target = new PdfDocument();
-        string Draws(int which) => string.Concat(((PdfStream)target.FormOf(source.Pages[which]).Value).Dictionary.GetDict("Resources")!.GetDict("XObject")!.Entries.Keys.Order());
+        string Draws(int which) => string.Concat(((PdfStream)target.FormOf(source.Pages[which]).Form.Value).Dictionary.GetDict("Resources")!.GetDict("XObject")!.Entries.Keys.Order());
         string first = Draws(0);
         bytes[1] = (byte)'B';
         Equal("AX BX", $"{first} {Draws(1)}");
@@ -422,7 +422,7 @@ public static class ListsSharedWithRemovedPartsTests
     private static string Brings(PdfDocument source, int page, bool import)
     {
         var target = new PdfDocument();
-        var resources = import ? target.ImportPages(source, page, 1)[0].Dictionary.GetDict("Resources")! : ((PdfStream)target.FormOf(source.Pages[page]).Value).Dictionary.GetDict("Resources")!;
+        var resources = import ? target.ImportPages(source, page, 1)[0].Dictionary.GetDict("Resources")! : ((PdfStream)target.FormOf(source.Pages[page]).Form.Value).Dictionary.GetDict("Resources")!;
         return string.Concat(resources.GetDict("XObject")!.Entries.Keys.Order());
     }
 
