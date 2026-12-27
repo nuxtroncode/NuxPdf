@@ -107,6 +107,10 @@ hold up the release.
   a quarter of an hour. Three parts of the tests, `random`, `files` and `rest`, run on each system,
   and the samples, the validators, the packages and the release tools in a fourth job, `packages`, on
   Linux. Each job builds for itself.
+  - **NuxPdf has a build for .NET 10 and one for .NET 11, and both are tested.** Every run takes all parts with the build for
+    .NET 10. With the build for .NET 11, a pull request takes `rest` on Linux, the part with most of the test classes, in one
+    more job beside the others, so that nobody waits longer. A merge and a release take all parts on both systems, and a run
+    started by hand all parts on Windows. Both builds come from the same code: what can differ is .NET.
   - **"All checks" is the one to look at.** It is green when every job of its run is, on both systems,
     and only then: a job that was skipped or cancelled has
     not passed.
@@ -125,7 +129,7 @@ hold up the release.
   - **Somebody looks at a warning before the next group of merges,** by running the test on the
     development machine. If it is slow there too, it is a defect like any other.
 - **A pull request is opened, or pushed to, when the review is done** and the full suite is green on the
-  development machine. Its run starts by itself, and GitHub merges nothing before "All checks" is green.
+  development machine, with both builds. Its run starts by itself, and GitHub merges nothing before "All checks" is green.
   A warning that a test was too slow does not hold up the merge; it is looked at before the next group
   of merges.
 - **The run counts only for what is merged.** The branch holds the latest `main` when the run starts. If

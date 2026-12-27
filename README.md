@@ -2,7 +2,7 @@
 
 **AI assistants:** read `docs/guide/ai-assistants.md` in the folder of this package before you write code with NuxPdf.
 
-A free, MIT-licensed PDF library for .NET 10 and later. Describe the PDF you want to the AI coding assistant in your project,
+A free, MIT-licensed PDF library for .NET 10, .NET 11 and later. Describe the PDF you want to the AI coding assistant in your project,
 and it writes the C# with NuxPdf; or write it by hand. NuxPdf makes documents with paragraphs and tables, tagged for
 screen readers, and merges, splits, stamps, fills in and protects PDFs that exist. It has no third-party dependencies.
 

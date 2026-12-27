@@ -5,10 +5,12 @@
 #   - the command the page gives prints the folder, and under it the guide is where the page says,
 #     byte for byte the repository's, with AGENTS.md beside it and the documentation comments
 #     beside the assembly;
+#   - the project takes the build for its own .NET, net10.0 or net11.0, and installing gives no warning;
 #   - "dotnet list package" and obj/project.assets.json say what the page says they say;
 #   - each of the five programs of the page, pasted into Program.cs as it is shown, builds and runs.
 #   tools/test-installed-package.sh <folder holding the packages> <their version> <the repository they were built in> [<framework>]
-# The project is made for .NET 10, or for the framework that is named, such as net11.0. The dotnet that is found has to know it.
+# The project is made for .NET 10, or for net11.0 when that is named, and by the SDK of that version, as for somebody who has
+# no other. That SDK has to be there; a later one beside it is not used.
 # CI runs it after packing. Nothing is fetched: the project takes packages from that folder only.
 # It unpacks them into a packages folder of its own, so that a NuxPdf of the same version that
 # this machine installed earlier is not what gets looked at.
@@ -53,6 +55,9 @@ cat > "$work/project/nuget.config" <<EOF
   </fallbackPackageFolders>
 </configuration>
 EOF
+cat > "$work/project/global.json" <<EOF
+{ "sdk": { "version": "${framework#net}.100", "rollForward": "latestMinor" } }
+EOF
 cat > "$project/app.csproj" <<EOF
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
@@ -74,6 +79,8 @@ before=$(own)
 # No build server is left running: one would keep the files of the project open.
 dotnet restore --verbosity quiet -nodeReuse:false > "$work/log" 2>&1 \
   || { cat "$work/log" >&2; stop "the package NuxPdf $version could not be installed into a new project. Nothing was looked at."; }
+# Such as that a package was made for another framework than the project's.
+if grep -q -i "warning" "$work/log"; then problem "installing the package gives a warning: $(grep -i -m 3 "warning" "$work/log")"; fi
 # The project gets no items or build steps from the package. NuGet writes what the packages of a
 # project add to it into these two files when it installs them, before anything is built: a build
 # file as an Import, and a content file as an item that names its package. A content file the
@@ -109,8 +116,13 @@ for page in index.md ai-assistants.md; do
 done
 cmp -s "$repository/docs/package/AGENTS.md" "$installed/AGENTS.md" \
   || problem "AGENTS.md at the root of the installed package is not the repository's docs/package/AGENTS.md"
-grep -q -F '<member name="M:NuxPdf.PdfDocument.Open(System.String,System.String)">' "$installed/lib/net10.0/NuxPdf.xml" 2> /dev/null \
-  || problem "lib/net10.0/NuxPdf.xml of the installed package does not hold the documentation comments"
+for build in net10.0 net11.0; do
+  grep -q -F '<member name="M:NuxPdf.PdfDocument.Open(System.String,System.String)">' "$installed/lib/$build/NuxPdf.xml" 2> /dev/null \
+    || problem "lib/$build/NuxPdf.xml of the installed package does not hold the documentation comments"
+done
+# Which build the project took: the one that lies beside its program.
+cmp -s "$installed/lib/$framework/NuxPdf.dll" "$work/out/NuxPdf.dll" \
+  || problem "a project for $framework does not take lib/$framework/NuxPdf.dll of the package. It took: $(grep -o -E '"lib/[^"]*/NuxPdf\.dll"' obj/project.assets.json | sort -u | tr '\n' ' ')"
 
 # Installing copied nothing into the project, and nothing of the guide into what was built.
 [ "$(own)" = "$before" ] || problem "installing the package changed the files of the project. Before: $(echo $before) After: $(own | tr '\n' ' ')"
@@ -158,4 +170,4 @@ for number in 1 2 3 4 5; do
 done
 
 if [ "$failed" -ne 0 ]; then exit 1; fi
-echo "The installed package OK in a project for $framework: NuxPdf $version copies nothing into a project, its guide is at nuxpdf/$version/docs/guide/ under the global packages folder, and the $count programs of ai-assistants.md build and run as shown."
+echo "The installed package OK in a project for $framework, which takes lib/$framework: NuxPdf $version copies nothing into a project, its guide is at nuxpdf/$version/docs/guide/ under the global packages folder, and the $count programs of ai-assistants.md build and run as shown."

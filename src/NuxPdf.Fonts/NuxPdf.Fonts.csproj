@@ -1,11 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <!-- One build, which .NET 11 takes too: a second one would hold the font files once more and double the package. -->
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>12</LangVersion>
     <PackageId>NuxPdf.Fonts</PackageId>
-    <Description>The fonts built into NuxPdf: Arimo, Tinos and Cousine in regular, bold, italic and bold italic, under the SIL Open Font License 1.1. Installed automatically with the NuxPdf package.</Description>
+    <Description>The fonts built into NuxPdf, for .NET 10 and .NET 11: Arimo, Tinos and Cousine in regular, bold, italic and bold italic, under the SIL Open Font License 1.1. Installed automatically with the NuxPdf package.</Description>
     <!-- The font files are under the Open Font License; the few lines of code that hand them to NuxPdf are MIT. -->
     <PackageLicenseExpression>OFL-1.1 AND MIT</PackageLicenseExpression>
     <Copyright>Fonts: Copyright The Arimo Project Authors, The Tinos Project Authors and The Cousine Project Authors; see the licence texts. Code: Copyright (c) 2026 Nuxtron.</Copyright>

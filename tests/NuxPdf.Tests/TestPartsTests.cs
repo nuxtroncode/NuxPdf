@@ -9,6 +9,18 @@ using Xunit.Sdk;
 public static class TestPartsTests
 {
     [Fact]
+    public static void TheTestsRunWithTheBuildThatIsForTheirOwnFramework()
+    {
+        static string BuiltFor(System.Reflection.Assembly assembly) =>
+            assembly.GetCustomAttributes(false).OfType<System.Runtime.Versioning.TargetFrameworkAttribute>().Single().FrameworkName;
+        string framework = BuiltFor(typeof(TestPartsTests).Assembly);
+        Assert.Contains(framework, Cli.Frameworks.Select(name => ".NETCoreApp,Version=v" + name["net".Length..]));
+        Assert.Equal(framework, BuiltFor(typeof(NuxPdf.PdfDocument).Assembly));
+        // On a developer's machine without .NET 10, the tests of its build run on .NET 11 (Directory.Build.props). CI has both.
+        if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true") Assert.EndsWith($"=v{Environment.Version.Major}.0", framework);
+    }
+
+    [Fact]
     public static void EveryTestIsInExactlyOnePart() =>
         Assert.Equal("", string.Join("\n", Parts.Faults(Parts.All, filter => Cli.List(typeof(TestPartsTests).Assembly.Location, filter))));
 

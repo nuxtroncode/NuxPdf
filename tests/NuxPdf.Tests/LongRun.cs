@@ -110,9 +110,9 @@ public static class LongRunTests
         // the workflow are those of Parts.cs, and the job of the packages, which Windows is without.
         Assert.Equal($"part: [{string.Join(", ", Parts.All.Select(part => part.Name))}, packages]", LineOfTheWorkflow("part: ["));
         string workflow = Workflow();
-        Assert.Contains("        exclude:\n          # The packages are made and checked once, where the independent checkers are.\n          - os: windows-latest\n            part: packages\n    runs-on:", workflow);
+        Assert.Contains("        exclude:\n          # The packages are made and checked once, where the independent checkers are.\n          - os: windows-latest\n            part: packages\n", workflow);
         Assert.Contains("      - name: Tests\n        if: matrix.part != 'packages'\n", workflow);
-        Assert.EndsWith(" -- run ${{ matrix.part }}", LineOfTheWorkflow("run: dotnet run --project tools/TestParts"));
+        Assert.EndsWith(" -- run ${{ matrix.part }} ${{ matrix.framework }}", LineOfTheWorkflow("run: dotnet run --project tools/TestParts"));
         // One job says whether all of them passed. It runs whatever became of them, and a part that was skipped or
         // cancelled has not passed. No step and no part is allowed to fail unseen.
         Assert.Equal("name: All checks${{ github.event_name == 'workflow_dispatch' && ' on Windows' || '' }}", LineOfTheWorkflow("name: All checks"));
@@ -123,6 +123,21 @@ public static class LongRunTests
         // One job makes the package that a release publishes.
         Assert.Equal("name: nuget-package", LineOfTheWorkflow("name: nuget-package"));
         Assert.Contains("      - name: Upload package\n        if: matrix.part == 'packages'\n", workflow);
+    }
+
+    [Fact]
+    public static void TheWorkflowTestsBothBuildsAndLeavesPartsOutOnlyInAPullRequest()
+    {
+        // The build for .NET 10 is left out nowhere. That for .NET 11 is made and packed in the job of the packages, so
+        // its tests leave that one out; a pull request runs only the rest, on Linux, and every other run all parts.
+        const string inAPullRequest = "framework: ${{ github.event_name == 'pull_request' && 'net11.0' || 'none' }}\n";
+        string workflow = Workflow();
+        Assert.Equal($"framework: [{string.Join(", ", Cli.Frameworks)}]", LineOfTheWorkflow("framework: ["));
+        int from = workflow.IndexOf("        exclude:\n", StringComparison.Ordinal), to = workflow.IndexOf("    runs-on: ${{ matrix.os }}\n", StringComparison.Ordinal);
+        string excluded = string.Concat(workflow[from..to].Split('\n').Where(line => !line.TrimStart().StartsWith('#')).Select(line => line.Trim() + "\n"));
+        Assert.Equal("exclude:\n- os: windows-latest\npart: packages\n- part: packages\nframework: net11.0\n"
+            + "- os: windows-latest\n" + inAPullRequest + "- part: random\n" + inAPullRequest + "- part: files\n" + inAPullRequest + "\n", excluded);
+        Assert.Equal("TestFramework: ${{ matrix.framework }}", LineOfTheWorkflow("TestFramework:"));
     }
 
     [Fact]

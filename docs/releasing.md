@@ -42,7 +42,8 @@ The tag is the version. Nothing else in the repository holds it.
   `v0.0.0-...` is refused. So `0.0.0-dev` is lower than every release, a package manager never
   prefers it to one, and a package with that version did not come from a release.
 - The workflow passes the version to `dotnet` as `-p:Version=...`. To build a version by hand,
-  do the same: `dotnet pack src/NuxPdf -c Release -p:Version=1.2.3`.
+  do the same: `dotnet pack src/NuxPdf -c Release -p:Version=1.2.3`. That takes the .NET 11 SDK: the package holds a build
+  for .NET 10 and one for .NET 11, and the .NET 10 SDK stops with a message.
 - In the package, `NuxPdf` names its dependency as `[1.2.3]`: it asks for that version of
   `NuxPdf.Fonts` and no other. A plain `1.2.3` would ask for "1.2.3 or later".
   [src/NuxPdf/NuxPdf.csproj](../src/NuxPdf/NuxPdf.csproj) makes the dependency exact, and
@@ -123,7 +124,8 @@ The push starts [release.yml](../.github/workflows/release.yml). Watch it under 
    the commit by its full id, and each is read as exactly that or not at all.
 2. **Build, test and pack.** This is the CI workflow itself, [ci.yml](../.github/workflows/ci.yml),
    called with the version: the same build, samples and validators as on every pull
-   request, with every test run in full, on Windows as well as on Linux. It is several jobs side by
+   request, with every test run in full, on Windows as well as on Linux, with the build for .NET 10 and with the one for
+   .NET 11. It is several jobs side by
    side, and "All checks" is green only when every one of them passed; without that there is no draft. A test
    that is only too slow is a warning, as on every run on GitHub: look at the warnings, and at the full
    suite on the development machine (the computer you work on), which fails for it, before you publish.
@@ -136,7 +138,8 @@ The push starts [release.yml](../.github/workflows/release.yml). Watch it under 
    package into a new project with
    [tools/test-installed-package.sh](../tools/test-installed-package.sh): nothing is copied into
    the project, the guide is where [its page for AI assistants](guide/ai-assistants.md) says, and
-   the programs of that page build and run. It keeps the four files on the run, as the artifact
+   the programs of that page build and run. It does so once for .NET 10 and once for .NET 11, and each project has to take the
+   build that is meant for it. It keeps the four files on the run, as the artifact
    `nuget-package`. Nothing is packed a second time. The jobs of the tests build the same commit with
    the same version, each for itself, and test that; two such builds give the same bytes, as said below.
 3. **Draft release.** It takes the four files from the run and checks them against the tag once
@@ -563,7 +566,8 @@ is switched off" uses no action at all, and "Publish" only the one that signs in
 that holds the identity token; its runner has `dotnet` (11.0.100 on 13 December 2026), which is all a push
 needs. "Draft release" and "Fetch and check the packages" use that `dotnet` too: the package
 check is a small program in [tools/PackageCheck](../tools/PackageCheck), which
-`check-packages.sh` builds there when it runs. It uses no package, so nothing is fetched for it.
+`check-packages.sh` builds there when it runs. It uses no package, so nothing is fetched for it. It loads the build
+for .NET 11 and so needs .NET 11 or later: on a runner without it, it refuses every package and says why.
 
 The first four are the commits that the newest release of each action named on 13 December 2026.
 Until then the workflows used version 4 of each, which was written for Node.js 20 and warned in every
@@ -578,7 +582,7 @@ these workflows:
   `workflow_run`; no workflow here is started by either.
 - `upload-artifact` 7 can upload one file without packing it, when `archive: false` is set. It
   is not set here, so an artifact is still a folder that `gh run download` unpacks.
-- `setup-dotnet` 5 dropped .NET versions that are no longer supported; CI asks for 10.0.
+- `setup-dotnet` 5 dropped .NET versions that are no longer supported; CI asks for 10.0 and 11.0.
 - `setup-java` 6 changed how it finds Zulu builds; CI asks for Temurin. From 6.3.0 it no longer
   turns compiler messages into annotations unless asked; CI compiles no Java.
 - `setup-java` 6 also checks a JDK it downloads: against the checksum its maker publishes, and

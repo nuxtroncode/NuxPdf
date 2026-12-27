@@ -1,6 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <!-- One build for each version of .NET that the package names. The SDK of .NET 10 knows nothing of .NET 11: with it
+         there is the build for .NET 10 alone, which is enough to work on NuxPdf, and no package (PackEveryBuild below). -->
+    <TargetFrameworks>net10.0</TargetFrameworks>
+    <TargetFrameworks Condition="$([MSBuild]::VersionGreaterThanOrEquals('$(BundledNETCoreAppTargetFrameworkVersion)', '11.0'))">net10.0;net11.0</TargetFrameworks>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <!-- 13 for OverloadResolutionPriority on the Open overloads that take PdfOpenOptions (NUXPDF-77). -->
@@ -12,7 +15,7 @@
     <!-- The low-level objects are marked with NUXPDF001 for the programs that use NuxPdf, not for NuxPdf. -->
     <NoWarn>$(NoWarn);NUXPDF001</NoWarn>
     <PackageId>NuxPdf</PackageId>
-    <Description>MIT-licensed PDF library for .NET without third-party dependencies: drawing, document layout, tagged (accessible) output, merging, forms, password protection and RTF export (experimental).</Description>
+    <Description>MIT-licensed PDF library for .NET 10 and .NET 11 without third-party dependencies: drawing, document layout, tagged (accessible) output, merging, forms, password protection and RTF export (experimental).</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageTags>pdf;layout;tagged-pdf;accessibility;forms;encryption;rtf</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
@@ -37,6 +40,10 @@
     <!-- Used by the build only, in the target below. NuxPdf does not refer to it and the package does not name it. -->
     <ProjectReference Include="../../tools/PublicDescriptions/PublicDescriptions.csproj" ReferenceOutputAssembly="false" OutputItemType="PublicDescriptionsTool" Private="false" PrivateAssets="all" />
   </ItemGroup>
+  <!-- Before anything is packed. Without it, the SDK of .NET 10 would make a package that looks right and holds one build. -->
+  <Target Name="PackEveryBuild" BeforeTargets="GenerateNuspec" Condition="!$(TargetFrameworks.Contains('net11.0'))">
+    <Error Code="NUXPDFPACK" Text="The package NuxPdf holds a build for .NET 10 and one for .NET 11, and this build has only the first (.NET SDK $(NETCoreSdkVersion)). To pack it, install the .NET 11 SDK from https://dotnet.microsoft.com/download. Building and testing work without it." />
+  </Target>
   <!-- The compiler checks and writes the comments of everything, internal and private members too. What lies
        beside the assembly and in the package describes only what a program can use. -->
   <Target Name="DescribeOnlyWhatIsPublic" AfterTargets="CoreCompile" DependsOnTargets="ResolveReferences"
