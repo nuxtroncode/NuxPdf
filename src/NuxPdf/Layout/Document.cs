@@ -603,16 +603,12 @@ public sealed class Document
         Dictionary<object, int> landed;
         List<int> counts;
         List<PageRecord>? pages;
-        Dictionary<TableRow, (Table Table, double Columns, double Room)>? narrowed;
-        Dictionary<TableRow, (Table Table, int Column, double Left, double Room)>? withoutRoom;
         Dictionary<LineFragment, CutWord>? cutLines;
         for (int attempt = 0; ; attempt++)
         {
             var ctx = new LayoutContext { KnownPages = known, PageCounts = guess, Document = this, Tagged = Tagged };
             pages = null; // the pages of the pass before are let go of, so that only one layout is in memory at a time
             pages = Paginate(ctx, guess, style, root, out landed, out counts);
-            narrowed = ctx.Narrowed;
-            withoutRoom = ctx.ColumnsWithoutRoom;
             cutLines = ctx.CutLines;
             bool guessed = counts.SequenceEqual(guess);
             bool countStable = !ctx.UsedPageCount || guessed;
@@ -634,7 +630,7 @@ public sealed class Document
         }
 
         // Warnings are gathered here, where each fragment is drawn once, and not in the layout passes above.
-        var rc = new RenderContext { Pdf = pdf, Tagged = Tagged, KnownPages = landed, Narrowed = narrowed, ColumnsWithoutRoom = withoutRoom, CutLines = cutLines };
+        var rc = new RenderContext { Pdf = pdf, Tagged = Tagged, KnownPages = landed, CutLines = cutLines };
         // Only for this render: what is drawn on the document afterwards is listed in its own warnings alone.
         using var listed = pdf.ListTextWarnings((kind, message) => rc.Warnings.Add(new LayoutWarning(
             kind == PdfWarningKind.RightToLeftText ? LayoutWarningKind.RightToLeftText : LayoutWarningKind.MissingCharacter, message, rc.PageNumber, null)));

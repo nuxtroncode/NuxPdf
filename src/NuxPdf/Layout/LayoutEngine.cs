@@ -62,17 +62,6 @@ internal sealed class LayoutContext
     public List<(Piece Piece, int? CountOf, object? Target)> Numbers = new();
 
     /// <summary>
-    /// The tables of this pass whose columns were made narrower than they were given, by their first row, with the
-    /// width of the columns together and the room there was. Null while there is none.
-    /// </summary>
-    public Dictionary<TableRow, (Table Table, double Columns, double Room)>? Narrowed;
-    /// <summary>
-    /// The tables with a column without a width that has content and no room for it, by their first row: the number of the
-    /// first such column, its width and the width of the table.
-    /// </summary>
-    public Dictionary<TableRow, (Table Table, int Column, double Left, double Room)>? ColumnsWithoutRoom;
-
-    /// <summary>
     /// The words that were cut in two since a cell of a table took those of its content, each with the line it starts on and
     /// the width its content needs to hold it whole. Null while there is none.
     /// </summary>
@@ -145,6 +134,13 @@ internal sealed record CutWord(string Text, string Start, LineFragment Line, dou
     public CutColumn Column = null!;
 }
 
+/// <summary>
+/// What is wrong with the widths of a table where it was laid out. Its columns, that wide together, were made narrower to
+/// fit the room; or a column without a width, the first that has content, has no room for it and is that wide: Column is
+/// its number then, and else 0. The same table can be in several places, with another room in each.
+/// </summary>
+internal sealed record WidthFault(Table Table, int Column, double Width, double Room);
+
 /// <summary>A column of a table, or the columns that a cell spans, in which words were cut, and the width that has room for all of them.</summary>
 internal sealed class CutColumn
 {
@@ -183,10 +179,6 @@ internal sealed class RenderContext
     /// or a bookmark to the page it was drawn on first.
     /// </summary>
     public bool Repeated;
-    /// <summary>The tables whose columns were made narrower (<see cref="LayoutContext.Narrowed"/>).</summary>
-    public Dictionary<TableRow, (Table Table, double Columns, double Room)>? Narrowed;
-    /// <summary>The tables with a column that has no room (<see cref="LayoutContext.ColumnsWithoutRoom"/>).</summary>
-    public Dictionary<TableRow, (Table Table, int Column, double Left, double Room)>? ColumnsWithoutRoom;
     /// <summary>
     /// What the content that is being drawn is inside of, in the words a warning uses: "a text frame" or
     /// "a cell of another table". Null for what is in the text of a section, a header or a footer itself.
@@ -1148,6 +1140,8 @@ internal sealed class RowFragment : TableRowsFragment
     public double LeastHeight;
     /// <summary>The row of the document and its number in its table, header rows counted, which warnings name.</summary>
     public TableRow? Source;
+    /// <summary>For the first row of a table: what is wrong with the widths of the table here; null where nothing is.</summary>
+    public WidthFault? WidthFault;
     public int RowNumber;
     /// <summary>The room the page had for the row. The page breaker sets it when the row did not fit on an empty page.</summary>
     public double? RoomOnPage;
@@ -1383,12 +1377,12 @@ internal sealed class RowFragment : TableRowsFragment
     }
 
     // The parts of a row are the row the warnings name.
-    internal RowFragment Clone() => new() { Padding = Padding, RowTag = RowTag, CanSplit = CanSplit, Tag = Tag, Source = Source, RowNumber = RowNumber, CutOffHeight = CutOffHeight, InGroup = InGroup };
+    internal RowFragment Clone() => new() { Padding = Padding, RowTag = RowTag, CanSplit = CanSplit, Tag = Tag, Source = Source, WidthFault = WidthFault, RowNumber = RowNumber, CutOffHeight = CutOffHeight, InGroup = InGroup };
 
     /// <summary>The row once more, with a list of cells of its own that holds the same cells.</summary>
     internal RowFragment Copy() => new()
     {
-        Padding = Padding, RowTag = RowTag, CanSplit = CanSplit, Tag = Tag, Source = Source, RowNumber = RowNumber, ExactHeight = ExactHeight, LeastHeight = LeastHeight, CutOffHeight = CutOffHeight,
+        Padding = Padding, RowTag = RowTag, CanSplit = CanSplit, Tag = Tag, Source = Source, WidthFault = WidthFault, RowNumber = RowNumber, ExactHeight = ExactHeight, LeastHeight = LeastHeight, CutOffHeight = CutOffHeight,
         SplitEagerly = SplitEagerly, Height = Height, InGroup = InGroup, Cells = new List<CellBox>(Cells),
     };
 
@@ -1509,10 +1503,10 @@ internal sealed class RowFragment : TableRowsFragment
     private void Warn(RenderContext rc, double y)
     {
         if (Source is null) return;
-        if (rc.Narrowed != null && rc.Narrowed.TryGetValue(Source, out var narrowed)) WarnOfWidth(rc, narrowed.Table, narrowed.Columns, narrowed.Room);
-        if (rc.ColumnsWithoutRoom != null && rc.ColumnsWithoutRoom.TryGetValue(Source, out var without))
+        if (WidthFault is { Column: 0 } narrowed) WarnOfWidth(rc, narrowed.Table, narrowed.Width, narrowed.Room);
+        else if (WidthFault is { } without)
             rc.Warn(LayoutWarningKind.ColumnWithoutRoom, without.Table, page =>
-                $"Column {without.Column} of a table in {Where(rc)} on page {page}{TableStart(without.Table)} has no width, and the columns that have one leave it {Points(without.Left)} of the {Points(without.Room)} points " +
+                $"Column {without.Column} of a table in {Where(rc)} on page {page}{TableStart(without.Table)} has no width, and the columns that have one leave it {Points(without.Width)} of the {Points(without.Room)} points " +
                 "there are, which is too little for its content: the content runs over the edge of the column.");
         // The room beneath the header rows is known for the text of a section only, so only there is it reported.
         bool inText = rc.Container is null && rc.Furniture is null;
@@ -2587,12 +2581,13 @@ internal static class LayoutEngine
         for (int i = 0; i < columnCount; i++)
             widths[i] = columns[i].Width ?? remaining * Math.Max(0.0001, columns[i].Weight) / weightTotal;
         double total = widths.Sum();
+        WidthFault? fault = null;
         if (total > width && total > 0)
         {
             for (int i = 0; i < columnCount; i++) widths[i] *= width / total;
             // Not for a difference that adding the widths up can make, nor for one that the message, which has two
             // decimals, would give as "to 100 % of its width".
-            if (total > width + 0.01 && width < total * 0.9999) (ctx.Narrowed ??= new(ReferenceEqualityComparer.Instance))[t.RowList[0]] = (t, total, width);
+            if (total > width + 0.01 && width < total * 0.9999) fault = new WidthFault(t, 0, total, width);
         }
         var offsets = new double[columnCount + 1];
         for (int i = 0; i < columnCount; i++) offsets[i + 1] = offsets[i] + widths[i];
@@ -2685,8 +2680,8 @@ internal static class LayoutEngine
                 box.ContentHeight = RowFragment.ContentHeightOf(box.Content);
                 // Content is laid out for a width of one point at least. Where a column that was given no width has less,
                 // what it shows runs over its edge. A table made narrower has a warning that says so.
-                if (cell != null && fixedTotal > 0 && columns[col].Width is null && box.Width - 2 * t.CellPadding < 1 && ctx.Narrowed?.ContainsKey(t.RowList[0]) != true && box.Content.Any(Shows))
-                    (ctx.ColumnsWithoutRoom ??= new(ReferenceEqualityComparer.Instance)).TryAdd(t.RowList[0], (t, col + 1, box.Width, width));
+                if (cell != null && fixedTotal > 0 && columns[col].Width is null && box.Width - 2 * t.CellPadding < 1 && fault is null && box.Content.Any(Shows))
+                    fault = new WidthFault(t, col + 1, box.Width, width);
                 if (rowSpan > 1)
                 {
                     spanning.Add((r, box));
@@ -2699,7 +2694,7 @@ internal static class LayoutEngine
             // The words cut in the cell that was laid out last. Of a cell without room for any text, the table has a warning.
             void TakeCuts(RowFragment.CellBox box, int span, List<CutWord> words, int from)
             {
-                if (!(box.Width - 2 * t.CellPadding < 1 && (columns[col].Width is null || ctx.Narrowed?.ContainsKey(t.RowList[0]) == true)))
+                if (!(box.Width - 2 * t.CellPadding < 1 && (columns[col].Width is null || fault is { Column: 0 })))
                 {
                     CutColumn? column = null;
                     if (cutColumns != null) foreach (var known in cutColumns) if (known.Column == col + 1 && known.Span == span) column = known;
@@ -2751,6 +2746,7 @@ internal static class LayoutEngine
             while (stretched >= r && exact[stretched] != null) stretched--;
             if (stretched >= r) heights[stretched] += need - have;
         }
+        rows[0].WidthFault = fault;
         var headers = new List<Fragment>();
         // Header rows that hold more than an empty page has room for can stand on no page with all of their lines, and
         // nothing could follow a copy of them. They are divided between pages as other rows are, so that no line of

@@ -99,4 +99,43 @@ public static class HeaderMemoryTests
         ((Paragraph)doc.Sections[0].Header.Blocks[0]).AddText(" and after");
         Assert.All(TestSupport.RoundTrip(doc.Render()).Pages, page => Assert.Equal("Before and after", PageContent.Of(page).Texts[0].Value));
     }
+
+    /// <summary>One table object in two places with another room in each: the warning is about the place it names, whichever was laid out last.</summary>
+    [Theory]
+    [InlineData(true, "a text frame on page 1", "room for 200, so each was made narrower, to 33.33 %")]
+    [InlineData(false, "the header on page 1", "room for 468, so each was made narrower, to 78 %")]
+    public static void ATableInTwoPlacesIsReportedWithTheRoomOfThePlaceThatIsNamed(bool frameInHeader, string place, string room)
+    {
+        var doc = new Document();
+        var section = doc.AddSection();
+        var table = new Table();
+        table.AddColumn(300);
+        table.AddColumn(300);
+        table.AddRow("a", "b");
+        if (frameInHeader) section.Header.AddTextFrame(0, 0, 200).Content.Add(table); else section.Header.Add(table);
+        if (frameInHeader) section.Add(table); else section.AddTextFrame(0, 0, 200).Content.Add(table);
+        for (int i = 0; i < 3; i++) section.AddParagraph("Text").PageBreakBefore = i > 0;
+        doc.Render();
+        var warning = Assert.Single(doc.Warnings);
+        Assert.Equal(LayoutWarningKind.TableMadeNarrower, warning.Kind);
+        Assert.Contains(place, warning.Message);
+        Assert.Contains(room, warning.Message);
+    }
+
+    [Fact]
+    public static void AColumnWithoutRoomIsReportedWhereItHasNoneThoughTheTableIsMadeNarrowerElsewhere()
+    {
+        var doc = new Document();
+        var section = doc.AddSection();
+        var table = new Table();
+        table.AddColumn(300);
+        table.AddColumn();
+        table.AddRow("a", "b");
+        section.Header.AddTextFrame(0, 0, 300).Content.Add(table);
+        section.AddTextFrame(0, 200, 200).Content.Add(table);
+        doc.Render();
+        Assert.Equal([LayoutWarningKind.ColumnWithoutRoom, LayoutWarningKind.TableMadeNarrower], doc.Warnings.Select(warning => warning.Kind));
+        Assert.Contains("leave it 0 of the 300 points", doc.Warnings[0].Message);
+        Assert.Contains("room for 200", doc.Warnings[1].Message);
+    }
 }
