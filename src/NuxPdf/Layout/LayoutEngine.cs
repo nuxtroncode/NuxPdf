@@ -41,9 +41,10 @@ internal sealed class LayoutContext
     private LayoutContext? _again;
     /// <summary>What a paragraph with a page number needs to be laid out again when it is drawn. It does not hold what else this pass found.</summary>
     public LayoutContext Again => _again is { } again && again.PageCount == PageCount ? again : _again = new LayoutContext { PageCount = PageCount, KnownPages = KnownPages, Document = Document, InCell = true };
-    /// <summary>The sections whose header and footer leave no room for the text, and the blocks of these that are the same on every page, laid out for a page count.</summary>
+    /// <summary>The sections whose header and footer leave no room for the text.</summary>
     public readonly HashSet<Section> WithoutRoom = new();
-    public readonly Dictionary<(BlockContainer, int Index, int PageCount), List<Fragment>> SameOnEveryPage = new();
+    /// <summary>The blocks of headers and footers that are the same on every page, laid out for a page count; as one piece in a section of <see cref="WithoutRoom"/>.</summary>
+    public readonly Dictionary<(BlockContainer, int Index, int Run, int PageCount, bool Stacked), List<Fragment>> SameOnEveryPage = new();
     public Document? Document;
     /// <summary>The named styles that paragraphs are formatted by: the document's, or the defaults where there is no document.</summary>
     public ParagraphStyleCollection Styles => Document?.Styles ?? ParagraphStyleCollection.Default;
