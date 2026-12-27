@@ -51,7 +51,8 @@ pdf.Save("drawing.pdf");
 - `DrawString` draws one line. Its `x` and `y` are the left end of the line the letters stand on. To place
   text by its top, add `font.Ascent` to `y`. That is how far the font reaches up, not the height of its
   capitals: these start a little lower, in Arimo by about a fifth of the font size.
-- `DrawText` wraps text to the width of a rectangle and returns the height the text took. Text taller than
+- `DrawText` wraps text to the width of a rectangle and returns the height the text took. The first line begins at the
+  top edge, so its capitals start a little lower, as above. Text taller than
   the rectangle is drawn all the same, without a warning: past the bottom edge, past the top with
   `VerticalAlignment.Bottom`, past both with `Center`. So compare the height it returns with that of the rectangle.
 - `DrawImage` with a width keeps the shape of the image and returns the height it took. The shape is

@@ -203,7 +203,7 @@ the tests do the same with a smaller number, and with fonts and pictures. That i
 says how to [open a file you do not trust](https://www.nuxpdf.com/docs/existing-pdfs#open-a-file-you-do-not-trust).
 
 `tools/Benchmark` measures speed and memory. On four cores of a cloud server, a tagged table of 10,000 rows
-(295 pages) in a standard font took 0.9 seconds and allocated 300 MB, and in an embedded one 0.8 seconds and 350 MB.
+(295 pages) in a standard font took 0.7 seconds and allocated 300 MB, and in an embedded one 0.6 seconds and 340 MB.
 Merging 200 files of three pages took 0.04 seconds. A document is held in memory as a whole, so memory grows with its
 length.
 

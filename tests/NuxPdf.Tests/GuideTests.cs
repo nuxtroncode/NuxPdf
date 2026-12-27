@@ -1130,8 +1130,8 @@ public static class GuideTests
         },
         ["TextAtFixedPositions"] = run =>
         {
-            var pdf = run.Open("permit.pdf");
-            Equal("Parking permit", pdf.Info.Title);
+            var pdf = run.Open("pass.pdf");
+            Equal("Visitor pass", pdf.Info.Title);
             True(!pdf.PrintScaling, "the viewer is asked not to scale");
             True(pdf.Catalog.GetDict("StructTreeRoot") is null, "the page says that what is drawn is not tagged. When that changes, change the page.");
             var page = pdf.Pages.Single();
@@ -1139,10 +1139,10 @@ public static class GuideTests
             string content = ContentOf(page);
             var text = TextStarts(page);
             Equal(5, text.Count, "three lines that are drawn, and two lines of wrapped text");
-            Equal((9d, 72d, 100d), text[0], "NAME");
+            Equal((9d, 72d, 100d), text[0], "VISITOR");
             Equal((11d, 72d, 116d), text[1], "the name: x, and y of the line it stands on");
-            Close(540, text[2].X + WidthOf("Fee paid: 125.00"), 0.01, "where the fee ends");
-            Close(116, text[2].Y, 0.001, "the fee is on the line of the name");
+            Close(540, text[2].X + WidthOf("Valid until 17:00"), 0.01, "where the time ends");
+            Close(116, text[2].Y, 0.001, "the time is on the line of the name");
             True(content.Contains("0.5 w [] 0 d 72 120 m 300 120 l S"), "the line under the name");
             True(content.Contains("0.75 w [] 0 d 72 150 468 48 re S"), "the box: x, y, width and height, with y its top");
             // How far the baseline of a line of text is beneath the top of the line.
@@ -1336,7 +1336,7 @@ public static class GuideTests
     [InlineData("stamped-corner.pdf", 3, "Copy for the archive", "A, page 3")]
     [InlineData("attendance.pdf", null, "This certifies that Dr. Maximiliane Featherstonehaugh-Winterbottom took part in the course.")]
     [InlineData("mailing-labels.pdf", null, "Recipient 1 1 Example Street Springfield", "Recipient 30 30 Example Street Springfield")]
-    [InlineData("permit.pdf", null, "NAME", "Jules Fairhaven", "Fee paid: 125.00", "Valid for one vehicle.", "parked on the grounds.")]
+    [InlineData("pass.pdf", null, "VISITOR", "Rosa Winter", "Valid until 17:00", "Wear this pass", "hand it back when you leave.")]
     [InlineData("board-papers.pdf", 1, "Board papers, March 2027")]
     [InlineData("board-papers.pdf", 4, "A, page 3")]
     [InlineData("board-papers.pdf", 5, "B, page 1")]
