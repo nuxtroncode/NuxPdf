@@ -20,7 +20,13 @@ public sealed class Document
     /// Paper size, orientation and margins for every section that has no <see cref="Section.PageSetup"/> of its own.
     /// The default is US Letter, portrait, with margins of 72 points.
     /// </summary>
-    public PageSetup PageSetup { get; set; } = new();
+    /// <exception cref="ArgumentNullException">The value is null.</exception>
+    public PageSetup PageSetup
+    {
+        get => _pageSetup;
+        set => _pageSetup = value ?? throw new ArgumentNullException(nameof(PageSetup), $"{nameof(PageSetup)} is null. Give a new {nameof(Layout.PageSetup)} for US Letter with margins of 72 points.");
+    }
+    private PageSetup _pageSetup = new();
     /// <summary>
     /// The font for text that does not name one. The default is <see cref="PdfFontFamily.Arimo"/>, which comes with
     /// the library and is embedded in the PDF. Set <see cref="PdfFontFamily.Helvetica"/>, <see cref="PdfFontFamily.Times"/>

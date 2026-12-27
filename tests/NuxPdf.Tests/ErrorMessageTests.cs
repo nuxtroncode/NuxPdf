@@ -242,6 +242,15 @@ public static class ErrorMessageTests
     [InlineData("", "'' is not a color.")]
     [InlineData("#GGGGGG", "'#GGGGGG' is not a color.")]
     [InlineData("#-1-1-1", "'#-1-1-1' is not a color.")]
+    [InlineData("+1+1+1", "'+1+1+1' is not a color.")]
+    [InlineData(" 12345", "' 12345' is not a color.")]
+    [InlineData("12345 ", "'12345 ' is not a color.")]
+    [InlineData("1234 5", "'1234 5' is not a color.")]
+    [InlineData("#1 2 3 ", "'#1 2 3 ' is not a color.")]
+    [InlineData("12345\t", "'12345\t' is not a color.")]
+    [InlineData("1\u00002\u00003\u0000", "is not a color.")]
+    [InlineData("0x1234", "'0x1234' is not a color.")]
+    [InlineData("\uFF11\uFF12\uFF13\uFF14\uFF15\uFF16", "'\uFF11\uFF12\uFF13\uFF14\uFF15\uFF16' is not a color.")]
     [InlineData("#0123456789012345678901234567890", "'#0123456789012345678...' is not a color.")]
     [InlineData("#012345678901234567\U0001F600zz", "'#012345678901234567...' is not a color.")]
     public static void TextThatIsNoColorIsShownWithWhatAColorLooksLike(string hex, string says)
@@ -255,7 +264,6 @@ public static class ErrorMessageTests
     {
         foreach (string hex in new[] { "#1A2B3C", "1a2b3c", "##1A2B3C" })
             Assert.Equal(PdfColor.FromRgb(0x1A, 0x2B, 0x3C), PdfColor.FromHex(hex));
-        Assert.Equal(PdfColor.FromRgb(1, 0x23, 0x45), PdfColor.FromHex(" 12345"));
     }
 
     [Fact]
@@ -390,6 +398,7 @@ public static class ErrorMessageTests
         { "Paragraph", "text" }, { "AddParagraph", "text" }, { "AddText", "text" }, { "AddBold", "text" }, { "AddItalic", "text" },
         { "AddHeading", "text" }, { "AddBullet", "text" }, { "AddNumbered", "text" }, { "AddLink", "text" }, { "AddInternalLink", "text" },
         { "AddImage", "image" }, { "ImageBlock", "image" }, { "Pen", "Pen" }, { "Paragraph.TextStyle", "TextStyle" }, { "Row.TextStyle", "TextStyle" },
+        { "Table.TextStyle", "TextStyle" }, { "Document.PageSetup", "PageSetup" }, { "Document.Font", "value" },
         { "Cell.TextStyle", "TextStyle" }, { "Frame.TextStyle", "TextStyle" }, { "AddCell", "text" }, { "AddRow", "cells" }, { "AddHeaderRow", "cells" },
     };
 
@@ -418,6 +427,9 @@ public static class ErrorMessageTests
             "ImageBlock" => () => new ImageBlock(null!),
             "Pen" => () => new HorizontalLine().Pen = null!,
             "Paragraph.TextStyle" => () => paragraph.TextStyle = null!,
+            "Table.TextStyle" => () => table.TextStyle = null!,
+            "Document.PageSetup" => () => new Document().PageSetup = null!,
+            "Document.Font" => () => new Document().Font = null!,
             "Row.TextStyle" => () => new TableRow().TextStyle = null!,
             "Cell.TextStyle" => () => new TableCell().TextStyle = null!,
             "Frame.TextStyle" => () => new TextFrame().TextStyle = null!,
@@ -427,6 +439,29 @@ public static class ErrorMessageTests
         };
         Refused<ArgumentNullException>(parameter, give);
         Assert.Equal(before, section.Blocks.Count);
+    }
+
+    /// <summary>
+    /// Every property of the layout model that can be set and does not say that it may be null. One that is added later is
+    /// tried too: null is refused where it is given, and not by a NullReferenceException when the document is saved.
+    /// </summary>
+    [Fact]
+    public static void NoPropertyOfTheLayoutTakesANullThatItDoesNotSayItTakes()
+    {
+        var nullability = new System.Reflection.NullabilityInfoContext();
+        object[] made = [new Document(), new Section(), new PageSetup(), new Paragraph(), new HorizontalLine(), new Spacer(1), new ImageBlock(PdfImage.FromFile(Asset("logo.png"))), new TableOfContents(),
+            new TextFrame(), new Table(), new TableColumn(), new TableRow(), new TableCell(), new Borders(), new TextStyle(), new Document().Styles.Add("s"), new Table<string>(System.Globalization.CultureInfo.InvariantCulture)];
+        var tried = new List<string>();
+        foreach (object of in made)
+            foreach (var property in of.GetType().GetProperties().Where(p => p.SetMethod is { IsPublic: true } && !p.PropertyType.IsValueType && p.GetIndexParameters().Length == 0))
+            {
+                if (nullability.Create(property).WriteState == System.Reflection.NullabilityState.Nullable) continue;
+                tried.Add(property.DeclaringType!.Name + "." + property.Name);
+                var thrown = Assert.Throws<System.Reflection.TargetInvocationException>(() => property.SetValue(of, null));
+                Assert.IsType<ArgumentNullException>(thrown.InnerException);
+            }
+        Assert.Contains("Document.PageSetup", tried);
+        Assert.Contains("Table.TextStyle", tried);
     }
 
     [Fact]
