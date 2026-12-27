@@ -623,15 +623,20 @@ public sealed partial class PdfDocument
         private CutList? _cut;
 
         /// <summary>A list of its own that a form or a font got with less than it names, and what it does not have of it.</summary>
-        private sealed class CutList(int call, PdfDictionary from, List<(string Kind, string Name, PdfObject Value)> left, IReadOnlyList<string> lacking)
+        private sealed class CutList(int call, PdfDictionary from, List<(string Kind, string Name, PdfObject Value)> left, UsedResources.Users users)
         {
             public readonly int Call = call;
             public readonly PdfDictionary From = from;
-            public readonly IReadOnlyList<string> Lacking = lacking;
+            // What its content uses, as it was read for the copy, and the names that it has in no list of its own. Both grow: see GiveBack.
+            public readonly UsedResources.Users Users = users;
+            // How many of the names that are used the copy has, and how many of the lacking ones lead to this.
+            public int Has = users.Names.Count, Told;
             // What was left out, until the copy has it after all.
             public List<(string Kind, string Name, PdfObject Value)>? Left = left;
             // The copy of what draws with the list.
             public PdfDictionary? Holder;
+            // The last call that looked at it.
+            public int Asked;
         }
 
         /// <summary>Takes note of the copy that draws with a list that was cut.</summary>
@@ -640,65 +645,107 @@ public sealed partial class PdfDocument
             _cut = null;
             if (cut is null || cut.Holder is not null) return;
             cut.Holder = holder;
-            foreach (string name in cut.Lacking)
+            Tell(cut);
+        }
+
+        /// <summary>Has every name that a cut list lacks lead to it.</summary>
+        private void Tell(CutList cut)
+        {
+            var lacking = cut.Users.Lacking;
+            for (; cut.Told < lacking.Count; cut.Told++)
             {
-                if (!_lacked.TryGetValue(name, out var those)) _lacked[name] = those = [];
+                if (!_lacked.TryGetValue(lacking[cut.Told], out var those)) _lacked[lacking[cut.Told]] = those = [];
                 those.Add(cut);
             }
         }
 
         /// <summary>
-        /// Gives forms and fonts of earlier calls the whole of their lists, at the end of a call. A form is copied once, with the
+        /// Gives forms and fonts of earlier calls what they now need of their lists, at the end of a call. A form is copied once, with the
         /// entries of its list that it uses, and the pages of every later call draw the same copy. What it shows under a name
         /// that its list lacks is whatever the list of the page that draws it has there, and that can draw with the names of the
         /// form. In the call that copied the form, the name was followed through the lists as they were. A program that holds a
         /// list can put something else under the name between two calls, and no sign of that reaches the document. So in a
-        /// later call from a source that is no longer as it was opened, a copy gets what was left out of its list as soon as a
-        /// list of a page of the call has the name, or a list of anything that the call copied. Nothing that the copy has is
-        /// changed, and no second copy is made. What a list names is either copied in the call, and its list is among those,
-        /// or it has its copy from an earlier call, which looked at it in the same way.
+        /// later call from a source that is no longer as it was opened, the names that a copy lacks are followed again as soon as a
+        /// list of a page of the call has one of them, or a list of anything that the call copied: see <see cref="GiveBack"/>.
+        /// Nothing that the copy has is changed, and no second copy is made. What a list names is either copied in the call, and
+        /// its list is among those, or it has its copy from an earlier call, which looked at it in the same way.
         /// </summary>
         /// <returns>Whether a list got something.</returns>
         private bool MakeWhole()
         {
             if (_lacked.Count == 0 || _source.AsOpened) return false;
             var first = _first ?? this;
-            bool any = false;
-            foreach (var lists in new[] { first._met, first._namesHere ??= _source.NamesOf(first._pagesHere) })
+            int call = first._callOfLists;
+            DrawingNames[] lists = [first._met, first._namesHere ??= _source.NamesOf(first._pagesHere)];
+            List<CutList>? asked = null;
+            foreach (var from in lists)
             {
                 // Null where the lists name more than is gone through: then every name counts as found.
-                var names = lists.Names();
+                var names = from.Names();
                 // The shorter of the two is gone through.
-                if (names is not null && names.Count < _lacked.Count) foreach (string name in names) any |= MakeWhole(name, first._callOfLists);
-                else foreach (string name in _lacked.Keys.ToList()) if (names?.Contains(name) != false) any |= MakeWhole(name, first._callOfLists);
+                foreach (string name in names is not null && names.Count < _lacked.Count ? names : (IEnumerable<string>)_lacked.Keys.ToList())
+                {
+                    if (names?.Contains(name) == false || !_lacked.TryGetValue(name, out var cuts)) continue;
+                    // One that has all of its list by now leads nowhere.
+                    cuts.RemoveAll(cut => cut.Left is null);
+                    if (cuts.Count == 0) _lacked.Remove(name);
+                    // In the call that made it, the name was followed.
+                    foreach (var cut in cuts)
+                        if (cut.Call != call && cut.Asked != call) { cut.Asked = call; (asked ??= []).Add(cut); }
+                }
             }
+            bool any = false;
+            foreach (var cut in asked ?? []) any |= GiveBack(cut, lists);
             return any;
         }
 
-        private bool MakeWhole(string name, int call)
+        /// <summary>
+        /// Gives the copy of a form or a font the entries that were left out of its list and that it uses by now: what stands under a
+        /// name that it lacks today, in the lists of the call, is looked at as its own content was, and so is each entry that comes back.
+        /// What nothing uses stays out, so the picture of a page that was never imported does not come with a later call (NUXPDF-200).
+        /// Where it cannot be told, the copy gets everything, which is said, and a source in strict mode refuses the call.
+        /// </summary>
+        /// <returns>Whether the list got something.</returns>
+        private bool GiveBack(CutList cut, DrawingNames[] lists)
         {
-            if (!_lacked.TryGetValue(name, out var cuts)) return false;
-            bool any = false;
-            int stay = 0;
-            for (int i = 0; i < cuts.Count; i++)
+            var first = _first ?? this;
+            var users = cut.Users;
+            var (left, has) = (cut.Left!, cut.Has);
+            List<(string Kind, string Name, PdfObject Value)> back = [];
+            string? doubt;
+            try
             {
-                var cut = cuts[i];
-                // In the call that made it, the name was followed.
-                if (cut.Call == call) { cuts[stay++] = cut; continue; }
-                if (cut.Left is null) continue;
-                var list = cut.Holder!["Resources"]?.Resolve();
-                if ((list as PdfDictionary ?? (list as PdfStream)?.Dictionary) is { } whole)
-                    foreach (var (kind, entry, value) in cut.Left)
-                    {
-                        if (!whole.ContainsKey(kind)) whole[kind] = new PdfDictionary();
-                        if (whole[kind]!.Resolve() is PdfDictionary names && !names.ContainsKey(entry)) names[entry] = CopyInto(cut.From, value, levels: 2);
-                    }
-                cut.Left = null;
-                any = true;
+                List<PdfObject>? also = null;
+                while ((doubt = users.FollowAgain(first._used, lists, also)) is null && users.Names.Count > has)
+                {
+                    var used = new HashSet<string>(users.Names.Skip(has), StringComparer.Ordinal);
+                    has = users.Names.Count;
+                    var come = left.FindAll(one => used.Contains(one.Name));
+                    if (come.Count == 0) break;
+                    left = left.FindAll(one => !used.Contains(one.Name));
+                    back.AddRange(come);
+                    also = come.ConvertAll(one => one.Value);
+                }
             }
-            if (stay == 0) _lacked.Remove(name);
-            else cuts.RemoveRange(stay, cuts.Count - stay);
-            return any;
+            finally { users.Rest(); }
+            if (doubt is not null)
+            {
+                // Thrown here by a source in strict mode, with the copy as it was.
+                _source.CannotTell(doubt, _target);
+                back.AddRange(left);
+                left = [];
+            }
+            (cut.Left, cut.Has) = (left.Count > 0 ? left : null, has);
+            Tell(cut);
+            if (back.Count == 0) return false;
+            var list = cut.Holder!["Resources"]?.Resolve();
+            if ((list as PdfDictionary ?? (list as PdfStream)?.Dictionary) is { } whole)
+                foreach (var (kind, entry, value) in back)
+                {
+                    if (!whole.ContainsKey(kind)) whole[kind] = new PdfDictionary();
+                    if (whole[kind]!.Resolve() is PdfDictionary names && !names.ContainsKey(entry)) names[entry] = CopyInto(cut.From, value, levels: 2);
+                }
+            return true;
         }
 
         // The lists that were made in this call for fonts. A font can be in the very list that it names, and be no object of its own: the reference ends that ring.
@@ -865,7 +912,11 @@ public sealed partial class PdfDocument
                             (used ??= new PdfDictionary(list))[kind] = some;
                             if (left is not null) foreach (var (name, value) in list.GetDict(kind)!.Entries) if (!some.ContainsKey(name)) left.Add((kind, name, value));
                         }
-                        if (left is { Count: > 0 }) _cut = new CutList(first._callOfLists, list, left, found!.Lacking);
+                        if (left is { Count: > 0 })
+                        {
+                            _cut = new CutList(first._callOfLists, list, left, found!);
+                            found.Rest();
+                        }
                     }
                 }
                 refused = false;

@@ -905,7 +905,9 @@ public static class SharedListTests
     /// copy. This one draws under a name that its list lacks. Between two calls a program puts another form under that name in
     /// the list of the page, which is no sign to the document, and that form draws a picture with the names of the first: the
     /// copy gets the entry for it then. Without that the page of the second call would come without the picture, and without
-    /// a word. The copy stays the one it was, and the page of the first call looks as it did (NUXPDF-174).
+    /// a word. The copy stays the one it was, and the page of the first call looks as it did (NUXPDF-174). It gets that entry
+    /// and no other: where the name was in no list at first, the form drew nothing, and the picture that only the other page
+    /// shows stays out (NUXPDF-200).
     /// </summary>
     /// <param name="how">
     /// What happens between the calls besides: nothing ("held"), the source hands out a page ("touched"), loses the other page
@@ -944,10 +946,10 @@ public static class SharedListTests
         byte[] saved = target.ToArray();
         int last = how == "third" ? 2 : 1;
         var (first, names) = FormOf(target, 0);
-        Equal("Blue Red", names, "the copy of the form names what it draws now, and what it drew:");
+        Equal(how == "added" ? "Blue" : "Blue Red", names, "the copy of the form names what it draws now, and what it drew:");
         True(ReferenceEquals(first, FormOf(target, last).Form), "both pages draw the one copy");
         Equal(1, Regex.Matches(PageTests.Reachable(saved).Text, "MARK07").Count, "the form is there once:");
-        Equal("01 02 07", Marks(saved), "what the pages show:");
+        Equal(how == "added" ? "02 07" : "01 02 07", Marks(saved), "what the pages show:");
         True(SameLook(alone, IndependentReader.RenderAll(saved)[0]), "the page of the first call looks as it did");
         Equal(0, source.Warnings.Count + target.Warnings.Count, "warnings:");
     }
@@ -990,9 +992,10 @@ public static class SharedListTests
     /// <summary>
     /// Every second page of a file is imported, a page a call, from a source that has handed out its pages. Each page has a list
     /// of its own that names the pictures of all pages, and so has the one form that all pages draw. What comes is what those
-    /// pages show, and the form once: the calls after the first do not bring the pictures of the other pages for it (NUXPDF-174).
+    /// pages show, and the form once: the calls after the first do not bring the pictures of the other pages for it (NUXPDF-174),
+    /// also where a name that the form lacks leads to a form in the list of each page, which draws with none of them (NUXPDF-200).
     /// </summary>
-    [Theory, InlineData("/Tag BMC /X0 Do EMC", "00 02 04 06 08 10 77"), InlineData("/X0 Do /Lead Do", "00 01 02 03 04 05 06 07 08 09 10 11 77")]
+    [Theory, InlineData("/Tag BMC /X0 Do EMC", "00 02 04 06 08 10 77"), InlineData("/X0 Do /Lead Do", "00 02 04 06 08 10 77")]
     public static void AFormThatAllPagesDrawComesOnceAndWithWhatItShows(string draws, string comes)
     {
         string all = string.Concat(Enumerable.Range(0, 12).Select(i => $"/X{i} @x{i} "));
@@ -1008,10 +1011,170 @@ public static class SharedListTests
             target.ImportPages(source, page, 1);
         }
         byte[] saved = target.ToArray();
-        // Where a name that the form lacks leads to a form, that can draw with any name of the list from the second call on: the list is whole then, as without the cut.
         Equal(comes, Marks(saved), "what comes:");
         Equal(1, Regex.Matches(PageTests.Reachable(saved).Text, "MARK77").Count, "the form is there once:");
         True(ReferenceEquals(FormOf(target, 0).Form, FormOf(target, 5).Form), "one copy");
+        Equal(0, source.Warnings.Count + target.Warnings.Count, "warnings:");
+    }
+
+    /// <summary>
+    /// A form with a list of its own that names the pictures of all pages, one of them a page that is never imported, and that
+    /// lacks the name it draws under. A later call from a source that is no longer as it was opened gives the copy of the form
+    /// what the entry now under that name uses, and nothing else of what was left out: the picture of the other page does not
+    /// come with it, whether the name leads elsewhere by then or not, and whether or not the other page is still in the source
+    /// (NUXPDF-200). Before, the copy got all of its list back, without a word.
+    /// </summary>
+    /// <param name="how">
+    /// Between the calls the source only hands out a page ("touched"), or a program puts the other form under the name ("swapped"), and
+    /// the page with the picture is removed from the source as well ("removed"); what comes to stand there draws under a second name that
+    /// the list of the page has ("chain"), or draws an entry of the form's list that is a form without a list ("through"), which the
+    /// program has taken out of the list of the source by then ("through and gone").
+    /// </param>
+    /// <param name="names">What the list of the copy names in the end.</param>
+    /// <param name="marks">The marks of what comes.</param>
+    [Theory, InlineData("touched", "Red", "01 07"), InlineData("swapped", "Blue Red", "01 02 07"), InlineData("removed", "Blue Red", "01 02 07"),
+     InlineData("chain", "Blue Red", "01 02 07"), InlineData("through", "Blue Mid Red", "01 02 07"), InlineData("through and gone", "Blue Mid Red", "01 02 07")]
+    public static void AFormOfACallBeforeGetsBackOnlyWhatItUsesNow(string how, string names, string marks)
+    {
+        string spare = how switch { "chain" => "/Y Do", "through" or "through and gone" => "/Mid Do", _ => "/Blue Do" };
+        byte[] file = Make([("catalog", "<</Type /Catalog /Pages @pages>>"), ("pages", "<</Type /Pages /Count 2 /Kids [@p0 @p1]>>"),
+            ("p0", "<</Type /Page /Parent @pages /MediaBox [0 0 100 100] /Resources <</XObject <</F @f /X @xa /Spare @xb /Y @y>>>> /Contents @c0>>"), ("c0", Stream("", "/F Do")),
+            ("p1", "<</Type /Page /Parent @pages /MediaBox [0 0 100 100] /Resources <</XObject <</Red @red /Blue @blue /Secret @secret /Mid @mid>>>> /Contents @c1>>"), ("c1", Stream("", "/Red Do /Blue Do /Secret Do /Mid Do")),
+            ("f", Stream(Form + " /Resources <</XObject <</Red @red /Blue @blue /Secret @secret /Mid @mid>>>>", "% MARK07\n/X Do")),
+            ("xa", Stream(Form, "/Red Do")), ("xb", Stream(Form, spare)), ("y", Stream(Form, "/Blue Do")), ("mid", Stream(Form, "/Blue Do")),
+            ("red", Stream(Form, "% MARK01\n1 0 0 rg 0 0 9 9 re f")), ("blue", Stream(Form, "% MARK02\n0 0 1 rg 50 50 9 9 re f")), ("secret", Stream(Form, "% MARK09\n0 1 0 rg 20 70 9 9 re f"))]);
+        foreach (bool strict in new[] { false, true })
+            foreach (bool drawn in new[] { false, true })
+            {
+                var source = PdfDocument.Open(file, new PdfOpenOptions { Strict = strict });
+                // Handed out before the first call.
+                var held = source.Pages[0].Dictionary.GetDict("Resources")!.GetDict("XObject")!;
+                var itsOwn = ((PdfStream)held["F"]!.Resolve()).Dictionary.GetDict("Resources")!.GetDict("XObject")!;
+                var target = new PdfDocument();
+                void Bring()
+                {
+                    if (drawn) target.AddPage(new PageSize(100, 100)).Graphics.DrawPage(source.Pages[0], 0, 0, 100);
+                    else target.ImportPages(source, 0, 1);
+                }
+                Bring();
+                Equal("01 07", Marks(target.ToArray()), $"the first call, strict {strict}, drawn {drawn}:");
+                if (how != "touched") held["X"] = held["Spare"]!;
+                if (how == "removed") source.RemovePage(1);
+                if (how == "through and gone") itsOwn.Remove("Mid");
+                _ = source.Pages[0].Dictionary;
+                Bring();
+                // And once more, with nothing new under the name.
+                _ = source.Pages[0].Dictionary;
+                Bring();
+                byte[] saved = target.ToArray();
+                Equal(marks, Marks(saved), $"what comes, strict {strict}, drawn {drawn}:");
+                True(!PageTests.Reachable(saved).Text.Contains("MARK09"), "the picture of the page that was not imported is not in the file");
+                if (!drawn)
+                {
+                    Equal(names, FormOf(target, 0).Names, $"the list of the copy, strict {strict}:");
+                    True(ReferenceEquals(FormOf(target, 0).Form, FormOf(target, 2).Form), "one copy");
+                    var fresh = new PdfDocument();
+                    fresh.ImportPages(source, 0, 1);
+                    var looks = IndependentReader.RenderAll(saved);
+                    True(SameLook(IndependentReader.RenderAll(fresh.ToArray())[0], looks[2]), $"the page of the last call looks as in a document of its own, strict {strict}");
+                    True(SameLook(looks[1], looks[2]), "and as that of the call before");
+                }
+                Equal(0, source.Warnings.Count + target.Warnings.Count(warning => warning.Kind != PdfWarningKind.AnnotationsNotDrawn), "warnings:");
+            }
+    }
+
+    /// <summary>
+    /// The same form where it cannot be told what stands under the name by now: a program has put a form there in the list of each
+    /// page of the later call, more of them than NuxPdf looks at. The copy then gets all of its list, so that nothing a page shows is lost, and that is said: the picture of a
+    /// page that was not imported can be in the file. A source in strict mode refuses the call, and the next one too (NUXPDF-200).
+    /// </summary>
+    [Fact]
+    public static void AFormOfACallBeforeGetsEverythingWithAWarningWhereItCannotBeTold()
+    {
+        const int Others = 10;
+        byte[] file = Make([("catalog", "<</Type /Catalog /Pages @pages>>"), ("pages", $"<</Type /Pages /Count {Others + 2} /Kids [@p0 @p1 {string.Join(' ', Enumerable.Range(0, Others).Select(i => $"@q{i}"))}]>>"),
+            ("p0", "<</Type /Page /Parent @pages /MediaBox [0 0 100 100] /Resources <</XObject <</F @f /X @xa>>>> /Contents @c0>>"), ("c0", Stream("", "/F Do")),
+            ("p1", "<</Type /Page /Parent @pages /MediaBox [0 0 100 100] /Resources <</XObject <</Red @red /Blue @blue /Secret @secret>>>> /Contents @c1>>"), ("c1", Stream("", "/Red Do /Blue Do /Secret Do")),
+            .. Enumerable.Range(0, Others).SelectMany(i => new[] { ($"q{i}", $"<</Type /Page /Parent @pages /MediaBox [0 0 100 100] /Resources <</XObject <</F @f /Spare @x{i}>>>> /Contents @c0>>"), ($"x{i}", Stream(Form, $"% {i}\n/Blue Do")) }),
+            ("f", Stream(Form + " /Resources <</XObject <</Red @red /Blue @blue /Secret @secret>>>>", "% MARK07\n/X Do")), ("xa", Stream(Form, "/Red Do")),
+            ("red", Stream(Form, "% MARK01\n1 0 0 rg 0 0 9 9 re f")), ("blue", Stream(Form, "% MARK02\n0 0 1 rg 50 50 9 9 re f")), ("secret", Stream(Form, "% MARK09\n0 1 0 rg 20 70 9 9 re f"))]);
+        static void PutUnderTheName(PdfDocument source)
+        {
+            for (int i = 0; i < Others; i++)
+                if (source.Pages[2 + i].Dictionary.GetDict("Resources")!.GetDict("XObject") is { } held) held["X"] = held["Spare"]!;
+        }
+        var source = PdfDocument.Open(file);
+        var target = new PdfDocument();
+        target.ImportPages(source, 0, 1);
+        Equal("Red", FormOf(target, 0).Names, "the first call:");
+        PutUnderTheName(source);
+        target.ImportPages(source, 2, Others);
+        Equal("Blue Red Secret", FormOf(target, 0).Names, "the copy has all of its list:");
+        Equal("01 02 07 09", Marks(target.ToArray()), "what comes:");
+        var told = Assert.Single(target.Warnings);
+        Equal(PdfWarningKind.StreamNotDecoded, told.Kind, "the kind of the warning:");
+        True(told.Message.Contains("more under that name than NuxPdf looks at") && told.Message.Contains("what other pages show, removed ones or ones that were not imported, may still be in it"), told.Message);
+        // Said once: the copy is whole from then on.
+        target.ImportPages(source, 2, Others);
+        Equal(1, target.Warnings.Count, "warnings after another call:");
+
+        var strict = PdfDocument.Open(file, new PdfOpenOptions { Strict = true });
+        target = new PdfDocument();
+        target.ImportPages(strict, 0, 1);
+        PutUnderTheName(strict);
+        for (int again = 0; again < 2; again++)
+        {
+            var refusal = Assert.Throws<PdfFormatException>(() => target.ImportPages(strict, 2, Others));
+            True(refusal.Message.Contains("more under that name than NuxPdf looks at"), refusal.Message);
+            Equal(1, target.Pages.Count, "pages after the refusal:");
+            Equal("Red", FormOf(target, 0).Names, "the copy is as it was:");
+        }
+        Equal("01 07", Marks(target.ToArray()), "what the target holds:");
+    }
+
+    /// <summary>
+    /// What a later call finds under the name that a form lacks can lack a name itself, which no list has yet. A call after that
+    /// brings a page whose list has the second name and not the first: its form, copied before, still leads to the form of the first
+    /// call. That copy gets what stands under the second name then, as it does where a list that the same call met has it (NUXPDF-200).
+    /// </summary>
+    [Theory, InlineData(false), InlineData(true)]
+    public static void ANameThatALaterCallFoundLackingIsFollowedInTheCallsAfterIt(bool strict)
+    {
+        byte[] File(string last, string ofG) => Make([("catalog", "<</Type /Catalog /Pages @pages>>"), ("pages", "<</Type /Pages /Count 5 /Kids [@p0 @p1 @p2 @p3 @p4]>>"),
+            ("p0", "<</Type /Page /Parent @pages /MediaBox [0 0 100 100] /Resources <</XObject <</F @f /X @xa>>>> /Contents @c0>>"), ("c0", Stream("", "/F Do")),
+            ("p4", $"<</Type /Page /Parent @pages /MediaBox [0 0 100 100] /Resources <</XObject <<{last}>>>> /Contents @c4>>"), ("c4", Stream("", "/F Do /H Do")),
+            ("h", Stream(Form + " /Resources <</XObject <</Y @y>>>>", "0 0 9 9 re f")),
+            ("p1", "<</Type /Page /Parent @pages /MediaBox [0 0 100 100] /Resources <</XObject <</Red @red /Blue @blue /Secret @secret>>>> /Contents @c1>>"), ("c1", Stream("", "/Red Do /Blue Do /Secret Do")),
+            ("p2", "<</Type /Page /Parent @pages /MediaBox [0 0 100 100] /Resources <</XObject <</G @g>>>> /Contents @c2>>"), ("c2", Stream("", "/G Do")),
+            ("p3", "<</Type /Page /Parent @pages /MediaBox [0 0 100 100] /Resources <</XObject <</G @g /Spare @y>>>> /Contents @c2>>"),
+            ("f", Stream(Form + " /Resources <</XObject <</Red @red /Blue @blue /Secret @secret>>>>", "% MARK07\n/X Do")), ("g", Stream(Form + $" /Resources <</XObject <</F @f {ofG}>>>>", "/F Do")),
+            ("xa", Stream(Form, "/Red Do")), ("xb", Stream(Form, "/Y Do")), ("y", Stream(Form, "/Blue Do")),
+            ("red", Stream(Form, "% MARK01\n1 0 0 rg 0 0 9 9 re f")), ("blue", Stream(Form, "% MARK02\n0 0 1 rg 50 50 9 9 re f")), ("secret", Stream(Form, "% MARK09\n0 1 0 rg 20 70 9 9 re f"))]);
+        var source = PdfDocument.Open(File("", "/Spare @xb"), new PdfOpenOptions { Strict = strict });
+        var held = source.Pages[3].Dictionary.GetDict("Resources")!.GetDict("XObject")!;
+        var ofForm = ((PdfStream)source.Pages[2].Dictionary.GetDict("Resources")!.GetDict("XObject")!["G"]!.Resolve()).Dictionary.GetDict("Resources")!.GetDict("XObject")!;
+        var target = new PdfDocument();
+        target.ImportPages(source, 0, 1);
+        // Only now does the first name lead to the form that lacks the second.
+        ofForm["X"] = ofForm["Spare"]!;
+        target.ImportPages(source, 2, 1);
+        Equal("Red", FormOf(target, 0).Names, "after the second call, in which the second name leads nowhere:");
+        held["Y"] = held["Spare"]!;
+        target.ImportPages(source, 3, 1);
+        Equal("Blue Red", FormOf(target, 0).Names, "after the third call:");
+        Equal("01 02 07", Marks(target.ToArray()), "what comes:");
+        Equal(0, source.Warnings.Count + target.Warnings.Count, "warnings:");
+
+        // In one call: the list of the page has the first name, and the list of another form that the call copies has the second.
+        // Any list that is met counts, in whatever order the names are come upon.
+        source = PdfDocument.Open(File("/F @f /Spare @xb /H @h", ""), new PdfOpenOptions { Strict = strict });
+        held = source.Pages[4].Dictionary.GetDict("Resources")!.GetDict("XObject")!;
+        target = new PdfDocument();
+        target.ImportPages(source, 0, 1);
+        Equal("Red", FormOf(target, 0).Names, "after the first call:");
+        held["X"] = held["Spare"]!;
+        target.ImportPages(source, 4, 1);
+        Equal("Blue Red", FormOf(target, 0).Names, "with the second name in the list of a form of the same call:");
         Equal(0, source.Warnings.Count + target.Warnings.Count, "warnings:");
     }
 

@@ -287,8 +287,12 @@ object a full copy of that list. NuxPdf sees that too:
   under the name. In a file of thousands of pages that each draw such a form object, importing page by page
   from such a source took about seven times as long when we measured it as it would without following the
   names, and four times the memory. And where a later call into the
-  same document brings a page whose list has such a name, a form object that an earlier call brought gets back
-  everything its list names.
+  same document brings a page whose list has such a name, a form object that an earlier call brought gets what
+  the entry now under that name draws with, of the entries that were left out of its list, and no other: a
+  picture that only a page shows which was not imported stays out. Where NuxPdf cannot tell what that entry
+  draws with, because the lists of the call have more than eight different things under the name or its
+  content cannot be read, the form object gets back everything its list names, with the same warning, and a
+  document opened with `Strict` is refused.
 
 Still kept, without a warning: what form objects of different pages share only among themselves, when no
 page's own list names it; a form object that a list names and no page shows, with what it shows; and what

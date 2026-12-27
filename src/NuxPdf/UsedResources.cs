@@ -177,6 +177,37 @@ internal sealed class UsedResources
         }
         private int _asked;
 
+        /// <summary>
+        /// Lets go of what read the content, when a call is over. What was found stays: the names, and what was looked at, which stands
+        /// for the copy that was made then, whatever a program does to the source afterwards.
+        /// </summary>
+        public void Rest() => read = null!;
+
+        /// <summary>
+        /// Goes on in a later call, for a copy that was made with the names so far: every name that was lacking is looked for in the lists
+        /// as they are now, and what was not under it before is looked at as if this drew it. <see cref="Names"/> grows by what that uses.
+        /// </summary>
+        /// <param name="now">What reads content in this call.</param>
+        /// <param name="lists">The lists to look in.</param>
+        /// <param name="also">Things that were not drawn with this list so far and are now, the entries that a copy has got since.</param>
+        /// <returns>Why it cannot be told what is used, or null.</returns>
+        public string? FollowAgain(UsedResources now, IReadOnlyList<DrawingNames> lists, IEnumerable<PdfObject>? also = null)
+        {
+            read = now;
+            foreach (var one in also ?? []) Visit(one, 1);
+            // What is found under one name can lack another, which the lists before it are asked for too.
+            for (int lacking = -1; lacking < _lackingInOrder.Count && Doubt is null;)
+            {
+                lacking = _lackingInOrder.Count;
+                foreach (var from in lists)
+                {
+                    _asked = 0;
+                    if ((Doubt ??= FollowMissingNames(from)) is not null) break;
+                }
+            }
+            return Doubt;
+        }
+
         /// <summary>The names that content which draws with the list has in no list of its own.</summary>
         public IReadOnlyList<string> Lacking => _lackingInOrder;
 
