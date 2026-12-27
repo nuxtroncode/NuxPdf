@@ -149,6 +149,34 @@ public sealed partial class PdfDocument : IDisposable
     internal int FieldListsChanged;
 
     /// <summary>
+    /// The names at the top of the form of a document that has only been imported into, for the next document whose fields come:
+    /// with thousands of them, going through the form for each cost the square of their number.
+    /// </summary>
+    private sealed class TopNames
+    {
+        private LongNames _long;   // not readonly: it is a struct that remembers
+        // For a name that is taken, the first number that may be free for name_2, name_3 and so on.
+        private readonly Dictionary<string, int> _numbers = new(StringComparer.Ordinal);
+        public readonly HashSet<string> Names = new();
+        /// <summary>What <see cref="FieldListsChanged"/> was when this was so.</summary>
+        public int Lists;
+
+        public TopNames(List<PdfObject> fields) { foreach (var item in fields) if (item.Resolve() is PdfDictionary field) Add(field); }
+
+        public void Add(PdfDictionary field) { if (field.Get("T") is PdfString name && _long.IsNew(name)) Names.Add(name.ToText()); }
+
+        public int FirstFree(string name)
+        {
+            if (!Names.Contains(name)) return 2;
+            int n = _numbers.GetValueOrDefault(name, 2);
+            while (Names.Contains(name + "_" + n)) n++;
+            return _numbers[name] = n;
+        }
+    }
+
+    private TopNames? _topNames;
+
+    /// <summary>
     /// Whether the program may hold a dictionary of the document, and so may change anything at any time. What NuxPdf asks for
     /// itself can count too, which costs time and changes nothing.
     /// </summary>
@@ -524,6 +552,18 @@ public sealed partial class PdfDocument : IDisposable
         if (_listsShared.Pages == pages) return _listsShared.Share;
         var lists = new HashSet<PdfArray>(ReferenceEqualityComparer.Instance);
         return (_listsShared = (pages, _pages.Select(page => page.Dict).Concat(_removedPages).Any(page => page.GetArray("Annots") is { } annotations && !lists.Add(annotations)))).Share;
+    }
+
+    private bool? _annotationsMayBeShared;
+
+    /// <summary>
+    /// Whether pages of the file, or of a file that pages were imported from, have one list of annotations together. It is looked at once,
+    /// and not again for each page that is added.
+    /// </summary>
+    internal bool AnnotationsMayBeShared
+    {
+        get => _annotationsMayBeShared ??= _file is not null && PagesShareAnnotations();
+        set => _annotationsMayBeShared = value;
     }
 
     /// <summary>

@@ -105,13 +105,15 @@ public static class HoldsItselfTests
     }
 
     /// <summary>Runs on a thread with the stack of the first thread of a program on Windows.</summary>
-    private static void WithOneMegabyte(Action run)
+    private static void WithOneMegabyte(Action run) => WithAStackOf(1 << 20, run);
+
+    private static void WithAStackOf(int bytes, Action run)
     {
         Exception? failure = null;
-        var thread = new Thread(() => { try { run(); } catch (Exception e) { failure = e; } }, 1 << 20);
+        var thread = new Thread(() => { try { run(); } catch (Exception e) { failure = e; } }, bytes);
         thread.Start();
         thread.Join();
-        if (failure != null) throw new Exception("On a thread with 1 MB of stack: " + failure.Message, failure);
+        if (failure != null) throw new Exception($"On a thread with {bytes / 1024} KB of stack: " + failure.Message, failure);
     }
 
     [Theory, InlineData(false), InlineData(true)]
@@ -275,7 +277,7 @@ public static class HoldsItselfTests
             string message = Assert.Throws<InvalidOperationException>(() => target.ImportPages(source)).Message;
             Assert.StartsWith("A value is inside 200 or more", message);
             Assert.EndsWith("starts anew.", message);
-            Assert.Contains("so its page cannot be imported", message);
+            Assert.Contains("cannot be imported", message);
         }
     });
 
@@ -356,7 +358,7 @@ public static class HoldsItselfTests
             {
                 string message = Assert.Throws<InvalidOperationException>(() => target.ImportPages(source)).Message;
                 Assert.StartsWith("A value is inside 200 or more", message);
-                Assert.Contains("so its page cannot be imported", message);
+                Assert.Contains("cannot be imported", message);
                 // What the target had can be saved as before, and the page comes once the font is put right.
                 Assert.Equal(place.EndsWith("missing") ? 2 : 1, RoundTrip(target).Pages.Count);
                 font["X"] = new PdfArray(1);
@@ -389,7 +391,7 @@ public static class HoldsItselfTests
         int pages = target.Pages.Count;
         for (int call = 0; call < 3; call++)
         {
-            Assert.Contains("so its page cannot be imported", Assert.Throws<InvalidOperationException>(() => target.ImportPages(source)).Message);
+            Assert.Contains("cannot be imported", Assert.Throws<InvalidOperationException>(() => target.ImportPages(source)).Message);
             Assert.Equal(pages, RoundTrip(target).Pages.Count);
         }
         font["X"] = new PdfArray(1);
@@ -421,13 +423,58 @@ public static class HoldsItselfTests
         string had = Fields(target);
         for (int call = 0; call < 2; call++)
         {
-            Assert.Contains("so its page cannot be imported", Assert.Throws<InvalidOperationException>(() => target.ImportPages(source)).Message);
+            Assert.Contains("cannot be imported", Assert.Throws<InvalidOperationException>(() => target.ImportPages(source)).Message);
             Equal(had, Fields(target), "fields after the refusal:");
             Equal(had, Fields(RoundTrip(target)), "fields that are saved:");
         }
         font["X"] = new PdfArray(1);
         target.ImportPages(source);
         Equal((had + (withAPageBefore ? " button" : "") + " refused").Trim(), Fields(RoundTrip(target)), "fields once the font is right:");
+    });
+
+    /// <summary>
+    /// NUXPDF-200. Such a call leaves nothing else in the form of the target either: not the default look of the fields (/DA, /Q),
+    /// not a font or another resource of the form the page came from (/DR), not the request to draw the fields anew
+    /// (/NeedAppearances), and no form where the target had none. What the target had is as it was, and the call that is not
+    /// refused brings all of it.
+    /// </summary>
+    [Theory]
+    [InlineData("new", ""), InlineData("another F1", ""), InlineData("another F1", "ARF"), InlineData("another font", "R"), InlineData("no resources", ""), InlineData("no fonts", "A"),
+     InlineData("no fonts, F1 missing", ""), InlineData("lost fonts", ""), InlineData("lost resources", "")]
+    public static void ACallThatIsRefusedLeavesTheFormOfTheTargetAsItWas(string place, string ofItsOwn) => WithOneMegabyte(() =>
+    {
+        var font = Font("Helvetica");
+        font["X"] = Deep(230, true);
+        var source = WithFont("refused", font);
+        var theirs = source.Catalog.GetDict("AcroForm")!;
+        (theirs["DA"], theirs["Q"], theirs["NeedAppearances"]) = (new PdfString("/Good 7 Tf"u8.ToArray()), new PdfNumber(2), PdfBool.True);
+        theirs.GetDict("DR")!.GetDict("Font")!["Good"] = Font("Times-Roman");
+        theirs.GetDict("DR")!["ExtGState"] = new PdfDictionary { ["Theirs"] = new PdfDictionary { ["CA"] = new PdfNumber(1) } };
+        PdfDocument target;
+        if (place == "new") (target = new PdfDocument()).AddPage(); else target = WithResources(place, ofItsOwn);
+        // What the form says, without its fields: every entry, and those of what it holds.
+        static string Says(PdfObject? value, int depth = 0) => value?.Resolve() switch
+        {
+            null => "none",
+            PdfDictionary dict when depth < 4 => "<<" + string.Concat(dict.Entries.Where(entry => entry.Key != "Fields").OrderBy(entry => entry.Key, StringComparer.Ordinal).Select(entry => $"/{entry.Key} {Says(entry.Value, depth + 1)} ")) + ">>",
+            PdfName name => "/" + name.Value,
+            PdfString text => "(" + Encoding.Latin1.GetString(text.Bytes) + ")",
+            PdfNumber number => number.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            PdfBool flag => flag.Value ? "true" : "false",
+            var other => other.GetType().Name,
+        };
+        string FormOf(PdfDocument doc) => Says(RoundTrip(doc).Catalog["AcroForm"]);
+        string had = FormOf(target);
+        for (int call = 0; call < 2; call++)
+        {
+            Assert.Contains("so its page cannot be imported", Assert.Throws<InvalidOperationException>(() => target.ImportPages(source)).Message);
+            Equal(had, FormOf(target), $"the form after refusal {call + 1}:");
+        }
+        font["X"] = new PdfArray(1);
+        target.ImportPages(source);
+        string has = FormOf(target);
+        True(has.Contains("/NeedAppearances true") && has.Contains("/BaseFont /Times-Roman") && has.Contains("/Theirs") && has.Contains("/DA ("), "the call that is not refused brings what the form of the source has: " + has);
+        Assert.Equal("Helvetica", LastFont(RoundTrip(target)));
     });
 
     /// <summary>
@@ -518,7 +565,7 @@ public static class HoldsItselfTests
             source = WithFont("f", Font("Helvetica"));
             ((PdfDictionary)source.Pages[0].Dictionary.GetArray("Annots")![0].Resolve()).Remove(key);
             source.Catalog.GetDict("AcroForm")![key] = Deep(200, true);
-            for (int call = 0; call < 2; call++) Assert.Contains("so its page cannot be imported", Assert.Throws<InvalidOperationException>(() => target.ImportPages(source)).Message);
+            for (int call = 0; call < 2; call++) Assert.Contains("cannot be imported", Assert.Throws<InvalidOperationException>(() => target.ImportPages(source)).Message);
         }
     });
 
@@ -560,7 +607,7 @@ public static class HoldsItselfTests
         var target = WithResources(place, "");
         bool comes = deep == "nothing named";
         if (comes) target.ImportPages(source, 0, 1);
-        else Assert.Contains("so its page cannot be imported", Assert.Throws<InvalidOperationException>(() => target.ImportPages(source, 0, 1)).Message);
+        else Assert.Contains("cannot be imported", Assert.Throws<InvalidOperationException>(() => target.ImportPages(source, 0, 1)).Message);
         target.ImportPages(source, 1, 1);
         if (field) Assert.Equal("Times-Roman", LastFont(RoundTrip(target)));
         target.ImportPages(source, 2, 1);
@@ -728,7 +775,7 @@ public static class HoldsItselfTests
                 target.ImportPages(source, 1, 1);
                 Assert.Equal("Helvetica", LastFont(RoundTrip(target)));
             }
-            else Assert.Contains("so its page cannot be imported", Assert.Throws<InvalidOperationException>(() => target.ImportPages(source, 1, 1)).Message);
+            else Assert.Contains("cannot be imported", Assert.Throws<InvalidOperationException>(() => target.ImportPages(source, 1, 1)).Message);
         }
     });
 
@@ -758,7 +805,7 @@ public static class HoldsItselfTests
         }
         string message = Assert.Throws<InvalidOperationException>(() => target.ImportPages(source)).Message;
         Assert.Contains("holds itself", message);
-        Assert.Contains("so its page cannot be imported", message);
+        Assert.Contains("cannot be imported", message);
         own.Remove("Own");
         target.ImportPages(source);
         Assert.Equal("Helvetica", LastFont(RoundTrip(target)));
@@ -773,7 +820,7 @@ public static class HoldsItselfTests
         source.AddPage().Dictionary["X"] = indirect ? new PdfRef(own) : own;
         var target = new PdfDocument();
         target.AddPage();
-        Assert.Contains("so its page cannot be imported", Assert.Throws<InvalidOperationException>(() => target.ImportPages(source)).Message);
+        Assert.Contains("cannot be imported", Assert.Throws<InvalidOperationException>(() => target.ImportPages(source)).Message);
         Assert.Single(target.Pages);
         own.Remove("Own");
         target.ImportPages(source);
@@ -828,7 +875,7 @@ public static class HoldsItselfTests
             own["Own"] = circle;
             using var limit = new Timer(_ => own.Remove("Own"), null, 2000, Timeout.Infinite);
             string message = Record.Exception(() => target.ImportPages(source))?.Message ?? "nothing";
-            Assert.True(message.Contains("so its page cannot be imported"), $"call {call} ended with: {message}");
+            Assert.True(message.Contains("cannot be imported"), $"call {call} ended with: {message}");
             Assert.Empty(target.Pages);
         }
         own.Remove("Own");
@@ -887,8 +934,47 @@ public static class HoldsItselfTests
         Assert.Throws<InvalidOperationException>(() => source.ToArray());
     }
 
+    /// <summary>The refusal says which of the pages leads there, by its place in the document it is in. A link to it from another page does not count.</summary>
     [Fact]
-    public static void StructureElementsAreFiveHundredDeepAtTheMost() => WithOneMegabyte(() =>
+    public static void ARefusalNamesThePage()
+    {
+        var source = new PdfDocument();
+        for (int i = 0; i < 4; i++) source.AddPage();
+        source.Pages[0].AddLink(new PdfRect(0, 0, 9, 9), source.Pages[2]);
+        var ring = new PdfArray();
+        ring.Add(ring);
+        source.Pages[2].Dictionary["Own"] = new PdfRef(new PdfArray([ring]));
+        foreach (int first in new[] { 0, 1, 2 })
+            Assert.Contains("so page 3, which leads to it, cannot be imported.", Assert.Throws<InvalidOperationException>(() => new PdfDocument().ImportPages(source, first, 4 - first)).Message);
+    }
+
+    /// <summary>An element whose own content was on a removed page stays for what is in the elements beneath it, however deep, and one with nothing else goes.</summary>
+    [Fact]
+    public static void AnElementStaysForWhatIsBeneathIt()
+    {
+        var doc = new PdfDocument();
+        var section = doc.Structure.Root.AddChild("Sect");
+        var alone = doc.Structure.Root.AddChild("Note");
+        var text = section.AddChild("Div").AddChild("P");
+        void Mark(PdfPage page, PdfStructureElement element) { page.Graphics.BeginMarkedContent(element); page.Graphics.EndMarkedContent(); }
+        Mark(doc.AddPage(), text);
+        var second = doc.AddPage();
+        Mark(second, section);
+        Mark(second, alone);
+        doc.RemovePage(1);
+        var types = new List<string>();
+        void Walk(PdfObject? kid)
+        {
+            if (kid?.Resolve() is PdfArray list) foreach (var one in list.Items) Walk(one);
+            else if (kid?.Resolve() is PdfDictionary element) { types.Add(element.GetName("S")!); Walk(element["K"]); }
+        }
+        Walk(PdfDocument.Open(doc.ToArray()).Catalog.GetDict("StructTreeRoot")!["K"]);
+        Equal("Document Sect Div P", string.Join(' ', types));
+    }
+
+    /// <summary>On a small stack too, where a method that calls itself for each level ends the process.</summary>
+    [Fact]
+    public static void StructureElementsAreFiveHundredDeepAtTheMost() => WithAStackOf(256 << 10, () =>
     {
         var doc = new PdfDocument();
         var element = doc.Structure.Root;

@@ -10,6 +10,37 @@ public sealed partial class PdfDocument
     /// Another form's resource does not get such a name, or the field would be drawn with it.
     /// </summary>
     private HashSet<(string Kind, string Name)>? _missingFormNames;
+    private bool _ownFieldsAsked;
+
+    /// <summary>
+    /// The same for the fields that a file itself has: asked once, before the first field comes from another document.
+    /// </summary>
+    private void FindMissingFormNames(PdfDictionary form)
+    {
+        if (_ownFieldsAsked) return;
+        _ownFieldsAsked = true;
+        if (_file is null) return;
+        var resources = form.GetDict("DR");
+        var seen = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
+        var todo = new Stack<PdfObject>();
+        todo.Push(form);
+        while (todo.TryPop(out var next))
+        {
+            try
+            {
+                if (next.Resolve() is not PdfDictionary field || !seen.Add(field)) continue;
+                if (field.Get("DA") is PdfString appearance)
+                    Importer.Renamed(appearance, (kind, name) =>
+                    {
+                        if (resources?.GetDict(kind)?.Get(name) is null && field.GetDict("DR")?.GetDict(kind)?.Get(name) is null) (_missingFormNames ??= new()).Add((kind, name));
+                        return name;
+                    });
+                if (field.GetArray(ReferenceEquals(field, form) ? "Fields" : "Kids") is { } beneath && seen.Add(beneath)) foreach (var item in beneath.Items) todo.Push(item);
+            }
+            // A document in strict mode refuses to give a field that is damaged. That is a matter of whoever needs it.
+            catch (PdfFormatException refusal) when (refusal.IsRefusal) { }
+        }
+    }
 
     /// <summary>
     /// For a name that several forms had for different resources: the name that each has here, found by what it says
@@ -46,6 +77,7 @@ public sealed partial class PdfDocument
         {
             // One of an earlier call that was refused does not refuse this one.
             if (field.Named || field.Call != _call || !(field.Group is null ? field.Filled : field.Made)) return;
+            NoteForm();
             Name(form, field);
             field.Named = true;
         }
@@ -96,7 +128,7 @@ public sealed partial class PdfDocument
             ulong? print = null;
             // How much is compared in full, for all the names together.
             int left = (int)Math.Min(MostCompared, _mayCompare);
-            if (theirs is not null && ours?.Get(name) is not null)
+            if (theirs is not null && ours is not null && (ours.Get(name) is not null || IsMissing(kind, name, theirs)))
             {
                 // Many forms can each have another font under one name: only one that may be the same is compared.
                 if (!_prints.TryGetValue(theirs.Resolve(), out print)) _prints[theirs.Resolve()] = print = Print(theirs);
@@ -135,11 +167,13 @@ public sealed partial class PdfDocument
                     continue;
                 }
                 if (IsMissing(kind, chosen, theirs)) continue;
+                NoteForm();
                 if (ours is null)
                 {
                     if (form.GetDict("DR") is not { } resources) form["DR"] = resources = new PdfDictionary();
                     resources[kind] = ours = new PdfDictionary();
                 }
+                NoteKind(ours);
                 ours[chosen] = CopyInto(_sourceForm.GetDict("DR")!.GetDict(kind)!, theirs, InKind(form, kind));
                 // What is compared with it next has to find it there.
                 Drain(needed: false);
@@ -274,7 +308,7 @@ public sealed partial class PdfDocument
             : token.SequenceEqual("scn"u8) || token.SequenceEqual("SCN"u8) ? "Pattern" : null;
 
         /// <summary>A default appearance with other names for what it is drawn with. All its other bytes stay, and it is the same object when no name changes.</summary>
-        private static PdfString Renamed(PdfString appearance, Func<string, string, string> nameFor)
+        internal static PdfString Renamed(PdfString appearance, Func<string, string, string> nameFor)
         {
             var d = appearance.Bytes;
             List<byte>? changed = null;

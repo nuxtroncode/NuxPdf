@@ -500,6 +500,9 @@ public static partial class DamagedFileTests
         Equal(200.0, doc.Pages[0].Width);
         Equal(300.0, doc.Pages[0].Height);
         doc.ToArray();
+        True(doc.Pages[0].Dictionary.ContainsKey("CropBox"), "a page that is only saved keeps it");
+        using (var g = doc.Pages[0].CreateGraphics()) g.DrawRectangle(null, PdfColor.Red, 1, 1, 5, 5);
+        True(!PdfDocument.Open(doc.ToArray()).Pages[0].Dictionary.ContainsKey("CropBox"), "one that is drawn on is shown whole by every viewer");
         Equal(0, doc.Warnings.Count);
     }
 

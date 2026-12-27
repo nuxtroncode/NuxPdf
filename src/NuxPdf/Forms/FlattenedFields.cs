@@ -71,7 +71,8 @@ internal sealed class FlattenedFields
     private long _nextKey;
     private int _unlisted;
     // The layers whose state is made from what is said of their use, and those that are set by themselves.
-    private HashSet<PdfObject>? _byUse, _on, _off;
+    private HashSet<PdfObject>? _on, _off;
+    private readonly Dictionary<PdfObject, Use> _byUse = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<PdfObject, bool> _hidden = new(ReferenceEqualityComparer.Instance);
     private HashSet<PdfObject>? _needed;
 
@@ -400,6 +401,12 @@ internal sealed class FlattenedFields
                 }
                 kids?.Add(item);
             }
+            // The drawing is content of the page now. A tag that named the content in it as well would have it read twice.
+            if (put.Count > 0)
+            {
+                var drawn = new HashSet<PdfObject>(put.Select(drawing => drawing.Appearance.Resolve()), ReferenceEqualityComparer.Instance);
+                kids!.RemoveAll(kid => kid.Resolve() is PdfDictionary named && NeededObjects.StreamOf(named) is { } stream && drawn.Contains(stream));
+            }
             if (shared is not null && put.Count == 0) _left[key] = (kids is null ? null : new PdfRef(new PdfArray(kids)), lost);
             if (kids is null) continue;
             if (kids.Count == 0) tag.Remove("K");
@@ -528,12 +535,21 @@ internal sealed class FlattenedFields
     {
         var config = _doc.Catalog.GetDict("OCProperties")?.GetDict("D");
         HashSet<PdfObject> In(PdfObject? list) => new((list as PdfArray)?.Items.Select(item => item.Resolve()) ?? [], ReferenceEqualityComparer.Instance);
-        (_on, _off, _byUse) = (config?.GetName("BaseState") == "OFF" ? In(config.Get("ON")) : null, In(config?.Get("OFF")), In(null));
-        var read = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
-        // For the screen. What is said of printing alone hides nothing there.
+        (_on, _off) = (config?.GetName("BaseState") == "OFF" ? In(config.Get("ON")) : null, In(config?.Get("OFF")));
+        var read = new HashSet<(PdfObject, Use)>();
+        // For the screen. What is said of printing alone hides nothing there. Of the use of a layer only the categories that are named here count.
         foreach (var use in (config?.Get("AS") as PdfArray)?.Items.Select(item => item.Resolve()).OfType<PdfDictionary>() ?? [])
-            if (use.GetName("Event") is not ("Print" or "Export") && use.Get("OCGs") is PdfArray layers && read.Add(layers)) _byUse.UnionWith(In(layers));
+            if (use.GetName("Event") is not ("Print" or "Export") && use.Get("OCGs") is PdfArray layers && Named(use) is var named && read.Add((layers, named)))
+                foreach (var layer in In(layers)) _byUse[layer] = _byUse.GetValueOrDefault(layer) | named;
+
+        // One that does not say which it means, as it has to, is taken to mean all.
+        static Use Named(PdfDictionary use) => use.Get("Category") is not PdfArray { Count: > 0 } those ? Use.All
+            : those.Items.Aggregate(Use.None, (all, one) => all | (one.Resolve() is PdfName name ? name.Value switch { "Zoom" => Use.Zoom, "User" => Use.User, "Language" => Use.Language, "View" => Use.View, "Print" => Use.Print, "Export" => Use.Export, _ => Use.None } : Use.None));
     }
+
+    /// <summary>The categories of what a layer says of its use (/Usage).</summary>
+    [Flags]
+    private enum Use { None = 0, Zoom = 1, User = 2, Language = 4, View = 8, Print = 16, Export = 32, All = 63 }
 
     /// <summary>
     /// Whether a layer is hidden, or may be, when the file is opened. One that depends on others counts as hidden when one of
@@ -546,9 +562,10 @@ internal sealed class FlattenedFields
 
         // Many groups can share one list.
         bool OneIs(PdfObject? of) => of is not null && (_hidden.TryGetValue(of, out bool one) ? one : _hidden[of] = of is PdfArray several ? several.Items.Exists(item => Hidden(item.Resolve())) : Hidden(of));
-        bool Hidden(PdfObject one) => _off!.Contains(one) || _on?.Contains(one) == false || one is PdfDictionary layer && layer.GetDict("Usage") is { } usage && _byUse!.Contains(one) && HiddenByUse(usage);
-        static bool HiddenByUse(PdfDictionary usage) => usage.ContainsKey("Zoom") || usage.ContainsKey("User") || usage.ContainsKey("Language")
-            || usage.GetDict("View")?.GetName("ViewState") == "OFF" || usage.GetDict("Print")?.GetName("PrintState") == "OFF" || usage.GetDict("Export")?.GetName("ExportState") == "OFF";
+        bool Hidden(PdfObject one) => _off!.Contains(one) || _on?.Contains(one) == false || one is PdfDictionary layer && layer.GetDict("Usage") is { } usage && HiddenByUse(usage, _byUse.GetValueOrDefault(one));
+        static bool HiddenByUse(PdfDictionary usage, Use by) => (by & Use.Zoom) != 0 && usage.ContainsKey("Zoom") || (by & Use.User) != 0 && usage.ContainsKey("User") || (by & Use.Language) != 0 && usage.ContainsKey("Language")
+            || (by & Use.View) != 0 && usage.GetDict("View")?.GetName("ViewState") == "OFF" || (by & Use.Print) != 0 && usage.GetDict("Print")?.GetName("PrintState") == "OFF"
+            || (by & Use.Export) != 0 && usage.GetDict("Export")?.GetName("ExportState") == "OFF";
     }
 
     /// <summary>Brings the trees up to date that lead from a page to its tags and from a name to a tag.</summary>

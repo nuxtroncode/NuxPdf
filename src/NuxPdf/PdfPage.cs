@@ -134,6 +134,8 @@ public sealed class PdfPage
                 else Dict["CropBox"] = part;
             }
         }
+        // Four numbers that span no area: the page is measured and drawn on whole. Nothing is lost with such a box, so nothing is said.
+        else if (FourNumbers(Dict, "CropBox") is not null) Dict.Remove("CropBox");
         _sizeUnchecked = false;
     }
 
@@ -422,7 +424,7 @@ public sealed class PdfPage
     /// that, the first call cuts it to what can be drawn on and reports that
     /// (<see cref="PdfWarningKind.PageSizeAssumed"/>): until then, and when the page is only saved or copied, it
     /// keeps the boxes of the file. The same goes for a <c>/CropBox</c> that lies beside the sheet altogether, with
-    /// which viewers would show nothing of what is drawn. What the page names as its content is looked at here too, if it was not yet:
+    /// which viewers would show nothing of what is drawn. One that has no width or no height is taken off without a warning. What the page names as its content is looked at here too, if it was not yet:
     /// something that is no content is reported and taken off the page (<see cref="PdfWarningKind.ObjectRepaired"/>).
     /// </remarks>
     /// <exception cref="PdfFormatException">
@@ -468,25 +470,30 @@ public sealed class PdfPage
         Document.Touch(drawing: true);
         var list = Streams();
 
-        if (_needsIsolation && list.Count > 0)
+        if (_needsIsolation && layer == PdfContentLayer.Over)
         {
-            // Existing content may leave the graphics state changed; fence it in.
-            _fence = (new PdfRef(PdfStream.Create("q\n"u8.ToArray(), compress: false)), new PdfRef(PdfStream.Create("\nQ \n"u8.ToArray(), compress: false)));
-            list.Items.Insert(0, _fence.Value.Open);
-            list.Add(_fence.Value.Close);
+            // Whatever the content of a page of a file leaves changed or open, or closes too often, would reach what is drawn over
+            // it, so it is fenced in. What was drawn beneath it stays in front of the fence. That comes first and is
+            // not touched, so nothing is done for it: the page stays as it is, and its content is not read.
+            int first = 0;
+            while (first < list.Count && _beneath?.Contains(list.Items[first]) == true) first++;
+            if (first < list.Count)
+            {
+                list.Items.Insert(first, new PdfRef(PdfStream.Create("q\n"u8.ToArray(), compress: false)));
+                list.Add(new PdfRef(PdfStream.Create("\nQ \n"u8.ToArray(), compress: false)));
+                Settle(list, first, list.Count - 1);
+            }
+            _needsIsolation = false;
+            _beneath = null;
         }
-        // Whatever that content leaves open or closes too often would reach what is drawn over it. What is drawn
-        // beneath it comes first and is not touched, so the content is not read for that.
-        if (layer == PdfContentLayer.Over && _fence is { } fence)
-        {
-            int open = list.Items.IndexOf(fence.Open), close = list.Items.IndexOf(fence.Close);
-            if (open >= 0 && close > open) Settle(list, open, close);
-            _fence = null;
-        }
-        _needsIsolation = false;
 
         var stream = new PdfRef(PdfStream.Create(content));
-        if (layer == PdfContentLayer.Under) list.Items.Insert(0, stream); else list.Add(stream);
+        if (layer == PdfContentLayer.Over) list.Add(stream);
+        else
+        {
+            list.Items.Insert(0, stream);
+            if (_needsIsolation) (_beneath ??= new(ReferenceEqualityComparer.Instance)).Add(stream);
+        }
         Dict["Contents"] = list;
     }
 
@@ -510,9 +517,8 @@ public sealed class PdfPage
         return list;
     }
 
-    // The two streams around the content that a page of a file came with, from when something is first drawn on the
-    // page until something is drawn over that content.
-    private (PdfRef Open, PdfRef Close)? _fence;
+    // What was drawn beneath the content that a page of a file came with, until something is drawn over it.
+    private HashSet<PdfObject>? _beneath;
 
     /// <summary>
     /// Sees to it that the content between two streams of a list touches nothing that comes after them. What it
@@ -730,7 +736,8 @@ public sealed class PdfPage
         {
             if (item.Resolve() is not PdfDictionary annot || annot.GetName("Subtype") != "Link") return false;
             if (Dangling(annot.Get("Dest"))) return true;
-            return annot.GetDict("A") is { } action && action.GetName("S") == "GoTo" && Dangling(action.Get("D"));
+            // The parts of a print job never come along.
+            return annot.GetDict("A") is { } action && (action.GetName("S") == "GoTo" && Dangling(action.Get("D")) || action.GetName("S") == "GoToDp" && !action.Entries.Keys.Any(key => PdfDocument.LeadsToPart(action, key)));
         });
         if (removed > 0 && annots.Count == 0) Dictionary.Remove("Annots");
     }
@@ -760,6 +767,9 @@ public sealed class PdfPage
     internal void AppendRaw(string operators, PdfContentLayer layer = PdfContentLayer.Over) =>
         Commit(null, layer, System.Text.Encoding.Latin1.GetBytes("q\n" + operators + "\nQ\n"));
 
+    // The list of annotations that was made here for this page alone.
+    private PdfArray? _ownAnnotations;
+
     private PdfRef AddLinkAnnotation(PdfRect area, string? description)
     {
         var annot = new PdfDictionary();
@@ -770,7 +780,9 @@ public sealed class PdfPage
         annot["Rect"] = new PdfArray(Math.Min(x1, x2), Math.Min(y1, y2), Math.Max(x1, x2), Math.Max(y1, y2));
         annot["Border"] = new PdfArray(0, 0, 0);
         if (description != null) annot.SetText("Contents", description);
-        if (Dictionary.GetArray("Annots") is not { } annots) Dictionary["Annots"] = annots = new PdfArray();
+        if (Dictionary.GetArray("Annots") is not { } annots) Dictionary["Annots"] = annots = _ownAnnotations = new PdfArray();
+        // Pages of a file can have one list together. The link is on this page only.
+        else if (Document.AnnotationsMayBeShared && !ReferenceEquals(annots, _ownAnnotations)) Dictionary["Annots"] = annots = _ownAnnotations = new PdfArray(annots.Items);
         var r = new PdfRef(annot);
         annots.Add(r);
         return r;

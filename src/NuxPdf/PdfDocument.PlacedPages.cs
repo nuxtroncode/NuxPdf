@@ -365,6 +365,16 @@ public sealed partial class PdfDocument
         /// <summary>Copies the resources and the group of a page into its form.</summary>
         public void BringForForm(PdfPage page, PdfDictionary form, Func<string, PdfDictionary, PdfDictionary> used)
         {
+            try { FillForm(page, form, used); }
+            catch (PdfFormatException refusal) when (refusal.IsRefusal)
+            {
+                if (OfAnotherPage([page.Dict], refusal) is { } told) throw told;
+                throw;
+            }
+        }
+
+        private void FillForm(PdfPage page, PdfDictionary form, Func<string, PdfDictionary, PdfDictionary> used)
+        {
             bool layersLeft = Begin();
             Read();
             CountLists([]);

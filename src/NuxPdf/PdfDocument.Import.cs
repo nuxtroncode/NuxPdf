@@ -156,6 +156,74 @@ public sealed partial class PdfDocument
         /// <summary>Copies pages of the source. It is called on the importer that makes the first copies.</summary>
         public List<PdfPage> Import(List<PdfPage> pages)
         {
+            try { return Copies(pages); }
+            catch (PdfFormatException refusal) when (refusal.IsRefusal)
+            {
+                if (OfAnotherPage(pages.ConvertAll(page => page.Dict), refusal) is { } told) throw told;
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// A refusal by a source in strict mode, with what it does not say itself: that the damage is not in the pages of the call
+        /// but in another page, and in which. A call reads the lists of resources and of annotations of the other pages as well,
+        /// to tell what belongs to which page, so damage there refuses it (NUXPDF-200). Null where that is not known: nothing is
+        /// said unless everything that the pages of the call lead to can be read, and another page leads to an object that is
+        /// refused in the same words. Only objects are read for it, no content, and no more than some hundred thousand.
+        /// </summary>
+        private PdfFormatException? OfAnotherPage(List<PdfDictionary> pages, PdfFormatException refusal)
+        {
+            // Without strict mode a refusal is about a limit, and reading here would add warnings to the source.
+            if (!_source._log.Strict) return null;
+            int left = 200_000;
+            var seen = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
+            var open = new Stack<PdfObject>();
+            // What a page leads to without going through another page: null when all of it can be read, or the refusal that was met. False when it is too much.
+            bool Reads(PdfDictionary page, bool withInherited, out PdfFormatException? met)
+            {
+                met = null;
+                open.Clear();
+                foreach (var (key, value) in page.Entries) if (key != "Parent") open.Push(value);
+                try
+                {
+                    // What the page takes from the nodes above it is its own as well.
+                    for (var (up, steps) = (page.GetDict("Parent"), 0); withInherited && up is not null && steps < 32; up = up.GetDict("Parent"), steps++)
+                        foreach (string key in Inherited) if (up[key] is { } taken) open.Push(taken);
+                    while (open.TryPop(out var at))
+                    {
+                        if (at is not (PdfRef or PdfDictionary or PdfArray or PdfStream) || !seen.Add(at)) continue;
+                        if (--left < 0) return false;
+                        switch (at)
+                        {
+                            case PdfRef named: if (named.Resolve() is var held && !IsPage(held)) open.Push(held); break;
+                            case PdfArray list: foreach (var item in list.Items) open.Push(item); break;
+                            case PdfStream stream: open.Push(stream.Dictionary); break;
+                            case PdfDictionary dict: if (!IsPage(dict)) foreach (var entry in dict.Entries.Values) open.Push(entry); break;
+                        }
+                    }
+                }
+                catch (PdfFormatException other) when (other.IsRefusal) { met = other; }
+                // Anything else that reading throws tells nothing, and must not take the place of the refusal.
+                catch (PdfFormatException) { return false; }
+                return true;
+            }
+            var here = new HashSet<PdfDictionary>(pages, ReferenceEqualityComparer.Instance);
+            foreach (var page in here) if (!Reads(page, withInherited: true, out var met) || met is not null) return null;
+            for (int i = 0; i < _source._pages.Count + _source._removedPages.Count; i++)
+            {
+                var page = i < _source._pages.Count ? _source._pages[i].Dict : _source._removedPages[i - _source._pages.Count];
+                if (here.Contains(page)) continue;
+                if (!Reads(page, withInherited: false, out var met)) return null;
+                if (met?.Message != refusal.Message) continue;
+                string which = i < _source._pages.Count ? PdfWarningLog.Say($"page {i + 1} of that document") : "a page that was removed from that document";
+                return PdfFormatException.Refusal(refusal.Message + $" What was refused is not in the pages that were to be imported or drawn: everything that they lead to can be read. It is {which} that leads to it. NuxPdf also reads the lists of resources and of annotations of the other pages, to tell what belongs to which page.", refusal);
+            }
+            return null;
+        }
+        private static readonly string[] Inherited = ["Resources", "MediaBox", "CropBox", "Rotate"];
+
+        private List<PdfPage> Copies(List<PdfPage> pages)
+        {
             if (pages.Count == 0) return new List<PdfPage>();
             bool layersLeft = Begin();
 
@@ -205,7 +273,9 @@ public sealed partial class PdfDocument
                 {
                     TakeBackFields();
                     foreach (var later in _later) later.TakeBackFields();
+                    TakeBackForm();
                 }
+                _formAsItWas = null;
             }
             return copies.ConvertAll(copy =>
             {
@@ -310,6 +380,7 @@ public sealed partial class PdfDocument
             // A source that is as it was opened cannot have changed: what it read of its pages once still holds.
             var before = _asOpened;
             _asOpened = _source.PagesAsOpened();
+            if (_source.AnnotationsMayBeShared) _target.AnnotationsMayBeShared = true;
             if (_asOpened is null)
             {
                 // The pages that were met while the source was as it was opened stay met.
@@ -448,6 +519,66 @@ public sealed partial class PdfDocument
                 if (at >= 0) list.RemoveAt(at);
             }
             _putInThisCall.Clear();
+            _target._form = null;
+            _target.FieldListsChanged++;
+        }
+
+        // In the importer that makes the first copies: what the form of the target said before the call that is running put anything into it.
+        private FormAsItWas? _formAsItWas;
+
+        /// <summary>
+        /// The form of a target as a call found it: what the catalog had for it, and the entries of the form and of its resources (/DR),
+        /// and of each kind of them that the call put something into or took something out of.
+        /// </summary>
+        private sealed record FormAsItWas(PdfObject? InCatalog, List<(PdfDictionary Of, KeyValuePair<string, PdfObject>[] Entries)> Parts, HashSet<(string Kind, string Name)>? Missing)
+        {
+            public HashSet<PdfDictionary>? Kinds;
+        }
+
+        /// <summary>
+        /// Takes note of the form of the target, once in a call and before its first field is put there. Only a call that brings
+        /// fields does it. The fonts and other kinds of resources are noted when the call first changes one: see <see cref="NoteKind"/>.
+        /// </summary>
+        private void NoteForm()
+        {
+            var first = _first ?? this;
+            if (first._formAsItWas is not null) return;
+            var catalog = _target.CatalogAsItIs;
+            List<(PdfDictionary, KeyValuePair<string, PdfObject>[])> parts = [];
+            if (catalog.GetDict("AcroForm") is { } form)
+            {
+                parts.Add((form, [.. form.Entries]));
+                if (form.GetDict("DR") is { } resources) parts.Add((resources, [.. resources.Entries]));
+            }
+            first._formAsItWas = new(catalog["AcroForm"], parts, _target._missingFormNames is { } missing ? new(missing) : null);
+        }
+
+        /// <summary>
+        /// Takes note of one kind of the resources of the target's form, the fonts for one, before the call that is running first changes
+        /// it. A call that finds every font of its source there already, as each call after the first from one file does, notes none.
+        /// </summary>
+        private void NoteKind(PdfDictionary names)
+        {
+            NoteForm();
+            if ((_first ?? this)._formAsItWas is { } was && (was.Kinds ??= new(ReferenceEqualityComparer.Instance)).Add(names)) was.Parts.Add((names, [.. names.Entries]));
+        }
+
+        /// <summary>
+        /// Gives the form of the target back what it said before a call that is refused: its default look (/DA, /Q), its resources
+        /// (/DR), the request to draw the fields anew (/NeedAppearances), and no form at all where there was none. The fields
+        /// themselves are taken out by <see cref="TakeBackFields"/>. An XFA form that the call took out stays out, as the warning says.
+        /// </summary>
+        private void TakeBackForm()
+        {
+            if (_formAsItWas is not { } was) return;
+            foreach (var (of, entries) in was.Parts)
+            {
+                bool hadXfa = of.ContainsKey("XFA");
+                of.Entries.Clear();
+                foreach (var (key, value) in entries) if (key != "XFA" || hadXfa || !ReferenceEquals(was.Parts[0].Of, of)) of.Entries[key] = value;
+            }
+            if (was.InCatalog is null) _target.CatalogAsItIs.Remove("AcroForm"); else _target.CatalogAsItIs["AcroForm"] = was.InCatalog;
+            _target._missingFormNames = was.Missing;
             _target._form = null;
             _target.FieldListsChanged++;
         }
@@ -655,7 +786,7 @@ public sealed partial class PdfDocument
         /// list can put something else under the name between two calls, and no sign of that reaches the document. So in a
         /// later call from a source that is no longer as it was opened, a copy gets what was left out of its list as soon as a
         /// list of a page of the call has the name, or a list of anything that the call copied. Nothing that the copy has is
-        /// changed, and no second copy is made. What a list names is either copied in the call, and its list is among those,
+        /// changed, and no second copy is made. That is told, since more comes than the pages need: see <see cref="SayThatMoreCame"/>. What a list names is either copied in the call, and its list is among those,
         /// or it has its copy from an earlier call, which looked at it in the same way.
         /// </summary>
         /// <returns>Whether a list got something.</returns>
@@ -675,6 +806,25 @@ public sealed partial class PdfDocument
             return any;
         }
 
+        /// <summary>
+        /// Says, once in a call, that a form or a font of an earlier call got back what was left out of its list: that can be the picture
+        /// of a page that was never imported, which nobody asked for (NUXPDF-200). A source in strict mode refuses the call instead.
+        /// </summary>
+        private void SayThatMoreCame(int call)
+        {
+            var first = _first ?? this;
+            if (first._saidThatMoreCame == call) return;
+            if (_source._log.Strict) throw PdfFormatException.Refusal(MoreRefused, null);
+            first._saidThatMoreCame = call;
+            _target._log.Note(PdfWarningKind.StreamNotDecoded, MoreCame, isRepair: true);
+        }
+        private int _saidThatMoreCame;
+        private const string MoreWhy = "Pages were imported from a document that the program has taken a page or another object from, and may have changed since an earlier import. A form object, or a Type 3 font, that the earlier import brought draws under a name that its own list of resources lacks, and what stands under that name can be something else by now. ";
+        private const string MoreHow = " To avoid that, import all the pages in one call, or import them before the program takes a page or another object from that document, or open that document again for the later import.";
+        private const string MoreCame = MoreWhy + "So it got back everything that its list names in the file, and content of pages that were not imported can have come along: a picture that only such a page shows, for one." + MoreHow;
+        private const string MoreRefused = MoreWhy + "It would get back everything that its list names in the file, and content of pages that were not imported could come along: a picture that only such a page shows, for one. So the import is refused, and what the earlier imports brought is as it was." + MoreHow +
+            $" The document was opened with {nameof(PdfOpenOptions)}.{nameof(PdfOpenOptions.Strict)}, which refuses where NuxPdf would otherwise go on with a warning. Nothing in the file is damaged: without {nameof(PdfOpenOptions.Strict)} the import goes through, and {nameof(PdfDocument)}.{nameof(Warnings)} of the document that was imported into tells that more can have come.";
+
         private bool MakeWhole(string name, int call)
         {
             if (!_lacked.TryGetValue(name, out var cuts)) return false;
@@ -690,8 +840,12 @@ public sealed partial class PdfDocument
                 if ((list as PdfDictionary ?? (list as PdfStream)?.Dictionary) is { } whole)
                     foreach (var (kind, entry, value) in cut.Left)
                     {
-                        if (!whole.ContainsKey(kind)) whole[kind] = new PdfDictionary();
-                        if (whole[kind]!.Resolve() is PdfDictionary names && !names.ContainsKey(entry)) names[entry] = CopyInto(cut.From, value, levels: 2);
+                        var names = whole[kind]?.Resolve() as PdfDictionary;
+                        if (names is null ? whole.ContainsKey(kind) : names.ContainsKey(entry)) continue;
+                        // Before the first entry of the call comes back: a source in strict mode refuses here, and no copy is changed.
+                        SayThatMoreCame(call);
+                        if (names is null) whole[kind] = names = new PdfDictionary();
+                        names[entry] = CopyInto(cut.From, value, levels: 2);
                     }
                 cut.Left = null;
                 any = true;
@@ -869,6 +1023,9 @@ public sealed partial class PdfDocument
                     }
                 }
                 refused = false;
+                // NUXPDF-140. A list can be one of its own kinds, and a name that is used is then the whole list, with what other pages show.
+                if (_stays is null && shared && names.Doubt is null && UsedResources.Kinds.Any(kind => list.GetDict(kind) is { } those && names.Names.Any(name => those[name] is PdfRef one && first.IsElsewhere(one))))
+                    _target._log.Note(PdfWarningKind.StreamNotDecoded, UsedResources.KeptBeside);
                 if (used is null) return entry;
                 // Other pages may take the same of it.
                 foreach (var (kind, some) in used.Entries.ToList()) if (some is not PdfRef) used[kind] = first._long.Once(list[kind]!.Resolve(), some, _source.Touches, _source.AsOpened);
@@ -1024,6 +1181,8 @@ public sealed partial class PdfDocument
                     // chain of calls.
                     var place = new PdfRef(PdfNull.Instance);
                     _map[r] = place;
+                    // What holds the stream itself gets this copy, also before the place is filled.
+                    if (r.AsRead is PdfStream known) (_first ?? this)._direct.TryAdd(known, r);
                     IsPicture(r, place);
                     _pending.Enqueue((r, place));
                     return place;
@@ -1143,7 +1302,28 @@ public sealed partial class PdfDocument
             if (_depth++ == 0) _outermost = container;
             if (_depth < PdfObject.MaxNesting || entries == 0) return;
             NotFilled();
-            throw (_first ?? this)._tooDeep = HoldsItself.Refusal(_outermost!, _stays is null ? "so its page cannot be imported" : "so its page cannot be drawn on another");
+            throw (_first ?? this)._tooDeep = HoldsItself.Refusal(_outermost!, $"so {ThePageThatLeadsTo(_outermost!)} cannot be {(_stays is null ? "imported" : "drawn on another")}");
+        }
+
+        /// <summary>How a message names the page of the call that leads to an object, by its place in the source. Only what was read already is looked at.</summary>
+        private string ThePageThatLeadsTo(PdfObject what)
+        {
+            var seen = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
+            var todo = new Stack<PdfObject>();
+            foreach (var page in (_first ?? this)._pagesHere)
+            {
+                todo.Push(page);
+                while (todo.TryPop(out var next))
+                {
+                    if (next is PdfRef reference) { if (reference.AsRead is { } read) todo.Push(read); continue; }
+                    if (ReferenceEquals(next, what)) return _source._pages.FindIndex(one => ReferenceEquals(one.Dict, page)) is var at and >= 0 ? PdfWarningLog.Say($"page {at + 1}, which leads to it,") : "its page";
+                    // Up the tree of the pages lie the others, and a link can lead to one.
+                    if (next is not (PdfArray or PdfDictionary or PdfStream) || !ReferenceEquals(next, page) && IsPage(next) || !seen.Add(next)) continue;
+                    if (next is PdfArray list) foreach (var item in list.Items) todo.Push(item);
+                    else foreach (var value in (next as PdfDictionary ?? ((PdfStream)next).Dictionary).Entries.Values) todo.Push(value);
+                }
+            }
+            return "its page";
         }
 
         /// <summary>What is being copied is refused: its place, if it has one, is remembered.</summary>
@@ -1389,8 +1569,9 @@ public sealed partial class PdfDocument
         /// With <paramref name="settled"/> the list is as this importer left it, and <paramref name="kept"/> are
         /// only the fields that arrive: every field it placed is there, in the order of the source, from the
         /// place its run says. The new ones go in between, which is what making the list anew comes to.
+        /// With <paramref name="nothingThere"/> nothing of this importer is in the list.
         /// </remarks>
-        private bool Place(List<PdfObject> list, List<Field> kept, Run? run = null, bool settled = false)
+        private bool Place(List<PdfObject> list, List<Field> kept, Run? run = null, bool settled = false, bool nothingThere = false)
         {
             if (!kept.Exists(field => !field.Placed || field.Arrives)) return false;
             bool added = false;
@@ -1408,7 +1589,7 @@ public sealed partial class PdfDocument
                 }
                 return added;
             }
-            var present = new HashSet<PdfObject>(list, ReferenceEqualityComparer.Instance);
+            var present = new HashSet<PdfObject>(nothingThere ? [] : list, ReferenceEqualityComparer.Instance);
             var ours = new List<PdfObject>(kept.Count);
             var theirs = run is null ? null : new List<Field>(kept.Count);
             foreach (var field in kept)
@@ -1427,9 +1608,12 @@ public sealed partial class PdfDocument
             }
             if (!added) return false;
             // What is in the list from an earlier call and is not among these fields now stays where it is.
-            int at = list.FindIndex(_placed.Contains);
-            var moved = new HashSet<PdfObject>(ours, ReferenceEqualityComparer.Instance);
-            list.RemoveAll(moved.Contains);
+            int at = nothingThere ? -1 : list.FindIndex(_placed.Contains);
+            if (!nothingThere)
+            {
+                var moved = new HashSet<PdfObject>(ours, ReferenceEqualityComparer.Instance);
+                list.RemoveAll(moved.Contains);
+            }
             at = at < 0 ? list.Count : Math.Min(at, list.Count);
             list.InsertRange(at, ours);
             if (run is not null) (run.Fields, run.At) = (theirs!, at);
@@ -1449,6 +1633,9 @@ public sealed partial class PdfDocument
         private void BringFields(int left)
         {
             bool changed = false, fresh = _placed.Count == 0;
+            // Merging thousands of forms, each a source of its own: what is at the top of the form of the target is not gone through for each.
+            TopNames? top = null;
+            var arrived = new List<PdfDictionary>();
             // The pages are counted first: fewer imported than there are cannot be all of them, and asking each
             // page in every call was half the square of the pages again.
             bool everyPage = _importedPages.Count >= _source._pages.Count && _source._pages.TrueForAll(page => ++_source.PagesAskedByImports > 0 && _importedPages.Contains(page.Dict));
@@ -1543,12 +1730,16 @@ public sealed partial class PdfDocument
                     roots.RemoveAll(root => root.Call != _call && !root.Cut && Lacks(root));
                 }
                 // The target was marked when the call began, and the form is not handed out here.
+                NoteForm();
                 var form = _target.CatalogAsItIs.GetOrCreateDict("AcroForm");
                 if (form.GetArray("Fields") is not { } fields) form["Fields"] = fields = new PdfArray();
-                var present = settled ? null : new HashSet<PdfObject>(fields.Items, ReferenceEqualityComparer.Instance);
+                _target.FindMissingFormNames(form);
+                if (fresh && _form is not null && _target.OnlyImportedInto) top = _target._topNames is { } known && known.Lists == _target.FieldListsChanged ? known : _target._topNames = new(fields.Items);
+                // Nothing of an importer that has placed nothing is in the list.
+                var present = settled ? null : new HashSet<PdfObject>(top is null ? fields.Items : [], ReferenceEqualityComparer.Instance);
                 // Names that fields of other documents, or of the target itself, have at the top of the form.
                 // In a settled call they are the ones that were there when this importer last looked.
-                var taken = settled ? _foreign : null;
+                var taken = settled ? _foreign : top?.Names;
                 if (taken is null)
                 {
                     _foreign = taken = new HashSet<string>();
@@ -1567,13 +1758,13 @@ public sealed partial class PdfDocument
                     {
                         if (name.Length <= 1000)
                         {
-                            if (NameFor(name, taken) is var chosen && copy.GetText("T") != chosen) copy.SetText("T", chosen);
+                            if (NameFor(name, taken, top) is var chosen && copy.GetText("T") != chosen) copy.SetText("T", chosen);
                         }
                         else
                         {
                             if (!named.TryGetValue(name, out var known))
                             {
-                                string has = NameFor(name, taken);
+                                string has = NameFor(name, taken, top);
                                 named[name] = known = (has, PdfString.FromText(has), null);
                             }
                             var had = copy.Get("T");
@@ -1589,11 +1780,12 @@ public sealed partial class PdfDocument
                             if (value is PdfString { Bytes.Length: > 1000 } text) copy[key] = Shared(text); else Put(copy, key, _sourceForm, value, needed: root.Call == _call);
                     // A form that does not say how text is aligned has it at the left.
                     if (!copy.ContainsKey("Q") && form.GetInt("Q") != 0 && TypeOf(root) is not ("Btn" or "Sig")) copy.Set("Q", 0);
+                    if (top is not null) arrived.Add(copy);
                 }
                 bool first = fields.Count == 0;
                 // Asked before the first field comes: after that nothing tells the form's own fields from imported ones.
                 if (PdfForm.OnlyXfa(_target, form)) _target.FormWasOnlyXfa = true;
-                if (Place(fields.Items, roots, _form is null ? null : _rootRun, settled))
+                if (Place(fields.Items, roots, _form is null ? null : _rootRun, settled, nothingThere: top is not null))
                 {
                     CopyFormSettings(form, first);
                     PdfForm.XfaIsBehind(_target, form, PdfForm.XfaLacksImported);
@@ -1612,6 +1804,11 @@ public sealed partial class PdfDocument
             {
                 _target._form = null;
                 _target.FieldListsChanged++;
+                if (top is not null)
+                {
+                    foreach (var copy in arrived) top.Add(copy);
+                    top.Lists = _target.FieldListsChanged;
+                }
             }
             if (_form is null) return;
             // The lists are as the runs say if they were so before, or if nothing of this importer was in any.
@@ -1622,11 +1819,14 @@ public sealed partial class PdfDocument
         /// Two documents can each bring a field of the same name, and a viewer would take them for one field with
         /// one value. The one that comes later gets a number after its name: name_2, name_3 and so on.
         /// </summary>
-        private string NameFor(string name, HashSet<string> taken)
+        /// <param name="name">The name in the source.</param>
+        /// <param name="taken">The names that are taken.</param>
+        /// <param name="top">The same names, where they are those of the target.</param>
+        private string NameFor(string name, HashSet<string> taken, TopNames? top)
         {
             if (_names.TryGetValue(name, out var chosen) && !taken.Contains(chosen)) return chosen;
             chosen = name;
-            for (int n = 2; taken.Contains(chosen) || (chosen != name && ((_form?.Names ?? _sourceNames).Contains(chosen) || _given.ContainsKey(chosen))); n++)
+            for (int n = top?.FirstFree(name) ?? 2; taken.Contains(chosen) || (chosen != name && ((_form?.Names ?? _sourceNames).Contains(chosen) || _given.ContainsKey(chosen))); n++)
                 chosen = name + "_" + n;
             if (_names.TryGetValue(name, out var before) && --_given[before] == 0) _given.Remove(before);
             _given[chosen] = _given.GetValueOrDefault(chosen) + 1;
@@ -1705,10 +1905,15 @@ public sealed partial class PdfDocument
         private void CopyFormResources(PdfDictionary form, PdfDictionary source)
         {
             if (source.GetDict("DR") is not { } resources) return;
+            var first = _first ?? this;
+            // In a list of its own (/DR), what a page that does not come names too, and that no page has brought.
+            var ofOthers = first._named is not { } named || HasListsOfPages(resources) ? []
+                : UsedResources.OnlyDrawn.SelectMany(kind => resources.GetDict(kind)?.Entries.Values.OfType<PdfRef>() ?? [])
+                    .Where(one => PlaceOf(one) is null && named.ByMoreThan(one, first._namedHere.GetValueOrDefault(one)) == true).ToList();
             CopyThem(form, source, resources);
             // What is an object of its own is copied when its turn comes, and can be refused then: its entry would name nothing.
             Drain(needed: false);
-            var first = _first ?? this;
+            if (ofOthers.Exists(one => PlaceOf(one) is not null)) _target._log.Note(PdfWarningKind.StreamNotDecoded, UsedResources.KeptInTheForm);
             if (!first.HasRefused || form.GetDict("DR") is not { } copied) return;
             foreach (var kind in copied.Entries)
             {
@@ -1716,6 +1921,7 @@ public sealed partial class PdfDocument
                 foreach (var entry in names.Entries.ToList())
                     if (entry.Value is PdfRef place && first._later.Prepend(first).Any(importer => importer._refused.ContainsKey(place)))
                     {
+                        NoteKind(names);
                         names.Remove(entry.Key);
                         LeftOut(kind.Key, entry.Key);
                     }
@@ -1745,10 +1951,11 @@ public sealed partial class PdfDocument
                     have[kind.Key] = ours = new PdfDictionary();
                 }
                 foreach (var entry in theirs.Entries)
-                    if (!ours.ContainsKey(entry.Key) && !IsMissing(kind.Key, entry.Key, entry.Value) && !Put(ours, entry.Key, theirs, entry.Value, InKind(form, kind.Key)))
-                    {
-                        LeftOut(kind.Key, entry.Key);
-                    }
+                {
+                    if (ours.ContainsKey(entry.Key) || IsMissing(kind.Key, entry.Key, entry.Value)) continue;
+                    NoteKind(ours);
+                    if (!Put(ours, entry.Key, theirs, entry.Value, InKind(form, kind.Key))) LeftOut(kind.Key, entry.Key);
+                }
             }
         }
     }

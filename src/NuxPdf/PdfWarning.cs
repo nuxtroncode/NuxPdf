@@ -111,7 +111,10 @@ public enum PdfWarningKind
     /// Saving copies a stream as it is, so the file that is saved has the same damage.
     /// <para>Also: pages share one list of pictures, forms and fonts, some of them were removed or not imported, and
     /// NuxPdf could not tell what the others use of it. Everything in the list was kept, so what the pages that are not
-    /// there showed may still be in the file.</para>
+    /// there showed may still be in the file. Or the settings of the form fields name, in a list of their own, a picture, a form or
+    /// a pattern that only such a page showed: it was kept, as a field may need it. The same is told when a form object that
+    /// an earlier import brought gets back everything its own list names, in a later import from a document that may have
+    /// been changed in between.</para>
     /// </summary>
     StreamNotDecoded,
     /// <summary>
@@ -478,14 +481,17 @@ internal sealed class PdfWarningLog
         _stale = true;
     }
 
+    // Another in every process, so that a file cannot simply be made with warnings that count as one.
+    private static readonly ulong MarkStart = BitConverter.ToUInt64(System.Security.Cryptography.RandomNumberGenerator.GetBytes(8));
+
     /// <summary>
     /// A number that stands for a warning: the same for equal warnings, and for two that differ the same only
     /// once in many billions of times, which would make the count of those left out one too low.
     /// </summary>
     private static ulong Mark(PdfWarning warning)
     {
-        // FNV-1a, 64 bits. Not the hash code of the string, which has 32 bits and is another in every process.
-        ulong hash = 14695981039346656037;
+        // FNV-1a, 64 bits. Not the hash code of the string, which has 32 bits.
+        ulong hash = MarkStart;
         void Mix(ulong value) { for (int i = 0; i < 8; i++) { hash = (hash ^ (value & 0xFF)) * 1099511628211; value >>= 8; } }
         Mix((ulong)warning.Kind);
         Mix(warning.ObjectNumber is { } number ? (ulong)number + 1 : 0);

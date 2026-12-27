@@ -417,4 +417,90 @@ public static class MergedFieldLookTests
         if (above) copy = (PdfDictionary)copy.GetArray("Kids")![0].Resolve();
         Equal("/F1_2 9 Tf", Encoding.ASCII.GetString(((PdfString)copy["DA"]!).Bytes));
     }
+
+    /// <summary>The font that a field of the file itself names is in no form. One that comes later under that name is not given to it: it comes under another.</summary>
+    [Fact]
+    public static void AFieldOfTheFileThatLacksItsFontDoesNotGetThatOfALaterForm()
+    {
+        foreach (string more in new[] { "", "/DR <</Font <</Other {F}>>>>" })
+        {
+            var doc = PdfDocument.Open(Form(more, Times, ["first /DA (/F1 14 Tf 0 g)", "std /DA (/Helv 14 Tf 0 g)"]));
+            doc.ImportPages(PdfDocument.Open(Simple("second", Courier)));
+            doc.ImportPages(PdfDocument.Open(Simple("third", Courier)));
+            Equal("none", FontOf(doc, "first"));
+            Equal("Courier Courier", FontOf(doc, "second") + " " + FontOf(doc, "third"));
+            // A name that says its font by itself is another matter: with that font it is the same, whoever brings it.
+            doc.ImportPages(PdfDocument.Open(Form("/DR <</Font <</Helv {F}>>>>", Helvetica, ["fourth /DA (/Helv 14 Tf 0 g)"])));
+            Equal("Helvetica Helvetica", FontOf(doc, "std") + " " + FontOf(doc, "fourth"));
+        }
+    }
+
+    /// <summary>A field lacks its font, and many forms bring the same font under that name: it comes once, under another name, whether the field is of the file or came first.</summary>
+    [Theory, InlineData(false), InlineData(true)]
+    public static void AFontThatAFieldLacksComesOnceFromManyForms(bool imported)
+    {
+        var doc = PdfDocument.Open(Form("", Times, ["first /DA (/F1 14 Tf 0 g)"]));
+        if (imported) { var target = new PdfDocument(); target.ImportPages(doc); doc = target; }
+        for (int i = 0; i < 5; i++)
+        {
+            doc.ImportPages(PdfDocument.Open(Simple("c" + i, Courier)));
+            doc.ImportPages(PdfDocument.Open(Simple("t" + i, Times)));
+        }
+        Equal("none", FontOf(doc, "first"));
+        for (int i = 0; i < 5; i++) Equal("Courier Times-Roman", FontOf(doc, "c" + i) + " " + FontOf(doc, "t" + i));
+        Equal("F1_2 F1_3", string.Join(' ', FormOf(doc).GetDict("DR")!.GetDict("Font")!.Entries.Keys.Order(StringComparer.Ordinal)));
+    }
+
+    /// <summary>A field that has its font in resources of its own lacks nothing: what comes later keeps its name.</summary>
+    [Fact]
+    public static void AFieldWithResourcesOfItsOwnLacksNoFont()
+    {
+        var doc = PdfDocument.Open(Form("", Times, ["first /DA (/F1 14 Tf 0 g) /DR <</Font <</F1 <</Type /Font /Subtype /Type1 /BaseFont /Times-Roman>>>>>>"]));
+        doc.ImportPages(PdfDocument.Open(Simple("second", Courier)));
+        Equal("Courier", FontOf(doc, "second"));
+        Equal("F1", string.Join(' ', FormOf(doc).GetDict("DR")!.GetDict("Font")!.Entries.Keys));
+    }
+
+    /// <summary>
+    /// Each of many forms costs what is in it, and not what is in the form they come into. Going through that for each took
+    /// 7 seconds and 2 GB for 4,000 forms with two fields.
+    /// </summary>
+    [Theory, InlineData(true), InlineData(false)]
+    public static void MergingManyFormsCostsByTheirNumber(bool sameNames)
+    {
+        (PdfDocument Merged, long Bytes) Cost(int count)
+        {
+            var files = Enumerable.Range(0, count).Select(i => PdfDocument.Open(Simple(sameNames ? "a" : "a" + i, Courier))).ToArray();
+            PdfDocument? merged = null;
+            var (_, bytes) = ThreadCpu.Cost(() => merged = PdfDocument.Merge(files));
+            return (merged!, bytes);
+        }
+        Cost(20);
+        var (few, many) = (Cost(500), Cost(2_000));
+        True(many.Bytes < 6 * few.Bytes, $"2,000 forms took {many.Bytes >> 20} MB, and 500 took {few.Bytes >> 20} MB");
+        Assert.Equal(Enumerable.Range(0, 2_000).Select(i => sameNames ? i == 0 ? "a" : $"a_{i + 1}" : "a" + i), many.Merged.Form!.Fields.Select(field => field.Name));
+    }
+
+    /// <summary>The names that are taken are known after each way in which the form changes between two documents that come.</summary>
+    [Fact]
+    public static void AFieldGetsANameThatIsFreeWhateverCameBefore()
+    {
+        PdfDocument Source(params string[] names) => PdfDocument.Open(Form("/DA (/F1 14 Tf 0 g) /DR <</Font <</F1 {F}>>>>", Courier, names));
+        var doc = PdfDocument.Open(Form("/DA (/F1 14 Tf 0 g) /DR <</Font <</F1 {F}>>>>", Courier, ["a", "a_3"]));
+        string Names() => string.Join(' ', doc.Form!.Fields.Select(field => field.Name));
+        var paged = Source("a", "b", "a_2");
+        doc.ImportPages(Source("a"));
+        doc.ImportPages(Source("a", "b"));
+        doc.ImportPages(paged, 0, 1);
+        doc.ImportPages(Source("a_2"));
+        doc.ImportPages(paged, 1, 2);
+        doc.ImportPages(Source("b_2"));
+        Equal("a a_3 a_2 a_4 b a_5 b_2 a_2_3 a_2_2 b_2_2", Names());
+        doc.RemovePage(2);
+        doc.ImportPages(Source("a"));
+        doc.Form!["b"].Dictionary.SetText("T", "a_9");
+        doc.ImportPages(Source("b", "a_9"));
+        Equal("", string.Join(' ', doc.Form!.Fields.GroupBy(field => field.Name).Where(group => group.Count() > 1).Select(group => group.Key)), "names that two have:");
+        Assert.Contains(" b ", Names() + " ");
+    }
 }

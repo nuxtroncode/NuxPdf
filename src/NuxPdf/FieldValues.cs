@@ -21,12 +21,16 @@ internal sealed class FieldValues
     public void AddThoseOf(PdfDictionary field)
     {
         foreach (string key in Values) Add(field[key]);
+        // The list of the drawings is read, where it is an object of its own: an entry that NuxPdf does not know can name one of them.
+        try { field.Get("AP"); }
+        // A document in strict mode refuses to give it. What it named is not known then.
+        catch (PdfFormatException refusal) when (refusal.IsRefusal) { }
         Add(field["AP"], levels: 2);
     }
 
     /// <summary>
     /// Takes note of an object that is referred to, and of those that a list or, so many levels deep, a dictionary refers
-    /// to. Nothing is read for it: what a field has and nobody asked for may be damaged, and goes unread. So what stands
+    /// to. Nothing more is read for it: what a field has and nobody asked for may be damaged, and goes unread. So what stands
     /// in a list or a dictionary that was not read is not known here.
     /// </summary>
     public void Add(PdfObject? value, int levels = 0)
@@ -48,7 +52,9 @@ internal sealed class FieldValues
 
     /// <summary>Whether an object can be nothing but what a field has as its drawings: a dictionary of streams, or of such dictionaries.</summary>
     private static bool AreDrawings(PdfObject value) => value is PdfDictionary { Entries.Count: > 0 } d && !d.ContainsKey("Type")
-        && d.Entries.Values.All(entry => entry.Resolve() is PdfStream || entry.Resolve() is PdfDictionary { Entries.Count: > 0 } states && states.Entries.Values.All(state => state.Resolve() is PdfStream));
+        && d.Entries.Values.All(entry => entry.Resolve() is PdfStream || entry.Resolve() is PdfDictionary { Entries.Count: > 0 } states && states.Entries.Values.All(state => state.Resolve() is PdfStream))
+        // The files of an attachment (/EF) are streams in a dictionary too. They say so, as a rule.
+        && !d.Entries.Values.Any(entry => entry.Resolve() is PdfStream file && file.Dictionary.GetName("Type") == "EmbeddedFile");
 
     /// <summary>Takes out the references to what fields had.</summary>
     /// <param name="doc">The document.</param>

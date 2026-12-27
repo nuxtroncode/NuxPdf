@@ -278,6 +278,39 @@ public static class DirectStreamTests
         }
     }
 
+    /// <summary>
+    /// NUXPDF-200. The same where a place has the stream by a reference and another holds it itself, in either order: the reference
+    /// is met first, and its copy is not made until the page is through, so the place that holds the stream made a second one. In
+    /// a document that a program made, and in a file whose stream the program put into a second place.
+    /// </summary>
+    [Theory, InlineData(true, false), InlineData(false, false), InlineData(true, true), InlineData(false, true)]
+    public static void AStreamByItsReferenceAndHeldItselfIsCopiedOnce(bool referenceFirst, bool opened)
+    {
+        var source = OnePage();
+        var shared = new PdfRef(Stream("THE-STREAM"));
+        source.Pages[0].Dictionary["XA"] = shared;
+        if (opened) source = PdfDocument.Open(source.ToArray());
+        var page = source.Pages[0].Dictionary;
+        var held = page.Get("XA")!;
+        if (!referenceFirst) { var reference = page["XA"]!; page.Remove("XA"); page["XB"] = held; page["XA"] = reference; }
+        else page["XB"] = held;
+        page["XC"] = new PdfArray([held, page["XA"]!]);
+        var target = new PdfDocument { Reproducible = true, CompressObjects = false };
+        target.ImportPages(source);
+        byte[] file = target.ToArray();
+        Equal(1, Written(file, "THE-STREAM"), "copies of the stream:");
+        var back = PdfDocument.Open(file);
+        Assert.Empty(back.Warnings);
+        var copy = back.Pages[0].Dictionary;
+        Assert.Equal("THE-STREAM", TextOf(copy.Get("XA")));
+        Assert.Same(copy.Get("XA"), copy.Get("XB"));
+        Assert.Same(copy.Get("XA"), copy.GetArray("XC")![0]);
+        Assert.Same(copy.Get("XA"), copy.GetArray("XC")![1]);
+        // A second copy of the page has the same one.
+        target.ImportPages(source);
+        Equal(1, Written(target.ToArray(), "THE-STREAM"), "after the page came again:");
+    }
+
     /// <summary>Streams that hold each other in a ring, without a reference between them, are imported as they are saved.</summary>
     [Fact]
     public static void StreamsInARingAreImported()

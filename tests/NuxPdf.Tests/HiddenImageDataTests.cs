@@ -611,4 +611,30 @@ public static class HiddenImageDataTests
         Same(File(chunks[..^1]), InRtf([.. File(chunks[..^1]), 0, 0, 1]), "cut off behind the picture");
         Same(File(chunks[..^1]), InRtf([.. File(chunks[..^1]), 0, 1, 0, 0, .. Text("tEXt" + Secret)]), "a text that is longer than the file");
     }
+
+    /// <summary>
+    /// Two markers in the coded data that are none say that they end in bytes that fill up, the first one further on than the second.
+    /// Where such bytes end is remembered for each 256 bytes that were looked at from their start, and not for those that
+    /// the first one ends in: the second would be told the place that is behind the next marker, and the end of the image in
+    /// a comment would be taken for that of the picture.
+    /// </summary>
+    [Fact]
+    public static void WhereBytesThatFillUpEndIsNotToldOfAPlaceThatWasNotLookedAt()
+    {
+        var file = new byte[1502];
+        Array.Fill(file, (byte)0x11);
+        void Put(int at, params byte[] bytes) => bytes.CopyTo(file, at);
+        void Segment(int at, byte marker, int end) => Put(at, 0xFF, marker, (byte)((end - at - 2) >> 8), (byte)(end - at - 2));
+        Put(0, 0xFF, 0xD8);
+        Segment(2, 0xDA, 14);
+        Segment(600, 0xFE, 1124);          // ends among zeros that no marker follows
+        Segment(620, 0xFE, 1000);          // ends right before the comment, with 255 in between
+        Segment(640, 0xFE, 1400);          // is stepped over with the one around it
+        file.AsSpan(1000, 24).Fill(0xFF);
+        Segment(1024, 0xFE, 1500);         // the comment
+        file.AsSpan(1124, 227).Clear();
+        Put(1400, 0xFF, 0xD9);             // in the comment
+        Put(1500, 0xFF, 0xD9);
+        Equal(1502, NuxPdf.Imaging.JpegParts.OnlyThePicture(file, [], -1).Data.Length, "bytes of the picture:");
+    }
 }

@@ -98,7 +98,7 @@ A file made with `Merge` has no title and no language: set `Info.Title` and `Lan
 
 So do the parts of a print job (`/DPart`): a file for a printer can divide its pages into parts, one for each
 recipient, with a record of whom each is for (`/DPM`). A page that names its part would bring the records of all,
-so the record of its own part stays behind as well.
+so the record of its own part stays behind as well, and so does a link that leads to a part.
 
 What a page itself holds comes along, whatever it does. A link or a button on it can run a script, start a program,
 send a form to an address or open another file, and so can opening the page (`/AA`). NuxPdf runs none of it, takes none
@@ -239,7 +239,9 @@ imported twice in turn: 2,000 such calls take 0.6 GB of memory in passing, and 4
 16 seconds.
 
 A call that is refused brings no page and leaves no field in the form of the document, so no field is filled
-and exported that no page shows. When what stood in the way is put right, the page comes with its field. A font
+and exported that no page shows. The settings of that form are as they were before the call too: its default
+look for fields, its fonts and other resources, and whether viewers are asked to draw the fields again. Only an
+XFA form that the call took out stays out, as its warning says. When what stood in the way is put right, the page comes with its field. A font
 or another resource of the form the pages came from that cannot be copied, and that no field which came names,
 is left out, with a warning of the kind `ObjectUnreadable`.
 
@@ -260,9 +262,23 @@ the pages that share a list for this and looks for the names in it:
   `StreamNotDecoded` in `Warnings`: content that is damaged, that unpacks to more than NuxPdf reads (far more than content of its size does), or that
   is nested more than 100 deep, and a list that the settings of the form fields have too. So look
   at the warnings when pages are taken out to withhold them.
+- The same holds where the pages and their form objects name more than NuxPdf looks up: one call, or one
+  save, looks up 4,000,000 names and 4 more for each byte of the content it reads, and then keeps everything
+  in the lists it has not finished, with that warning. Ordinary files stay far below. A file that is not
+  damaged can reach it when its form objects lie many deep in one another and each has a list of its own,
+  as each is then looked at from every one that leads to it: 1,000 form objects, 100 deep and 10 side by
+  side, each with a copy of one list that names them all, came to more than 8,000,000 when we tried it.
+  The bound keeps a file made to do harm from costing minutes, so it is not raised for such a file.
 - A document that was opened with `Strict` is refused instead: when such a page is imported, and when the
   document is saved after another page that shares the list was removed. Not for the settings of the form
   fields: they do not make a page doubtful, so with `Strict` that is a warning too.
+- A document opened with `Strict` can also refuse `ImportPages` or `DrawPage` for damage in a page that the
+  call does not bring: NuxPdf reads the lists of resources and of annotations of the other pages too, to tell
+  what belongs to which page. The message of the exception then ends by saying that what was refused is not in
+  the pages that were to be imported or drawn, and which page of the document leads to it. It says so only
+  where NuxPdf can tell: when everything that the pages of the call lead to can be read, and another page
+  leads to an object that is refused in the same words. It does not look into content for this, and in a
+  very large file it may say nothing.
 - When no page is left out, as in `Merge`, the list is copied as it is, and content is not read.
 
 Some programs give each page a list of its own that names the pictures of all pages, and some give each form
@@ -286,13 +302,20 @@ object a full copy of that list. NuxPdf sees that too:
   or another object from the source, it does so anew in every call, as the program can have put something else
   under the name. In a file of thousands of pages that each draw such a form object, importing page by page
   from such a source took about seven times as long when we measured it as it would without following the
-  names, and four times the memory. And where a later call into the
-  same document brings a page whose list has such a name, a form object that an earlier call brought gets back
-  everything its list names.
+  names, and four times the memory. And where a later call from such a source into the same document
+  brings a page whose list has such a name, a form object that an earlier call brought gets back everything
+  its list names. Content of pages that were not imported can come along with that: a picture that only such
+  a page shows, for one. A warning of the kind `StreamNotDecoded` tells of it, once in a document, and a
+  source opened with `Strict` refuses the call and leaves what the earlier calls brought as it was. To keep
+  it out, import all the pages in one call, or import before your program takes a page or another object
+  from the source, or open the source again for the later import.
+
+The settings of form fields can name pictures, form objects and patterns in a list of their own. Those stay, as
+a field may need them. Where one of them was shown only by a page that is left out, a warning of the kind
+`StreamNotDecoded` says so, with `Strict` too.
 
 Still kept, without a warning: what form objects of different pages share only among themselves, when no
-page's own list names it; a form object that a list names and no page shows, with what it shows; and what
-the settings of form fields name in a list of their own.
+page's own list names it; and a form object that a list names and no page shows, with what it shows.
 
 To pass on one page without any of that, draw it on a page of a new document with `DrawPage`, which takes
 along only what the page shows. Links and form fields are not drawn.
@@ -340,7 +363,7 @@ A removed page is not in the saved file at all. What else goes with it, and what
   [share one list of them](#pages-that-share-one-list-of-pictures-and-fonts). In such a file the first save
   after a page was removed reads the content of the pages that stay;
 - the parts of a print job (`/DPartRoot`) that only had removed pages, with what they say of whom they were for. A
-  part that keeps some of its pages begins and ends with those.
+  part that keeps some of its pages begins and ends with those. A link to a part that goes is removed too.
 
 Saving always writes the whole file anew, so no earlier copy of the page is left in it. Parts of a
 document that are not tied to a page are not edited: the document's metadata, attached files, scripts,
@@ -910,7 +933,9 @@ Repair, TrailerRepaired: The file has no trailer that could be read, which is wh
   the other: the one it was given and 63 such objects. An object that is the first of 64 such objects or
   more, or of some that lead round in a circle, is treated as null, with a warning of the kind
   `ObjectUnreadable`. It is found when something reads the object, and when the file is saved or its
-  pages are imported.
+  pages are imported. An object of this kind that leads somewhere stays what it is when the file is saved
+  and when its pages are imported or merged, without a warning: viewers do not all follow it, so a page
+  would show more, or less, than it did if the object it leads to were written in its place.
 - A page's resources, the fonts and pictures its content names, have to be a dictionary. Where a page
   has a number, an array, `null` or a missing object there instead, it has none of its own: it takes
   those of the group of pages above it, or is saved with empty ones when there are none. This is not
@@ -1003,6 +1028,7 @@ Repair, TrailerRepaired: The file has no trailer that could be read, which is wh
   NuxPdf then takes the whole sheet as the page, and the first `CreateGraphics` takes the `/CropBox`
   off it, so that what is drawn can be seen. That is a warning of the kind `PageSizeAssumed`, and with
   `Strict` the call throws `PdfFormatException`. Until then the page is saved with the boxes it had.
+  A `/CropBox` without width or height comes off then too, without a warning.
 - The content of a page can end in the middle of something: a changed coordinate system, a hidden
   layer, a text object, a path, a string or an inline image. It can also restore the graphics state
   more often than it saved it. NuxPdf ends what is open, so that what you draw over such a page comes out

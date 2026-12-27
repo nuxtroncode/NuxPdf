@@ -98,13 +98,13 @@ public static class SharedListTests
 
     /// <summary>
     /// The pages with one list of resources for all: how it is shared is "object", "inherited" from the node above them,
-    /// "kinds", where each page has a list of its own with the same kinds in it, or "chain", through a reference to a reference.
+    /// "kinds", where each page has a list of its own with the same kinds in it, "chain", through a reference to a reference, or "own", where the page says it.
     /// </summary>
     private static byte[] Shared(IReadOnlyList<Shown> pages, string how = "object", string catalog = "", string more = "", params (string Name, string Body)[] objects)
     {
         var kinds = pages.SelectMany(page => page.Lists).Append(("ColorSpace", "/Unnamed /DeviceGray")).GroupBy(list => list.Item1, list => list.Item2).ToList();
         string byKind = "<<" + string.Concat(kinds.Select(kind => $"/{kind.Key} @kind{kind.Key} ")) + more + ">>";
-        string ofPage = how switch { "object" => "/Resources @all", "inherited" => "", "kinds" => "/Resources " + byKind, "chain" => "/Resources @toAll", _ => throw new ArgumentException(how) };
+        string ofPage = how switch { "own" => "", "object" => "/Resources @all", "inherited" => "", "kinds" => "/Resources " + byKind, "chain" => "/Resources @toAll", _ => throw new ArgumentException(how) };
         return Make([("catalog", $"<</Type /Catalog /Pages @pages {catalog}>>"),
             ("pages", $"<</Type /Pages /Count {pages.Count} /Kids [{string.Join(' ', pages.Select((_, i) => $"@page{i}"))}] {(how == "inherited" ? "/Resources @all" : "")}>>"),
             ("all", how == "object" ? "<<" + string.Concat(kinds.Select(kind => $"/{kind.Key} <<{string.Join(' ', kind)}>> ")) + more + ">>" : byKind), ("toAll", "@all"),
@@ -402,6 +402,63 @@ public static class SharedListTests
         Equal("00 02", Marks(less.ToArray()));
     }
 
+    /// <summary>A list that is one of its own kinds: a name that a page uses in it is all of the list. That comes, and it is told of.</summary>
+    [Theory, InlineData("Font", "BT /Font 9 Tf (x) Tj ET"), InlineData("ExtGState", "/ExtGState gs"), InlineData("Pattern", "/Pattern cs /Pattern scn 0 0 9 9 re f"), InlineData("Properties", "/OC /Properties BDC EMC")]
+    public static void AListThatIsOneOfItsOwnKindsIsToldOf(string kind, string uses)
+    {
+        foreach (bool used in new[] { true, false })
+        {
+            var pages = Simple(2);
+            if (used) pages[0] = pages[0] with { Content = ["/X0 Do " + uses] };
+            var part = Part(PdfDocument.Open(Shared(pages, more: $" /{kind} @all")), 0);
+            Equal(used ? "00 01" : "00", Marks(part.ToArray()), "in the part:");
+            Assert.Equal(used ? [PdfWarningKind.StreamNotDecoded] : [], part.Warnings.Select(warning => warning.Kind));
+        }
+    }
+
+    /// <summary>
+    /// The settings of a form name, in a list of their own, what the pages show. What only a page showed that is not there is
+    /// kept, as a field may need it, and told of; not what a page that is there shows, nor what no page shows.
+    /// </summary>
+    [Theory]
+    [InlineData("/X0 @x0 /X1 @x1", 0, true), InlineData("/X0 @x0", 0, false), InlineData("/Icon @icon", 0, false), InlineData("/X1 @x1", 1, false)]
+    public static void WhatTheSettingsOfAFormNameIsToldOf(string named, int page, bool told)
+    {
+        byte[] File()
+        {
+            var pages = Simple(2);
+            for (int i = 0; i < 2; i++) pages[i] = pages[i] with { OfPage = $"/Resources <</XObject <</X{i} @x{i}>>>> /Annots [@field{i}]" };
+            return Shared(pages, "own", $"/AcroForm <</Fields [@field0 @field1] /DR <</XObject <<{named}>>>>>>", "", ("icon", Stream(Form, "")),
+                ("field0", "<</Type /Annot /Subtype /Widget /FT /Tx /T (a) /Rect [0 0 9 9]>>"), ("field1", "<</Type /Annot /Subtype /Widget /FT /Tx /T (b) /Rect [0 0 9 9]>>"));
+        }
+        var part = Part(PdfDocument.Open(File()), page);
+        var less = PdfDocument.Open(File());
+        less.RemovePage(1 - page);
+        foreach (var pdf in new[] { part, less })
+        {
+            Equal(told ? "00 01" : Marks([page]), Marks(pdf.ToArray()));
+            Equal(told, pdf.Warnings.Any(warning => warning.Kind == PdfWarningKind.StreamNotDecoded && warning.Message.Contains("(/DR)", StringComparison.Ordinal)), "told:");
+            Equal(told ? 1 : 0, pdf.Warnings.Count, "warnings:");
+        }
+        var both = Part(PdfDocument.Open(File()), 0, 1);
+        both.ToArray();
+        // The first call does not know that the second page will come.
+        Equal(named.Contains("/X1", StringComparison.Ordinal) ? 1 : 0, both.Warnings.Count, "both, a page a call:");
+    }
+
+    /// <summary>What the settings of a form name and a page showed that is not there is not told of where a page that is there shows it too.</summary>
+    [Fact]
+    public static void WhatAPageThatStaysShowsTooIsNotToldOf()
+    {
+        var pages = Simple(2);
+        for (int i = 0; i < 2; i++) pages[i] = pages[i] with { OfPage = $"/Resources <</XObject <</X{i} @x0>>>> /Annots [@field{i}]" };
+        var less = PdfDocument.Open(Shared(pages, "own", "/AcroForm <</Fields [@field0 @field1] /DR <</XObject <</X0 @x0>>>>>>", "",
+            ("field0", "<</Type /Annot /Subtype /Widget /FT /Tx /T (a) /Rect [0 0 9 9]>>"), ("field1", "<</Type /Annot /Subtype /Widget /FT /Tx /T (b) /Rect [0 0 9 9]>>")));
+        less.RemovePage(0);
+        Equal("00", Marks(less.ToArray()));
+        Equal(0, less.Warnings.Count, "warnings:");
+    }
+
     // ---- what it costs -------------------------------------------------------------------------------------
 
     /// <summary>
@@ -492,12 +549,15 @@ public static class SharedListTests
     {
         string[] names = "Type Subtype S P Parent Kids Start End DPart DParts DPM DPartRoot Dp DP D A AP MK N G Resources CharProcs Font XObject Pattern Shading ExtGState ColorSpace Properties SMask Contents Annots Filter F Title First Next Dest".Split(' ');
         string Each(string value, string more = "") => string.Join(' ', names.Append(more).Where(name => name != "").Select(name => $"/{name} {value}"));
+        // What draws is an object of its own for each name, with the name in it, so that one that is mixed up with another is seen.
+        string Its(string kind, string more = "") => string.Join(' ', names.Append(more).Where(name => name != "").Select(name => $"/{name} @{kind}{name}"));
+        IEnumerable<(string, string)> Of(string kind, Func<string, string> body) => names.Append("More").Select(name => (kind + name, body(name)));
         var pages = Simple(2);
         pages[0] = new("", [string.Concat(names.Select(name => $"/{name} Do /{name} gs /{name} cs /{name} sh /Pattern cs /{name} scn /OC /{name} BDC EMC BT /{name} 1 Tf (A) Tj ET "))],
-            [("form", Stream(Form, "")), ("glyph", Stream("", "100 0 d0")), ("tile", Stream("/PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 9 9] /XStep 9 /YStep 9 /Resources <<>>", "")), ("layer", "<</Type /OCG /Name (L)>>"),
+            [.. Of("form", name => Stream(Form, "% " + name)), .. Of("glyph", name => Stream("", "100 0 d0 % " + name)), .. Of("layer", name => $"<</Type /OCG /Name ({name})>>"), ("tile", Stream("/PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 9 9] /XStep 9 /YStep 9 /Resources <<>>", "")),
                 ("shading", "<</ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 0] /Function <</FunctionType 2 /Domain [0 1] /N 1>>>>"),
-                ("font", $"<</Type /Font /Subtype /Type3 /FontBBox [0 0 1 1] /FontMatrix [1 0 0 1 0 0] /CharProcs <<{Each("@glyph")}>> /Encoding <</Differences [65 /S]>> /FirstChar 65 /LastChar 65 /Widths [1] /Resources @all>>")],
-            [("XObject", Each("@form", "More")), ("Font", Each("@font", "More")), ("Pattern", Each("@tile", "More")), ("Shading", Each("@shading")), ("ColorSpace", Each("/DeviceGray")), ("ExtGState", Each("<</LW 1>>", "More")), ("Properties", Each("@layer", "More"))]);
+                ("font", $"<</Type /Font /Subtype /Type3 /FontBBox [0 0 1 1] /FontMatrix [1 0 0 1 0 0] /CharProcs <<{Its("glyph")}>> /Encoding <</Differences [65 /S]>> /FirstChar 65 /LastChar 65 /Widths [1] /Resources @all>>")],
+            [("XObject", Its("form", "More")), ("Font", Each("@font", "More")), ("Pattern", Each("@tile", "More")), ("Shading", Each("@shading")), ("ColorSpace", Each("/DeviceGray")), ("ExtGState", Each("<</LW 1>>", "More")), ("Properties", Its("layer", "More"))]);
         pages[1] = new("", ["/More Do /More gs BT /More 1 Tf (A) Tj ET"], [], []);
         if (how == "inherited") pages[0] = pages[0] with { Objects = [.. pages[0].Objects[..^1], ("font", pages[0].Objects[^1].Item2.Replace("/Resources @all", ""))] };
         byte[] file = Shared(pages, how, catalog: "/DPartRoot <</Type /DPartRoot /DPartRootNode <</DParts [[]]>>>>");
@@ -506,6 +566,14 @@ public static class SharedListTests
         {
             foreach (string kind in new[] { "XObject", "Font", "Pattern", "Shading", "ColorSpace", "ExtGState", "Properties" })
                 Equal(all, string.Join(' ', resources.GetDict(kind)!.Entries.Where(entry => entry.Key != "Unnamed" && entry.Value.Resolve() is not PdfNull).Select(entry => entry.Key).Order(StringComparer.Ordinal)), $"{what}, {kind}:");
+            void Own(PdfDictionary list, Func<PdfObject, string> says, string of)
+            {
+                foreach (string name in names) Equal(name, says(list[name]!.Resolve()), $"{what}, {of} {name}:");
+            }
+            static string Content(PdfObject drawn) => Encoding.Latin1.GetString(((PdfStream)drawn).Decode()).Split("% ")[1];
+            Own(resources.GetDict("XObject")!, Content, "form");
+            Own(resources.GetDict("Properties")!, layer => ((PdfDictionary)layer).GetText("Name")!, "layer");
+            Own(resources.GetDict("Font")!.GetDict("DParts")!.GetDict("CharProcs")!, Content, "glyph");
             Equal(names.Length, resources.GetDict("Font")!.GetDict("DParts")!.GetDict("CharProcs")!.Entries.Count, $"{what}, glyphs:");
         }
         Has(PdfDocument.Open(Part(PdfDocument.Open(file), 0).ToArray()).Pages[0].Dictionary.GetDict("Resources")!, "imported");
@@ -690,6 +758,10 @@ public static class SharedListTests
                 var (seconds, bytes) = ThreadCpu.Cost(() => { if (import) made = Part(source, 0); else source.ToArray(); });
                 // A save looks at all that has one list together, so that comes to its end.
                 Equal(import || lists, made.Warnings.Any(warning => warning.Message.Contains("cannot tell")), "told:");
+                // What is told says how much is looked up, and what kind of file comes to it (NUXPDF-200).
+                if (import || lists)
+                    True(made.Warnings.Any(warning => warning.Kind == PdfWarningKind.StreamNotDecoded && warning.Message.StartsWith("The pages and the forms in them name more than NuxPdf looks up here: over 4,000,000 look-ups in one call or one save, and 4 more for each byte of their content,")
+                        && warning.Message.Contains("Everything in the list of resources was kept")), "the warning says the bound: " + string.Join(" | ", made.Warnings.Select(warning => warning.Message)));
                 True(bytes < 1L << 30, $"{bytes >> 20} MB");
                 if (seconds < 4) break;
                 InTime(attempt < 3, $"{(import ? "an import" : "a save")} took {seconds:0.00} s, measured three times");
@@ -928,7 +1000,9 @@ public static class SharedListTests
         var target = new PdfDocument();
         target.ImportPages(source, 0, 1);
         if (how == "saved") Equal(how == "added" ? "07" : "01 07", Marks(target.ToArray()), "the first call:");
-        if (how == "third") target.ImportPages(source, 1, 1);
+        // The other page has a name that the form under X draws with and lacks too: with it the form gets its list already.
+        if (how == "third" && strict) RefusedBecauseMoreWouldCome(() => target.ImportPages(source, 1, 1));
+        else if (how == "third") target.ImportPages(source, 1, 1);
         held["X"] = held["Spare"]!;
         if (how == "touched") _ = source.Pages[0].Dictionary;
         if (how == "removed") source.RemovePage(1);
@@ -939,8 +1013,21 @@ public static class SharedListTests
             entries.Remove("Length");
             form.Value = PdfStream.Create(Encoding.Latin1.GetBytes("/Red Do"), dict: entries);
         }
-        if (how == "whole") target.ImportPages(source);
-        else target.ImportPages(source, 0, 1);
+        void Again()
+        {
+            if (how == "whole") target.ImportPages(source);
+            else target.ImportPages(source, 0, 1);
+        }
+        if (strict)
+        {
+            // More comes back than the page needs, and nothing tells which of it: a source in strict mode refuses that, and the copy stays as it was (NUXPDF-200).
+            RefusedBecauseMoreWouldCome(Again);
+            Equal(how == "added" ? "" : "Red", FormOf(target, 0).Names, "the copy of the form after the refusal:");
+            Equal(1, target.Pages.Count, "pages after the refusal:");
+            Equal(0, source.Warnings.Count + target.Warnings.Count, "warnings:");
+            return;
+        }
+        Again();
         byte[] saved = target.ToArray();
         int last = how == "third" ? 2 : 1;
         var (first, names) = FormOf(target, 0);
@@ -949,7 +1036,29 @@ public static class SharedListTests
         Equal(1, Regex.Matches(PageTests.Reachable(saved).Text, "MARK07").Count, "the form is there once:");
         Equal("01 02 07", Marks(saved), "what the pages show:");
         True(SameLook(alone, IndependentReader.RenderAll(saved)[0]), "the page of the first call looks as it did");
-        Equal(0, source.Warnings.Count + target.Warnings.Count, "warnings:");
+        Equal(0, source.Warnings.Count, "warnings of the source:");
+        ToldThatMoreCame(target);
+    }
+
+    /// <summary>The one warning that a form of an earlier call got its whole list back, and that content of other pages can have come with it (NUXPDF-200).</summary>
+    private static void ToldThatMoreCame(PdfDocument target)
+    {
+        Equal(1, target.Warnings.Count, "warnings: " + string.Join(" | ", target.Warnings.Select(one => one.Message)));
+        var warning = target.Warnings[0];
+        Equal(PdfWarningKind.StreamNotDecoded, warning.Kind);
+        True(warning.Message.Contains("content of pages that were not imported can have come along") && warning.Message.Contains("import all the pages in one call")
+            && warning.Message.Contains("open that document again"), warning.Message);
+    }
+
+    /// <summary>A source in strict mode refuses the call that would give a form of an earlier call its whole list back.</summary>
+    private static void RefusedBecauseMoreWouldCome(Action call)
+    {
+        PdfFormatException? refusal = null;
+        try { call(); }
+        catch (PdfFormatException thrown) { refusal = thrown; }
+        True(refusal is not null, "the call is refused");
+        True(refusal!.Message.Contains("content of pages that were not imported could come along") && refusal.Message.Contains("what the earlier imports brought is as it was"), refusal.Message);
+        True(refusal.Message.Contains("Nothing in the file is damaged") && !refusal.Message.Contains("repair"), refusal.Message);
     }
 
     /// <summary>
@@ -981,10 +1090,43 @@ public static class SharedListTests
         Equal(1, Regex.Matches(PageTests.Reachable(saved).Text, "MARK07").Count, "the form is there once:");
         // The program gives the name something to stand for.
         held["Tag"] = held["Spare"]!;
+        Equal(0, asOpened.Warnings.Count + source.Warnings.Count + target.Warnings.Count, "warnings, while nothing came back:");
+        if (strict)
+        {
+            RefusedBecauseMoreWouldCome(() => target.ImportPages(source, 0, 1));
+            Equal("Red", FormOf(target, 0).Names, "after the refusal:");
+            return;
+        }
         target.ImportPages(source, 0, 1);
         Equal("Blue Red", FormOf(target, 0).Names, "once a list has the name:");
         True(ReferenceEquals(FormOf(target, 0).Form, FormOf(target, 3).Form), "one copy");
-        Equal(0, asOpened.Warnings.Count + source.Warnings.Count + target.Warnings.Count, "warnings:");
+        ToldThatMoreCame(target);
+    }
+
+    /// <summary>
+    /// Each way that the warning names keeps out what only other pages show, and gives no warning: all pages in one call, the
+    /// import before the program takes a page from the source, and a source that is opened again. A strict source goes
+    /// through too (NUXPDF-200).
+    /// </summary>
+    [Theory, InlineData("one call", false), InlineData("one call", true), InlineData("before", false), InlineData("before", true), InlineData("again", false), InlineData("again", true)]
+    public static void EachWayThatTheWarningNamesBringsNoMore(string way, bool strict)
+    {
+        byte[] file = FormThatLacksAName();
+        PdfDocument Open() => PdfDocument.Open(file, new PdfOpenOptions { Strict = strict });
+        var source = Open();
+        var target = new PdfDocument();
+        if (way != "before") _ = source.Pages[0].Dictionary;
+        if (way == "one call") target.ImportPages(source, 0, 2);
+        else
+        {
+            target.ImportPages(source, 0, 1);
+            target.ImportPages(way == "again" ? Open() : source, 0, 1);
+            if (way == "before") _ = source.Pages[0].Dictionary;
+        }
+        Equal(2, target.Pages.Count, "pages:");
+        Equal(0, source.Warnings.Count + target.Warnings.Count, "warnings:");
+        // In one call both pages are there, and the second shows the blue form itself.
+        for (int page = 0; page < (way == "one call" ? 1 : 2); page++) Equal(way == "one call" ? "Blue Red" : "Red", FormOf(target, page).Names, $"the list of the form on page {page + 1}:");
     }
 
     /// <summary>
@@ -1012,7 +1154,179 @@ public static class SharedListTests
         Equal(comes, Marks(saved), "what comes:");
         Equal(1, Regex.Matches(PageTests.Reachable(saved).Text, "MARK77").Count, "the form is there once:");
         True(ReferenceEquals(FormOf(target, 0).Form, FormOf(target, 5).Form), "one copy");
+        Equal(0, source.Warnings.Count, "warnings of the source:");
+        // Told once, however many calls there are, and only where the list came back (NUXPDF-200).
+        if (draws.Contains("Lead")) ToldThatMoreCame(target);
+        else Equal(0, target.Warnings.Count, "warnings:");
+    }
+
+    /// <summary>
+    /// A source in strict mode refuses the call that would give a form of an earlier call its whole list back, before anything is
+    /// changed: the target saves the same bytes as before the call, also where two forms would get their lists and the names lead to
+    /// ten different things. A call after it that meets no such name is not refused, and one that meets it is refused again (NUXPDF-200).
+    /// </summary>
+    [Fact]
+    public static void ARefusalBecauseMoreWouldComeLeavesTheTargetAsItWas()
+    {
+        const string all = "/Red @red /Blue @blue /Secret @secret";
+        var objects = new List<(string, string)>
+        {
+            ("catalog", "<</Type /Catalog /Pages @pages>>"), ("pages", $"<</Type /Pages /Count 13 /Kids [{string.Join(' ', Enumerable.Range(0, 13).Select(i => $"@p{i}"))}]>>"),
+            ("p0", "<</Type /Page /Parent @pages /MediaBox [0 0 100 100] /Resources <</XObject <</F1 @f1 /F2 @f2 /X1 @xa /X2 @xa>>>> /Contents @c0>>"), ("c0", Stream("", "/F1 Do /F2 Do")),
+            ("p1", $"<</Type /Page /Parent @pages /MediaBox [0 0 100 100] /Resources <</XObject <<{all}>>>> /Contents @c1>>"), ("c1", Stream("", "/Red Do /Blue Do /Secret Do")),
+            ("p2", "<</Type /Page /Parent @pages /MediaBox [0 0 100 100] /Resources <</XObject <</Blue @blue>>>> /Contents @c2>>"), ("c2", Stream("", "/Blue Do")),
+            ("f1", Stream(Form + $" /Resources <</XObject <<{all}>>>>", "% MARK07\n/X1 Do")), ("f2", Stream(Form + $" /Resources <</XObject <<{all}>>>>", "% MARK08\n/X2 Do")),
+            ("xa", Stream(Form, "/Red Do")), ("xs", Stream(Form, "/Secret Do")),
+            ("red", Stream(Form, "% MARK01\n1 0 0 rg 0 0 9 9 re f")), ("blue", Stream(Form, "% MARK02\n0 0 1 rg 50 50 9 9 re f")), ("secret", Stream(Form, "% MARK09\n0 1 0 rg 20 70 9 9 re f")),
+        };
+        for (int i = 0; i < 10; i++)
+        {
+            objects.Add(($"p{i + 3}", "<</Type /Page /Parent @pages /MediaBox [0 0 100 100] /Resources <</XObject <</F1 @f1 /F2 @f2 /Spare1 @xs /Spare2 @y" + i + ">>>> /Contents @c0>>"));
+            objects.Add(($"y{i}", Stream(Form, $"% {i}\n/Blue Do")));
+        }
+        var source = PdfDocument.Open(Make(objects), new PdfOpenOptions { Strict = true });
+        var target = new PdfDocument { Reproducible = true };
+        target.ImportPages(source, 0, 1);
+        for (int i = 0; i < 10; i++)
+        {
+            var held = source.Pages[3 + i].Dictionary.GetDict("Resources")!.GetDict("XObject")!;
+            (held["X1"], held["X2"]) = (held["Spare1"]!, held["Spare2"]!);
+        }
+        byte[] before = target.ToArray();
+        Equal("01 07 08", Marks(before), "the first call:");
+        for (int again = 0; again < 2; again++)
+        {
+            RefusedBecauseMoreWouldCome(() => target.ImportPages(source, 3, 10));
+            Equal(1, target.Pages.Count, "pages after the refusal:");
+            True(before.AsSpan().SequenceEqual(target.ToArray()), "the target saves what it saved before the call that was refused");
+        }
+        // A page that draws neither form and has neither name.
+        target.ImportPages(source, 2, 1);
+        Equal("01 02 07 08", Marks(target.ToArray()), "a call that meets no such name:");
         Equal(0, source.Warnings.Count + target.Warnings.Count, "warnings:");
+    }
+
+    /// <summary>
+    /// What a form of an earlier call shows must not get less by what a later call does to its list. A program puts another form
+    /// under the name that the form lacks, in the list of the page and in the form's own list, the same one or a third: the page of
+    /// the later call shows what the name leads to, and the first page what it showed. And a second form that lacks a name gets,
+    /// through it, a form whose list has a name that the first one lacks: both get their lists, and the page shows what the source
+    /// shows (NUXPDF-200).
+    /// </summary>
+    [Theory, InlineData("own"), InlineData("other"), InlineData("through")]
+    public static void AFormOfACallBeforeShowsNoLessForWhatAProgramPutInItsList(string how)
+    {
+        const string all = "/Red @red /Blue @blue /Secret @secret";
+        (string, string)[] pictures = [("red", Stream(Form, "% MARK01\n1 0 0 rg 0 0 20 20 re f")), ("blue", Stream(Form, "% MARK02\n0 0 1 rg 50 50 20 20 re f")), ("secret", Stream(Form, "% MARK09\n0 1 0 rg 20 70 20 20 re f"))];
+        byte[] file = how == "through"
+            ? Make([("catalog", "<</Type /Catalog /Pages @pages>>"), ("pages", "<</Type /Pages /Count 2 /Kids [@p0 @p1]>>"),
+                ("p0", "<</Type /Page /Parent @pages /MediaBox [0 0 100 100] /Resources <</XObject <</F @f /FP @fp /X @xa /W @xa /Spare @gw /Spare2 @gz>>>> /Contents @c0>>"), ("c0", Stream("", "/F Do /FP Do")),
+                ("p1", $"<</Type /Page /Parent @pages /MediaBox [0 0 100 100] /Resources <</XObject <<{all} /Mid2 @mid2>>>> /Contents @c1>>"), ("c1", Stream("", "/Red Do /Blue Do /Secret Do /Mid2 Do")),
+                ("f", Stream(Form + $" /Resources <</XObject <<{all}>>>>", "% MARK07\n/X Do /Z Do")), ("fp", Stream(Form + " /Resources <</XObject <</Red @red /Secret @secret /Mid2 @mid2>>>>", "% MARK08\n/W Do")),
+                ("xa", Stream(Form, "/Red Do")), ("gw", Stream(Form, "/Mid2 Do")), ("gz", Stream(Form, "/Blue Do")), ("mid2", Stream(Form + " /Resources <</XObject <</F @f>>>>", "% MARK06\n/F Do")), .. pictures])
+            : Make([("catalog", "<</Type /Catalog /Pages @pages>>"), ("pages", "<</Type /Pages /Count 2 /Kids [@p0 @p1]>>"),
+                ("p0", "<</Type /Page /Parent @pages /MediaBox [0 0 100 100] /Resources <</XObject <</F @f /X @xa /Spare @xb /Spare2 @xc>>>> /Contents @c0>>"), ("c0", Stream("", "/F Do")),
+                ("p1", $"<</Type /Page /Parent @pages /MediaBox [0 0 100 100] /Resources <</XObject <<{all}>>>> /Contents @c1>>"), ("c1", Stream("", "/Red Do /Blue Do /Secret Do")),
+                ("f", Stream(Form + $" /Resources <</XObject <<{all}>>>>", "% MARK07\n/X Do")), ("xa", Stream(Form, "/Red Do")), ("xb", Stream(Form, "/Blue Do")), ("xc", Stream(Form, "/Red Do 0 0 0 rg 90 90 5 5 re f")), .. pictures]);
+        var red = IndependentReader.RenderAll(Part(PdfDocument.Open(file), 0).ToArray())[0];
+        var source = PdfDocument.Open(file);
+        PdfDictionary Own(PdfDictionary list, string name) => ((PdfStream)list[name]!.Resolve()).Dictionary.GetDict("Resources")!.GetDict("XObject")!;
+        var held = source.Pages[0].Dictionary.GetDict("Resources")!.GetDict("XObject")!;
+        var target = new PdfDocument();
+        target.ImportPages(source, 0, 1);
+        Equal("Red", FormOf(target, 0).Names, "the first call:");
+        if (how == "through")
+        {
+            held["W"] = held["Spare"]!;
+            Own(source.Pages[1].Dictionary.GetDict("Resources")!.GetDict("XObject")!, "Mid2")["Z"] = held["Spare2"]!;
+        }
+        else
+        {
+            held["X"] = held["Spare"]!;
+            Own(held, "F")["X"] = held[how == "own" ? "Spare" : "Spare2"]!;
+        }
+        target.ImportPages(source, 0, 1);
+        byte[] saved = target.ToArray();
+        True(SameLook(red, IndependentReader.RenderAll(saved)[0]), "the page of the first call looks as it did");
+        // The copy of the form is the one of the first call, with all that its list had then: whatever the page has under the name can draw with it.
+        Equal("Blue Red Secret", FormOf(target, 0).Names, "the copy of the form has its list:");
+        True(ReferenceEquals(FormOf(target, 0).Form, FormOf(target, 1).Form), "both pages draw the one copy");
+        var ofPage = PdfDocument.Open(saved).Pages[1].Dictionary.GetDict("Resources")!.GetDict("XObject")!;
+        string Content(string name) => Encoding.Latin1.GetString(((PdfStream)ofPage[name]!.Resolve()).Decode());
+        if (how == "through")
+        {
+            Equal("/Mid2 Do", Content("W"), "what the page of the second call has under the name:");
+            Equal("Mid2 Red Secret", string.Join(' ', Own(ofPage, "FP").Entries.Keys.Order(StringComparer.Ordinal)), "the second form has its list:");
+            Equal("F Z", string.Join(' ', Own(Own(ofPage, "FP"), "Mid2").Entries.Keys.Order(StringComparer.Ordinal)), "and the form in it has its own:");
+        }
+        else Equal("/Blue Do", Content("X"), "what the page of the second call has under the name:");
+        Equal(how == "through" ? "01 02 06 07 08 09" : "01 02 07 09", Marks(saved), "what came:");
+        ToldThatMoreCame(target);
+    }
+
+    /// <summary>
+    /// A source in strict mode refuses an import for damage in a page that is not imported: the lists of resources and of
+    /// annotations of the other pages are read too, to tell what belongs to which page. The refusal then says that the damage
+    /// is not in the pages of the call, and which page leads to it (NUXPDF-200). It says so only where that is known: not when
+    /// a page of the call leads to the damaged object as well, and not for the page that has it.
+    /// </summary>
+    /// <param name="where">
+    /// What of the second page is damaged: an annotation, which is read because a form of the first page draws under a name that its
+    /// list lacks ("annotation"); the list of its annotations ("annotations"); a kind of its resources ("kind"); a form under the name
+    /// that the form of the first page lacks ("form"); or an annotation that the first page lists as well ("both").
+    /// </param>
+    [Theory, InlineData("annotation"), InlineData("annotations"), InlineData("kind"), InlineData("form"), InlineData("both")]
+    public static void ARefusalForDamageInAPageThatIsNotImportedSaysSo(string where)
+    {
+        string deep = new string('[', 230) + "1" + new string(']', 230);
+        var (second, bad) = where switch
+        {
+            "annotations" => ("/Resources <</XObject <</Red @red>>>> /Annots @bad", $"[{deep}]"),
+            "kind" => ("/Resources <</XObject @bad>>", $"<</Red @red /X {deep}>>"),
+            "form" => ("/Resources <</XObject <</Red @red /Lack @bad>>>>", Stream(Form + $" /X {deep}", "0 0 1 1 re f")),
+            _ => ("/Resources <</XObject <</Red @red>>>> /Annots [@bad]", $"<</Type /Annot /Subtype /Square /Rect [0 0 5 5] /X {deep}>>"),
+        };
+        byte[] file = Make([("catalog", "<</Type /Catalog /Pages @pages>>"), ("pages", "<</Type /Pages /Count 3 /Kids [@p0 @p1 @p2]>>"),
+            ("p0", $"<</Type /Page /Parent @pages /MediaBox [0 0 100 100] /Resources <</XObject <</F @f>>>> /Contents @c0 {(where == "both" ? "/Annots [@bad]" : "")}>>"), ("c0", Stream("", "/F Do")),
+            ("p1", $"<</Type /Page /Parent @pages /MediaBox [0 0 100 100] {second} /Contents @c1>>"), ("c1", Stream("", "/Red Do")),
+            ("p2", "<</Type /Page /Parent @pages /MediaBox [0 0 100 100] /Resources <</XObject <</Red @red>>>> /Contents @c1>>"),
+            ("f", Stream(Form + " /Resources <</XObject <</Red @red /Blue @blue>>>>", "% MARK07\n/Lack Do /Red Do")),
+            ("red", Stream(Form, "% MARK01\n1 0 0 rg 0 0 9 9 re f")), ("blue", Stream(Form, "% MARK02\n0 0 1 rg 50 50 9 9 re f")), ("bad", bad)]);
+        const string NotHere = "What was refused is not in the pages that were to be imported or drawn: everything that they lead to can be read.";
+        PdfDocument Strict() => PdfDocument.Open(file, new PdfOpenOptions { Strict = true });
+        string Refused(Action<PdfDocument, PdfDocument> call, PdfDocument? source = null)
+        {
+            var target = new PdfDocument();
+            string message = Assert.Throws<PdfFormatException>(() => call(source ?? Strict(), target)).Message;
+            Equal(0, target.Pages.Count(page => page.Imported), "pages that came:");
+            return message;
+        }
+        var calls = new (string What, Action<PdfDocument, PdfDocument> Call)[]
+        {
+            ("imported", (source, target) => target.ImportPages(source, 0, 1)),
+            ("drawn", (source, target) => target.AddPage(new PageSize(100, 100)).Graphics.DrawPage(source.Pages[0], 0, 0, 100)),
+        };
+        foreach (var (what, call) in calls)
+        {
+            string message = Refused(call);
+            True(message.StartsWith("Object ") && message.Contains("Open it without Strict"), $"{what}, what the source said stays: {message}");
+            if (where == "both") True(!message.Contains(NotHere), $"{what}, nothing is said of another page where a page of the call leads to the damage: {message}");
+            else True(message.EndsWith(NotHere + " It is page 2 of that document that leads to it. NuxPdf also reads the lists of resources and of annotations of the other pages, to tell what belongs to which page."), $"{what}: {message}");
+        }
+        // The page that has the damage, alone and with the first: nothing is said of another page.
+        True(!Refused((source, target) => target.ImportPages(source, 1, 1)).Contains(NotHere), "the damaged page itself");
+        True(!Refused((source, target) => target.ImportPages(source, 0, 2)).Contains(NotHere), "the damaged page with the first");
+        if (where is "annotation" or "form")
+        {
+            // A page that was removed is still read for the name, and has no number.
+            var removed = Strict();
+            removed.RemovePage(1);
+            True(Refused(calls[0].Call, removed).Contains(NotHere + " It is a page that was removed from that document that leads to it."), "after the page was removed");
+        }
+        // Without Strict the page comes, with what it shows.
+        var part = new PdfDocument();
+        part.ImportPages(PdfDocument.Open(file), 0, 1);
+        Equal("01 02 07", Marks(part.ToArray()), "imported without Strict:");
     }
 
     // ---- lists of the pages' own that name what all pages show (NUXPDF-174) ---------------------------------------

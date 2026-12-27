@@ -21,8 +21,7 @@ public sealed class PdfStructureElement
     internal readonly PdfDocument? Document;
 
     /// <summary>
-    /// How deep elements may be in one another. The tree is written by a method that calls itself: on a thread with
-    /// 1 MB of stack about 1,900 levels end the process, and about 1,000 with a debug build (measured for NUXPDF-117).
+    /// How deep elements may be in one another. The tree is written without a method that calls itself, so this many do on a small stack too.
     /// </summary>
     internal const int MaxDepth = 500;
 
@@ -124,7 +123,9 @@ public sealed class PdfStructureTree
         // anything, like an empty table cell, is written when the element it is in is written. One whose content
         // was all on pages that are no longer in the document is not written: an element holds text of its own,
         // such as the description of a picture.
-        Holds BuildElement(PdfStructureElement e, PdfRef parent)
+        // The elements that are being written, each in the one before. A thread can have too small a stack for a method that calls itself for each.
+        var open = new Stack<Open>();
+        void Begin(PdfStructureElement e, PdfRef parent)
         {
             var d = new PdfDictionary();
             d.Set("S", e.Type); // /Type /StructElem is optional and would only add bulk
@@ -132,61 +133,66 @@ public sealed class PdfStructureTree
             if (e.AltText != null) d.SetText("Alt", e.AltText);
             if (e.Language != null) d.SetText("Lang", e.Language);
             if (e.Attributes != null) d["A"] = e.Attributes;
-            var kids = new PdfArray();
             PdfPage? first = null;
             foreach (var kid in e.Kids)
                 if (kid is PdfStructureElement.Content c && pages.Contains(c.Page)) { first = c.Page; break; }
-            bool something = false, removed = false;
-            foreach (var kid in e.Kids)
+            open.Push(new(e, d, first));
+        }
+
+        Begin(Root, treeRef);
+        while (open.TryPeek(out var at))
+        {
+            var (e, d, first) = at;
+            if (at.Next < e.Kids.Count)
             {
-                switch (kid)
+                switch (e.Kids[at.Next++])
                 {
                     case PdfStructureElement child:
-                        var holds = BuildElement(child, e.Ref);
-                        if (holds == Holds.OnlyRemoved) { removed = true; break; }
-                        kids.Add(child.Ref);
-                        something |= holds == Holds.Something;
+                        Begin(child, e.Ref);
                         break;
                     case PdfStructureElement.Content c when pages.Contains(c.Page):
-                        something = true;
+                        at.Something = true;
                         if (!byMcid.TryGetValue(c.Page, out var slots))
                         {
                             byMcid[c.Page] = slots = new PdfObject[c.Page.NextMcid];
                             Array.Fill(slots, PdfNull.Instance);
                         }
                         slots[c.Mcid] = e.Ref;
-                        if (ReferenceEquals(c.Page, first)) kids.Add(new PdfNumber((long)c.Mcid));
+                        if (ReferenceEquals(c.Page, first)) at.Kids.Add(new PdfNumber((long)c.Mcid));
                         else
                         {
                             var mcr = new PdfDictionary();
                             mcr.Set("Type", "MCR");
                             mcr["Pg"] = c.Page.Ref;
                             mcr.Set("MCID", (long)c.Mcid);
-                            kids.Add(mcr);
+                            at.Kids.Add(mcr);
                         }
                         break;
                     case PdfStructureElement.Annotation a when OnItsPage(a):
-                        something = true;
+                        at.Something = true;
                         var objr = new PdfDictionary();
                         objr.Set("Type", "OBJR");
                         objr["Obj"] = a.Annot;
                         objr["Pg"] = a.Page.Ref;
-                        kids.Add(objr);
+                        at.Kids.Add(objr);
                         if (a.Annot.Value is PdfDictionary ad) annotEntries.Add((a.Page, ad, e.Ref));
                         break;
                     default:
-                        removed = true;   // content or an annotation that is no longer in the document
+                        at.Removed = true;   // content or an annotation that is no longer in the document
                         break;
                 }
+                continue;
             }
-            if (removed && !something && !ReferenceEquals(e, Root)) return Holds.OnlyRemoved;
+            open.Pop();
+            open.TryPeek(out var above);
+            if (at.Removed && !at.Something && above is not null) { above.Removed = true; continue; }
             if (first != null) d["Pg"] = first.Ref;
-            d["K"] = kids;
+            d["K"] = at.Kids;
             e.Ref.Value = d;
-            return something ? Holds.Something : Holds.Nothing;
+            if (above is null) break;
+            above.Kids.Add(e.Ref);
+            above.Something |= at.Something;
         }
-
-        BuildElement(Root, treeRef);
 
         // The parent tree lets a viewer go from marked content on a page back to its element.
         var nums = new PdfArray();
@@ -215,5 +221,17 @@ public sealed class PdfStructureTree
         doc.Catalog["StructTreeRoot"] = treeRef;
         doc.Catalog["MarkInfo"] = new PdfDictionary { ["Marked"] = PdfBool.True };
         doc.Catalog.GetOrCreateDict("ViewerPreferences")["DisplayDocTitle"] = PdfBool.True;
+    }
+
+    /// <summary>An element that is being written.</summary>
+    /// <param name="Element">The element.</param>
+    /// <param name="Dict">What it is written into.</param>
+    /// <param name="First">The page of the first content in it that is in the document.</param>
+    private sealed record Open(PdfStructureElement Element, PdfDictionary Dict, PdfPage? First)
+    {
+        public readonly PdfArray Kids = new();
+        // The kid that comes next, and whether anything in it is on a page of the document, or was on one that is no longer in it.
+        public int Next;
+        public bool Something, Removed;
     }
 }
