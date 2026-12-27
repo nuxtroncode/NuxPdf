@@ -239,7 +239,9 @@ imported twice in turn: 2,000 such calls take 0.6 GB of memory in passing, and 4
 16 seconds.
 
 A call that is refused brings no page and leaves no field in the form of the document, so no field is filled
-and exported that no page shows. When what stood in the way is put right, the page comes with its field. A font
+and exported that no page shows. The settings of that form are as they were before the call too: its default
+look for fields, its fonts and other resources, and whether viewers are asked to draw the fields again. Only an
+XFA form that the call took out stays out, as its warning says. When what stood in the way is put right, the page comes with its field. A font
 or another resource of the form the pages came from that cannot be copied, and that no field which came names,
 is left out, with a warning of the kind `ObjectUnreadable`.
 

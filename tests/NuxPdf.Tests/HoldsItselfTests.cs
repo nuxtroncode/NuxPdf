@@ -431,6 +431,51 @@ public static class HoldsItselfTests
     });
 
     /// <summary>
+    /// NUXPDF-200. Such a call leaves nothing else in the form of the target either: not the default look of the fields (/DA, /Q),
+    /// not a font or another resource of the form the page came from (/DR), not the request to draw the fields anew
+    /// (/NeedAppearances), and no form where the target had none. What the target had is as it was, and the call that is not
+    /// refused brings all of it.
+    /// </summary>
+    [Theory]
+    [InlineData("new", ""), InlineData("another F1", ""), InlineData("another F1", "ARF"), InlineData("another font", "R"), InlineData("no resources", ""), InlineData("no fonts", "A"),
+     InlineData("no fonts, F1 missing", ""), InlineData("lost fonts", ""), InlineData("lost resources", "")]
+    public static void ACallThatIsRefusedLeavesTheFormOfTheTargetAsItWas(string place, string ofItsOwn) => WithOneMegabyte(() =>
+    {
+        var font = Font("Helvetica");
+        font["X"] = Deep(230, true);
+        var source = WithFont("refused", font);
+        var theirs = source.Catalog.GetDict("AcroForm")!;
+        (theirs["DA"], theirs["Q"], theirs["NeedAppearances"]) = (new PdfString("/Good 7 Tf"u8.ToArray()), new PdfNumber(2), PdfBool.True);
+        theirs.GetDict("DR")!.GetDict("Font")!["Good"] = Font("Times-Roman");
+        theirs.GetDict("DR")!["ExtGState"] = new PdfDictionary { ["Theirs"] = new PdfDictionary { ["CA"] = new PdfNumber(1) } };
+        PdfDocument target;
+        if (place == "new") (target = new PdfDocument()).AddPage(); else target = WithResources(place, ofItsOwn);
+        // What the form says, without its fields: every entry, and those of what it holds.
+        static string Says(PdfObject? value, int depth = 0) => value?.Resolve() switch
+        {
+            null => "none",
+            PdfDictionary dict when depth < 4 => "<<" + string.Concat(dict.Entries.Where(entry => entry.Key != "Fields").OrderBy(entry => entry.Key, StringComparer.Ordinal).Select(entry => $"/{entry.Key} {Says(entry.Value, depth + 1)} ")) + ">>",
+            PdfName name => "/" + name.Value,
+            PdfString text => "(" + Encoding.Latin1.GetString(text.Bytes) + ")",
+            PdfNumber number => number.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            PdfBool flag => flag.Value ? "true" : "false",
+            var other => other.GetType().Name,
+        };
+        string FormOf(PdfDocument doc) => Says(RoundTrip(doc).Catalog["AcroForm"]);
+        string had = FormOf(target);
+        for (int call = 0; call < 2; call++)
+        {
+            Assert.Contains("so its page cannot be imported", Assert.Throws<InvalidOperationException>(() => target.ImportPages(source)).Message);
+            Equal(had, FormOf(target), $"the form after refusal {call + 1}:");
+        }
+        font["X"] = new PdfArray(1);
+        target.ImportPages(source);
+        string has = FormOf(target);
+        True(has.Contains("/NeedAppearances true") && has.Contains("/BaseFont /Times-Roman") && has.Contains("/Theirs") && has.Contains("/DA ("), "the call that is not refused brings what the form of the source has: " + has);
+        Assert.Equal("Helvetica", LastFont(RoundTrip(target)));
+    });
+
+    /// <summary>
     /// NUXPDF-137. A resource of the source's form that cannot be copied and that no field names is left out, and the
     /// document that received the pages says so: a program that adds a field with it later would find nothing.
     /// </summary>

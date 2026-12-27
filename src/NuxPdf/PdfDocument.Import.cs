@@ -205,7 +205,9 @@ public sealed partial class PdfDocument
                 {
                     TakeBackFields();
                     foreach (var later in _later) later.TakeBackFields();
+                    TakeBackForm();
                 }
+                _formAsItWas = null;
             }
             return copies.ConvertAll(copy =>
             {
@@ -448,6 +450,54 @@ public sealed partial class PdfDocument
                 if (at >= 0) list.RemoveAt(at);
             }
             _putInThisCall.Clear();
+            _target._form = null;
+            _target.FieldListsChanged++;
+        }
+
+        // In the importer that makes the first copies: what the form of the target said before the call that is running put anything into it.
+        private FormAsItWas? _formAsItWas;
+
+        /// <summary>The form of a target as a call found it: what the catalog had for it, and the entries of the form, of its resources (/DR) and of each kind of them.</summary>
+        private sealed record FormAsItWas(PdfObject? InCatalog, List<(PdfDictionary Of, KeyValuePair<string, PdfObject>[] Entries)> Parts, HashSet<(string Kind, string Name)>? Missing);
+
+        /// <summary>
+        /// Takes note of the form of the target, once in a call and before its first field is put there. Only a call that brings
+        /// fields does it, and it goes through the resources of the form once, as the call itself does for each of the source.
+        /// </summary>
+        private void NoteForm()
+        {
+            var first = _first ?? this;
+            if (first._formAsItWas is not null) return;
+            var catalog = _target.CatalogAsItIs;
+            List<(PdfDictionary, KeyValuePair<string, PdfObject>[])> parts = [];
+            if (catalog.GetDict("AcroForm") is { } form)
+            {
+                parts.Add((form, [.. form.Entries]));
+                if (form.GetDict("DR") is { } resources)
+                {
+                    parts.Add((resources, [.. resources.Entries]));
+                    foreach (var kind in resources.Entries.Values) if (kind.Resolve() is PdfDictionary names) parts.Add((names, [.. names.Entries]));
+                }
+            }
+            first._formAsItWas = new(catalog["AcroForm"], parts, _target._missingFormNames is { } missing ? new(missing) : null);
+        }
+
+        /// <summary>
+        /// Gives the form of the target back what it said before a call that is refused: its default look (/DA, /Q), its resources
+        /// (/DR), the request to draw the fields anew (/NeedAppearances), and no form at all where there was none. The fields
+        /// themselves are taken out by <see cref="TakeBackFields"/>. An XFA form that the call took out stays out, as the warning says.
+        /// </summary>
+        private void TakeBackForm()
+        {
+            if (_formAsItWas is not { } was) return;
+            foreach (var (of, entries) in was.Parts)
+            {
+                bool hadXfa = of.ContainsKey("XFA");
+                of.Entries.Clear();
+                foreach (var (key, value) in entries) if (key != "XFA" || hadXfa || !ReferenceEquals(was.Parts[0].Of, of)) of.Entries[key] = value;
+            }
+            if (was.InCatalog is null) _target.CatalogAsItIs.Remove("AcroForm"); else _target.CatalogAsItIs["AcroForm"] = was.InCatalog;
+            _target._missingFormNames = was.Missing;
             _target._form = null;
             _target.FieldListsChanged++;
         }
@@ -1596,6 +1646,7 @@ public sealed partial class PdfDocument
                     roots.RemoveAll(root => root.Call != _call && !root.Cut && Lacks(root));
                 }
                 // The target was marked when the call began, and the form is not handed out here.
+                NoteForm();
                 var form = _target.CatalogAsItIs.GetOrCreateDict("AcroForm");
                 if (form.GetArray("Fields") is not { } fields) form["Fields"] = fields = new PdfArray();
                 var present = settled ? null : new HashSet<PdfObject>(fields.Items, ReferenceEqualityComparer.Instance);

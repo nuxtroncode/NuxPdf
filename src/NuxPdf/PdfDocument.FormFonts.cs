@@ -46,6 +46,7 @@ public sealed partial class PdfDocument
         {
             // One of an earlier call that was refused does not refuse this one.
             if (field.Named || field.Call != _call || !(field.Group is null ? field.Filled : field.Made)) return;
+            NoteForm();
             Name(form, field);
             field.Named = true;
         }
