@@ -286,6 +286,47 @@ public static class StampOverDamageTests
         Equal(1, doc.Warnings.Count, "warnings after drawing over it twice:");
     }
 
+    /// <summary>What is drawn beneath a page changes nothing on it, also where the page restores a state too often. What is drawn over it later is fenced off as ever.</summary>
+    [Fact]
+    public static void DrawingBeneathAPageLeavesItsContentAlone()
+    {
+        const string Content = "q 1 0 0 1 100 0 cm Q Q 1 0 0 1 5 5 cm q 0 0 1 rg Q Q 5 5 20 20 re f";
+        byte[] file = Page("", Content);
+        var doc = PdfDocument.Open(file);
+        void Draw(PdfContentLayer layer, double x) { using var g = doc.Pages[0].CreateGraphics(layer); g.DrawRectangle(null, PdfColor.FromRgb(255, 0, 0), x, 10, 40, 40); }
+        Draw(PdfContentLayer.Under, 140);
+        Draw(PdfContentLayer.Under, 90);
+        var contents = doc.Pages[0].Dictionary.GetArray("Contents")!;
+        Equal(3, contents.Count);
+        Equal(Content, Encoding.Latin1.GetString(((PdfStream)contents[2].Resolve()).Decode()));
+        Draw(PdfContentLayer.Over, 45);
+        Draw(PdfContentLayer.Under, 45);
+        // Two beneath, the fence with the content in it, the one over it, and at the front the one that came last.
+        string[] streams = [.. doc.Pages[0].Dictionary.GetArray("Contents")!.Items.Select(one => Encoding.Latin1.GetString(((PdfStream)one.Resolve()).Decode()))];
+        Equal(7, streams.Length);
+        Equal("q\n", streams[3]);
+        Assert.Contains("5 5 20 20 re f", streams[4]);
+        Assert.EndsWith("Q \n", streams[5]);
+        var drawn = IndependentReader.Render(doc.ToArray());
+        Equal(1600, drawn.InkIn(RedAt).Pixels, "pixels of the first:");
+    }
+
+    /// <summary>Two pages have one list of annotations. A link that is put on one of them is on that one.</summary>
+    [Fact]
+    public static void ALinkIsOnOnePageWhereTwoShareTheirAnnotations()
+    {
+        const string Page = "<</Type /Page /Parent 2 0 R /MediaBox [0 0 200 60] /Annots 5 0 R>>";
+        byte[] file = RawPdf.Build("/Root 1 0 R", "<</Type /Catalog /Pages 2 0 R>>", "<</Type /Pages /Count 2 /Kids [3 0 R 4 0 R]>>", Page, Page, "[<</Type /Annot /Subtype /Text /Rect [0 0 9 9] /Contents (there)>>]");
+        foreach (bool imported in new[] { false, true })
+        {
+            var doc = PdfDocument.Open(file);
+            if (imported) { var target = new PdfDocument(); target.ImportPages(doc); doc = target; }
+            doc.Pages[1].AddLink(new PdfRect(1, 1, 9, 9), "https://example.com/a");
+            doc.Pages[1].AddLink(new PdfRect(1, 1, 9, 9), "https://example.com/b");
+            Equal("1 3", string.Join(' ', PdfDocument.Open(doc.ToArray()).Pages.Select(page => page.Dictionary.GetArray("Annots")!.Count)), imported ? "imported:" : "opened:");
+        }
+    }
+
     [Fact]
     public static void AStreamThatTwoPagesShareIsNotChanged()
     {

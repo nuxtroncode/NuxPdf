@@ -1025,6 +1025,7 @@ Repair, TrailerRepaired: The file has no trailer that could be read, which is wh
   NuxPdf then takes the whole sheet as the page, and the first `CreateGraphics` takes the `/CropBox`
   off it, so that what is drawn can be seen. That is a warning of the kind `PageSizeAssumed`, and with
   `Strict` the call throws `PdfFormatException`. Until then the page is saved with the boxes it had.
+  A `/CropBox` without width or height comes off then too, without a warning.
 - The content of a page can end in the middle of something: a changed coordinate system, a hidden
   layer, a text object, a path, a string or an inline image. It can also restore the graphics state
   more often than it saved it. NuxPdf ends what is open, so that what you draw over such a page comes out

@@ -417,4 +417,21 @@ public static class MergedFieldLookTests
         if (above) copy = (PdfDictionary)copy.GetArray("Kids")![0].Resolve();
         Equal("/F1_2 9 Tf", Encoding.ASCII.GetString(((PdfString)copy["DA"]!).Bytes));
     }
+
+    /// <summary>The font that a field of the file itself names is in no form. One that comes later under that name is not given to it: it comes under another.</summary>
+    [Fact]
+    public static void AFieldOfTheFileThatLacksItsFontDoesNotGetThatOfALaterForm()
+    {
+        foreach (string more in new[] { "", "/DR <</Font <</Other {F}>>>>" })
+        {
+            var doc = PdfDocument.Open(Form(more, Times, ["first /DA (/F1 14 Tf 0 g)", "std /DA (/Helv 14 Tf 0 g)"]));
+            doc.ImportPages(PdfDocument.Open(Simple("second", Courier)));
+            doc.ImportPages(PdfDocument.Open(Simple("third", Courier)));
+            Equal("none", FontOf(doc, "first"));
+            Equal("Courier Courier", FontOf(doc, "second") + " " + FontOf(doc, "third"));
+            // A name that says its font by itself is another matter: with that font it is the same, whoever brings it.
+            doc.ImportPages(PdfDocument.Open(Form("/DR <</Font <</Helv {F}>>>>", Helvetica, ["fourth /DA (/Helv 14 Tf 0 g)"])));
+            Equal("Helvetica Helvetica", FontOf(doc, "std") + " " + FontOf(doc, "fourth"));
+        }
+    }
 }

@@ -380,6 +380,7 @@ public sealed partial class PdfDocument
             // A source that is as it was opened cannot have changed: what it read of its pages once still holds.
             var before = _asOpened;
             _asOpened = _source.PagesAsOpened();
+            if (_source.AnnotationsMayBeShared) _target.AnnotationsMayBeShared = true;
             if (_asOpened is null)
             {
                 // The pages that were met while the source was as it was opened stay met.
@@ -1021,6 +1022,9 @@ public sealed partial class PdfDocument
                     }
                 }
                 refused = false;
+                // NUXPDF-140. A list can be one of its own kinds, and a name that is used is then the whole list, with what other pages show.
+                if (_stays is null && shared && names.Doubt is null && UsedResources.Kinds.Any(kind => list.GetDict(kind) is { } those && names.Names.Any(name => those[name] is PdfRef one && first.IsElsewhere(one))))
+                    _target._log.Note(PdfWarningKind.StreamNotDecoded, UsedResources.KeptBeside);
                 if (used is null) return entry;
                 // Other pages may take the same of it.
                 foreach (var (kind, some) in used.Entries.ToList()) if (some is not PdfRef) used[kind] = first._long.Once(list[kind]!.Resolve(), some, _source.Touches, _source.AsOpened);
@@ -1297,7 +1301,28 @@ public sealed partial class PdfDocument
             if (_depth++ == 0) _outermost = container;
             if (_depth < PdfObject.MaxNesting || entries == 0) return;
             NotFilled();
-            throw (_first ?? this)._tooDeep = HoldsItself.Refusal(_outermost!, _stays is null ? "so its page cannot be imported" : "so its page cannot be drawn on another");
+            throw (_first ?? this)._tooDeep = HoldsItself.Refusal(_outermost!, $"so {ThePageThatLeadsTo(_outermost!)} cannot be {(_stays is null ? "imported" : "drawn on another")}");
+        }
+
+        /// <summary>How a message names the page of the call that leads to an object, by its place in the source. Only what was read already is looked at.</summary>
+        private string ThePageThatLeadsTo(PdfObject what)
+        {
+            var seen = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
+            var todo = new Stack<PdfObject>();
+            foreach (var page in (_first ?? this)._pagesHere)
+            {
+                todo.Push(page);
+                while (todo.TryPop(out var next))
+                {
+                    if (next is PdfRef reference) { if (reference.AsRead is { } read) todo.Push(read); continue; }
+                    if (ReferenceEquals(next, what)) return _source._pages.FindIndex(one => ReferenceEquals(one.Dict, page)) is var at and >= 0 ? PdfWarningLog.Say($"page {at + 1}, which leads to it,") : "its page";
+                    // Up the tree of the pages lie the others, and a link can lead to one.
+                    if (next is not (PdfArray or PdfDictionary or PdfStream) || !ReferenceEquals(next, page) && IsPage(next) || !seen.Add(next)) continue;
+                    if (next is PdfArray list) foreach (var item in list.Items) todo.Push(item);
+                    else foreach (var value in (next as PdfDictionary ?? ((PdfStream)next).Dictionary).Entries.Values) todo.Push(value);
+                }
+            }
+            return "its page";
         }
 
         /// <summary>What is being copied is refused: its place, if it has one, is remembered.</summary>
@@ -1700,6 +1725,7 @@ public sealed partial class PdfDocument
                 NoteForm();
                 var form = _target.CatalogAsItIs.GetOrCreateDict("AcroForm");
                 if (form.GetArray("Fields") is not { } fields) form["Fields"] = fields = new PdfArray();
+                _target.FindMissingFormNames(form);
                 var present = settled ? null : new HashSet<PdfObject>(fields.Items, ReferenceEqualityComparer.Instance);
                 // Names that fields of other documents, or of the target itself, have at the top of the form.
                 // In a settled call they are the ones that were there when this importer last looked.
@@ -1860,10 +1886,15 @@ public sealed partial class PdfDocument
         private void CopyFormResources(PdfDictionary form, PdfDictionary source)
         {
             if (source.GetDict("DR") is not { } resources) return;
+            var first = _first ?? this;
+            // In a list of its own (/DR), what a page that does not come names too, and that no page has brought.
+            var ofOthers = first._named is not { } named || HasListsOfPages(resources) ? []
+                : UsedResources.OnlyDrawn.SelectMany(kind => resources.GetDict(kind)?.Entries.Values.OfType<PdfRef>() ?? [])
+                    .Where(one => PlaceOf(one) is null && named.ByMoreThan(one, first._namedHere.GetValueOrDefault(one)) == true).ToList();
             CopyThem(form, source, resources);
             // What is an object of its own is copied when its turn comes, and can be refused then: its entry would name nothing.
             Drain(needed: false);
-            var first = _first ?? this;
+            if (ofOthers.Exists(one => PlaceOf(one) is not null)) _target._log.Note(PdfWarningKind.StreamNotDecoded, UsedResources.KeptInTheForm);
             if (!first.HasRefused || form.GetDict("DR") is not { } copied) return;
             foreach (var kind in copied.Entries)
             {

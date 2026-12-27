@@ -526,6 +526,18 @@ public sealed partial class PdfDocument : IDisposable
         return (_listsShared = (pages, _pages.Select(page => page.Dict).Concat(_removedPages).Any(page => page.GetArray("Annots") is { } annotations && !lists.Add(annotations)))).Share;
     }
 
+    private bool? _annotationsMayBeShared;
+
+    /// <summary>
+    /// Whether pages of the file, or of a file that pages were imported from, have one list of annotations together. It is looked at once,
+    /// and not again for each page that is added.
+    /// </summary>
+    internal bool AnnotationsMayBeShared
+    {
+        get => _annotationsMayBeShared ??= _file is not null && PagesShareAnnotations();
+        set => _annotationsMayBeShared = value;
+    }
+
     /// <summary>
     /// Refuses a file whose pages together list far more annotations than it can hold. Its pages can share one list, and then a file of
     /// some hundred kilobytes has thousands of pages with thousands of annotations each. What goes through the annotations

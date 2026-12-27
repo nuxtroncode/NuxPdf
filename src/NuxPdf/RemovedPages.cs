@@ -241,6 +241,7 @@ internal sealed class RemovedPages
         FindWhatOnlyRemovedPagesShow(read);
         if (_kinds.Count > 0 || _own.Count > 0) TakeOutOfLists(read);
         CutWhatIsLeft();
+        TellOfTheFormsList(read);
         RemoveLayers();
     }
 
@@ -352,6 +353,32 @@ internal sealed class RemovedPages
             PdfRef? place = ofRemoved ? new PdfRef(made) : null;
             foreach (var holder in group.Holders) holder["Resources"] = ofRemoved || holder["Resources"] is not PdfDictionary ? place ??= new PdfRef(made) : made;
         }
+    }
+
+    /// <summary>
+    /// The settings of the form (/DR) can have a list of their own that names what a removed page showed. A viewer uses it for the
+    /// words of settings and for appearances that it makes, so nothing is taken out of it. What nothing that stays draws is told of.
+    /// </summary>
+    private void TellOfTheFormsList(UsedResources read)
+    {
+        if (_doc.Catalog.GetDict("AcroForm")?.GetDict("DR") is not { } list) return;
+        var named = new HashSet<PdfObject>(UsedResources.OnlyDrawn.Where(kind => list.GetDict(kind) is { } names && !_kinds.ContainsKey(names))
+            .SelectMany(kind => list.GetDict(kind)!.Entries.Values.OfType<PdfRef>()), ReferenceEqualityComparer.Instance);
+        if (named.Count == 0) return;
+        var shown = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
+        foreach (var page in _removed)
+        {
+            if (_stays.Contains(page) || page.GetDict("Resources") is not { } resources
+                || !UsedResources.OnlyDrawn.Any(kind => resources.GetDict(kind)?.Entries.Values.Any(named.Contains) == true)) continue;
+            var users = read.Of(resources);
+            users.Page(page);
+            foreach (string kind in UsedResources.OnlyDrawn)
+                foreach (var (name, value) in resources.GetDict(kind)?.Entries ?? [])
+                    if (named.Contains(value) && (users.Doubt is not null || users.Names.Contains(name))) shown.Add(value.Resolve());
+        }
+        if (shown.Count == 0) return;
+        shown.ExceptWith(Drawn());
+        if (shown.Count > 0) _doc.Log.Note(PdfWarningKind.StreamNotDecoded, UsedResources.KeptInTheForm);
     }
 
     /// <summary>The list of resources that something draws with. A page that is not among the pages of the document, a template for one, can have it from a node above it.</summary>
@@ -555,8 +582,13 @@ internal sealed class RemovedPages
 
     /// <param name="reference">What may be a part.</param>
     /// <param name="link">It is what a link to a part names.</param>
-    private bool IsPartThatGoes(PdfObject reference, bool link = false) => _parts is not null && reference is not PdfRef { IsFontNotMadeYet: true } && reference.Resolve() is PdfDictionary part && !_parts.Contains(part)
-        && (link || _partsOfPages.Contains(part) || part.GetName("Type") is "DPart" or "DPartRoot");
+    private bool IsPartThatGoes(PdfObject reference, bool link = false)
+    {
+        if (_parts is null && !link || reference is PdfRef { IsFontNotMadeYet: true } || reference.Resolve() is not PdfDictionary part) return false;
+        // Without a print job a link can still lead to a part, which says whom its pages were for. It goes with the last of its ends, one of which an earlier save can have cut.
+        if (_parts is null) return (IsGone(part["Start"]) || IsGone(part["End"])) && new[] { "Start", "End" }.All(end => part.Get(end) is null or PdfNull || IsGone(part[end]));
+        return !_parts.Contains(part) && (link || _partsOfPages.Contains(part) || part.GetName("Type") is "DPart" or "DPartRoot");
+    }
 
     private bool IsPage(PdfDictionary what) => _doc.IsOrWasPage(what) || what.GetName("Type") is "Page" or "Template";
 

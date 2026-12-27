@@ -70,6 +70,12 @@ internal sealed class UsedResources
     /// <summary>What is said where the settings of a form have the list of pages that are not there.</summary>
     public const string KeptBeside = "Something beside the pages, such as the settings of the form fields (/DR), has the same list of resources as pages that were removed or not imported. NuxPdf cannot tell what is used of it, so everything in it was kept, and what those pages show may still be in it.";
 
+    /// <summary>The same where the settings of a form name it in a list of their own.</summary>
+    public const string KeptInTheForm = "The settings of the form fields (/DR) name a picture, a form or a pattern that a page showed which was removed or not imported. NuxPdf cannot tell whether a field needs it, so it was kept, and what that page showed may still be in the file.";
+
+    /// <summary>The kinds of resources that hold nothing but what is drawn. The settings of form fields have fonts of the pages in most files, which are not told of.</summary>
+    public static readonly string[] OnlyDrawn = ["XObject", "Pattern"];
+
     /// <summary>Collects what is used of one list of resources, by one page or by several that have the same.</summary>
     public Users Of(PdfDictionary resources) => new(this, resources);
 

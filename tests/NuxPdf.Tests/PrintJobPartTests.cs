@@ -148,6 +148,13 @@ public static class PrintJobPartTests
         target.ImportPages(PdfDocument.Open(file), 5, 1);
         Equal("", Recipients(target.ToArray()));
         True(target.Pages[0].Dictionary.GetArray("Annots") is { Count: 1 }, "the link itself comes");
+        var less = PdfDocument.Open(file);
+        less.RemovePage(0);
+        Equal("FOR1", Recipients(less.ToArray()), "one of its three pages removed:");
+        less.RemovePage(0);
+        less.RemovePage(0);
+        Equal("", Recipients(less.ToArray()), "all of them removed:");
+        True(less.Pages[2].Dictionary.GetArray("Annots") is { Count: 1 }, "the link itself stays");
     }
 
     /// <summary>Data of a program that has a /Start or /DParts of its own is no part, with a print job in the file or without.</summary>

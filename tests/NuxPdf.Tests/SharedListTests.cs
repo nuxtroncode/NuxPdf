@@ -98,13 +98,13 @@ public static class SharedListTests
 
     /// <summary>
     /// The pages with one list of resources for all: how it is shared is "object", "inherited" from the node above them,
-    /// "kinds", where each page has a list of its own with the same kinds in it, or "chain", through a reference to a reference.
+    /// "kinds", where each page has a list of its own with the same kinds in it, "chain", through a reference to a reference, or "own", where the page says it.
     /// </summary>
     private static byte[] Shared(IReadOnlyList<Shown> pages, string how = "object", string catalog = "", string more = "", params (string Name, string Body)[] objects)
     {
         var kinds = pages.SelectMany(page => page.Lists).Append(("ColorSpace", "/Unnamed /DeviceGray")).GroupBy(list => list.Item1, list => list.Item2).ToList();
         string byKind = "<<" + string.Concat(kinds.Select(kind => $"/{kind.Key} @kind{kind.Key} ")) + more + ">>";
-        string ofPage = how switch { "object" => "/Resources @all", "inherited" => "", "kinds" => "/Resources " + byKind, "chain" => "/Resources @toAll", _ => throw new ArgumentException(how) };
+        string ofPage = how switch { "own" => "", "object" => "/Resources @all", "inherited" => "", "kinds" => "/Resources " + byKind, "chain" => "/Resources @toAll", _ => throw new ArgumentException(how) };
         return Make([("catalog", $"<</Type /Catalog /Pages @pages {catalog}>>"),
             ("pages", $"<</Type /Pages /Count {pages.Count} /Kids [{string.Join(' ', pages.Select((_, i) => $"@page{i}"))}] {(how == "inherited" ? "/Resources @all" : "")}>>"),
             ("all", how == "object" ? "<<" + string.Concat(kinds.Select(kind => $"/{kind.Key} <<{string.Join(' ', kind)}>> ")) + more + ">>" : byKind), ("toAll", "@all"),
@@ -400,6 +400,50 @@ public static class SharedListTests
         less.RemovePage(1);
         less.Security.RemoveEncryption();
         Equal("00 02", Marks(less.ToArray()));
+    }
+
+    /// <summary>A list that is one of its own kinds: a name that a page uses in it is all of the list. That comes, and it is told of.</summary>
+    [Theory, InlineData("Font", "BT /Font 9 Tf (x) Tj ET"), InlineData("ExtGState", "/ExtGState gs"), InlineData("Pattern", "/Pattern cs /Pattern scn 0 0 9 9 re f"), InlineData("Properties", "/OC /Properties BDC EMC")]
+    public static void AListThatIsOneOfItsOwnKindsIsToldOf(string kind, string uses)
+    {
+        foreach (bool used in new[] { true, false })
+        {
+            var pages = Simple(2);
+            if (used) pages[0] = pages[0] with { Content = ["/X0 Do " + uses] };
+            var part = Part(PdfDocument.Open(Shared(pages, more: $" /{kind} @all")), 0);
+            Equal(used ? "00 01" : "00", Marks(part.ToArray()), "in the part:");
+            Assert.Equal(used ? [PdfWarningKind.StreamNotDecoded] : [], part.Warnings.Select(warning => warning.Kind));
+        }
+    }
+
+    /// <summary>
+    /// The settings of a form name, in a list of their own, what the pages show. What only a page showed that is not there is
+    /// kept, as a field may need it, and told of; not what a page that is there shows, nor what no page shows.
+    /// </summary>
+    [Theory]
+    [InlineData("/X0 @x0 /X1 @x1", 0, true), InlineData("/X0 @x0", 0, false), InlineData("/Icon @icon", 0, false), InlineData("/X1 @x1", 1, false)]
+    public static void WhatTheSettingsOfAFormNameIsToldOf(string named, int page, bool told)
+    {
+        byte[] File()
+        {
+            var pages = Simple(2);
+            for (int i = 0; i < 2; i++) pages[i] = pages[i] with { OfPage = $"/Resources <</XObject <</X{i} @x{i}>>>> /Annots [@field{i}]" };
+            return Shared(pages, "own", $"/AcroForm <</Fields [@field0 @field1] /DR <</XObject <<{named}>>>>>>", "", ("icon", Stream(Form, "")),
+                ("field0", "<</Type /Annot /Subtype /Widget /FT /Tx /T (a) /Rect [0 0 9 9]>>"), ("field1", "<</Type /Annot /Subtype /Widget /FT /Tx /T (b) /Rect [0 0 9 9]>>"));
+        }
+        var part = Part(PdfDocument.Open(File()), page);
+        var less = PdfDocument.Open(File());
+        less.RemovePage(1 - page);
+        foreach (var pdf in new[] { part, less })
+        {
+            Equal(told ? "00 01" : Marks([page]), Marks(pdf.ToArray()));
+            Equal(told, pdf.Warnings.Any(warning => warning.Kind == PdfWarningKind.StreamNotDecoded && warning.Message.Contains("(/DR)", StringComparison.Ordinal)), "told:");
+            Equal(told ? 1 : 0, pdf.Warnings.Count, "warnings:");
+        }
+        var both = Part(PdfDocument.Open(File()), 0, 1);
+        both.ToArray();
+        // The first call does not know that the second page will come.
+        Equal(named.Contains("/X1", StringComparison.Ordinal) ? 1 : 0, both.Warnings.Count, "both, a page a call:");
     }
 
     // ---- what it costs -------------------------------------------------------------------------------------

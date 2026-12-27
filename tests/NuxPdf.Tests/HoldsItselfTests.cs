@@ -105,13 +105,15 @@ public static class HoldsItselfTests
     }
 
     /// <summary>Runs on a thread with the stack of the first thread of a program on Windows.</summary>
-    private static void WithOneMegabyte(Action run)
+    private static void WithOneMegabyte(Action run) => WithAStackOf(1 << 20, run);
+
+    private static void WithAStackOf(int bytes, Action run)
     {
         Exception? failure = null;
-        var thread = new Thread(() => { try { run(); } catch (Exception e) { failure = e; } }, 1 << 20);
+        var thread = new Thread(() => { try { run(); } catch (Exception e) { failure = e; } }, bytes);
         thread.Start();
         thread.Join();
-        if (failure != null) throw new Exception("On a thread with 1 MB of stack: " + failure.Message, failure);
+        if (failure != null) throw new Exception($"On a thread with {bytes / 1024} KB of stack: " + failure.Message, failure);
     }
 
     [Theory, InlineData(false), InlineData(true)]
@@ -275,7 +277,7 @@ public static class HoldsItselfTests
             string message = Assert.Throws<InvalidOperationException>(() => target.ImportPages(source)).Message;
             Assert.StartsWith("A value is inside 200 or more", message);
             Assert.EndsWith("starts anew.", message);
-            Assert.Contains("so its page cannot be imported", message);
+            Assert.Contains("cannot be imported", message);
         }
     });
 
@@ -356,7 +358,7 @@ public static class HoldsItselfTests
             {
                 string message = Assert.Throws<InvalidOperationException>(() => target.ImportPages(source)).Message;
                 Assert.StartsWith("A value is inside 200 or more", message);
-                Assert.Contains("so its page cannot be imported", message);
+                Assert.Contains("cannot be imported", message);
                 // What the target had can be saved as before, and the page comes once the font is put right.
                 Assert.Equal(place.EndsWith("missing") ? 2 : 1, RoundTrip(target).Pages.Count);
                 font["X"] = new PdfArray(1);
@@ -389,7 +391,7 @@ public static class HoldsItselfTests
         int pages = target.Pages.Count;
         for (int call = 0; call < 3; call++)
         {
-            Assert.Contains("so its page cannot be imported", Assert.Throws<InvalidOperationException>(() => target.ImportPages(source)).Message);
+            Assert.Contains("cannot be imported", Assert.Throws<InvalidOperationException>(() => target.ImportPages(source)).Message);
             Assert.Equal(pages, RoundTrip(target).Pages.Count);
         }
         font["X"] = new PdfArray(1);
@@ -421,7 +423,7 @@ public static class HoldsItselfTests
         string had = Fields(target);
         for (int call = 0; call < 2; call++)
         {
-            Assert.Contains("so its page cannot be imported", Assert.Throws<InvalidOperationException>(() => target.ImportPages(source)).Message);
+            Assert.Contains("cannot be imported", Assert.Throws<InvalidOperationException>(() => target.ImportPages(source)).Message);
             Equal(had, Fields(target), "fields after the refusal:");
             Equal(had, Fields(RoundTrip(target)), "fields that are saved:");
         }
@@ -563,7 +565,7 @@ public static class HoldsItselfTests
             source = WithFont("f", Font("Helvetica"));
             ((PdfDictionary)source.Pages[0].Dictionary.GetArray("Annots")![0].Resolve()).Remove(key);
             source.Catalog.GetDict("AcroForm")![key] = Deep(200, true);
-            for (int call = 0; call < 2; call++) Assert.Contains("so its page cannot be imported", Assert.Throws<InvalidOperationException>(() => target.ImportPages(source)).Message);
+            for (int call = 0; call < 2; call++) Assert.Contains("cannot be imported", Assert.Throws<InvalidOperationException>(() => target.ImportPages(source)).Message);
         }
     });
 
@@ -605,7 +607,7 @@ public static class HoldsItselfTests
         var target = WithResources(place, "");
         bool comes = deep == "nothing named";
         if (comes) target.ImportPages(source, 0, 1);
-        else Assert.Contains("so its page cannot be imported", Assert.Throws<InvalidOperationException>(() => target.ImportPages(source, 0, 1)).Message);
+        else Assert.Contains("cannot be imported", Assert.Throws<InvalidOperationException>(() => target.ImportPages(source, 0, 1)).Message);
         target.ImportPages(source, 1, 1);
         if (field) Assert.Equal("Times-Roman", LastFont(RoundTrip(target)));
         target.ImportPages(source, 2, 1);
@@ -773,7 +775,7 @@ public static class HoldsItselfTests
                 target.ImportPages(source, 1, 1);
                 Assert.Equal("Helvetica", LastFont(RoundTrip(target)));
             }
-            else Assert.Contains("so its page cannot be imported", Assert.Throws<InvalidOperationException>(() => target.ImportPages(source, 1, 1)).Message);
+            else Assert.Contains("cannot be imported", Assert.Throws<InvalidOperationException>(() => target.ImportPages(source, 1, 1)).Message);
         }
     });
 
@@ -803,7 +805,7 @@ public static class HoldsItselfTests
         }
         string message = Assert.Throws<InvalidOperationException>(() => target.ImportPages(source)).Message;
         Assert.Contains("holds itself", message);
-        Assert.Contains("so its page cannot be imported", message);
+        Assert.Contains("cannot be imported", message);
         own.Remove("Own");
         target.ImportPages(source);
         Assert.Equal("Helvetica", LastFont(RoundTrip(target)));
@@ -818,7 +820,7 @@ public static class HoldsItselfTests
         source.AddPage().Dictionary["X"] = indirect ? new PdfRef(own) : own;
         var target = new PdfDocument();
         target.AddPage();
-        Assert.Contains("so its page cannot be imported", Assert.Throws<InvalidOperationException>(() => target.ImportPages(source)).Message);
+        Assert.Contains("cannot be imported", Assert.Throws<InvalidOperationException>(() => target.ImportPages(source)).Message);
         Assert.Single(target.Pages);
         own.Remove("Own");
         target.ImportPages(source);
@@ -873,7 +875,7 @@ public static class HoldsItselfTests
             own["Own"] = circle;
             using var limit = new Timer(_ => own.Remove("Own"), null, 2000, Timeout.Infinite);
             string message = Record.Exception(() => target.ImportPages(source))?.Message ?? "nothing";
-            Assert.True(message.Contains("so its page cannot be imported"), $"call {call} ended with: {message}");
+            Assert.True(message.Contains("cannot be imported"), $"call {call} ended with: {message}");
             Assert.Empty(target.Pages);
         }
         own.Remove("Own");
@@ -932,8 +934,23 @@ public static class HoldsItselfTests
         Assert.Throws<InvalidOperationException>(() => source.ToArray());
     }
 
+    /// <summary>The refusal says which of the pages leads there, by its place in the document it is in. A link to it from another page does not count.</summary>
     [Fact]
-    public static void StructureElementsAreFiveHundredDeepAtTheMost() => WithOneMegabyte(() =>
+    public static void ARefusalNamesThePage()
+    {
+        var source = new PdfDocument();
+        for (int i = 0; i < 4; i++) source.AddPage();
+        source.Pages[0].AddLink(new PdfRect(0, 0, 9, 9), source.Pages[2]);
+        var ring = new PdfArray();
+        ring.Add(ring);
+        source.Pages[2].Dictionary["Own"] = new PdfRef(new PdfArray([ring]));
+        foreach (int first in new[] { 0, 1, 2 })
+            Assert.Contains("so page 3, which leads to it, cannot be imported.", Assert.Throws<InvalidOperationException>(() => new PdfDocument().ImportPages(source, first, 4 - first)).Message);
+    }
+
+    /// <summary>On a small stack too, where a method that calls itself for each level ends the process.</summary>
+    [Fact]
+    public static void StructureElementsAreFiveHundredDeepAtTheMost() => WithAStackOf(256 << 10, () =>
     {
         var doc = new PdfDocument();
         var element = doc.Structure.Root;

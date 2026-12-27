@@ -537,6 +537,49 @@ public static class FlattenedFieldTests
         Equal(2, doc.Catalog.GetDict("StructTreeRoot")!.GetDict("IDTree")!.GetArray("Names")!.Count, "entries of one name and its tag:");
     }
 
+    /// <summary>The tag of a field can name the content in its drawing too. The drawing is content of the page afterwards, and is read once.</summary>
+    [Fact]
+    public static void ADrawingWithATagInItIsReadOnce()
+    {
+        const string InIt = "<</Type /MCR /Pg 3 0 R /Stm 16 0 R /MCID 0>>", Other = "<</Type /MCR /Pg 3 0 R /Stm 17 0 R /MCID 0>>";
+        const string Form = "/Type /XObject /Subtype /Form /BBox [0 0 200 20]";
+        var doc = Flattened(File(tags: "/K 15 0 R", root: "0 15 0 R 1 [15 0 R]", name: "/V (Eva) /AP <</N 16 0 R>>", ofPage: "/Mine 1 /Resources <</XObject <</Other 17 0 R>>>>",
+            more: [$"{Element} [{InIt} {Name} {Other}]>>", RawPdf.Stream(Form + " /StructParents 1", "/Span <</MCID 0>> BDC 0 0 9 9 re f EMC"u8.ToArray()), RawPdf.Stream(Form, "/Span <</MCID 0>> BDC 0 0 9 9 re f EMC"u8.ToArray())]));
+        var kids = doc.Catalog.GetDict("StructTreeRoot")!.GetDict("K")!.GetArray("K")!;
+        Equal("n1 s", string.Join(' ', kids.Items.Select(kid => kid.Resolve() is PdfNumber number ? "n" + number.AsInt : "s")).Replace("n0", "n1", StringComparison.Ordinal), "the drawing and the other content:");
+    }
+
+    /// <summary>A private entry names a drawing of a field, and the field has the list of its drawings as an object of its own.</summary>
+    [Fact]
+    public static void ADrawingInAListOfItsOwnGoesWithTheField()
+    {
+        foreach (bool flatten in new[] { true, false })
+        {
+            var doc = PdfDocument.Open(File(tags: "", catalog: "/Mine [1 16 0 R]", annots: "17 0 R", fields: "17 0 R", more:
+            [
+                "<</N 16 0 R>>", RawPdf.Stream("/Type /XObject /Subtype /Form /BBox [0 0 9 9]", "BT (MARK-ap) Tj ET"u8.ToArray()),
+                "<</Type /Annot /Subtype /Widget /FT /Tx /T (h) /F 2 /Rect [0 0 9 9] /AP 15 0 R>>",
+            ]));
+            if (flatten) doc.Form!.Flatten();
+            else
+            {
+                doc.AddPage();
+                doc.RemovePage(0);
+            }
+            HoldsNoField(Saved(doc), flatten ? "flattened" : "removed");
+        }
+    }
+
+    /// <summary>A damaged file can give a field what an attachment has for its files. The attachment keeps them.</summary>
+    [Fact]
+    public static void AnAttachmentIsNoDrawingOfAField()
+    {
+        var doc = PdfDocument.Open(File(tags: "", catalog: "/Names <</EmbeddedFiles <</Names [(a.txt) <</Type /Filespec /F (a.txt) /EF 15 0 R>>]>>>>", annots: "17 0 R", fields: "17 0 R", more:
+            ["<</F 16 0 R>>", RawPdf.Stream("/Type /EmbeddedFile", "attached"u8.ToArray()), "<</Type /Annot /Subtype /Widget /FT /Tx /T (h) /F 2 /Rect [0 0 9 9] /AP 15 0 R>>"]));
+        doc.Form!.Flatten();
+        True(Unpacked(Saved(doc)).Contains("attached", StringComparison.Ordinal), "the attachment is still in the file");
+    }
+
     [Fact]
     public static void AFieldInNoTagButTheRootIsDecoration()
     {
@@ -580,6 +623,11 @@ public static class FlattenedFieldTests
     [InlineData("/AS [<</Event /View /OCGs [16 0 R] /Category [/Export]>>]", "/Usage <</Export <</ExportState /OFF>>>>", false)]
     [InlineData("/AS [<</Event /Print /OCGs [16 0 R] /Category [/Print]>>]", "/Usage <</Print <</PrintState /OFF>>>>", true)]
     [InlineData("/AS [<</Event /View /OCGs [16 0 R] /Category [/View]>>]", "/Usage <</View <</ViewState /ON>>>>", true)]
+    // Only the categories that the settings name count.
+    [InlineData("/AS [<</Event /View /OCGs [16 0 R] /Category [/View]>>]", "/Usage <</View <</ViewState /ON>> /Print <</PrintState /OFF>> /Export <</ExportState /OFF>>>>", true)]
+    [InlineData("/AS [<</Event /View /OCGs [16 0 R] /Category [/View]>>]", "/Usage <</Zoom <</min 4>> /Language <</Lang (de)>> /User <</Type /Ind /Name (a)>>>>", true)]
+    [InlineData("/AS [<</Event /View /OCGs [16 0 R] /Category [/View]>> <</Event /View /OCGs [16 0 R] /Category [/Print]>>]", "/Usage <</Print <</PrintState /OFF>>>>", false)]
+    [InlineData("/AS [<</Event /View /OCGs [16 0 R]>>]", "/Usage <</Print <</PrintState /OFF>>>>", false)]
     [InlineData("", "/Usage <</Zoom <</min 4>>>>", true)]
     [InlineData("", "group", true)]
     [InlineData("/OFF [16 0 R]", "group", false)]
