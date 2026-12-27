@@ -302,13 +302,13 @@ object a full copy of that list. NuxPdf sees that too:
   or another object from the source, it does so anew in every call, as the program can have put something else
   under the name. In a file of thousands of pages that each draw such a form object, importing page by page
   from such a source took about seven times as long when we measured it as it would without following the
-  names, and four times the memory. And where a later call into the
-  same document brings a page whose list has such a name, a form object that an earlier call brought gets what
-  the entry now under that name draws with, of the entries that were left out of its list, and no other: a
-  picture that only a page shows which was not imported stays out. Where NuxPdf cannot tell what that entry
-  draws with, because the lists of the call have more than eight different things under the name or its
-  content cannot be read, the form object gets back everything its list names, with the same warning, and a
-  document opened with `Strict` is refused.
+  names, and four times the memory. And where a later call from such a source into the same document
+  brings a page whose list has such a name, a form object that an earlier call brought gets back everything
+  its list names. Content of pages that were not imported can come along with that: a picture that only such
+  a page shows, for one. A warning of the kind `StreamNotDecoded` tells of it, once in a document, and a
+  source opened with `Strict` refuses the call and leaves what the earlier calls brought as it was. To keep
+  it out, import all the pages in one call, or import before your program takes a page or another object
+  from the source, or open the source again for the later import.
 
 Still kept, without a warning: what form objects of different pages share only among themselves, when no
 page's own list names it; a form object that a list names and no page shows, with what it shows; and what
