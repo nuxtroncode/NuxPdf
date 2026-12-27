@@ -815,7 +815,7 @@ public sealed class PdfGraphics : IDisposable
         Checked(bounds.X); Checked(bounds.Y);
         if (double.IsNaN(bounds.Width)) Checked(bounds.Width);
         if (double.IsNaN(bounds.Height)) Checked(bounds.Height);
-        var style = new Layout.ResolvedStyle(new PdfFontFamily(font.Face), font.Size, color, false, false, false);
+        var style = new Layout.ResolvedStyle(new PdfFontFamily(font.Face), font.Size, color, font.SyntheticBold, font.SyntheticItalic, false);
         var para = new Layout.Paragraph(text) { Alignment = align, SpaceAfter = 0 };
         var lines = Layout.LayoutEngine.LayoutParagraph(para, bounds.Width, new Layout.LayoutContext(), style);
         double total = 0;

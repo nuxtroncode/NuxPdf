@@ -63,11 +63,12 @@ public readonly record struct PdfColor
     {
         ArgumentNullException.ThrowIfNull(hex);
         string digits = hex.TrimStart('#');
-        if (digits.Length == 6 && Part(0, out byte r) && Part(2, out byte g) && Part(4, out byte b)) return FromRgb(r, g, b);
+        // The parser of numbers takes spaces, and NUL characters at the end, as if they were not there.
+        if (digits.Length == 6 && digits.All(char.IsAsciiHexDigit)) return FromRgb(Part(0), Part(2), Part(4));
         string shown = hex.Length <= 20 ? hex : hex[..(char.IsHighSurrogate(hex[19]) ? 19 : 20)] + "...";
         throw new FormatException($"'{shown}' is not a color. Give six hexadecimal digits, with or without #, as #1A2B3C.");
 
-        bool Part(int at, out byte part) => byte.TryParse(digits.AsSpan(at, 2), NumberStyles.HexNumber, null, out part);
+        byte Part(int at) => byte.Parse(digits.AsSpan(at, 2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture);
     }
 
     /// <summary>A gray from 0 (black) to 1 (white).</summary>

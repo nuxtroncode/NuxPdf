@@ -566,6 +566,18 @@ internal sealed class SpanGroupFragment : TableRowsFragment
         }
     }
 
+    internal override bool Seen => Row(0).Seen;
+
+    internal override void AddRows(List<(RowFragment Row, double X, double Y)> rows, double x, double y, RenderContext? rc)
+    {
+        Arrange();
+        for (int i = 0; i < Count; i++)
+        {
+            Row(i).AddRows(rows, x, y, rc);
+            y += HeightOf(i);
+        }
+    }
+
     public override void Draw(PdfGraphics g, double x, double y, RenderContext? rc)
     {
         Arrange();

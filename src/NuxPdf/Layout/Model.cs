@@ -1736,7 +1736,8 @@ public class Table : Block
     /// <summary>Which of <see cref="DefaultBorders"/> a row has.</summary>
     internal static int BordersOf(int row, int headerRows) => Math.Clamp(row - headerRows + 1, 0, 2);
     /// <summary>Formatting for all text in the table. The style of a row or a cell wins over it.</summary>
-    public TextStyle TextStyle { get; set; } = new();
+    public TextStyle TextStyle { get => _style; set => _style = value ?? throw TextStyle.Missing(nameof(TextStyle)); }
+    private TextStyle _style = new();
     /// <summary>
     /// Space above the table in points, 4 unless it is set. It is left out at the top of a page, and where the table is
     /// the first thing in a table cell or a text frame.

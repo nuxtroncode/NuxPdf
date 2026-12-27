@@ -75,7 +75,11 @@ internal sealed class PageContent
     }
 
     /// <summary>A rectangle that is filled with a colour.</summary>
-    public sealed record Fill(PdfRect Area, PdfColor Color, string? Artifact);
+    public sealed record Fill(PdfRect Area, PdfColor Color, string? Artifact)
+    {
+        /// <summary>The rectangle outside which nothing of it is painted; null where nothing is cut off.</summary>
+        public PdfRect? Clip { get; init; }
+    }
 
     /// <summary>An image, with the rectangle it is drawn in.</summary>
     public sealed record Picture(PdfRect Area, string Tag, string? Artifact);
@@ -84,6 +88,8 @@ internal sealed class PageContent
     public List<Line> Lines { get; } = new();
     public List<Fill> Fills { get; } = new();
     public List<Picture> Pictures { get; } = new();
+    /// <summary>All of these in the order they are drawn: what comes later covers what came before.</summary>
+    public List<object> InOrder { get; } = new();
     /// <summary>The size of the paper: the page's /MediaBox.</summary>
     public double Width { get; }
     public double Height { get; }
@@ -94,6 +100,25 @@ internal sealed class PageContent
     /// </summary>
     public List<(double X, double Y, Text Run)> Dots =>
         Texts.Where(text => text.Value.Length > 0 && text.Value.All(c => c == '.')).SelectMany(text => text.Starts.Select(x => (x, text.Y, text))).ToList();
+
+    /// <summary>
+    /// The color a place on the page has: that of the last rectangle or upright line drawn over it, white where there is
+    /// none. Text, images and dashes are not looked at.
+    /// </summary>
+    public PdfColor ColorAt(double x, double y)
+    {
+        var color = PdfColor.White;
+        foreach (object drawn in InOrder)
+        {
+            if (drawn is Fill fill && Holds(fill.Area) && (fill.Clip is not { } clip || Holds(clip))) color = fill.Color;
+            if (drawn is not Line line) continue;
+            double half = line.Width / 2;
+            if (line.IsHorizontal ? x >= line.X1 && x <= line.X2 && Math.Abs(y - line.Y1) <= half : line.IsVertical && y >= line.Y1 && y <= line.Y2 && Math.Abs(x - line.X1) <= half) color = line.Color;
+        }
+        return color;
+
+        bool Holds(PdfRect area) => x >= area.X && x <= area.Right && y >= area.Y && y <= area.Y + area.Height;
+    }
 
     /// <summary>The text that is seen on the page in the order it is drawn, the runs joined by one space.</summary>
     public string AllText => string.Join(" ", Texts.Select(text => text.Shown));
@@ -197,7 +222,8 @@ internal sealed class PageContent
                 if (fill)
                 {
                     if (!isRectangle) throw new NotSupportedException("A filled shape that is not a rectangle is not read.");
-                    Fills.Add(new Fill(Bounds(onPaper), state.FillColor, Artifact()));
+                    Fills.Add(new Fill(Bounds(onPaper), state.FillColor, Artifact()) { Clip = state.Clip });
+                    InOrder.Add(Fills[^1]);
                 }
                 if (stroke)
                 {
@@ -209,6 +235,7 @@ internal sealed class PageContent
                         // From left to right, or from the top down, so that two lines can be compared.
                         if (b.X < a.X - 0.0001 || (Math.Abs(b.X - a.X) <= 0.0001 && b.Y < a.Y)) (a, b) = (b, a);
                         Lines.Add(new Line(a.X, a.Y, b.X, b.Y, width, state.StrokeColor, state.Dashed, Artifact()));
+                        InOrder.Add(Lines[^1]);
                     }
                 }
             }
@@ -263,6 +290,7 @@ internal sealed class PageContent
             double size = state.FontSize * Math.Abs(matrix.D);
             Texts.Add(new Text(text.ToString(), x, y, widthKnown ? endX - x : double.NaN, size, font.Ascent / 1000 * size, font.Descent / 1000 * size,
                 state.FillColor, font.Name, state.Clip, Tag(), Artifact()) { ActualText = marked.FirstOrDefault(entry => entry.Actual != null).Actual, Mcid = marked.FirstOrDefault(entry => entry.Mcid != null).Mcid, Starts = starts, EndBeforeLast = OnPaper(matrix, beforeLast, 0).X });
+            InOrder.Add(Texts[^1]);
             textMatrix = new Matrix(1, 0, 0, 1, advance, 0).Then(textMatrix);
         }
 
@@ -340,6 +368,7 @@ internal sealed class PageContent
                     // An image fills the square from (0, 0) to (1, 1) of its own coordinates.
                     var corners = new[] { (0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0) }.Select(corner => OnPaper(state.Ctm, corner.Item1, corner.Item2)).ToList();
                     Pictures.Add(new Picture(Bounds(corners), Tag(), Artifact()));
+                    InOrder.Add(Pictures[^1]);
                     break;
                 }
                 default: throw new NotSupportedException($"The operator {op.Name} is not read.");

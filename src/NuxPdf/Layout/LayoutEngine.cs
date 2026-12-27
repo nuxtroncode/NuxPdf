@@ -53,8 +53,11 @@ internal sealed class LayoutContext
     /// <summary>The numbers of the pages on which bookmarks and headings landed in the previous pass, as these pages show them.</summary>
     public Dictionary<object, int> KnownPages = new();
     public bool Tagged;
-    /// <summary>The list element each list paragraph belongs to, so neighbouring items share one list.</summary>
-    public Dictionary<Block, PdfStructureElement> Lists = new();
+    /// <summary>
+    /// The list element each list paragraph was put in when it was laid out last beneath that parent, so that the item after it
+    /// shares it. A table that is laid out again has new elements, and a program can add one paragraph in several places.
+    /// </summary>
+    public Dictionary<(PdfStructureElement Parent, Block Item), PdfStructureElement> Lists = new();
     /// <summary>
     /// The words of this pass that are the page count of a run (CountOf) or a page reference to Target. Where the passes
     /// do not settle, the last one writes into them the numbers it came to.
@@ -405,9 +408,11 @@ internal sealed class StackFragment : Fragment
     {
         double paper = g.Page.Box.Height;
         y -= TopSpace;
-        foreach (var piece in _pieces)
+        for (int i = 0; i < _pieces.Count; i++)
         {
+            var piece = _pieces[i];
             y += piece.TopSpace;
+            if (piece is TableRowsFragment { Seen: false }) TableRowsFragment.DrawBackgrounds(TableRowsFragment.From(_pieces, i, x, y), g, rc);
             if (!_drawn || !OffThePaper(piece, y, paper)) piece.Draw(g, x, y, rc);
             y += piece.Height;
         }
@@ -501,7 +506,9 @@ internal sealed class FrameFragment : Fragment
             var c = Children[i];
             if (c.IsPageBreak) continue;
             if (i > 0) cy += c.TopSpace;
-            c.Draw(g, X + LayoutEngine.SidePadding(Padding, W), cy, rc);
+            double cx = X + LayoutEngine.SidePadding(Padding, W);
+            if (c is TableRowsFragment { Seen: false }) TableRowsFragment.DrawBackgrounds(TableRowsFragment.From(Children, i, cx, cy), g, rc);
+            c.Draw(g, cx, cy, rc);
             cy += c.Height;
             // Blank space shows nothing that could be past the edge, and neither does a line without text.
             if (c.Height - c.TrailingSpace > 0.01 && !(c is LineFragment { Marker: null } line && line.Pieces.TrueForAll(piece => string.IsNullOrWhiteSpace(piece.Text) && !piece.IsTab)))
@@ -1102,6 +1109,53 @@ internal abstract class TableRowsFragment : Fragment
     /// repeated header rows. Its cells then have the top edge that those of the first row have.
     /// </summary>
     internal abstract void StartsPart();
+
+    // ---- backgrounds ----------------------------------------------------------------------
+    // A line stands on the edge that two rows share, half in each. So the backgrounds of rows that follow each other are
+    // drawn before the first of them, or that of a row would cover half of the line above it.
+
+    /// <summary>Whether the backgrounds are on the page: they were drawn with those of the row, or of a row above, or of the row this one is in.</summary>
+    internal abstract bool Seen { get; }
+
+    /// <summary>Adds the rows, each with its place, and those of a table that a cell of theirs begins with.</summary>
+    internal abstract void AddRows(List<(RowFragment Row, double X, double Y)> rows, double x, double y, RenderContext? rc);
+
+    /// <summary>The pieces from one on, each with its place, which is given for the first.</summary>
+    internal static IEnumerable<(Fragment Piece, double X, double Y)> From(IReadOnlyList<Fragment> pieces, int first, double x, double y)
+    {
+        for (int i = first; i < pieces.Count; i++)
+        {
+            if (i > first) y += pieces[i].TopSpace;
+            yield return (pieces[i], x, y);
+            y = pieces[i].AddTo(y);
+        }
+    }
+
+    /// <summary>Draws the backgrounds of the rows that the pieces start with. What draws a row that is not <see cref="Seen"/> calls this first.</summary>
+    internal static void DrawBackgrounds(IEnumerable<(Fragment Piece, double X, double Y)> pieces, PdfGraphics g, RenderContext? rc)
+    {
+        var rows = new List<(RowFragment Row, double X, double Y)>();
+        AddRows(pieces, rows, rc);
+        if (!rows.Exists(static at => at.Row.HasBackground)) return;
+        bool tagged = rc?.Tagged == true;
+        if (tagged) g.BeginArtifact();
+        foreach (var (row, x, y) in rows) row.DrawBackground(g, x, y);
+        if (tagged) g.EndMarkedContent();
+    }
+
+    // Tables that follow each other are one here: the space between them may be none. A table that is moved up over the
+    // one before it, by a space below 0, covers that as it always did.
+    protected static void AddRows(IEnumerable<(Fragment Piece, double X, double Y)> pieces, List<(RowFragment Row, double X, double Y)> rows, RenderContext? rc)
+    {
+        double end = double.NegativeInfinity;
+        foreach (var (piece, x, y) in pieces)
+        {
+            if (piece is GapFragment) continue;
+            if (piece is not TableRowsFragment part || y < end - 0.01) return;
+            part.AddRows(rows, x, y, rc);
+            end = y + piece.Height;
+        }
+    }
 }
 
 internal sealed class RowFragment : TableRowsFragment
@@ -1676,11 +1730,37 @@ internal sealed class RowFragment : TableRowsFragment
             if (i > 0) cy += f.TopSpace;
             // What is left of a table that was divided in the cell.
             else if (f is TableRowsFragment rows) rows.StartsPart();
-            f.Draw(g, x + c.X + LayoutEngine.SidePadding(Padding, c.Width), cy, rc);
+            double left = x + c.X + LayoutEngine.SidePadding(Padding, c.Width);
+            if (f is TableRowsFragment { Seen: false }) DrawBackgrounds(From(c.Content, i, left, cy), g, rc);
+            f.Draw(g, left, cy, rc);
             cy = f.AddTo(cy);
         }
         if (rc != null) rc.Container = around;
     }
+
+    private bool _seen;
+    internal override bool Seen => _seen;
+    internal bool HasBackground => Cells.Exists(static c => c.Background != null);
+
+    internal override void AddRows(List<(RowFragment Row, double X, double Y)> rows, double x, double y, RenderContext? rc)
+    {
+        rows.Add((this, x, y));
+        _seen = true;
+        // What is cut off at the edge of its cell is drawn with its cell, backgrounds too.
+        foreach (var c in Cells)
+            if (!c.Clipped && c.Content.Count > 0 && c.Content[0] is TableRowsFragment)
+                AddRows(From(c.Content, 0, x + c.X + LayoutEngine.SidePadding(Padding, c.Width), ContentTop(c, y, rc)), rows, rc);
+    }
+
+    internal void DrawBackground(PdfGraphics g, double x, double y)
+    {
+        foreach (var c in Cells)
+            if (c.Background is { } bg) g.DrawRectangle(null, bg, x + c.X, y, c.Width, c.Height);
+    }
+
+    // Joined rows are kept above the bottom of the page wherever they are drawn.
+    private double ContentTop(CellBox c, double y, RenderContext? rc) =>
+        y + Padding + StartOf(c, ((InGroup ? rc?.PageBottom : rc?.ContentEnd) ?? double.PositiveInfinity) - y);
 
     public override void Draw(PdfGraphics g, double x, double y, RenderContext? rc)
     {
@@ -1694,17 +1774,11 @@ internal sealed class RowFragment : TableRowsFragment
             RowTag.Attach();
             foreach (var c in Cells) c.Tag?.Attach();
         }
-        if (Cells.Any(c => c.Background != null))
-        {
-            if (tagged) g.BeginArtifact();
-            foreach (var c in Cells)
-                if (c.Background is { } bg) g.DrawRectangle(null, bg, x + c.X, y, c.Width, c.Height);
-            if (tagged) g.EndMarkedContent();
-        }
+        // A header row is drawn again on the next page.
+        _seen = false;
         foreach (var c in Cells)
         {
-            // Joined rows are kept above the bottom of the page wherever they are drawn.
-            double cy = y + Padding + StartOf(c, ((InGroup ? rc?.PageBottom : rc?.ContentEnd) ?? double.PositiveInfinity) - y);
+            double cy = ContentTop(c, y, rc);
             if (c.Clipped) DrawClipped(c, g, x, y, cy, rc);
             else DrawContent(c, g, x, cy, rc);
         }
@@ -2576,11 +2650,9 @@ internal static class LayoutEngine
             }
             else if (p.ListMarker is { Length: > 0 })
             {
-                if (!ctx.Lists.TryGetValue(p, out var list))
-                {
-                    if (previous is not Paragraph { ListMarker.Length: > 0 } || !ctx.Lists.TryGetValue(previous, out list)) list = parent.AddChild("L");
-                    ctx.Lists[p] = list;
-                }
+                // The list of the item before it, or a new one: never the one this item had where it was laid out before.
+                if (previous is not Paragraph { ListMarker.Length: > 0 } || !ctx.Lists.TryGetValue((parent, previous), out var list)) list = parent.AddChild("L");
+                ctx.Lists[(parent, p)] = list;
                 var item = list.AddChild("LI");
                 markerTag = item.AddChild("Lbl");
                 tag = item.AddChild("LBody");

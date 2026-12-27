@@ -331,6 +331,42 @@ public static class FontCollectionTests
         Assert.Equal(["QuillSerif-Light", "QuillSerif-SemiBold"], FontsOf(FourStyles(mixed).Render().ToArray()));
     }
 
+    /// <summary>
+    /// Text in an area has the imitated style on each line, as <see cref="PdfGraphics.DrawString"/> gives it (NUXPDF-217). That changes
+    /// nothing else: without the outline and the slant the page is that of the plain font, with the same lines at the same places.
+    /// </summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public static void TextInAnAreaImitatesAMissingStyleOnEachLine(bool bold, bool italic)
+    {
+        var fonts = new PdfFontCollection().AddFile(Asset("DejaVuSans.ttf"));
+        const string text = "Heavy words that go on to a second\u00ADary line, a third one and\ta last\none. Averylongwordthatiscutinsideofit";
+        foreach (var alignment in Enum.GetValues<TextAlignment>())
+            foreach (var vertical in Enum.GetValues<VerticalAlignment>())
+            {
+                (string Content, double Height) Drawn(PdfFont font)
+                {
+                    var pdf = new PdfDocument();
+                    double height = pdf.AddPage().Graphics.DrawText(text, font, PdfColor.Black, new PdfRect(50, 50, 120, 300), alignment, vertical);
+                    return (ContentOf(RoundTrip(pdf).Pages[0]), height);
+                }
+                var plain = Drawn(new PdfFont(fonts.GetFace("DejaVu Sans"), 14));
+                var styled = Drawn(fonts.GetFont("DejaVu Sans", 14, bold, italic));
+                int runs = Count(plain.Content, "BT ");
+                True(runs >= 6, $"{alignment}: {runs} runs");
+                Equal(bold ? runs : 0, Count(styled.Content, ImitatedBold), $"{alignment}, {vertical}: runs that are outlined;");
+                Equal(italic ? runs : 0, Count(styled.Content, ImitatedItalic), $"{alignment}, {vertical}: runs that are slanted;");
+                Equal(plain.Height, styled.Height, $"{alignment}, {vertical}: the height;");
+                string without = styled.Content.Replace("0 0 0 RG 0.42 w 2 Tr ", "").Replace(" 0 Tr ET", " ET").Replace(ImitatedItalic, "0");
+                Equal(plain.Content, without, $"{alignment}, {vertical}: the rest;");
+            }
+
+        static int Count(string content, string what) => content.Split(what).Length - 1;
+    }
+
     [Fact]
     public static void RegularAndBoldAreChosenByWeight()
     {
