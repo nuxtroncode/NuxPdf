@@ -26,7 +26,8 @@ if ! perl -MIO::Uncompress::Unzip -MIO::Compress::Zip -e 1 2> /dev/null; then
 fi
 
 core="NuxPdf.$version.nupkg"
-run() { bash "$here/test-installed-package.sh" "$@" > "$work/output" 2> "$work/errors"; }
+framework=net10.0 # of the project the packages are installed into
+run() { bash "$here/test-installed-package.sh" "$@" "$framework" > "$work/output" 2> "$work/errors"; }
 
 # accepted <what is tested> <folder>
 accepted() {
@@ -112,6 +113,14 @@ refused "a page with one letter changed" "$broken" "$version" "docs/guide/tables
 broken=$(copy)
 change "$broken/$core" remove AGENTS.md
 refused "a package without AGENTS.md" "$broken" "$version" "AGENTS.md at the root of the installed package is not the repository's"
+
+# Without its build for .NET 11, the package still installs into a project for .NET 11, which then takes the other build.
+broken=$(copy)
+change "$broken/$core" remove lib/net11.0/NuxPdf.dll
+change "$broken/$core" remove lib/net11.0/NuxPdf.xml
+framework=net11.0
+refused "a package without the build for .NET 11" "$broken" "$version" "a project for net11.0 does not take lib/net11.0/NuxPdf.dll of the package. It took: \"lib/net10.0/NuxPdf.dll\""
+framework=net10.0
 
 echo '<?xml version="1.0"?><doc><members /></doc>' > "$work/comments.xml"
 broken=$(copy)

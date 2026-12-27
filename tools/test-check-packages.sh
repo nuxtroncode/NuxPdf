@@ -81,6 +81,7 @@ files=("NuxPdf.$version.nupkg" "NuxPdf.$version.snupkg" "NuxPdf.Fonts.$version.n
 id_of() { echo "${1%".$version."*}"; }
 core="NuxPdf.$version.nupkg"
 fonts="NuxPdf.Fonts.$version.nupkg"
+frameworks=(net10.0 net11.0) # the builds NuxPdf holds; NuxPdf.Fonts holds the first
 all=(--version "$version" --commit "$commit" --repository "$repository")
 : > "$work/empty"
 echo "not what the build made" > "$work/evil"
@@ -145,10 +146,35 @@ refused "a file name that gives another version than the package" "its name must
 # What a package holds: the files of its kind, each by its exact name, and no other. NuGet puts
 # every file under lib/ into the project that installs the package.
 for file in "${files[@]}"; do
-  broken=$(copy)
-  change "$broken/$file" add lib/net10.0/Evil.dll "$work/evil"
-  refused "$file with one more assembly" "$file holds 'lib/net10.0/Evil.dll', which does not belong" "$broken" --version "$version"
+  for framework in "${frameworks[@]}"; do
+    broken=$(copy)
+    change "$broken/$file" add "lib/$framework/Evil.dll" "$work/evil"
+    refused "$file with one more assembly for $framework" "$file holds 'lib/$framework/Evil.dll', which does not belong" "$broken" --version "$version"
+  done
 done
+
+# Both builds, each in its own folder, and the fonts once.
+for framework in "${frameworks[@]}"; do
+  for name in NuxPdf.dll NuxPdf.xml; do
+    broken=$(copy)
+    change "$broken/$core" remove "lib/$framework/$name"
+    refused "a package without $name for $framework" "$core has no lib/$framework/$name" "$broken" --version "$version"
+  done
+  broken=$(copy)
+  change "$broken/NuxPdf.$version.snupkg" remove "lib/$framework/NuxPdf.pdb"
+  refused "a symbols package without the symbols for $framework" "NuxPdf.$version.snupkg has no lib/$framework/NuxPdf.pdb" "$broken" --version "$version"
+  for other in "${frameworks[@]}"; do
+    [ "$other" = "$framework" ] && continue
+    broken=$(copy)
+    unzip -p "$broken/$core" "lib/$other/NuxPdf.dll" > "$work/other"
+    change "$broken/$core" replace "lib/$framework/NuxPdf.dll" "$work/other"
+    refused "the build for $other in the folder for $framework" "lib/$framework/NuxPdf.dll in $core was not built for $framework" "$broken" --version "$version"
+  done
+done
+broken=$(copy)
+unzip -p "$broken/$fonts" lib/net10.0/NuxPdf.Fonts.dll > "$work/other"
+change "$broken/$fonts" add lib/net11.0/NuxPdf.Fonts.dll "$work/other"
+refused "the fonts package with the font files twice" "$fonts holds 'lib/net11.0/NuxPdf.Fonts.dll', which does not belong" "$broken" --version "$version"
 
 # more <what is tested> <name of the file that is put into the NuxPdf package>
 more() {
@@ -185,8 +211,8 @@ change "$broken/$fonts" remove licenses/OFL-Tinos.txt
 refused "the fonts package without one of its licence texts" "$fonts has no licenses/OFL-Tinos.txt" "$broken" --version "$version"
 
 broken=$(copy)
-change "$broken/NuxPdf.$version.snupkg" remove lib/net10.0/NuxPdf.pdb
-refused "a symbols package without symbols" "NuxPdf.$version.snupkg has no lib/net10.0/NuxPdf.pdb" "$broken" --version "$version"
+change "$broken/NuxPdf.Fonts.$version.snupkg" remove lib/net10.0/NuxPdf.Fonts.pdb
+refused "the fonts' symbols package without symbols" "NuxPdf.Fonts.$version.snupkg has no lib/net10.0/NuxPdf.Fonts.pdb" "$broken" --version "$version"
 
 # The one file whose name NuGet chooses, the package's properties: a package has it once, and
 # nothing else lies in its folder.
@@ -246,7 +272,7 @@ for name in LICENSE THIRD-PARTY-NOTICES.md; do
   unzip -p "$broken/$core" "$name" > "$work/changed"
   echo "one more line" >> "$work/changed"
   change "$broken/$core" replace "$name" "$work/changed"
-  refused "$name with other words than in the assembly" "NuxPdf.dll does not hold $name as it is in $core" "$broken" --version "$version"
+  refused "$name with other words than in the assembly" "NuxPdf.dll for net10.0 does not hold $name as it is in $core" "$broken" --version "$version"
 done
 
 broken=$(copy)
@@ -338,7 +364,7 @@ copy_of_repository() {
   cp "$repository/README.md" "$repository/THIRD-PARTY-NOTICES.md" "$repository/LICENSE" "$work/repository/"
   cp "$repository/src/nux-pdf-icon-128.png" "$work/repository/src/"
   cp -r "$repository/docs/guide" "$repository/docs/package" "$work/repository/docs/"
-  cp -r "$repository/src/NuxPdf/bin/Release/net10.0" "$work/repository/src/NuxPdf/bin/Release/"
+  for framework in "${frameworks[@]}"; do cp -r "$repository/src/NuxPdf/bin/Release/$framework" "$work/repository/src/NuxPdf/bin/Release/"; done
   cp -r "$repository/src/NuxPdf.Fonts/bin/Release/net10.0" "$work/repository/src/NuxPdf.Fonts/bin/Release/"
   cp -r "$repository/src/NuxPdf.Fonts/fonts/licenses" "$work/repository/src/NuxPdf.Fonts/fonts/"
   cp "$repository/src/NuxPdf.Fonts/README.md" "$work/repository/src/NuxPdf.Fonts/"
@@ -367,9 +393,9 @@ rm "${elsewhere:?}/docs/package/AGENTS.md"
 refused "AGENTS.md in the package and not where the repository keeps it" "AGENTS.md in $core cannot be compared" "$good" --repository "$elsewhere"
 
 # With the repository the packages were built in: each file is the one the build made.
-for entry in "$core lib/net10.0/NuxPdf.dll" "$core lib/net10.0/NuxPdf.xml" "$core README.md" \
+for entry in "$core lib/net10.0/NuxPdf.dll" "$core lib/net11.0/NuxPdf.dll" "$core lib/net10.0/NuxPdf.xml" "$core lib/net11.0/NuxPdf.xml" "$core README.md" \
   "$core AGENTS.md" "$core THIRD-PARTY-NOTICES.md" "$core LICENSE" "$core nux-pdf-icon-128.png" "$core docs/guide/index.md" "$core docs/guide/ai-assistants.md" \
-  "NuxPdf.$version.snupkg lib/net10.0/NuxPdf.pdb" "$fonts lib/net10.0/NuxPdf.Fonts.dll" \
+  "NuxPdf.$version.snupkg lib/net10.0/NuxPdf.pdb" "NuxPdf.$version.snupkg lib/net11.0/NuxPdf.pdb" "$fonts lib/net10.0/NuxPdf.Fonts.dll" \
   "$fonts licenses/OFL-Arimo.txt" "$fonts README.md" "$fonts LICENSE" "$fonts nux-pdf-icon-128.png" "NuxPdf.Fonts.$version.snupkg lib/net10.0/NuxPdf.Fonts.pdb"; do
   file=${entry%% *}
   name=${entry#* }
@@ -382,35 +408,41 @@ done
 
 # The documentation file describes what a program can use, all of it and nothing else. Each change is
 # made in the text of the file, so that the case does not lean on what wrote it.
-# documented <perl expression>: prints a folder with the packages, the documentation file changed.
+# documented <perl expression>: prints a folder with the packages, the documentation file of $framework changed.
 documented() {
   local folder; folder=$(copy)
-  unzip -p "$folder/$core" lib/net10.0/NuxPdf.xml > "$work/before"
+  unzip -p "$folder/$core" "lib/$framework/NuxPdf.xml" > "$work/before"
   perl -0pe "$1" "$work/before" > "$work/after"
   if cmp -s "$work/before" "$work/after"; then problem "the test could not change NuxPdf.xml with $1"; fi
-  change "$folder/$core" replace lib/net10.0/NuxPdf.xml "$work/after"
+  change "$folder/$core" replace "lib/$framework/NuxPdf.xml" "$work/after"
   echo "$folder"
 }
-described="lib/net10.0/NuxPdf.xml in $core"
-broken=$(documented 's|(<members>)|$1<member name="P:NuxPdf.PdfFontFace.CapHeight"><summary>x</summary></member>|')
-refused "an internal member of a public class in the documentation file" \
-  "$described describes what a program cannot use: P:NuxPdf.PdfFontFace.CapHeight" "$broken" --version "$version"
-broken=$(documented 's|(<members>)|$1<member name="T:NuxPdf.ChunkedBuffer"><summary>x</summary></member>|')
-refused "an internal class in the documentation file" \
-  "$described describes what a program cannot use: T:NuxPdf.ChunkedBuffer" "$broken" --version "$version"
-broken=$(documented 's|<member name="M:NuxPdf\.PdfDocument\.Open\(System\.String,System\.String\)">.*?</member>||s')
-refused "a public method without its description" \
-  "$described has no description of what a program can use: M:NuxPdf.PdfDocument.Open(System.String,System.String)" "$broken" --version "$version"
-broken=$(documented 's|<member name="T:NuxPdf\.PdfPage">.*?</member>||s')
-refused "a public class without its description" \
-  "$described has no description of what a program can use: T:NuxPdf.PdfPage" "$broken" --version "$version"
-broken=$(documented 's|(<member name="T:NuxPdf\.PdfPage">.*?</member>)|$1$1|s')
-refused "a public class described twice" "$described describes more than once: T:NuxPdf.PdfPage" "$broken" --version "$version"
-broken=$(documented 's|(<member name="T:NuxPdf\.PdfPage">)|$1<see cref="P:NuxPdf.PdfFontFace.CapHeight" />|')
-refused "a description that refers to an internal member" \
-  "$described refers to what a program cannot use: P:NuxPdf.PdfFontFace.CapHeight in the description of T:NuxPdf.PdfPage" "$broken" --version "$version"
-broken=$(documented 's|</doc>||')
-refused "a documentation file that is not XML" "$described cannot be compared with the assembly" "$broken" --version "$version"
+for framework in "${frameworks[@]}"; do
+  described="lib/$framework/NuxPdf.xml in $core"
+  broken=$(documented 's|(<members>)|$1<member name="P:NuxPdf.PdfFontFace.CapHeight"><summary>x</summary></member>|')
+  refused "an internal member of a public class in the documentation file" \
+    "$described describes what a program cannot use: P:NuxPdf.PdfFontFace.CapHeight" "$broken" --version "$version"
+  broken=$(documented 's|(<members>)|$1<member name="T:NuxPdf.ChunkedBuffer"><summary>x</summary></member>|')
+  refused "an internal class in the documentation file" \
+    "$described describes what a program cannot use: T:NuxPdf.ChunkedBuffer" "$broken" --version "$version"
+  broken=$(documented 's|<member name="M:NuxPdf\.PdfDocument\.Open\(System\.String,System\.String\)">.*?</member>||s')
+  refused "a public method without its description" \
+    "$described has no description of what a program can use: M:NuxPdf.PdfDocument.Open(System.String,System.String)" "$broken" --version "$version"
+  broken=$(documented 's|<member name="T:NuxPdf\.PdfPage">.*?</member>||s')
+  refused "a public class without its description" \
+    "$described has no description of what a program can use: T:NuxPdf.PdfPage" "$broken" --version "$version"
+  broken=$(documented 's|(<member name="T:NuxPdf\.PdfPage">.*?</member>)|$1$1|s')
+  refused "a public class described twice" "$described describes more than once: T:NuxPdf.PdfPage" "$broken" --version "$version"
+  broken=$(documented 's|(<member name="T:NuxPdf\.PdfPage">)|$1<see cref="P:NuxPdf.PdfFontFace.CapHeight" />|')
+  refused "a description that refers to an internal member" \
+    "$described refers to what a program cannot use: P:NuxPdf.PdfFontFace.CapHeight in the description of T:NuxPdf.PdfPage" "$broken" --version "$version"
+  broken=$(documented 's|</doc>||')
+  refused "a documentation file that is not XML" "$described cannot be compared with the assembly" "$broken" --version "$version"
+done
+# A description that is right by itself and other than that of the other build: as when a public name were in one build only.
+framework=net11.0
+broken=$(documented 's|(<member name="T:NuxPdf\.PdfPage">\s*<summary>)|$1x|')
+refused "another description for one build than for the other" "lib/net11.0/NuxPdf.xml in $core is not the same as for net10.0" "$broken" --version "$version"
 
 # nuget.org goes by the id inside a package, so a file with the right name and another package
 # inside would be published as that other package.
@@ -524,15 +556,38 @@ refused "NuxPdf depending on another package" "must depend on exactly NuxPdf.Fon
 
 broken=$(copy)
 edit "$broken" "$core" NuxPdf 's|\(<dependency id="NuxPdf.Fonts"[^>]*>\)|\1<dependency id="Other" version="1.0.0" />|'
-refused "two dependencies on one line" "must have exactly one dependency, found 2" "$broken" --version "$version"
+refused "two dependencies on one line" "must have exactly one dependency for net10.0, found 2" "$broken" --version "$version"
 
 broken=$(copy)
 edit "$broken" "$core" NuxPdf 's|</dependencies>|<group targetFramework="netstandard2.0" /></dependencies>|'
-refused "a second group of dependencies, with nothing in it" "<dependencies> must hold <group> once. It holds 2" "$broken" --version "$version"
+refused "one more group of dependencies, with nothing in it" "the dependencies must be for net10.0 and net11.0, each once, and for nothing else" "$broken" --version "$version"
 
 broken=$(copy)
 edit "$broken" "$core" NuxPdf 's|<group targetFramework="net10.0">|<group targetFramework="net9.0">|'
-refused "the dependency for another framework" "the dependencies must be for net10.0" "$broken" --version "$version"
+refused "the dependency for another framework" "the dependencies must be for net10.0 and net11.0" "$broken" --version "$version"
+
+# What Visual Studio and nuget.org show as the frameworks of the package: one group for each build.
+for framework in "${frameworks[@]}"; do
+  broken=$(copy)
+  edit "$broken" "$core" NuxPdf "/<group targetFramework=\"$framework\">/,/<\/group>/d"
+  refused "a description that does not name $framework" "the dependencies must be for net10.0 and net11.0" "$broken" --version "$version"
+
+  # In the group of one build only, what is refused in all of them further up.
+  broken=$(copy)
+  edit "$broken" "$core" NuxPdf "/<group targetFramework=\"$framework\">/,/<\/group>/s|<dependency .*/>||"
+  refused "a build for $framework that does not ask for the fonts" "must have exactly one dependency for $framework, found 0" "$broken" --version "$version"
+  broken=$(copy)
+  edit "$broken" "$core" NuxPdf "/<group targetFramework=\"$framework\">/,/<\/group>/s|version=\"[^\"]*\"|version=\"$version\"|"
+  refused "a build for $framework that takes later fonts too" "must depend on exactly NuxPdf.Fonts $version" "$broken" --version "$version"
+done
+
+broken=$(copy)
+edit "$broken" "$core" NuxPdf 's|<group targetFramework="net11.0">|<group targetFramework="net10.0">|'
+refused "two groups for one framework" "the dependencies must be for net10.0 and net11.0, each once" "$broken" --version "$version"
+
+broken=$(copy)
+edit "$broken" "$core" NuxPdf 's|<dependencies>|<dependencies><dependency id="Other" version="1.0.0" />|'
+refused "a dependency beside the groups" "<dependencies> holds something that is not a <group>" "$broken" --version "$version"
 
 broken=$(copy)
 edit "$broken" "$core" NuxPdf 's|</metadata>|<dependencies /></metadata>|'
