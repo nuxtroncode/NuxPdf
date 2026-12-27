@@ -59,13 +59,17 @@ public readonly record struct PdfColor
     public static PdfColor FromRgb(byte r, byte g, byte b) => new(r / 255.0, g / 255.0, b / 255.0);
 
     /// <summary>Parses "#RRGGBB" or "RRGGBB".</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="hex"/> is null.</exception>
+    /// <exception cref="FormatException">The text is anything else: six hexadecimal digits, with one # before them or none, are a color.</exception>
     public static PdfColor FromHex(string hex)
     {
         ArgumentNullException.ThrowIfNull(hex);
-        string digits = hex.TrimStart('#');
+        string digits = hex.StartsWith('#') ? hex[1..] : hex;
         // The parser of numbers takes spaces, and NUL characters at the end, as if they were not there.
         if (digits.Length == 6 && digits.All(char.IsAsciiHexDigit)) return FromRgb(Part(0), Part(2), Part(4));
         string shown = hex.Length <= 20 ? hex : hex[..(char.IsHighSurrogate(hex[19]) ? 19 : 20)] + "...";
+        // As in the messages about a file: what would break the line or steer what shows the message is shown as '?'.
+        shown = PdfForm.Cut(shown);
         throw new FormatException($"'{shown}' is not a color. Give six hexadecimal digits, with or without #, as #1A2B3C.");
 
         byte Part(int at) => byte.Parse(digits.AsSpan(at, 2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture);

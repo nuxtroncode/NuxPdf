@@ -59,7 +59,7 @@ pdf.Save("drawing.pdf");
   that of its pixels, unless the file states another resolution across than down.
 - A `PdfPen` is a color and a line width, and can have a `DashPattern`. Pass `null` for the pen to
   fill a shape without an outline, or `null` for the fill to draw only the outline.
-- Colors: `PdfColor.FromHex("#1F3A5F")`, `PdfColor.FromRgb(31, 58, 95)` (parts from 0 to 255), `PdfColor.FromGray(0.5)`, and
+- Colors: `PdfColor.FromHex("#1F3A5F")` (six digits, with one `#` or none), `PdfColor.FromRgb(31, 58, 95)` (parts from 0 to 255), `PdfColor.FromGray(0.5)`, and
   names such as `PdfColor.Black`.
 
 | To draw | Use |

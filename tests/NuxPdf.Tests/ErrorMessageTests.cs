@@ -247,8 +247,12 @@ public static class ErrorMessageTests
     [InlineData("12345 ", "'12345 ' is not a color.")]
     [InlineData("1234 5", "'1234 5' is not a color.")]
     [InlineData("#1 2 3 ", "'#1 2 3 ' is not a color.")]
-    [InlineData("12345\t", "'12345\t' is not a color.")]
-    [InlineData("1\u00002\u00003\u0000", "is not a color.")]
+    [InlineData("12345\t", "'12345?' is not a color.")]
+    [InlineData("1\u00002\u00003\u0000", "'1?2?3?' is not a color.")]
+    [InlineData("12\u202834\u2029\n", "'12?34??' is not a color.")]
+    [InlineData("##1A2B3C", "'##1A2B3C' is not a color.")]
+    [InlineData("######1A2B3C", "'######1A2B3C' is not a color.")]
+    [InlineData("1A2B3C#", "'1A2B3C#' is not a color.")]
     [InlineData("0x1234", "'0x1234' is not a color.")]
     [InlineData("\uFF11\uFF12\uFF13\uFF14\uFF15\uFF16", "'\uFF11\uFF12\uFF13\uFF14\uFF15\uFF16' is not a color.")]
     [InlineData("#0123456789012345678901234567890", "'#0123456789012345678...' is not a color.")]
@@ -262,7 +266,7 @@ public static class ErrorMessageTests
     [Fact]
     public static void WhatWasAColorStillIs()
     {
-        foreach (string hex in new[] { "#1A2B3C", "1a2b3c", "##1A2B3C" })
+        foreach (string hex in new[] { "#1A2B3C", "1a2b3c" })
             Assert.Equal(PdfColor.FromRgb(0x1A, 0x2B, 0x3C), PdfColor.FromHex(hex));
     }
 
