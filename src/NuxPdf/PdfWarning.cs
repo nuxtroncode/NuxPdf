@@ -111,8 +111,10 @@ public enum PdfWarningKind
     /// Saving copies a stream as it is, so the file that is saved has the same damage.
     /// <para>Also: pages share one list of pictures, forms and fonts, some of them were removed or not imported, and
     /// NuxPdf could not tell what the others use of it. Everything in the list was kept, so what the pages that are not
-    /// there showed may still be in the file. The same is told when a form object that an earlier import brought gets
-    /// back everything its own list names, in a later import from a document that may have been changed in between.</para>
+    /// there showed may still be in the file. Or the settings of the form fields name, in a list of their own, a picture, a form or
+    /// a pattern that only such a page showed: it was kept, as a field may need it. The same is told when a form object that
+    /// an earlier import brought gets back everything its own list names, in a later import from a document that may have
+    /// been changed in between.</para>
     /// </summary>
     StreamNotDecoded,
     /// <summary>

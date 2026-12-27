@@ -310,9 +310,12 @@ object a full copy of that list. NuxPdf sees that too:
   it out, import all the pages in one call, or import before your program takes a page or another object
   from the source, or open the source again for the later import.
 
+The settings of form fields can name pictures, form objects and patterns in a list of their own. Those stay, as
+a field may need them. Where one of them was shown only by a page that is left out, a warning of the kind
+`StreamNotDecoded` says so, with `Strict` too.
+
 Still kept, without a warning: what form objects of different pages share only among themselves, when no
-page's own list names it; a form object that a list names and no page shows, with what it shows; and what
-the settings of form fields name in a list of their own.
+page's own list names it; and a form object that a list names and no page shows, with what it shows.
 
 To pass on one page without any of that, draw it on a page of a new document with `DrawPage`, which takes
 along only what the page shows. Links and form fields are not drawn.
