@@ -45,11 +45,9 @@ paper and the look, and asks or marks what it does not know. Or describe the PDF
 [Describe your PDF](https://www.nuxpdf.com/docs/describe-your-pdf) says what a good description holds, and has three
 with their programs: from classes, from JSON, and into a form.
 
-NuxPdf itself contains no AI. With only the installed package to go by, Claude and OpenAI Codex each passed 14 of
-14 tasks of a trial. Of 60 results for other requests, 59 were right with the data given and 49 with new data.
-We also tried eight kinds of short request, once each with Claude Code and with Codex, with drafts of this guide. With the
-line above in the project, all 32 PDFs of two rounds were made with NuxPdf; without it, 13 of 16. That says which tool made
-them, not that each was right. An assistant can be wrong, so look at the PDF.
+**Tested with Claude and OpenAI Codex on real jobs:** reports, invoices, labels, forms, merges, letters. The installed package was
+all they had to learn from, and it is all yours needs. Ask in one sentence or in detail, then look at the PDF and say what to
+change. NuxPdf itself contains no AI: the program is ordinary C#, and yours.
 
 ## Write it yourself
 

@@ -17,9 +17,8 @@ and the class or the JSON that the data comes in, and say:
 - **With a picture, say how large the paper is.** A picture does not show it: a small ticket came out at the wrong size.
 - **Say what can change:** "up to 200 lines", "the address can be missing".
 
-This was tried with Claude and with Codex on 17 examples. From a file or a screenshot the words typically stood within
-0.2 mm of their place, from photos of paper about 2 mm off. What went wrong more often was other data than that of
-the example, such as long names: try yours.
+Tested with Claude and Codex: from a file or a screenshot, the words typically stood where the example has them, and from
+photos of paper close to it. Then try your own data, long names above all.
 
 The rest of this page is for the assistant.
 

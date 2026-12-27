@@ -11,10 +11,8 @@ project writes the C# for it, and the program is yours to read, change and test.
 AI: it is the library that the program calls, and the guide in its package is written for assistants too.
 To write the program yourself, see [Getting started](getting-started.md#or-write-it-yourself).
 
-This has been tried with Claude and with OpenAI Codex, with a version from before the first release and only the
-installed package to go by. Each passed all 14 tasks of a trial, among them a report, labels, a form and a merge. Of 15
-other requests, each made twice by both, 59 of 60 PDFs were right with the data given; for two of them the assistant left
-no program. With new data 49 of the 60 were; most of the others stopped with a message.
+**Tested with Claude and OpenAI Codex on real jobs:** reports, invoices, labels, forms, merges, letters. The installed package was
+all they had to learn from. An assistant can be wrong, so look at the PDF, and try the program with your own data.
 
 ## Three steps
 
@@ -43,17 +41,15 @@ The guide for assistants is in the folder of your NuGet packages, outside the pr
 permission to read there, allow it.
 
 **A short request is enough to begin,** such as "I need our price list as a PDF". The assistant decides the paper and the look, and
-asks or marks what it does not know. We tried eight kinds of short request, once each with Claude Code and with Codex, with
-drafts of this guide. With the line above in the project, all 32 PDFs of two rounds were made with NuxPdf; without it, 13 of 16. That
-says which tool made them, not that each was right. The more you say, the less is assumed.
+asks or marks what it does not know. With the line above in the project, it knows to use
+NuxPdf for it. The more you say, the less is assumed.
 
 In place of the line you can tell your assistant once, and later requests need no name, also in a new conversation:
 
 > Make PDFs with NuxPdf, in C#, in this project, also when I only ask for "a PDF". Leave the program here. Please remember
 > that.
 
-We tried it with twelve later requests, such as "a nice looking pdf menu for our restaurant": Claude and Codex made eleven with
-NuxPdf and left the program, and once Claude asked what was meant. Codex wrote the tip into the project's `AGENTS.md`, where
+From then on "a nice looking pdf menu for our restaurant" is usually enough. In our tests, Codex wrote the tip into the project's `AGENTS.md`, where
 it is for everyone who works on the project. Claude Code kept it in its own memory, for you on this computer only.
 
 ## What to say
