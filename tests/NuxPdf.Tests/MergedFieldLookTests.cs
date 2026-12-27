@@ -468,7 +468,8 @@ public static class MergedFieldLookTests
         doc.ImportPages(paged, 0, 1);
         doc.ImportPages(Source("a_2"));
         doc.ImportPages(paged, 1, 2);
-        Equal("a a_3 a_2 a_4 b a_5 b_2 a_2_3 a_2_2", Names());
+        doc.ImportPages(Source("b_2"));
+        Equal("a a_3 a_2 a_4 b a_5 b_2 a_2_3 a_2_2 b_2_2", Names());
         doc.RemovePage(2);
         doc.ImportPages(Source("a"));
         doc.Form!["b"].Dictionary.SetText("T", "a_9");

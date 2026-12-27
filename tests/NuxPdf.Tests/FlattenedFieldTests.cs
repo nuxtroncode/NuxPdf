@@ -543,10 +543,12 @@ public static class FlattenedFieldTests
     {
         const string InIt = "<</Type /MCR /Pg 3 0 R /Stm 16 0 R /MCID 0>>", Other = "<</Type /MCR /Pg 3 0 R /Stm 17 0 R /MCID 0>>";
         const string Form = "/Type /XObject /Subtype /Form /BBox [0 0 200 20]";
-        var doc = Flattened(File(tags: "/K 15 0 R", root: "0 15 0 R 1 [15 0 R]", name: "/V (Eva) /AP <</N 16 0 R>>", ofPage: "/Mine 1 /Resources <</XObject <</Other 17 0 R>>>>",
+        var doc = PdfDocument.Open(File(tags: "/K 15 0 R", root: "0 15 0 R 1 [15 0 R]", name: "/V (Eva) /AP <</N 16 0 R>>", ofPage: "/Mine 1 /Resources <</XObject <</Other 17 0 R>>>>",
             more: [$"{Element} [{InIt} {Name} {Other}]>>", RawPdf.Stream(Form + " /StructParents 1", "/Span <</MCID 0>> BDC 0 0 9 9 re f EMC"u8.ToArray()), RawPdf.Stream(Form, "/Span <</MCID 0>> BDC 0 0 9 9 re f EMC"u8.ToArray())]));
+        doc.Form!.Flatten();
+        doc = PdfDocument.Open(Saved(doc));
         var kids = doc.Catalog.GetDict("StructTreeRoot")!.GetDict("K")!.GetArray("K")!;
-        Equal("n1 s", string.Join(' ', kids.Items.Select(kid => kid.Resolve() is PdfNumber number ? "n" + number.AsInt : "s")).Replace("n0", "n1", StringComparison.Ordinal), "the drawing and the other content:");
+        Equal("page stream", string.Join(' ', kids.Items.Select(kid => kid.Resolve() is PdfNumber ? "page" : "stream")), "the drawing and the other content:");
     }
 
     /// <summary>A private entry names a drawing of a field, and the field has the list of its drawings as an object of its own.</summary>
