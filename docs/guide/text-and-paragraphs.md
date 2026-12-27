@@ -581,8 +581,8 @@ there; set `Alignment = TextAlignment.Left` on the cells to keep them left-align
   can a list item, which is a paragraph.
 - In [RTF output](#rtf-output-is-experimental) each paragraph is written with the formatting of its
   style and names the style. The styles you added are in the file's list of styles under their names,
-  each with its formatting. A table inside a table cell is written there as plain lines of text, so its
-  paragraphs lose their styles and list markers, and its pictures are left out.
+  each with its formatting. That is so in a table inside a table cell too, which is written as a nested table
+  with its list markers and pictures.
 
 ## Headings and their styles
 

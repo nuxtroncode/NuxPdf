@@ -1113,13 +1113,42 @@ public sealed class Document
             bool NeverFitsBeneathHeader(Fragment f) => f is RowFragment { ExactHeight: not null, CanSplit: false } && HeaderHeight(f) is > 0 and var above && above < bottom - top && above + f.Height > bottom - top + 0.01;
 
             // Whether such a row comes first beneath its header rows, and these start the page. Another page would have
-            // them in the same place: the row is placed here, so that they are not alone on this one.
-            bool SameOnNextPage(List<Fragment> fragments, int i) =>
-                i > 0 && NeverFitsBeneathHeader(fragments[i]) && ReferenceEquals(fragments[i - 1], fragments[i].RepeatOnNewPage![^1]) && y <= top + HeaderHeight(fragments[i]) + 0.01;
+            // them in the same place: the row is placed here, so that they are not alone on this one. So is a header row
+            // that would go on to the next page with the row, without the header rows above it, where the row is no lower
+            // than these: the pages after it have as much room for the rest of the table then as that page would have.
+            bool SameOnNextPage(List<Fragment> fragments, int i)
+            {
+                if (i == 0) return false;
+                if (NeverFitsBeneathHeader(fragments[i]))
+                    return ReferenceEquals(fragments[i - 1], fragments[i].RepeatOnNewPage![^1]) && y <= top + HeaderHeight(fragments[i]) + 0.01;
+                if (fragments[i] is not RowFragment { RepeatOnNewPage: null }) return false;
+                double above = 0;
+                for (int k = 0; k < i; k++) if ((above += fragments[k].Height) > bottom - top) return false;
+                return y <= top + above + 0.01 && RowBeneathHeader(fragments) is var row && row > i && above <= fragments[row].Height + 0.01;
+            }
 
-            // Whether the fragments start with header rows above such a row: they start a page.
-            bool HeaderStartsPage(List<Fragment> fragments) =>
-                fragments.Find(static f => f.RepeatOnNewPage != null) is { } first && NeverFitsBeneathHeader(first);
+            // Whether the fragments start with header rows above such a row, and these start a page. They do not where
+            // the last of them fit on a page with the row and the others beneath what this page holds: the header rows are
+            // divided there, and no page is added for them.
+            bool HeaderStartsPage(List<Fragment> fragments)
+            {
+                int row = RowBeneathHeader(fragments);
+                double above = 0;
+                for (int k = 1; k < row; k++)
+                {
+                    above += fragments[k - 1].Height;
+                    if (Fragment.LeadingKeepHeight(fragments, k, out _) <= bottom - top + 0.01)
+                        return above <= fragments[row].Height + 0.01 && y + fragments[0].TopSpace + above > bottom + 0.01;
+                }
+                return row > 0;
+            }
+
+            // The place of the first row beneath the header rows that the fragments start with, where it is such a row; else -1.
+            int RowBeneathHeader(List<Fragment> fragments)
+            {
+                int row = fragments.FindIndex(static f => f.RepeatOnNewPage != null);
+                return row > 0 && row == fragments[row].RepeatOnNewPage!.Count && NeverFitsBeneathHeader(fragments[row]) ? row : -1;
+            }
 
             for (int b = 0; b < blocks.Count; b++)
             {

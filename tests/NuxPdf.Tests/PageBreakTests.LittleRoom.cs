@@ -64,6 +64,50 @@ public static partial class PageBreakTests
         if (height > 150) Equal(text ? 2 : 1, doc.Warnings[0].PageNumber, "the page of the warning:");
     }
 
+    // The page has 200 points; 0 is a header row of natural height, about 20.7.
+    [Theory]
+    [InlineData(0, 170, new double[] { 50 }, "H1 A1 | H1 B1")]
+    [InlineData(0, 150, new double[] { 0 }, "H1 A1 B1")]
+    [InlineData(0, 185, new double[] { 0 }, "H1 A1 | H1 B1")]
+    [InlineData(0, 160, new double[] { 50, 0 }, "H2 A1 | H2 B1")]
+    [InlineData(0, 160, new double[] { 0, 50 }, "H2 A1 | H2 B1")]
+    [InlineData(0, 190, new double[] { 50, 0 }, "H2 A1 | H2 B1")]
+    [InlineData(0, 140, new double[] { 50, 0, 0 }, "H3 A1 | H3 B1")]
+    [InlineData(0, 160, new double[] { 30, 30, 30 }, "H3 A1 | H3 B1")]
+    // The text takes 63 points: the first header rows stay beneath it, as they did, and no page is added for them.
+    [InlineData(5, 158, new double[] { 50, 0 }, "T5 H1 | H1 A1 B1")]
+    [InlineData(5, 160, new double[] { 30, 30, 30 }, "T5 H2 | H1 A1 | H3 B1")]
+    [InlineData(5, 190, new double[] { 50, 0 }, "T5 | H2 A1 | H2 B1")]
+    // It takes 177: they do not fit beneath it.
+    [InlineData(14, 160, new double[] { 50, 0 }, "T14 | H2 A1 | H2 B1")]
+    [InlineData(14, 140, new double[] { 0, 0, 50 }, "T14 | H3 A1 | H3 B1")]
+    public static void NoPageHoldsOnlyHeaderRowsAboveSuchARow(int lines, double height, double[] headers, string expected)
+    {
+        var doc = Doc(out var s, height: 240);
+        if (lines > 0) s.AddParagraph(Lines("T", lines)).SpaceAfter = 0;
+        var t = OneColumn(s);
+        for (int i = 0; i < headers.Length; i++) t.AddHeaderRow($"H{i + 1}").Height = headers[i] > 0 ? headers[i] : null;
+        t.AddRow("A1").Height = height;
+        t.AddRow("B1");
+        Equal(expected, Where(Pages(doc), "T", "H", "A", "B"));
+    }
+
+    // Above a row lower than the first header rows, these repeated on more pages would cost pages: they stay where they were.
+    [Theory]
+    [InlineData(0, 60, new double[] { 130, 30 }, "H1 | H1 A1 B3")]
+    [InlineData(5, 90, new double[] { 60, 90, 30 }, "T5 H1 | H1 | H1 A1 B2 | H3 B1")]
+    public static void HeaderRowsTallerThanTheRowAddNoPages(int lines, double height, double[] headers, string expected)
+    {
+        var doc = Doc(out var s, height: 240);
+        if (lines > 0) s.AddParagraph(Lines("T", lines)).SpaceAfter = 0;
+        var t = OneColumn(s);
+        for (int i = 0; i < headers.Length; i++) t.AddHeaderRow($"H{i + 1}").Height = headers[i];
+        t.AddRow("A1").Height = height;
+        for (int i = 1; i <= 3; i++) t.AddRow($"B{i}").Height = 36;
+        Equal(expected, Where(Pages(doc), "T", "H", "A", "B"));
+        Assert.DoesNotContain(doc.Warnings, w => w.PageNumber < 4);
+    }
+
     [Fact]
     public static void AHeadingStaysWithTheHeaderRowsAboveARowThatFitsBeneathThemOnNoPage()
     {
@@ -114,6 +158,77 @@ public static partial class PageBreakTests
         if (space > 0) cell.AddSpacer(space);
         cell.AddParagraph(Lines("A", 60));
         Equal(" | H1 A48 | H1 A12", Where(Pages(doc), "H", "A"));
+    }
+
+    // ---- text beneath the paper --------------------------------------------------------------------------------------
+
+    private static LayoutWarning[] OffThePaper(Document doc) => doc.Warnings.Where(w => w.Message.Contains("has text beneath the bottom edge of the paper")).ToArray();
+
+    [Theory]
+    [InlineData(20, true, 1)]
+    [InlineData(20, false, 1)]
+    [InlineData(9, true, 1)]
+    [InlineData(8, true, 0)]    // the last line is over the margin and on the paper
+    [InlineData(2, true, 0)]
+    public static void ARowWithTextBeneathThePaperIsReportedOnce(double padding, bool split, int warnings)
+    {
+        var doc = Paper(out var s, 400, 18, 2, 9);
+        var t = OneColumn(s, keepRowsTogether: !split);
+        t.CellPadding = padding;
+        var row = t.AddRow(Lines("A", 5));
+        var pages = Pages(doc);
+        Equal("A1 | A1 | A1 | A1 | A1", Where(pages, "A"));
+        Equal(warnings > 0, pages[0].Texts[0].Y > 18, "whether the text is beneath the paper:");
+        Equal(warnings, doc.Warnings.Count, "warnings:");
+        if (warnings == 0) return;
+        var warning = doc.Warnings[0];
+        Equal((LayoutWarningKind.RowTallerThanPage, 1), (warning.Kind, warning.PageNumber));
+        Assert.Same(row, warning.Source);
+        Assert.Contains("room for 14 points", warning.Message);
+        Assert.Contains($"a padding of {padding} points", warning.Message);
+        Assert.Contains("a smaller CellPadding", warning.Message);
+    }
+
+    [Theory]
+    [InlineData("table in the cell", 1, 1)]
+    [InlineData("exact height", 0, 1)]              // that warning says it already
+    [InlineData("exact height in the cell", 0, 1)]
+    [InlineData("joined rows", 0, 2)]
+    [InlineData("frame", 0, 0)]                     // is where the program put it
+    [InlineData("frame on the paper", 1, 1)]        // and the row is not
+    [InlineData("footer", 0, 0)]
+    [InlineData("no text", 0, 0)]
+    [InlineData("margins", 1, 1)]
+    [InlineData("margins and joined rows", 1, 2)]     // the second row, on a page of its own
+    public static void TextBeneathThePaperHasOneWarning(string what, int warnings, int all)
+    {
+        var doc = Paper(out var s, 400, 18, 2, 9);
+        if (what.StartsWith("margins")) s.PageSetup.Margins = new Margins(10, 2, 10, 2);
+        Table Padded(BlockContainer c, double padding) { var t = OneColumn(c); t.CellPadding = padding; return t; }
+        switch (what)
+        {
+            case "table in the cell": Padded(Padded(s, 8).AddRow().AddCell(), 8).AddRow("A1"); break;
+            case "exact height": Padded(s, 20).AddRow("A1").Height = 60; break;
+            case "exact height in the cell": Padded(Padded(s, 1).AddRow().AddCell(), 20).AddRow("A1").Height = 60; break;
+            case "joined rows" or "margins and joined rows":
+                var joined = Padded(s, what == "joined rows" ? 20 : 2);
+                joined.AddColumn();
+                joined.AddRow().AddCell("A1", rowSpan: 2);
+                joined.Rows[0].AddCell("B1");
+                joined.AddRow("C1");
+                break;
+            case "frame": Padded(s, 1).AddRow().AddCell().AddTextFrame(5, 30).AddParagraph("A1"); break;
+            case "frame on the paper":
+                var cell = Padded(s, 20).AddRow("A1").Cells[0];
+                cell.AddTextFrame(50, 2).AddParagraph("F1");
+                break;
+            case "footer": Padded(s.Footer, 20).AddRow("A1"); s.PageSetup.FooterDistance = -40; break;
+            case "no text": Padded(s, 20).AddRow(" "); break;
+            case "margins": Padded(s, 2).AddRow(Lines("A", 3)); break;
+        }
+        doc.Render();
+        Equal(warnings, OffThePaper(doc).Length, string.Join("\n", doc.Warnings.Select(w => w.Message)));
+        if (what != "footer") Equal(all, doc.Warnings.Count, string.Join("\n", doc.Warnings.Select(w => w.Message)));
     }
 
     // ---- links ------------------------------------------------------------------------------------------------------

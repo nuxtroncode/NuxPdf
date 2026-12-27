@@ -219,6 +219,11 @@ internal sealed class RenderContext
     /// <see cref="PageBottom"/> in all of these.
     /// </summary>
     public double ContentEnd = double.PositiveInfinity;
+    /// <summary>
+    /// Whether a line of text that was drawn stands beneath the bottom edge of the paper, and no warning says so yet: the
+    /// table row it is in gives one (<see cref="LayoutWarningKind.RowTallerThanPage"/>).
+    /// </summary>
+    public bool TextOffPaper;
     /// <summary>The cell that content is being cut off at, in the coordinates of the page; null where nothing is cut off.</summary>
     public PdfRect? Clip;
     /// <summary>Frames that were met while content was being cut off. They are drawn once that has ended.</summary>
@@ -236,6 +241,9 @@ internal sealed class RenderContext
         if (!_warned.TryGetValue(kind, out var sources)) _warned[kind] = sources = new HashSet<object>(ReferenceEqualityComparer.Instance);
         if (sources.Add(source)) Warnings.Add(new LayoutWarning(kind, message(PageNumber), PageNumber, source));
     }
+
+    /// <summary>Whether a warning of the kind was recorded about the part of the document.</summary>
+    public bool Warned(LayoutWarningKind kind, object source) => _warned.TryGetValue(kind, out var sources) && sources.Contains(source);
 
     /// <summary>See <see cref="LayoutContext.CutLines"/>.</summary>
     public Dictionary<LineFragment, CutWord>? CutLines;
@@ -484,6 +492,7 @@ internal sealed class FrameFragment : Fragment
             if (tagged) g.EndMarkedContent();
         }
         string? around = rc?.Container;
+        bool off = rc?.TextOffPaper == true;    // a frame has a warning of its own, and is not in the room of the row
         double end = rc?.ContentEnd ?? 0;
         if (rc != null) (rc.Container, rc.ContentEnd) = ("a text frame", double.PositiveInfinity);
         double cy = Y + Padding, bottom = cy;
@@ -498,7 +507,7 @@ internal sealed class FrameFragment : Fragment
             if (c.Height - c.TrailingSpace > 0.01 && !(c is LineFragment { Marker: null } line && line.Pieces.TrueForAll(piece => string.IsNullOrWhiteSpace(piece.Text) && !piece.IsTab)))
                 bottom = Math.Max(bottom, cy - c.TrailingSpace);
         }
-        if (rc != null) (rc.Container, rc.ContentEnd) = (around, end);
+        if (rc != null) (rc.Container, rc.ContentEnd, rc.TextOffPaper) = (around, end, off);
         if (rc != null && Sized != null && bottom > Y + H + 0.01) Warn(rc, Sized, bottom, g.Page.Height);
     }
 
@@ -692,6 +701,8 @@ internal sealed class LineFragment : Fragment
         if (rc != null)
         {
             if (OnPage != null) (Pieces, SpaceExtra) = OnPage(rc.ShownNumber);
+            if (!rc.TextOffPaper && rc.Clip is null && y + Baseline > g.Page.Height + 0.01)
+                rc.TextOffPaper = Marker != null || Pieces.Exists(piece => !string.IsNullOrWhiteSpace(piece.Text));
             if (AnchorKeys != null && !rc.Repeated) foreach (var key in AnchorKeys)
             {
                 // A header or a footer is drawn on every page: its bookmark is on the first, unless the text has it too.
@@ -1613,6 +1624,16 @@ internal sealed class RowFragment : TableRowsFragment
     }
 
     /// <summary>
+    /// Records that text of the row stands beneath the paper: the padding of its cells, and of the tables in them, leaves
+    /// a line no room on so low a page. A row that goes on a line to a page is reported once.
+    /// </summary>
+    private void WarnOfTextOffPaper(RenderContext rc, double room) =>
+        rc.Warn(LayoutWarningKind.RowTallerThanPage, Source!, page =>
+            $"{Named(rc, page, first: true)} has text beneath the bottom edge of the paper: the page has room for {Points(room)} points of the row, " +
+            $"which is too little for a line of text with the padding and the space above it. The cells of the table have a padding of {Points(Padding)} points. " +
+            $"Give the table, or a table inside its cells, a smaller {nameof(Table.CellPadding)}, or give the page more room: a taller page, or smaller margins, header or footer.");
+
+    /// <summary>
     /// Draws the content of a cell that is taller than the cell, cut off at the edges of the cell. The text is
     /// all written, so it stays content of the cell for a screen reader; only what is shown of it is less.
     /// </summary>
@@ -1665,6 +1686,8 @@ internal sealed class RowFragment : TableRowsFragment
     {
         bool tagged = rc?.Tagged == true;
         if (rc != null) Warn(rc, y);
+        bool outer = rc is { Container: null, Furniture: null }, off = !outer && rc?.TextOffPaper == true;
+        if (outer) rc!.TextOffPaper = false;
         // Attach the row and every cell in column order so empty cells still appear in the structure.
         if (tagged && RowTag != null)
         {
@@ -1684,6 +1707,12 @@ internal sealed class RowFragment : TableRowsFragment
             double cy = y + Padding + StartOf(c, ((InGroup ? rc?.PageBottom : rc?.ContentEnd) ?? double.PositiveInfinity) - y);
             if (c.Clipped) DrawClipped(c, g, x, y, cy, rc);
             else DrawContent(c, g, x, cy, rc);
+        }
+        if (rc?.TextOffPaper == true && Source != null)
+        {
+            // One warning is enough: where another says that the row runs over the page, its text does so with it.
+            if (RoomOnPage != null || RoomForStart != null || rc.Warned(LayoutWarningKind.SpanTallerThanPage, Source)) rc.TextOffPaper = off;
+            else if (outer) WarnOfTextOffPaper(rc, Math.Max(0, rc.PageBottom - y));
         }
         if (Cells.Any(c => c.Borders != null))
         {

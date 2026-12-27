@@ -414,8 +414,10 @@ taller than a page starts where it is, beneath the header rows, and continues on
   which shows no line, it stays whole.
 - Where the header and footer leave a page less room than a line, or less than a piece that cannot
   be divided, that piece goes on a page of its own and runs over the bottom margin. No warning is
-  given: make the header, footer or margins smaller. Where the `CellPadding` alone takes the room of so low a page, text
-  can be beneath the paper.
+  given: make the header, footer or margins smaller.
+- Where the `CellPadding` leaves a line of text no room on a very low page, such as a small label, the line can be
+  beneath the paper. `doc.Warnings` then has a warning of the kind `RowTallerThanPage` for the row: make the padding
+  smaller or the page higher.
 - Each part of a divided cell has its background and all four of its borders.
 - The header rows are repeated above each part of a row, except where they would leave no room for
   its first lines: then the row starts the page without them. Above rows that a cell joins and that
@@ -600,8 +602,12 @@ Row 3 (header rows counted) of a table in the text of a section on page 1, the r
   is plain text of its paragraph.
 - A row with an exact height is never divided between two pages, also when `AllowRowsToSplit` is
   `true`. When it does not fit at the bottom of a page, it moves to the next one whole. A header row
-  with an exact height has that height on every page. A row that has too little room beneath its header rows on any
-  page is placed beneath them all the same and runs over the bottom margin, with a warning.
+  with an exact height has that height on every page. Where a row with an exact height
+  has too little room beneath all of its header rows on any page, and these start a page, it is placed beneath them all
+  the same and runs over the bottom margin, with a warning. Beneath other text the first header rows can stay at the foot
+  of the page, and the last ones go on to the next with the row, where they fit there together. Header rows are alone on a
+  page only where they are taller than such a row, or where the start of a row without an exact height has no room
+  beneath them on any page.
 - A cell that spans rows is as tall as its rows together. When its content needs more, the last of
   its rows that has no exact height becomes taller. When all of them have one, the content is cut off.
 - Rows that are joined by such a cell stay on one page when they fit on one. (When the cell holds a picture
@@ -641,7 +647,8 @@ Row 3 (header rows counted) of a table in the text of a section on page 1, the r
 
 - Text is not made smaller to fit a row with an exact height, and such a row is not divided between
   two pages. A row that is taller than a page runs over the bottom margin, and `doc.Warnings` has a
-  warning of the kind `RowTallerThanPage`. That warning and `SpanTallerThanPage` are given for a
+  warning of the kind `RowTallerThanPage`, which is also given for text beneath the paper (see
+  [Tables that run over many pages](#tables-that-run-over-many-pages)). That warning and `SpanTallerThanPage` are given for a
   table in the text of a section and for the tables inside its cells, not for one in a header, a
   footer or a text frame.
 - `doc.Warnings` reports rows with an exact height taller than a page, joined rows of which not even

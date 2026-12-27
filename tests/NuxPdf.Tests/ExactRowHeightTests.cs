@@ -1392,9 +1392,11 @@ public static class ExactRowHeightTests
             // A header that reaches so low that what starts a page beneath it is drawn over it is a matter of the section.
             var given = doc.Warnings.Where(w => w.Source is not (Table or Section or TextFrame)).ToList();
             Interlocked.Add(ref s_warnings, given.Count);
+            // A row without an exact height is named where text of it is beneath the paper, and one that spans join.
+            static bool beneathThePaper(LayoutWarning w) => w.Kind == LayoutWarningKind.RowTallerThanPage && w.Message.Contains(" has text beneath the bottom edge of the paper: ");
             // A warning that names a row with an exact height shows that the height was used in the layout.
             Interlocked.Add(ref s_seenInResult, given.Select(w => w.Source).OfType<TableRow>().Where(row => row.Height > 0).Distinct().Count());
-            True(given.All(w => w.PageNumber >= 1 && w.PageNumber <= pdf.Pages.Count && w.Source is TableRow source && (source.Height > 0 || w.Kind == LayoutWarningKind.SpanTallerThanPage) && w.Message.Contains(" on page " + w.PageNumber)), $"the warnings of document {i} name a row and a page");
+            True(given.All(w => w.PageNumber >= 1 && w.PageNumber <= pdf.Pages.Count && w.Source is TableRow source && (source.Height > 0 || w.Kind == LayoutWarningKind.SpanTallerThanPage || beneathThePaper(w)) && w.Message.Contains(" on page " + w.PageNumber)), $"the warnings of document {i} name a row and a page");
             Equal(given.Count, given.Select(w => (w.Source, w.Kind)).Distinct().Count(), $"document {i}: one warning for a row and a kind");
             Equal(string.Join(",", given.Select(w => w.PageNumber).Order()), string.Join(",", given.Select(w => w.PageNumber)), $"document {i}: the warnings are in the order of the pages");
             _ = doc.ToRtf();
