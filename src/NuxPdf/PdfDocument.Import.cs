@@ -814,15 +814,16 @@ public sealed partial class PdfDocument
         {
             var first = _first ?? this;
             if (first._saidThatMoreCame == call) return;
-            if (_source._log.Strict) _source._log.Add(PdfWarningKind.StreamNotDecoded, MoreRefused);
+            if (_source._log.Strict) throw PdfFormatException.Refusal(MoreRefused, null);
             first._saidThatMoreCame = call;
             _target._log.Note(PdfWarningKind.StreamNotDecoded, MoreCame, isRepair: true);
         }
         private int _saidThatMoreCame;
         private const string MoreWhy = "Pages were imported from a document that the program has taken a page or another object from, and may have changed since an earlier import. A form object, or a Type 3 font, that the earlier import brought draws under a name that its own list of resources lacks, and what stands under that name can be something else by now. ";
-        private const string MoreHow = " To keep that out, import all the pages in one call, or import them before the program takes a page or another object from that document, or open that document again for the later import.";
+        private const string MoreHow = " To avoid that, import all the pages in one call, or import them before the program takes a page or another object from that document, or open that document again for the later import.";
         private const string MoreCame = MoreWhy + "So it got back everything that its list names in the file, and content of pages that were not imported can have come along: a picture that only such a page shows, for one." + MoreHow;
-        private const string MoreRefused = MoreWhy + "It would get back everything that its list names in the file, and content of pages that were not imported could come along: a picture that only such a page shows, for one. So the import is refused, and what the earlier imports brought is as it was." + MoreHow;
+        private const string MoreRefused = MoreWhy + "It would get back everything that its list names in the file, and content of pages that were not imported could come along: a picture that only such a page shows, for one. So the import is refused, and what the earlier imports brought is as it was." + MoreHow +
+            $" The document was opened with {nameof(PdfOpenOptions)}.{nameof(PdfOpenOptions.Strict)}, which refuses where NuxPdf would otherwise go on with a warning. Nothing in the file is damaged: without {nameof(PdfOpenOptions.Strict)} the import goes through, and {nameof(PdfDocument)}.{nameof(Warnings)} of the document that was imported into tells that more can have come.";
 
         private bool MakeWhole(string name, int call)
         {

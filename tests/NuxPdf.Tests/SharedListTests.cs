@@ -1058,6 +1058,7 @@ public static class SharedListTests
         catch (PdfFormatException thrown) { refusal = thrown; }
         True(refusal is not null, "the call is refused");
         True(refusal!.Message.Contains("content of pages that were not imported could come along") && refusal.Message.Contains("what the earlier imports brought is as it was"), refusal.Message);
+        True(refusal.Message.Contains("Nothing in the file is damaged") && !refusal.Message.Contains("repair"), refusal.Message);
     }
 
     /// <summary>
@@ -1100,6 +1101,32 @@ public static class SharedListTests
         Equal("Blue Red", FormOf(target, 0).Names, "once a list has the name:");
         True(ReferenceEquals(FormOf(target, 0).Form, FormOf(target, 3).Form), "one copy");
         ToldThatMoreCame(target);
+    }
+
+    /// <summary>
+    /// Each way that the warning names keeps out what only other pages show, and gives no warning: all pages in one call, the
+    /// import before the program takes a page from the source, and a source that is opened again. A strict source goes
+    /// through too (NUXPDF-200).
+    /// </summary>
+    [Theory, InlineData("one call", false), InlineData("one call", true), InlineData("before", false), InlineData("before", true), InlineData("again", false), InlineData("again", true)]
+    public static void EachWayThatTheWarningNamesBringsNoMore(string way, bool strict)
+    {
+        byte[] file = FormThatLacksAName();
+        PdfDocument Open() => PdfDocument.Open(file, new PdfOpenOptions { Strict = strict });
+        var source = Open();
+        var target = new PdfDocument();
+        if (way != "before") _ = source.Pages[0].Dictionary;
+        if (way == "one call") target.ImportPages(source, 0, 2);
+        else
+        {
+            target.ImportPages(source, 0, 1);
+            target.ImportPages(way == "again" ? Open() : source, 0, 1);
+            if (way == "before") _ = source.Pages[0].Dictionary;
+        }
+        Equal(2, target.Pages.Count, "pages:");
+        Equal(0, source.Warnings.Count + target.Warnings.Count, "warnings:");
+        // In one call both pages are there, and the second shows the blue form itself.
+        for (int page = 0; page < (way == "one call" ? 1 : 2); page++) Equal(way == "one call" ? "Blue Red" : "Red", FormOf(target, page).Names, $"the list of the form on page {page + 1}:");
     }
 
     /// <summary>
