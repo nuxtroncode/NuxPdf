@@ -28,11 +28,8 @@ public sealed partial class PdfDocument
     /// </summary>
     /// <param name="page">The page.</param>
     /// <param name="asOne">For a page that is drawn with an opacity: it is to fade as a whole, and not each thing on it by itself.</param>
-    /// <returns>
-    /// The form, and whether it is to be drawn inside a clip of its unit square. The form cuts off what lies outside the page by itself
-    /// (ISO 32000-1, 8.10.2), but some readers do not where it is a transparency group and is drawn turned.
-    /// </returns>
-    internal (PdfRef Form, bool Clip) FormOf(PdfPage page, bool asOne = false)
+    /// <returns>The form, and whether the page is a transparency group by itself.</returns>
+    internal (PdfRef Form, bool IsGroup) FormOf(PdfPage page, bool asOne = false)
     {
         var source = page.Document;
         using var turn = source.TakeTurn();

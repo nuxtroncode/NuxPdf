@@ -87,7 +87,11 @@ public sealed class PdfGraphics : IDisposable
     /// <param name="Line">The color, the width and the dashes of lines (RG, w, d).</param>
     /// <param name="Dashed">The lines have dashes now.</param>
     /// <param name="SeeThrough">The opacity (ca and CA) is less than 1.</param>
-    private readonly record struct Changed(bool Fill, bool Line, bool Dashed, bool SeeThrough);
+    /// <param name="Axes">How the drawing is turned, skewed and scaled (cm); null where it was not moved.</param>
+    private readonly record struct Changed(bool Fill, bool Line, bool Dashed, bool SeeThrough, Axes? Axes);
+
+    /// <summary>Where the directions to the right (A, B) and down (C, D) lead on the page, and how far a point of them is.</summary>
+    private readonly record struct Axes(double A, double B, double C, double D);
 
     // ---- tagging --------------------------------------------------------------------------
 
@@ -386,6 +390,8 @@ public sealed class PdfGraphics : IDisposable
     {
         using var turn = Begin();
         Num(a); Num(b); Num(c); Num(d); Num(e); Num(f); Op("cm");
+        var on = _changed.Axes ?? new Axes(1, 0, 0, 1);
+        _changed = _changed with { Axes = new Axes(a * on.A + b * on.C, a * on.B + b * on.D, c * on.A + d * on.C, c * on.B + d * on.D) };
     }
 
     /// <summary>Sets the opacity (0 transparent, 1 opaque) of everything drawn until the next Restore.</summary>
@@ -933,7 +939,7 @@ public sealed class PdfGraphics : IDisposable
         Checked(width); Checked(-height); Checked(x); Checked(y + height);
         AsOne(() =>
         {
-            var (form, clip) = _page.Document.FormOf(page, asOne: _changed.SeeThrough);
+            var (form, group) = _page.Document.FormOf(page, asOne: _changed.SeeThrough);
             string name = PdfDocument.Register(_page, "XObject", "UbP", form);
             bool skipped = _openTag is null && _artifactDepth == 0 && !_foreignArtifact;
             if (skipped) _sb.Append("/Artifact BMC\n");
@@ -943,11 +949,25 @@ public sealed class PdfGraphics : IDisposable
             // The page begins with the state that every page begins with. Its opacity is that of the form as a whole.
             if (_changed.Fill) _sb.Append("0 g ");
             if (_changed.Line) _sb.Append("0 G 1 w [] 0 d ");
-            if (clip) _sb.Append("0 0 1 1 re W n ");
+            if (group) ClipTurned(width, height);
             _sb.Append(PdfName.Token(name)).Append(" Do Q\n");
             if (skipped) Op("EMC");
             return true;
         });
+    }
+
+    /// <summary>
+    /// A clip around the unit square that the form of a page fills, for one that is a transparency group. The form cuts off what lies
+    /// outside the page by itself (ISO 32000-1, 8.10.2), but some readers do not where such a form is turned or skewed. The clip is
+    /// half a point farther out, so that it takes nothing from the edge of the page, where another may join it.
+    /// </summary>
+    private void ClipTurned(double width, double height)
+    {
+        if (_changed.Axes is not { } axes) return;
+        double across = double.Hypot(axes.A, axes.B), down = double.Hypot(axes.C, axes.D), least = 1e-6 * Math.Max(across, down);
+        if (Math.Abs(axes.B) <= least && Math.Abs(axes.C) <= least || Math.Abs(axes.A) <= least && Math.Abs(axes.D) <= least) return;
+        double x = Math.Min(0.5 / (width * across), 1000), y = Math.Min(0.5 / (height * down), 1000);
+        Num(-x); Num(-y); Num(1 + 2 * x); Num(1 + 2 * y); _sb.Append("re W n ");
     }
 
     /// <summary>Draws a page at the given width, keeping its shape. Returns the height used.</summary>
