@@ -1075,6 +1075,8 @@ public sealed partial class PdfDocument
                     // chain of calls.
                     var place = new PdfRef(PdfNull.Instance);
                     _map[r] = place;
+                    // What holds the stream itself gets this copy, also before the place is filled.
+                    if (r.AsRead is PdfStream known) (_first ?? this)._direct.TryAdd(known, r);
                     IsPicture(r, place);
                     _pending.Enqueue((r, place));
                     return place;
