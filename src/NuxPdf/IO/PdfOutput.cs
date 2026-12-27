@@ -63,6 +63,10 @@ internal sealed class PdfOutput
     private PdfDictionary? _trailer;
     private string Where => _depth == 0 || ReferenceEquals(_outermost, _trailer) ? "the trailer" : HoldsItself.Named(_outermost!);
 
+    /// <summary>The refusal of a null that a program put into <see cref="PdfArray.Items"/> or <see cref="PdfDictionary.Entries"/>, which take one without a word.</summary>
+    /// <param name="what">What is null: "Object 3 of an array".</param>
+    public InvalidOperationException NullAt(string what) => new(PdfWarningLog.Say($"{what} in {Where} is null, so the document is not saved. Take it out. {PdfArray.UsePdfNull}"));
+
     public void Ascii(string text)
     {
         Span<byte> buf = text.Length <= 512 ? stackalloc byte[text.Length] : new byte[text.Length];

@@ -177,7 +177,7 @@ public sealed class PdfPage
             for (int i = 0; i < list.Items.Count; i++)
             {
                 Document.ContentChecks++;
-                var item = list.Items[i].Resolve();
+                var item = list[i];
                 if (item is PdfStream) continue;
                 if (item is PdfNull) { nulls++; continue; }
                 if (others++ == 0) { first = i; what = item; }
@@ -191,7 +191,7 @@ public sealed class PdfPage
                     about);
                 Document.ContentArraysChecked.Add(list);
             }
-            if (others + nulls > 0) list.Items.RemoveAll(item => item.Resolve() is not PdfStream);
+            if (others + nulls > 0) list.Items.RemoveAll(item => item is not null && item.Resolve() is not PdfStream);
         }
         else if (content is not (null or PdfNull or PdfStream or PdfArray))
         {
@@ -533,7 +533,7 @@ public sealed class PdfPage
     private void Settle(PdfArray list, int open, int close)
     {
         // Pages of a print run can all have the same content, and it is read once for them.
-        var only = close == open + 2 ? list.Items[open + 1].Resolve() as PdfStream : null;
+        var only = close == open + 2 ? list[open + 1] as PdfStream : null;
         if (only is not null && Document.SettledContent(only) is { } known)
         {
             if (known.Balanced is not null) list.Items[open + 1] = known.Balanced;
@@ -576,7 +576,7 @@ public sealed class PdfPage
         list.Items[close] = Operators("\n"u8, end.Closing, "Q "u8, end.Unclosed + 1);
         // Damage is told of for each page. And content that leaves thousands of things open would cost each page what closes them.
         if (only is not null && !read.Parts.Exists(part => part.Damaged) && end.Closing.Length + (long)end.Unclosed + infront < 1000)
-            Document.Settled(only, this, new(infront, end.Closing, end.Unclosed, ReferenceEquals(list.Items[open + 1].Resolve(), only) ? null : list.Items[open + 1]));
+            Document.Settled(only, this, new(infront, end.Closing, end.Unclosed, ReferenceEquals(list[open + 1], only) ? null : list.Items[open + 1]));
         static PdfRef Operators(ReadOnlySpan<byte> start, ReadOnlySpan<byte> first, ReadOnlySpan<byte> then, int times)
         {
             // Exactly as long as it gets: damaged content can leave millions open.
@@ -642,7 +642,7 @@ public sealed class PdfPage
         string Content() => ContentInWords;
         for (int i = from; i < to; i++)
         {
-            if (streams.Items[i].Resolve() is not PdfStream s) continue;
+            if (streams[i] is not PdfStream s) continue;
             var limit = IO.DecodeLimit.Here(s, Limit);
             // The first page that has a stream reads it for what it takes in the file. A page that is read again is so because
             // the program asks for it.

@@ -371,7 +371,7 @@ public sealed partial class PdfForm
         TellOfItsLostEntry(doc, acro);
         if (acro.GetArray("Fields") is { } roots)
             foreach (var f in roots.Items)
-                if (f.Resolve() is PdfDictionary d) Collect(f, d, "", done);
+                if (f?.Resolve() is PdfDictionary d) Collect(f, d, "", done);
 
         // Entries of one name and one type are one field, as they are to a viewer: the first stands for all of them,
         // so that a value set through it is set in every one. An entry without a name is no other's double.
