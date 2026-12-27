@@ -1033,7 +1033,7 @@ public sealed partial class PdfDocument
                         if (left is { Count: > 0 })
                         {
                             _cut = new CutList(first._callOfLists, list, left, found!);
-                            found.Rest();
+                            found!.Rest();
                         }
                     }
                 }
