@@ -419,7 +419,7 @@ public static partial class DamagedFileTests
         }
         var doc = Repaired(file, Draw,
             W(PdfWarningKind.StreamNotDecoded,
-                "The content of page 1 could not be read: The stream of object 4 is packed with the filter 'NoSuchDecode', which NuxPdf cannot unpack. The content stays as it is. NuxPdf could not see whether it leaves the page turned, moved or scaled, so what is drawn over it may come out turned, moved or scaled too.", obj: 3));
+                "The content of page 1 could not be read: The stream of object 4 is packed with the filter 'NoSuchDecode', which NuxPdf cannot unpack. The content stays as it is. NuxPdf could not see whether it leaves the page turned, moved or scaled, so what is drawn over it may come out turned, moved, scaled or in other colors.", obj: 3));
         True(Text(doc.ToArray()).Contains(Drawn), "the content is still in the saved file");
     }
 

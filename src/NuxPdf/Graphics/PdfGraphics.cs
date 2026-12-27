@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Text;
 using NuxPdf.Objects;
 
@@ -59,7 +60,9 @@ public sealed class PdfGraphics : IDisposable
     private readonly PdfPage _page;
     private readonly PdfContentLayer _layer;
     private readonly StringBuilder _sb = new();
-    private int _saveDepth;
+    // What the drawing has changed so far, and what it was at each Save that is not restored yet.
+    private Changed _changed;
+    private ImmutableStack<Changed> _saved = ImmutableStack<Changed>.Empty;
     private bool _closed;
 
     internal PdfGraphics(PdfPage page, PdfContentLayer layer)
@@ -74,6 +77,17 @@ public sealed class PdfGraphics : IDisposable
         // artifact so the file stays consistent for assistive technology.
         if (page.Document.HasForeignStructure) { _sb.Append("/Artifact BMC\n"); _foreignArtifact = true; }
     }
+
+    /// <summary>
+    /// What of the graphics state is not as it is where a page begins, for <see cref="DrawPage(PdfPage, double, double, double, double)"/>
+    /// and for the outline of imitated bold text, which is to have no dashes: a form begins with the state it is drawn in (ISO 32000-1, 8.10.1). A call that writes another operator of the graphics state, and does not
+    /// take it back itself as those for text do with Tr and Tc, needs a place here.
+    /// </summary>
+    /// <param name="Fill">The color of fills and of text (rg).</param>
+    /// <param name="Line">The color, the width and the dashes of lines (RG, w, d).</param>
+    /// <param name="Dashed">The lines have dashes now.</param>
+    /// <param name="SeeThrough">The opacity (ca and CA) is less than 1.</param>
+    private readonly record struct Changed(bool Fill, bool Line, bool Dashed, bool SeeThrough);
 
     // ---- tagging --------------------------------------------------------------------------
 
@@ -209,8 +223,9 @@ public sealed class PdfGraphics : IDisposable
     internal const double MaxNumber = int.MaxValue;
 
     // Where the content stood when the drawing call that is running began. A number that is refused takes the
-    // content back to there, so that half an operation is never left in the page.
+    // content back to there, so that half an operation is never left in the page, and what it had changed with it.
     private int _mark;
+    private Changed _changedAtMark;
 
     private string N(double v) => PdfNumber.Format(Checked(v));
     private StringBuilder Op(string op) => _sb.Append(op).Append('\n');
@@ -227,7 +242,7 @@ public sealed class PdfGraphics : IDisposable
     private double Checked(double v)
     {
         if (Math.Abs(v) <= MaxNumber) return v;   // false for NaN
-        _sb.Length = _mark;
+        (_sb.Length, _changed) = (_mark, _changedAtMark);
         throw Refusal(v);
     }
 
@@ -252,7 +267,7 @@ public sealed class PdfGraphics : IDisposable
             turn.Dispose();
             throw new ObjectDisposedException(nameof(PdfGraphics), $"This {nameof(PdfGraphics)} is closed: it was disposed of, or the document was saved. Ask the page for a new one with {nameof(PdfPage)}.{nameof(PdfPage.Graphics)} or {nameof(PdfPage.CreateGraphics)}.");
         }
-        _mark = _sb.Length;
+        (_mark, _changedAtMark) = (_sb.Length, _changed);
         return turn;
     }
 
@@ -266,8 +281,8 @@ public sealed class PdfGraphics : IDisposable
     private T AsOne<T>(Func<T> draw)
     {
         using var turn = Begin();
-        int mark = _sb.Length, registered = _page.Registered.Count, saveDepth = _saveDepth, artifactDepth = _artifactDepth, mcid = _page.NextMcid;
-        var openTag = _openTag;
+        int mark = _sb.Length, registered = _page.Registered.Count, artifactDepth = _artifactDepth, mcid = _page.NextMcid;
+        var (openTag, changed, saved) = (_openTag, _changed, _saved);
         bool outermost = _undo is null;
         var undo = _undo ??= new List<Action>();
         int undone = undo.Count;
@@ -286,7 +301,7 @@ public sealed class PdfGraphics : IDisposable
                 _page.TakeBackResources(registered);
                 for (int i = undo.Count - 1; i >= undone; i--) undo[i]();
                 undo.RemoveRange(undone, undo.Count - undone);
-                (_saveDepth, _artifactDepth, _openTag, _page.NextMcid) = (saveDepth, artifactDepth, openTag, mcid);
+                (_changed, _saved, _artifactDepth, _openTag, _page.NextMcid) = (changed, saved, artifactDepth, openTag, mcid);
             }
             if (outermost) _undo = null;
         }
@@ -322,13 +337,13 @@ public sealed class PdfGraphics : IDisposable
     /// pdf.Save("draft.pdf");
     /// </code>
     /// </example>
-    public void Save() { using var turn = Begin(); _saveDepth++; Op("q"); }
+    public void Save() { using var turn = Begin(); _saved = _saved.Push(_changed); Op("q"); }
     /// <summary>
     /// Goes back to the coordinate system, clipping area and opacity of the last <see cref="Save"/> that was not
     /// restored yet. It does nothing when there is none.
     /// </summary>
     /// <exception cref="ObjectDisposedException">The graphics object has been disposed.</exception>
-    public void Restore() { using var turn = Begin(); if (_saveDepth > 0) { _saveDepth--; Op("Q"); } }
+    public void Restore() { using var turn = Begin(); if (!_saved.IsEmpty) { _saved = _saved.Pop(out _changed); Op("Q"); } }
 
     /// <summary>
     /// Moves the origin, so that what is drawn afterwards is <paramref name="offsetX"/> points further right and
@@ -386,6 +401,7 @@ public sealed class PdfGraphics : IDisposable
                 $"The opacity is {opacity}, and it goes from 0, transparent, to 1, opaque."));
         string name = _page.Document.OpacityResource(_page, opacity);
         _sb.Append(PdfName.Token(name)).Append(" gs\n");
+        _changed = _changed with { SeeThrough = opacity < 1 };
     }
 
     /// <summary>
@@ -403,15 +419,35 @@ public sealed class PdfGraphics : IDisposable
 
     private void Stroke(PdfPen pen)
     {
-        Num(pen.Color.R); Num(pen.Color.G); Num(pen.Color.B); _sb.Append("RG ");
-        Num(pen.Width); _sb.Append("w ");
+        Line(pen.Color, pen.Width);
         _sb.Append('[');
         var dashes = pen.Dashes;
         for (int i = 0; i < dashes.Length; i++) _sb.Append(i > 0 ? " " : "").Append(N(dashes[i]));
         _sb.Append("] 0 d ");
+        _changed = _changed with { Dashed = dashes.Length > 0 };
     }
 
-    private void Fill(PdfColor c) { Num(c.R); Num(c.G); Num(c.B); _sb.Append("rg "); }
+    private void Line(PdfColor c, double width)
+    {
+        Num(c.R); Num(c.G); Num(c.B); _sb.Append("RG ");
+        Num(width); _sb.Append("w ");
+        _changed = _changed with { Line = true };
+    }
+
+    /// <summary>Text that follows is outlined as well as filled, which makes it bolder. The dashes of a pen that drew before are no part of that.</summary>
+    private void Bolder(PdfFont font, PdfColor color)
+    {
+        Line(color, font.Size * 0.03);
+        if (_changed.Dashed) _sb.Append("[] 0 d ");
+        _changed = _changed with { Dashed = false };
+        _sb.Append("2 Tr ");
+    }
+
+    private void Fill(PdfColor c)
+    {
+        Num(c.R); Num(c.G); Num(c.B); _sb.Append("rg ");
+        _changed = _changed with { Fill = true };
+    }
 
     private void Paint(PdfPen? pen, PdfColor? fill)
     {
@@ -607,11 +643,7 @@ public sealed class PdfGraphics : IDisposable
         // A missing italic face is imitated by slanting, a missing bold face by outlining the glyphs.
         _sb.Append(font.SyntheticItalic ? "Tf 1 0 0.2126 -1 " : "Tf 1 0 0 -1 ");
         Num(x); Num(y); _sb.Append("Tm ");
-        if (font.SyntheticBold)
-        {
-            Num(color.R); Num(color.G); Num(color.B); _sb.Append("RG ");
-            Num(font.Size * 0.03); _sb.Append("w 2 Tr ");
-        }
+        if (font.SyntheticBold) Bolder(font, color);
         if (spaceExtra == 0 || text.IndexOf(' ', from) < 0) binding.Encode(text, _sb, font.Face.Kerning);
         else
         {
@@ -671,11 +703,7 @@ public sealed class PdfGraphics : IDisposable
         Num(font.Size);
         _sb.Append(font.SyntheticItalic ? "Tf 1 0 0.2126 -1 " : "Tf 1 0 0 -1 ");
         Num(x); Num(y); _sb.Append("Tm ");
-        if (font.SyntheticBold)
-        {
-            Num(color.R); Num(color.G); Num(color.B); _sb.Append("RG ");
-            Num(font.Size * 0.03); _sb.Append("w 2 Tr ");
-        }
+        if (font.SyntheticBold) Bolder(font, color);
         _sb.Append(Math.Abs(spacing) < 1e-12 ? "0" : spacing.ToString("0.############", System.Globalization.CultureInfo.InvariantCulture)).Append(" Tc ");
         // Encode wrote the code between its brackets and " Tj": "(.) Tj" or "<0011> Tj". The brackets hold it once for each copy.
         _sb.Append(one[0]);
@@ -851,6 +879,8 @@ public sealed class PdfGraphics : IDisposable
     /// text stays text, and its pictures and fonts are in the file once, as is the page itself on however many pages it
     /// is drawn. What is drawn on it afterwards does not show here: call this again for that. The call ends every
     /// <see cref="PdfGraphics"/> that is open on the page, as saving does.</para>
+    /// <para>The colors, pens and fonts of what was drawn here before change nothing in it. <see cref="SetOpacity"/> fades it as a
+    /// whole, as it does a picture: what is covered on the page stays covered.</para>
     /// <para>Only what is on the page is drawn. Its links, comments, stamps and form fields are not, nor its tags and
     /// their reading order. When something that can be seen is left out, a stamp or the value of a field,
     /// <see cref="PdfDocument.Warnings"/> of the document that is drawn on says so once for each document that pages
@@ -903,12 +933,16 @@ public sealed class PdfGraphics : IDisposable
         Checked(width); Checked(-height); Checked(x); Checked(y + height);
         AsOne(() =>
         {
-            string name = PdfDocument.Register(_page, "XObject", "UbP", _page.Document.FormOf(page));
+            string name = PdfDocument.Register(_page, "XObject", "UbP", _page.Document.FormOf(page, asOne: _changed.SeeThrough));
             bool skipped = _openTag is null && _artifactDepth == 0 && !_foreignArtifact;
             if (skipped) _sb.Append("/Artifact BMC\n");
             _sb.Append("q ");
             Num(width); _sb.Append("0 0 "); Num(-height); Num(x); Num(y + height);
-            _sb.Append("cm ").Append(PdfName.Token(name)).Append(" Do Q\n");
+            _sb.Append("cm ");
+            // The page begins with the state that every page begins with. Its opacity is that of the form as a whole.
+            if (_changed.Fill) _sb.Append("0 g ");
+            if (_changed.Line) _sb.Append("0 G 1 w [] 0 d ");
+            _sb.Append(PdfName.Token(name)).Append(" Do Q\n");
             if (skipped) Op("EMC");
             return true;
         });
@@ -956,7 +990,7 @@ public sealed class PdfGraphics : IDisposable
         if (_closed) return;
         CloseTag();
         while (_artifactDepth > 0) EndMarkedContent();
-        while (_saveDepth > 0) Restore();
+        while (!_saved.IsEmpty) Restore();
         if (_foreignArtifact) Op("EMC");
         Op("Q");
         _closed = true;

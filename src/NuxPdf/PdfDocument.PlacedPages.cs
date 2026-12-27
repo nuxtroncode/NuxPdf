@@ -13,8 +13,8 @@ public sealed partial class PdfDocument
     {
         /// <summary>Copies what the pages need. Null when they are pages of this document, which has it.</summary>
         public Importer? Importer;
-        /// <summary>For each page its last form, and what the page was when it was made.</summary>
-        public readonly Dictionary<PdfPage, (List<object?> Made, PdfRef Form)> Forms = new();
+        /// <summary>For each page its last form, what the page was when it was made, and the form that draws that one as a whole, once it was needed.</summary>
+        public readonly Dictionary<PdfPage, (List<object?> Made, PdfRef Form, PdfRef? AsOne)> Forms = new();
         public bool Told;
         /// <summary>Whether it was said that numbers of marked content may have come along.</summary>
         public bool ToldOfNumbers;
@@ -26,7 +26,9 @@ public sealed partial class PdfDocument
     /// The form that draws a page, one unit wide and high and upright. There is one for a page, however often it is
     /// drawn, until the page is changed: then it gets another, and what was drawn before stays as it was.
     /// </summary>
-    internal PdfRef FormOf(PdfPage page)
+    /// <param name="page">The page.</param>
+    /// <param name="asOne">For a page that is drawn with an opacity: it is to fade as a whole, and not each thing on it by itself.</param>
+    internal PdfRef FormOf(PdfPage page, bool asOne = false)
     {
         var source = page.Document;
         using var turn = source.TakeTurn();
@@ -60,7 +62,7 @@ public sealed partial class PdfDocument
             };
             if (placed.Importer is { } importer) importer.BringForForm(page, form, UsedBy(page, content));
             else ShareWithForm(page, form, UsedBy(page, content));
-            last = placed.Forms[page] = (now, new PdfRef(content.With(form)));
+            last = placed.Forms[page] = (now, new PdfRef(content.With(form)), null);
             if (source.EndNumbers() is { } why && !placed.ToldOfNumbers)
             {
                 placed.ToldOfNumbers = true;
@@ -77,7 +79,29 @@ public sealed partial class PdfDocument
             _log.Note(PdfWarningKind.AnnotationsNotDrawn, PdfWarningLog.Say(
                 $"{IO.Filters.Capital(InWords(page))} was drawn on a page without {left:N0} thing{(left == 1 ? "" : "s")} that a viewer shows on it: stamps, comments and form fields lie on top of a page and are no part of its content. Flatten the form of its document first to have the fields drawn too, or copy the whole page with {nameof(ImportPages)}. This is said once for each document that pages are drawn from."));
         }
-        return last.Form;
+        // A page that is a transparency group by itself, as those of many programs are, needs nothing for that.
+        if (!asOne || (last.Form.Value as PdfStream)?.Dictionary.GetDict("Group")?.GetName("S") == "Transparency") return last.Form;
+        if (last.AsOne is null) placed.Forms[page] = last = last with { AsOne = new PdfRef(AsOne(last.Form)) };
+        return last.AsOne!;
+    }
+
+    /// <summary>
+    /// A form that does nothing but draw the form of a page, and is a transparency group: the opacity it is drawn with holds for the result,
+    /// and inside it begins at 1 (ISO 32000-1, 11.6.6). The form of the page itself is no group, as it has to draw the same as ever without
+    /// an opacity. The group is not isolated, so that a page that blends with what is beneath it does so here too.
+    /// </summary>
+    private static PdfStream AsOne(PdfRef page)
+    {
+        var form = new PdfDictionary();
+        form.Set("Type", "XObject");
+        form.Set("Subtype", "Form");
+        form["BBox"] = new PdfArray(0, 0, 1, 1);
+        form["Resources"] = new PdfDictionary { ["XObject"] = new PdfDictionary { ["UbP1"] = page } };
+        var group = new PdfDictionary();
+        group.Set("Type", "Group");
+        group.Set("S", "Transparency");
+        form["Group"] = group;
+        return PdfStream.Create("/UbP1 Do"u8.ToArray(), compress: false, dict: form);
     }
 
     private string InWords(PdfPage page)

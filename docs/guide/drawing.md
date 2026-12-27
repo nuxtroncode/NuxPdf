@@ -182,6 +182,8 @@ handout.Save("two-to-a-sheet.pdf");
   the page that is drawn on: that throws `ArgumentException`.
 - It has no paper of its own: what is beneath it shows where nothing is on it. For a white sheet behind it, call
   `g.DrawRectangle(null, PdfColor.White, x, y, width, height)` first.
+- It looks as it does by itself, whatever was drawn before it: colors, pens and fonts that you used change nothing in it.
+  `SetOpacity` before it fades it as a whole, as it does a picture: what is covered on the page stays covered.
 - Its text stays text, and the page is in the file once, on however many pages it is drawn. What you draw on it
   afterwards does not show: call `DrawPage` again for that. The call ends the graphics that are open on the page.
 - Only what is on the page is drawn. Its links, comments, stamps and form fields are not, nor its tags and their
