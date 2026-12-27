@@ -536,12 +536,15 @@ public static class SharedListTests
     {
         string[] names = "Type Subtype S P Parent Kids Start End DPart DParts DPM DPartRoot Dp DP D A AP MK N G Resources CharProcs Font XObject Pattern Shading ExtGState ColorSpace Properties SMask Contents Annots Filter F Title First Next Dest".Split(' ');
         string Each(string value, string more = "") => string.Join(' ', names.Append(more).Where(name => name != "").Select(name => $"/{name} {value}"));
+        // What draws is an object of its own for each name, with the name in it, so that one that is mixed up with another is seen.
+        string Its(string kind, string more = "") => string.Join(' ', names.Append(more).Where(name => name != "").Select(name => $"/{name} @{kind}{name}"));
+        IEnumerable<(string, string)> Of(string kind, Func<string, string> body) => names.Append("More").Select(name => (kind + name, body(name)));
         var pages = Simple(2);
         pages[0] = new("", [string.Concat(names.Select(name => $"/{name} Do /{name} gs /{name} cs /{name} sh /Pattern cs /{name} scn /OC /{name} BDC EMC BT /{name} 1 Tf (A) Tj ET "))],
-            [("form", Stream(Form, "")), ("glyph", Stream("", "100 0 d0")), ("tile", Stream("/PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 9 9] /XStep 9 /YStep 9 /Resources <<>>", "")), ("layer", "<</Type /OCG /Name (L)>>"),
+            [.. Of("form", name => Stream(Form, "% " + name)), .. Of("glyph", name => Stream("", "100 0 d0 % " + name)), .. Of("layer", name => $"<</Type /OCG /Name ({name})>>"), ("tile", Stream("/PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 9 9] /XStep 9 /YStep 9 /Resources <<>>", "")),
                 ("shading", "<</ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 0] /Function <</FunctionType 2 /Domain [0 1] /N 1>>>>"),
-                ("font", $"<</Type /Font /Subtype /Type3 /FontBBox [0 0 1 1] /FontMatrix [1 0 0 1 0 0] /CharProcs <<{Each("@glyph")}>> /Encoding <</Differences [65 /S]>> /FirstChar 65 /LastChar 65 /Widths [1] /Resources @all>>")],
-            [("XObject", Each("@form", "More")), ("Font", Each("@font", "More")), ("Pattern", Each("@tile", "More")), ("Shading", Each("@shading")), ("ColorSpace", Each("/DeviceGray")), ("ExtGState", Each("<</LW 1>>", "More")), ("Properties", Each("@layer", "More"))]);
+                ("font", $"<</Type /Font /Subtype /Type3 /FontBBox [0 0 1 1] /FontMatrix [1 0 0 1 0 0] /CharProcs <<{Its("glyph")}>> /Encoding <</Differences [65 /S]>> /FirstChar 65 /LastChar 65 /Widths [1] /Resources @all>>")],
+            [("XObject", Its("form", "More")), ("Font", Each("@font", "More")), ("Pattern", Each("@tile", "More")), ("Shading", Each("@shading")), ("ColorSpace", Each("/DeviceGray")), ("ExtGState", Each("<</LW 1>>", "More")), ("Properties", Its("layer", "More"))]);
         pages[1] = new("", ["/More Do /More gs BT /More 1 Tf (A) Tj ET"], [], []);
         if (how == "inherited") pages[0] = pages[0] with { Objects = [.. pages[0].Objects[..^1], ("font", pages[0].Objects[^1].Item2.Replace("/Resources @all", ""))] };
         byte[] file = Shared(pages, how, catalog: "/DPartRoot <</Type /DPartRoot /DPartRootNode <</DParts [[]]>>>>");
@@ -550,6 +553,14 @@ public static class SharedListTests
         {
             foreach (string kind in new[] { "XObject", "Font", "Pattern", "Shading", "ColorSpace", "ExtGState", "Properties" })
                 Equal(all, string.Join(' ', resources.GetDict(kind)!.Entries.Where(entry => entry.Key != "Unnamed" && entry.Value.Resolve() is not PdfNull).Select(entry => entry.Key).Order(StringComparer.Ordinal)), $"{what}, {kind}:");
+            void Own(PdfDictionary list, Func<PdfObject, string> says, string of)
+            {
+                foreach (string name in names) Equal(name, says(list[name]!.Resolve()), $"{what}, {of} {name}:");
+            }
+            static string Content(PdfObject drawn) => Encoding.Latin1.GetString(((PdfStream)drawn).Decode()).Split("% ")[1];
+            Own(resources.GetDict("XObject")!, Content, "form");
+            Own(resources.GetDict("Properties")!, layer => ((PdfDictionary)layer).GetText("Name")!, "layer");
+            Own(resources.GetDict("Font")!.GetDict("DParts")!.GetDict("CharProcs")!, Content, "glyph");
             Equal(names.Length, resources.GetDict("Font")!.GetDict("DParts")!.GetDict("CharProcs")!.Entries.Count, $"{what}, glyphs:");
         }
         Has(PdfDocument.Open(Part(PdfDocument.Open(file), 0).ToArray()).Pages[0].Dictionary.GetDict("Resources")!, "imported");

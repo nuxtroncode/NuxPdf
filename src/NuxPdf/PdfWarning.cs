@@ -479,14 +479,17 @@ internal sealed class PdfWarningLog
         _stale = true;
     }
 
+    // Another in every process, so that a file cannot simply be made with warnings that count as one.
+    private static readonly ulong MarkStart = BitConverter.ToUInt64(System.Security.Cryptography.RandomNumberGenerator.GetBytes(8));
+
     /// <summary>
     /// A number that stands for a warning: the same for equal warnings, and for two that differ the same only
     /// once in many billions of times, which would make the count of those left out one too low.
     /// </summary>
     private static ulong Mark(PdfWarning warning)
     {
-        // FNV-1a, 64 bits. Not the hash code of the string, which has 32 bits and is another in every process.
-        ulong hash = 14695981039346656037;
+        // FNV-1a, 64 bits. Not the hash code of the string, which has 32 bits.
+        ulong hash = MarkStart;
         void Mix(ulong value) { for (int i = 0; i < 8; i++) { hash = (hash ^ (value & 0xFF)) * 1099511628211; value >>= 8; } }
         Mix((ulong)warning.Kind);
         Mix(warning.ObjectNumber is { } number ? (ulong)number + 1 : 0);

@@ -21,7 +21,12 @@ for (int i = 0; i < count; i++)
     Exception? error = null;
     var clock = System.Diagnostics.Stopwatch.StartNew();
     var task = Task.Run(() => { try { bytes = doc.Render().ToArray(); _ = doc.ToRtf(); } catch (Exception e) { error = e; } });
-    if (!task.Wait(TimeSpan.FromSeconds(60))) { problems++; Console.WriteLine($"HANG seed {seed} case {i}"); continue; }
+    // By the processor time of this program, which works at one document: another program that keeps the machine busy is no hang.
+    // What waits and uses no processor is given up after ten minutes.
+    var used = System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime;
+    bool done;
+    while (!(done = task.Wait(TimeSpan.FromSeconds(1))) && clock.Elapsed < TimeSpan.FromMinutes(10) && System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime - used < TimeSpan.FromSeconds(60)) { }
+    if (!done) { problems++; Console.WriteLine($"HANG seed {seed} case {i}"); continue; }
     if (clock.ElapsedMilliseconds > 3000 && bytes != null) Console.WriteLine($"slow: seed {seed} case {i} took {clock.ElapsedMilliseconds} ms for {PdfDocument.Open(bytes).Pages.Count} pages");
     if (error != null)
     {

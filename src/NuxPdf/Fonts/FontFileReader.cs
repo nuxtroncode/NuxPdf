@@ -639,7 +639,8 @@ internal static class FontFileReader
         "‡·‚„‰ÂÊÁËÈÍÎÏÌÓÔ" +
         "ÒÚÛÙıˆ˜¯˘˙˚¸˝˛ˇ";
 
-    private const ulong FingerprintStart = 0xCBF29CE484222325;
+    // Another in every process: fingerprints are only compared within one, and two fonts cannot simply be made to have the same.
+    private static readonly ulong FingerprintStart = BitConverter.ToUInt64(System.Security.Cryptography.RandomNumberGenerator.GetBytes(8));
 
     /// <summary>Takes bytes into a fingerprint (the FNV-1a hash, 64 bits).</summary>
     private static ulong Mix(ulong fingerprint, ReadOnlySpan<byte> bytes)
