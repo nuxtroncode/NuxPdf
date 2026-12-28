@@ -4,7 +4,7 @@ using System.Text;
 using Xunit;
 
 /// <summary>
-/// Reads QR codes back with two programs that share no code with NuxPdf. Apache PDFBox paints the page
+/// Reads QR codes and barcodes back with two programs that share no code with NuxPdf. Apache PDFBox paints the page
 /// (<see cref="IndependentReader"/>) and ZXing reads it, on every system; ZBar, which is of another origin, reads the same pictures on Linux.
 /// </summary>
 /// <remarks>

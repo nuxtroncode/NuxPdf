@@ -2,8 +2,24 @@
 # NuxPdf.Fonts holds the built-in fonts for NuxPdf, and has nothing a program can use.
 # [Experimental] at the end of a line: the name can change in any version. [Obsolete]: it will go.
 # A test fails when this list and the code differ. To write the list anew: run the tests once with NUXPDF_UPDATE_API=1.
+NuxPdf.BarcodeType.Code128 = 0
+NuxPdf.BarcodeType.Ean13 = 1
+NuxPdf.BarcodeType.UpcA = 2
+NuxPdf.BarcodeType: enum of int, in NuxPdf
+NuxPdf.Layout.BarcodeBlock.Alignment: TextAlignment { get; set; }
+NuxPdf.Layout.BarcodeBlock.AltText: string? { get; set; }
+NuxPdf.Layout.BarcodeBlock.Height: double? { get; set; }
+NuxPdf.Layout.BarcodeBlock.ShowText: bool { get; set; }
+NuxPdf.Layout.BarcodeBlock.SpaceAfter: double { get; set; }
+NuxPdf.Layout.BarcodeBlock.SpaceBefore: double { get; set; }
+NuxPdf.Layout.BarcodeBlock.Type: BarcodeType { get; }
+NuxPdf.Layout.BarcodeBlock.Value: string { get; }
+NuxPdf.Layout.BarcodeBlock.Width: double? { get; set; }
+NuxPdf.Layout.BarcodeBlock.new(string value, BarcodeType type = BarcodeType.Code128)
+NuxPdf.Layout.BarcodeBlock: sealed class : Block, in NuxPdf
 NuxPdf.Layout.Block: abstract class, in NuxPdf
 NuxPdf.Layout.BlockContainer.Add<T>(T block): T where T : Block
+NuxPdf.Layout.BlockContainer.AddBarcode(string value, BarcodeType type = BarcodeType.Code128, double? width = null, double? height = null, string? altText = null, bool showText = true): BarcodeBlock
 NuxPdf.Layout.BlockContainer.AddBullet(string text, int level = 0): Paragraph
 NuxPdf.Layout.BlockContainer.AddHeading(string text, int level = 1): Paragraph
 NuxPdf.Layout.BlockContainer.AddHorizontalLine(): HorizontalLine
@@ -284,6 +300,7 @@ NuxPdf.Layout.TableRow.MinHeight: double { get; set; }
 NuxPdf.Layout.TableRow.TextStyle: TextStyle { get; set; }
 NuxPdf.Layout.TableRow.new()
 NuxPdf.Layout.TableRow: sealed class, in NuxPdf
+NuxPdf.Layout.TextFrame.AddBarcode(string value, BarcodeType type = BarcodeType.Code128, double? width = null, double? height = null, string? altText = null, bool showText = true): BarcodeBlock
 NuxPdf.Layout.TextFrame.AddImage(PdfImage image, double? width = null, string? altText = null): ImageBlock
 NuxPdf.Layout.TextFrame.AddParagraph(string text = ""): Paragraph
 NuxPdf.Layout.TextFrame.AddParagraph(string text, ParagraphStyle style): Paragraph
@@ -584,6 +601,7 @@ NuxPdf.PdfGraphics.BeginArtifact(PdfArtifactKind kind): void
 NuxPdf.PdfGraphics.BeginMarkedContent(PdfStructureElement element): void
 NuxPdf.PdfGraphics.ClipRectangle(double x, double y, double width, double height): void
 NuxPdf.PdfGraphics.Dispose(): void
+NuxPdf.PdfGraphics.DrawBarcode(string value, BarcodeType type, double x, double y, double width, double height, bool showText = true): void
 NuxPdf.PdfGraphics.DrawEllipse(PdfPen? pen, PdfColor? fill, double x, double y, double width, double height): void
 NuxPdf.PdfGraphics.DrawImage(PdfImage image, double x, double y, double width): double
 NuxPdf.PdfGraphics.DrawImage(PdfImage image, double x, double y, double width, double height): void

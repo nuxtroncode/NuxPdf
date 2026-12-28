@@ -40,30 +40,36 @@ public static class BarcodeSamples
         #endregion
     }
 
-    public static void QrCodesInATable()
+    public static void BarcodesInATable()
     {
-        #region Sample: QrCodesInATable
-        var parts = new List<Part> { new("Brake cable", "A-07", 120), new("Saddle, black", "C-12", 8) };
+        #region Sample: BarcodesInATable
+        var parts = new List<Part>
+        {
+            new("Brake cable", "4006381333931", "A-07"),
+            new("Saddle, black", "4006381333948", "C-12"),
+        };
 
         var doc = new Document { Title = "Stock", Language = "en-GB" };
         var table = doc.AddSection().AddTable<Part>(CultureInfo.GetCultureInfo("en-GB"));
         table.AddColumn("Part", part => part.Name);
-        table.AddColumn("In stock", part => part.Count, "N0", width: 70);
-        // A column that is drawn. The code has its usual width, 56 points: the column has room for 62 without the padding.
+        // Columns that are drawn. A code is made smaller to fit its column: leave it the width it needs, and the padding.
+        table.AddColumn("In shops", (cell, part) => cell.AddBarcode(part.Ean, BarcodeType.Ean13), width: 135);
         table.AddColumn("Shelf", (cell, part) => cell.AddQrCode($"SHELF:{part.Shelf}", altText: $"Shelf {part.Shelf}"), width: 70);
         table.AddRows(parts);
 
         doc.Save("stock.pdf");
+        // Empty when every code is large enough to be scanned.
+        foreach (var warning in doc.Warnings) Console.WriteLine(warning);
         #endregion
     }
 
-    #region Types: QrCodesInATable
-    public record Part(string Name, string Shelf, int Count);
+    #region Types: BarcodesInATable
+    public record Part(string Name, string Ean, string Shelf);
     #endregion
 
-    public static void QrCodeAtAFixedPlace()
+    public static void CodesAtAFixedPlace()
     {
-        #region Sample: QrCodeAtAFixedPlace
+        #region Sample: CodesAtAFixedPlace
         // A label of 4 by 6 inches. PrintScaling = false asks the viewer to print at exact size.
         var pdf = new PdfDocument { PrintScaling = false };
         var g = pdf.AddPage(new PageSize(PdfUnit.Inch(4), PdfUnit.Inch(6))).Graphics;
@@ -73,6 +79,8 @@ public static class BarcodeSamples
         g.DrawQrCode("https://example.com/track/4711", 18, 60, 100);
         // For a label that gets dirty: up to 30% of the code can be damaged.
         g.DrawQrCode("https://example.com/track/4711", 150, 60, 120, QrErrorCorrection.High);
+        // The value and its kind, the left and the top edge, the width and the height, with the number beneath.
+        g.DrawBarcode("PARCEL-4711", BarcodeType.Code128, 18, 200, 252, 90);
 
         pdf.Save("parcel.pdf");
         #endregion

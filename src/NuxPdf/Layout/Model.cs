@@ -184,7 +184,7 @@ public abstract class Block
     internal BlockContainer? Container;
 
     /// <summary>
-    /// Whether it is a picture without a width of its own. One that could not be on a page with the heading that is kept with it
+    /// Whether it is a picture without a width of its own, or a barcode without a height. One that could not be on a page with the heading that is kept with it
     /// is made smaller, by a quarter at most, so that it can.
     /// </summary>
     internal virtual bool MakesRoom => false;
@@ -1164,6 +1164,38 @@ public class BlockContainer
     /// <paramref name="errorCorrection"/> is not one of <see cref="QrErrorCorrection"/>. Nothing is added.</exception>
     public QrCodeBlock AddQrCode(string text, double? width = null, string? altText = null, QrErrorCorrection errorCorrection = QrErrorCorrection.Medium) =>
         Add(new QrCodeBlock(text, errorCorrection) { Width = QrCodeBlock.CheckWidth(width, nameof(width)), AltText = altText });
+    /// <summary>
+    /// Adds a barcode beneath what was added before, with its value beneath the bars, and returns its block.
+    /// </summary>
+    /// <param name="value">What the barcode holds: a number or a code of your own, or the number of a product with its check digit.</param>
+    /// <param name="type">The kind: <see cref="BarcodeType.Code128"/>, for numbers and codes of your own, unless another is given.</param>
+    /// <param name="width">How wide it is in points, with the light space at both sides, or null for a width that is easy to scan
+    /// (<see cref="BarcodeBlock.Width"/>). It is made narrower where there is less room, and <see cref="Document.Warnings"/> says when
+    /// it is then too narrow to be read (<see cref="LayoutWarningKind.BarcodeTooSmall"/>).</param>
+    /// <param name="height">How high it is in points, with the text, or null for the usual height (<see cref="BarcodeBlock.Height"/>).</param>
+    /// <param name="altText">What screen readers say, in the language of the document, or null for "Barcode: " and the value.</param>
+    /// <param name="showText">Whether the value stands beneath the bars, for people to read.</param>
+    /// <example>
+    /// <code>
+    /// // using NuxPdf; using NuxPdf.Layout;
+    /// var doc = new Document();
+    /// var section = doc.AddSection();
+    /// section.AddHeading("Delivery note DN-2027-00410");
+    /// section.AddBarcode("DN-2027-00410");
+    /// section.AddBarcode("4006381333931", BarcodeType.Ean13);
+    /// doc.Save("delivery-note.pdf");
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentNullException"><paramref name="value"/> is null. Nothing is added.</exception>
+    /// <exception cref="ArgumentException"><paramref name="value"/> is something that the kind of barcode cannot hold, such as a letter in
+    /// the number of a product or a wrong check digit. The message says what is wrong with it. Nothing is added.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="type"/> is not one of <see cref="BarcodeType"/>, or
+    /// <paramref name="width"/> or <paramref name="height"/> is below 0 or not a number. Nothing is added.</exception>
+    public BarcodeBlock AddBarcode(string value, BarcodeType type = BarcodeType.Code128, double? width = null, double? height = null, string? altText = null, bool showText = true) =>
+        Add(new BarcodeBlock(value, type)
+        {
+            Width = BarcodeBlock.CheckWidth(width, nameof(width)), Height = BarcodeBlock.CheckHeight(height, nameof(height)), AltText = altText, ShowText = showText,
+        });
     /// <summary>Adds a list of all headings in the document with dot leaders and page numbers.</summary>
     public TableOfContents AddTableOfContents() => Add(new TableOfContents());
     /// <summary>
@@ -1328,6 +1360,22 @@ public sealed class TextFrame : Block
     /// <paramref name="errorCorrection"/> is not one of <see cref="QrErrorCorrection"/>.</exception>
     public QrCodeBlock AddQrCode(string text, double? width = null, string? altText = null, QrErrorCorrection errorCorrection = QrErrorCorrection.Medium) =>
         Content.AddQrCode(text, width, altText, errorCorrection);
+    /// <summary>
+    /// Adds a barcode to the frame and returns its block, as <see cref="BlockContainer.AddBarcode"/> does.
+    /// </summary>
+    /// <param name="value">What the barcode holds.</param>
+    /// <param name="type">The kind: <see cref="BarcodeType.Code128"/> unless another is given.</param>
+    /// <param name="width">How wide it is in points, with the light space at both sides, or null for a width that is easy to scan.
+    /// It is never wider than the frame.</param>
+    /// <param name="height">How high it is in points, with the text, or null for the usual height.</param>
+    /// <param name="altText">What screen readers say, or null for "Barcode: " and the value.</param>
+    /// <param name="showText">Whether the value stands beneath the bars.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="value"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="value"/> is something that the kind of barcode cannot hold. The message says why.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="type"/> is not one of <see cref="BarcodeType"/>, or
+    /// <paramref name="width"/> or <paramref name="height"/> is below 0 or not a number.</exception>
+    public BarcodeBlock AddBarcode(string value, BarcodeType type = BarcodeType.Code128, double? width = null, double? height = null, string? altText = null, bool showText = true) =>
+        Content.AddBarcode(value, type, width, height, altText, showText);
 }
 
 /// <summary>A column of a <see cref="Table"/>: how wide it is and how the text in it is aligned.</summary>

@@ -490,6 +490,18 @@ internal sealed class QrCodeFragment : PictureFragment
     }
 }
 
+internal sealed class BarcodeFragment : PictureFragment
+{
+    public required BarcodeBlock Block;
+    /// <summary>The font of the value beneath the bars, or null without it.</summary>
+    public required PdfFontFace? Face;
+    protected override void Show(PdfGraphics g, double x, double y, RenderContext? rc)
+    {
+        g.DrawBars(Block.Bars, x, y, W, H, Face);
+        if (CodeSize.TooSmall(Block.Bars, W, H, Face != null) is { } message) rc?.Warn(LayoutWarningKind.BarcodeTooSmall, Block, page => $"Page {page}: {message}");
+    }
+}
+
 /// <summary>A positioned box. It occupies no height in the flow and draws at page coordinates fixed at layout.</summary>
 internal sealed class FrameFragment : Fragment
 {
@@ -1871,7 +1883,7 @@ internal static class LayoutEngine
             double above = 0;
             if (blocks[i].MakesRoom && result.Count > 0 && result[^1].KeepWithNext && !double.IsPositiveInfinity(ctx.ImageRoom))
             {
-                above = blocks[i] switch { ImageBlock image => image.SpaceBefore, QrCodeBlock code => code.SpaceBefore, _ => 0 };
+                above = blocks[i] switch { ImageBlock image => image.SpaceBefore, QrCodeBlock code => code.SpaceBefore, BarcodeBlock code => code.SpaceBefore, _ => 0 };
                 for (int k = result.Count - 1; k >= 0 && result[k].KeepWithNext && !result[k].IsPageBreak; k--) above += (k > 0 ? result[k].TopSpace : 0) + result[k].Height;
             }
             ctx.ImageAbove += above;
@@ -1968,6 +1980,13 @@ internal static class LayoutEngine
             {
                 double size = FittingCode(qr.SizeIn(width), qr.MakesRoom, out bool shrunk, out bool noRoom);
                 return Picture(new QrCodeFragment { Block = qr, NoRoom = noRoom, Shrunk = shrunk, W = size, H = size }, qr.Alignment, qr.SpaceBefore, qr.SpaceAfter, qr.Description);
+            }
+            case BarcodeBlock bar:
+            {
+                // Lower bars are read as well as high ones, and narrower ones are not: only its height gives way.
+                var (w, h) = bar.SizeIn(width);
+                h = FittingHeight(h, bar.MakesRoom, out bool shrunk);
+                return Picture(new BarcodeFragment { Block = bar, Face = bar.ShowText ? style.Font.Regular : null, Shrunk = shrunk, W = w, H = h }, bar.Alignment, bar.SpaceBefore, bar.SpaceAfter, bar.Description);
             }
             default: throw new NotSupportedException($"Unknown block type {block.GetType().Name}.");
         }

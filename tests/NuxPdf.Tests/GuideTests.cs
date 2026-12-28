@@ -90,7 +90,7 @@ public static class GuideTests
         ]
         """;
 
-    /// <summary>The white squares that codes are drawn on.</summary>
+    /// <summary>The white rectangles that codes are drawn on.</summary>
     private static List<PdfRect> WhiteSquares(PdfPage page) => PageContent.Of(page).Fills.Where(fill => fill.Color == PdfColor.White).Select(fill => fill.Area).ToList();
 
     /// <summary>What another program reads in the codes, one after the other. Without one the test is skipped, so this comes last in it.</summary>
@@ -716,21 +716,24 @@ public static class GuideTests
             Close(PdfUnit.Mm(38), code.Width, 0.01, "the width of the code");
             Equal("BCD\n002\n1\nSCT\n\nExample Cycles GmbH\nDE89370400440532013000\nEUR1249.50\n\n\nInvoice 2027-0042", TextsOfCodes(run, "invoice-with-code.pdf", code));
         },
-        ["QrCodesInATable"] = run =>
+        ["BarcodesInATable"] = run =>
         {
+            Equal("", run.Printed["BarcodesInATable"], "warnings;");
             var codes = WhiteSquares(run.Open("stock.pdf").Pages.Single());
-            Equal(2, codes.Count, "a code in each row");
-            foreach (var code in codes) Close(29 * 1.92, code.Width, 0.01, "the usual width, which the sample calls 56 points");
-            Equal("SHELF:A-07|SHELF:C-12", TextsOfCodes(run, "stock.pdf", [.. codes]));
+            Equal(4, codes.Count, "two codes in each row");
+            Close(113 * 3 * 72 / 203.0, codes[0].Width, 0.01, "a barcode has its usual width in its column");
+            Close(29 * 1.92, codes[1].Width, 0.01, "a QR code has its usual width too");
+            Equal("4006381333931|SHELF:A-07|4006381333948|SHELF:C-12", TextsOfCodes(run, "stock.pdf", [.. codes]));
         },
-        ["QrCodeAtAFixedPlace"] = run =>
+        ["CodesAtAFixedPlace"] = run =>
         {
             var pdf = run.Open("parcel.pdf");
             Equal(0, pdf.Warnings.Count);
             var codes = WhiteSquares(pdf.Pages.Single());
             Equal(new PdfRect(18, 60, 100, 100), codes[0]);
             Equal(new PdfRect(150, 60, 120, 120), codes[1]);
-            Equal("https://example.com/track/4711|https://example.com/track/4711", TextsOfCodes(run, "parcel.pdf", [.. codes]));
+            Equal(new PdfRect(18, 200, 252, 90), codes[2]);
+            Equal("https://example.com/track/4711|https://example.com/track/4711|PARCEL-4711", TextsOfCodes(run, "parcel.pdf", [.. codes]));
         },
         ["LabelSheet"] = run =>
         {

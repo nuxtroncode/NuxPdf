@@ -28,14 +28,14 @@ output are named where the checking is described.
     src/NuxPdf            the library
       Objects, IO             PDF object model, parser, serializer
       Graphics, Fonts, Imaging
-      Barcodes                QR codes
+      Barcodes                QR codes and barcodes
       Structure               tags and bookmarks
       Security                encryption
       Metadata                the XMP of a file
       Forms                   AcroForm reading, filling and flattening
       Layout                  flow-document model, layout engine, RTF writer
     tests/NuxPdf.Tests    xUnit tests
-    tests/readers             the program that reads QR codes back for the tests
+    tests/readers             the program that reads codes back for the tests
     docs/guide                one page for each task; the website shows these pages
     docs/public-api.txt       every public name; a test fails when one changes unnoticed
     docs/issue-review-bugs.md common PDF library bug classes, and how each was checked here
@@ -187,7 +187,7 @@ every sample the demo produces, the others inside the unit tests:
   reader, which is what a search or a signing service looking for its anchor depends on. It says
   nothing about screen readers, which go by the document's structure; that is veraPDF's subject.
   CI downloads a pinned version and checks it against the checksum Apache publishes.
-- **ZXing and ZBar** (QR codes): whether a scanner reads what a code was made from. "Checking codes with independent readers" below has more.
+- **ZXing and ZBar** (barcodes and QR codes): whether a scanner reads what a code was made from. "Checking codes with independent readers" below has more.
 
 qpdf and veraPDF run on Linux. PDFBox and ZXing run wherever the tests run, on both systems, and ZBar on Linux.
 
@@ -245,7 +245,7 @@ Apache's download site (`downloads.apache.org/pdfbox/<version>/` for the current
 
 ### Checking codes with independent readers
 
-`CodeReader.Read(places)` has QR codes read by [ZXing](https://github.com/zxing/zxing) (Apache License 2.0), each given with its file, page
+`CodeReader.Read(places)` has barcodes and QR codes read by [ZXing](https://github.com/zxing/zxing) (Apache License 2.0), each given with its file, page
 and place. PDFBox paints the page first, smoothed as on a screen or, with `Smooth: false`, in dots of black and white as a label printer
 does. The work is done by `tests/readers/ReadCodes.java`, which Java runs from its source. Starting Java takes longer than reading a
 hundred codes, so give one call many codes. `CodeReader.ReadWithZBar` has the same pictures read by [ZBar](https://github.com/mchehab/zbar)

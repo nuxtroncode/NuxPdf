@@ -17,7 +17,7 @@ One page for each task. Every program on these pages is whole, and the tests of 
 - [Tables](tables.md): columns, a table from a list of objects, header rows that repeat on every page, borders and colors, cells that span, rows of an exact height, and tables over many pages.
 - [Page size, margins, headers and footers](page-setup.md): paper size, landscape pages, margins, headers and footers with page numbers, and sections.
 - [Images](images.md): PNG and JPEG pictures from a file, a stream or bytes, with the description a screen reader needs.
-- [QR codes](barcodes.md): a QR code in a document, a table or at a fixed place, how large it has to be, and a payment code on an invoice.
+- [Barcodes and QR codes](barcodes.md): in a document, a table or at a fixed place, how large they have to be, and a payment code on an invoice.
 - [Fonts](fonts.md): the three font families that come with NuxPdf, your own fonts by name, and what happens when a font is not there.
 - [Labels and fixed positions](labels-and-fixed-positions.md): a sheet of labels printed at exact size, boxes of text at fixed positions on a page, and a certificate with its text in the middle of the page.
 - [Drawing on a page](drawing.md): text, lines, shapes and pictures at exact positions, measuring text, links and bookmarks.

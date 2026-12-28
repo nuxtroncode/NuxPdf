@@ -920,12 +920,73 @@ public sealed class PdfGraphics : IDisposable
         if (Math.Round(module, 4) == 0) return;   // too small for the numbers of a page
         AsOne(() =>
         {
-            // White paper, and then black in a coordinate system that counts in squares of the code.
-            _sb.Append("q 1 g "); Num(x); Num(y); Num(width); Num(width); _sb.Append("re f 0 g ");
-            Num(module); _sb.Append("0 0 "); Num(module); Num(x + border * module); Num(y + border * module); _sb.Append("cm\n");
+            OnWhitePaper(x, y, width, width, x + border * module, y + border * module, module, module);
             code.Fill(_sb);
             return Op("Q");
         });
+    }
+
+    /// <summary>
+    /// Draws a barcode in a rectangle, given by its top-left corner, its width and its height in points. The light space that a scanner
+    /// needs at both sides and the value beneath the bars are inside the rectangle, and the rectangle is painted white first.
+    /// </summary>
+    /// <remarks>
+    /// <para>Its bars and its text are black, and the text is in Arimo. When its narrowest bar is narrower than 0.25 mm, or 0.264 mm for the
+    /// number of a product, or its bars are lower than 5 mm, many scanners cannot read it: it is drawn all the same, and
+    /// <see cref="PdfDocument.Warnings"/> has the size it needs (<see cref="PdfWarningKind.BarcodeTooSmall"/>).</para>
+    /// <para>Screen readers skip the bars, as they do an image, unless it is drawn between <see cref="BeginMarkedContent"/> and
+    /// <see cref="EndMarkedContent"/> with a description. <see cref="Layout.BlockContainer.AddBarcode"/> does that by itself.</para>
+    /// </remarks>
+    /// <param name="value">What the barcode holds. A scanner gives it back as it is.</param>
+    /// <param name="type">The kind of barcode, such as <see cref="BarcodeType.Code128"/>.</param>
+    /// <param name="x">The left edge of the rectangle.</param>
+    /// <param name="y">The top edge of the rectangle.</param>
+    /// <param name="width">How wide the rectangle is.</param>
+    /// <param name="height">How high the rectangle is, with the text.</param>
+    /// <param name="showText">Whether the value stands beneath the bars, for people to read.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="value"/> is null. Nothing is drawn.</exception>
+    /// <exception cref="ArgumentException"><paramref name="value"/> is something that the kind of barcode cannot hold, such as a letter in
+    /// the number of a product or a wrong check digit. The message says what is wrong with it. Nothing is drawn.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="type"/> is not one of the values there are, a size is below 0, or a
+    /// number is not one that a page can hold. Nothing is drawn.</exception>
+    public void DrawBarcode(string value, BarcodeType type, double x, double y, double width, double height, bool showText = true)
+    {
+        using var turn = Begin();
+        GivenNumber.Place(x, "The left edge of a barcode", nameof(x));
+        GivenNumber.Place(y, "The top edge of a barcode", nameof(y));
+        GivenNumber.Size(width, "The width of a barcode", nameof(width));
+        GivenNumber.Size(height, "The height of a barcode", nameof(height));
+        var bars = new Bars(value, type, nameof(value), nameof(type));
+        DrawBars(bars, x, y, width, height, showText ? PdfFontFamily.Arimo.Regular : null);
+        if (CodeSize.TooSmall(bars, width, height, showText) is { } message) _page.Document.CodeIsTooSmall(_page, message);
+    }
+
+    /// <summary>Draws a barcode, and its value beneath it when there is a font for that, all of it in the rectangle.</summary>
+    internal void DrawBars(Bars bars, double x, double y, double width, double height, PdfFontFace? face)
+    {
+        double module = width / bars.Width, size = face is null ? 0 : bars.TextSize(module, height), tall = height - bars.TextRoom(size);
+        if (Math.Round(module, 4) == 0 || Math.Round(tall, 4) == 0) return;   // too small for the numbers of a page
+        AsOne(() =>
+        {
+            OnWhitePaper(x, y, width, height, x, y, module, tall);
+            // The bars at the ends and in the middle of the number of a product reach down between its digits.
+            bars.Fill(_sb, face is null ? 1 : Math.Min(height, tall + 5 * module) / tall);
+            Op("Q");
+            if (face is null) return 0;
+            foreach (var (part, from, to) in bars.Texts)
+            {
+                double room = (to - from) * module, wide = new PdfFont(face, size).MeasureWidth(part), share = Math.Min(1, room / wide);
+                DrawString(part, new PdfFont(face, size * share), PdfColor.Black, x + from * module + (room - wide * share) / 2, y + tall + 0.92 * size);
+            }
+            return 0;
+        });
+    }
+
+    /// <summary>Paints a rectangle white and begins to draw in black, in units of the size of a part of a code. Ends with the next Q.</summary>
+    private void OnWhitePaper(double x, double y, double width, double height, double left, double top, double across, double down)
+    {
+        _sb.Append("q 1 g "); Num(x); Num(y); Num(width); Num(height); _sb.Append("re f 0 g ");
+        Num(across); _sb.Append("0 0 "); Num(down); Num(left); Num(top); _sb.Append("cm\n");
     }
 
     // ---- pages ----------------------------------------------------------------------------

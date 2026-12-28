@@ -152,6 +152,7 @@ foreach (var name in new[] { "form.pdf", "form-objstm.pdf" })
         .AddText("). Kerning check: AVATAR, To, Wave, Yo.");
     s.AddImage(PdfImage.FromFile(Path.Combine(assets, "logo.png")), 100, altText: "Blue oval logo with a yellow square");
     s.AddQrCode("https://www.nuxpdf.com", altText: "QR code that opens the website of NuxPdf");
+    s.AddBarcode("NUXPDF-2027-001", altText: "Barcode of the number of this summary");
 
     s.AddHeading("Spans and borders", 2);
     var t = s.AddTable();

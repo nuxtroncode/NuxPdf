@@ -126,7 +126,7 @@ jobs:
             echo "NUXPDF_PDFBOX_JAR=$jar"
             echo "NUXPDF_REQUIRE_INDEPENDENT_READER=1"
           } >> "$GITHUB_ENV"
-      - name: Get ZXing, which reads the QR codes of the tests back
+      - name: Get ZXing, which reads the codes of the tests back
         if: matrix.part == 'rest'
         shell: bash
         env:
@@ -148,7 +148,7 @@ jobs:
         if: runner.os == 'Linux'
         # For the PDFs the tests save, and in the job of the packages for the samples.
         run: sudo apt-get update && sudo apt-get install -y qpdf
-      - name: Install ZBar, which reads the QR codes of the tests a second time
+      - name: Install ZBar, which reads the codes of the tests a second time
         if: runner.os == 'Linux' && matrix.part == 'rest'
         # A program that is run and nothing else: no package of NuxPdf holds any of it.
         run: sudo apt-get install -y --no-install-recommends zbar-tools

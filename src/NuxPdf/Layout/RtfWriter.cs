@@ -384,6 +384,25 @@ internal sealed class RtfWriter
                     sb.Append(end).Append('\n');
                     break;
                 }
+                case BarcodeBlock bar:
+                {
+                    // The bars are a picture, all of one height, and the value is a line of text beneath them.
+                    var (w, h) = bar.SizeIn(width);
+                    double module = w / bar.Bars.Width, size = bar.ShowText ? bar.Bars.TextSize(module, h) : 0;
+                    h -= bar.Bars.TextRoom(size);
+                    var dark = new bool[bar.Bars.Width];
+                    foreach (var one in bar.Bars.All) Array.Fill(dark, true, one.At, one.Width);
+                    var (file, across, down) = CodePicture.Png(dark.Length, 1, (x, _) => dark[x]);
+                    Picture(sb, depth, bar.Alignment, bar.SpaceBefore, bar.SpaceAfter, false, across, down, w, h, file);
+                    if (bar.ShowText)
+                    {
+                        sb.Append("\\line{");
+                        RunFormat(sb, style with { Size = Math.Max(1, size), Color = PdfColor.Black, Bold = false, Italic = false, Underline = false, Shift = 0 });
+                        sb.Append(EscapeLine(CodeSize.Shown(bar.Value, bar.Value.Length))).Append('}');
+                    }
+                    sb.Append(end).Append('\n');
+                    break;
+                }
             }
             kept = blocks[i] switch
             {

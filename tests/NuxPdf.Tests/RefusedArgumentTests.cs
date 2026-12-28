@@ -17,6 +17,9 @@ public static class RefusedArgumentTests
     private static PdfPage Page() => new PdfDocument().AddPage();
     private static Section Body() => new Document().AddSection();
 
+    /// <summary>A value that this kind of barcode can hold.</summary>
+    private static string ValueFor(int type) => type switch { (int)BarcodeType.Ean13 => "4006381333931", (int)BarcodeType.UpcA => "036000291452", _ => "a" };
+
     /// <summary>Each public place that takes a value of an enum: the property, or the method and its parameter; and what gives it a number.</summary>
     private static readonly Dictionary<string, (string Parameter, Action<int> Give)> Enums = new()
     {
@@ -27,6 +30,11 @@ public static class RefusedArgumentTests
         ["BlockContainer.AddQrCode(errorCorrection)"] = ("errorCorrection", n => Body().AddQrCode("a", errorCorrection: (QrErrorCorrection)n)),
         ["TextFrame.AddQrCode(errorCorrection)"] = ("errorCorrection", n => new TextFrame().AddQrCode("a", errorCorrection: (QrErrorCorrection)n)),
         ["PdfGraphics.DrawQrCode(errorCorrection)"] = ("errorCorrection", n => Page().Graphics.DrawQrCode("a", 0, 0, 90, (QrErrorCorrection)n)),
+        ["BarcodeBlock.Alignment"] = ("value", n => new BarcodeBlock("a").Alignment = (TextAlignment)n),
+        ["BarcodeBlock(type)"] = ("type", n => _ = new BarcodeBlock(ValueFor(n), (BarcodeType)n)),
+        ["BlockContainer.AddBarcode(type)"] = ("type", n => Body().AddBarcode(ValueFor(n), (BarcodeType)n)),
+        ["TextFrame.AddBarcode(type)"] = ("type", n => new TextFrame().AddBarcode(ValueFor(n), (BarcodeType)n)),
+        ["PdfGraphics.DrawBarcode(type)"] = ("type", n => Page().Graphics.DrawBarcode(ValueFor(n), (BarcodeType)n, 0, 0, 90, 50)),
         ["Paragraph.Alignment"] = ("value", n => new Paragraph().Alignment = (TextAlignment)n),
         ["ParagraphStyle.Alignment"] = ("value", n => new Document().Styles.Add("Own").Alignment = (TextAlignment)n),
         ["TableColumn.Alignment"] = ("value", n => new TableColumn().Alignment = (TextAlignment)n),
