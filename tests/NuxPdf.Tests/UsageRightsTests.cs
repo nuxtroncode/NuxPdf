@@ -71,24 +71,25 @@ public static class UsageRightsTests
     }
 
     [Fact]
-    public static void ACertificationBesideThemIsNotTouchedAndAloneItGivesNoWarning()
+    public static void ACertificationBesideThemIsNotTakenOut()
     {
         byte[] both = File(" /Perms <</DocMDP 5 0 R /UR3 6 0 R>>", Certification, Rights());
         var doc = PdfDocument.Open(both);
         doc.CompressObjects = false;
         byte[] saved = TestOutput.Record(doc.ToArray());
-        Equal(PdfWarningKind.UsageRightsRemoved, Assert.Single(doc.Warnings).Kind, "the warning:");
+        // The certification stays, and is a signature that the save breaks (NUXPDF-229).
+        Equal("UsageRightsRemoved, SignatureBroken", string.Join(", ", doc.Warnings.Select(warning => warning.Kind)), "the warnings:");
         var perms = PdfDocument.Open(saved).Catalog.GetDict("Perms")!;
         Equal("DocMDP", string.Join(" ", perms.Entries.Keys), "what /Perms holds in the saved file:");
         True(Holds(saved, "/TransformMethod /DocMDP") && !Holds(saved, Mark), "the certification is in the saved file, and the usage rights are not");
 
-        // With a certification alone, and with no /Perms at all, nothing is taken out and nothing is said.
+        // With a certification alone, and with no /Perms at all, nothing is taken out and nothing is said of usage rights.
         foreach (byte[] file in new[] { File(" /Perms <</DocMDP 5 0 R>>", Certification), File(""), File(" /Perms <</Other 5 0 R>>", "<</Kept true>>") })
         {
             var plain = PdfDocument.Open(file);
             bool had = plain.Catalog.ContainsKey("Perms");
             byte[] written = plain.ToArray();
-            Assert.Empty(plain.Warnings);
+            Assert.DoesNotContain(plain.Warnings, warning => warning.Kind != PdfWarningKind.SignatureBroken);
             Equal(had, PdfDocument.Open(written).Catalog.ContainsKey("Perms"), "/Perms of a file without usage rights:");
         }
     }

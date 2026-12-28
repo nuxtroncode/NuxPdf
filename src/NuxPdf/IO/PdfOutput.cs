@@ -41,6 +41,13 @@ internal sealed class PdfOutput
     /// <summary>The data of a stream, the object being written, encrypted; null when it is written as it is.</summary>
     public byte[]? EncryptStream(PdfStream stream) => Encryptor!.EncryptStream(stream, _number);
 
+    /// <summary>Whether a signature was written that somebody has made: it is over the bytes of another file.</summary>
+    public bool WroteASignature { get; private set; }
+
+    /// <summary>Looks at a dictionary with a /ByteRange, which is a signature. One whose value is still to come, nothing or zeros, is none yet.</summary>
+    public void MetByteRange(PdfDictionary d) =>
+        WroteASignature |= d.Get("ByteRange") is PdfArray { Count: > 0 } && d.Get("Contents") is PdfString value && value.Bytes.AsSpan().ContainsAnyExcept((byte)0);
+
     // The arrays and dictionaries that are being written, each in the one before, and the outermost of them.
     private int _depth;
     private PdfObject? _outermost;

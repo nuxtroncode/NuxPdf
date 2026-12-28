@@ -893,6 +893,7 @@ NuxPdf.PdfWarningKind.PageRotationAssumed = 10
 NuxPdf.PdfWarningKind.PageSizeAssumed = 9
 NuxPdf.PdfWarningKind.PageTreeNodeSkipped = 8
 NuxPdf.PdfWarningKind.RightToLeftText = 21
+NuxPdf.PdfWarningKind.SignatureBroken = 29
 NuxPdf.PdfWarningKind.StreamLengthRepaired = 6
 NuxPdf.PdfWarningKind.StreamNotDecoded = 7
 NuxPdf.PdfWarningKind.TrailerRepaired = 2

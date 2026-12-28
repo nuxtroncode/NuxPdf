@@ -341,6 +341,16 @@ public enum PdfWarningKind
     /// of the file, so a document opened with <see cref="PdfOpenOptions.Strict"/> lists it too; and it is not listed by a save that was refused.
     /// </summary>
     ConformanceMarkRemoved,
+    /// <summary>
+    /// A save wrote a file with a digital signature that no longer fits it. A signature is over the bytes of the file it
+    /// was made for, and NuxPdf writes a file anew when it saves, also where nothing was changed. The signature is
+    /// left in the saved file, where a viewer says that it is not valid or that the document was changed. To keep a
+    /// signature valid, pass on the file as it was received. Listed once, at the first save that writes such a file, and also for signatures that came with imported pages.
+    /// Not listed for a signature field that nobody has signed, for usage rights, which are taken out (<see cref="UsageRightsRemoved"/>), or
+    /// where <see cref="PdfForm.Flatten"/> took the signature out with the form. It is no damage of a file, so a document
+    /// opened with <see cref="PdfOpenOptions.Strict"/> lists it too.
+    /// </summary>
+    SignatureBroken,
 }
 
 /// <summary>
@@ -351,7 +361,8 @@ public enum PdfWarningKind
 /// (<see cref="PdfWarningKind.AttachmentsNotImported"/>), or stamps and fields of a page that was drawn on another
 /// (<see cref="PdfWarningKind.AnnotationsNotDrawn"/>), or an XFA form that NuxPdf does not read or took out
 /// (<see cref="PdfWarningKind.XfaFormNotRead"/>, <see cref="PdfWarningKind.XfaFormRemoved"/>), or usage rights that
-/// a save took out (<see cref="PdfWarningKind.UsageRightsRemoved"/>), or a value of a form
+/// a save took out (<see cref="PdfWarningKind.UsageRightsRemoved"/>), or a signature that a save broke
+/// (<see cref="PdfWarningKind.SignatureBroken"/>), or a value of a form
 /// field that was not drawn, or not in full (<see cref="PdfWarningKind.FieldNotDrawn"/>,
 /// <see cref="PdfWarningKind.FieldValueCut"/>), or that the form does not allow
 /// (<see cref="PdfWarningKind.FieldValueNotAllowed"/>). <see cref="PdfDocument.Warnings"/> lists them. Two warnings are equal

@@ -1264,7 +1264,10 @@ cannot make `OpenAsync` allocate what it claims.
   or clear one yourself. See [the same bytes every time](saving.md#the-same-bytes-every-time).
 - XMP that cannot be read is never replaced and never dropped, and text is read in the encoding the file has
   it in: see [Text and metadata of a file](#text-and-metadata-of-a-file).
-- Saving writes the whole file anew. Saving a PDF that was signed makes its signature invalid. Usage rights,
+- Saving writes the whole file anew. Saving a PDF that was signed makes its signature invalid, whether anything was
+  changed or not, and `pdf.Warnings` then has a warning of the kind `SignatureBroken`. The signature stays in the
+  saved file, and a viewer says that it is not valid. To keep it valid, pass on the file as you received it. The same
+  warning tells of a signature that came with imported pages. A signature field that nobody has signed gives none. Usage rights,
   a signature that lets Adobe Reader offer more for a form, are taken out with a warning: see
   [A form with usage rights](forms.md#a-form-with-usage-rights).
 - The low-level objects of a file are in the namespace `NuxPdf.Objects`, and `Trailer` and `Catalog` of a

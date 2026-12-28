@@ -722,7 +722,8 @@ public sealed partial class PdfDocument : IDisposable
     /// that was taken out because the fields changed (<see cref="PdfWarningKind.XfaFormRemoved"/>), are no damage. They
     /// are listed also for a document opened with <see cref="PdfOpenOptions.Strict"/>. So is a value of a form field
     /// that could not be drawn (<see cref="PdfWarningKind.FieldNotDrawn"/>), and so are usage rights that a save
-    /// took out because the saved file is written anew (<see cref="PdfWarningKind.UsageRightsRemoved"/>). So is a value
+    /// took out because the saved file is written anew (<see cref="PdfWarningKind.UsageRightsRemoved"/>), and a signature
+    /// that no longer fits for the same reason (<see cref="PdfWarningKind.SignatureBroken"/>). So is a value
     /// that was cut off because the field has no room for it (<see cref="PdfWarningKind.FieldValueCut"/>), and one
     /// that the form does not allow the field (<see cref="PdfWarningKind.FieldValueNotAllowed"/>). Each of these three about a value
     /// goes out of the list again when the field is set to a value that can be drawn, that shows in full, or that is allowed.
@@ -2036,6 +2037,7 @@ public sealed partial class PdfDocument : IDisposable
             _touchedSinceSave = false;
             writes = true;
             RunOfTheProgram(() => output.WriteDocument(trailer, CompressObjects && output.Encryptor?.MayPackObjects != false));
+            _signatureBroken = output.WroteASignature;
             // Some repairs are told only while the file is encrypted: metadata that the file left readable and the
             // copy does not. What was written is in memory, and is dropped with this.
             if (onlyFilled && _log.FirstRepair is { } late) throw PdfSecurity.NotOnlyFilled(PdfSecurity.Repaired(late));
@@ -2055,14 +2057,21 @@ public sealed partial class PdfDocument : IDisposable
 
     /// <summary>
     /// A save has given its bytes to the stream or the file of the caller. Usage rights that a save took out of the
-    /// document are told of now, and so is a statement that the file is PDF/A or PDF/UA: not by a save that was refused or that failed while it wrote. The same
-    /// warning is listed once, however often the document is saved.
+    /// document are told of now, and so are a statement that the file is PDF/A or PDF/UA, and a signature that is in the file and no longer
+    /// fits it; not by a save that was refused or that failed while it wrote. The same warning is listed once, however often the document is saved.
     /// </summary>
     private void Delivered()
     {
         if (_usageRightsOut) _log.Note(PdfWarningKind.UsageRightsRemoved, UsageRightsTakenOut);
         foreach (string said in _marksOut.Values) _log.Note(PdfWarningKind.ConformanceMarkRemoved, said);
+        if (_signatureBroken) _log.Note(PdfWarningKind.SignatureBroken, SignatureNoLongerFits);
     }
+
+    // The last save wrote a signature that was in a file before.
+    private bool _signatureBroken;
+
+    private const string SignatureNoLongerFits = "The document has a digital signature, and the saved file breaks it. A signature is over the bytes of the file it was made for, and saving writes the file anew, also where nothing was changed. "
+        + "The signature is still in the saved file, and a viewer says that it is not valid or that the document was changed. To keep a signature valid, pass on the file as you received it.";
 
     // A save took the usage rights out of this document. Told as a warning when a file was written without them.
     private bool _usageRightsOut;

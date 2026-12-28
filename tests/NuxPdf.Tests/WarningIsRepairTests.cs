@@ -44,6 +44,7 @@ public static class WarningIsRepairTests
         [PdfWarningKind.BarcodeTooSmall] = Answer.Note,
         [PdfWarningKind.ChartIncomplete] = Answer.Note,
         [PdfWarningKind.ConformanceMarkRemoved] = Answer.Note,
+        [PdfWarningKind.SignatureBroken] = Answer.Note,
     };
 
     private const string Pages = "<</Type /Pages /Kids [3 0 R] /Count 1>>";
@@ -101,6 +102,7 @@ public static class WarningIsRepairTests
         [PdfWarningKind.XfaFormNotRead] = () => { var doc = Form("", "/XFA 6 0 R", others: RawPdf.Stream("", "<xdp/>"u8.ToArray())); _ = doc.Form; return doc; },
         [PdfWarningKind.XfaFormRemoved] = () => Set(Form("/FT /Tx", "/XFA 6 0 R", others: RawPdf.Stream("", "<xdp/>"u8.ToArray())), "a"),
         [PdfWarningKind.UsageRightsRemoved] = () => Saved(Form("/FT /Tx", catalog: "/Perms <</UR3 <</Type /Sig /Filter /Adobe.PPKLite /ByteRange [0 1 2 3] /Contents <30>>>>>")),
+        [PdfWarningKind.SignatureBroken] = () => Saved(Form("/FT /Sig /V <</Type /Sig /Filter /Adobe.PPKLite /ByteRange [0 1 2 3] /Contents <30>>>")),
         [PdfWarningKind.FieldValueCut] = () => Set(Form("/FT /Tx", width: 20), "1,234,567.89"),
         [PdfWarningKind.FieldNotDrawn] = () => Set(Form("/FT /Tx"), "漢"),
         [PdfWarningKind.FieldValueNotAllowed] = () => Set(Form("/FT /Ch /Opt [(a)]"), "b"),

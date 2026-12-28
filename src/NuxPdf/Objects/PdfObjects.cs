@@ -461,6 +461,7 @@ public sealed class PdfDictionary : PdfObject
             if (kv.Value is null) throw o.NullAt("The entry " + PdfName.Token(kv.Key));
             if (!first) o.Ascii(" ");
             first = false;
+            if (kv.Key is "ByteRange") o.MetByteRange(this);
             PdfName.WriteName(o, kv.Key);
             o.Ascii(" ");
             if (signature && kv.Key == "Contents")
