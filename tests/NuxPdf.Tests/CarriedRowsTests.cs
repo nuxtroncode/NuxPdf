@@ -126,31 +126,38 @@ public static class CarriedRowsTests
     [Fact]
     public static void AJoinedRowCountsWhereItStartsAlsoBesideACellFromAbove()
     {
-        var (doc, table) = Small();
-        var one = table.AddRow();
-        var joined = one.AddCell("", rowSpan: 3);
-        joined.Blocks.Clear();
-        for (int i = 1; i <= 14; i++) joined.AddParagraph($"line{i}");
-        one.AddCell("a");
-        one.CarriedValues.Add("=a");
-        foreach (string name in new[] { "b", "c" })
+        // The large text of the second row has no room on the page where the cell from above goes on beside it: the row starts where that text is.
+        int waits = 0;
+        for (int lines = 4; lines < 24; lines++)
         {
-            var row = table.AddRow(name);
-            row.MinHeight = 50;
-            row.CarriedValues.Add("=" + name);
+            var (doc, table) = Small();
+            table.Rows(1);
+            var one = table.AddRow();
+            var joined = one.AddCell("", rowSpan: 2);
+            joined.Blocks.Clear();
+            for (int i = 1; i <= lines; i++) joined.AddParagraph($"line{i}");
+            one.AddCell("a");
+            one.CarriedValues.Add("=a");
+            var two = table.AddRow();
+            two.AddCell("bb").TextStyle.Size = 40;
+            ((Paragraph)two.Cells[0].Blocks[0]).LineHeight = 40;
+            two.CarriedValues.Add("=b");
+            table.Rows(2, from: 9);
+            var pages = PagesOf(doc);
+            string last = "";
+            for (int i = 0; i < pages.Count; i++)
+            {
+                bool Has(string text) => pages[i].Texts.Any(run => run.Shown == text);
+                string? Value(string row) => pages[i].Texts.SkipWhile(run => run.Shown != row).Skip(1).FirstOrDefault()?.Shown;
+                if (Value("brought") is { } brought) Equal(last, brought, $"{lines} lines, brought on page {i + 1}");
+                foreach (var (text, value) in new[] { ("r1", "=1"), ("a", "=a"), ("bb", "=b"), ("r9", "=9"), ("r10", "=10") }) if (Has(text)) last = value;
+                if (Value("carried") is not { } carried) continue;
+                Equal(last, carried, $"{lines} lines, carried on page {i + 1}");
+                if (last == "=a") waits++;
+            }
+            Equal("=10", last);
         }
-        table.Rows(1);
-        var pages = PagesOf(doc);
-        string last = "";
-        for (int i = 0; i < pages.Count; i++)
-        {
-            string Value(string row) => string.Concat(pages[i].Texts.SkipWhile(run => run.Shown != row).Skip(1).Take(1).Select(run => run.Shown));
-            if (i > 0) Equal("=" + last, Value("brought"), $"page {i + 1}");
-            foreach (string name in new[] { "a", "b", "c" }) if (pages[i].Texts.Any(run => run.Shown == name)) last = name;
-            if (i < pages.Count - 1) Equal("=" + last, Value("carried"), $"page {i + 1}");
-        }
-        Equal("c", last);
-        True(pages.Count >= 2, "the joined rows go over pages");
+        True(waits > 0, "some page ends before the second row starts");
     }
 
     [Fact]
@@ -170,6 +177,212 @@ public static class CarriedRowsTests
         Equal(pages[0].Texts.Last(run => run.Shown.StartsWith('=')).Shown, pages[1].Texts.First(run => run.Shown.StartsWith('=')).Shown);
     }
 
+    /// <summary>Checks that every page the table goes on from has the row, and the next the other, at their places.</summary>
+    private static void BothOnEveryPage(Document doc, string what)
+    {
+        var pages = PagesOf(doc);
+        CarriedRowsRandomTests.CheckPlaces(doc, pages, what);
+        bool Has(int page, string text) => pages[page].Texts.Any(run => run.Shown.StartsWith(text, StringComparison.Ordinal));
+        var held = Enumerable.Range(0, pages.Count).Where(page => Has(page, "r") || Has(page, "d:")).ToList();
+        for (int i = 0; i < held.Count; i++) Equal((i > 0, i < held.Count - 1), (Has(held[i], "d:"), Has(held[i], "c:")), $"{what}: brought and carried on page {held[i] + 1}");
+        // Neither is left out, and no note starts on another page than its mark.
+        Assert.Empty(doc.Warnings);
+    }
+
+    [Fact]
+    public static void NotesLeaveRoomForTheRowWhereverTheirMarksAre()
+    {
+        // The mark is in a row of its own, in a line of a row that is divided, or in joined rows; the notes are of every length, up to several pages.
+        foreach (string kind in new[] { "row", "divided", "joined" })
+            for (int at = 0; at < 6; at++)
+                for (int words = 1; words < 400; words += words < 90 ? 8 : 25)
+                {
+                    var (doc, table) = Small(160, forward: false, brought: false, headers: 1);
+                    table.AllowRowsToSplit = kind != "row";
+                    table.AddCarriedForwardRow("sum").AddCell().AddParagraph("c:").AddCarriedValue();
+                    table.AddBroughtForwardRow("sum").AddCell().AddParagraph("d:").AddCarriedValue();
+                    table.Rows(at);
+                    var row = table.AddRow();
+                    var cell = row.AddCell("r0", rowSpan: kind == "joined" ? 3 : 1);
+                    row.AddCell("x");
+                    for (int line = 0; kind != "row" && line < 9; line++) cell.AddParagraph("r0");
+                    cell.AddParagraph("r0").AddFootnote(string.Join(" ", Enumerable.Repeat("note", words)));
+                    for (int joined = 0; kind == "joined" && joined < 2; joined++) table.AddRow("x");
+                    table.Rows(9, from: 20);
+                    BothOnEveryPage(doc, $"{kind}, {at} rows above, {words} words");
+                }
+    }
+
+    [Fact]
+    public static void NotesOfTheLastRowsLeaveRoomWhereTheRestOfTheTableIsKeptOnThePage()
+    {
+        // All that is left of the table is lower than the carried forward row and would fit beneath the kept row, but not with the note of the last row.
+        for (int above = 0; above < 6; above++)
+            for (int words = 1; words < 70; words += 6)
+            {
+                var (doc, table) = Small(160, forward: false, brought: false);
+                var forward = table.AddCarriedForwardRow("sum");
+                forward.AddCell().AddParagraph("c:").AddCarriedValue();
+                forward.MinHeight = 45;
+                table.AddBroughtForwardRow("sum").AddCell().AddParagraph("d:").AddCarriedValue();
+                table.Rows(above + 3);
+                table.Rows[above].KeepWithNext = true;
+                ((Paragraph)table.Rows[^1].Cells[0].Blocks[0]).AddFootnote(string.Join(" ", Enumerable.Repeat("note", words)));
+                BothOnEveryPage(doc, $"{above} rows above, {words} words");
+            }
+    }
+
+    [Fact]
+    public static void RowsKeptTogetherThatFitOnAPageAsTheFirstOfTheTableStayTogether()
+    {
+        // Beneath the header row and above the carried forward row they fill the page. With a brought forward row, which the first page of a table does not have, they would not fit.
+        var (doc, table) = Small(160, headers: 1);
+        for (int i = 0; i < 4; i++) doc.Sections[0].Blocks.Insert(0, new Paragraph("text"));
+        table.Rows(9);
+        for (int i = 1; i <= 5; i++) table.Rows[i].KeepWithNext = true;
+        Equal("text text text text / head r1 r2 r3 r4 r5 r6 carried =6 / head brought =6 r7 r8 r9", Shown(doc));
+        // So does a tall row that is kept with the last.
+        while (table.Rows.Count > 3) table.Rows.RemoveAt(3);
+        for (int i = 0; i < 9; i++) table.Rows[1].Cells[0].AddParagraph("line");
+        Equal("text text text text / head r1 " + string.Concat(Enumerable.Repeat("line ", 9)) + "r2", Shown(doc));
+    }
+
+    [Fact]
+    public static void ARowStaysWithTheStartOfATallRowItIsKeptWith()
+    {
+        // The tall row has room on a page beneath the header rows and the brought forward row, but not with the carried forward row.
+        var (doc, table) = Small(160, headers: 2);
+        for (int i = 0; i < 4; i++) doc.Sections[0].Blocks.Insert(0, new Paragraph("text"));
+        table.Rows(5);
+        for (int i = 2; i <= 5; i++) table.Rows[i].KeepWithNext = true;
+        for (int i = 0; i < 7; i++) table.Rows[5].Cells[0].AddParagraph("line");
+        Equal("text text text text / head head r1 r2 r3 r4 line line carried =4 / head head brought =4 line line line line line r5", Shown(doc));
+    }
+
+    [Fact]
+    public static void ARowThatHasNoRoomWithBothRowsOnAnyPageStaysWhereItFits()
+    {
+        // Its least height leaves 32 points of the page, and the two rows need 40. It fits beneath the first row.
+        var (doc, table) = Small(160);
+        table.Rows(5);
+        table.Rows[1].MinHeight = 128;
+        table.Rows[1].Cells[0].AddParagraph("more");
+        table.Rows[0].KeepWithNext = true;
+        Equal("r1 r2 more / r3 r4 r5", Shown(doc));
+        Assert.Same(table, Assert.Single(doc.Warnings).Source);
+    }
+
+    [Fact]
+    public static void AJustifiedLineWithTheValueAndTheNumberOfThePageReachesTheEdge()
+    {
+        var (doc, table) = Small(brought: false, forward: false);
+        table.AddColumn(100);
+        table.AddColumn(160, TextAlignment.Justify);
+        table.AddCarriedForwardRow("carried").AddCell().AddParagraph().AddCarriedValue().AddText(" on page ").AddPageNumber().AddText(" and in words that need another line");
+        table.Rows(40);
+        var pages = PagesOf(doc);
+        True(pages.Count > 10, $"{pages.Count} pages");
+        for (int i = 0; i < pages.Count - 1; i++)
+        {
+            var line = pages[i].Texts.SkipWhile(run => run.Shown != "carried").Skip(1).ToList();
+            Near(275, line.Where(run => Math.Abs(run.Y - line[0].Y) < 1).Max(run => run.ShownRight), $"page {i + 1}");
+        }
+    }
+
+    [Fact]
+    public static void APictureInARowLeavesRoomForBothRows()
+    {
+        var (doc, table) = Small(300, headers: 1);
+        table.Rows(2);
+        var row = table.AddRow();
+        row.AddCell().AddImage(PdfImage.FromBytes(HostileFiles.PngOfZeros(60, 400, 2, 8)));
+        row.AddCell("x");
+        row.CarriedValues.Add("=picture");
+        table.Rows(3, from: 4);
+        Equal("head r1 r2 carried =2 / head brought =2 carried =picture / head brought =picture r4 r5 r6", Shown(doc));
+        Assert.Empty(doc.Warnings);
+        // The header row, the two rows and the padding of the row take 70 points.
+        Near(230, Assert.Single(PagesOf(doc)[1].Pictures).Area.Height);
+    }
+
+    [Fact]
+    public static void TheLinesAroundThemAreThoseBetweenRows()
+    {
+        var (doc, table) = Small();
+        table.Border = new PdfPen(PdfColor.Black, 1);
+        table.RowBorder = new PdfPen(PdfColor.Red, 1);
+        table.Rows(6);
+        // The line of the table is at the top of each page alone, and those between rows are everywhere else.
+        foreach (var (page, between) in PagesOf(doc).Zip(["40 60 80 100 120", "40 60 80"]))
+        {
+            Equal("20", Lines(page, PdfColor.Black));
+            Equal(between, Lines(page, PdfColor.Red));
+        }
+
+        static string Lines(PageContent page, PdfColor color) => string.Join(" ", page.Lines.Where(line => line.Color == color && line.Y1 == line.Y2).Select(line => Math.Round(line.Y1)).Distinct().Order());
+    }
+
+    [Fact]
+    public static void TheNumberOfThePageIsThatOfTheRowsOwnPage()
+    {
+        // Ten pages, of which the last has no carried forward row: its numbers have one digit. The narrowest column that has room
+        // for them in a table of fewer pages has it in this one.
+        double narrowest = Enumerable.Range(60, 60).First(width => Make(12, width).TrueForAll(page => Heights(page) == 1));
+        var pages = Make(40, narrowest);
+        Equal(10, pages.Count);
+        Assert.All(pages, page => Equal(1, Heights(page)));
+        for (int i = 0; i < 9; i++)
+        {
+            string all = string.Concat(pages[i].Texts.Select(run => run.Shown)).Replace(" ", "");
+            Assert.EndsWith($"CFpage{i + 1}={4 * (i + 1)}on{i + 1}", all);
+            // The value and the number beside it end at the right edge of the cell.
+            Near(275, pages[i].Texts[^1].Right, $"page {i + 1}");
+        }
+
+        List<PageContent> Make(int rows, double width)
+        {
+            var (doc, table) = Small(brought: false, forward: false);
+            table.AddColumn(width);
+            table.AddColumn(null, TextAlignment.Right);
+            var row = table.AddCarriedForwardRow();
+            row.AddCell().AddParagraph("CF page ").AddPageNumber();
+            row.AddCell().AddParagraph().AddCarriedValue().AddText(" on ").AddPageNumber();
+            table.Rows(rows);
+            return PagesOf(doc);
+        }
+
+        static int Heights(PageContent page) => Math.Max(1, page.Texts.SkipWhile(run => !run.Shown.StartsWith("CF", StringComparison.Ordinal)).Select(run => Math.Round(run.Y)).Distinct().Count());
+    }
+
+    [Fact]
+    public static void ARowWithoutAnyTextHasStartedToo()
+    {
+        var (doc, table) = Small(forward: true);
+        table.Rows(3);
+        var empty = table.AddRow();
+        empty.MinHeight = 20;
+        empty.CarriedValues.Add("=empty");
+        table.Rows(3, from: 5);
+        Equal("r1 r2 r3 carried =empty / brought =empty r5 r6 r7", Shown(doc));
+    }
+
+    [Fact]
+    public static void AValueInAColumnWithoutRoomHasAWarning()
+    {
+        foreach (string value in new[] { "12", "1234567890.00" })
+        {
+            var (doc, table) = Small(200);
+            bool none = value == "12";
+            table.AddColumn(none ? 260 : null);
+            table.AddColumn(none ? null : 50);
+            for (int i = 0; i < 20; i++) table.AddRow("r").CarriedValues.Add(value);
+            _ = PagesOf(doc);
+            var warning = Assert.Single(doc.Warnings);
+            Equal(none ? LayoutWarningKind.ColumnWithoutRoom : LayoutWarningKind.ColumnTooNarrow, warning.Kind);
+            Assert.Same(table, warning.Source);
+        }
+    }
+
     [Fact]
     public static void WithoutRoomBothAreLeftOutAndAWarningSaysSo()
     {
@@ -182,7 +395,10 @@ public static class CarriedRowsTests
         var said = doc.Warnings[0];
         Assert.Same(table, said.Source);
         Equal(1, said.PageNumber);
-        Assert.Contains("goes on from page 1 to the next without its carried forward or brought forward row", said.Message);
+        Assert.Contains("goes on to the next page without its carried forward or brought forward row, first from page 1:", said.Message);
+        Assert.Contains("longest value", said.Message);
+        Assert.Contains("header rows", said.Message);
+        Assert.Single(doc.Warnings, warning => warning.Source == table);
         // A page that is lower than the two rows ends all the same.
         (doc, table) = Small(30);
         table.Rows(4);

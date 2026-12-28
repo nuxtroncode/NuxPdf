@@ -3456,7 +3456,7 @@ internal static partial class LayoutEngine
             while (stretched >= r && exact[stretched] != null) stretched--;
             if (stretched >= r) heights[stretched] += need - have;
         }
-        if (only is null) rows[0].WidthFault = fault;
+        rows[0].WidthFault = fault;
         var headers = carried ?? new List<Fragment>();
         // Header rows that hold more than an empty page has room for can stand on no page with all of their lines, and
         // nothing could follow a copy of them. They are divided between pages as other rows are, so that no line of

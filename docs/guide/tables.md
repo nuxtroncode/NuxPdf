@@ -491,8 +491,10 @@ static string Shown(decimal amount) => amount.ToString("N2", CultureInfo.GetCult
   say otherwise, and are not in `table.Rows`.
 - Page numbers and links work in them. Footnotes and cells that span rows do not, and the table has to be in the text of a section, not in a cell,
   a header, a footer or a text frame: otherwise `Render`, `Save` and `ToRtf` throw `InvalidOperationException`.
+- A heading or a bookmark in them is no target: no link, page reference or table of contents leads to it.
 - Where a page is too low for the two rows beside what has to be there, as with a row of an exact height that fills the page,
-  both are left out between those two pages, and `doc.Warnings` has a warning of the kind `ContentClipped`.
+  both are left out between those two pages, and `doc.Warnings` has a warning of the kind `ContentClipped`, one for a table.
+  Every page keeps the room that the longest value needs, so one very long value makes all pages end higher.
 - [RTF output](text-and-paragraphs.md#rtf-output-is-experimental) does not have the two rows.
 
 ## Keep rows together

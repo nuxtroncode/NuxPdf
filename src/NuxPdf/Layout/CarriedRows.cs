@@ -115,7 +115,7 @@ internal sealed class CarriedRows : List<Fragment>
         {
             if (ValuesOf(row) is not { } values) return false;
             var whole = _rows[row.RowNumber - 1];
-            if (!row.Cells.Exists(cell => Shows(cell) && whole.Cells.Exists(own => own.X == cell.X)) && whole.Cells.Exists(Shows)) return false;
+            if (!row.Cells.Exists(Shows) && whole.Cells.Exists(Shows)) return false;
             _values = values;
             return true;
         }

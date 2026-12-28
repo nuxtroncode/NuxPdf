@@ -657,7 +657,8 @@ public sealed class Document
             if (record.Squeezed is { } squeezed)
                 rc.Warn(LayoutWarningKind.HeaderOrFooterTooTall, record.Section, _ => squeezed.Message(SectionList.IndexOf(record.Section) + 1));
             if (record.WithoutCarried is { } without)
-                rc.Warn(LayoutWarningKind.ContentClipped, without, page => $"A table{(without.FirstText() is { Length: > 0 } text ? $" that begins \"{text}\"" : "")} goes on from page {page} to the next without its carried forward or brought forward row: there is no room for them beside what has to be there. Make the row at that place lower, or let it be divided, or give the page more room.");
+                rc.Warn(LayoutWarningKind.ContentClipped, without, page => $"A table{(without.FirstText() is { Length: > 0 } text ? $" that begins \"{text}\"" : "")} goes on to the next page without its carried forward or brought forward row, first from page {page}: there is no room for them beside what has to be there. " +
+                    "On every page they are given the room that their longest value needs, so shorten a value that takes more lines than the others or give it a wider column. If that is not it, make the header rows or the tall row at that place lower, let rows be divided, or give the page more room.");
             bool beneathRow = false; // whether the piece above is a row of a table and no repeated header row
             var drawn = record.Drawn().ToList();
             for (int i = 0; i < drawn.Count; i++)
@@ -958,17 +959,18 @@ public sealed class Document
                     if (fragments[i] is not TableRowsFragment first) continue;
                     int end = LastJoined(fragments, i);
                     var last = (TableRowsFragment)fragments[end];
+                    bool begins = false; // whether the row starts a run, and the run the table
                     if (links.Count == 0)
                     {
                         // In a cell the header rows are above the first row alone, and are not repeated.
-                        bool begins = i == 0 || fragments[i - 1] is not TableRowsFragment before || !ReferenceEquals(before.RepeatOnNewPage, first.RepeatOnNewPage);
+                        begins = i == 0 || fragments[i - 1] is not TableRowsFragment before || !ReferenceEquals(before.RepeatOnNewPage, first.RepeatOnNewPage);
                         taken = (inCell && !begins ? 0 : begins ? TitlesHeight(first) : HeaderHeight(first)) + (begins ? above : 0);
                         needed = taken;
                     }
                     double all = needed;
                     for (int k = i; k <= end; k++) all += (k == i && links.Count == 0 ? 0 : fragments[k].TopSpace) + fragments[k].Height;
                     // A row that is divided in any case. Its height has nothing to do with what is above the first run.
-                    bool tall = last.AskedToKeep && (PageTall(last) || i == end && last.Height + CarriedRows.Beneath(last) > room - (inCell ? 0 : HeaderHeight(last)) + 0.01);
+                    bool tall = last.AskedToKeep && (PageTall(last) || i == end && last.Height + CarriedRows.Beneath(last) > room - (inCell ? 0 : begins ? TitlesHeight(last) : HeaderHeight(last)) + 0.01);
                     if (last.AskedToKeep) last.KeepWithNext = !tall;
                     if (last.AskedToKeep && !tall)
                     {
