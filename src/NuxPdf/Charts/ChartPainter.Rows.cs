@@ -10,7 +10,7 @@ internal sealed partial class ChartPainter
         var scale = ScaleFor(Math.Clamp((int)(W / 90), 2, 8));
         double noteAt = top;
         if (!bare) top += Noted(scale) ? _line + 2 : 0;
-        if (!bare && H - _line - 6 - top < 12) { TooLow(H); Rows(noteAt, H, true); return; }
+        if (!bare && H - _line - 6 - top < 12) { TooLow(H); WithoutText(noteAt, H); return; }
         if (!bare) Note(scale, noteAt);
         bool valued = !bare && !Stacks && _chart.ValueRange is null && !Overdrawn && Math.Min(24, (H - top) / _count * 0.72 / _series.Count) >= _text.Size * 0.95;
         double bottom = bare || valued ? H : H - _line - 6, band = (bottom - top) / _count;

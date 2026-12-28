@@ -17,8 +17,8 @@ internal sealed partial class ChartPainter
     private List<(string Name, int Color, ChartTarget? Target)> Keys()
     {
         var keys = new List<(string, int, ChartTarget?)>();
-        // A single series has the title for its name, unless something beside it has one.
-        if (_series.Count > 1 || Overdrawn) for (int i = 0; i < _series.Count; i++) if (_series[i].Name is { } name) keys.Add((name, i, null));
+        // The values given where the chart is made have no name: the title says what they are.
+        for (int i = 0; i < _series.Count; i++) if (_series[i].Name is { } name) keys.Add((name, i, null));
         for (int i = 0; i < Over.Count; i++) keys.Add((Over[i].Name!, _series.Count + i, null));
         foreach (var target in Targets) keys.Add(($"{target.Name}: {Said(target.Value)}", Targets.IndexOf(target), target));
         return keys;

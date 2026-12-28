@@ -16,11 +16,11 @@ internal sealed partial class ChartPainter
             _largest = above.Count == 0 ? 1 : above.Max();
             _sum = above.Sum(v => v / _largest);
         }
-        return value > 0 ? Math.Round(value / _largest / _sum, 12) : 0; // 0.625 is that and not a hair less
+        return value > 0 ? Math.Max(1e-12, Math.Round(value / _largest / _sum, 12)) : 0; // 0.625 is that and not a hair less, and nothing above 0 is nothing
     }
     private double _largest, _sum;
 
-    /// <summary>The slices in the order given. Of more than six, the five largest stay and the others are one slice at the end.</summary>
+    /// <summary>The slices in the order given. Of more than six, the five largest stay and the others above 0 are one slice at the end; what is not above 0 has no part in it, and is not listed.</summary>
     private List<Slice> Slices()
     {
         if (_slices != null) return _slices;
@@ -32,8 +32,8 @@ internal sealed partial class ChartPainter
         foreach (int i in kept) if (stay?.Contains(i) != false) slices.Add(new(FullName(names[i]), values[i], Share(values[i]), Color(slices.Count)));
         if (stay != null)
         {
-            var others = kept.Where(i => !stay.Contains(i)).ToList();
-            slices.Add(new($"{_chart.OtherText} ({others.Count})", Math.Min(double.MaxValue, others.Sum(i => Math.Max(0, values[i]))), others.Sum(i => Share(values[i])), Rest));
+            var others = kept.Where(i => values[i] > 0 && !stay.Contains(i)).ToList();
+            slices.Add(new($"{_chart.OtherText} ({others.Count})", Math.Min(double.MaxValue, others.Sum(i => values[i])), others.Sum(i => Share(values[i])), Rest));
         }
         return _slices = slices;
     }
@@ -83,7 +83,7 @@ internal sealed partial class ChartPainter
             if (!bare && (_chart.Ring ? FitsRing(text, r, turn) : (turn >= Math.PI || from * Math.Sin(turn / 2) >= half) && half < r * 0.32)) Put(text, cx + from * Math.Cos(angle + turn / 2), cy + from * Math.Sin(angle + turn / 2), On(slice.Color), 0.5);
             angle += turn;
         }
-        int negative = slices.Count(s => s.Value < 0);
+        int negative = _series[0].Values.Count(v => v < 0);
         if (negative > 0) _said.Add($"{(negative == 1 ? "a value is" : negative + " values are")} below 0 and cannot be a slice; the shares are of the others. A bar chart shows such values");
         if (bare) return;
         if (_chart.Ring) TotalInside(cx, cy, r);

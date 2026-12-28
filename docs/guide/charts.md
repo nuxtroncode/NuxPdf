@@ -46,6 +46,7 @@ public record Sale(DateOnly Month, decimal Amount);
 
 - A value is a number of any type, or `null` where there is none. Anything else is refused with the number of the object: convert text first.
 - A label is a text, a date or a number. Bars keep the order of the list: sort it before.
+- From about a hundred bars on they are too thin to tell apart. Use a line chart for so many values.
 - **Bars always start at 0**, so that twice the height is twice the value. Where each bar has room for its value, it stands there, and there is no axis.
 - Names stand beneath the bars, on up to three lines. Where one has no room, **the bars run from left to right**, with the names beside them.
   `chart.Horizontal = true` or `false` decides it. Dates and numbers never do that: every second or third one is shown instead.
@@ -86,6 +87,10 @@ public record Quarter(string Name, int North, int South);
 ```
 
 - Of a line, dates and numbers stand as far apart as they are, sorted; texts stand side by side in the order given.
+  **For a line over months give the dates**, not their names: then every second or third month is shown where there is less room. Of names, some are left out too, with a warning.
+- `DateTimeOffset` values of one time zone are shown by their own clock. With several zones they stand where they were in time, on the clock of the first, unless all are at midnight:
+  then they are days.
+- A series has its name in the legend also when it is the only one added with `AddSeries`. A value given to `AddLineChart` itself has none: say in the title what it is.
 - A line starts above 0 where 0 would press it flat. Give `chart.ValueRange = (0, 500)` for an axis of your own.
 - A line with more points than the paper can show is thinned: its highest and lowest points stay.
 - Up to six series have a color of their own. Up to 40 points, lines also have markers of different shape, and beyond that dashes.
@@ -116,7 +121,7 @@ foreach (var warning in pdf.Warnings) Console.WriteLine(warning);
 ```
 
 - Each slice has its name, its value and its share beside the pie. The shares have a decimal where whole percents would not add up to 100.
-- Of more than six slices the five largest stay, and the rest is one, "Other (3)".
+- Of more than six slices the five largest stay, and the others above 0 are one, "Other (3)". Values of 0 are then not listed. A value below 0 has a warning.
 - A value below 0 has no slice. It is listed with a dash, and a warning says so: use a bar chart.
 - `DrawChart` tags nothing by itself. In a file for a screen reader, draw it
   [between `BeginMarkedContent` and `EndMarkedContent`](accessibility.md#tag-what-you-draw-yourself).
@@ -201,7 +206,7 @@ public record Product(string Name, decimal Price, int[] Sold);
 ```
 
 - **Give all the charts one `ValueRange`.** Each has an axis of its own otherwise, and the rows cannot be compared by eye.
-- Below 56 points of height or 100 of width a chart is its bars, line or pie alone, without a word. Say in `AltText` what it shows.
+- Below 56 points of height or 100 of width a chart is its bars, line or pie alone, **without its title** or any other word. Say in `AltText` what it shows, and in a paragraph what the title would say.
 
 ## The settings
 

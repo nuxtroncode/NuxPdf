@@ -13,7 +13,7 @@ public static class ChartTests
     private sealed record Row(object? Label, double? A, double? B = null, double? C = null);
 
     private static readonly PdfColor[] Usual = [.. new[] { "#2864BB", "#D38000", "#5F237D", "#A56A8F", "#5F1500", "#385A37" }.Select(InFile)];
-    private static readonly PdfColor Grey = InFile("#767676"), White = PdfColor.White;
+    private static readonly PdfColor Grey = InFile("#465656"), White = PdfColor.White;
 
     /// <summary>The color as a file has it, with four decimals.</summary>
     private static PdfColor InFile(string hex) => PdfColor.FromHex(hex) is var c ? new PdfColor(Math.Round(c.R, 4), Math.Round(c.G, 4), Math.Round(c.B, 4)) : default;
@@ -360,8 +360,12 @@ public static class ChartTests
         Assert.Throws<ArgumentNullException>(() => chart.EmptyText = null!);
         Assert.Throws<ArgumentNullException>(() => chart.OtherText = null!);
         Equal((null, null, null, null, "No data", "Other"), (chart.Format, chart.LabelFormat, chart.Colors, chart.ValueRange, chart.EmptyText, chart.OtherText));
-        // On the axis of a line there are numbers between those given, so a format for whole numbers does not do.
-        Assert.Throws<ArgumentException>(() => section.AddLineChart(null, new[] { 1, 2 }, i => i, i => i).LabelFormat = "D4");
+        foreach (string format in new[] { "{0}", "{0:N0}", "abc", "%" })
+            True(Assert.Throws<ArgumentException>(() => chart.Format = format).Message.Contains("such as \"N0\""), format);
+        section.AddLineChart(null, new[] { 1, 2 }, i => i, i => i).LabelFormat = "D4";
+        Assert.Throws<ArgumentException>(() => section.AddLineChart(null, new[] { 1.5, 2 }, i => i, i => i).LabelFormat = "D4");
+        var huge = Assert.Throws<ArgumentException>(() => section.AddLineChart(null, new[] { BigInteger.Pow(10, 400) }, i => 1, i => i));
+        True(huge.Message.Length < 200 && huge.Message.Contains("1000"), huge.Message);
         section.AddBarChart(null, new[] { 1, 2 }, i => i, i => i).LabelFormat = "D4";
     }
 

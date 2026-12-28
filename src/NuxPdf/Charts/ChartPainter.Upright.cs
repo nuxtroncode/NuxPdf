@@ -3,6 +3,12 @@ namespace NuxPdf.Charts;
 // The axis of the values, the names, and upright bars.
 internal sealed partial class ChartPainter
 {
+    /// <summary>The bars or lines alone. Names that are not shown do not turn the bars to the right.</summary>
+    private void WithoutText(double top, double H)
+    {
+        if (_chart.Kind == ChartKind.Bar && _chart.Horizontal == true) Rows(top, H, true); else Upright(top, H, true);
+    }
+
     private (double Low, double High, bool Whole) Ends()
     {
         double low = double.PositiveInfinity, high = double.NegativeInfinity;
@@ -69,9 +75,9 @@ internal sealed partial class ChartPainter
 
     // ---- names beneath ------------------------------------------------------------------------------------------------
 
-    private bool AllDates => _allDates ??= _count > 0 && _chart.Labels.TrueForAll(l => ChartLabels.Date(l) != null);
+    private bool AllDates => _allDates ??= _count > 0 && _labels.TrueForAll(l => ChartLabels.Date(l) != null);
     private bool? _allDates;
-    private bool AllNumbers => _allNumbers ??= _count > 0 && _chart.Labels.TrueForAll(l => ChartLabels.Number(l) is { } n && double.IsFinite(n));
+    private bool AllNumbers => _allNumbers ??= _count > 0 && _labels.TrueForAll(l => ChartLabels.Number(l) is { } n && double.IsFinite(n));
     private bool? _allNumbers;
 
     private (string Text, string Above)[] Names()
@@ -79,13 +85,15 @@ internal sealed partial class ChartPainter
         if (_names != null) return _names;
         if (AllDates && _chart.LabelFormat is null)
         {
-            var dates = _chart.Labels.ConvertAll(l => ChartLabels.Date(l)!.Value);
+            var dates = _labels.ConvertAll(l => ChartLabels.Date(l)!.Value);
             char unit = ChartLabels.Unit(dates);
-            return _names = [.. dates.Select(d => ChartLabels.Of(d, unit, _culture))];
+            return _names = [.. dates.Select(d => ChartLabels.Of(d, unit, Years(dates), _culture))];
         }
-        return _names = [.. _chart.Labels.Select(l => (ChartLabels.Text(l, l is string ? null : _chart.LabelFormat ?? (l is double or float or decimal ? "G5" : null), _culture), ""))];
+        return _names = [.. _labels.Select(l => (ChartLabels.Text(l, _chart.LabelFormat, _culture), ""))];
     }
     private (string Text, string Above)[]? _names;
+
+    private static bool Years(List<DateTime> dates) => dates.Exists(d => d.Year != dates[0].Year);
 
     /// <summary>Whether bars run to the right: as asked, or because a name has no room beneath upright bars. Dates and numbers never need it.</summary>
     private bool IsHorizontal => _horizontal ??= _chart.Kind == ChartKind.Bar && Over.Count == 0 && (_chart.Horizontal ?? (!AllDates && !AllNumbers && !FitBeneath()));
@@ -140,9 +148,14 @@ internal sealed partial class ChartPainter
                 // Bars that have to stand upright all the same: cut names, and not all of them where the bars are narrower than a few letters.
                 every = Math.Max(1, (int)Math.Ceiling((_text.Size * 2.5 + Apart) / band));
                 if (every > 1 && names.All(n => Wide(n.Text) <= band - Apart)) every = 1;
-                wrapped = [.. names.Select((n, i) => i % every == 0 ? Wrap(n.Text, _text, Math.Min(band * every - Apart, 2 * Math.Min(Middle(i), W - Middle(i)) + 0.01), 3) : [])];
+                double Room(int i, int by) => Math.Min(band * by - Apart, 2 * Math.Min(Middle(i), W - Middle(i)) + 0.01);
+                // Beneath a line, fewer names that are whole say more than all of them cut. One that has no room at all is cut.
+                if (_chart.Kind == ChartKind.Line)
+                    for (int by = every; by < _count; by++)
+                        if (Enumerable.Range(0, (_count - 1) / by + 1).All(k => Whole(names[k * by].Text, Room(k * by, by), 3))) { every = by; break; }
+                wrapped = [.. names.Select((n, i) => i % every == 0 ? Wrap(n.Text, _text, Room(i, every), 3) : [])];
                 lines = Math.Max(1, wrapped.Max(w => w.Count));
-                if (every > 1) _said.Add($"{_count - ((_count - 1) / every + 1)} of its {_count} names are not shown. Make it wider, or {(Over.Count > 0 ? "the names shorter" : "leave Horizontal out")}");
+                if (every > 1) _said.Add($"{_count - ((_count - 1) / every + 1)} of its {_count} names are not shown. Make it wider, or {(Over.Count > 0 || _chart.Kind == ChartKind.Line ? "the names shorter" : "leave Horizontal out")}");
             }
         }
         // Half a line, or a dot, is beyond the place of its value.
@@ -152,7 +165,7 @@ internal sealed partial class ChartPainter
 
         double thick = Thick(band);
         double over = valued && scale.To > 0 ? _line : 0, under = valued && scale.From < 0 ? _line : 0;
-        if (!bare && bottom - under - top - over < 12) { TooLow(H); Upright(noteAt, H, true); return; }
+        if (!bare && bottom - under - top - over < 12) { TooLow(H); WithoutText(noteAt, H); return; }
         if (!bare) Note(scale, noteAt);
         double Place(double divided) => bottom - under - (divided - scale.From) / (scale.To - scale.From) * (bottom - under - top - over);
         double Y(double v) => Place(Math.Clamp(scale.Divided(v), scale.From, scale.To));

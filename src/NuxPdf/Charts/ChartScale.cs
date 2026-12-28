@@ -35,7 +35,8 @@ internal sealed class ChartScale
         if (fromZero == true || fromZero != null && (low == high || high - low >= 0.25 * Math.Max(Math.Abs(low), Math.Abs(high)))) (low, high) = (Math.Min(low, 0), Math.Max(high, 0));
         if (low == high) high = low + 1;
         double raw = (high - low) / Math.Max(1, most);
-        int power = (int)Math.Floor(Math.Log10(raw));
+        // Numbers of more than fifteen digits are no longer exact: a finer step would write their rounding.
+        int power = Math.Max((int)Math.Floor(Math.Log10(raw)), (int)Math.Floor(Math.Log10(Math.Max(Math.Abs(low), Math.Abs(high)))) - 14);
         for (int k = 0; ; k++)
         {
             int digit = (k % 3) switch { 0 => 1, 1 => 2, _ => 5 }, p = power + k / 3;

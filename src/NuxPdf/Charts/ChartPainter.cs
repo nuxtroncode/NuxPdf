@@ -12,7 +12,7 @@ internal sealed partial class ChartPainter
 {
     // Checked by calculation: 3 to 1 or more on white, apart for people with each kind of color blindness, and apart in grey.
     private static readonly PdfColor[] Palette = [.. new[] { "#2864BB", "#D38000", "#5F237D", "#A56A8F", "#5F1500", "#385A37" }.Select(PdfColor.FromHex)];
-    private static readonly PdfColor Muted = PdfColor.FromHex("#595959"), Grid = PdfColor.FromHex("#DEDEDE"), Axis = PdfColor.FromHex("#7F7F7F"), Rest = PdfColor.FromHex("#767676");
+    private static readonly PdfColor Muted = PdfColor.FromHex("#595959"), Grid = PdfColor.FromHex("#DEDEDE"), Axis = PdfColor.FromHex("#7F7F7F"), Rest = PdfColor.FromHex("#465656");
     private const double Apart = 4, MostThick = 44;
 
     private readonly Chart _chart;
@@ -23,17 +23,19 @@ internal sealed partial class ChartPainter
     private readonly double _line, W;
     private readonly List<ChartSeries> _series;
     private readonly int _count;
+    private readonly List<object?> _labels;
     private readonly HashSet<string> _cut = [];
     private readonly List<string> _said = [];
 
     public ChartPainter(Chart chart, ChartArea area, PdfGraphics? g)
     {
-        (_chart, _area, _g, W, _culture) = (chart, area, g, area.Width, chart.Culture ?? CultureOf(area.Language));
+        (_chart, _area, _g, W, _culture) = (chart, area, g, area.Width, Specific(chart.Culture ?? CultureOf(area.Language)));
         _text = new PdfFont(area.Font.Regular, Math.Clamp(area.FontSize * 0.82, 6, 11));
         var (bold, imitated, _) = area.Font.Resolve(bold: true, italic: false);
         _bold = new PdfFont(bold, Math.Clamp(area.FontSize, 6, 14)) { SyntheticBold = imitated };
         _line = _text.Size * 1.25;
         (_series, _count) = (chart.Series, chart.Labels.Count);
+        _labels = ChartLabels.OnOneClock(chart.Labels);
     }
 
     /// <summary>
@@ -49,6 +51,14 @@ internal sealed partial class ChartPainter
             catch (CultureNotFoundException) { }
         }
         return CultureInfo.InvariantCulture;
+    }
+
+    /// <summary>The usual country of a language that was given without one: "de" alone has no currency. Not as the computer is set up.</summary>
+    private static CultureInfo Specific(CultureInfo culture)
+    {
+        if (!culture.IsNeutralCulture) return culture;
+        try { return CultureInfo.GetCultureInfo(CultureInfo.CreateSpecificCulture(culture.Name).Name); }
+        catch (CultureNotFoundException) { return culture; }
     }
 
     private bool Empty => !_series.Concat(Over).Any(s => s.Values.Any(v => !double.IsNaN(v)));
@@ -162,7 +172,7 @@ internal sealed partial class ChartPainter
             if (!bare) y = Legend(y, true);
             // The names and the title leave no height: the shapes are drawn with what there is, and the warning says so.
             if (!bare && H - y < 3.5 * _line) { TooLow(H); bare = true; }
-            if (_chart.Kind == ChartKind.Bar && IsHorizontal) Rows(y, H, bare); else Upright(y, H, bare);
+            if (bare) WithoutText(y, H); else if (IsHorizontal) Rows(y, H, false); else Upright(y, H, false);
         }
         int colours = _chart.Colors?.Count ?? Palette.Length, need = Empty ? 0 : _chart.Kind == ChartKind.Pie ? Slices().Count(s => s.Share > 0 && s.Color != Rest) : _series.Count + Over.Count;
         if (need > colours)

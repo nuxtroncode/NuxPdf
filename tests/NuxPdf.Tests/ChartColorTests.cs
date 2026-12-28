@@ -64,6 +64,25 @@ public static class ChartColorTests
     }
 
     [Fact]
+    public static void TheRestOfAPieLooksLikeNoOtherColor()
+    {
+        // It stands beside the first five colors: with six slices of their own there is no rest.
+        var pdf = new PdfDocument();
+        pdf.AddPage().Graphics.DrawChart(Chart.Pie(null, Enumerable.Range(1, 8), i => i, i => 20 - i), 0, 0, 300, 200);
+        var slices = PageContent.Of(RoundTrip(pdf).Pages[0]).Shapes.ConvertAll(shape => shape.Color);
+        var (rest, others) = (slices[^1], slices[..^1]);
+        True(slices.Count == 6 && !Drawn().Contains(rest), "a color of its own");
+        True(Contrast(rest, PdfColor.White) >= 4.5, "seen on white, and white text is read on it");
+        // The light colors of areas (NUXPDF-232) as well.
+        others.AddRange(Drawn().Select(c => new PdfColor(1 - (1 - c.R) * 0.3, 1 - (1 - c.G) * 0.3, 1 - (1 - c.B) * 0.3)));
+        foreach (var color in others)
+        {
+            foreach (var (who, sight) in Sights) True(Apart(rest, color, sight) >= (who == "normal" ? 15 : 10), $"{who}: {Apart(rest, color, sight):0.0} from {color}");
+            True(Math.Abs(Grey(rest) - Grey(color)) >= 7, $"in grey: {Math.Abs(Grey(rest) - Grey(color)):0.0} from {color}");
+        }
+    }
+
+    [Fact]
     public static void NoTwoColorsLookTheSameToAnyone()
     {
         var colors = Drawn();

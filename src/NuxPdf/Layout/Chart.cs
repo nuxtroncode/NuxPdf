@@ -26,11 +26,12 @@ public abstract class Chart : Block
     /// set, for as many decimals as the values need to have three digits, so 12.5 stays and 1,234.5 is written 1,235. From ten million on, and
     /// below a thousandth, the axis is then written in millions or thousandths, for example, and says so.
     /// </summary>
-    /// <exception cref="ArgumentException">The value is no format for a number.</exception>
+    /// <exception cref="ArgumentException">The value is no format for a number, or has more than the format in it, as "{0:N0}" has.</exception>
     public string? Format
     {
         get => _format;
-        set => _format = value is null || Fits(value, 1.5) ? value : throw new ArgumentException($"\"{value}\" is not a format for the values of a chart, which are numbers with decimals. Use one such as \"N0\", \"C2\" or \"0.0\".", nameof(value));
+        set => _format = value is null || Fits(value, 1.5) && !value.Contains('{') && 1.5.ToString(value, CultureInfo.InvariantCulture).Any(char.IsDigit) ? value
+            : throw new ArgumentException($"\"{value}\" is not a format for the values of a chart, which are numbers with decimals. Give the format alone, such as \"N0\", \"C2\" or \"0.0\": for \"{{0:N0}}\" that is \"N0\".", nameof(value));
     }
     private string? _format;
     /// <summary>
@@ -43,9 +44,8 @@ public abstract class Chart : Block
         get => _labelFormat;
         set
         {
-            // The axis of a line chart has numbers between those that were given.
             object? label = Labels.Find(static one => one is IFormattable);
-            if (value != null && label != null && !Fits(value, Kind == ChartKind.Line && ChartLabels.Number(label) is { } number ? number : label))
+            if (value != null && label != null && !Fits(value, label))
                 throw new ArgumentException($"\"{value}\" is not a format for the labels of this chart, which are of the type {label.GetType().Name}.", nameof(value));
             _labelFormat = value;
         }
@@ -54,6 +54,7 @@ public abstract class Chart : Block
     /// <summary>
     /// How numbers and dates are written: <c>CultureInfo.GetCultureInfo("de-DE")</c>. Null, as it is unless it is set, for the language of the
     /// document (<see cref="Document.Language"/>). The culture of the computer makes no difference.
+    /// A language without a country is taken with the one that .NET names for it: "de" as "de-DE", with euros.
     /// </summary>
     public CultureInfo? Culture { get; set; }
     /// <summary>
@@ -108,7 +109,7 @@ public abstract class Chart : Block
     public string EmptyText { get => _emptyText; set => _emptyText = value ?? throw new ArgumentNullException(nameof(value)); }
     private string _emptyText = "No data";
     /// <summary>
-    /// The name of the last slice of a pie with more than six: the five largest stay, and this one holds the rest, "Other (3)". It is "Other"
+    /// The name of the last slice of a pie with more than six: the five largest stay, and this one holds the others that are above 0, "Other (3)". It is "Other"
     /// unless it is set. Change it in a document that is not in English.
     /// </summary>
     /// <exception cref="ArgumentNullException">The value is null.</exception>
@@ -190,7 +191,7 @@ public abstract class Chart : Block
     internal List<ChartSeries> Lines { get; } = [];
     internal List<ChartTarget> Targets { get; } = [];
 
-    private static bool Fits(string format, object example)
+    internal static bool Fits(string format, object example)
     {
         try { _ = ((IFormattable)example).ToString(format, CultureInfo.InvariantCulture); return true; }
         catch (FormatException) { return false; }
@@ -285,7 +286,7 @@ public sealed class Chart<T> : Chart
             if (given is null) { values[i] = double.NaN; continue; }
             values[i] = ChartLabels.Number(given) ?? throw new ArgumentException($"The value of object {i + 1} of this chart is of the type {given.GetType().Name}. Give a number, or null where there is none.", nameof(value));
             if (!double.IsFinite(values[i]))
-                throw new ArgumentException(string.Create(CultureInfo.InvariantCulture, $"The value of object {i + 1} of this chart is {given}. Give a finite number, or null where there is none."), nameof(value));
+                throw new ArgumentException(string.Create(CultureInfo.InvariantCulture, $"The value of object {i + 1} of this chart is {(given.ToString() is { Length: > 40 } digits ? digits[..40] + "..." : given)}. Give a finite number, or null where there is none."), nameof(value));
         }
         return values;
     }

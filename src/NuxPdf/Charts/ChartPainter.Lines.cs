@@ -1,3 +1,6 @@
+using System.Numerics;
+using NuxPdf.Layout;
+
 namespace NuxPdf.Charts;
 
 // Lines, and the axes of dates and numbers beneath them.
@@ -32,7 +35,7 @@ internal sealed partial class ChartPainter
         if (!proportional) for (int i = 0; i < _count; i++) at[i] = Math.Clamp(left + band * (i + 0.5), from, from + wide);
         else if (AllDates)
         {
-            var dates = _chart.Labels.ConvertAll(l => ChartLabels.Date(l)!.Value);
+            var dates = _labels.ConvertAll(l => ChartLabels.Date(l)!.Value);
             DateTime first = dates.Min(), last = dates.Max();
             double range = (last - first).TotalDays;
             double X(DateTime d) => range == 0 ? from + wide / 2 : from + (d - first).TotalDays / range * wide;
@@ -41,7 +44,7 @@ internal sealed partial class ChartPainter
         }
         else
         {
-            var numbers = _chart.Labels.ConvertAll(l => ChartLabels.Number(l)!.Value);
+            var numbers = _labels.ConvertAll(l => ChartLabels.Number(l)!.Value);
             double first = numbers.Min(), last = numbers.Max();
             double X(double n) => first == last ? from + wide / 2 : from + (n / 2 - first / 2) / (last / 2 - first / 2) * wide;
             for (int i = 0; i < _count; i++) at[i] = X(numbers[i]);
@@ -97,7 +100,7 @@ internal sealed partial class ChartPainter
     {
         var points = new List<int>();
         bool thin = order.Length > 8 * W, gap = false;
-        double column = double.NaN;
+        double column = double.NaN, parted = double.NaN;
         int first = Gap, low = 0, high = 0, last = 0; // places in the order
         void Close()
         {
@@ -110,7 +113,9 @@ internal sealed partial class ChartPainter
             double value = values[order[k]];
             if (double.IsNaN(value)) { gap = true; continue; }
             double here = Math.Floor(at[order[k]] * 2);
-            if (thin && first != Gap && here == column)
+            // A gap within a column is one too, but no more than one: it is as wide as the line at the most.
+            bool parts = gap && first != Gap && column != parted;
+            if (thin && first != Gap && here == column && !parts)
             {
                 if (value < values[order[low]]) low = k;
                 if (value > values[order[high]]) high = k;
@@ -120,6 +125,7 @@ internal sealed partial class ChartPainter
             {
                 Close();
                 if (gap && first != Gap) points.Add(Gap);
+                if (parts && here == column) parted = column;
                 (first, low, high, last, column) = (k, k, k, k, here);
             }
             gap = false;
@@ -153,14 +159,15 @@ internal sealed partial class ChartPainter
     private void DateAxis(List<DateTime> dates, DateTime first, DateTime last, Func<DateTime, double> X, double left, double bottom)
     {
         char unit = ChartLabels.Unit(dates);
-        (string, string) Texts(DateTime d, char by) => _chart.LabelFormat is { } format ? (d.ToString(format, _culture), "") : ChartLabels.Of(d, by, _culture);
+        bool years = Years(dates);
+        (string, string) Texts(DateTime d, char by) => _chart.LabelFormat is { } format ? (d.ToString(format, _culture), "") : ChartLabels.Of(d, by, years, _culture);
         // The dates themselves where they are few, or else the smallest step whose texts have room.
         List<(double, string, string)> Ticks(IEnumerable<DateTime> all, char by) => [.. all.Select(d => (X(d), Texts(d, by).Item1, Texts(d, by).Item2))];
         var own = dates.Distinct().Order().ToList();
         if (own.Count <= 40 && Ticks(own, unit) is var few && TryPut(few, left, bottom, false)) { TryPut(few, left, bottom, true); return; }
         foreach (var step in ChartLabels.Steps)
         {
-            if (step.Unit == 't' && unit != 't') continue;
+            if (step.Unit == 's' && unit != 's' || step.Unit == 't' && unit is not ('t' or 's')) continue;
             if (ChartLabels.Dates(first, last, step, 40) is not { Count: > 1 } all) continue;
             var ticks = Ticks(all, step.Unit);
             if (!TryPut(ticks, left, bottom, false)) continue;
@@ -178,6 +185,9 @@ internal sealed partial class ChartPainter
         bool whole = numbers.TrueForAll(n => n == Math.Floor(n));
         // Whole numbers below ten thousand are written without a separator: they are often years.
         string? format = _chart.LabelFormat ?? (whole && Math.Max(Math.Abs(first), Math.Abs(last)) < 10_000 ? "0" : null);
+        // "D" and "X" are for whole numbers alone, and the axis is made of others.
+        string? forWhole = format != null && !Chart.Fits(format, 1.5) ? format : null;
+        if (forWhole != null) (format, whole) = (null, true);
         for (int most = 10; most > 0; most--)
         {
             var scale = ChartScale.For(first, last, null, most, whole, format, _culture);
@@ -185,7 +195,7 @@ internal sealed partial class ChartPainter
             for (int i = 0; i < scale.Ticks.Length; i++)
             {
                 double n = scale.Ticks[i] * Math.Pow(10, scale.Power);
-                if (n >= first && n <= last) ticks.Add((X(n), scale.Texts[i] + (scale.Power == 0 ? "" : "E" + scale.Power), ""));
+                if (n >= first && n <= last) ticks.Add((X(n), forWhole != null ? new BigInteger(n).ToString(forWhole, _culture) : scale.Texts[i] + (scale.Power == 0 ? "" : "E" + scale.Power), ""));
             }
             if (ticks.Count == 0 || !TryPut(ticks, left, bottom, false)) continue;
             TryPut(ticks, left, bottom, true);
