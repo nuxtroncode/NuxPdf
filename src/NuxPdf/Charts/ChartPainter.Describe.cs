@@ -15,7 +15,7 @@ internal sealed partial class ChartPainter
         if (Empty) return says.Append(' ').Append(_chart.EmptyText).Append('.').ToString();
         // With its year for each: who listens to one value has not heard the year of the first.
         string? form = !AllDates || _chart.LabelFormat != null ? null : ChartLabels.Unit(_labels.Select(l => ChartLabels.Date(l)!.Value)) switch { 'y' => "yyyy", 'M' => "MMM yyyy", 'd' => "d MMM yyyy", 't' => "d MMM yyyy HH:mm", _ => "d MMM yyyy HH:mm:ss" };
-        string Name(int i) => form is null ? FullName(Names()[i]) : ChartLabels.Date(_labels[i])!.Value.ToString(form, _culture);
+        string Name(int i) => form is null ? FullName(Names()[i]) : ChartLabels.Date(_labels[i])!.Value.ToString(form, _dateCulture);
         string Value(double v) => double.IsNaN(v) ? "\u2013" : Said(v);
         foreach (var series in _series.Concat(Over))
         {

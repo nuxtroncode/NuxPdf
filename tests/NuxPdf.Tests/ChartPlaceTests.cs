@@ -1,5 +1,6 @@
 using System.Globalization;
 using NuxPdf;
+using NuxPdf.Charts;
 using NuxPdf.Layout;
 using NuxPdf.Objects;
 using Xunit;
@@ -196,13 +197,64 @@ public static class ChartPlaceTests
 
         static int Parts(Chart chart)
         {
-            var pdf = new PdfDocument();
-            pdf.AddPage().Graphics.DrawChart(chart, 40, 40, 460, 300);
-            var contents = RoundTrip(pdf).Pages[0].Dictionary.Get("Contents")!.Resolve();
-            string content = string.Concat((contents is PdfArray several ? several.Items.Select(item => item.Resolve()) : [contents]).Select(stream => System.Text.Encoding.Latin1.GetString(((PdfStream)stream).Decode())));
+            string content = Written(chart);
             // The line is the one path with a width of 1.6.
             string from = content[content.IndexOf("1.6 w", StringComparison.Ordinal)..];
             return from[..from.IndexOf(" S", StringComparison.Ordinal)].Split(" m ").Length - 1;
+        }
+    }
+
+    /// <summary>The operators of the page with a chart.</summary>
+    internal static string Written(Chart chart)
+    {
+        var pdf = new PdfDocument();
+        pdf.AddPage().Graphics.DrawChart(chart, 40, 40, 460, 300);
+        var contents = RoundTrip(pdf).Pages[0].Dictionary.Get("Contents")!.Resolve();
+        return string.Concat((contents is PdfArray several ? several.Items.Select(item => item.Resolve()) : [contents]).Select(stream => System.Text.Encoding.Latin1.GetString(((PdfStream)stream).Decode())));
+    }
+
+    [Fact]
+    public static void ANameThatHasNoRoomAtTheEdgeIsLeftOutBeforeOthersAreCut()
+    {
+        string[] names = ["Donaudampfschifffahrtsgesellschaft", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
+        var (page, said) = Show(Chart.Line(null, names, name => name, name => name.Length), 300);
+        True(Texts(page).EndsWith("|Two|Four|Six|Eight", StringComparison.Ordinal), Texts(page));
+        True(said.Contains("5 of its 9 names are not shown") && !said.Contains("cut"), said);
+        // Each is beneath its own point: the second, the fourth and so on.
+        var points = Points(page, Usual[0]);
+        var two = page.Texts.Single(text => text.Value == "Two");
+        Near(Math.Round(points[1].X, 1), Math.Round(two.X + two.Width / 2, 1), "beneath the second");
+        // Where none has room, one after the other is cut as before.
+        (_, said) = Show(Chart.Line(null, Enumerable.Range(0, 6), i => new string('W', 80) + i, i => i), 300);
+        True(said.Contains("cut"), said);
+    }
+
+    [Fact]
+    public static void AVeryLongNameIsCutInNoTime()
+    {
+        string name = string.Concat(Enumerable.Range(0, 200_000).Select(i => (char)('a' + i % 26)));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var rows = new[] { 1, 2, 3 };
+        foreach (var chart in new[] { Chart.Bar(name, rows, i => name + i, i => i).AddLine(name, i => i), Chart.Line(name, rows, i => name + i, i => i), Chart.Pie(name, rows, i => name + i, i => i) })
+        {
+            if (chart.Kind != ChartKind.Pie) chart.AddTarget(name, 2);
+            chart.ValueTitle = name;
+            True(Show(chart).Said.Contains("cut for want of room"), "cut");
+        }
+        InTime(watch.Elapsed.TotalSeconds < 10, $"names of 200,000 letters took {watch.Elapsed}");
+    }
+
+    [Fact]
+    public static void ACutNameFillsItsRoom()
+    {
+        var font = new PdfFont(PdfFontFamily.Arimo.Regular, 8.2);
+        for (int width = 100; width < 400; width += 7)
+        {
+            string name = string.Concat(Enumerable.Range(0, 300).Select(i => "AVToWaily."[i * 7 % 10]));
+            var chart = Chart.Bar(null, new[] { 1, 2 }, i => "N" + i).AddSeries(name, i => i);
+            string shown = Show(chart, width).Page.Texts[0].Value;
+            True(shown.EndsWith('\u2026') && font.MeasureWidth(shown) <= width - 20, "within it");
+            for (int more = 1; more < 6; more++) True(font.MeasureWidth(name[..(shown.Length - 1 + more)] + "\u2026") > width - 20, $"{more} more letters have no room at {width}");
         }
     }
 
@@ -246,6 +298,22 @@ public static class ChartPlaceTests
         }
         True(r > 50, "a pie");
         True(page.Fills.Select(fill => fill.Color).SequenceEqual(slices.Select(slice => slice.Color)), "the squares beside the names have the colors of the slices");
+    }
+
+    [Fact]
+    public static void AValueWithoutASliceUsesUpNoColor()
+    {
+        var page = Show(Chart.Pie(null, new[] { 1, 0, 0, 0, 0, 0, 2 }, value => "N", value => value)).Page;
+        True(Same(page.Shapes[0].Color, Usual[0]) && Same(page.Shapes[1].Color, Usual[1]), "the first two");
+        // With a color for each value they stay with their values.
+        var own = Chart.Pie(null, new[] { 1, 0, 2 }, value => "N", value => value);
+        own.Colors = [Usual[2], Usual[3], Usual[4]];
+        page = Show(own).Page;
+        True(Same(page.Shapes[0].Color, Usual[2]) && Same(page.Shapes[1].Color, Usual[4]), "the first and the third");
+        // With fewer they are not used up either.
+        own.Colors = [Usual[2], Usual[3]];
+        var (few, said) = Show(own);
+        True(Same(few.Shapes[1].Color, Usual[3]) && said == "", "the second color for the second slice");
     }
 
     [Fact]
@@ -294,12 +362,71 @@ public static class ChartPlaceTests
     }
 
     [Fact]
+    public static void AFormatWithTheZoneWritesThatOfTheDates()
+    {
+        // Two zones, and neither can be that of the computer in both rounds.
+        foreach (int hours in new[] { 5, -7 })
+        {
+            DateTimeOffset At(int hour, int zone) => new(2027, 6, 1, hour, 0, 0, TimeSpan.FromHours(zone));
+            foreach (var dates in new[] { new[] { At(10, hours), At(12, hours), At(16, hours) }, [At(10, hours), At(12, hours + 1), At(16, hours - 1)] })
+                foreach (string format in new[] { "HH:mm zzz", "HH:mm K" })
+                    foreach (var chart in new[] { Chart.Line(null, dates, d => d, d => 1), Chart.Bar(null, dates, d => d, d => 1) })
+                    {
+                        chart.LabelFormat = format;
+                        var texts = Show(chart).Page.Texts.Where(text => text.Value.Contains(':')).Select(text => text.Value).ToList();
+                        string zone = (hours < 0 ? "-" : "+") + $"0{Math.Abs(hours)}:00";
+                        True(texts.Count >= 2 && texts.TrueForAll(text => text.EndsWith(zone, StringComparison.Ordinal)), string.Join("|", texts));
+                        // An axis may have dates between those given; bars have their own.
+                        if (chart.Kind == ChartKind.Bar) Equal("10:00 " + zone, texts[0]);
+                    }
+        }
+        // The first and the last hours there are.
+        DateTimeOffset[] ends = [new(DateTime.MinValue.AddHours(1), TimeSpan.Zero), new(DateTime.MaxValue.AddHours(-1), TimeSpan.Zero), new(new DateTime(2027, 1, 1, 5, 0, 0), TimeSpan.FromHours(-9))];
+        foreach (var order in new[] { ends, [ends[2], ends[0], ends[1]],
+            // Days of several zones: the first day there is does not exist in that of the first one.
+            [new(new DateTime(2027, 1, 1), TimeSpan.FromHours(9)), new(DateTime.MinValue, TimeSpan.Zero)] })
+        {
+            var chart = Chart.Line(null, order, d => d, d => 1);
+            chart.LabelFormat = "yyyy zzz";
+            Show(chart);
+        }
+    }
+
+    [Theory]
+    [InlineData("ar-SA")]
+    [InlineData("fa-IR")]
+    [InlineData("th-TH")]
+    [InlineData("ja-JP")]
+    public static void DatesOutsideTheCalendarOfACultureAreWritten(string culture)
+    {
+        foreach (var dates in new DateTime[][] { [new(1, 1, 1), new(9999, 12, 31)], [new(1850, 1, 1), new(1851, 1, 1)], [new(2070, 3, 1), new(2090, 3, 1)], [new(1899, 5, 3, 7, 1, 2), new(2100, 5, 3)] })
+            foreach (string? format in new[] { null, "MMMM yyyy" })
+                foreach (var chart in new[] { Chart.Line(null, dates, d => d, d => 1), Chart.Bar(null, dates, d => d, d => 1), Chart.Bar(null, dates, d => DateOnly.FromDateTime(d), d => 1), Chart.Pie(null, dates, d => d, d => 1) })
+                {
+                    (chart.Culture, chart.LabelFormat) = (CultureInfo.GetCultureInfo(culture), format);
+                    var doc = new Document { Language = "en-US" };
+                    doc.AddSection().Add(chart);
+                    True(doc.ToArray().Length > 0, "saved");
+                }
+        // One that its calendar has is written in it.
+        var inside = Chart.Bar(null, new[] { new DateTime(2027, 1, 1), new DateTime(2028, 1, 1) }, d => d, d => 1);
+        inside.Culture = CultureInfo.GetCultureInfo(culture);
+        if (culture == "ar-SA") True(!Texts(Show(inside).Page).Contains("2027"), "a year of Saudi Arabia");
+    }
+
+    [Fact]
     public static void NumbersThatAreNamesHaveNoExponentAndFollowTheirFormat()
     {
         True(Texts(Show(Chart.Bar(null, new[] { 1234567.0, 0.25 }, x => x, x => 1)).Page).EndsWith("1234567|0.25", StringComparison.Ordinal), "all digits");
         var chart = Chart.Line(null, new[] { 1, 2, 3 }, i => i, i => i);
         chart.LabelFormat = "D3";
         True(Texts(Show(chart).Page).EndsWith("001|002|003", StringComparison.Ordinal), Texts(Show(chart).Page));
+        chart = Chart.Line(null, new[] { 10, 11, 12 }, i => i, i => i);
+        chart.LabelFormat = "X";
+        True(Texts(Show(chart).Page).EndsWith("A|B|C", StringComparison.Ordinal), Texts(Show(chart).Page));
+        chart = Chart.Line(null, new[] { -2, -1, 0 }, i => i, i => i);
+        chart.LabelFormat = "X";
+        True(Texts(Show(chart).Page).EndsWith("|FFFFFFFE|FFFFFFFF|0", StringComparison.Ordinal), Texts(Show(chart).Page));
     }
 
     [Fact]

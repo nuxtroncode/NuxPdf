@@ -122,8 +122,8 @@ public enum LayoutWarningKind
     /// </summary>
     FootnoteOnLaterPage = 14,
     /// <summary>
-    /// A chart does not show all it was given: names were cut or left out for want of room, it is too low for its values, it has more series than colors, or a pie
-    /// has a value below 0. The message says all of it, and what to change. Given once for a chart. <see cref="LayoutWarning.Source"/> is the <see cref="Chart"/>.
+    /// A chart does not show all it was given: names were cut or left out for want of room, it is too low for its values, it has more series than colors or
+    /// more than three targets, areas could not be added up, a pie has a value below 0, or the total of a ring is left out. The message says all of it, and what to change. Given once for a chart. <see cref="LayoutWarning.Source"/> is the <see cref="Chart"/>.
     /// </summary>
     ChartIncomplete = 15,
 }

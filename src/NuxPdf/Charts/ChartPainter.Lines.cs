@@ -1,4 +1,3 @@
-using System.Numerics;
 using NuxPdf.Layout;
 
 namespace NuxPdf.Charts;
@@ -160,7 +159,7 @@ internal sealed partial class ChartPainter
     {
         char unit = ChartLabels.Unit(dates);
         bool years = Years(dates);
-        (string, string) Texts(DateTime d, char by) => _chart.LabelFormat is { } format ? (d.ToString(format, _culture), "") : ChartLabels.Of(d, by, years, _culture);
+        (string, string) Texts(DateTime d, char by) => _chart.LabelFormat is { } format ? (ChartLabels.AsGiven(d, _labels[0]).ToString(format, _dateCulture), "") : ChartLabels.Of(d, by, years, _dateCulture);
         // The dates themselves where they are few, or else the smallest step whose texts have room.
         List<(double, string, string)> Ticks(IEnumerable<DateTime> all, char by) => [.. all.Select(d => (X(d), Texts(d, by).Item1, Texts(d, by).Item2))];
         var own = dates.Distinct().Order().ToList();
@@ -195,7 +194,7 @@ internal sealed partial class ChartPainter
             for (int i = 0; i < scale.Ticks.Length; i++)
             {
                 double n = scale.Ticks[i] * Math.Pow(10, scale.Power);
-                if (n >= first && n <= last) ticks.Add((X(n), forWhole != null ? new BigInteger(n).ToString(forWhole, _culture) : scale.Texts[i] + (scale.Power == 0 ? "" : "E" + scale.Power), ""));
+                if (n >= first && n <= last) ticks.Add((X(n), forWhole != null ? ChartLabels.Whole(n).ToString(forWhole, _culture) : scale.Texts[i] + (scale.Power == 0 ? "" : "E" + scale.Power), ""));
             }
             if (ticks.Count == 0 || !TryPut(ticks, left, bottom, false)) continue;
             TryPut(ticks, left, bottom, true);

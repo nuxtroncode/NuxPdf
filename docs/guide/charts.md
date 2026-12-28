@@ -165,7 +165,7 @@ public record Month(DateOnly First, decimal Sales, decimal Plan, int Shop, int W
 - **`AddLine` puts a line over bars**, on the same axis: the plan, the year before, an average. It works over one bar, over groups and with `Stacked`. The bars stay
   upright, so names that are too long are cut, and `Horizontal = true` is refused. A line chart takes another line with `AddSeries`.
 - **`AddTarget("Goal", 50000)` draws a dashed line across** bars or lines, with the name and the value in the legend. The axis always reaches it. A `decimal` needs `(double)`.
-  With a line or a target the values are read from the axis: they do not stand on the bars.
+  With a line or a target the values of bars are read from the axis: they do not stand above the bars. Those inside the parts of stacked bars stay, except where the line goes through one.
 - **`Filled = true` makes areas of a line chart**, from 0 to each line. With several, all lines stay visible, but up to three are easy to read. With `Stacked = true` as well
   they are added up: a `null` then counts as 0. Series that go both above and below 0 cannot be added up, and are drawn each from 0, with a warning.
 - **`Ring = true` makes a ring of a pie**, with the total in the middle, written as `Format` says. The total is left out, with a warning, where it has no room, or where a value is below 0.
@@ -236,7 +236,8 @@ and the highest. A sentence of yours in `AltText` that says what the chart shows
 ## When there is no room
 
 A chart is always drawn. `doc.Warnings`, or `pdf.Warnings` for `DrawChart`, then has one warning of the kind `ChartIncomplete` for it, which says all
-that is not shown and what to change: names that were cut or left out, a chart too low for its values, more series than colors, a value below 0 in a pie.
+that is not shown and what to change: names that were cut or left out, a chart too low for its values, more series than colors, more than three targets,
+areas that cannot be added up, a value below 0 in a pie, and a total that is not in its ring.
 
 A chart that is higher than the page has room for is made lower. One without a `Height` is also made lower, by up to a quarter, so that it can be on one page with the
 heading above it.

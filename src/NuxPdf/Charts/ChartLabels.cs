@@ -14,8 +14,30 @@ internal static class ChartLabels
     {
         var dates = labels.OfType<DateTimeOffset>().ToList();
         if (!dates.Exists(d => d.Offset != dates[0].Offset) || dates.TrueForAll(d => d.TimeOfDay == default)) return labels;
-        return labels.ConvertAll(l => l is DateTimeOffset d ? new DateTime(Math.Clamp(d.UtcTicks + dates[0].Offset.Ticks, 0, DateTime.MaxValue.Ticks)) : l);
+        return labels.ConvertAll(l => l is DateTimeOffset d ? At(new DateTime(Math.Clamp(d.UtcTicks + dates[0].Offset.Ticks, 0, DateTime.MaxValue.Ticks)), dates[0].Offset) : l);
     }
+
+    // The first and the last hours there are do not exist in every zone.
+    private static object At(DateTime clock, TimeSpan offset) =>
+        new DateTimeOffset(Math.Clamp(clock.Ticks, Math.Max(0, offset.Ticks), DateTime.MaxValue.Ticks + Math.Min(0, offset.Ticks)), offset);
+
+    /// <summary>A date of the axis as the first label is one: with its zone, so that a format with "zzz" does not write that of the computer.</summary>
+    public static IFormattable AsGiven(DateTime date, object? first) =>
+        first is DateTimeOffset zone ? (IFormattable)At(date, zone.Offset) : DateTime.SpecifyKind(date, first is DateTime { Kind: var kind } ? kind : DateTimeKind.Unspecified);
+
+    /// <summary>The culture for the dates: where its calendar does not reach one of them, as that of Saudi Arabia ends in 2077, the same with the Gregorian one.</summary>
+    public static CultureInfo CultureFor(List<object?> labels, CultureInfo culture)
+    {
+        var calendar = culture.DateTimeFormat.Calendar;
+        if (labels.TrueForAll(l => Date(l) is not { } d || d >= calendar.MinSupportedDateTime && d <= calendar.MaxSupportedDateTime)) return culture;
+        var other = (CultureInfo)culture.Clone();
+        try { other.DateTimeFormat.Calendar = new GregorianCalendar(); }
+        catch (ArgumentOutOfRangeException) { other.DateTimeFormat = CultureInfo.InvariantCulture.DateTimeFormat; }
+        return other;
+    }
+
+    /// <summary>A whole number in a type that "D" and "X" can write, and no larger than it has to be: that of any size writes zeros before it.</summary>
+    public static IFormattable Whole(double n) => Math.Abs(n) <= int.MaxValue ? (IFormattable)(int)n : Math.Abs(n) < long.MaxValue ? (IFormattable)(long)n : new BigInteger(n);
 
     /// <summary>A date as a point in time, or null for anything else. A time zone is left as it was given.</summary>
     public static DateTime? Date(object? label) => label switch { DateTime d => d, DateOnly d => d.ToDateTime(default), DateTimeOffset d => d.DateTime, _ => null };

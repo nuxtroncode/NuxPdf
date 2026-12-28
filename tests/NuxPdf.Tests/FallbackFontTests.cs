@@ -649,4 +649,66 @@ public static class FallbackFontTests
             }
         }
     }
+
+    // ---- charts (NUXPDF-190) ---------------------------------------------------------------------
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public static void AChartHasAllItsTextInTheFontsOfItsFamily(bool drawn)
+    {
+        PageContent Page(Chart chart, Func<Section, Chart> add)
+        {
+            if (!drawn) return Laid(s => add(s)).Page;
+            var pdf = new PdfDocument();
+            pdf.AddPage().Graphics.DrawChart(chart, 20, 20, 360, 200, Text);
+            Assert.Empty(pdf.Warnings);
+            return PageContent.OfAll(TestOutput.Record(pdf.ToArray()))[0];
+        }
+        (string Name, int Value)[] rows = [("A " + Tarou, 1), (Yamada, 2)];
+        Chart Bars(Chart<(string Name, int Value)> chart, bool plain)
+        {
+            (chart.Format, chart.ValueTitle) = ("0\"" + Check + "\"", Tarou);
+            return plain ? chart : chart.AddSeries("B " + Tarou, r => r.Value).AddSeries(Yamada, r => 3).AddTarget("Goal " + Yamada, 2);
+        }
+        var page = Page(Bars(Chart.Bar(Yamada + " title", rows, r => r.Name), false), s => Bars(s.AddBarChart(Yamada + " title", rows, r => r.Name), false));
+        // The title, a name in the legend, the target, the title of the values, and the names.
+        Equal(3, page.Texts.Count(text => text.Value == Tarou && text.Font.Contains("Kanji")), "beneath the bar, above the axis and in the legend;");
+        Equal(4, page.Texts.Count(text => text.Value.StartsWith(Yamada, StringComparison.Ordinal) && text.Font.Contains("Kanji")), "the title, the legend, the target and beneath the bar;");
+        True(page.Texts.Exists(text => text.Value.StartsWith(Yamada, StringComparison.Ordinal) && text.Font.Contains("Bold")), "the title is bold");
+        True(page.Texts.Count(text => text.Value == Check && text.Font.Contains("Checks")) >= 4, "on the axis and in the target");
+
+        // Measured as it is drawn: the values and names, each of two fonts, are above and beneath the middles of their bars.
+        page = Page(Bars(Chart.Bar(null, rows, r => r.Name, r => r.Value), true), s => Bars(s.AddBarChart(null, rows, r => r.Name, r => r.Value), true));
+        var bars = page.Fills;
+        Equal(2, bars.Count);
+        double middle = bars[0].Area.X + bars[0].Area.Width / 2;
+        foreach (var (first, second) in new[] { ("1", Check), ("A ", Tarou) })
+        {
+            int at = page.Texts.FindIndex(text => text.Value == first);
+            Equal(second, page.Texts[at + 1].Value);
+            Near(Math.Round(middle, 1), Math.Round((page.Texts[at].X + page.Texts[at + 1].Right) / 2, 1), first + second);
+        }
+
+        Chart Pie(Chart chart) { (chart.Ring, chart.Format) = (true, "0\"" + Check + "\""); return chart; }
+        page = Page(Pie(Chart.Pie(null, rows, r => r.Name, r => r.Value)), s => Pie(s.AddPieChart(null, rows, r => r.Name, r => r.Value)));
+        int total = page.Texts.FindIndex(text => text.Value == "3" && text.Font.Contains("Bold"));
+        True(total >= 0 && page.Texts[total + 1] is { Value: Check } mark && mark.Font.Contains("Checks") && Math.Abs(mark.Size - page.Texts[total].Size) < 0.01, "the total of the ring");
+    }
+
+    [Fact]
+    public static void ALongNameOfAChartIsCutAsWideAsItIsDrawn()
+    {
+        string name = string.Concat(Enumerable.Repeat(Kanji, 12));
+        var pdf = new PdfDocument();
+        var chart = Chart.Bar(null, new[] { 1 }, i => name, i => i);
+        chart.Horizontal = true;
+        pdf.AddPage().Graphics.DrawChart(chart, 20, 20, 360, 100, Text);
+        Assert.Single(pdf.Warnings);
+        var page = PageContent.OfAll(TestOutput.Record(pdf.ToArray()))[0];
+        var lines = page.Texts.Where(text => text.Font.Contains("Kanji")).ToList();
+        True(lines.Count >= 1, "in the font that has it");
+        foreach (var line in lines) True(line.X >= 19.9 && line.Right < page.Fills[0].Area.X, $"{line.X} to {line.Right}");
+        True(page.Texts.Exists(text => text.Value.EndsWith('\u2026')) && lines[0].Width > 360 * 0.4 - 20, "all the room is used");
+    }
 }

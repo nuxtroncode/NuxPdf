@@ -18,7 +18,7 @@ internal sealed partial class ChartPainter
     private readonly Chart _chart;
     private readonly ChartArea _area;
     private readonly PdfGraphics? _g;
-    private readonly CultureInfo _culture;
+    private readonly CultureInfo _culture, _dateCulture;
     private readonly PdfFont _text, _bold;
     private readonly double _line, W;
     private readonly List<ChartSeries> _series;
@@ -30,12 +30,14 @@ internal sealed partial class ChartPainter
     public ChartPainter(Chart chart, ChartArea area, PdfGraphics? g)
     {
         (_chart, _area, _g, W, _culture) = (chart, area, g, area.Width, Specific(chart.Culture ?? CultureOf(area.Language)));
-        _text = new PdfFont(area.Font.Regular, Math.Clamp(area.FontSize * 0.82, 6, 11));
-        var (bold, imitated, _) = area.Font.Resolve(bold: true, italic: false);
-        _bold = new PdfFont(bold, Math.Clamp(area.FontSize, 6, 14)) { SyntheticBold = imitated };
+        // As the text of a paragraph, with the fonts of the family for the characters it lacks.
+        PdfFont Font(double size, bool bold) => new ResolvedStyle(area.Font, size, area.TextColor, bold, false, false).ToFont();
+        _text = Font(Math.Clamp(area.FontSize * 0.82, 6, 11), false);
+        _bold = Font(Math.Clamp(area.FontSize, 6, 14), true);
         _line = _text.Size * 1.25;
         (_series, _count) = (chart.Series, chart.Labels.Count);
         _labels = ChartLabels.OnOneClock(chart.Labels);
+        _dateCulture = ChartLabels.CultureFor(_labels, _culture);
     }
 
     /// <summary>
@@ -89,9 +91,14 @@ internal sealed partial class ChartPainter
         if (cut)
         {
             var parts = StringInfo.ParseCombiningCharacters(line);
-            int keep = parts.Length;
-            while (keep > 0 && font.MeasureWidth(line[..(keep < parts.Length ? parts[keep] : line.Length)].TrimEnd() + "\u2026") > width) keep--;
-            line = keep == 0 ? "" : line[..(keep < parts.Length ? parts[keep] : line.Length)].TrimEnd() + "\u2026";
+            string Cut(int keep) => line[..(keep < parts.Length ? parts[keep] : line.Length)].TrimEnd() + "\u2026";
+            bool Fits(int keep) => font.MeasureWidth(Cut(keep)) <= width;
+            // As many letters as have room. No more of a very long text is measured than about twice that.
+            int fit = 0, over = 1;
+            while (over <= parts.Length && Fits(over)) (fit, over) = (over, over * 2);
+            over = Math.Min(over, parts.Length + 1);
+            while (over - fit > 1) if ((fit + over) / 2 is var half && Fits(half)) fit = half; else over = half;
+            line = fit == 0 ? "" : Cut(fit);
             if (note) _cut.Add(text);
         }
         if (line.Length > 0) lines.Add(line);

@@ -186,6 +186,26 @@ public static class ChartMoreTests
     }
 
     [Fact]
+    public static void LinesOverBarsCountAsColors()
+    {
+        var chart = Chart.Bar(null, Rows(1, 2, 3), r => r.Label);
+        for (int s = 0; s < 5; s++) chart.AddSeries("S" + s, r => r.A);
+        Equal("", Show(chart.AddLine("Plan", r => r.A)).Said);
+        True(Show(chart.AddLine("Last year", r => r.A)).Said.Contains("it has 7 series, and more than 6"), "the seventh looks like the first");
+    }
+
+    [Fact]
+    public static void EachTargetHasDashesOfItsOwn()
+    {
+        var chart = Chart.Bar(null, Rows(1, 2, 3), r => r.Label, r => r.A).AddTarget("A", 1).AddTarget("B", 2).AddTarget("C", 3);
+        // In the legend first and then across the bars.
+        var dashes = System.Text.RegularExpressions.Regex.Matches(ChartPlaceTests.Written(chart), @"\[([\d. ]+)\] 0 d").Select(match => match.Groups[1].Value.Trim()).ToList();
+        Equal(6, dashes.Count);
+        Equal(3, dashes.Take(3).Distinct().Count(), "three that are not the same;");
+        True(dashes.Take(3).SequenceEqual(dashes.Skip(3)), "the same in the legend as across the bars");
+    }
+
+    [Fact]
     public static void MoreThanThreeTargetsHaveAWarning()
     {
         var chart = Chart.Bar(null, Rows(1, 2, 3), r => r.Label, r => r.A).AddTarget("A", 1).AddTarget("B", 2).AddTarget("C", 3);
@@ -254,6 +274,7 @@ public static class ChartMoreTests
         int Of(PdfColor color) => page.InOrder.FindIndex(one => one is PageContent.Shape shape && Same(shape.Color, color) && shape.Area.Height > 9);
         True(Of(Blue) > Of(Orange), "the first one covers the lower part of the sum");
         Equal(3, page.Fills.Count(fill => fill.Area is { Width: 8, Height: 8 }), "squares in the legend");
+        True(page.Fills.Where(fill => fill.Area is { Width: 8, Height: 8 }).OrderBy(fill => fill.Area.X).Select(fill => fill.Color).Zip([Blue, Orange, Purple]).All(pair => Same(pair.First, pair.Second)), "in the colors of their areas");
     }
 
     [Fact]
@@ -328,6 +349,12 @@ public static class ChartMoreTests
             double start = Math.Atan2(slice.Points[0].Y - cy, slice.Points[0].X - cx) * 180 / Math.PI;
             Near(0, Math.Round(Math.IEEERemainder(start - angle, 360), 1), "where it starts");
             angle += value / values.Sum() * 360;
+            // The outer arc ends where the inner one begins, at the end of the share, and the inner one ends where the outer one began.
+            double Angle((double X, double Y) point) => Math.Atan2(point.Y - cy, point.X - cx) * 180 / Math.PI;
+            int inner = radii.FindIndex(radius => radius < 0.8), last = radii.FindLastIndex(radius => radius < 0.8);
+            Near(0, Math.Round(Math.IEEERemainder(Angle(slice.Points[inner - 1]) - angle, 360), 1), "where the outer arc ends");
+            Near(0, Math.Round(Math.IEEERemainder(Angle(slice.Points[inner]) - angle, 360), 1), "where the inner arc begins");
+            Near(0, Math.Round(Math.IEEERemainder(Angle(slice.Points[last]) - start, 360), 1), "where the inner arc ends");
         }
         var total = page.Texts.Single(text => text.Size > 11);
         Equal("100", total.Value);

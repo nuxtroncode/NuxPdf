@@ -69,7 +69,7 @@ internal sealed partial class ChartPainter
         string title = string.IsNullOrWhiteSpace(_chart.ValueTitle) ? "" : (Wrap(_chart.ValueTitle, _text, W - Wide(times) - 20, 1).FirstOrDefault() ?? "") + "  ";
         Put(title + times, 0, y + _line / 2, Muted);
         if (scale.Power != 0 && !words)
-            _g!.DrawString(scale.Power.ToString(_culture), new PdfFont(_text.Face, _text.Size * 0.7), Muted, Wide(title + times) + 0.5, y + _line / 2 - _text.Size * 0.05);
+            _g!.DrawString(scale.Power.ToString(_culture), _text.At(_text.Size * 0.7), Muted, Wide(title + times) + 0.5, y + _line / 2 - _text.Size * 0.05);
     }
     private bool Noted(ChartScale scale) => scale.Power != 0 || !string.IsNullOrWhiteSpace(_chart.ValueTitle);
 
@@ -87,9 +87,9 @@ internal sealed partial class ChartPainter
         {
             var dates = _labels.ConvertAll(l => ChartLabels.Date(l)!.Value);
             char unit = ChartLabels.Unit(dates);
-            return _names = [.. dates.Select(d => ChartLabels.Of(d, unit, Years(dates), _culture))];
+            return _names = [.. dates.Select(d => ChartLabels.Of(d, unit, Years(dates), _dateCulture))];
         }
-        return _names = [.. _labels.Select(l => (ChartLabels.Text(l, _chart.LabelFormat, _culture), ""))];
+        return _names = [.. _labels.Select(l => (ChartLabels.Text(l, _chart.LabelFormat, _dateCulture), ""))];
     }
     private (string Text, string Above)[]? _names;
 
@@ -138,7 +138,7 @@ internal sealed partial class ChartPainter
             return true;
         }
         // The names, for as many lines as they take, and how many of them are left out.
-        int every = 1, lines = 1;
+        int every = 1, skip = 0, lines = 1;
         List<string>[]? wrapped = null;
         if (!bare && !proportional)
         {
@@ -150,12 +150,10 @@ internal sealed partial class ChartPainter
                 if (every > 1 && names.All(n => Wide(n.Text) <= band - Apart)) every = 1;
                 double Room(int i, int by) => Math.Min(band * by - Apart, 2 * Math.Min(Middle(i), W - Middle(i)) + 0.01);
                 // Beneath a line, fewer names that are whole say more than all of them cut. One that has no room at all is cut.
-                if (_chart.Kind == ChartKind.Line)
-                    for (int by = every; by < _count; by++)
-                        if (Enumerable.Range(0, (_count - 1) / by + 1).All(k => Whole(names[k * by].Text, Room(k * by, by), 3))) { every = by; break; }
-                wrapped = [.. names.Select((n, i) => i % every == 0 ? Wrap(n.Text, _text, Room(i, every), 3) : [])];
+                if (_chart.Kind == ChartKind.Line) (every, skip) = Fewer(every, (i, by) => Whole(names[i].Text, Room(i, by), 3));
+                wrapped = [.. names.Select((n, i) => i % every == skip ? Wrap(n.Text, _text, Room(i, every), 3) : [])];
                 lines = Math.Max(1, wrapped.Max(w => w.Count));
-                if (every > 1) _said.Add($"{_count - ((_count - 1) / every + 1)} of its {_count} names are not shown. Make it wider, or {(Over.Count > 0 || _chart.Kind == ChartKind.Line ? "the names shorter" : "leave Horizontal out")}");
+                if (every > 1) _said.Add($"{_count - ((_count - 1 - skip) / every + 1)} of its {_count} names are not shown. Make it wider, or {(Over.Count > 0 || _chart.Kind == ChartKind.Line ? "the names shorter" : "leave Horizontal out")}");
             }
         }
         // Half a line, or a dot, is beyond the place of its value.
@@ -218,13 +216,41 @@ internal sealed partial class ChartPainter
 
         if (bare || proportional) return;
         string last = "";
-        for (int i = 0; i < _count; i += every)
+        for (int i = skip; i < _count; i += every)
         {
             double x = ordered ? Moved(i) : Middle(i);
             if (wrapped != null) { for (int k = 0; k < wrapped[i].Count; k++) Put(wrapped[i][k], x, bottom + 4 + _line * (k + 0.5), Muted, 0.5); continue; }
             Put(names[i].Text, x, bottom + 4 + _line / 2, Muted, 0.5);
             if (above && names[i].Above != last) Put(last = names[i].Above, x, bottom + 4 + _line * 1.5, Muted, 0.5);
         }
+    }
+
+    /// <summary>
+    /// The smallest step with which every name shown is whole, and the first name of it, which is not that of the first point where that has no room at the edge.
+    /// The step given and the first name where no name is whole at any step.
+    /// </summary>
+    private (int Every, int Skip) Fewer(int every, Func<int, int, bool> whole)
+    {
+        // The step from which on a name is whole. Asked for when needed, and once: 0 is not asked yet.
+        var from = new int[_count];
+        bool Has(int i, int by)
+        {
+            if (from[i] == 0)
+            {
+                int no = 0, yes = _count;
+                if (!whole(i, yes)) yes = int.MaxValue; else while (yes - no > 1) if ((no + yes) / 2 is var half && whole(i, half)) yes = half; else no = half;
+                from[i] = yes;
+            }
+            return from[i] <= by;
+        }
+        for (int by = every; by <= _count; by++)
+            for (int first = 0; first < by; first++)
+            {
+                int i = first;
+                while (i < _count && Has(i, by)) i += by;
+                if (i >= _count) return (by, first);
+            }
+        return (every, 0);
     }
 
     // The value of a bar stands beyond its end; that of 0 on the side where the other bars are.

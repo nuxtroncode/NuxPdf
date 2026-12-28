@@ -29,7 +29,10 @@ internal sealed partial class ChartPainter
         var kept = Enumerable.Range(0, _count).Where(i => !double.IsNaN(values[i])).ToList();
         HashSet<int>? stay = kept.Count(i => values[i] > 0) <= Palette.Length ? null : [.. kept.OrderByDescending(i => values[i]).Take(Palette.Length - 1)];
         var slices = new List<Slice>();
-        foreach (int i in kept) if (stay?.Contains(i) != false) slices.Add(new(FullName(names[i]), values[i], Share(values[i]), Color(slices.Count)));
+        // A value without a slice uses up no color, unless there is one of the chart's own for each value.
+        bool each = _chart.Colors?.Count >= (stay ?? [.. kept]).Count;
+        int color = 0;
+        foreach (int i in kept) if (stay?.Contains(i) != false) slices.Add(new(FullName(names[i]), values[i], Share(values[i]), Color(each || values[i] > 0 ? color++ : 0)));
         if (stay != null)
         {
             var others = kept.Where(i => values[i] > 0 && !stay.Contains(i)).ToList();

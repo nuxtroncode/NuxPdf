@@ -360,8 +360,14 @@ public static class ChartTests
         Assert.Throws<ArgumentNullException>(() => chart.EmptyText = null!);
         Assert.Throws<ArgumentNullException>(() => chart.OtherText = null!);
         Equal((null, null, null, null, "No data", "Other"), (chart.Format, chart.LabelFormat, chart.Colors, chart.ValueRange, chart.EmptyText, chart.OtherText));
-        foreach (string format in new[] { "{0}", "{0:N0}", "abc", "%" })
+        foreach (string format in new[] { "{0}", "{0:N0}", "abc", "%", "X", "x4", "C999999999", "N100" })
             True(Assert.Throws<ArgumentException>(() => chart.Format = format).Message.Contains("such as \"N0\""), format);
+        chart.Format = "N99";
+        chart.Format = null;
+        True(Assert.Throws<ArgumentException>(() => chart.LabelFormat = "{0:MMM yyyy}").Message.Contains("such as \"MMM yyyy\""), "a right one");
+        foreach (string format in new[] { "yyyy", "{0}", "D999999999" })
+            Assert.Throws<ArgumentException>(() => section.AddBarChart(null, new[] { 0, 2 }, i => i, i => i).LabelFormat = format);
+        section.AddBarChart(null, new[] { 0, 2 }, i => i, i => i).LabelFormat = "#";
         section.AddLineChart(null, new[] { 1, 2 }, i => i, i => i).LabelFormat = "D4";
         Assert.Throws<ArgumentException>(() => section.AddLineChart(null, new[] { 1.5, 2 }, i => i, i => i).LabelFormat = "D4");
         var huge = Assert.Throws<ArgumentException>(() => section.AddLineChart(null, new[] { BigInteger.Pow(10, 400) }, i => 1, i => i));

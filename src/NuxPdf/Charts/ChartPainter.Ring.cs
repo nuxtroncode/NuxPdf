@@ -46,7 +46,7 @@ internal sealed partial class ChartPainter
         for (double size = Math.Min(_bold.Size * 1.5, r * Hole * 0.6); ; size -= 0.5)
         {
             size = Math.Max(size, _text.Size);
-            var font = new PdfFont(_bold.Face, size) { SyntheticBold = _bold.SyntheticBold };
+            var font = _bold.At(size);
             double half = font.MeasureWidth(text) / 2 + 2, high = size * 0.4, hole = r * Hole;
             if (half * half + high * high <= hole * hole) { _g!.DrawString(text, font, _area.TextColor, cx - half + 2, cy + size * 0.36); return; }
             if (size <= _text.Size) break;

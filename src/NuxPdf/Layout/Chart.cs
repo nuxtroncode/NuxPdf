@@ -26,11 +26,11 @@ public abstract class Chart : Block
     /// set, for as many decimals as the values need to have three digits, so 12.5 stays and 1,234.5 is written 1,235. From ten million on, and
     /// below a thousandth, the axis is then written in millions or thousandths, for example, and says so.
     /// </summary>
-    /// <exception cref="ArgumentException">The value is no format for a number, or has more than the format in it, as "{0:N0}" has.</exception>
+    /// <exception cref="ArgumentException">The value is no format for a number, has more than the format in it, as "{0:N0}" has, or more than 99 decimals.</exception>
     public string? Format
     {
         get => _format;
-        set => _format = value is null || Fits(value, 1.5) && !value.Contains('{') && 1.5.ToString(value, CultureInfo.InvariantCulture).Any(char.IsDigit) ? value
+        set => _format = value is null || IsAlone(value) && Fits(value, 1.5) && HasDigit(value) ? value
             : throw new ArgumentException($"\"{value}\" is not a format for the values of a chart, which are numbers with decimals. Give the format alone, such as \"N0\", \"C2\" or \"0.0\": for \"{{0:N0}}\" that is \"N0\".", nameof(value));
     }
     private string? _format;
@@ -38,15 +38,15 @@ public abstract class Chart : Block
     /// How the dates or numbers that the values belong to are written, such as "MMM yyyy". Null, as it is unless it is set, lets the chart
     /// choose: "Jan" with the year beneath it, for example. A label that is a text stays as it is.
     /// </summary>
-    /// <exception cref="ArgumentException">The labels of the chart cannot be written in this format.</exception>
+    /// <exception cref="ArgumentException">The labels of the chart cannot be written in this format, or it has more than the format in it, as "{0:MMM yyyy}" has.</exception>
     public string? LabelFormat
     {
         get => _labelFormat;
         set
         {
             object? label = Labels.Find(static one => one is IFormattable);
-            if (value != null && label != null && !Fits(value, label))
-                throw new ArgumentException($"\"{value}\" is not a format for the labels of this chart, which are of the type {label.GetType().Name}.", nameof(value));
+            if (value != null && (!IsAlone(value) || label != null && !Fits(value, label) || ChartLabels.Number(label) != null && !HasDigit(value)))
+                throw new ArgumentException($"\"{value}\" is not a format for the labels of this chart{(label is null ? "" : $", which are of the type {label.GetType().Name}")}. Give the format alone, such as \"MMM yyyy\" for dates or \"N0\" for numbers: for \"{{0:N0}}\" that is \"N0\".", nameof(value));
             _labelFormat = value;
         }
     }
@@ -191,8 +191,14 @@ public abstract class Chart : Block
     internal List<ChartSeries> Lines { get; } = [];
     internal List<ChartTarget> Targets { get; } = [];
 
+    // "{0:N0}" would be written with its braces, and "C999999999" has as many decimals as it says.
+    private static bool IsAlone(string format) => !format.Contains('{') && !(format.Length > 3 && char.IsAsciiLetter(format[0]) && format.AsSpan(1).TrimStart('0') is { Length: > 2 } digits && !digits.ContainsAnyExceptInRange('0', '9'));
+    /// <summary>Whether a number written like this is one: "yyyy" writes yyyy.</summary>
+    private static bool HasDigit(string format) => (Fits(format, 1.5) ? 1.5.ToString(format, CultureInfo.InvariantCulture) : 1.ToString(format, CultureInfo.InvariantCulture)).Any(char.IsDigit);
     internal static bool Fits(string format, object example)
     {
+        // "D", "X" and "B" are for whole numbers. From .NET 11 on "X" writes others too, as 0X1.8P+0, which nobody reads on a chart.
+        if (example is double or float or Half or decimal && format.Length > 0 && "DdXxBb".Contains(format[0]) && !format.AsSpan(1).ContainsAnyExceptInRange('0', '9')) return false;
         try { _ = ((IFormattable)example).ToString(format, CultureInfo.InvariantCulture); return true; }
         catch (FormatException) { return false; }
     }
