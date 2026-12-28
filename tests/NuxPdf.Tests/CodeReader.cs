@@ -85,21 +85,21 @@ internal static class CodeReader
 
     private static string Picture(string folder, int i) => Path.Combine(folder, $"code{i}.png");
 
-    private static T Missing<T>(string what)
+    internal static T Missing<T>(string what)
     {
         if (IndependentReader.IsRequired) Assert.Fail(what + " It is required here, so this is a failure and not a skip.");
         Assert.Skip(what);
         return default!;
     }
 
-    private static T InFolder<T>(Func<string, T> work)
+    internal static T InFolder<T>(Func<string, T> work)
     {
         string folder = Directory.CreateTempSubdirectory("nuxpdf-codes-").FullName;
         try { return work(folder); }
         finally { try { Directory.Delete(folder, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
     }
 
-    private static (int ExitCode, string Printed, string Errors) Run(string program, IEnumerable<string> arguments)
+    internal static (int ExitCode, string Printed, string Errors) Run(string program, IEnumerable<string> arguments)
     {
         using var process = Process.Start(new ProcessStartInfo(program, arguments)
         {

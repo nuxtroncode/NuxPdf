@@ -218,7 +218,8 @@ public static class MarkRoutesTests
     public static void EveryMemberIsInOneOfTheLists()
     {
         string api = System.IO.File.ReadAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "docs", "public-api.txt"));
-        var lines = api.Split('\n').Where(line => line.StartsWith("NuxPdf.", StringComparison.Ordinal) && !Regex.IsMatch(line, @"^NuxPdf\.(Layout|Objects)\.")).Select(line => line["NuxPdf.".Length..]).ToList();
+        // NuxPdf.Signing takes the bytes of a file, not a document: it adds to them and leaves the metadata as it is.
+        var lines = api.Split('\n').Where(line => line.StartsWith("NuxPdf.", StringComparison.Ordinal) && !Regex.IsMatch(line, @"^NuxPdf\.(Layout|Objects|Signing)\.")).Select(line => line["NuxPdf.".Length..]).ToList();
         var enums = lines.Where(line => line.Contains("enum of")).Select(line => line[..line.IndexOf(':')]).ToHashSet();
         True(lines.Count > 300 && enums.Count > 10, "control: the list was read");
         var wanted = new List<string>();

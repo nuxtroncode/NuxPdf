@@ -103,6 +103,14 @@ public static class GuideTests
         return string.Join("|", CodeReader.Read([.. codes.Select(at => new CodeReader.Place(pdf, 1, at.X, at.Y, at.Width, at.Height))]).Select(code => code?.Text));
     }
 
+    /// <summary>What an independent program says of the signatures of a file, whose names have to be these. Without one the test is skipped, so this comes last in it.</summary>
+    private static string SignedAs(Run run, string file, string names)
+    {
+        var fields = run.Open(file).Form!.Dictionary.GetArray("Fields")!.Items.Select(item => (PdfDictionary)item.Resolve()).Where(field => field.GetName("FT") == "Sig");
+        Equal(names, string.Join(", ", fields.Select(field => ((PdfString)field.GetDict("V")!.Get("Name")!).ToText())));
+        return SignatureReader.Read((run.Bytes(file), ""))[0];
+    }
+
     /// <summary>One of the places of a field, from the bottom left of its page.</summary>
     private static PdfRect FieldPlace(PdfFormField field, int which)
     {
@@ -1114,6 +1122,34 @@ public static class GuideTests
             var anyone = run.Open("protected-again.pdf");
             True(anyone.Security.WasEncrypted && !anyone.Security.HasOwnerAccess, "anyone can open it, without the owner's rights");
             True(run.Open("protected-again.pdf", "a-new-owner-password").Security.HasOwnerAccess, "the new owner password works");
+        },
+        ["SignADocument"] = run =>
+        {
+            Equal("valid whole", SignedAs(run, "agreement.pdf", "Anna Example"));
+            // The box is where the comment says: 72 points from the left and 200 from the top.
+            var area = run.Open("agreement.pdf").Pages[0].Dictionary.GetArray("Annots")!.Items.Select(item => (PdfDictionary)item.Resolve()).Single(one => one.GetName("FT") == "Sig").GetArray("Rect")!;
+            Near(72, area.Number(0), "the left edge of the box");
+            Near(run.Open("agreement.pdf").Pages[0].Height - 200, area.Number(3), "its top edge");
+        },
+        ["SignAboveALine"] = run =>
+        {
+            Equal("valid whole", SignedAs(run, "contract-with-a-line.pdf", "Anna Example"));
+            // The frame with the line starts 640 points from the top edge, and the box ends 4 points above it.
+            var page = run.Open("contract-with-a-line.pdf").Pages[0];
+            var area = page.Dictionary.GetArray("Annots")!.Items.Select(item => (PdfDictionary)item.Resolve()).Single().GetArray("Rect")!;
+            Near(72, area.Number(0), "the left edge of the box");
+            Near(292, area.Number(2), "its right edge");
+            Near(page.Height - 636, area.Number(1), "its bottom edge");
+        },
+        ["SignAFileThatCameIn"] = run =>
+        {
+            Equal("Signed.\n", run.Printed["SignAFileThatCameIn"]);
+            Equal("valid whole", SignedAs(run, "contract-signed.pdf", "Carla Example"));
+        },
+        ["SignWithAKeyElsewhere"] = run =>
+        {
+            True(run.Bytes("agreement-signed-by-both.pdf").AsSpan().StartsWith(run.Bytes("agreement.pdf")), "the file that was signed is not changed");
+            Equal("valid part, valid whole", SignedAs(run, "agreement-signed-by-both.pdf", "Anna Example, Ben Example"));
         },
         ["AWrongPassword"] = run => Equal("That is not the password.\n", run.Printed["AWrongPassword"]),
         ["MergeAProtectedFile"] = run =>

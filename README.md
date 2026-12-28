@@ -123,11 +123,12 @@ Each page of the guide is about one task, with whole programs that the tests run
 | Make a form that people fill in on screen | [Make forms](https://www.nuxpdf.com/docs/make-forms) |
 | Fill in a form, or protect a file | [Forms](https://www.nuxpdf.com/docs/forms), [Passwords](https://www.nuxpdf.com/docs/password-protection) |
 | Save as PDF/A, attach a file, make an electronic invoice | [PDF/A and electronic invoices](https://www.nuxpdf.com/docs/pdf-a) |
+| Sign a PDF with a certificate: the package `NuxPdf.Signing` | [Sign PDFs](https://www.nuxpdf.com/docs/signing) |
 | Make a PDF that a screen reader can read | [Accessibility](https://www.nuxpdf.com/docs/accessibility) |
 
 ## Known limits
 
-**Not in NuxPdf:** HTML to PDF, reading the text of a PDF, turning a page into a picture, digital signatures,
+**Not in NuxPdf:** HTML to PDF, reading the text of a PDF, turning a page into a picture, checking digital signatures,
 charts other than bars, lines, areas, pies and rings, barcodes other than QR code, Code 128, EAN-13 and UPC-A, and text in several columns.
 
 **Text**

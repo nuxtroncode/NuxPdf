@@ -1995,9 +1995,9 @@ internal sealed partial class PdfReader
     internal Dictionary<PdfDictionary, string>? KeysTwice { get; }
     internal bool LastTableIsStream { get; private set; }
     internal ReadOnlyMemory<byte> TheBytes => _d;
-    /// <summary>The highest number that a table of the file gives an entry.</summary>
     /// <summary>The numbers of the objects that are written at a place in the file or after it.</summary>
     internal IEnumerable<int> WrittenFrom(long at) => _xref.Where(entry => entry.Value.Type == 1 && entry.Value.A >= at).Select(entry => entry.Key);
+    /// <summary>The highest number that a table of the file gives an entry.</summary>
     internal int HighestNumber => _xref.Count == 0 ? 0 : _xref.Keys.Max();
     /// <summary>The generation of an object of the file, by the object where it was read and else by the reference to it.</summary>
     internal int GenerationOf(PdfRef r) => r.Generation >= 0 ? r.Generation : _generations is not null && _generations.TryGetValue(r.Number, out long g) ? (int)g : 0;

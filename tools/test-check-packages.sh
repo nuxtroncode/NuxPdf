@@ -10,7 +10,7 @@
 #
 # One change the check cannot see when it has the packages only: a file in a package that was
 # replaced by another of the same name. With --repository it compares each with what the build
-# made, which is a case here; the publish workflow compares the four files with those of the run
+# made, which is a case here; the publish workflow compares the six files with those of the run
 # that built them.
 set -uo pipefail
 
@@ -77,11 +77,12 @@ edit() {
   change "$folder/$file" replace "$id.nuspec" "$work/after"
 }
 
-files=("NuxPdf.$version.nupkg" "NuxPdf.$version.snupkg" "NuxPdf.Fonts.$version.nupkg" "NuxPdf.Fonts.$version.snupkg")
+files=("NuxPdf.$version.nupkg" "NuxPdf.$version.snupkg" "NuxPdf.Fonts.$version.nupkg" "NuxPdf.Fonts.$version.snupkg" "NuxPdf.Signing.$version.nupkg" "NuxPdf.Signing.$version.snupkg")
 id_of() { echo "${1%".$version."*}"; }
 core="NuxPdf.$version.nupkg"
 fonts="NuxPdf.Fonts.$version.nupkg"
-frameworks=(net10.0 net11.0) # the builds NuxPdf holds; NuxPdf.Fonts holds the first
+signing="NuxPdf.Signing.$version.nupkg"
+frameworks=(net10.0 net11.0) # the builds NuxPdf holds; the two others hold the first
 all=(--version "$version" --commit "$commit" --repository "$repository")
 : > "$work/empty"
 echo "not what the build made" > "$work/evil"
@@ -104,16 +105,20 @@ refused "an argument that does not exist" "unknown argument" "$good" --tag "v$ve
 refused "--version with nothing after it" "--version needs a version" "$good" --version
 refused "a repository that is not there" "there is no folder" "$good" --repository "$work/nowhere"
 
-for id in NuxPdf NuxPdf.Fonts; do
+for id in NuxPdf NuxPdf.Fonts NuxPdf.Signing; do
   broken=$(copy)
   rm "${broken:?}/${id:?}.${version:?}.snupkg"
   refused "$id without its symbols package" "the $id package has no symbols package" "$broken" --version "$version"
 done
 
-# The folder is what gets published: nothing may lie beside the four files.
+# The folder is what gets published: nothing may lie beside the six files.
 broken=$(copy)
 cp "$broken/$core" "$broken/NuxPdf.9.9.9.nupkg"
 refused "a package of another version left in the folder" "expected one NuxPdf package" "$broken"
+
+broken=$(copy)
+rm "${broken:?}/$signing"
+refused "a folder without the package that signs" "expected one NuxPdf.Signing package" "$broken"
 
 broken=$(copy)
 cp "$broken/NuxPdf.Fonts.$version.snupkg" "$broken/NuxPdf.Fonts.9.9.9.snupkg"
@@ -283,8 +288,12 @@ broken=$(copy)
 change "$broken/$fonts" replace LICENSE "$work/evil"
 refused "the fonts package with another licence text" "LICENSE in $fonts is not the one in $core" "$broken" --version "$version"
 
+broken=$(copy)
+change "$broken/$signing" replace LICENSE "$work/evil"
+refused "the package that signs with another licence text" "LICENSE in $signing is not the one in $core" "$broken" --version "$version"
+
 # Who made the packages, and whose they are.
-for id in NuxPdf NuxPdf.Fonts; do
+for id in NuxPdf NuxPdf.Fonts NuxPdf.Signing; do
   broken=$(copy)
   edit "$broken" "$id.$version.nupkg" "$id" 's|<authors>[^<]*</authors>|<authors>Somebody</authors>|'
   refused "$id by another author" "the author is 'Somebody', expected 'Nuxtron'" "$broken" --version "$version"
@@ -324,7 +333,7 @@ broken=$(copy)
 edit "$broken" "$core" NuxPdf 's|</metadata>|<contentFiles><files include="**/*.md" buildAction="Content" /></contentFiles></metadata>|'
 refused "a list of content files in the description" "<metadata> holds <contentFiles>, which does not belong" "$broken"
 
-for file in "$fonts" "NuxPdf.$version.snupkg" "NuxPdf.Fonts.$version.snupkg"; do
+for file in "$fonts" "$signing" "NuxPdf.$version.snupkg" "NuxPdf.Fonts.$version.snupkg"; do
   for name in docs/guide/index.md AGENTS.md; do
     broken=$(copy)
     change "$broken/$file" add "$name" "$work/page"
@@ -360,7 +369,8 @@ refused "a page with the text of another page" "docs/guide/tables.md in $core is
 # there is in the package, and what the package holds is there.
 copy_of_repository() {
   rm -rf "${work:?}/repository"
-  mkdir -p "$work/repository/docs" "$work/repository/src/NuxPdf/bin/Release" "$work/repository/src/NuxPdf.Fonts/bin/Release" "$work/repository/src/NuxPdf.Fonts/fonts"
+  mkdir -p "$work/repository/docs" "$work/repository/src/NuxPdf/bin/Release" "$work/repository/src/NuxPdf.Fonts/bin/Release" "$work/repository/src/NuxPdf.Fonts/fonts" \
+    "$work/repository/src/NuxPdf.Signing/bin/Release"
   cp "$repository/README.md" "$repository/THIRD-PARTY-NOTICES.md" "$repository/LICENSE" "$work/repository/"
   cp "$repository/src/nux-pdf-icon-128.png" "$work/repository/src/"
   cp -r "$repository/docs/guide" "$repository/docs/package" "$work/repository/docs/"
@@ -368,6 +378,8 @@ copy_of_repository() {
   cp -r "$repository/src/NuxPdf.Fonts/bin/Release/net10.0" "$work/repository/src/NuxPdf.Fonts/bin/Release/"
   cp -r "$repository/src/NuxPdf.Fonts/fonts/licenses" "$work/repository/src/NuxPdf.Fonts/fonts/"
   cp "$repository/src/NuxPdf.Fonts/README.md" "$work/repository/src/NuxPdf.Fonts/"
+  cp -r "$repository/src/NuxPdf.Signing/bin/Release/net10.0" "$work/repository/src/NuxPdf.Signing/bin/Release/"
+  cp "$repository/src/NuxPdf.Signing/README.md" "$work/repository/src/NuxPdf.Signing/"
   echo "$work/repository"
 }
 elsewhere=$(copy_of_repository)
@@ -396,7 +408,8 @@ refused "AGENTS.md in the package and not where the repository keeps it" "AGENTS
 for entry in "$core lib/net10.0/NuxPdf.dll" "$core lib/net11.0/NuxPdf.dll" "$core lib/net10.0/NuxPdf.xml" "$core lib/net11.0/NuxPdf.xml" "$core README.md" \
   "$core AGENTS.md" "$core THIRD-PARTY-NOTICES.md" "$core LICENSE" "$core nux-pdf-icon-128.png" "$core docs/guide/index.md" "$core docs/guide/ai-assistants.md" \
   "NuxPdf.$version.snupkg lib/net10.0/NuxPdf.pdb" "NuxPdf.$version.snupkg lib/net11.0/NuxPdf.pdb" "$fonts lib/net10.0/NuxPdf.Fonts.dll" \
-  "$fonts licenses/OFL-Arimo.txt" "$fonts README.md" "$fonts LICENSE" "$fonts nux-pdf-icon-128.png" "NuxPdf.Fonts.$version.snupkg lib/net10.0/NuxPdf.Fonts.pdb"; do
+  "$fonts licenses/OFL-Arimo.txt" "$fonts README.md" "$fonts LICENSE" "$fonts nux-pdf-icon-128.png" "NuxPdf.Fonts.$version.snupkg lib/net10.0/NuxPdf.Fonts.pdb" \
+  "$signing lib/net10.0/NuxPdf.Signing.dll" "$signing lib/net10.0/NuxPdf.Signing.xml" "$signing README.md" "NuxPdf.Signing.$version.snupkg lib/net10.0/NuxPdf.Signing.pdb"; do
   file=${entry%% *}
   name=${entry#* }
   broken=$(copy)
@@ -611,6 +624,47 @@ broken=$(copy)
 edit "$broken" "$fonts" NuxPdf.Fonts 's|<group targetFramework="net10.0" />|<group targetFramework="net10.0"><dependency id="Other" version="1.0.0" /></group>|'
 refused "NuxPdf.Fonts with a dependency" "the NuxPdf.Fonts package must have no dependencies" "$broken" --version "$version"
 
+# NuxPdf.Signing asks for exactly its NuxPdf, and for one package of Microsoft's, not in a version with known faults.
+cms=System.Security.Cryptography.Pkcs
+for given in "$version" "[9.9.9]"; do
+  broken=$(copy)
+  edit "$broken" "$signing" NuxPdf.Signing "s|<dependency id=\"NuxPdf\" version=\"[^\"]*\"|<dependency id=\"NuxPdf\" version=\"$given\"|"
+  refused "NuxPdf.Signing asking for NuxPdf $given" "must depend on exactly NuxPdf $version" "$broken" --version "$version"
+done
+for given in 10.0.12 9.0.99 10.0.13-preview.1 "[10.0.16]"; do
+  broken=$(copy)
+  edit "$broken" "$signing" NuxPdf.Signing "s|<dependency id=\"$cms\" version=\"[^\"]*\"|<dependency id=\"$cms\" version=\"$given\"|"
+  refused "NuxPdf.Signing asking for $cms $given" "asks for $cms '$given'" "$broken" --version "$version"
+done
+broken=$(copy)
+edit "$broken" "$signing" NuxPdf.Signing "s|<dependency id=\"$cms\"|<dependency id=\"Other\"|"
+refused "NuxPdf.Signing depending on another package" "must depend on exactly NuxPdf $version" "$broken" --version "$version"
+broken=$(copy)
+edit "$broken" "$signing" NuxPdf.Signing "s|<dependency id=\"$cms\"|<dependency id=\"Other\" version=\"1.0.0\" exclude=\"Build,Analyzers\" />&|"
+refused "NuxPdf.Signing with a third dependency" "must have exactly two dependencies, NuxPdf and $cms, found 3" "$broken" --version "$version"
+broken=$(copy)
+edit "$broken" "$signing" NuxPdf.Signing "s|<dependency id=\"$cms\" version=\"[^\"]*\"|<dependency id=\"NuxPdf\" version=\"[$version]\"|"
+refused "NuxPdf.Signing asking twice for NuxPdf" "one package is asked for twice" "$broken" --version "$version"
+broken=$(copy)
+edit "$broken" "$signing" NuxPdf.Signing "s|\(<dependency id=\"$cms\".*\)exclude=\"Build,Analyzers\"|\1exclude=\"Runtime,Build,Analyzers\"|"
+refused "NuxPdf.Signing holding back what runs" "must take everything of $cms that a project needs" "$broken" --version "$version"
+broken=$(copy)
+edit "$broken" "NuxPdf.Signing.$version.snupkg" NuxPdf.Signing "s|<dependency id=\"NuxPdf\" version=\"[^\"]*\"|<dependency id=\"NuxPdf\" version=\"$version\"|"
+refused "the same in its symbols package" "must depend on exactly NuxPdf $version" "$broken" --version "$version"
+broken=$(copy)
+edit "$broken" "$core" NuxPdf "s|<dependency id=\"NuxPdf.Fonts\" version=\"[^\"]*\"|<dependency id=\"$cms\" version=\"10.0.16\"|"
+refused "NuxPdf itself depending on Microsoft's package" "must depend on exactly NuxPdf.Fonts $version" "$broken" --version "$version"
+broken=$(copy)
+edit "$broken" "$signing" NuxPdf.Signing 's|<license type="expression">[^<]*</license>|<license type="expression">GPL-3.0-only</license>|'
+refused "NuxPdf.Signing under another licence" "the NuxPdf.Signing package must be licensed MIT and nothing else" "$broken"
+broken=$(copy)
+edit "$broken" "$signing" NuxPdf.Signing 's|<version>[^<]*</version>|<version>9.9.9</version>|'
+refused "NuxPdf.Signing in another version" "the packages have different versions" "$broken"
+broken=$(copy)
+unzip -p "$broken/$signing" lib/net10.0/NuxPdf.Signing.xml | sed 's|<member name="T:NuxPdf.Signing.PdfSigner">|<member name="T:NuxPdf.Signing.Hidden">|' > "$work/changed"
+change "$broken/$signing" replace lib/net10.0/NuxPdf.Signing.xml "$work/changed"
+refused "NuxPdf.Signing with descriptions of something else" "lib/net10.0/NuxPdf.Signing.xml in $signing" "$broken" --version "$version"
+
 # What else the description says that a project or a person goes by.
 broken=$(copy)
 edit "$broken" "$core" NuxPdf 's|<license type="expression">MIT</license>|<license type="expression">GPL-3.0-only</license>|'
@@ -636,7 +690,7 @@ broken=$(copy)
 edit "$broken" "NuxPdf.$version.snupkg" NuxPdf 's|<packageType name="SymbolsPackage"|<packageType name="Dependency"|'
 refused "a symbols package that says it is a package" "NuxPdf.$version.snupkg is not a symbols package" "$broken"
 
-# The versions inside the four files.
+# The versions inside the six files.
 broken=$(copy)
 edit "$broken" "$fonts" NuxPdf.Fonts 's|<version>[^<]*</version>|<version>9.9.9</version>|'
 refused "the two packages with different versions" "the packages have different versions" "$broken"
@@ -645,7 +699,7 @@ broken=$(copy)
 edit "$broken" "NuxPdf.$version.snupkg" NuxPdf 's|<version>[^<]*</version>|<version>9.9.9</version>|'
 refused "a symbols package of another version under the right name" "NuxPdf.$version.snupkg holds version '9.9.9'" "$broken"
 
-# The commit the four files record, and where the source links lead.
+# The commit the six files record, and where the source links lead.
 for file in "${files[@]}"; do
   broken=$(copy)
   edit "$broken" "$file" "$(id_of "$file")" "s|commit=\"[^\"]*\"|commit=\"$other_commit\"|"

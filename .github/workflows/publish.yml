@@ -122,7 +122,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
           RUN_ID: ${{ steps.run.outputs.id }}
         # What a person looked at before starting this run is the release. So the release has to
-        # hold the four files the run built, byte for byte, and nothing else. GitHub lets several
+        # hold the six files the run built, byte for byte, and nothing else. GitHub lets several
         # draft releases carry one tag name; then nothing says which one was looked at.
         run: |
           releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.tag_name == env.TAG) | .id')
@@ -135,7 +135,7 @@ jobs:
             echo "::error title=More than one release::There are $count releases for $TAG. Run $RUN_ID made one of them, and its summary gives that one's address. Delete the others. docs/releasing.md, 'When a step fails'."
             exit 1
           fi
-          expected=("NuxPdf.$VERSION.nupkg" "NuxPdf.$VERSION.snupkg" "NuxPdf.Fonts.$VERSION.nupkg" "NuxPdf.Fonts.$VERSION.snupkg")
+          expected=("NuxPdf.$VERSION.nupkg" "NuxPdf.$VERSION.snupkg" "NuxPdf.Fonts.$VERSION.nupkg" "NuxPdf.Fonts.$VERSION.snupkg" "NuxPdf.Signing.$VERSION.nupkg" "NuxPdf.Signing.$VERSION.snupkg")
           mkdir "$RUNNER_TEMP/draft"
           problems=0
           gh api --paginate "repos/$GITHUB_REPOSITORY/releases/$releases/assets?per_page=100" --jq '.[] | "\(.id) \(.name)"' > "$RUNNER_TEMP/assets"
@@ -161,10 +161,10 @@ jobs:
             fi
           done
           if [ "$problems" -ne 0 ]; then
-            echo "::error title=The release is not what was built::Nothing is published. The release for $TAG has to hold the four files that run $RUN_ID built, unchanged, and no other file. docs/releasing.md, 'When a step fails'."
+            echo "::error title=The release is not what was built::Nothing is published. The release for $TAG has to hold the six files that run $RUN_ID built, unchanged, and no other file. docs/releasing.md, 'When a step fails'."
             exit 1
           fi
-          echo "The release for $TAG holds the four files that run $RUN_ID built, byte for byte, and nothing else."
+          echo "The release for $TAG holds the six files that run $RUN_ID built, byte for byte, and nothing else."
       - name: Check the packages against the tag
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -175,7 +175,7 @@ jobs:
           {
             echo "### Checked for publishing: $TAG"
             echo
-            echo "NuxPdf.Fonts $VERSION and NuxPdf $VERSION, built from commit $COMMIT by [run $RUN_ID]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN_ID) of the Release workflow. The release for $TAG holds the same four files."
+            echo "NuxPdf.Fonts $VERSION, NuxPdf $VERSION and NuxPdf.Signing $VERSION, built from commit $COMMIT by [run $RUN_ID]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN_ID) of the Release workflow. The release for $TAG holds the same six files."
             echo
             echo '```'
             (cd packages && sha256sum -- *.nupkg *.snupkg)
@@ -243,15 +243,15 @@ jobs:
         run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name packages-to-publish --dir .
       - name: Ask nuget.org what it has already
         id: plan
-        # A version on nuget.org is never replaced. Neither package there: both are pushed. One
-        # there, from a run that stopped half-way: only the other is pushed. Both there: this
+        # A version on nuget.org is never replaced. No package there: all are pushed. Some
+        # there, from a run that stopped half-way: only the others are pushed. All there: this
         # version is published, and the run fails, before it signs in anywhere.
         run: |
           status=0
-          bash tools/publish-plan.sh "$VERSION" NuxPdf.Fonts NuxPdf > "$RUNNER_TEMP/plan" 2> "$RUNNER_TEMP/plan-said" || status=$?
+          bash tools/publish-plan.sh "$VERSION" NuxPdf.Fonts NuxPdf NuxPdf.Signing > "$RUNNER_TEMP/plan" 2> "$RUNNER_TEMP/plan-said" || status=$?
           cat "$RUNNER_TEMP/plan-said"
           if [ "$status" -eq 1 ]; then
-            echo "::error title=Already published::NuxPdf.Fonts $VERSION and NuxPdf $VERSION are both on nuget.org already. Nothing was pushed, and a version there is never replaced."
+            echo "::error title=Already published::NuxPdf.Fonts $VERSION, NuxPdf $VERSION and NuxPdf.Signing $VERSION are all on nuget.org already. Nothing was pushed, and a version there is never replaced."
             exit 1
           elif [ "$status" -ne 0 ]; then
             echo "::error title=nuget.org could not be asked::$(tr '\n' ' ' < "$RUNNER_TEMP/plan-said") Nothing was pushed."
@@ -264,6 +264,7 @@ jobs:
               case "$id" in
                 NuxPdf.Fonts) echo "fonts=$what" >> "$GITHUB_OUTPUT" ;;
                 NuxPdf) echo "main=$what" >> "$GITHUB_OUTPUT" ;;
+                NuxPdf.Signing) echo "signing=$what" >> "$GITHUB_OUTPUT" ;;
               esac
               case "$what" in
                 there) echo "- $id $VERSION was on nuget.org already. It is left as it is." ;;
@@ -278,7 +279,7 @@ jobs:
         uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         with:
           user: ${{ secrets.NUGET_USER }}
-      # NuxPdf depends on NuxPdf.Fonts of the same version, so the fonts go first. Each push takes
+      # NuxPdf depends on NuxPdf.Fonts of the same version, and NuxPdf.Signing on NuxPdf, so they go in that order. Each push takes
       # the symbols package beside the package with it. A push of a version that is there already
       # fails: nothing is passed over in silence.
       - name: Push NuxPdf.Fonts
@@ -295,3 +296,10 @@ jobs:
         run: |
           dotnet nuget push "packages/NuxPdf.$VERSION.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json
           echo "- **Pushed** NuxPdf $VERSION, with its symbols." >> "$GITHUB_STEP_SUMMARY"
+      - name: Push NuxPdf.Signing
+        if: steps.plan.outputs.signing == 'push'
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: |
+          dotnet nuget push "packages/NuxPdf.Signing.$VERSION.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json
+          echo "- **Pushed** NuxPdf.Signing $VERSION, with its symbols." >> "$GITHUB_STEP_SUMMARY"

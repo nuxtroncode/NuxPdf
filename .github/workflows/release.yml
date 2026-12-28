@@ -60,7 +60,7 @@ jobs:
   build:
     name: Build, test and pack
     needs: version
-    # The CI workflow itself, on Linux and Windows, told the version. Its job "packages" packs both
+    # The CI workflow itself, on Linux and Windows, told the version. Its job "packages" packs the three
     # packages, checks them and uploads them as the artifact "nuget-package".
     uses: ./.github/workflows/ci.yml
     with:
@@ -101,14 +101,14 @@ jobs:
           fi
           echo "COMMIT=$commit" >> "$GITHUB_ENV"
       - name: Check the packages against the tag
-        # The tag's version in both packages and in the dependency between them, the symbols
+        # The tag's version in all packages and in the dependencies between them, the symbols
         # packages, the tagged commit recorded in each, and no file or element in them that does
         # not belong there. The check is a small program that the runner's own dotnet builds here.
         run: tools/check-packages.sh packages --version "$VERSION" --commit "$COMMIT"
       - name: Write the release notes
         # What was built, and the commits since the release before this one.
         run: |
-          echo "NuxPdf $VERSION and NuxPdf.Fonts $VERSION, built from commit $COMMIT by [this workflow run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)." > "$RUNNER_TEMP/notes.md"
+          echo "NuxPdf $VERSION, NuxPdf.Signing $VERSION and NuxPdf.Fonts $VERSION, built from commit $COMMIT by [this workflow run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)." > "$RUNNER_TEMP/notes.md"
           echo >> "$RUNNER_TEMP/notes.md"
           tools/release-notes.sh "$TAG" >> "$RUNNER_TEMP/notes.md"
           cat "$RUNNER_TEMP/notes.md"
@@ -125,7 +125,8 @@ jobs:
           case "$VERSION" in *-*) options+=(--prerelease) ;; esac
           url=$(gh release create "$TAG" "${options[@]}" \
             "packages/NuxPdf.$VERSION.nupkg" "packages/NuxPdf.$VERSION.snupkg" \
-            "packages/NuxPdf.Fonts.$VERSION.nupkg" "packages/NuxPdf.Fonts.$VERSION.snupkg")
+            "packages/NuxPdf.Fonts.$VERSION.nupkg" "packages/NuxPdf.Fonts.$VERSION.snupkg" \
+            "packages/NuxPdf.Signing.$VERSION.nupkg" "packages/NuxPdf.Signing.$VERSION.snupkg")
           {
             echo "### Draft release for $TAG"
             echo

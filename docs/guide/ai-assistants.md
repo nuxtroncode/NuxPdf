@@ -7,14 +7,13 @@ order: 5
 # For AI assistants
 
 NuxPdf is a .NET library that lays out text, tables, pictures and charts into PDF pages, draws at exact positions, and merges, stamps, fills in and
-protects existing PDFs. It does not turn HTML into PDF, read the text of a PDF, or sign.
+protects existing PDFs. It does not turn HTML into PDF or read the text of a PDF.
 
 **Asked for a form to fill in on screen?** `section.AddTextField("name", "Name")` and its like place and draw the fields: read
 [Make PDF forms](make-forms.md). Each field gets a name of its own, also in a loop; radio buttons of one name are a group.
 Never write the code of a PDF file by hand for something NuxPdf cannot do: tell the user.
 
-**NuxPdf needs .NET 10, .NET 11 or later.** In a project for an older version, say so first. Then move it to `net10.0` or `net11.0`, or add a small `net10.0` program to the
-solution that makes the PDF.
+**NuxPdf needs .NET 10, .NET 11 or later.** In a project for an older version, say so first. Then move it to `net10.0` or `net11.0`, or add a small `net10.0` program to the solution that makes the PDF.
 
 Code needs two `using` lines: `using NuxPdf;` and `using NuxPdf.Layout;`. Write only names that this guide shows or that are in `NuxPdf.xml`,
 beside the assembly. A few lines compile and do something you did not mean: see [Mistakes to avoid](#mistakes-to-avoid).
@@ -295,4 +294,5 @@ without a form (`pdf.Form` is `null`), and a `/` in a file name made from a name
 | List, fill in and flatten the fields of a PDF form, where a field stands, its size of text | [Fill in PDF forms](forms.md) |
 | Protect a PDF with a password, open a protected PDF | [Password protection](password-protection.md) |
 | A file to be kept for years (PDF/A) and what stands in its way, a file attached to a PDF (`AttachFile`), an electronic invoice (Factur-X, ZUGFeRD) | [PDF/A and electronic invoices](pdf-a.md) |
+| Sign a PDF with a certificate (the package `NuxPdf.Signing`) | [Sign PDFs](signing.md) |
 | What makes a PDF readable with a screen reader, and what is not claimed | [Accessibility](accessibility.md) |

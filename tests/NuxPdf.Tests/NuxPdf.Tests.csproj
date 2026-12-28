@@ -17,12 +17,13 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/NuxPdf/NuxPdf.csproj" />
+    <ProjectReference Include="../../src/NuxPdf.Signing/NuxPdf.Signing.csproj" />
     <ProjectReference Include="../../tools/TestParts/TestParts.csproj" />
     <ProjectReference Include="../../tools/ValidatorBaseline/ValidatorBaseline.csproj" />
     <ProjectReference Include="../../samples/Docs/Docs.csproj" />
     <None Include="../assets/**" CopyToOutputDirectory="PreserveNewest" LinkBase="assets" />
     <None Include="../validation/**" CopyToOutputDirectory="PreserveNewest" LinkBase="validation" />
-    <!-- The program that reads codes back with ZXing. Java runs it from its source (CodeReader.cs). -->
+    <!-- The programs that read codes back with ZXing and check signatures with PDFBox. Java runs them from their source (CodeReader.cs, SignatureReader.cs). -->
     <None Include="../readers/**" CopyToOutputDirectory="PreserveNewest" LinkBase="readers" />
   </ItemGroup>
   <ItemGroup>
