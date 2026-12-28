@@ -927,6 +927,31 @@ public static partial class PageBreakTests
     }
 
     [Fact]
+    public static void TheLineAboveKeptTextOfAlmostAPageGoesOnWithItWhereTheNoteOfItsFirstLineHasNoRoom()
+    {
+        // The line and the first two lines of the text have room beneath 45 to 47 lines, but not with the three lines of the note too.
+        for (int above = 43; above <= 48; above++)
+        {
+            var doc = Doc(out var s);
+            s.AddParagraph(Lines("A", above));
+            s.AddParagraph("P001").KeepWithNext = true;
+            var text = s.AddParagraph("K001");
+            text.AddFootnote(Lines("F", 3));
+            text.AddText("\n" + string.Join("\n", Lines("K", 44).Split('\n').Skip(1)));
+            text.KeepWithNext = true;
+            s.AddTable().AddRow("N001").Height = 792 - 2 * 72 - 44 * 13.1;
+            var pages = Pages(doc);
+            string found = $"{above} lines above: {Where(pages, "A", "P", "K", "F", "N")}";
+            var page = pages.Single(page => page.Texts.Any(t => t.Shown == "P001"));
+            True(page.Texts.Any(t => t.Shown == "K001") && page.Texts.Any(t => t.Shown == "K002"), "the line is on the page where the text starts: " + found);
+            True(page.Texts.Any(t => t.Shown == "F001") && page.Texts.Any(t => t.Shown == "F003"), "the note is on the page of its mark: " + found);
+            True(pages.Any(page => page.AllText.Contains("K043 K044 N001")), found);
+            Equal(0, doc.Warnings.Count, found);
+            AllOnce(pages, Bottom, ("A", above), ("P", 1), ("K", 44), ("F", 3), ("N", 1));
+        }
+    }
+
+    [Fact]
     public static void ShortKeptTextStaysWithItsHeadingInACellWhereWhatFollowsItLeavesNoRoomForBoth()
     {
         // A picture of almost a page has room for the line that is kept with it, but not for the heading above that too.
