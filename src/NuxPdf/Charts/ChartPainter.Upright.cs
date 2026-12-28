@@ -8,7 +8,10 @@ internal sealed partial class ChartPainter
         double low = double.PositiveInfinity, high = double.NegativeInfinity;
         bool whole = true;
         foreach (var s in _series) foreach (double v in s.Values) if (!double.IsNaN(v)) { low = Math.Min(low, v); high = Math.Max(high, v); whole &= v == Math.Floor(v); }
-        if (Stacks)
+        foreach (var line in Over) foreach (double v in line.Values) if (!double.IsNaN(v)) { low = Math.Min(low, v); high = Math.Max(high, v); whole &= v == Math.Floor(v); }
+        // The axis reaches a target. How it is divided is left to the values.
+        foreach (var target in Targets) (low, high) = (Math.Min(low, target.Value), Math.Max(high, target.Value));
+        if (Stacks || Layered)
             for (int i = 0; i < _count; i++)
             {
                 // The sum of very large values would be infinite: the largest number stands for it.
@@ -25,7 +28,7 @@ internal sealed partial class ChartPainter
     private ChartScale ScaleFor(int most)
     {
         var (low, high, whole) = _ends ??= Ends();
-        bool? fromZero = _chart.Kind == ChartKind.Bar;
+        bool? fromZero = _chart.Kind == ChartKind.Bar || _chart.Filled;
         if (_chart.ValueRange is { } range)
         {
             // What the axis looks like is left to the range alone, so that charts with the same one get the same axis.
@@ -85,7 +88,7 @@ internal sealed partial class ChartPainter
     private (string Text, string Above)[]? _names;
 
     /// <summary>Whether bars run to the right: as asked, or because a name has no room beneath upright bars. Dates and numbers never need it.</summary>
-    private bool IsHorizontal => _horizontal ??= _chart.Kind == ChartKind.Bar && (_chart.Horizontal ?? (!AllDates && !AllNumbers && !FitBeneath()));
+    private bool IsHorizontal => _horizontal ??= _chart.Kind == ChartKind.Bar && Over.Count == 0 && (_chart.Horizontal ?? (!AllDates && !AllNumbers && !FitBeneath()));
     private bool? _horizontal;
     private bool FitBeneath()
     {
@@ -139,11 +142,11 @@ internal sealed partial class ChartPainter
                 if (every > 1 && names.All(n => Wide(n.Text) <= band - Apart)) every = 1;
                 wrapped = [.. names.Select((n, i) => i % every == 0 ? Wrap(n.Text, _text, Math.Min(band * every - Apart, 2 * Math.Min(Middle(i), W - Middle(i)) + 0.01), 3) : [])];
                 lines = Math.Max(1, wrapped.Max(w => w.Count));
-                if (every > 1) _said.Add($"{_count - ((_count - 1) / every + 1)} of its {_count} names are not shown. Make it wider, or leave Horizontal out");
+                if (every > 1) _said.Add($"{_count - ((_count - 1) / every + 1)} of its {_count} names are not shown. Make it wider, or {(Over.Count > 0 ? "the names shorter" : "leave Horizontal out")}");
             }
         }
         // Half a line, or a dot, is beyond the place of its value.
-        double edge = bare && _chart.Kind == ChartKind.Line ? Math.Min(1.7, (H - top) / 4) : 0;
+        double edge = bare && (_chart.Kind == ChartKind.Line || Overdrawn) ? Math.Min(1.7, (H - top) / 4) : 0;
         top += edge;
         double bottom = bare ? H - Math.Max(0.5, edge) : H - lines * _line - (above ? _line : 0) - 4;
 
@@ -182,7 +185,7 @@ internal sealed partial class ChartPainter
                         double gap = Math.Min(0.75, height / 3);
                         g.DrawRectangle(null, Color(s), x, y + (v < 0 ? gap : 0), thick, height - gap);
                         string text = ValueText(v, scale);
-                        if (!bare && height > _line + 1 && Wide(text) <= thick - 3) Put(text, x + thick / 2, y + height / 2, On(Color(s)), 0.5);
+                        if (!bare && height > _line + 1 && Wide(text) <= thick - 3 && !Crossed(i, y + height / 2, Wide(text) / 2 + 1, Middle, Y)) Put(text, x + thick / 2, y + height / 2, On(Color(s)), 0.5);
                         continue;
                     }
                     double gapped = side > 1 && thick > 3 ? 0.75 : 0;
@@ -191,6 +194,8 @@ internal sealed partial class ChartPainter
                 }
             }
             g.DrawLine(new PdfPen(Axis, 0.75), left, zeroY, W, zeroY);
+            TargetsAcross(left, Y, true);
+            LinesOver(Middle, Y, bare);
         }
         else
         {
@@ -212,6 +217,6 @@ internal sealed partial class ChartPainter
     // The value of a bar stands beyond its end; that of 0 on the side where the other bars are.
     private static bool Below(double value, ChartScale scale) => value < 0 || value == 0 && scale.To <= 0;
     private double Thick(double band) => Math.Min(MostThick, band * 0.72 / (Stacks ? 1 : _series.Count));
-    private bool Valued(double band, ChartScale scale) => _chart.ValueRange is null && _chart.Kind == ChartKind.Bar && !Stacks
+    private bool Valued(double band, ChartScale scale) => _chart.ValueRange is null && _chart.Kind == ChartKind.Bar && !Stacks && !Overdrawn
         && _series.All(s => s.Values.All(v => double.IsNaN(v) || Wide(ValueText(v, scale)) <= (_series.Count == 1 ? band - 4 : Thick(band) - 1)));
 }

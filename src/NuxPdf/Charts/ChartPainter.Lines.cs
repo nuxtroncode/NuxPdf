@@ -49,16 +49,27 @@ internal sealed partial class ChartPainter
         }
         // Those of one date or number stay in the order given.
         int[] order = [.. Enumerable.Range(0, _count).OrderBy(i => at[i])];
+        Areas(at, order, left, Y);
+        TargetsAcross(left, Y, _chart.Filled);
+        if (!Layered) Through(_series, 0, at, order, Y, bare);
+    }
+
+    /// <summary>Lines through the values, with the color and the marker of each from the given one on. Over bars they have a white edge.</summary>
+    private void Through(List<ChartSeries> series, int first, double[] at, int[] order, Func<double, double> Y, bool bare)
+    {
+        var g = _g!;
         // A pointed corner would show a value that is higher than it is.
         g.Save();
         g.RoundCorners();
-        for (int s = 0; s < _series.Count; s++)
+        for (int s = 0; s < series.Count; s++)
         {
-            var values = _series[s].Values;
+            var values = series[s].Values;
             var points = Points(order, at, values);
             if (points.Count == 0) continue;
             var alone = new List<int>();
-            g.DrawPath(LinePen(s), null, path =>
+            if (first > 0) g.DrawPath(new PdfPen(PdfColor.White, 3), null, Line);
+            g.DrawPath(LinePen(first + s), null, Line);
+            void Line(PdfPathBuilder path)
             {
                 for (int k = 0; k < points.Count; k++)
                 {
@@ -69,9 +80,9 @@ internal sealed partial class ChartPainter
                     // A path of no length: a value between two gaps has no line, and an empty path is none.
                     if (begins && ends) { alone.Add(i); path.LineTo(at[i], Y(values[i])); }
                 }
-            });
-            if (Marked && !bare) for (int i = 0; i < _count; i++) { if (!double.IsNaN(values[i])) Marker(s, at[i], Y(values[i])); }
-            else foreach (int i in alone) g.DrawEllipse(null, Color(s), at[i] - 1.6, Y(values[i]) - 1.6, 3.2, 3.2);
+            }
+            if (Marked && !bare) for (int i = 0; i < _count; i++) { if (!double.IsNaN(values[i])) Marker(first + s, at[i], Y(values[i])); }
+            else foreach (int i in alone) g.DrawEllipse(null, Color(first + s), at[i] - 1.6, Y(values[i]) - 1.6, 3.2, 3.2);
         }
         g.Restore();
     }

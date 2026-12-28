@@ -51,7 +51,7 @@ internal sealed partial class ChartPainter
         return CultureInfo.InvariantCulture;
     }
 
-    private bool Empty => !_series.Any(s => s.Values.Any(v => !double.IsNaN(v)));
+    private bool Empty => !_series.Concat(Over).Any(s => s.Values.Any(v => !double.IsNaN(v)));
     private PdfColor Color(int i) => _chart.Colors is { } own ? own[i % own.Count] : Palette[i % Palette.Length];
     /// <summary>In less room than this no text can be read: only the bars, the line or the pie are drawn.</summary>
     private bool Bare(double height) => W < 100 || height < 56;
@@ -108,22 +108,18 @@ internal sealed partial class ChartPainter
 
     private double Legend(double y, bool draw)
     {
-        if (_series.Count < 2) return y;
+        var keys = Keys();
+        if (keys.Count == 0) return y;
         double x = 0;
-        for (int i = 0; i < _series.Count; i++)
+        foreach (var key in keys)
         {
-            string name = Wrap(_series[i].Name ?? "", _text, W - 20, 1, draw).FirstOrDefault() ?? "";
+            string name = Wrap(key.Name, _text, W - 20, 1, draw).FirstOrDefault() ?? "";
             double wide = 20 + Wide(name);
             if (x > 0 && x + wide > W) { x = 0; y += _line; }
             if (draw)
             {
                 double middle = y + _line / 2;
-                if (_chart.Kind == ChartKind.Line)
-                {
-                    _g!.DrawLine(LinePen(i), x, middle, x + 16, middle);
-                    if (Marked) Marker(i, x + 8, middle);
-                }
-                else _g!.DrawRectangle(null, Color(i), x + 4, middle - 4, 8, 8);
+                Key(key, x, middle);
                 Put(name, x + 20, middle, _area.TextColor);
             }
             x += wide + 14;
@@ -168,10 +164,11 @@ internal sealed partial class ChartPainter
             if (!bare && H - y < 3.5 * _line) { TooLow(H); bare = true; }
             if (_chart.Kind == ChartKind.Bar && IsHorizontal) Rows(y, H, bare); else Upright(y, H, bare);
         }
-        int colours = _chart.Colors?.Count ?? Palette.Length, need = Empty ? 0 : _chart.Kind == ChartKind.Pie ? Slices().Count(s => s.Share > 0 && s.Color != Rest) : _series.Count;
+        int colours = _chart.Colors?.Count ?? Palette.Length, need = Empty ? 0 : _chart.Kind == ChartKind.Pie ? Slices().Count(s => s.Share > 0 && s.Color != Rest) : _series.Count + Over.Count;
         if (need > colours)
             _said.Add(_chart.Colors is null ? $"it has {need} series, and more than {colours} cannot be told apart by their colors. Make two charts of it"
                 : $"it has {need} {(_chart.Kind == ChartKind.Pie ? "slices" : "series")} and {colours} color{(colours == 1 ? "" : "s")}, so some look the same. Give {nameof(Chart.Colors)} more of them");
+        if (Targets.Count > 3 && !Empty) _said.Add($"it has {Targets.Count} targets, and more than 3 cannot be told apart by their dashes");
         if (_cut.Count > 0) _said.Add($"{(_cut.Count == 1 ? "a text was" : _cut.Count + " texts were")} cut for want of room, the first \"{Shown(_cut.First())}\". Make the chart wider or higher, or the names shorter");
         return _said.Count == 0 ? null : $"{(string.IsNullOrWhiteSpace(_chart.Title) ? "A chart without a title" : $"The chart \"{Shown(_chart.Title)}\"")}: {string.Join("; ", _said)}.";
     }

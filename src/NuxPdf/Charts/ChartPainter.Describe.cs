@@ -9,19 +9,19 @@ internal sealed partial class ChartPainter
     /// <summary>The kind, the title and every value; of more than 30 values the ends and the lowest and highest of each series.</summary>
     public string Describe()
     {
-        var says = new StringBuilder(_chart.Kind switch { ChartKind.Bar => "Bar chart", ChartKind.Line => "Line chart", _ => "Pie chart" });
+        var says = new StringBuilder(_chart.Kind switch { ChartKind.Bar => "Bar chart", ChartKind.Line => _chart.Filled ? "Area chart" : "Line chart", _ => _chart.Ring ? "Ring chart" : "Pie chart" });
         if (!string.IsNullOrWhiteSpace(_chart.Title)) says.Append(": ").Append(_chart.Title.Trim().TrimEnd('.'));
         says.Append('.');
         if (Empty) return says.Append(' ').Append(_chart.EmptyText).Append('.').ToString();
         // With its year for each: who listens to one value has not heard the year of the first.
         string? form = !AllDates || _chart.LabelFormat != null ? null : ChartLabels.Unit(_chart.Labels.Select(l => ChartLabels.Date(l)!.Value)) switch { 'y' => "yyyy", 'M' => "MMM yyyy", 'd' => "d MMM yyyy", _ => "d MMM yyyy HH:mm" };
         string Name(int i) => form is null ? FullName(Names()[i]) : ChartLabels.Date(_chart.Labels[i])!.Value.ToString(form, _culture);
-        string Value(double v) => double.IsNaN(v) ? "\u2013" : v.ToString(_chart.Format ?? (Math.Abs(v) is >= 1e15 or (< 0.0001 and > 0) ? "G4" : "#,0.####"), _culture);
-        foreach (var series in _series)
+        string Value(double v) => double.IsNaN(v) ? "\u2013" : Said(v);
+        foreach (var series in _series.Concat(Over))
         {
-            says.Append(' ');
+            says.Append(Over.Contains(series) ? " Line " : " ");
             if (series.Name != null) says.Append(series.Name).Append(": ");
-            if (_count * _series.Count <= 30)
+            if (_count * (_series.Count + Over.Count) <= 30)
                 says.AppendJoin("; ", Enumerable.Range(0, _count).Select(i => $"{Name(i)}: {Value(series.Values[i])}{(_chart.Kind == ChartKind.Pie && series.Values[i] > 0 ? $" ({Percent(Share(series.Values[i]))})" : "")}"));
             else
             {
@@ -32,6 +32,10 @@ internal sealed partial class ChartPainter
             }
             says.Append('.');
         }
+        foreach (var target in Targets) says.Append($" Target {target.Name}: {Said(target.Value)}.");
+        if (_chart is { Kind: ChartKind.Pie, Ring: true } && Total() is { } total) says.Append($" Total: {Said(total)}.");
         return says.ToString();
     }
+
+    private string Said(double v) => v.ToString(_chart.Format ?? (Math.Abs(v) is >= 1e15 or (< 0.0001 and > 0) ? "G4" : "#,0.####"), _culture);
 }

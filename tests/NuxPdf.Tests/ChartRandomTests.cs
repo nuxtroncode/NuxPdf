@@ -30,7 +30,7 @@ public static class ChartRandomTests
         double?[] values = [.. Enumerable.Range(0, count * 9).Select(_ => { double v = (r.NextDouble() - (negative ? 0.5 : 0)) * size; return r.Next(20) == 0 ? (double?)null : whole && size < 1e12 ? Math.Round(v) : v; })];
         string? title = r.Next(4) == 0 ? null : Name();
         int[] ids = [.. Enumerable.Range(0, count)];
-        Chart chart;
+        Chart<int> chart;
         if (kind == 2) chart = Chart.Pie(title, ids, i => names[i], i => values[i]);
         else if (series == 1 && r.Next(2) == 0) chart = kind == 1 ? Chart.Line(title, ids, i => names[i], i => values[i]) : Chart.Bar(title, ids, i => names[i], i => values[i]);
         else
@@ -44,8 +44,14 @@ public static class ChartRandomTests
         if (r.Next(3) == 0) chart.ValueTitle = Name();
         if (r.Next(4) == 0) chart.Format = new[] { "C0", "N0", "0.0", "P1" }[r.Next(4)];
         if (r.Next(5) == 0) chart.ValueRange = (negative ? -size : 0, size * (r.Next(2) == 0 ? 1 : 0.5));
+        string more = "";
+        double Beside(int i) => count == 0 ? size : values[(i * 9 + 5) % values.Length] ?? size;
+        if (kind == 0 && chart.Horizontal != true && r.Next(3) == 0) { more += ", a line"; chart.AddLine(Name(), i => i % 11 == 7 ? null : Beside(i)); }
+        for (int t = kind == 2 ? 0 : r.Next(6) - 2; t > 0; t--) { more += ", a target"; chart.AddTarget(Name(), Beside(t) * r.Next(-1, 4)); }
+        chart.Filled = r.Next(2) == 0;
+        chart.Ring = r.Next(2) == 0;
         chart.Culture = CultureInfo.GetCultureInfo(Cultures[r.Next(Cultures.Length)]);
-        return (chart, w, h, $"{w} x {h}, kind {kind}, {count} objects, {series} series, labels {labels}, size {size}, stacked {chart.Stacked}, horizontal {chart.Horizontal}, format {chart.Format}, range {chart.ValueRange}, {chart.Culture}");
+        return (chart, w, h, $"{w} x {h}, kind {kind}, {count} objects, {series} series, labels {labels}, size {size}, stacked {chart.Stacked}, horizontal {chart.Horizontal}, format {chart.Format}, range {chart.ValueRange}, {chart.Culture}, filled {chart.Filled}, ring {chart.Ring}{more}");
     }
 
     /// <summary>The room of a text as its letters have it: a little less than from its ascent to its descent, which no letter fills.</summary>
@@ -53,6 +59,18 @@ public static class ChartRandomTests
 
     private static bool Touch(PdfRect a, PdfRect b, double by) =>
         Math.Min(a.Right, b.Right) - Math.Max(a.X, b.X) > by && Math.Min(a.Bottom, b.Bottom) - Math.Max(a.Y, b.Y) > by;
+
+    /// <summary>Whether a part of the line is inside the room of a text, half a point or more from its edge.</summary>
+    private static bool Crosses(PageContent.Line line, PdfRect room)
+    {
+        double from = 0, to = 1;
+        foreach (var (start, by, low, high) in new[] { (line.X1, line.X2 - line.X1, room.X + 0.5, room.Right - 0.5), (line.Y1, line.Y2 - line.Y1, room.Y + 0.5, room.Bottom - 0.5) })
+        {
+            if (by == 0) { if (start <= low || start >= high) return false; continue; }
+            (from, to) = (Math.Max(from, Math.Min((low - start) / by, (high - start) / by)), Math.Min(to, Math.Max((low - start) / by, (high - start) / by)));
+        }
+        return from < to;
+    }
 
     internal static string? Fault(PageContent page, double width, double height)
     {
@@ -67,6 +85,9 @@ public static class ChartRandomTests
                 if (Touch(room, fill.Area, 0.6) && !(fill.Area.X <= room.X + 0.1 && fill.Area.Right >= room.Right - 0.1 && fill.Area.Y <= room.Y + 1 && fill.Area.Bottom >= room.Bottom - 1))
                     return $"\"{text.Value}\" is across the edge of a bar: {room} and {fill.Area}";
         }
+        foreach (var line in page.Lines.Where(line => line.Width > 1.1))
+            foreach (var (text, room) in texts)
+                if (Crosses(line, room)) return $"a line goes through \"{text.Value}\": {line} and {room}";
         foreach (var area in page.Fills.Select(fill => fill.Area).Concat(page.Shapes.Select(shape => shape.Area)))
             if (area.X < 39 || area.Right > 41 + width || area.Y < 39 || area.Bottom > 41 + height) return $"a shape leaves the chart: {area}";
         return null;
@@ -114,6 +135,7 @@ public static class ChartRandomTests
         Equal(null, Of(g => { g.DrawString("One", font, PdfColor.Black, 50, 60); g.DrawString("Two", font, PdfColor.Black, 50, 73); }));
         True(Of(g => { g.DrawString("One", font, PdfColor.Black, 50, 60); g.DrawString("Two", font, PdfColor.Black, 60, 63); })!.Contains("touch"), "two that touch");
         True(Of(g => g.DrawString("One long text", font, PdfColor.Black, 120, 60))!.Contains("leaves"), "one that leaves the chart");
+        True(Of(g => { g.DrawLine(PdfPen.Black(2), 45, 45, 80, 65); g.DrawString("One", font, PdfColor.Black, 50, 60); })!.Contains("line goes through"), "one with a line through it");
         True(Of(g => { g.DrawRectangle(null, PdfColor.Black, 60, 50, 30, 30); g.DrawString("One", font, PdfColor.Black, 50, 60); })!.Contains("edge"), "one across the edge of a bar");
     }
 }

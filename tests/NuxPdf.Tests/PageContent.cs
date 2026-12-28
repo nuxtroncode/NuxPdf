@@ -240,6 +240,7 @@ internal sealed class PageContent
                     if (!isRectangle)
                     {
                         Shapes.Add(new Shape(onPaper, state.FillColor, Artifact()));
+                        InOrder.Add(Shapes[^1]);
                         continue;
                     }
                     Fills.Add(new Fill(Bounds(onPaper), state.FillColor, Artifact()) { Clip = state.Clip });

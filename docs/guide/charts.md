@@ -1,6 +1,6 @@
 ---
 title: Charts
-description: Bar charts, line charts and pies in a PDF with NuxPdf, made from a list of your own objects in one line, also in the rows of a table.
+description: Bar charts, line charts, areas, pies and rings in a PDF with NuxPdf, made from a list of your own objects in one line, also in the rows of a table.
 order: 57
 ---
 
@@ -14,7 +14,8 @@ readers come by themselves. A chart is drawn as shapes and text, so it is sharp 
 |---|---|
 | Comparing: months, products, answers | `AddBarChart` |
 | How something changes over time, or many values | `AddLineChart` |
-| The parts of a whole, up to about six | `AddPieChart` |
+| The parts of a whole, up to about six | `AddPieChart`, and `Ring = true` for a ring with the total |
+| Against a plan or a goal | `AddLine` over bars, `AddTarget` |
 
 The three calls work in a section, a table cell, a header and a footer, and in a text frame as `frame.Content.AddBarChart(...)`.
 `page.Graphics.DrawChart` draws one at a fixed place.
@@ -120,6 +121,50 @@ foreach (var warning in pdf.Warnings) Console.WriteLine(warning);
 - `DrawChart` tags nothing by itself. In a file for a screen reader, draw it
   [between `BeginMarkedContent` and `EndMarkedContent`](accessibility.md#tag-what-you-draw-yourself).
 
+## A line over bars, a target, areas and a ring
+
+```csharp sample=PlanTargetAreasAndRing
+using System.Globalization;
+using NuxPdf;
+using NuxPdf.Layout;
+
+var months = Enumerable.Range(1, 12).Select(i => new Month(new DateOnly(2027, i, 1), 40000 + i * 2500 + i % 3 * 4000, 45000 + i * 2000,
+    300 + 20 * i, 120 + 35 * i)).ToList();
+
+var doc = new Document { Title = "The year in charts", Language = "en-US" };
+var section = doc.AddSection();
+// A line over bars: the plan, or the year before. A target is one straight line.
+section.AddBarChart("Sales and plan, in dollars", months, month => month.First)
+    .AddSeries("Sales", month => month.Sales)
+    .AddLine("Plan", month => month.Plan)
+    .AddTarget("Break-even", 50000);
+
+// Areas that are added up: the upper edge is the sum of both.
+var visitors = section.AddLineChart("Visitors", months, month => month.First)
+    .AddSeries("Shop", month => month.Shop)
+    .AddSeries("Website", month => month.Website);
+visitors.Filled = true;
+visitors.Stacked = true;
+
+// A ring has the total in its middle.
+(string Name, int Count)[] answers = [("Yes", 61), ("No", 27), ("No opinion", 12)];
+var ring = section.AddPieChart("Answers", answers, answer => answer.Name, answer => answer.Count);
+ring.Ring = true;
+
+doc.Save("year-in-charts.pdf");
+foreach (var warning in doc.Warnings) Console.WriteLine(warning);
+
+public record Month(DateOnly First, decimal Sales, decimal Plan, int Shop, int Website);
+```
+
+- **`AddLine` puts a line over bars**, on the same axis: the plan, the year before, an average. It works over one bar, over groups and with `Stacked`. The bars stay
+  upright, so names that are too long are cut, and `Horizontal = true` is refused. A line chart takes another line with `AddSeries`.
+- **`AddTarget("Goal", 50000)` draws a dashed line across** bars or lines, with the name and the value in the legend. The axis always reaches it. A `decimal` needs `(double)`.
+  With a line or a target the values are read from the axis: they do not stand on the bars.
+- **`Filled = true` makes areas of a line chart**, from 0 to each line. With several, all lines stay visible, but up to three are easy to read. With `Stacked = true` as well
+  they are added up: a `null` then counts as 0. Series that go both above and below 0 cannot be added up, and are drawn each from 0, with a warning.
+- **`Ring = true` makes a ring of a pie**, with the total in the middle, written as `Format` says. The total is left out, with a warning, where it has no room, or where a value is below 0.
+
 ## A chart in each row of a table
 
 ```csharp sample=AChartInEachRow
@@ -169,7 +214,8 @@ All of them are optional, and set on what the call returns: `var chart = section
 | `Culture` | The culture of both. Without it, **that of `doc.Language`**, which is `en-US` until you set it, and never that of the computer |
 | `ValueTitle` | A small line above the axis, such as `"EUR"` |
 | `ValueRange` | The least the axis reaches: `(0, 200)` |
-| `Stacked`, `Horizontal` | Bars on each other; bars from left to right |
+| `Stacked`, `Horizontal` | Bars, or filled areas, on each other; bars from left to right |
+| `Filled`, `Ring` | A line chart with areas; a pie with a hole and the total |
 | `Colors` | A list of `PdfColor`, one for each series or slice |
 | `EmptyText`, `OtherText` | "No data" in a chart without values, and "Other" in a pie |
 | `Width`, `Height`, `Alignment`, `SpaceBefore`, `SpaceAfter`, `AltText` | As for an image. Without a width a chart is as wide as the room |
@@ -179,7 +225,7 @@ the first words of the description, "Bar chart", are English.
 
 ## What screen readers say
 
-A chart is one figure. Its description has the kind, the title and every value, up to 30 values, and of more the first, the last, the lowest
+A chart is one figure. Its description has the kind, the title, the targets, the total of a ring and every value, up to 30 values, and of more the first, the last, the lowest
 and the highest. A sentence of yours in `AltText` that says what the chart shows is better: "Sales rose from March on and were highest in December."
 
 ## When there is no room
@@ -192,7 +238,7 @@ heading above it.
 
 ## Not supported
 
-- Other kinds: areas, rings, points without a line, two axes, a line over bars, 3D.
+- Other kinds: points without a line, two axes of values, 3D.
 - Settings for the font, the lines and the distances. The font is that of the text around the chart, a little smaller.
 - A dark background: the colors are made for white paper.
 - Slanted names, and names inside the lines or slices.

@@ -755,6 +755,15 @@ public static class GuideTests
             True(pages.SelectMany(page => page.Texts).Count(text => text.Value == "North") == 2 && pages.SelectMany(page => page.Texts).Any(text => text.Value == "Website"), "the legends");
             Equal(2 * (2 + 8), pages.Sum(page => page.Fills.Count), "the bars, and two squares in each of two legends");
         },
+        ["PlanTargetAreasAndRing"] = run =>
+        {
+            Equal("", run.Printed["PlanTargetAreasAndRing"], "warnings;");
+            var pages = run.Open("year-in-charts.pdf").Pages.Select(PageContent.Of).ToList();
+            var texts = pages.SelectMany(page => page.Texts).Select(text => text.Value).ToList();
+            foreach (string text in new[] { "Sales", "Plan", "Break-even: 50,000", "Shop", "Website", "100", "61%" }) True(texts.Contains(text), $"{text} in {string.Join("|", texts)}");
+            Equal(1, pages.Sum(page => page.Lines.Count(line => line.Dashed && line.Length > 100)), "the target");
+            Equal(2, pages.Sum(page => page.Shapes.Count(shape => shape.Area.Width > 200)), "the areas");
+        },
         ["AChartInEachRow"] = run =>
         {
             Equal("", run.Printed["AChartInEachRow"], "warnings;");

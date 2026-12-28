@@ -67,17 +67,32 @@ public abstract class Chart : Block
         set => _colors = value is null ? null : value.Count > 0 ? Array.AsReadOnly(value.ToArray()) : throw new ArgumentException("There is no color in the list. Give one or more, or null for the usual ones.", nameof(value));
     }
     private IReadOnlyList<PdfColor>? _colors;
-    /// <summary>Whether the bars of several series stand on each other, and not side by side. It is false unless it is set. A line chart and a pie pass over it.</summary>
+    /// <summary>Whether the bars of several series stand on each other, and not side by side, and whether the areas of a line chart that is <see cref="Filled"/> do. It
+    /// is false unless it is set. Lines without areas and a pie pass over it.</summary>
     public bool Stacked { get; set; }
     /// <summary>
     /// Whether the bars run from left to right, with their names beside them. Null, as it is unless it is set, does that where the names have no room beneath
-    /// upright bars. A line chart and a pie pass over it.
+    /// upright bars. A line chart and a pie pass over it, and bars with a line over them (<see cref="Chart{T}.AddLine"/>) are always upright.
     /// </summary>
-    public bool? Horizontal { get; set; }
+    /// <exception cref="InvalidOperationException">The value is true, and the chart has a line over its bars.</exception>
+    public bool? Horizontal
+    {
+        get => _horizontal;
+        set => _horizontal = value != true || Lines.Count == 0 ? value : throw new InvalidOperationException(LineNeedsUpright);
+    }
+    private bool? _horizontal;
+    private protected const string LineNeedsUpright = "A line over bars needs upright bars. Leave Horizontal out, or add the values with AddSeries, as bars of their own.";
+    /// <summary>
+    /// Whether the room between the lines of a line chart and 0 is filled. It is false unless it is set. The axis then has 0 on it. Together with <see cref="Stacked"/> the
+    /// areas are added up, and the upper edge is the sum: a value that is missing counts as 0 there. Bars and a pie pass over it.
+    /// </summary>
+    public bool Filled { get; set; }
+    /// <summary>Whether a pie is a ring, with the total of its values in the middle. It is false unless it is set. Bars and lines pass over it.</summary>
+    public bool Ring { get; set; }
     /// <summary>
     /// The values that the axis reaches at least, from the lower to the higher, so that several charts can be compared: give those in the rows of a table the
     /// same, <c>chart.ValueRange = (0, 200)</c>. Null, as it is unless it is set, for an axis that suits the values. Where a value is beyond the range, the axis goes on to
-    /// it. Bars always start at 0. With a range the axis is always shown, and no value on its bar. A pie passes over it.
+    /// it. Bars and areas always start at 0. With a range the axis is always shown, and no value on its bar. A pie passes over it.
     /// </summary>
     /// <exception cref="ArgumentException">The first number is not below the second, or one of them is not a number that is finite.</exception>
     public (double From, double To)? ValueRange
@@ -172,6 +187,8 @@ public abstract class Chart : Block
     internal ChartKind Kind { get; }
     internal List<object?> Labels { get; } = [];
     internal List<ChartSeries> Series { get; } = [];
+    internal List<ChartSeries> Lines { get; } = [];
+    internal List<ChartTarget> Targets { get; } = [];
 
     private static bool Fits(string format, object example)
     {
@@ -200,7 +217,7 @@ public sealed class Chart<T> : Chart
         ArgumentNullException.ThrowIfNull(label);
         _items = [.. items];
         foreach (var item in _items) Labels.Add(label(item));
-        if (value != null) Add(null, value);
+        if (value != null) Series.Add(new(null, ValuesOf(value)));
     }
 
     /// <summary>
@@ -218,11 +235,48 @@ public sealed class Chart<T> : Chart
         ArgumentNullException.ThrowIfNull(value);
         if (Kind == ChartKind.Pie) throw new InvalidOperationException("A pie shows one value of each object. Use a bar chart for several.");
         if (Series is [{ Name: null }]) throw new InvalidOperationException("The chart was made with a value, which has no name for a legend. For several, leave the value out where the chart is made, and add each with AddSeries.");
-        Add(name, value);
+        Series.Add(new(name, ValuesOf(value)));
         return this;
     }
 
-    private void Add(string? name, Func<T, object?> value)
+    /// <summary>
+    /// Adds a line over the bars of a bar chart, on the same axis, with a name in the legend, and returns the chart: the plan or the year before, for example,
+    /// <c>section.AddBarChart("Sales", months, m => m.Name, m => m.Sales).AddLine("Plan", m => m.Plan)</c>.
+    /// </summary>
+    /// <param name="name">The name in the legend.</param>
+    /// <param name="value">The value of an object, a number, or null for a gap.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="value"/> is null.</exception>
+    /// <exception cref="ArgumentException">A value is not a number, or not a finite one. The message has the number of the object. Nothing is added.</exception>
+    /// <exception cref="InvalidOperationException">The chart is not a bar chart, or its bars are to run from left to right (<see cref="Chart.Horizontal"/>).</exception>
+    public Chart<T> AddLine(string name, Func<T, object?> value)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(value);
+        if (Kind != ChartKind.Bar) throw new InvalidOperationException(Kind == ChartKind.Line ? "AddLine adds a line over bars. In a line chart, add another line with AddSeries." : "A pie has no lines. Use a bar chart.");
+        if (Horizontal == true) throw new InvalidOperationException(LineNeedsUpright);
+        Lines.Add(new(name, ValuesOf(value)));
+        return this;
+    }
+
+    /// <summary>
+    /// Adds a straight line across a bar or line chart at a value that is a goal or a limit, with its name and the value in the legend, and returns the chart:
+    /// <c>AddTarget("Goal", 50000)</c>. The axis reaches it also where no value does.
+    /// </summary>
+    /// <param name="name">The name in the legend.</param>
+    /// <param name="value">Where the line is, on the axis of the values.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="value"/> is not a finite number.</exception>
+    /// <exception cref="InvalidOperationException">The chart is a pie.</exception>
+    public Chart<T> AddTarget(string name, double value)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        if (!double.IsFinite(value)) throw new ArgumentOutOfRangeException(nameof(value), value, string.Create(CultureInfo.InvariantCulture, $"The target of a chart is {value}. Give a finite number."));
+        if (Kind == ChartKind.Pie) throw new InvalidOperationException("A pie has no axis for a target. Use a bar chart.");
+        Targets.Add(new(name, value));
+        return this;
+    }
+
+    private double[] ValuesOf(Func<T, object?> value)
     {
         var values = new double[_items.Length];
         for (int i = 0; i < values.Length; i++)
@@ -233,6 +287,6 @@ public sealed class Chart<T> : Chart
             if (!double.IsFinite(values[i]))
                 throw new ArgumentException(string.Create(CultureInfo.InvariantCulture, $"The value of object {i + 1} of this chart is {given}. Give a finite number, or null where there is none."), nameof(value));
         }
-        Series.Add(new(name, values));
+        return values;
     }
 }

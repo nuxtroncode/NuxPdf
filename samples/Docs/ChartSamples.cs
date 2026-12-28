@@ -61,6 +61,41 @@ public static class ChartSamples
     public record Quarter(string Name, int North, int South);
     #endregion
 
+    public static void PlanTargetAreasAndRing()
+    {
+        #region Sample: PlanTargetAreasAndRing
+        var months = Enumerable.Range(1, 12).Select(i => new Month(new DateOnly(2027, i, 1), 40000 + i * 2500 + i % 3 * 4000, 45000 + i * 2000,
+            300 + 20 * i, 120 + 35 * i)).ToList();
+
+        var doc = new Document { Title = "The year in charts", Language = "en-US" };
+        var section = doc.AddSection();
+        // A line over bars: the plan, or the year before. A target is one straight line.
+        section.AddBarChart("Sales and plan, in dollars", months, month => month.First)
+            .AddSeries("Sales", month => month.Sales)
+            .AddLine("Plan", month => month.Plan)
+            .AddTarget("Break-even", 50000);
+
+        // Areas that are added up: the upper edge is the sum of both.
+        var visitors = section.AddLineChart("Visitors", months, month => month.First)
+            .AddSeries("Shop", month => month.Shop)
+            .AddSeries("Website", month => month.Website);
+        visitors.Filled = true;
+        visitors.Stacked = true;
+
+        // A ring has the total in its middle.
+        (string Name, int Count)[] answers = [("Yes", 61), ("No", 27), ("No opinion", 12)];
+        var ring = section.AddPieChart("Answers", answers, answer => answer.Name, answer => answer.Count);
+        ring.Ring = true;
+
+        doc.Save("year-in-charts.pdf");
+        foreach (var warning in doc.Warnings) Console.WriteLine(warning);
+        #endregion
+    }
+
+    #region Types: PlanTargetAreasAndRing
+    public record Month(DateOnly First, decimal Sales, decimal Plan, int Shop, int Website);
+    #endregion
+
     public static void AChartInEachRow()
     {
         #region Sample: AChartInEachRow

@@ -287,7 +287,7 @@ without a form (`pdf.Form` is `null`), and a `/` in a file name made from a name
 | Paper size, landscape, margins, headers, footers, page numbers, sections | [Page size, margins, headers and footers](page-setup.md) |
 | Pictures from a file, a stream or bytes | [Images](images.md) |
 | QR codes and barcodes (Code 128, EAN-13, UPC-A), how large they have to be, a payment code on an invoice | [Barcodes and QR codes](barcodes.md) |
-| Bar charts, line charts and pies from a list of objects (`section.AddBarChart(title, items, label, value)`), also in table rows | [Charts](charts.md) |
+| Bar charts, line charts, areas, pies and rings from a list of objects (`section.AddBarChart(title, items, label, value)`), a plan (`.AddLine`) or a goal (`.AddTarget`), also in table rows | [Charts](charts.md) |
 | The built-in fonts, your own fonts by name, a font name that is not there, characters from another font (`WithFallback`), text in Chinese and other scripts | [Fonts](fonts.md) |
 | Sheets of labels, boxes of text at fixed positions | [Labels and fixed positions](labels-and-fixed-positions.md) |
 | Lines, shapes, text and pictures at exact positions, measuring text, links, a page of another PDF under or on a page | [Drawing on a page](drawing.md) |

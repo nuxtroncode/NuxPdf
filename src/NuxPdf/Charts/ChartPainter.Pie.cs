@@ -58,11 +58,13 @@ internal sealed partial class ChartPainter
         double across = Math.Max(1, bare ? Math.Min(room, W) - 1 : beside ? Math.Min(room, W * 0.42) : Math.Min(W, room - slices.Count * row - 8)), r = across / 2;
         double cx = bare ? W / 2 : beside ? r : W / 2, cy = beside ? top + room / 2 : top + r, angle = -Math.PI / 2;
         if (slices.Sum(s => s.Share) == 0) g.DrawEllipse(new PdfPen(Axis, 0.75), null, cx - r, cy - r, across, across);
+        if (_chart.Ring && slices.Sum(s => s.Share) == 0) g.DrawEllipse(new PdfPen(Axis, 0.75), null, cx - r * Hole, cy - r * Hole, across * Hole, across * Hole);
         foreach (var slice in slices)
         {
             if (slice.Share <= 0) continue;
             double turn = slice.Share * 2 * Math.PI;
-            if (slice.Share > 0.9999) g.DrawEllipse(null, slice.Color, cx - r, cy - r, across, across);
+            if (_chart.Ring) RingSlice(cx, cy, r, angle, turn, slice.Share > 0.9999 ? null : new PdfPen(PdfColor.White, Math.Min(1, across / 60)), slice.Color);
+            else if (slice.Share > 0.9999) g.DrawEllipse(null, slice.Color, cx - r, cy - r, across, across);
             else g.DrawPath(new PdfPen(PdfColor.White, Math.Min(1, across / 60)), slice.Color, p =>
             {
                 p.MoveTo(cx, cy).LineTo(cx + r * Math.Cos(angle), cy + r * Math.Sin(angle));
@@ -77,13 +79,14 @@ internal sealed partial class ChartPainter
             });
             // The share stands in the slice where a circle as wide as the text has room between its two sides.
             string text = Percent(slice.Share);
-            double from = slice.Share > 0.9999 ? 0 : r * 0.66, half = Wide(text) / 2 + 2;
-            if (!bare && (turn >= Math.PI || from * Math.Sin(turn / 2) >= half) && half < r * 0.32) Put(text, cx + from * Math.Cos(angle + turn / 2), cy + from * Math.Sin(angle + turn / 2), On(slice.Color), 0.5);
+            double from = _chart.Ring ? r * (1 + Hole) / 2 : slice.Share > 0.9999 ? 0 : r * 0.66, half = Wide(text) / 2 + 2;
+            if (!bare && (_chart.Ring ? FitsRing(text, r, turn) : (turn >= Math.PI || from * Math.Sin(turn / 2) >= half) && half < r * 0.32)) Put(text, cx + from * Math.Cos(angle + turn / 2), cy + from * Math.Sin(angle + turn / 2), On(slice.Color), 0.5);
             angle += turn;
         }
         int negative = slices.Count(s => s.Value < 0);
         if (negative > 0) _said.Add($"{(negative == 1 ? "a value is" : negative + " values are")} below 0 and cannot be a slice; the shares are of the others. A bar chart shows such values");
         if (bare) return;
+        if (_chart.Ring) TotalInside(cx, cy, r);
 
         // The names, with their values and shares in two columns at the right.
         // Without an axis there is no line that could say "x 1,000,000": the values are written in full up to 10^15.

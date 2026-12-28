@@ -12,7 +12,7 @@ internal sealed partial class ChartPainter
         if (!bare) top += Noted(scale) ? _line + 2 : 0;
         if (!bare && H - _line - 6 - top < 12) { TooLow(H); Rows(noteAt, H, true); return; }
         if (!bare) Note(scale, noteAt);
-        bool valued = !bare && !Stacks && _chart.ValueRange is null && Math.Min(24, (H - top) / _count * 0.72 / _series.Count) >= _text.Size * 0.95;
+        bool valued = !bare && !Stacks && _chart.ValueRange is null && !Overdrawn && Math.Min(24, (H - top) / _count * 0.72 / _series.Count) >= _text.Size * 0.95;
         double bottom = bare || valued ? H : H - _line - 6, band = (bottom - top) / _count;
         int lines = Math.Max(1, (int)((band - 1) / _line)), every = 1;
         // The first name of very narrow bars is moved down into the chart, so the next one is further away.
@@ -62,7 +62,7 @@ internal sealed partial class ChartPainter
                     if (v < 0) less -= wide; else more += wide;
                     g.DrawRectangle(null, Color(s), x + (v < 0 ? 0 : gap), y, wide - gap, thick);
                     string text = ValueText(v, scale);
-                    if (!bare && thick > _text.Size && Wide(text) <= wide - 4) Put(text, x + wide / 2, middle, On(Color(s)), 0.5);
+                    if (!bare && thick > _text.Size && Wide(text) <= wide - 4 && !Targets.Exists(t => Math.Abs(X(t.Value) - x - wide / 2) < Wide(text) / 2 + 2)) Put(text, x + wide / 2, middle, On(Color(s)), 0.5);
                     continue;
                 }
                 double gapped = side > 1 && thick > 3 ? 0.75 : 0;
@@ -71,6 +71,7 @@ internal sealed partial class ChartPainter
             }
         }
         g.DrawLine(new PdfPen(Axis, 0.75), zero, top, zero, bottom);
+        for (int i = 0; i < Targets.Count; i++) TargetLine(X(Targets[i].Value), top, X(Targets[i].Value), bottom, i, true);
         if (every > 1) _said.Add($"{_count - ((_count - 1) / every + 1)} of its {_count} names are not shown. It needs a height of {Number(Math.Ceiling(top + _count * RowHeight + _line + 8))} points, or fewer names");
     }
 

@@ -59,6 +59,7 @@ NuxPdf.Layout.Chart.Bar<T>(string? title, IEnumerable<T> items, Func<T, object?>
 NuxPdf.Layout.Chart.Colors: IReadOnlyList<PdfColor>? { get; set; }
 NuxPdf.Layout.Chart.Culture: CultureInfo? { get; set; }
 NuxPdf.Layout.Chart.EmptyText: string { get; set; }
+NuxPdf.Layout.Chart.Filled: bool { get; set; }
 NuxPdf.Layout.Chart.Format: string? { get; set; }
 NuxPdf.Layout.Chart.Height: double? { get; set; }
 NuxPdf.Layout.Chart.Horizontal: bool? { get; set; }
@@ -66,6 +67,7 @@ NuxPdf.Layout.Chart.LabelFormat: string? { get; set; }
 NuxPdf.Layout.Chart.Line<T>(string? title, IEnumerable<T> items, Func<T, object?> label, Func<T, object?>? value = null): static Chart<T>
 NuxPdf.Layout.Chart.OtherText: string { get; set; }
 NuxPdf.Layout.Chart.Pie<T>(string? title, IEnumerable<T> items, Func<T, object?> label, Func<T, object?> value): static Chart<T>
+NuxPdf.Layout.Chart.Ring: bool { get; set; }
 NuxPdf.Layout.Chart.SpaceAfter: double { get; set; }
 NuxPdf.Layout.Chart.SpaceBefore: double { get; set; }
 NuxPdf.Layout.Chart.Stacked: bool { get; set; }
@@ -74,7 +76,9 @@ NuxPdf.Layout.Chart.ValueRange: ValueTuple<double, double>? { get; set; }
 NuxPdf.Layout.Chart.ValueTitle: string? { get; set; }
 NuxPdf.Layout.Chart.Width: double? { get; set; }
 NuxPdf.Layout.Chart: abstract class : Block, in NuxPdf
+NuxPdf.Layout.Chart<T>.AddLine(string name, Func<T, object?> value): Chart<T>
 NuxPdf.Layout.Chart<T>.AddSeries(string name, Func<T, object?> value): Chart<T>
+NuxPdf.Layout.Chart<T>.AddTarget(string name, double value): Chart<T>
 NuxPdf.Layout.Chart<T>: sealed class : Chart, in NuxPdf
 NuxPdf.Layout.CheckBox.IsChecked: bool { get; set; }
 NuxPdf.Layout.CheckBox.new(string name)
