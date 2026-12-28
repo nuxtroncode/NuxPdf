@@ -575,6 +575,22 @@ public static partial class OutlineTests
         Equal("", Told(again), "warnings when what was saved is opened:");
     }
 
+    [Fact]
+    public static void EntriesThatLeadToABookmarkByWayOfAnObjectThatIsOnlyAReferenceAreRight()
+    {
+        // Objects 8 to 11 are references to the objects 5, 4, 6 and 7, and stand for them in every kind of entry.
+        const string to = "/Dest [3 0 R /Fit]";
+        byte[] file = RawPdf.Build("/Root 1 0 R", "<</Type /Catalog /Pages 2 0 R /Outlines 4 0 R>>", "<</Type /Pages /Kids [3 0 R] /Count 1>>", "<</Type /Page /Parent 2 0 R /MediaBox [0 0 612 792]>>",
+            "<</Type /Outlines /First 8 0 R /Last 10 0 R /Count 3>>", $"<</Title (One) /Parent 9 0 R /Next 10 0 R {to}>>",
+            $"<</Title (Two) /Parent 4 0 R /Prev 8 0 R /First 7 0 R /Last 11 0 R /Count 1 {to}>>", $"<</Title (Three) /Parent 10 0 R {to}>>", "5 0 R", "4 0 R", "6 0 R", "7 0 R");
+        var doc = PdfDocument.Open(file);
+        Equal("One@1, Two@1[Three@1]", Shown(doc.Outline.Items));
+        Equal("", Told(doc), "warnings when it is read:");
+        doc = PdfDocument.Open(doc.ToArray(), Strict);
+        Equal("One@1, Two@1[Three@1]", Shown(doc.Outline.Items), "what was saved:");
+        Equal("", Told(doc), "warnings when what was saved is opened:");
+    }
+
     // ---- files made to do harm ---------------------------------------------------------------------------------
 
     [Fact]

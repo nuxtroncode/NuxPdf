@@ -200,8 +200,9 @@ Where pages break around a paragraph:
   to the next page with that block (its last line, if `WidowControl` is off).
 - Kept paragraphs that are taller than a page together are kept two at a time: a paragraph that does
   not fit on a page with the whole of the next sends its last two lines over with it. A page of such a
-  chain can end with room to spare. The same holds for one paragraph above a kept one of almost a page: both
-  start on one page, though the next block then has no room there.
+  chain can end with room to spare. In the text of a section one paragraph above a kept one of almost a page
+  stays with its start: the long one is divided where the next block has no room with both. In a table cell it is not, and
+  the paragraph above can be parted from it.
 
 ## Borders and padding
 

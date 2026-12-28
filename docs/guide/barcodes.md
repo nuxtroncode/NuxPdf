@@ -138,7 +138,7 @@ read easily.
 
 The table is for small letters and the usual error correction. Digits alone, or capitals and digits, take less room.
 
-- **For a label printer leave `width` out**, and give `DrawQrCode` the one in the middle column. The least width is for a good printer. We had 150 codes read by two programs, ZBar and
+- **For a label printer leave out the `width` of `AddQrCode`.** `DrawQrCode` has to have one: give it that of the middle column. The least width is for a good printer. We had 150 codes read by two programs, ZBar and
   ZXing, in the black and white dots of a printer. With 203 dots to the inch they read 150 and 143 at the usual width, but only 144
   and 11 at the least. With 300 dots they read 150 and 149 at the usual width, and 150 and 130 at the least.
 - **In a cell, a frame or on a page with less room the code is made smaller**, as an image is. When its squares become narrower
@@ -167,7 +167,7 @@ of a label printer with 203 dots to the inch. With a width of your own its bars 
 | Code 128, 20 digits alone | 176 points (62 mm) | 117 points |
 | EAN-13 and UPC-A | 121 points (42 mm) | 85 points |
 
-- **For a label printer leave `width` out here too**, and give `DrawBarcode` the one in the middle column. The same two programs read 150 barcodes of each kind in the dots of a printer. At
+- **For a label printer leave out the `width` of `AddBarcode` too.** `DrawBarcode` has to have one: give it that of the middle column. The same two programs read 150 barcodes of each kind in the dots of a printer. At
   the usual width they read every one, with 203 and with 300 dots to the inch. At the least width and 203 dots ZBar read 145 of the Code 128
   and 28 of the EAN-13, and ZXing none; at 300 dots only ZXing missed some, 73 of the EAN-13.
 - A barcode with a narrowest bar below 0.25 mm, or 0.264 mm for the number of a product, is still drawn, with a `BarcodeTooSmall`
