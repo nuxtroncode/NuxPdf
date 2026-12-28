@@ -295,4 +295,15 @@ public static class DescriptionExamples
         doc.Save("logo.pdf");
         #endregion
     }
+    public static void AddQrCode()
+    {
+        #region Example
+        // using NuxPdf; using NuxPdf.Layout;
+        var doc = new Document();
+        var section = doc.AddSection();
+        section.AddParagraph("Track your parcel:");
+        section.AddQrCode("https://example.com/track/4711");
+        doc.Save("parcel.pdf");
+        #endregion
+    }
 }

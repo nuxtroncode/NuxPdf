@@ -40,6 +40,14 @@ public static class GivenNumberTests
         ["AddSpacer"] = () => Made("The height of a spacer", "height", n => new Document().AddSection().AddSpacer(n).Height, NoSizeOrEndless, 0, 20, Inf),
         ["Spacer.Height"] = () => Set("The height of a spacer", new Spacer(5), (s, n) => s.Height = n, s => s.Height, NoSizeOrEndless, 0, 20, Inf),
         ["ImageBlock.Width"] = () => Set("The width of an image", new ImageBlock(PdfImage.FromFile(Asset("logo.png"))), (i, n) => i.Width = n, i => i.Width, NoSizeOrEndless, 0, 20, Inf),
+        ["QrCodeBlock.Width"] = () => Set("The width of a QR code", new QrCodeBlock("a"), (o, n) => o.Width = n, o => o.Width, NoSizeOrEndless, 0, 20, Inf),
+        ["QrCodeBlock.SpaceBefore"] = () => Set("The space above a QR code", new QrCodeBlock("a"), (o, n) => o.SpaceBefore = n, o => o.SpaceBefore, NoSpace, 0, -6, 12, Inf, 1e300, -Most),
+        ["QrCodeBlock.SpaceAfter"] = () => Set("The space beneath a QR code", new QrCodeBlock("a"), (o, n) => o.SpaceAfter = n, o => o.SpaceAfter, NoSpace, 0, -6, 12, Inf, 1e300, -Most),
+        ["AddQrCode width"] = () => Made("The width of a QR code", "width", n => new Document().AddSection().AddQrCode("a", n).Width, NoSizeOrEndless, 0, 20, Inf),
+        ["TextFrame.AddQrCode width"] = () => Made("The width of a QR code", "width", n => new TextFrame().AddQrCode("a", n).Width, NoSizeOrEndless, 0, 20, Inf),
+        ["DrawQrCode x"] = () => Made("The left edge of a QR code", "x", n => Drawn(g => g.DrawQrCode("a", n, 0, 90)), NoPlace, 0, -20, 14, -Most),
+        ["DrawQrCode y"] = () => Made("The top edge of a QR code", "y", n => Drawn(g => g.DrawQrCode("a", 0, n, 90)), NoPlace, 0, -20, 14, -Most),
+        ["DrawQrCode width"] = () => Made("The width of a QR code", "width", n => Drawn(g => g.DrawQrCode("a", 0, 0, n)), NoSize, 0, 20, Most),
         ["TextFrame.Width"] = () => Set("The width of a text frame", new TextFrame(), (f, n) => f.Width = n, f => f.Width, NoWidth, 0, 20, 1e300),
         ["TextFrame.Height"] = () => Set("The height of a text frame", new TextFrame(), (f, n) => f.Height = n, f => f.Height, NoWidth, 0, 20, 1e300),
         ["TableRow.Height"] = () => Set("The height of a table row", new TableRow(), (r, n) => r.Height = n, r => r.Height, NoHeight, 0, -5, 20, Most, Inf),
@@ -92,6 +100,20 @@ public static class GivenNumberTests
         ["Outline.Add"] = () => { var doc = new PdfDocument(); var page = doc.AddPage(); return Made("The place on the page that a bookmark leads to", "top", n => doc.Outline.Add("a", page, n).Top, NotInFile, 0, -5, 1e17, MostInFile, -MostInFile, 300); },
         ["PdfOutlineItem.Top"] = () => Set("The place on the page that a bookmark leads to", new PdfOutlineItem("a", new PdfDocument().AddPage()), (i, n) => i.Top = n, i => i.Top, NotInFile, 0, -5, 1e17, MostInFile, -MostInFile, 300),
     };
+
+    /// <summary>Draws on a page; what is refused leaves nothing on it.</summary>
+    private static double? Drawn(Action<PdfGraphics> draw)
+    {
+        var g = new PdfDocument().AddPage().Graphics;
+        string before = g.ContentSoFar;
+        try { draw(g); }
+        catch (ArgumentOutOfRangeException)
+        {
+            Equal(before, g.ContentSoFar, "the page;");
+            throw;
+        }
+        return null;
+    }
 
     /// <summary>Makes a link; a refused one leaves nothing on the page.</summary>
     private static double? LinkOf(PdfRect area, double top)

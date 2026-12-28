@@ -309,6 +309,14 @@ public enum PdfWarningKind
     /// which page or field it is.</para>
     /// </summary>
     EntryLost,
+    /// <summary>
+    /// <see cref="PdfGraphics.DrawQrCode"/> drew a QR code so small that many scanners and phones cannot read it: each of its
+    /// squares is narrower than 0.34 mm. The message has the page, the width it was given and the width it needs. Listed for the first
+    /// 100 such codes of a document; one more warning of this kind then says there are more. A code of a layout document has
+    /// a <see cref="Layout.LayoutWarningKind.BarcodeTooSmall"/> warning there instead. It is no damage of a file, so a document
+    /// opened with <see cref="PdfOpenOptions.Strict"/> lists it too.
+    /// </summary>
+    BarcodeTooSmall,
 }
 
 /// <summary>

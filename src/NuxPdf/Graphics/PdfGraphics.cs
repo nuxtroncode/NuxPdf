@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Text;
+using NuxPdf.Barcodes;
 using NuxPdf.Objects;
 
 namespace NuxPdf;
@@ -874,6 +875,56 @@ public sealed class PdfGraphics : IDisposable
         double h = image.HeightAt(width);
         DrawImage(image, x, y, width, h);
         return h;
+    }
+
+    // ---- codes ----------------------------------------------------------------------------
+
+    /// <summary>
+    /// Draws a QR code in a square, given by its top-left corner and its width in points. The light border that a scanner needs is
+    /// inside the square, and the square is painted white first, so the code can lie on a color or a picture.
+    /// </summary>
+    /// <remarks>
+    /// <para>Its squares are black. When each of them is narrower than 0.34 mm, many scanners and phones cannot read the code:
+    /// it is drawn all the same, and <see cref="PdfDocument.Warnings"/> has the width it needs
+    /// (<see cref="PdfWarningKind.BarcodeTooSmall"/>).</para>
+    /// <para>Screen readers skip it, as they do an image, unless it is drawn between <see cref="BeginMarkedContent"/> and
+    /// <see cref="EndMarkedContent"/> with a description. <see cref="Layout.BlockContainer.AddQrCode"/> does that by itself.</para>
+    /// </remarks>
+    /// <param name="text">What the code holds: an address, a number or any other text, up to 2,331 bytes with the usual error
+    /// correction. A scanner gives it back as it is.</param>
+    /// <param name="x">The left edge of the square.</param>
+    /// <param name="y">The top edge of the square.</param>
+    /// <param name="width">How wide and high the square is. 72 points, one inch, is enough for most addresses.</param>
+    /// <param name="errorCorrection">How much of the code can be damaged and still be read.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is null. Nothing is drawn.</exception>
+    /// <exception cref="ArgumentException"><paramref name="text"/> is empty, too long for a QR code, or cut in the middle of a
+    /// character such as an emoji. Nothing is drawn.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="errorCorrection"/> is not one of the values there are,
+    /// <paramref name="width"/> is below 0, or a number is not one that a page can hold. Nothing is drawn.</exception>
+    public void DrawQrCode(string text, double x, double y, double width, QrErrorCorrection errorCorrection = QrErrorCorrection.Medium)
+    {
+        using var turn = Begin();
+        GivenNumber.Place(x, "The left edge of a QR code", nameof(x));
+        GivenNumber.Place(y, "The top edge of a QR code", nameof(y));
+        GivenNumber.Size(width, "The width of a QR code", nameof(width));
+        var code = new QrCode(text, errorCorrection, nameof(text), nameof(errorCorrection));
+        DrawCode(code, x, y, width, QrCode.QuietZone);
+        if (CodeSize.TooSmall(code, QrCode.QuietZone, width) is { } message) _page.Document.CodeIsTooSmall(_page, message);
+    }
+
+    /// <summary>Draws a QR code with a light border of so many squares, all of it in a square of the width.</summary>
+    internal void DrawCode(QrCode code, double x, double y, double width, int border)
+    {
+        double module = width / (code.Size + 2 * border);
+        if (Math.Round(module, 4) == 0) return;   // too small for the numbers of a page
+        AsOne(() =>
+        {
+            // White paper, and then black in a coordinate system that counts in squares of the code.
+            _sb.Append("q 1 g "); Num(x); Num(y); Num(width); Num(width); _sb.Append("re f 0 g ");
+            Num(module); _sb.Append("0 0 "); Num(module); Num(x + border * module); Num(y + border * module); _sb.Append("cm\n");
+            code.Fill(_sb);
+            return Op("Q");
+        });
     }
 
     // ---- pages ----------------------------------------------------------------------------

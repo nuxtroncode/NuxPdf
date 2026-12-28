@@ -87,6 +87,8 @@ public static class DescriptionExampleTests
             && PageContent.Of(pdf.Pages.Single()).Fills.Select(fill => fill.Area.Width) is var widths && widths.SequenceEqual([388, 80])
             && PageContent.Of(pdf.Pages.Single()).Lines is [{ IsHorizontal: true }, { IsHorizontal: true }]),
         [nameof(DescriptionExamples.AddImage)] = ("logo.pdf", "", pdf => ContentOf(pdf.Pages.Single()).Contains("q 120 0 0 -60 72 ")),
+        // 29 squares and the border of 4 at each side, 1.92 points each.
+        [nameof(DescriptionExamples.AddQrCode)] = ("parcel.pdf", "", pdf => ContentOf(pdf.Pages.Single()).Contains(" 71.04 71.04 re f 0 g 1.92 0 0 1.92 79.68 ")),
     };
 
     private static List<PageContent.Text> Texts(PdfDocument pdf) => PageContent.Of(pdf.Pages.Single()).Texts;

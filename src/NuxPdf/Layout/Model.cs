@@ -182,6 +182,12 @@ public abstract class Block
     /// values before the document is laid out; the layout does not use it.
     /// </summary>
     internal BlockContainer? Container;
+
+    /// <summary>
+    /// Whether it is a picture without a width of its own. One that could not be on a page with the heading that is kept with it
+    /// is made smaller, by a quarter at most, so that it can.
+    /// </summary>
+    internal virtual bool MakesRoom => false;
 }
 
 /// <summary>Forces the content that follows onto a new page.</summary>
@@ -251,6 +257,7 @@ public sealed class ImageBlock : Block
     public double? Width { get => _width; set => _width = CheckWidth(value, nameof(value)); }
     private double? _width;
     internal static double? CheckWidth(double? width, string parameter) => width is { } given ? GivenNumber.SizeOrEndless(given, "The width of an image", parameter) : null;
+    internal override bool MakesRoom => Width is null;
     /// <summary>
     /// Whether the image is at the left (the default), in the middle or at the right of the room it has.
     /// <see cref="TextAlignment.Justify"/> counts as left.
@@ -1130,6 +1137,33 @@ public class BlockContainer
     /// </example>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is below 0 or not a number.</exception>
     public ImageBlock AddImage(PdfImage image, double? width = null, string? altText = null) => Add(new ImageBlock(image) { Width = ImageBlock.CheckWidth(width, nameof(width)), AltText = altText });
+    /// <summary>
+    /// Adds a QR code beneath what was added before and returns its block. A phone or a scanner gives back the text as it is, and
+    /// offers to open one that is an address with https:// at its start.
+    /// </summary>
+    /// <param name="text">What the code holds: an address, a number or any other text.</param>
+    /// <param name="width">How wide and high it is in points, with its light border, or null for a size that is easy to scan
+    /// (<see cref="QrCodeBlock.Width"/>). It is made smaller where there is less room, and <see cref="Document.Warnings"/> says when
+    /// it is then too small to be read (<see cref="LayoutWarningKind.BarcodeTooSmall"/>).</param>
+    /// <param name="altText">What screen readers say, in the language of the document, or null for "QR code: " and the text.</param>
+    /// <param name="errorCorrection">How much of the code can be damaged and still be read.</param>
+    /// <example>
+    /// <code>
+    /// // using NuxPdf; using NuxPdf.Layout;
+    /// var doc = new Document();
+    /// var section = doc.AddSection();
+    /// section.AddParagraph("Track your parcel:");
+    /// section.AddQrCode("https://example.com/track/4711");
+    /// doc.Save("parcel.pdf");
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is null. Nothing is added.</exception>
+    /// <exception cref="ArgumentException"><paramref name="text"/> is empty, too long for a QR code, or cut in the middle of a
+    /// character such as an emoji. Nothing is added.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is below 0 or not a number, or
+    /// <paramref name="errorCorrection"/> is not one of <see cref="QrErrorCorrection"/>. Nothing is added.</exception>
+    public QrCodeBlock AddQrCode(string text, double? width = null, string? altText = null, QrErrorCorrection errorCorrection = QrErrorCorrection.Medium) =>
+        Add(new QrCodeBlock(text, errorCorrection) { Width = QrCodeBlock.CheckWidth(width, nameof(width)), AltText = altText });
     /// <summary>Adds a list of all headings in the document with dot leaders and page numbers.</summary>
     public TableOfContents AddTableOfContents() => Add(new TableOfContents());
     /// <summary>
@@ -1280,6 +1314,20 @@ public sealed class TextFrame : Block
     /// <param name="altText">What the image shows, for screen readers; null only for decoration.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is below 0 or not a number.</exception>
     public ImageBlock AddImage(PdfImage image, double? width = null, string? altText = null) => Content.AddImage(image, width, altText);
+    /// <summary>
+    /// Adds a QR code to the frame and returns its block, as <see cref="BlockContainer.AddQrCode"/> does.
+    /// </summary>
+    /// <param name="text">What the code holds.</param>
+    /// <param name="width">How wide and high it is in points, with its light border, or null for a size that is easy to scan.
+    /// It is never wider than the frame.</param>
+    /// <param name="altText">What screen readers say, or null for "QR code: " and the text.</param>
+    /// <param name="errorCorrection">How much of the code can be damaged and still be read.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="text"/> is empty, too long for a QR code, or cut in the middle of a character.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is below 0 or not a number, or
+    /// <paramref name="errorCorrection"/> is not one of <see cref="QrErrorCorrection"/>.</exception>
+    public QrCodeBlock AddQrCode(string text, double? width = null, string? altText = null, QrErrorCorrection errorCorrection = QrErrorCorrection.Medium) =>
+        Content.AddQrCode(text, width, altText, errorCorrection);
 }
 
 /// <summary>A column of a <see cref="Table"/>: how wide it is and how the text in it is aligned.</summary>

@@ -21,6 +21,12 @@ public static class RefusedArgumentTests
     private static readonly Dictionary<string, (string Parameter, Action<int> Give)> Enums = new()
     {
         ["ImageBlock.Alignment"] = ("value", n => new ImageBlock(PdfImage.FromFile(Asset("logo.png"))).Alignment = (TextAlignment)n),
+        ["QrCodeBlock.Alignment"] = ("value", n => new QrCodeBlock("a").Alignment = (TextAlignment)n),
+        ["QrCodeBlock.ErrorCorrection"] = ("value", n => new QrCodeBlock("a").ErrorCorrection = (QrErrorCorrection)n),
+        ["QrCodeBlock(errorCorrection)"] = ("errorCorrection", n => _ = new QrCodeBlock("a", (QrErrorCorrection)n)),
+        ["BlockContainer.AddQrCode(errorCorrection)"] = ("errorCorrection", n => Body().AddQrCode("a", errorCorrection: (QrErrorCorrection)n)),
+        ["TextFrame.AddQrCode(errorCorrection)"] = ("errorCorrection", n => new TextFrame().AddQrCode("a", errorCorrection: (QrErrorCorrection)n)),
+        ["PdfGraphics.DrawQrCode(errorCorrection)"] = ("errorCorrection", n => Page().Graphics.DrawQrCode("a", 0, 0, 90, (QrErrorCorrection)n)),
         ["Paragraph.Alignment"] = ("value", n => new Paragraph().Alignment = (TextAlignment)n),
         ["ParagraphStyle.Alignment"] = ("value", n => new Document().Styles.Add("Own").Alignment = (TextAlignment)n),
         ["TableColumn.Alignment"] = ("value", n => new TableColumn().Alignment = (TextAlignment)n),
