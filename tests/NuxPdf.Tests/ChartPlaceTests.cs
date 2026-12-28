@@ -399,18 +399,21 @@ public static class ChartPlaceTests
     [InlineData("ja-JP")]
     public static void DatesOutsideTheCalendarOfACultureAreWritten(string culture)
     {
+        // Which calendar a culture has by itself differs with the language data of the computer: newer data gives Saudi Arabia the Gregorian one.
+        var its = (CultureInfo)CultureInfo.GetCultureInfo(culture).Clone();
+        if (culture == "ar-SA") its.DateTimeFormat.Calendar = its.OptionalCalendars.OfType<UmAlQuraCalendar>().First();
         foreach (var dates in new DateTime[][] { [new(1, 1, 1), new(9999, 12, 31)], [new(1850, 1, 1), new(1851, 1, 1)], [new(2070, 3, 1), new(2090, 3, 1)], [new(1899, 5, 3, 7, 1, 2), new(2100, 5, 3)] })
             foreach (string? format in new[] { null, "MMMM yyyy" })
                 foreach (var chart in new[] { Chart.Line(null, dates, d => d, d => 1), Chart.Bar(null, dates, d => d, d => 1), Chart.Bar(null, dates, d => DateOnly.FromDateTime(d), d => 1), Chart.Pie(null, dates, d => d, d => 1) })
                 {
-                    (chart.Culture, chart.LabelFormat) = (CultureInfo.GetCultureInfo(culture), format);
+                    (chart.Culture, chart.LabelFormat) = (its, format);
                     var doc = new Document { Language = "en-US" };
                     doc.AddSection().Add(chart);
                     True(doc.ToArray().Length > 0, "saved");
                 }
         // One that its calendar has is written in it.
         var inside = Chart.Bar(null, new[] { new DateTime(2027, 1, 1), new DateTime(2028, 1, 1) }, d => d, d => 1);
-        inside.Culture = CultureInfo.GetCultureInfo(culture);
+        inside.Culture = its;
         if (culture == "ar-SA") True(!Texts(Show(inside).Page).Contains("2027"), "a year of Saudi Arabia");
     }
 
