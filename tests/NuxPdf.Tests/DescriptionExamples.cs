@@ -413,4 +413,16 @@ public static class DescriptionExamples
         pdf.Save("letter-with-field.pdf");
         #endregion
     }
+
+    public static void AddBarChart()
+    {
+        #region Example
+        // using NuxPdf; using NuxPdf.Layout;
+        var sales = new[] { (Month: "January", Amount: 41200m), (Month: "February", Amount: 38900m), (Month: "March", Amount: 45100m) };
+        var doc = new Document();
+        var section = doc.AddSection();
+        section.AddBarChart("Sales in 2027, in euros", sales, s => s.Month, s => s.Amount);
+        doc.Save("sales.pdf");
+        #endregion
+    }
 }

@@ -30,6 +30,7 @@ public static class RefusedArgumentTests
         ["BlockContainer.AddQrCode(errorCorrection)"] = ("errorCorrection", n => Body().AddQrCode("a", errorCorrection: (QrErrorCorrection)n)),
         ["TextFrame.AddQrCode(errorCorrection)"] = ("errorCorrection", n => new TextFrame().AddQrCode("a", errorCorrection: (QrErrorCorrection)n)),
         ["PdfGraphics.DrawQrCode(errorCorrection)"] = ("errorCorrection", n => Page().Graphics.DrawQrCode("a", 0, 0, 90, (QrErrorCorrection)n)),
+        ["Chart.Alignment"] = ("value", n => Chart.Bar(null, new[] { 1 }, i => i).Alignment = (TextAlignment)n),
         ["BarcodeBlock.Alignment"] = ("value", n => new BarcodeBlock("a").Alignment = (TextAlignment)n),
         ["BarcodeBlock(type)"] = ("type", n => _ = new BarcodeBlock(ValueFor(n), (BarcodeType)n)),
         ["BlockContainer.AddBarcode(type)"] = ("type", n => Body().AddBarcode(ValueFor(n), (BarcodeType)n)),

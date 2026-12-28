@@ -40,6 +40,10 @@ public static class GivenNumberTests
         ["AddSpacer"] = () => Made("The height of a spacer", "height", n => new Document().AddSection().AddSpacer(n).Height, NoSizeOrEndless, 0, 20, Inf),
         ["Spacer.Height"] = () => Set("The height of a spacer", new Spacer(5), (s, n) => s.Height = n, s => s.Height, NoSizeOrEndless, 0, 20, Inf),
         ["ImageBlock.Width"] = () => Set("The width of an image", new ImageBlock(PdfImage.FromFile(Asset("logo.png"))), (i, n) => i.Width = n, i => i.Width, NoSizeOrEndless, 0, 20, Inf),
+        ["Chart.Height"] = () => Set("The height of a chart", AChart(), (o, n) => o.Height = n, o => o.Height, NoSize, 0, 20, Most),
+        ["Chart.Width"] = () => Set("The width of a chart", AChart(), (o, n) => o.Width = n, o => o.Width, NoSizeOrEndless, 0, 20, Inf),
+        ["Chart.SpaceBefore"] = () => Set("The space above a chart", AChart(), (o, n) => o.SpaceBefore = n, o => o.SpaceBefore, NoSpace, 0, -6, 12, Inf, 1e300, -Most),
+        ["Chart.SpaceAfter"] = () => Set("The space beneath a chart", AChart(), (o, n) => o.SpaceAfter = n, o => o.SpaceAfter, NoSpace, 0, -6, 12, Inf, 1e300, -Most),
         ["QrCodeBlock.Width"] = () => Set("The width of a QR code", new QrCodeBlock("a"), (o, n) => o.Width = n, o => o.Width, NoSizeOrEndless, 0, 20, Inf),
         ["QrCodeBlock.SpaceBefore"] = () => Set("The space above a QR code", new QrCodeBlock("a"), (o, n) => o.SpaceBefore = n, o => o.SpaceBefore, NoSpace, 0, -6, 12, Inf, 1e300, -Most),
         ["QrCodeBlock.SpaceAfter"] = () => Set("The space beneath a QR code", new QrCodeBlock("a"), (o, n) => o.SpaceAfter = n, o => o.SpaceAfter, NoSpace, 0, -6, 12, Inf, 1e300, -Most),
@@ -139,6 +143,8 @@ public static class GivenNumberTests
         }
         return null;
     }
+
+    private static Chart AChart() => Chart.Bar(null, new[] { 1 }, i => i, i => i);
 
     public static TheoryData<string> Names => new(Places.Keys);
 

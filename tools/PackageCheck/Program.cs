@@ -72,7 +72,7 @@ static class Checker
     const string Guide = "docs/guide/";
     static readonly string[] GuidePages =
     [
-        "accessibility", "ai-assistants", "barcodes", "describe-your-pdf", "drawing", "existing-pdfs", "fonts", "forms", "getting-started", "good-documents", "how-nuxpdf-works", "images",
+        "accessibility", "ai-assistants", "barcodes", "charts", "describe-your-pdf", "drawing", "existing-pdfs", "fonts", "forms", "getting-started", "good-documents", "how-nuxpdf-works", "images",
         "index", "labels-and-fixed-positions", "make-forms", "page-setup", "password-protection", "rebuild-from-an-example", "saving", "tables", "text-and-paragraphs",
     ];
 

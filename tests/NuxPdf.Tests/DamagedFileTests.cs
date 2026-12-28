@@ -631,10 +631,10 @@ public static partial class DamagedFileTests
         // RightToLeftTextTests have their tests.
         // Nor is AttachmentsNotImported, which is about sound files: AttachmentImportTests has its tests. Nor AnnotationsNotDrawn: PlacedPageTests.
         // The two kinds of an XFA form are no damage either, nor is a field that was not drawn, or not in full: XfaFormTests,
-        // NamesTheFontLacksTests and CutFormValueTests have theirs, and a value the form does not allow: FieldOptionTests. Usage rights that a save took out are none: UsageRightsTests. Nor is a code drawn too small: QrCodeTests.
+        // NamesTheFontLacksTests and CutFormValueTests have theirs, and a value the form does not allow: FieldOptionTests. Usage rights that a save took out are none: UsageRightsTests. Nor is a code drawn too small: QrCodeTests. Nor a chart with names that have no room: ChartTests.
         string source = string.Concat(Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "..", "..", ".."), "DamagedFileTests*.cs").Select(File.ReadAllText));
         foreach (var kind in Enum.GetValues<PdfWarningKind>())
-            True(source.Contains("W(PdfWarningKind." + kind + ",", StringComparison.Ordinal) || kind is PdfWarningKind.WarningsOmitted or PdfWarningKind.MissingCharacter or PdfWarningKind.RightToLeftText or PdfWarningKind.AttachmentsNotImported or PdfWarningKind.XfaFormNotRead or PdfWarningKind.XfaFormRemoved or PdfWarningKind.UsageRightsRemoved or PdfWarningKind.FieldValueCut or PdfWarningKind.FieldNotDrawn or PdfWarningKind.FieldValueNotAllowed or PdfWarningKind.AnnotationsNotDrawn or PdfWarningKind.BarcodeTooSmall,
+            True(source.Contains("W(PdfWarningKind." + kind + ",", StringComparison.Ordinal) || kind is PdfWarningKind.WarningsOmitted or PdfWarningKind.MissingCharacter or PdfWarningKind.RightToLeftText or PdfWarningKind.AttachmentsNotImported or PdfWarningKind.XfaFormNotRead or PdfWarningKind.XfaFormRemoved or PdfWarningKind.UsageRightsRemoved or PdfWarningKind.FieldValueCut or PdfWarningKind.FieldNotDrawn or PdfWarningKind.FieldValueNotAllowed or PdfWarningKind.AnnotationsNotDrawn or PdfWarningKind.BarcodeTooSmall or PdfWarningKind.ChartIncomplete,
                 $"a test above damages a file so that it gives a {kind} warning");
     }
 
@@ -924,10 +924,10 @@ public static partial class DamagedFileTests
         // it turns a defect of the library into "the file is damaged". Validate where the file's data is
         // read, and throw PdfFormatException there. Where an exception of another type can only come from
         // the file's data, write at the catch which statement throws it and why, and add the catch here.
-        // Fonts, images and the layout model are not covered: NUXPDF-28 does the readers of fonts and images.
+        // Fonts, images, charts and the layout model are not covered: NUXPDF-28 does the readers of fonts and images.
         string source = Path.Combine(GuideSamples.RepositoryRoot, "src", "NuxPdf");
         string Name(string file) => Path.GetRelativePath(source, file).Replace('\\', '/');
-        var files = Directory.GetFiles(source, "*.cs", SearchOption.AllDirectories).Where(file => Name(file).Split('/')[0] is not ("Fonts" or "Imaging" or "Layout" or "bin" or "obj")).ToArray();
+        var files = Directory.GetFiles(source, "*.cs", SearchOption.AllDirectories).Where(file => Name(file).Split('/')[0] is not ("Fonts" or "Imaging" or "Layout" or "Charts" or "bin" or "obj")).ToArray();
         True(files.Length >= 15 && files.Any(file => Name(file) == "IO/PdfReader.cs"), $"the source of the library is found: {files.Length} files under {source}");
 
         string[] aboutTheFile = { "PdfFormatException", "PdfFormatException", "PdfNotSupportedException" };

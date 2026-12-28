@@ -1410,6 +1410,76 @@ public class BlockContainer
         {
             Width = BarcodeBlock.CheckWidth(width, nameof(width)), Height = BarcodeBlock.CheckHeight(height, nameof(height)), AltText = altText, ShowText = showText,
         });
+    /// <summary>
+    /// Adds a bar chart of the objects of a program and returns it: a bar for each object, or one for each of several values (<see cref="Chart{T}.AddSeries"/>). The bars
+    /// stand upright, and run to the right where their names have no room beneath them.
+    /// </summary>
+    /// <param name="title">The line above the chart, or null for none.</param>
+    /// <param name="items">The objects of the program, one for each bar. They are read once, here.</param>
+    /// <param name="label">What stands beneath the bar of an object: a text, a date or a number.</param>
+    /// <param name="value">The value of an object, a number, or null where it has none. Leave it out for several, and add each with <see cref="Chart{T}.AddSeries"/>.</param>
+    /// <param name="width">How wide the chart is in points, or null for all the room there is.</param>
+    /// <param name="height">How high it is in points, or null for a height that suits (<see cref="Chart.Height"/>).</param>
+    /// <example>
+    /// <code>
+    /// // using NuxPdf; using NuxPdf.Layout;
+    /// var sales = new[] { (Month: "January", Amount: 41200m), (Month: "February", Amount: 38900m), (Month: "March", Amount: 45100m) };
+    /// var doc = new Document();
+    /// var section = doc.AddSection();
+    /// section.AddBarChart("Sales in 2027, in euros", sales, s => s.Month, s => s.Amount);
+    /// doc.Save("sales.pdf");
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentNullException"><paramref name="items"/> or <paramref name="label"/> is null. Nothing is added.</exception>
+    /// <exception cref="ArgumentException">A value is not a number, or not a finite one. The message has the number of the object. Nothing is added.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> or <paramref name="height"/> is below 0 or not a number. Nothing is added.</exception>
+    public Chart<T> AddBarChart<T>(string? title, IEnumerable<T> items, Func<T, object?> label, Func<T, object?>? value = null, double? width = null, double? height = null)
+    {
+        (width, height) = (Chart.CheckWidth(width, nameof(width)), Chart.CheckHeight(height, nameof(height)));
+        var chart = Chart.Bar(title, items, label, value);
+        (chart.Width, chart.Height) = (width, height);
+        return Add(chart);
+    }
+    /// <summary>
+    /// Adds a line chart of the objects of a program and returns it, with one line or several (<see cref="Chart{T}.AddSeries"/>). Dates and numbers
+    /// stand as far apart as they are, from the earliest on; texts stand side by side in the order given.
+    /// </summary>
+    /// <param name="title">The line above the chart, or null for none.</param>
+    /// <param name="items">The objects of the program, one for each point. They are read once, here.</param>
+    /// <param name="label">What stands beneath the point of an object: a date, a number or a text.</param>
+    /// <param name="value">The value of an object, a number, or null for a gap in the line. Leave it out for several, and add each with <see cref="Chart{T}.AddSeries"/>.</param>
+    /// <param name="width">How wide the chart is in points, or null for all the room there is.</param>
+    /// <param name="height">How high it is in points, or null for a height that suits (<see cref="Chart.Height"/>).</param>
+    /// <exception cref="ArgumentNullException"><paramref name="items"/> or <paramref name="label"/> is null. Nothing is added.</exception>
+    /// <exception cref="ArgumentException">A value is not a number, or not a finite one. The message has the number of the object. Nothing is added.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> or <paramref name="height"/> is below 0 or not a number. Nothing is added.</exception>
+    public Chart<T> AddLineChart<T>(string? title, IEnumerable<T> items, Func<T, object?> label, Func<T, object?>? value = null, double? width = null, double? height = null)
+    {
+        (width, height) = (Chart.CheckWidth(width, nameof(width)), Chart.CheckHeight(height, nameof(height)));
+        var chart = Chart.Line(title, items, label, value);
+        (chart.Width, chart.Height) = (width, height);
+        return Add(chart);
+    }
+    /// <summary>
+    /// Adds a pie of the objects of a program and returns it: a slice for each object, with its name, its value and its share beside the pie. Of more than six slices the five largest
+    /// stay, and the rest is one (<see cref="Chart.OtherText"/>).
+    /// </summary>
+    /// <param name="title">The line above the chart, or null for none.</param>
+    /// <param name="items">The objects of the program, one for each slice. They are read once, here.</param>
+    /// <param name="label">The name of the slice of an object.</param>
+    /// <param name="value">The value of an object, a number, or null where it has none. One below 0 has no slice.</param>
+    /// <param name="width">How wide the chart is in points, or null for all the room there is.</param>
+    /// <param name="height">How high it is in points, or null for a height that suits (<see cref="Chart.Height"/>).</param>
+    /// <exception cref="ArgumentNullException"><paramref name="items"/>, <paramref name="label"/> or <paramref name="value"/> is null. Nothing is added.</exception>
+    /// <exception cref="ArgumentException">A value is not a number, or not a finite one. The message has the number of the object. Nothing is added.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> or <paramref name="height"/> is below 0 or not a number. Nothing is added.</exception>
+    public Chart<T> AddPieChart<T>(string? title, IEnumerable<T> items, Func<T, object?> label, Func<T, object?> value, double? width = null, double? height = null)
+    {
+        (width, height) = (Chart.CheckWidth(width, nameof(width)), Chart.CheckHeight(height, nameof(height)));
+        var chart = Chart.Pie(title, items, label, value);
+        (chart.Width, chart.Height) = (width, height);
+        return Add(chart);
+    }
     /// <summary>Adds a list of all headings in the document with dot leaders and page numbers.</summary>
     public TableOfContents AddTableOfContents() => Add(new TableOfContents());
     /// <summary>

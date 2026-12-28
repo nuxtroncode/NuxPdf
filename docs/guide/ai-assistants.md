@@ -6,8 +6,8 @@ order: 5
 
 # For AI assistants
 
-NuxPdf is a .NET library that lays out text, tables and pictures into PDF pages, draws at exact positions, and merges, stamps, fills in and
-protects existing PDFs. It does not turn HTML into PDF, read the text of a PDF, sign, or make charts.
+NuxPdf is a .NET library that lays out text, tables, pictures and charts into PDF pages, draws at exact positions, and merges, stamps, fills in and
+protects existing PDFs. It does not turn HTML into PDF, read the text of a PDF, or sign.
 
 **Asked for a form to fill in on screen?** `section.AddTextField("name", "Name")` and its like place and draw the fields: read
 [Make PDF forms](make-forms.md). Each field gets a name of its own, also in a loop; radio buttons of one name are a group.
@@ -46,8 +46,7 @@ dotnet nuget locals global-packages --list
 ```
 
 - `nuxpdf/<version>/docs/guide/` in that folder is the guide. `index.md` lists its pages.
-- `nuxpdf/<version>/lib/net10.0/NuxPdf.xml` has the documentation comments of the public classes and methods. The file in
-  `lib/net11.0/` is the same.
+- `nuxpdf/<version>/lib/net10.0/NuxPdf.xml` has the documentation comments of the public classes and methods; the one in `lib/net11.0/` is the same.
 
 `<version>`: `dotnet list package` prints it under "Resolved". The file `obj/project.assets.json` says all of this too: the folder
 under `packageFolders`, the files under `libraries`, in `NuxPdf/<version>`.
@@ -288,6 +287,7 @@ without a form (`pdf.Form` is `null`), and a `/` in a file name made from a name
 | Paper size, landscape, margins, headers, footers, page numbers, sections | [Page size, margins, headers and footers](page-setup.md) |
 | Pictures from a file, a stream or bytes | [Images](images.md) |
 | QR codes and barcodes (Code 128, EAN-13, UPC-A), how large they have to be, a payment code on an invoice | [Barcodes and QR codes](barcodes.md) |
+| Bar charts, line charts, areas, pies and rings from a list of objects (`section.AddBarChart(title, items, label, value)`), a plan (`.AddLine`) or a goal (`.AddTarget`), also in table rows | [Charts](charts.md) |
 | The built-in fonts, your own fonts by name, a font name that is not there, characters from another font (`WithFallback`), text in Chinese and other scripts | [Fonts](fonts.md) |
 | Sheets of labels, boxes of text at fixed positions | [Labels and fixed positions](labels-and-fixed-positions.md) |
 | Lines, shapes, text and pictures at exact positions, measuring text, links, a page of another PDF under or on a page | [Drawing on a page](drawing.md) |

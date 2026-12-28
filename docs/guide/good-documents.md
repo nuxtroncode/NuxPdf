@@ -337,4 +337,3 @@ static void MakeProgram(string file, List<(string Part, List<(string Piece, stri
 
 - There are no ready-made themes to choose by name: a look is code, as above, in your project.
 - A background in a `Document` has square corners and one color: no shadows and no gradients. Text does not flow around a picture.
-- Charts are not made for you: see [What NuxPdf does not do](getting-started.md#what-nuxpdf-does-not-do).

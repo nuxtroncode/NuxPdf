@@ -1,5 +1,6 @@
 using System.Text;
 using NuxPdf.Barcodes;
+using NuxPdf.Charts;
 using NuxPdf.Objects;
 
 namespace NuxPdf.Layout;
@@ -579,6 +580,20 @@ internal sealed class ImageFragment : PictureFragment
 {
     public required PdfImage Image;
     protected override void Show(PdfGraphics g, double x, double y, RenderContext? rc) => g.DrawImage(Image, x, y, W, H);
+}
+
+internal sealed class ChartFragment : PictureFragment
+{
+    public required Chart Block;
+    public required ChartArea Area;
+    protected override void Show(PdfGraphics g, double x, double y, RenderContext? rc)
+    {
+        g.Save();
+        g.Translate(x, y);
+        string? message = Block.Draw(g, Area with { Height = H });
+        g.Restore();
+        if (message != null) rc?.Warn(LayoutWarningKind.ChartIncomplete, Block, page => $"Page {page}: {message}");
+    }
 }
 
 internal sealed class QrCodeFragment : PictureFragment
@@ -2089,7 +2104,7 @@ internal static partial class LayoutEngine
             double above = 0;
             if (blocks[i].MakesRoom && result.Count > 0 && result[^1].KeepWithNext && !double.IsPositiveInfinity(ctx.ImageRoom))
             {
-                above = blocks[i] switch { ImageBlock image => image.SpaceBefore, QrCodeBlock code => code.SpaceBefore, BarcodeBlock code => code.SpaceBefore, _ => 0 };
+                above = blocks[i] switch { ImageBlock image => image.SpaceBefore, QrCodeBlock code => code.SpaceBefore, BarcodeBlock code => code.SpaceBefore, Chart chart => chart.SpaceBefore, _ => 0 };
                 for (int k = result.Count - 1; k >= 0 && result[k].KeepWithNext && !result[k].IsPageBreak; k--) above += (k > 0 ? result[k].TopSpace : 0) + result[k].Height;
             }
             ctx.ImageAbove += above;
@@ -2210,6 +2225,12 @@ internal static partial class LayoutEngine
                 var (w, h) = bar.SizeIn(width);
                 h = FittingCode(h, bar.MakesRoom, out bool shrunk, out bool noRoom);
                 return Picture(new BarcodeFragment { Block = bar, NoRoom = noRoom, Font = bar.ShowText ? (style with { Bold = false, Italic = false, Shift = 0 }).ToFont() : null, Shrunk = shrunk, W = w, H = h }, bar.Alignment, bar.SpaceBefore, bar.SpaceAfter, bar.Description);
+            }
+            case Chart chart:
+            {
+                var area = chart.AreaIn(width, style, ctx.Document?.Language);
+                double h = FittingHeight(chart.HeightIn(area), chart.MakesRoom, out bool shrunk);
+                return Picture(new ChartFragment { Block = chart, Area = area, Shrunk = shrunk, W = area.Width, H = h }, chart.Alignment, chart.SpaceBefore, chart.SpaceAfter, parent is null ? null : chart.DescriptionIn(area));
             }
             default: throw new NotSupportedException($"Unknown block type {block.GetType().Name}.");
         }
