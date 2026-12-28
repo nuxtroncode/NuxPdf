@@ -21,7 +21,9 @@ internal static class QrText
     {
         if (text.Length == 0) throw new ArgumentException("The text of a QR code is empty.", parameter);
         // No text of so many characters fits. Refused before anything goes through them one by one.
-        if (text.Length > MostCharacters) throw TooLong(text, level, parameter);
+        if (text.Length > MostCharacters)
+            throw new ArgumentException(string.Create(CultureInfo.InvariantCulture,
+                $"The text is too long for a QR code: its length is {text.Length:#,0}, and the largest code holds {MostCharacters:#,0} digits, and less of anything else. {Instead}"), parameter);
         for (int i = 0; i < text.Length; i++)
         {
             if (!char.IsSurrogate(text[i])) continue;
@@ -31,27 +33,24 @@ internal static class QrText
         }
         // Text beyond ASCII is written in UTF-8, and a mark at the start says so (ECI 26). A reader may take it for ISO 8859-1 without.
         bool marked = !Ascii.IsValid(text);
+        int bits = 0;
         // How many bits the length of a part takes depends on the version, and so where it is best to change from one way to another.
         foreach (var (from, to) in new[] { (1, 9), (10, 26), (27, 40) })
         {
             var parts = Parts(text, from);
-            int bits = marked ? 12 : 0;
+            bits = marked ? 12 : 0;
             foreach (var part in parts) bits += 4 + LengthBits(part.Way, from) + BodyBits(text.AsSpan(part.Start, part.Length), part.Way);
             for (int version = from; version <= to; version++)
                 if (bits <= QrCode.DataBytes(version, level) * 8) return (Write(text, parts, marked, version, level), version);
         }
-        throw TooLong(text, level, parameter);
+        // What it takes is counted as in the largest code, so the numbers are true for digits and capitals too, which take less than a byte each.
+        string Room(QrErrorCorrection one) => string.Create(CultureInfo.InvariantCulture, $"{QrCode.DataBytes(40, one):#,0} with {nameof(QrErrorCorrection)}.{one}");
+        string less = level == QrErrorCorrection.Low ? "" : $", and for {Room(QrErrorCorrection.Low)}";
+        throw new ArgumentException(string.Create(CultureInfo.InvariantCulture,
+            $"The text is too long for a QR code: it takes {(bits + 7) / 8:#,0} bytes in a code, and the largest has room for {Room(level)}{less}. {Instead}"), parameter);
     }
 
-    private static ArgumentException TooLong(string text, QrErrorCorrection level, string parameter)
-    {
-        // Before the bytes stand the mark for UTF-8, 12 bits, the mark for bytes, 4, and their number, 16.
-        int before = Ascii.IsValid(text) ? 3 : 4;
-        string Holds(QrErrorCorrection one) => string.Create(CultureInfo.InvariantCulture, $"{QrCode.DataBytes(40, one) - before:#,0} with {nameof(QrErrorCorrection)}.{one}");
-        string less = level == QrErrorCorrection.Low ? "" : $", and {Holds(QrErrorCorrection.Low)}";
-        return new ArgumentException(string.Create(CultureInfo.InvariantCulture,
-            $"The text is too long for a QR code: it has {Encoding.UTF8.GetByteCount(text):#,0} bytes, and the largest code holds {Holds(level)}{less}. Put an address where the content is into the code instead."), parameter);
-    }
+    private const string Instead = "Put an address where the content is into the code instead.";
 
     private static int LengthBits(int way, int version) => (way, version) switch
     {

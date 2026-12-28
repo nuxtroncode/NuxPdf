@@ -44,6 +44,8 @@ public static class QrCodeReadBackTests
         var read = CodeReader.Read(Pages(codes));
         Same(codes.Select(code => code.Text).ToList(), read.Select(code => code?.Text).ToList());
         True(read.TrueForAll(code => code is { Format: "QR_CODE", Identifier: "]Q1" }), "ASCII has no mark for UTF-8");
+        // A code that is wrong in a few squares is read all the same: its error correction hides that.
+        Equal("", string.Join(", ", read.Select((code, i) => (code, i)).Where(one => one.code!.Corrected != 0).Select(one => $"{one.i % 40 + 1} {codes[one.i].Level}: {one.code!.Corrected}")), "codes with errors;");
     }
 
     private static readonly Lazy<(List<string> Texts, List<CodeReader.Code?> Read, List<byte[]> Pictures)> Mixed = new(() =>
@@ -70,7 +72,7 @@ public static class QrCodeReadBackTests
     {
         var (texts, read, _) = Mixed.Value;
         Same(texts, read.Select(code => code?.Text).ToList());
-        for (int i = 0; i < texts.Count; i++) Equal(Ascii.IsValid(texts[i]) ? "]Q1" : "]Q2", read[i]!.Identifier, $"\"{texts[i]}\";");
+        for (int i = 0; i < texts.Count; i++) Equal((Ascii.IsValid(texts[i]) ? "]Q1" : "]Q2", 0), (read[i]!.Identifier, read[i]!.Corrected), $"\"{texts[i]}\";");
     }
 
     [Fact]

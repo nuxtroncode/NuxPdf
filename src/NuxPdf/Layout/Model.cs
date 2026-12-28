@@ -1144,7 +1144,7 @@ public class BlockContainer
     /// <param name="text">What the code holds: an address, a number or any other text.</param>
     /// <param name="width">How wide and high it is in points, with its light border, or null for a size that is easy to scan
     /// (<see cref="QrCodeBlock.Width"/>). It is made smaller where there is less room, and <see cref="Document.Warnings"/> says when
-    /// it is then too small to be read (<see cref="LayoutWarningKind.BarcodeTooSmall"/>).</param>
+    /// its squares are then narrower than 0.34 mm (<see cref="LayoutWarningKind.BarcodeTooSmall"/>).</param>
     /// <param name="altText">What screen readers say, in the language of the document, or null for "QR code: " and the text.</param>
     /// <param name="errorCorrection">How much of the code can be damaged and still be read.</param>
     /// <example>

@@ -720,7 +720,7 @@ public static class GuideTests
         {
             var codes = WhiteSquares(run.Open("stock.pdf").Pages.Single());
             Equal(2, codes.Count, "a code in each row");
-            True(codes.TrueForAll(code => code.Width is > 55 and <= 62), $"a code is {codes[0].Width} points wide");
+            foreach (var code in codes) Close(29 * 1.92, code.Width, 0.01, "the usual width, which the sample calls 56 points");
             Equal("SHELF:A-07|SHELF:C-12", TextsOfCodes(run, "stock.pdf", [.. codes]));
         },
         ["QrCodeAtAFixedPlace"] = run =>

@@ -23,7 +23,8 @@ internal static class CodeReader
     public sealed record Place(byte[] File, int Page = 1, double X = 0, double Y = 0, double Width = 0, double Height = 0, int Dpi = 300, bool Smooth = true, string Password = "");
 
     /// <summary>What ZXing read: the kind of code, its symbology identifier (ISO/IEC 15424) and its text.</summary>
-    public sealed record Code(string Format, string Identifier, string Text);
+    /// <param name="Corrected">How many errors in it ZXing had to correct, or null for a kind of code that has no correction.</param>
+    public sealed record Code(string Format, string Identifier, string Text, int? Corrected);
 
     /// <summary>Reads each code with ZXing; null for one it cannot read. Skips the calling test when there is no ZXing.</summary>
     /// <param name="pictures">Given a list, it gets the picture that each code was read from, as a PNG file.</param>
@@ -51,7 +52,8 @@ internal static class CodeReader
             var (exitCode, printed, errors) = Run(IndependentReader.Java(), ["-Xms16m", "-XX:+UseSerialGC", "-Djava.awt.headless=true", "-cp", pdfBox + Path.PathSeparator + zxing,
                 Path.Combine(AppContext.BaseDirectory, "readers", "ReadCodes.java"), asked, answered]);
             if (exitCode != 0 || !File.Exists(answered)) throw new InvalidOperationException($"ReadCodes.java ended with code {exitCode}. It printed: {errors}{printed}");
-            var codes = File.ReadAllLines(answered).Select(line => line.Split('\t') is [var format, var identifier, var text] ? new Code(format, identifier, Encoding.UTF8.GetString(Convert.FromHexString(text))) : null).ToList();
+            var codes = File.ReadAllLines(answered).Select(line => line.Split('\t') is [var format, var identifier, var text, var corrected]
+                ? new Code(format, identifier, Encoding.UTF8.GetString(Convert.FromHexString(text)), corrected.Length > 0 ? int.Parse(corrected, CultureInfo.InvariantCulture) : null) : null).ToList();
             Assert.Equal(places.Count, codes.Count);
             pictures?.AddRange(places.Select((_, i) => File.ReadAllBytes(Picture(folder, i))));
             return codes;

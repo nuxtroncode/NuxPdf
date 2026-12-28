@@ -894,7 +894,8 @@ public sealed class PdfGraphics : IDisposable
     /// correction. A scanner gives it back as it is.</param>
     /// <param name="x">The left edge of the square.</param>
     /// <param name="y">The top edge of the square.</param>
-    /// <param name="width">How wide and high the square is. 72 points, one inch, is enough for most addresses.</param>
+    /// <param name="width">How wide and high the square is. 72 points, one inch, is enough for most addresses,
+    /// on a label printer too.</param>
     /// <param name="errorCorrection">How much of the code can be damaged and still be read.</param>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is null. Nothing is drawn.</exception>
     /// <exception cref="ArgumentException"><paramref name="text"/> is empty, too long for a QR code, or cut in the middle of a

@@ -14,8 +14,9 @@ public sealed class QrCodeBlock : Block
     /// How wide and high the code is in points, with its light border (<see cref="QuietZone"/>). When null, each of its squares is
     /// 1.92 points wide (0.68 mm), so a longer text makes a larger code: an address of 30 characters about 71 points. The code is
     /// made smaller where the cell, the frame or the page has less room. When null, it is also made smaller, by a quarter at
-    /// most, where it could otherwise not be on a page with the heading that is kept with it. Where it is then too small to be read,
-    /// <see cref="Document.Warnings"/> has a <see cref="LayoutWarningKind.BarcodeTooSmall"/> warning with the width it needs.
+    /// most, where it could otherwise not be on a page with the heading that is kept with it. Where its squares are then narrower than
+    /// 0.34 mm, <see cref="Document.Warnings"/> has a <see cref="LayoutWarningKind.BarcodeTooSmall"/> warning with the width it needs.
+    /// That is the least for a good printer: for a label printer leave the width out.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is below 0 or not a number.</exception>
     public double? Width { get => _width; set => _width = CheckWidth(value, nameof(value)); }

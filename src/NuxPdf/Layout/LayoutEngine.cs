@@ -481,10 +481,12 @@ internal sealed class ImageFragment : PictureFragment
 internal sealed class QrCodeFragment : PictureFragment
 {
     public required QrCodeBlock Block;
+    /// <summary>The page has no height at all for it, so it may run off the paper.</summary>
+    public required bool NoRoom;
     protected override void Show(PdfGraphics g, double x, double y, RenderContext? rc)
     {
         g.DrawCode(Block.Code, x, y, W, Block.Border);
-        if (CodeSize.TooSmall(Block.Code, Block.Border, W) is { } message) rc?.Warn(LayoutWarningKind.BarcodeTooSmall, Block, page => $"Page {page}: {message}");
+        if ((NoRoom ? CodeSize.NoRoom("QR code", Block.Text) : CodeSize.TooSmall(Block.Code, Block.Border, W)) is { } message) rc?.Warn(LayoutWarningKind.BarcodeTooSmall, Block, page => $"Page {page}: {message}");
     }
 }
 
@@ -1964,8 +1966,8 @@ internal static class LayoutEngine
             }
             case QrCodeBlock qr:
             {
-                double size = FittingHeight(qr.SizeIn(width), qr.MakesRoom, out bool shrunk);
-                return Picture(new QrCodeFragment { Block = qr, Shrunk = shrunk, W = size, H = size }, qr.Alignment, qr.SpaceBefore, qr.SpaceAfter, qr.Description);
+                double size = FittingCode(qr.SizeIn(width), qr.MakesRoom, out bool shrunk, out bool noRoom);
+                return Picture(new QrCodeFragment { Block = qr, NoRoom = noRoom, Shrunk = shrunk, W = size, H = size }, qr.Alignment, qr.SpaceBefore, qr.SpaceAfter, qr.Description);
             }
             default: throw new NotSupportedException($"Unknown block type {block.GetType().Name}.");
         }
@@ -1981,6 +1983,16 @@ internal static class LayoutEngine
             // heading is not alone on the page before. Not by more than a quarter: otherwise it keeps its size.
             double under = ctx.ImageRoom - ctx.ImageAbove - ctx.PaddingBeneath;
             return makesRoom && ctx.ImageAbove > 0 && !ctx.InFurniture && height > under + 0.01 && under >= Math.Max(LeastImageRoom, height * LeastImageShare) ? under : height;
+        }
+
+        // The same for a code. One that is not whole cannot be read, so it is made smaller on a very low page too, such as
+        // a label, and has a warning where it is then too small. Where there is no room at all, it keeps its size.
+        double FittingCode(double height, bool makesRoom, out bool shrunk, out bool noRoom)
+        {
+            noRoom = !ctx.InFurniture && ctx.ImageRoom <= 0.01;
+            if (noRoom || ctx.InFurniture || ctx.ImageRoom >= LeastImageRoom || height <= ctx.ImageRoom + 0.01) return FittingHeight(height, makesRoom, out shrunk);
+            shrunk = true;
+            return ctx.ImageRoom;
         }
 
         List<Fragment> Picture(PictureFragment picture, TextAlignment alignment, double before, double after, string? altText)

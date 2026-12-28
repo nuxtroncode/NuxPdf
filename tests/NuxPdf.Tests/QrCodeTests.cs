@@ -163,11 +163,17 @@ public static class QrCodeTests
             }
         }
         Refused("", QrErrorCorrection.Medium, "The text of a QR code is empty.");
-        Refused(new string('a', 2332), QrErrorCorrection.Medium, "The text is too long for a QR code: it has 2,332 bytes, and the largest code holds 2,331 with QrErrorCorrection.Medium, and 2,953 with QrErrorCorrection.Low. Put an address where the content is into the code instead.");
-        Refused(new string('a', 2954), QrErrorCorrection.Low, "The text is too long for a QR code: it has 2,954 bytes, and the largest code holds 2,953 with QrErrorCorrection.Low. Put an address where the content is into the code instead.");
+        // The numbers are true for each text: digits, and capitals, take less than a byte each.
+        void TooLong(string text, QrErrorCorrection level, string says) => Refused(text, level, $"The text is too long for a QR code: {says}. Put an address where the content is into the code instead.");
+        TooLong(new string('a', 2332), QrErrorCorrection.Medium, "it takes 2,335 bytes in a code, and the largest has room for 2,334 with QrErrorCorrection.Medium, and for 2,956 with QrErrorCorrection.Low");
+        TooLong(new string('a', 2954), QrErrorCorrection.Low, "it takes 2,957 bytes in a code, and the largest has room for 2,956 with QrErrorCorrection.Low");
+        TooLong(new string('7', 5597), QrErrorCorrection.Medium, "it takes 2,335 bytes in a code, and the largest has room for 2,334 with QrErrorCorrection.Medium, and for 2,956 with QrErrorCorrection.Low");
+        TooLong(new string('A', 4297), QrErrorCorrection.Low, "it takes 2,957 bytes in a code, and the largest has room for 2,956 with QrErrorCorrection.Low");
+        TooLong(new string('7', 7090), QrErrorCorrection.Low, "its length is 7,090, and the largest code holds 7,089 digits, and less of anything else");
+        foreach (var fits in new[] { new string('a', 2332), new string('7', 5597), new string('7', 7089), new string('A', 4296) }) _ = new QrCodeBlock(fits, QrErrorCorrection.Low);
         // The mark for UTF-8 takes a byte and a half.
         _ = new QrCodeBlock(new string('a', 2328) + "é");
-        Refused(new string('a', 2329) + "é", QrErrorCorrection.Medium, "The text is too long for a QR code: it has 2,331 bytes, and the largest code holds 2,330 with QrErrorCorrection.Medium, and 2,952 with QrErrorCorrection.Low. Put an address where the content is into the code instead.");
+        TooLong(new string('a', 2329) + "é", QrErrorCorrection.Medium, "it takes 2,335 bytes in a code, and the largest has room for 2,334 with QrErrorCorrection.Medium, and for 2,956 with QrErrorCorrection.Low");
         foreach (var (text, index) in new[] { ("a" + Emoji[..1], 1), (Emoji[1..] + "a", 0), (Emoji + Emoji[..1] + "b", 2) })
             Refused(text, QrErrorCorrection.Medium, $"The text of a QR code has half a character at index {index}: a character such as an emoji takes two places in a string, and one of them is missing. Was the text cut there?");
         foreach (var give in new Action[] { () => section.AddQrCode(null!), () => g.DrawQrCode(null!, 10, 10, 100), () => _ = new QrCodeBlock(null!) })
@@ -264,6 +270,74 @@ public static class QrCodeTests
         Equal(0, doc.Warnings.Count, "warnings;");
     }
 
+    /// <summary>On a page with less than half an inch of room too, as a label may be: a code that runs off the paper is not read at all.</summary>
+    [Theory]
+    [InlineData(70, 20, null, 0, 30, false)]
+    [InlineData(70, 20, 200.0, 0, 30, false)]
+    [InlineData(70, 20, 25.0, 0, 25, true)]
+    [InlineData(70, 20, null, 4, 26, true)]     // in a cell: its padding of 4 points above the code takes room, and the one beneath may be in the margin
+    [InlineData(40, 5, null, 0, 30, false)]
+    [InlineData(21, 10, null, 0, 1, true)]
+    public static void OnAVeryLowPageACodeIsMadeSmallerAndListedWhereItIsTooSmall(double height, double margin, double? width, double padding, double expected, bool listed)
+    {
+        var doc = new Document { PageSetup = new PageSetup { Size = new PageSize(400, height), Margins = new Margins(margin) } };
+        var section = doc.AddSection();
+        BlockContainer place = section;
+        if (padding > 0)
+        {
+            var table = section.AddTable();
+            table.CellPadding = padding;
+            table.AddColumn();
+            place = table.AddRow()[0];
+        }
+        place.AddQrCode("parcel 4711", width);      // 29 squares: 27.6 points are enough
+        var pdf = RoundTrip(doc.Render());
+        var code = CodesOn(pdf.Pages.Single()).Single();
+        TestSupport.Near(expected, code.Height, "the code;");
+        True(code.Y + code.Height <= height - margin + 0.001, "it ends in the margin");
+        Equal(listed ? $"BarcodeTooSmall: Page 1: The QR code \"parcel 4711\" is {(expected == 1 ? "1 point" : expected + " points")} wide" : "",
+            string.Concat(doc.Warnings.Select(warning => $"{warning.Kind}: {warning.Message[..warning.Message.IndexOf(", so each", StringComparison.Ordinal)]}")));
+    }
+
+    [Theory]
+    [InlineData(0, 30)]
+    [InlineData(35, 28)]
+    public static void WhereAPageHasNoRoomAtAllACodeKeepsItsSizeAndIsListed(double padding, double margin)
+    {
+        var doc = new Document { PageSetup = new PageSetup { Size = new PageSize(400, 60), Margins = new Margins(margin) } };
+        var section = doc.AddSection();
+        BlockContainer place = section;
+        if (padding > 0)
+        {
+            var table = section.AddTable();
+            table.CellPadding = padding;
+            table.AddColumn();
+            place = table.AddRow()[0];
+        }
+        var block = place.AddQrCode("parcel 4711");
+        var pdf = doc.Render();
+        TestSupport.Near(55.68, pdf.Pages.SelectMany(CodesOn).Single().Height, "the code;");
+        var warning = doc.Warnings.Single(one => one.Kind == LayoutWarningKind.BarcodeTooSmall);
+        Equal(block, warning.Source);
+        Equal("Page 1: The QR code \"parcel 4711\" has no room: the margins of the page, with its header, its footer and the padding of a table cell, leave no height for it. It is drawn all the same, and may run off the paper. Give the page more room: a taller page, or smaller margins, header, footer or padding.", warning.Message);
+    }
+
+    [Fact]
+    public static void ACodeInAHeaderHasItsOwnRoomOnEveryPage()
+    {
+        // The text has no room, and a header has a warning of its own.
+        var doc = new Document { PageSetup = new PageSetup { Size = new PageSize(400, 60), Margins = new Margins(30) } };
+        var section = doc.AddSection();
+        section.Header.AddQrCode("in the header");
+        var body = section.AddQrCode("parcel 4711");
+        section.AddPageBreak();
+        section.AddParagraph("Second page");
+        var pdf = RoundTrip(doc.Render());
+        True(pdf.Pages.Count > 1 && CodesOn(pdf.Pages[1]).Count > 0, "the header on the next page");
+        Equal((object)body, doc.Warnings.Single(one => one.Kind == LayoutWarningKind.BarcodeTooSmall).Source);
+        True(doc.Warnings.Any(one => one.Kind == LayoutWarningKind.HeaderOrFooterTooTall), "the header is listed");
+    }
+
     [Fact]
     public static void InACellACodeMakesRoomForItsHeadingAndTheSpaceBetweenThem()
     {
@@ -312,18 +386,34 @@ public static class QrCodeTests
         // 37 squares need 35.52 points. A hundredth less is no reason for a warning; a little less than that is.
         section.AddQrCode(Address, 35.6);
         section.AddQrCode(Address, 35.2);
-        section.AddQrCode(Address, 35.1);
+        section.AddQrCode(Address, 35.16);
         var pdf = RoundTrip(doc.Render());
         Equal(4, CodesOn(pdf.Pages[1]).Count, "codes drawn;");
         Equal(2, doc.Warnings.Count, "warnings;");
         var warning = doc.Warnings[0];
         Equal((LayoutWarningKind.BarcodeTooSmall, 2, small), (warning.Kind, warning.PageNumber, warning.Source));
         Equal("Page 2: The QR code \"https://example.com/orders 2027/00410/an...\" is 30 points wide, so each of its squares is 0.25 mm wide; below 0.34 mm many scanners and phones cannot read it. It needs a width of 39.4 points, or less text.", warning.Message);
+        // Rounded up, the width would be one that gives no warning.
+        True(doc.Warnings[1].Message.Contains("\" is 35.1 points wide", StringComparison.Ordinal), doc.Warnings[1].Message);
         // The width it names is enough.
         var enough = Sheet();
         enough.AddSection().AddQrCode(small.Text, 39.4);
         enough.Render();
         Equal(0, enough.Warnings.Count, "warnings with the width it needs;");
+    }
+
+    [Fact]
+    public static void WithoutItsBorderACodeIsSmallerAndNeedsLess()
+    {
+        // 21 squares, and with the border 29.
+        foreach (var (width, drawn, warnings) in new (double?, double, int)[] { (null, 21 * 1.92, 0), (20.2, 20.2, 0), (19.9, 19.9, 1) })
+        {
+            var doc = Sheet();
+            doc.AddSection().AddQrCode("a", width).QuietZone = false;
+            TestSupport.Near(drawn, CodesOn(RoundTrip(doc.Render()).Pages[0]).Single().Width, "the code;");
+            Equal(warnings, doc.Warnings.Count, $"warnings at {width};");
+            if (warnings > 0) True(doc.Warnings[0].Message.EndsWith("It needs a width of 20.2 points, or less text.", StringComparison.Ordinal), doc.Warnings[0].Message);
+        }
     }
 
     [Fact]
@@ -422,6 +512,11 @@ public static class QrCodeTests
         Equal("296 296 1480 1480", string.Join(" ", size.Groups.Values.Skip(1).Take(4)), "pixels, and the size in twentieths of a point;");
         Equal((296, 296), (image.PixelWidth, image.PixelHeight));
         True(rtf.Contains("\\qc\\sb60\\sa120{\\pict", StringComparison.Ordinal), "its place");
+        // Square by square, as readers read a mirrored code too. After the head of 33 bytes and 8 more stand the packed rows; a byte is a square.
+        byte[] png = PictureInRtf(rtf, out _), rows = ImageWorkTests.Inflated(png[41..^16]);
+        for (int y = 0; y < 296; y++)
+            for (int x = 0; x < 37; x++)
+                Equal(block.Code.IsDark(x - 4, y / 8 - 4) ? 0 : 255, rows[y * 38 + 1 + x], $"square {x} of row {y};");
         block.QuietZone = false;
         PictureInRtf(doc.ToRtf(), out size);
         Equal("232", size.Groups[1].Value, "without the border;");

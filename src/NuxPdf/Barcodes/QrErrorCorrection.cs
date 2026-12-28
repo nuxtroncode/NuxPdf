@@ -6,7 +6,7 @@ namespace NuxPdf;
 /// </summary>
 public enum QrErrorCorrection
 {
-    /// <summary>About 7% of the code. It has room for the longest texts: 2,953 bytes.</summary>
+    /// <summary>About 7% of the code. It has room for the longest texts: 2,953 bytes, or 7,089 digits.</summary>
     Low,
     /// <summary>About 15%, the default, and what the European and Swiss rules for payment codes ask for. It has room for 2,331 bytes.</summary>
     Medium,

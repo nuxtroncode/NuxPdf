@@ -52,7 +52,7 @@ foreach (var warning in doc.Warnings) Console.WriteLine(warning);
 - The code holds the text exactly as you give it. What a bank, a ticket gate or a customs form expects in it is a matter of their
   rules: build that text yourself, and try the printed code with the app it is for. NuxPdf knows no payment rules and checks none.
 - Any text can be in it: digits, letters, line breaks, Chinese, emoji. The largest code has room for 2,331 bytes with the usual error
-  correction. For more, put an address where the content is into the code.
+  correction, or for 5,596 digits. For more, put an address where the content is into the code.
 - Text beyond ASCII is written in UTF-8, and the code says so, as its standard asks.
 - Without an `altText` a screen reader says "QR code: " and the first 100 characters of the text. Say what the code is for instead,
   in the language of the document. An image without one counts as decoration, and a code does not.
@@ -70,7 +70,7 @@ var doc = new Document { Title = "Stock", Language = "en-GB" };
 var table = doc.AddSection().AddTable<Part>(CultureInfo.GetCultureInfo("en-GB"));
 table.AddColumn("Part", part => part.Name);
 table.AddColumn("In stock", part => part.Count, "N0", width: 70);
-// A column that is drawn: the code is as wide as the column has room for, 62 points without the padding.
+// A column that is drawn. The code has its usual width, 56 points: the column has room for 62 without the padding.
 table.AddColumn("Shelf", (cell, part) => cell.AddQrCode($"SHELF:{part.Shelf}", altText: $"Shelf {part.Shelf}"), width: 70);
 table.AddRows(parts);
 
@@ -108,7 +108,7 @@ A code is made of squares, and a longer text needs more of them. `width` is the 
 at each side included. Leave it out where you can: each square is then 1.92 points (0.68 mm) wide, which phones and hand scanners
 read easily.
 
-| Characters, such as an address | Without a `width` | The least that is safe |
+| Characters, such as an address | Without a `width` | The least without a warning |
 |---|---|---|
 | up to 14 | 56 points (20 mm) | 28 points |
 | up to 26 | 63 points (22 mm) | 32 points |
@@ -119,9 +119,13 @@ read easily.
 
 The table is for small letters and the usual error correction. Digits alone, or capitals and digits, take less room.
 
+- **For a label printer leave `width` out.** The least width is for a good printer. We had 150 codes read by two programs, ZBar and
+  ZXing, in the black and white dots of a printer. With 203 dots to the inch they read 150 and 143 at the usual width, but only 144
+  and 11 at the least. With 300 dots they read 150 and 149 at the usual width, and 150 and 130 at the least.
 - **In a cell, a frame or on a page with less room the code is made smaller**, as an image is. When its squares become narrower
   than 0.34 mm, it is still drawn, and `doc.Warnings` has a warning of the kind `BarcodeTooSmall`, with the width it needs.
   For `DrawQrCode` it is in `pdf.Warnings`. Look there before you print a thousand labels.
+  So it is on a page whose margins leave no height at all: the code keeps its size there, and may run off the paper.
 - A row with an exact `Height` that is too low cuts the code off, with a `ContentClipped` warning. A code with a part missing is not read.
 - `errorCorrection` says how much of the code may be dirty or damaged: `QrErrorCorrection.Low` (about 7%), `Medium` (15%, unless
   you say otherwise), `Quartile` (25%) and `High` (30%). More makes more squares, so at the same width they are smaller.

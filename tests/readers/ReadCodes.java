@@ -34,7 +34,8 @@ import org.apache.pdfbox.rendering.PDFRenderer;
  * password; the dots to the inch; whether edges are smoothed (1 or 0); the left edge, the top edge, the width and the height, in points,
  * of the part of the page that is looked at, or a width of 0 for all of it; and a file to write that part to as a picture, or nothing.
  * They are divided by tabs. The second argument is the file to write to: for each line the kind of code, its symbology
- * identifier (ISO/IEC 15424: "]Q2" is a QR code that says how its text is written) and its text, or an empty line where nothing was read.
+ * identifier (ISO/IEC 15424: "]Q2" is a QR code that says how its text is written), its text, and how many errors the reader had to
+ * correct in it, or an empty line where nothing was read.
  */
 public class ReadCodes {
     public static void main(String[] args) throws Exception {
@@ -77,7 +78,8 @@ public class ReadCodes {
             if (!part[9].isEmpty()) ImageIO.write(seen, "png", new File(part[9]));
             Result code = read(seen);
             found.add(code == null ? "" : code.getBarcodeFormat() + "\t" + code.getResultMetadata().get(ResultMetadataType.SYMBOLOGY_IDENTIFIER)
-                + "\t" + HexFormat.of().formatHex(code.getText().getBytes(StandardCharsets.UTF_8)));
+                + "\t" + HexFormat.of().formatHex(code.getText().getBytes(StandardCharsets.UTF_8))
+                + "\t" + code.getResultMetadata().getOrDefault(ResultMetadataType.ERRORS_CORRECTED, ""));
         }
         if (document != null) document.close();
         Files.write(Path.of(args[1]), found, StandardCharsets.UTF_8);

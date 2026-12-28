@@ -49,7 +49,7 @@ public static class BarcodeSamples
         var table = doc.AddSection().AddTable<Part>(CultureInfo.GetCultureInfo("en-GB"));
         table.AddColumn("Part", part => part.Name);
         table.AddColumn("In stock", part => part.Count, "N0", width: 70);
-        // A column that is drawn: the code is as wide as the column has room for, 62 points without the padding.
+        // A column that is drawn. The code has its usual width, 56 points: the column has room for 62 without the padding.
         table.AddColumn("Shelf", (cell, part) => cell.AddQrCode($"SHELF:{part.Shelf}", altText: $"Shelf {part.Shelf}"), width: 70);
         table.AddRows(parts);
 

@@ -99,8 +99,9 @@ public enum LayoutWarningKind
     /// <summary>
     /// A QR code is drawn so small that many scanners and phones cannot read it: each of its squares is narrower than 0.34 mm,
     /// because the cell, the frame, the page or the width it was given (<see cref="QrCodeBlock.Width"/>) is too small for the
-    /// text it holds. It is drawn all the same. The message has its width and the width it needs. Given once for a code, on the
-    /// first page it is on.
+    /// text it holds. It is drawn all the same. The message has its width and the width it needs. A code on a page whose margins,
+    /// header and footer leave no height at all is listed too, with a message that says so. Given once for a code, on the first
+    /// page it is on.
     /// </summary>
     BarcodeTooSmall,
 }
