@@ -95,7 +95,7 @@ doc.Save("questions.pdf");
 
 - A field in a cell is as wide as the cell, and follows the alignment of the column.
 - `Description` is what a screen reader says, and what many viewers show when the mouse is over the field. Without one it is the `Label`, then the text
-  beside the field in its line, and then the name.
+  beside the field in its line, and then the name. A tab or two spaces divide the text of one field from that of the next.
 - Radio buttons of one name are one group wherever they are, in the cells of a row or on several pages.
 
 ## A field at a fixed place
@@ -128,8 +128,9 @@ pdf.Save("contract-to-fill-in.pdf");
 - `Border` is a pen and `Background` a color, and `null` leaves either out. Leave the border 1 point wide or more: Chrome does not show a
   thinner one. The colors in a viewer can differ: Chrome and Firefox tint fields so that people see them.
 - The font is put into the file with all letters of Western Europe, so that people can type with it. For Arimo that is about 27 KB, once for the
-  document, and as much again for each other style that fields have: bold, italic, or another font. A font that cannot be used so is replaced by Arimo: an OpenType font with outlines in CFF, a font of symbols, and one whose
-  license does not allow to embed it for editing. Helvetica, Times and Courier are not embedded.
+  document, and as much again for each other style that fields have, such as bold or italic. A font that cannot be used so is replaced by
+  Arimo: an OpenType font with outlines in CFF, a font of symbols, and one whose license does not allow to embed it for editing. Helvetica,
+  Times and Courier are not embedded.
 - A letter outside Western Europe that people type, such as `Ł` or `Я`, is shown in a font of the viewer.
 
 ## Names that are there twice
@@ -143,7 +144,7 @@ loop that is easily a mistake, so `doc.Warnings` has a warning of the kind `Dupl
 ## What a program does with the form
 
 The form is a form like any other, also before it is saved: `doc.Render()` gives the `PdfDocument`, and its `Form` has the fields.
-[Fill in PDF forms](forms.md) shows how to fill it in, read it and flatten it. `SaveRtf` writes the value of a field, or a line to write on.
+[Fill in PDF forms](forms.md) shows how to fill it in, read it and flatten it. A flattened drop-down has no arrow any more. `SaveRtf` writes the value of a field, or a line to write on.
 
 ## When something goes wrong
 

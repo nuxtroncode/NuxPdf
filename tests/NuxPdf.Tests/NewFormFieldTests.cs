@@ -348,6 +348,16 @@ public static class NewFormFieldTests
     }
 
     [Fact]
+    public static void TheArrowIsBackAfterAValueThatCannotBeDrawn()
+    {
+        var pdf = Made(section => section.AddDropDown("d", ["Oslo", "\u65e5\u672c"]));
+        pdf.Form!["d"].SetValue("\u65e5\u672c");
+        True(!WidgetsOn(pdf.Pages[0]).Single().ContainsKey("AP"), "no drawing");
+        pdf.Form["d"].SetValue("Oslo");
+        True(Drawing(WidgetsOn(pdf.Pages[0]).Single()).Contains("/DropDownArrow Do"), "the arrow is there again");
+    }
+
+    [Fact]
     public static void NoWidgetHasAKeyOfNuxPdfsOwn()
     {
         var pdf = Made(section => { section.AddDropDown("d", ["a"]); section.AddTextField("t"); section.AddCheckBox("c"); section.AddRadioButton("r", "x"); });

@@ -151,6 +151,9 @@ public sealed partial class PdfForm
     /// </summary>
     internal const string Before = "XXNuxPdfDA";
 
+    /// <summary>The arrows of drop-downs whose value cannot be drawn, so that they have no drawing: the next value has it again.</summary>
+    internal readonly Dictionary<PdfDictionary, PdfRef> ArrowsOfUndrawn = new(ReferenceEqualityComparer.Instance);
+
     // The built-in fonts SetValue draws fields in, by their names in the form's resources (/DR): each with the
     // document's font for it, and the resources of the appearances drawn in it.
     private readonly Dictionary<string, (PdfFontFace Face, FontBinding Binding, PdfRef Resources)> _standIns = new(StringComparer.Ordinal);
@@ -1465,6 +1468,7 @@ public sealed class PdfFormField
                 if (!empty && w.GetArray("Rect") is { Count: >= 4 }) left = entry.CannotDraw(why);
             }
             else if (entry._standsIn is { } stand) _form.NowIn(stand.Key, w, stand.Appearance);
+            if (ap is null && ArrowOf(w) is { } arrow) _form.ArrowsOfUndrawn[w] = arrow;
             if (ap is not null) w["AP"] = new PdfDictionary { ["N"] = ap }; else w.Remove("AP");
             _form.LeaveToTheViewer(w, left);
             cut |= ap is not null && entry.IsCut && !PdfForm.Hidden(w);
@@ -2527,7 +2531,8 @@ public sealed class PdfFormField
     private static PdfRef? ArrowIn(PdfDictionary drawing) => drawing.GetDict("Resources")?.GetDict("XObject")?[Arrow] as PdfRef;
 
     // A field that is flattened has nothing to choose any more.
-    private PdfRef? ArrowOf(PdfDictionary widget) => _flattening ? null : widget.GetDict("AP")?.Get("N") is PdfStream drawing ? ArrowIn(drawing.Dictionary) : null;
+    private PdfRef? ArrowOf(PdfDictionary widget) => _flattening ? null
+        : widget.GetDict("AP")?.Get("N") is PdfStream drawing ? ArrowIn(drawing.Dictionary) : _form.ArrowsOfUndrawn.GetValueOrDefault(widget);
     private bool _flattening;
 
     /// <summary>Gives a widget that has no drawing yet one with nothing but an arrow of this color, by which the drawings that follow have one.</summary>
