@@ -36,7 +36,7 @@ public static class ClosedTypesTests
         True(typeof(NuxPdf.Layout.Table).GetMethods(All | BindingFlags.DeclaredOnly).All(method => !method.IsVirtual), "a derived class finds nothing in Table to override");
         True(open.Count == 0, "Seal these, or make their constructors internal or private protected: " + string.Join(", ", open));
         // The classes that are not sealed, because NuxPdf derives from them itself.
-        Equal("Block, BlockContainer, FormField, PdfException, PdfFontFace, PdfObject, Table",
+        Equal("Block, BlockContainer, Chart, FormField, PdfException, PdfFontFace, PdfObject, Table",
             string.Join(", ", classes.Where(type => !type.IsSealed).Select(type => type.Name).Order(StringComparer.Ordinal)), "public classes that are not sealed;");
     }
 

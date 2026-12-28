@@ -42,6 +42,7 @@ public static class WarningIsRepairTests
         [PdfWarningKind.AnnotationsNotDrawn] = Answer.Note,
         [PdfWarningKind.EntryLost] = Answer.Repair,
         [PdfWarningKind.BarcodeTooSmall] = Answer.Note,
+        [PdfWarningKind.ChartIncomplete] = Answer.Note,
     };
 
     private const string Pages = "<</Type /Pages /Kids [3 0 R] /Count 1>>";
@@ -103,6 +104,7 @@ public static class WarningIsRepairTests
         [PdfWarningKind.FieldNotDrawn] = () => Set(Form("/FT /Tx"), "漢"),
         [PdfWarningKind.FieldValueNotAllowed] = () => Set(Form("/FT /Ch /Opt [(a)]"), "b"),
         [PdfWarningKind.AnnotationsNotDrawn] = () => { var doc = new PdfDocument(); doc.AddPage().Graphics.DrawPage(Form("/FT /Tx /V (filled in)").Pages[0], 0, 0, 100); return doc; },
+        [PdfWarningKind.ChartIncomplete] = () => { var doc = new PdfDocument(); doc.AddPage().Graphics.DrawChart(NuxPdf.Layout.Chart.Pie(null, new[] { -1, 2 }, i => i, i => i), 0, 0, 200, 200); return doc; },
         [PdfWarningKind.BarcodeTooSmall] = () => { var doc = new PdfDocument(); doc.AddPage().Graphics.DrawQrCode("a", 0, 0, 9); return doc; },
         [PdfWarningKind.MetadataNotUpdated] = () =>
         {

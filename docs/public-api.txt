@@ -19,6 +19,7 @@ NuxPdf.Layout.BarcodeBlock.new(string value, BarcodeType type = BarcodeType.Code
 NuxPdf.Layout.BarcodeBlock: sealed class : Block, in NuxPdf
 NuxPdf.Layout.Block: abstract class, in NuxPdf
 NuxPdf.Layout.BlockContainer.Add<T>(T block): T where T : Block
+NuxPdf.Layout.BlockContainer.AddBarChart<T>(string? title, IEnumerable<T> items, Func<T, object?> label, Func<T, object?>? value = null, double? width = null, double? height = null): Chart<T>
 NuxPdf.Layout.BlockContainer.AddBarcode(string value, BarcodeType type = BarcodeType.Code128, double? width = null, double? height = null, string? altText = null, bool showText = true): BarcodeBlock
 NuxPdf.Layout.BlockContainer.AddBullet(string text, int level = 0): Paragraph
 NuxPdf.Layout.BlockContainer.AddCheckBox(string name, string? label = null): CheckBox
@@ -26,11 +27,13 @@ NuxPdf.Layout.BlockContainer.AddDropDown(string name, IEnumerable<string> option
 NuxPdf.Layout.BlockContainer.AddHeading(string text, int level = 1): Paragraph
 NuxPdf.Layout.BlockContainer.AddHorizontalLine(): HorizontalLine
 NuxPdf.Layout.BlockContainer.AddImage(PdfImage image, double? width = null, string? altText = null): ImageBlock
+NuxPdf.Layout.BlockContainer.AddLineChart<T>(string? title, IEnumerable<T> items, Func<T, object?> label, Func<T, object?>? value = null, double? width = null, double? height = null): Chart<T>
 NuxPdf.Layout.BlockContainer.AddNumbered(int number, string text, int level = 0): Paragraph
 NuxPdf.Layout.BlockContainer.AddPageBreak(): PageBreak
 NuxPdf.Layout.BlockContainer.AddParagraph(string text = ""): Paragraph
 NuxPdf.Layout.BlockContainer.AddParagraph(string text, ParagraphStyle style): Paragraph
 NuxPdf.Layout.BlockContainer.AddParagraph(string text, string style): Paragraph
+NuxPdf.Layout.BlockContainer.AddPieChart<T>(string? title, IEnumerable<T> items, Func<T, object?> label, Func<T, object?> value, double? width = null, double? height = null): Chart<T>
 NuxPdf.Layout.BlockContainer.AddQrCode(string text, double? width = null, string? altText = null, QrErrorCorrection errorCorrection = QrErrorCorrection.Medium): QrCodeBlock
 NuxPdf.Layout.BlockContainer.AddRadioButton(string name, string value, string? label = null): RadioButton
 NuxPdf.Layout.BlockContainer.AddSpacer(double height): Spacer
@@ -50,6 +53,29 @@ NuxPdf.Layout.Borders.Right: PdfPen? { get; set; }
 NuxPdf.Layout.Borders.Top: PdfPen? { get; set; }
 NuxPdf.Layout.Borders.new()
 NuxPdf.Layout.Borders: sealed class, in NuxPdf
+NuxPdf.Layout.Chart.Alignment: TextAlignment { get; set; }
+NuxPdf.Layout.Chart.AltText: string? { get; set; }
+NuxPdf.Layout.Chart.Bar<T>(string? title, IEnumerable<T> items, Func<T, object?> label, Func<T, object?>? value = null): static Chart<T>
+NuxPdf.Layout.Chart.Colors: IReadOnlyList<PdfColor>? { get; set; }
+NuxPdf.Layout.Chart.Culture: CultureInfo? { get; set; }
+NuxPdf.Layout.Chart.EmptyText: string { get; set; }
+NuxPdf.Layout.Chart.Format: string? { get; set; }
+NuxPdf.Layout.Chart.Height: double? { get; set; }
+NuxPdf.Layout.Chart.Horizontal: bool? { get; set; }
+NuxPdf.Layout.Chart.LabelFormat: string? { get; set; }
+NuxPdf.Layout.Chart.Line<T>(string? title, IEnumerable<T> items, Func<T, object?> label, Func<T, object?>? value = null): static Chart<T>
+NuxPdf.Layout.Chart.OtherText: string { get; set; }
+NuxPdf.Layout.Chart.Pie<T>(string? title, IEnumerable<T> items, Func<T, object?> label, Func<T, object?> value): static Chart<T>
+NuxPdf.Layout.Chart.SpaceAfter: double { get; set; }
+NuxPdf.Layout.Chart.SpaceBefore: double { get; set; }
+NuxPdf.Layout.Chart.Stacked: bool { get; set; }
+NuxPdf.Layout.Chart.Title: string? { get; set; }
+NuxPdf.Layout.Chart.ValueRange: ValueTuple<double, double>? { get; set; }
+NuxPdf.Layout.Chart.ValueTitle: string? { get; set; }
+NuxPdf.Layout.Chart.Width: double? { get; set; }
+NuxPdf.Layout.Chart: abstract class : Block, in NuxPdf
+NuxPdf.Layout.Chart<T>.AddSeries(string name, Func<T, object?> value): Chart<T>
+NuxPdf.Layout.Chart<T>: sealed class : Chart, in NuxPdf
 NuxPdf.Layout.CheckBox.IsChecked: bool { get; set; }
 NuxPdf.Layout.CheckBox.new(string name)
 NuxPdf.Layout.CheckBox: sealed class : FormField, in NuxPdf
@@ -120,6 +146,7 @@ NuxPdf.Layout.LayoutWarning.Source: object? { get; }
 NuxPdf.Layout.LayoutWarning.ToString(): override string
 NuxPdf.Layout.LayoutWarning: sealed class : IEquatable<LayoutWarning>, in NuxPdf
 NuxPdf.Layout.LayoutWarningKind.BarcodeTooSmall = 12
+NuxPdf.Layout.LayoutWarningKind.ChartIncomplete = 15
 NuxPdf.Layout.LayoutWarningKind.ColumnTooNarrow = 11
 NuxPdf.Layout.LayoutWarningKind.ColumnWithoutRoom = 6
 NuxPdf.Layout.LayoutWarningKind.ContentClipped = 0
@@ -650,6 +677,7 @@ NuxPdf.PdfGraphics.BeginMarkedContent(PdfStructureElement element): void
 NuxPdf.PdfGraphics.ClipRectangle(double x, double y, double width, double height): void
 NuxPdf.PdfGraphics.Dispose(): void
 NuxPdf.PdfGraphics.DrawBarcode(string value, BarcodeType type, double x, double y, double width, double height, bool showText = true): void
+NuxPdf.PdfGraphics.DrawChart(Chart chart, double x, double y, double width, double height, PdfFontFamily? font = null): void
 NuxPdf.PdfGraphics.DrawEllipse(PdfPen? pen, PdfColor? fill, double x, double y, double width, double height): void
 NuxPdf.PdfGraphics.DrawImage(PdfImage image, double x, double y, double width): double
 NuxPdf.PdfGraphics.DrawImage(PdfImage image, double x, double y, double width, double height): void
@@ -828,6 +856,7 @@ NuxPdf.PdfWarning: sealed class : IEquatable<PdfWarning>, in NuxPdf
 NuxPdf.PdfWarningKind.AnnotationsNotDrawn = 24
 NuxPdf.PdfWarningKind.AttachmentsNotImported = 16
 NuxPdf.PdfWarningKind.BarcodeTooSmall = 26
+NuxPdf.PdfWarningKind.ChartIncomplete = 27
 NuxPdf.PdfWarningKind.CrossReferenceRebuilt = 1
 NuxPdf.PdfWarningKind.EntryLost = 25
 NuxPdf.PdfWarningKind.FieldNotDrawn = 22

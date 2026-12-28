@@ -1,0 +1,199 @@
+---
+title: Charts
+description: Bar charts, line charts and pies in a PDF with NuxPdf, made from a list of your own objects in one line, also in the rows of a table.
+order: 57
+---
+
+# Charts
+
+`section.AddBarChart("Sales by month, in dollars", sales, sale => sale.Month, sale => sale.Amount)` is a whole chart: the title, the
+objects, what stands beneath each bar, and the value. The axis, the numbers, the names, the colors, the legend and a description for screen
+readers come by themselves. A chart is drawn as shapes and text, so it is sharp at any size and its words can be searched.
+
+| For | Use |
+|---|---|
+| Comparing: months, products, answers | `AddBarChart` |
+| How something changes over time, or many values | `AddLineChart` |
+| The parts of a whole, up to about six | `AddPieChart` |
+
+The three calls work in a section, a table cell, a header and a footer, and in a text frame as `frame.Content.AddBarChart(...)`.
+`page.Graphics.DrawChart` draws one at a fixed place.
+
+## Bars from a list of objects
+
+```csharp sample=MonthlySalesAsBars
+using System.Globalization;
+using NuxPdf;
+using NuxPdf.Layout;
+
+decimal[] amounts = [41200, 38900, 45100, 47800, 52300, 49600, 44100, 39800, 51200, 56700, 61900, 74300];
+var sales = amounts.Select((amount, i) => new Sale(new DateOnly(2027, i + 1, 1), amount)).ToList();
+
+// The language of the document is that of the numbers and dates in a chart.
+var doc = new Document { Title = "Sales in 2027", Language = "en-US" };
+var section = doc.AddSection();
+section.AddHeading("Sales in 2027");
+// Say in the title what the values are. The rest comes by itself.
+section.AddBarChart("Sales by month, in dollars", sales, sale => sale.Month, sale => sale.Amount);
+
+doc.Save("sales-chart.pdf");
+// Empty when every name had room.
+foreach (var warning in doc.Warnings) Console.WriteLine(warning);
+
+public record Sale(DateOnly Month, decimal Amount);
+```
+
+- A value is a number of any type, or `null` where there is none. Anything else is refused with the number of the object: convert text first.
+- A label is a text, a date or a number. Bars keep the order of the list: sort it before.
+- **Bars always start at 0**, so that twice the height is twice the value. Where each bar has room for its value, it stands there, and there is no axis.
+- Names stand beneath the bars, on up to three lines. Where one has no room, **the bars run from left to right**, with the names beside them.
+  `chart.Horizontal = true` or `false` decides it. Dates and numbers never do that: every second or third one is shown instead.
+
+## Several lines, and several bars
+
+```csharp sample=LinesAndGroupedBars
+using System.Globalization;
+using NuxPdf;
+using NuxPdf.Layout;
+
+// A null is a day without a value: a gap in the line.
+var days = Enumerable.Range(0, 60).Select(i => new Day(new DateOnly(2027, 3, 1).AddDays(i), 300 + 4 * i + i % 7 * 20,
+    i is > 20 and < 25 ? null : 150 + 6 * i)).ToList();
+var quarters = new[] { new Quarter("Q1", 120, 80), new Quarter("Q2", 135, 92), new Quarter("Q3", 128, 110), new Quarter("Q4", 160, 121) };
+
+var doc = new Document { Title = "Visitors and orders", Language = "en-US" };
+var section = doc.AddSection();
+// Several values of each object: leave the value out, and add each with its name for the legend.
+section.AddLineChart("Visitors a day", days, day => day.Date)
+    .AddSeries("Shop", day => day.Shop)
+    .AddSeries("Website", day => day.Website);
+
+section.AddBarChart("Orders by region", quarters, quarter => quarter.Name)
+    .AddSeries("North", quarter => quarter.North)
+    .AddSeries("South", quarter => quarter.South);
+
+// The same on each other: each bar is the sum.
+var together = section.AddBarChart("Orders of both regions", quarters, quarter => quarter.Name, height: 150);
+together.AddSeries("North", quarter => quarter.North).AddSeries("South", quarter => quarter.South);
+together.Stacked = true;
+
+doc.Save("visitors-and-orders.pdf");
+foreach (var warning in doc.Warnings) Console.WriteLine(warning);
+
+public record Day(DateOnly Date, int Shop, int? Website);
+public record Quarter(string Name, int North, int South);
+```
+
+- Of a line, dates and numbers stand as far apart as they are, sorted; texts stand side by side in the order given.
+- A line starts above 0 where 0 would press it flat. Give `chart.ValueRange = (0, 500)` for an axis of your own.
+- A line with more points than the paper can show is thinned: its highest and lowest points stay.
+- Up to six series have a color of their own. Up to 40 points, lines also have markers of different shape, and beyond that dashes.
+- For `Stacked`, take three series or fewer where the page may be printed in black and white: more are hard to tell apart in gray.
+
+## A pie, and a chart at a fixed place
+
+```csharp sample=APieInADocumentAndOnAPage
+using System.Globalization;
+using NuxPdf;
+using NuxPdf.Layout;
+
+(string Name, decimal Amount)[] costs =
+    [("Salaries", 412000), ("Materials", 158000), ("Rent", 96000), ("Marketing", 61000), ("Travel", 23500), ("Software", 18400), ("Insurance", 11200), ("Training", 5200)];
+
+var doc = new Document { Title = "Costs of the year", Language = "en-US" };
+var pie = doc.AddSection().AddPieChart("Costs of the year", costs, cost => cost.Name, cost => cost.Amount);
+pie.Format = "C0";
+doc.Save("costs.pdf");
+foreach (var warning in doc.Warnings) Console.WriteLine(warning);
+
+// At a fixed place: the left and the top edge, the width and the height, in points.
+var pdf = new PdfDocument();
+var page = pdf.AddPage(PageSize.Letter);
+page.Graphics.DrawChart(Chart.Pie("Costs of the year", costs, cost => cost.Name, cost => cost.Amount), 72, 72, 300, 180);
+pdf.Save("costs-at-a-fixed-place.pdf");
+foreach (var warning in pdf.Warnings) Console.WriteLine(warning);
+```
+
+- Each slice has its name, its value and its share beside the pie. The shares have a decimal where whole percents would not add up to 100.
+- Of more than six slices the five largest stay, and the rest is one, "Other (3)".
+- A value below 0 has no slice. It is listed with a dash, and a warning says so: use a bar chart.
+- `DrawChart` tags nothing by itself. In a file for a screen reader, draw it
+  [between `BeginMarkedContent` and `EndMarkedContent`](accessibility.md#tag-what-you-draw-yourself).
+
+## A chart in each row of a table
+
+```csharp sample=AChartInEachRow
+using System.Globalization;
+using NuxPdf;
+using NuxPdf.Layout;
+
+var products = new List<Product>
+{
+    new("Desk lamp", 18.50m, [42, 45, 40, 51, 58, 62]),
+    new("Office chair", 149m, [90, 96, 88, 101, 120, 134]),
+    new("Notebook, A5", 3.20m, [12, 9, 15, 11, 8, 10]),
+};
+// The same range for each chart, or a small bar in one row would be as high as a large one in the next.
+int highest = products.Max(product => product.Sold.Max());
+
+var doc = new Document { Title = "Products", Language = "en-US" };
+var table = doc.AddSection().AddTable<Product>(CultureInfo.GetCultureInfo("en-US"));
+table.AddColumn("Product", product => product.Name);
+table.AddColumn("Price", product => product.Price, "C2", width: 70);
+table.AddColumn("Sold, January to June", (cell, product) =>
+{
+    // So low a chart is its bars alone.
+    var chart = cell.AddBarChart(null, product.Sold.Index(), month => month.Index + 1, month => month.Item, height: 30);
+    chart.ValueRange = (0, highest);
+    chart.AltText = $"{product.Name}: {product.Sold[0]} sold in January and {product.Sold[^1]} in June";
+}, width: 160);
+table.AddRows(products);
+
+doc.Save("products-with-charts.pdf");
+foreach (var warning in doc.Warnings) Console.WriteLine(warning);
+
+public record Product(string Name, decimal Price, int[] Sold);
+```
+
+- **Give all the charts one `ValueRange`.** Each has an axis of its own otherwise, and the rows cannot be compared by eye.
+- Below 56 points of height or 100 of width a chart is its bars, line or pie alone, without a word. Say in `AltText` what it shows.
+
+## The settings
+
+All of them are optional, and set on what the call returns: `var chart = section.AddBarChart(...); chart.Format = "C0";`.
+
+| Setting | What it does |
+|---|---|
+| `Format` | How values are written: `"C0"`, `"P0"`, `"0.0"`. Without it, with the decimals that three digits need: 12.5, but 1,235 |
+| `LabelFormat` | How dates and numbers beneath the chart are written: `"MMM yyyy"` |
+| `Culture` | The culture of both. Without it, **that of `doc.Language`**, which is `en-US` until you set it, and never that of the computer |
+| `ValueTitle` | A small line above the axis, such as `"EUR"` |
+| `ValueRange` | The least the axis reaches: `(0, 200)` |
+| `Stacked`, `Horizontal` | Bars on each other; bars from left to right |
+| `Colors` | A list of `PdfColor`, one for each series or slice |
+| `EmptyText`, `OtherText` | "No data" in a chart without values, and "Other" in a pie |
+| `Width`, `Height`, `Alignment`, `SpaceBefore`, `SpaceAfter`, `AltText` | As for an image. Without a width a chart is as wide as the room |
+
+**In a document that is not in English** set `doc.Language`, and also `EmptyText`, `OtherText` and `AltText`: the words "No data" and "Other", and
+the first words of the description, "Bar chart", are English.
+
+## What screen readers say
+
+A chart is one figure. Its description has the kind, the title and every value, up to 30 values, and of more the first, the last, the lowest
+and the highest. A sentence of yours in `AltText` that says what the chart shows is better: "Sales rose from March on and were highest in December."
+
+## When there is no room
+
+A chart is always drawn. `doc.Warnings`, or `pdf.Warnings` for `DrawChart`, then has one warning of the kind `ChartIncomplete` for it, which says all
+that is not shown and what to change: names that were cut or left out, a chart too low for its values, more series than colors, a value below 0 in a pie.
+
+A chart that is higher than the page has room for is made lower. One without a `Height` is also made lower, by up to a quarter, so that it can be on one page with the
+heading above it.
+
+## Not supported
+
+- Other kinds: areas, rings, points without a line, two axes, a line over bars, 3D.
+- Settings for the font, the lines and the distances. The font is that of the text around the chart, a little smaller.
+- A dark background: the colors are made for white paper.
+- Slanted names, and names inside the lines or slices.
+- An RTF file has the description in place of the chart.

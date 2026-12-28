@@ -336,6 +336,10 @@ internal sealed class RtfWriter
         // Blank space and a rule after a paragraph that is kept with the next are kept with the next too, as in the PDF:
         // where they are no taller than a quarter of the room a page has for text. So is a paragraph without text.
         bool kept = false;
+        // RTF has no drawing that every word processor shows: what a screen reader says of a chart, all its values where they are few, stands in its place.
+        if (blocks.Any(static block => block is Chart))
+            blocks = [.. blocks.Select(block => block is Chart chart
+                ? new Paragraph(chart.DescriptionIn(chart.AreaIn(width, style, _doc.Language))) { SpaceBefore = chart.SpaceBefore, SpaceAfter = chart.SpaceAfter } : block)];
         // A form field is the paragraphs that it is in the PDF.
         if (blocks.Any(static block => block is FormField))
             blocks = blocks.SelectMany(block =>

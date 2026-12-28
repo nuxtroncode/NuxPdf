@@ -84,12 +84,19 @@ internal sealed class PageContent
     }
 
     /// <summary>An image, with the rectangle it is drawn in.</summary>
+    /// <summary>A filled shape that is not a rectangle, with the ends of its lines and curves.</summary>
+    public sealed record Shape(List<(double X, double Y)> Points, PdfColor Color, string? Artifact)
+    {
+        public PdfRect Area => Bounds(Points);
+    }
+
     public sealed record Picture(PdfRect Area, string Tag, string? Artifact);
 
     public List<Text> Texts { get; } = new();
     public List<Line> Lines { get; } = new();
     public List<Fill> Fills { get; } = new();
     public List<Picture> Pictures { get; } = new();
+    public List<Shape> Shapes { get; } = new();
     /// <summary>All of these in the order they are drawn: what comes later covers what came before.</summary>
     public List<object> InOrder { get; } = new();
     /// <summary>The size of the paper: the page's /MediaBox.</summary>
@@ -126,6 +133,8 @@ internal sealed class PageContent
     public string AllText => string.Join(" ", Texts.Select(text => text.Shown));
 
     public static PageContent Of(PdfPage page) => new(page);
+    /// <summary>As <see cref="Of"/>, for a page whose outlines of circles do not matter: they are passed over, and not refused.</summary>
+    public static PageContent WithoutCircles(PdfPage page) => new(page, circles: false);
 
     /// <summary>The pages of a saved file.</summary>
     public static List<PageContent> OfAll(byte[] pdf) => PdfDocument.Open(pdf).Pages.Select(Of).ToList();
@@ -174,8 +183,11 @@ internal sealed class PageContent
     private readonly double _left;
     private readonly Dictionary<string, FontInfo> _fonts = new();
 
-    private PageContent(PdfPage page)
+    private readonly bool _circles;
+
+    private PageContent(PdfPage page, bool circles = true)
     {
+        _circles = circles;
         _page = page;
         var box = page.Dictionary.GetArray("MediaBox") ?? throw new InvalidDataException("The page has no /MediaBox.");
         if (page.Dictionary.GetInt("Rotate") != 0) throw new NotSupportedException("A page with /Rotate is not read.");
@@ -208,7 +220,7 @@ internal sealed class PageContent
         var operands = new List<object>();
         // The path that is being built: each part is a rectangle or a row of points joined by straight lines.
         var path = new List<(bool IsRectangle, List<(double X, double Y)> Points)>();
-        bool clipNext = false;
+        bool clipNext = false, curved = false;
         Matrix textMatrix = Matrix.Identity, lineMatrix = Matrix.Identity;
         bool inText = false;
 
@@ -218,12 +230,18 @@ internal sealed class PageContent
 
         void EndPath(bool stroke, bool fill)
         {
+            if (stroke && !fill && curved && _circles) throw new NotSupportedException("A line along a curve is not read.");
+            if (stroke && !fill && curved) path.Clear();
             foreach (var (isRectangle, points) in path)
             {
                 var onPaper = points.Select(point => OnPaper(state.Ctm, point.X, point.Y)).ToList();
                 if (fill)
                 {
-                    if (!isRectangle) throw new NotSupportedException("A filled shape that is not a rectangle is not read.");
+                    if (!isRectangle)
+                    {
+                        Shapes.Add(new Shape(onPaper, state.FillColor, Artifact()));
+                        continue;
+                    }
                     Fills.Add(new Fill(Bounds(onPaper), state.FillColor, Artifact()) { Clip = state.Clip });
                     InOrder.Add(Fills[^1]);
                 }
@@ -249,6 +267,7 @@ internal sealed class PageContent
                 clipNext = false;
             }
             path.Clear();
+            curved = false;
         }
 
         void Show(IEnumerable<object> parts)
@@ -317,6 +336,8 @@ internal sealed class PageContent
                     if (path.Count == 0 || path[^1].IsRectangle) throw new InvalidDataException("l without a point to start from.");
                     path[^1].Points.Add((Number(0), Number(1)));
                     break;
+                // Of a curve only its end is kept, which is enough for a filled shape.
+                case "c": operands.RemoveRange(0, 4); curved = true; goto case "l";
                 case "h":
                     if (path.Count > 0 && !path[^1].IsRectangle) path[^1].Points.Add(path[^1].Points[0]);
                     break;

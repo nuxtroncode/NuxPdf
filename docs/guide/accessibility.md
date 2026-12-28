@@ -49,7 +49,7 @@ doc.Save("accessible.pdf");
 - An `altText` for every picture that tells the reader something. A picture without one counts as
   decoration: it gets no tag, a screen reader skips it, and nothing warns of it. A document that
   holds nothing but such pictures is still saved with tags. A
-  [barcode or a QR code](barcodes.md) without one is read as "Barcode: " or "QR code: " and what it holds.
+  [barcode or a QR code](barcodes.md) without one is read as "Barcode: " or "QR code: " and what it holds, and a [chart](charts.md) as its title and its values.
 - A header row for every table of data, made with `AddHeaderRow`.
 - What each form field is for, where neither a `Label` nor the text beside the field in its line says it, as in a table: its `Description`.
 - An embedded font. The built-in fonts and fonts from your own files are embedded. The standard

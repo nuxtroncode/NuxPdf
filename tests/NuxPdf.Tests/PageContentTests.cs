@@ -213,7 +213,9 @@ public static class PageContentTests
         // A wrong position is worse than no position, so nothing is skipped over.
         Assert.Throws<NotSupportedException>(() => Page("0 0 m 10 10 20 20 30 0 c S\n"));
         Assert.Throws<NotSupportedException>(() => Page("0 0 m 10 0 l 10 10 l h W n\n"));
-        Assert.Throws<NotSupportedException>(() => Page("0 0 m 10 0 l 10 10 l f\n"));
+        // A filled shape is read, by the ends of its lines and curves.
+        Equal(new PdfRect(0, 782, 10, 10), Page("0 0 m 10 0 l 10 10 l f\n").Shapes.Single().Area);
+        Equal(1, Page("0 0 m 10 10 20 20 30 0 c h f\n").Shapes.Count);
         Assert.Throws<NotSupportedException>(() => Page("BT /F1 12 Tf 0.9 0.1 -0.1 0.9 72 700 Tm (tilted) Tj ET\n"));
         Assert.Throws<InvalidDataException>(() => Page("q 1 0 0 1 0 0 cm\n"));
         Assert.Throws<InvalidDataException>(() => Page("/P <</MCID 0>> BDC\n"));

@@ -19,7 +19,7 @@ public static class Parts
     [
         // The tests that lay out random documents, those that say whether this run may be a quick one, and some
         // that take long, to make the parts about equal in a quick run. In a full run this is the longest part.
-        new("random", "*+Random*", "FootnoteRandomTests", "CarriedRowsRandomTests", "LongRunTests", "DamagedFileTests", "FlattenPinnedTests", "LayerImportTests", "IndependentReaderTests", "Reference*"),
+        new("random", "*+Random*", "FootnoteRandomTests", "CarriedRowsRandomTests", "ChartRandomTests", "LongRunTests", "DamagedFileTests", "FlattenPinnedTests", "LayerImportTests", "IndependentReaderTests", "Reference*"),
         // Protected files, and some that take long. The classes named ProtectionKept* hold most of it: xUnit runs the
         // tests of one class one after another, so they are several classes, which it runs beside each other.
         new("files", "ProtectionKept*", "TurnedCombAndSpacedTests", "CombAndSpacedTests", "CryptFilterTests", "ConcurrencyTests",

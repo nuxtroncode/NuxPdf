@@ -1,6 +1,8 @@
 using System.Collections.Immutable;
 using System.Text;
 using NuxPdf.Barcodes;
+using NuxPdf.Charts;
+using NuxPdf.Layout;
 using NuxPdf.Objects;
 
 namespace NuxPdf;
@@ -350,6 +352,9 @@ public sealed class PdfGraphics : IDisposable
     /// </summary>
     /// <exception cref="ObjectDisposedException">The graphics object has been disposed.</exception>
     public void Restore() { using var turn = Begin(); if (!_saved.IsEmpty) { _saved = _saved.Pop(out _changed); Op("Q"); } }
+
+    /// <summary>Rounds the corners of the lines drawn until the next <see cref="Restore"/>. A sharp corner has a point otherwise, which reaches beyond it by more than the line is wide.</summary>
+    internal void RoundCorners() { using var turn = Begin(); Op("1 j"); }
 
     /// <summary>
     /// Moves the origin, so that what is drawn afterwards is <paramref name="offsetX"/> points further right and
@@ -1001,6 +1006,42 @@ public sealed class PdfGraphics : IDisposable
             }
             return 0;
         });
+    }
+
+    /// <summary>
+    /// Draws a chart in a rectangle, given by its top-left corner, its width and its height in points: <c>page.Graphics.DrawChart(Chart.Pie("Costs", costs,
+    /// c => c.Name, c => c.Amount), 72, 72, 300, 180);</c>.
+    /// </summary>
+    /// <remarks>
+    /// <para>What has no room in it, such as a long name, is in <see cref="PdfDocument.Warnings"/> (<see cref="PdfWarningKind.ChartIncomplete"/>). The size, the alignment, the
+    /// spaces and the <see cref="Chart.AltText"/> of the chart are for one in a layout document and make no difference here. Numbers and dates are in <see cref="PdfDocument.Language"/> unless
+    /// <see cref="Chart.Culture"/> is set.</para>
+    /// <para>Its text is read, in the order it is drawn in. For a figure with a description draw it between <see cref="BeginMarkedContent"/> and
+    /// <see cref="EndMarkedContent"/>. <see cref="BlockContainer.AddBarChart{T}"/> does that by itself.</para>
+    /// </remarks>
+    /// <param name="chart">The chart, made with <see cref="Chart.Bar{T}"/>, <see cref="Chart.Line{T}"/> or <see cref="Chart.Pie{T}"/>.</param>
+    /// <param name="x">The left edge of the rectangle.</param>
+    /// <param name="y">The top edge of the rectangle.</param>
+    /// <param name="width">How wide the rectangle is.</param>
+    /// <param name="height">How high the rectangle is.</param>
+    /// <param name="font">The font of its text, or null for Arimo.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="chart"/> is null. Nothing is drawn.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A size is below 0, or a number is not one that a page can hold. Nothing is drawn.</exception>
+    /// <exception cref="InvalidOperationException"><paramref name="font"/> is null and NuxPdf.Fonts.dll, which holds Arimo, is not deployed with the application. Nothing is drawn.</exception>
+    public void DrawChart(Chart chart, double x, double y, double width, double height, PdfFontFamily? font = null)
+    {
+        using var turn = Begin();
+        ArgumentNullException.ThrowIfNull(chart);
+        GivenNumber.Place(x, "The left edge of a chart", nameof(x));
+        GivenNumber.Place(y, "The top edge of a chart", nameof(y));
+        GivenNumber.Size(width, "The width of a chart", nameof(width));
+        GivenNumber.Size(height, "The height of a chart", nameof(height));
+        var area = new ChartArea(width, height, font ?? PdfFontFamily.Arimo, 10, PdfColor.Black, _page.Document.Language);
+        Save();
+        Translate(x, y);
+        string? message = chart.Draw(this, area);
+        Restore();
+        if (message != null) _page.Document.ChartIsIncomplete(_page, message);
     }
 
     /// <summary>Paints a rectangle white and begins to draw in black, in units of the size of a part of a code. Ends with the next Q.</summary>

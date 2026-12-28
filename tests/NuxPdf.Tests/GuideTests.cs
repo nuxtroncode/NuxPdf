@@ -740,6 +740,38 @@ public static class GuideTests
             Close(29 * 1.92, codes[1].Width, 0.01, "a QR code has its usual width too");
             Equal("4006381333931|SHELF:A-07|4006381333948|SHELF:C-12", TextsOfCodes(run, "stock.pdf", [.. codes]));
         },
+        ["MonthlySalesAsBars"] = run =>
+        {
+            Equal("", run.Printed["MonthlySalesAsBars"], "warnings;");
+            var page = PageContent.Of(run.Open("sales-chart.pdf").Pages.Single());
+            Equal(12, page.Fills.Count, "a bar for each month");
+            Equal("Sales in 2027|Sales by month, in dollars|41,200|38,900", string.Join("|", page.Texts.Take(4).Select(text => text.Value)));
+            Equal("Jan|2027|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec", string.Join("|", page.Texts.TakeLast(13).Select(text => text.Value)));
+        },
+        ["LinesAndGroupedBars"] = run =>
+        {
+            Equal("", run.Printed["LinesAndGroupedBars"], "warnings;");
+            var pages = run.Open("visitors-and-orders.pdf").Pages.Select(PageContent.Of).ToList();
+            True(pages.SelectMany(page => page.Texts).Count(text => text.Value == "North") == 2 && pages.SelectMany(page => page.Texts).Any(text => text.Value == "Website"), "the legends");
+            Equal(2 * (2 + 8), pages.Sum(page => page.Fills.Count), "the bars, and two squares in each of two legends");
+        },
+        ["AChartInEachRow"] = run =>
+        {
+            Equal("", run.Printed["AChartInEachRow"], "warnings;");
+            var bars = PageContent.Of(run.Open("products-with-charts.pdf").Pages.Single()).Fills.Where(fill => fill.Color.B > 0.7 && fill.Color.R < 0.2).ToList();
+            Equal(18, bars.Count);
+            True(Math.Abs(bars[11].Area.Height / bars[0].Area.Height - 134.0 / 42) < 0.02, "a bar of one row can be compared with that of another");
+        },
+        ["APieInADocumentAndOnAPage"] = run =>
+        {
+            Equal("", run.Printed["APieInADocumentAndOnAPage"], "warnings;");
+            foreach (var (file, salaries) in new[] { ("costs.pdf", "$412,000"), ("costs-at-a-fixed-place.pdf", "412,000") })
+            {
+                var page = PageContent.Of(run.Open(file).Pages.Single());
+                Equal(6, page.Shapes.Count, "slices");
+                True(page.Texts.Any(text => text.Value == salaries) && page.Texts.Any(text => text.Value == "Other (3)"), string.Join("|", page.Texts.Select(text => text.Value)));
+            }
+        },
         ["CodesAtAFixedPlace"] = run =>
         {
             var pdf = run.Open("parcel.pdf");

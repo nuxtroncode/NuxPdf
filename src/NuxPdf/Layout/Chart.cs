@@ -1,0 +1,238 @@
+using System.Globalization;
+using NuxPdf.Charts;
+
+namespace NuxPdf.Layout;
+
+/// <summary>
+/// A bar chart, a line chart or a pie, made from the objects of a program. <see cref="BlockContainer.AddBarChart{T}"/>,
+/// <see cref="BlockContainer.AddLineChart{T}"/> and <see cref="BlockContainer.AddPieChart{T}"/> make one and add it. The axis, the numbers, the names,
+/// the colors and the legend need no settings; the properties change what is not wanted as it is.
+/// </summary>
+/// <remarks>
+/// A chart is drawn as shapes and text, not as a picture, on the paper as it is: its colors are made for a white or very light one. What had no room
+/// in it, such as a long name, is in <see cref="Document.Warnings"/> (<see cref="LayoutWarningKind.ChartIncomplete"/>). Lower than 56 points
+/// or narrower than 100 it is the bars, the line or the pie alone, without a text.
+/// </remarks>
+public abstract class Chart : Block
+{
+    private protected Chart(ChartKind kind, string? title) => (Kind, Title) = (kind, title);
+
+    /// <summary>The line above the chart, or null for none. Say in it what the values are: "Sales in 2027, in euros".</summary>
+    public string? Title { get; set; }
+    /// <summary>What the values are, such as "EUR": a small line above their axis. Null, as it is unless it is set, for none. A pie does not show it.</summary>
+    public string? ValueTitle { get; set; }
+    /// <summary>
+    /// How the values are written, as a format of .NET: "C0" for money, "P0" for shares, "0.0" for one decimal. Null, as it is unless it is
+    /// set, for as many decimals as the values need to have three digits, so 12.5 stays and 1,234.5 is written 1,235. From ten million on, and
+    /// below a thousandth, the axis is then written in millions or thousandths, for example, and says so.
+    /// </summary>
+    /// <exception cref="ArgumentException">The value is no format for a number.</exception>
+    public string? Format
+    {
+        get => _format;
+        set => _format = value is null || Fits(value, 1.5) ? value : throw new ArgumentException($"\"{value}\" is not a format for the values of a chart, which are numbers with decimals. Use one such as \"N0\", \"C2\" or \"0.0\".", nameof(value));
+    }
+    private string? _format;
+    /// <summary>
+    /// How the dates or numbers that the values belong to are written, such as "MMM yyyy". Null, as it is unless it is set, lets the chart
+    /// choose: "Jan" with the year beneath it, for example. A label that is a text stays as it is.
+    /// </summary>
+    /// <exception cref="ArgumentException">The labels of the chart cannot be written in this format.</exception>
+    public string? LabelFormat
+    {
+        get => _labelFormat;
+        set
+        {
+            // The axis of a line chart has numbers between those that were given.
+            object? label = Labels.Find(static one => one is IFormattable);
+            if (value != null && label != null && !Fits(value, Kind == ChartKind.Line && ChartLabels.Number(label) is { } number ? number : label))
+                throw new ArgumentException($"\"{value}\" is not a format for the labels of this chart, which are of the type {label.GetType().Name}.", nameof(value));
+            _labelFormat = value;
+        }
+    }
+    private string? _labelFormat;
+    /// <summary>
+    /// How numbers and dates are written: <c>CultureInfo.GetCultureInfo("de-DE")</c>. Null, as it is unless it is set, for the language of the
+    /// document (<see cref="Document.Language"/>). The culture of the computer makes no difference.
+    /// </summary>
+    public CultureInfo? Culture { get; set; }
+    /// <summary>
+    /// The colors of the series, or of the slices of a pie, in their order. Null, as it is unless it is set, for six that people with color
+    /// blindness can tell apart too. With fewer colors than series they begin again.
+    /// </summary>
+    /// <exception cref="ArgumentException">The list is empty.</exception>
+    public IReadOnlyList<PdfColor>? Colors
+    {
+        get => _colors;
+        set => _colors = value is null ? null : value.Count > 0 ? Array.AsReadOnly(value.ToArray()) : throw new ArgumentException("There is no color in the list. Give one or more, or null for the usual ones.", nameof(value));
+    }
+    private IReadOnlyList<PdfColor>? _colors;
+    /// <summary>Whether the bars of several series stand on each other, and not side by side. It is false unless it is set. A line chart and a pie pass over it.</summary>
+    public bool Stacked { get; set; }
+    /// <summary>
+    /// Whether the bars run from left to right, with their names beside them. Null, as it is unless it is set, does that where the names have no room beneath
+    /// upright bars. A line chart and a pie pass over it.
+    /// </summary>
+    public bool? Horizontal { get; set; }
+    /// <summary>
+    /// The values that the axis reaches at least, from the lower to the higher, so that several charts can be compared: give those in the rows of a table the
+    /// same, <c>chart.ValueRange = (0, 200)</c>. Null, as it is unless it is set, for an axis that suits the values. Where a value is beyond the range, the axis goes on to
+    /// it. Bars always start at 0. With a range the axis is always shown, and no value on its bar. A pie passes over it.
+    /// </summary>
+    /// <exception cref="ArgumentException">The first number is not below the second, or one of them is not a number that is finite.</exception>
+    public (double From, double To)? ValueRange
+    {
+        get => _valueRange;
+        set => _valueRange = value is not { } range || double.IsFinite(range.From) && double.IsFinite(range.To) && range.From < range.To ? value
+            : throw new ArgumentException(string.Create(CultureInfo.InvariantCulture, $"The range of the values goes from {range.From} to {range.To}. Give two finite numbers, the lower one first."), nameof(value));
+    }
+    private (double From, double To)? _valueRange;
+
+    /// <summary>What stands in a chart without values: "No data" unless it is set. Change it in a document that is not in English.</summary>
+    /// <exception cref="ArgumentNullException">The value is null.</exception>
+    public string EmptyText { get => _emptyText; set => _emptyText = value ?? throw new ArgumentNullException(nameof(value)); }
+    private string _emptyText = "No data";
+    /// <summary>
+    /// The name of the last slice of a pie with more than six: the five largest stay, and this one holds the rest, "Other (3)". It is "Other"
+    /// unless it is set. Change it in a document that is not in English.
+    /// </summary>
+    /// <exception cref="ArgumentNullException">The value is null.</exception>
+    public string OtherText { get => _otherText; set => _otherText = value ?? throw new ArgumentNullException(nameof(value)); }
+    private string _otherText = "Other";
+
+    /// <summary>How wide the chart is in points. When null it is as wide as the room. It is made narrower where the cell, the frame or the page has less room.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is below 0 or not a number.</exception>
+    public double? Width { get => _width; set => _width = CheckWidth(value, nameof(value)); }
+    private double? _width;
+    internal static double? CheckWidth(double? width, string parameter) => width is { } given ? GivenNumber.SizeOrEndless(given, "The width of a chart", parameter) : null;
+    /// <summary>
+    /// How high the chart is in points, with its title, legend and names. When null, a height that suits its width, and for bars that run to the right one with room for every
+    /// name. It is made lower where a page has less room, and when it is null also, by a quarter at most, where the chart could otherwise
+    /// not be on a page with the heading that is kept with it.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is below 0, above 2,147,483,647 or not a number.</exception>
+    public double? Height { get => _height; set => _height = CheckHeight(value, nameof(value)); }
+    private double? _height;
+    internal static double? CheckHeight(double? height, string parameter) => GivenNumber.Size(height, "The height of a chart", parameter);
+    internal override bool MakesRoom => Height is null;
+    /// <summary>
+    /// What screen readers read aloud, and what an RTF file has in place of the chart. When null or blank, that is the kind of chart, its title and
+    /// its values, or of more than 30 values the first, the last, the lowest and the highest. Its first words are English, "Bar chart": set it, in the
+    /// language of the document, in one that is not.
+    /// </summary>
+    public string? AltText { get; set; }
+    /// <summary>
+    /// Whether the chart is at the left (the default), in the middle or at the right of the room it has, where it is narrower than that.
+    /// <see cref="TextAlignment.Justify"/> counts as left.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="TextAlignment"/>.</exception>
+    public TextAlignment Alignment { get => _alignment; set => _alignment = GivenNumber.OneOf(value, "The alignment of a chart", nameof(value)); }
+    private TextAlignment _alignment = TextAlignment.Left;
+    /// <summary>
+    /// Space above the chart in points, 0 unless it is set. It is left out at the top of a page, and where the chart is the first thing in a
+    /// table cell or a text frame.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is less than -2,147,483,647 or not a number.</exception>
+    public double SpaceBefore { get => _spaceBefore; set => _spaceBefore = GivenNumber.Space(value, "The space above a chart", nameof(value)); }
+    private double _spaceBefore;
+    /// <summary>Space beneath the chart in points, 12 unless it is set.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is less than -2,147,483,647 or not a number.</exception>
+    public double SpaceAfter { get => _spaceAfter; set => _spaceAfter = GivenNumber.Space(value, "The space beneath a chart", nameof(value)); }
+    private double _spaceAfter = 12;
+
+    /// <summary>Makes a bar chart that is in no document yet, for <see cref="PdfGraphics.DrawChart"/>.</summary>
+    /// <param name="title">The line above the chart, or null for none.</param>
+    /// <param name="items">The objects, one for each bar. They are read once, here.</param>
+    /// <param name="label">What stands beneath the bar of an object: a text, a date or a number.</param>
+    /// <param name="value">The value of an object, a number, or null where it has none. Leave it out where <see cref="Chart{T}.AddSeries"/> follows.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="items"/> or <paramref name="label"/> is null.</exception>
+    /// <exception cref="ArgumentException">A value is not a number, or not a finite one. The message has the number of the object.</exception>
+    public static Chart<T> Bar<T>(string? title, IEnumerable<T> items, Func<T, object?> label, Func<T, object?>? value = null) => new(ChartKind.Bar, title, items, label, value);
+    /// <summary>Makes a line chart that is in no document yet, for <see cref="PdfGraphics.DrawChart"/>.</summary>
+    /// <param name="title">The line above the chart, or null for none.</param>
+    /// <param name="items">The objects, one for each point. They are read once, here.</param>
+    /// <param name="label">What stands beneath the point of an object: a date, a number or a text.</param>
+    /// <param name="value">The value of an object, a number, or null for a gap. Leave it out where <see cref="Chart{T}.AddSeries"/> follows.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="items"/> or <paramref name="label"/> is null.</exception>
+    /// <exception cref="ArgumentException">A value is not a number, or not a finite one. The message has the number of the object.</exception>
+    public static Chart<T> Line<T>(string? title, IEnumerable<T> items, Func<T, object?> label, Func<T, object?>? value = null) => new(ChartKind.Line, title, items, label, value);
+    /// <summary>Makes a pie that is in no document yet, for <see cref="PdfGraphics.DrawChart"/>.</summary>
+    /// <param name="title">The line above the chart, or null for none.</param>
+    /// <param name="items">The objects, one for each slice. They are read once, here.</param>
+    /// <param name="label">The name of the slice of an object.</param>
+    /// <param name="value">The value of an object, a number, or null where it has none.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="items"/>, <paramref name="label"/> or <paramref name="value"/> is null.</exception>
+    /// <exception cref="ArgumentException">A value is not a number, or not a finite one. The message has the number of the object.</exception>
+    public static Chart<T> Pie<T>(string? title, IEnumerable<T> items, Func<T, object?> label, Func<T, object?> value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return new(ChartKind.Pie, title, items, label, value);
+    }
+
+    internal ChartKind Kind { get; }
+    internal List<object?> Labels { get; } = [];
+    internal List<ChartSeries> Series { get; } = [];
+
+    private static bool Fits(string format, object example)
+    {
+        try { _ = ((IFormattable)example).ToString(format, CultureInfo.InvariantCulture); return true; }
+        catch (FormatException) { return false; }
+    }
+
+    /// <summary>The room the chart has where there is so much width, without a height.</summary>
+    internal ChartArea AreaIn(double available, ResolvedStyle style, string? language) =>
+        new(Math.Max(0, Math.Min(Width ?? available, available)), double.PositiveInfinity, style.Font, style.Size, style.Color, language);
+    internal double HeightIn(ChartArea area) => Height ?? new ChartPainter(this, area, null).NaturalHeight();
+    internal string DescriptionIn(ChartArea area) => string.IsNullOrWhiteSpace(AltText) ? new ChartPainter(this, area, null).Describe() : AltText;
+    /// <summary>Draws the chart with its top-left corner at 0, 0, and says what is not shown in it, or null when all is.</summary>
+    internal string? Draw(PdfGraphics g, ChartArea area) => new ChartPainter(this, area, g).Draw();
+}
+
+/// <summary>A <see cref="Chart"/> made from objects of one type, to which more series can be added.</summary>
+/// <typeparam name="T">The type of the objects.</typeparam>
+public sealed class Chart<T> : Chart
+{
+    private readonly T[] _items;
+
+    internal Chart(ChartKind kind, string? title, IEnumerable<T> items, Func<T, object?> label, Func<T, object?>? value) : base(kind, title)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(label);
+        _items = [.. items];
+        foreach (var item in _items) Labels.Add(label(item));
+        if (value != null) Add(null, value);
+    }
+
+    /// <summary>
+    /// Adds the bars or the line of one more value of each object, with a name in the legend, and returns the chart, so that calls can follow each other:
+    /// <c>section.AddLineChart("Visitors", days, d => d.Date).AddSeries("Shop", d => d.Shop).AddSeries("Website", d => d.Web)</c>.
+    /// </summary>
+    /// <param name="name">The name in the legend.</param>
+    /// <param name="value">The value of an object, a number, or null where it has none.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="value"/> is null.</exception>
+    /// <exception cref="ArgumentException">A value is not a number, or not a finite one. The message has the number of the object. Nothing is added.</exception>
+    /// <exception cref="InvalidOperationException">The chart is a pie, or was made with a value, which has no name.</exception>
+    public Chart<T> AddSeries(string name, Func<T, object?> value)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(value);
+        if (Kind == ChartKind.Pie) throw new InvalidOperationException("A pie shows one value of each object. Use a bar chart for several.");
+        if (Series is [{ Name: null }]) throw new InvalidOperationException("The chart was made with a value, which has no name for a legend. For several, leave the value out where the chart is made, and add each with AddSeries.");
+        Add(name, value);
+        return this;
+    }
+
+    private void Add(string? name, Func<T, object?> value)
+    {
+        var values = new double[_items.Length];
+        for (int i = 0; i < values.Length; i++)
+        {
+            object? given = value(_items[i]);
+            if (given is null) { values[i] = double.NaN; continue; }
+            values[i] = ChartLabels.Number(given) ?? throw new ArgumentException($"The value of object {i + 1} of this chart is of the type {given.GetType().Name}. Give a number, or null where there is none.", nameof(value));
+            if (!double.IsFinite(values[i]))
+                throw new ArgumentException(string.Create(CultureInfo.InvariantCulture, $"The value of object {i + 1} of this chart is {given}. Give a finite number, or null where there is none."), nameof(value));
+        }
+        Series.Add(new(name, values));
+    }
+}
