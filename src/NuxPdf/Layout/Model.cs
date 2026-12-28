@@ -2171,7 +2171,9 @@ public class Table : Block
         return r;
     }
 
-    /// <summary>Adds a bold row that repeats on every page.</summary>
+    /// <summary>
+    /// Adds a bold, shaded row that repeats on every page. Set its <see cref="TableRow.Background"/> to null for no shading.
+    /// </summary>
     public TableRow AddHeaderRow(params string[] cells)
     {
         CheckTexts(cells);

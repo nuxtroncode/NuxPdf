@@ -114,13 +114,17 @@ g.DrawBarcode("PARCEL-4711", BarcodeType.Code128, 18, 200, 252, 90);
 pdf.Save("parcel.pdf");
 ```
 
+Both need a width here, as no text is around them that could give one. Take the width that a code has without one from the tables below,
+for [a QR code](#how-large-a-qr-code-has-to-be) and for [a barcode](#how-large-a-barcode-has-to-be), or more. Between two rows of
+a table take the larger, and with `QrErrorCorrection.High` a third more. For the height of a barcode, with the number beneath, take 50 points for Code 128 and 85 for the number of a product.
+
 `DrawQrCode` and `DrawBarcode` tag nothing by themselves, as `DrawImage` does not. In a file for a screen reader, draw it
 [between `BeginMarkedContent` and `EndMarkedContent`](accessibility.md#tag-what-you-draw-yourself).
 
 ## How large a QR code has to be
 
 A code is made of squares, and a longer text needs more of them. `width` is the width of everything, the light border of four squares
-at each side included. Leave it out where you can: each square is then 1.92 points (0.68 mm) wide, which phones and hand scanners
+at each side included. With `AddQrCode` leave it out where you can: each square is then 1.92 points (0.68 mm) wide, which phones and hand scanners
 read easily.
 
 | Characters, such as an address | Without a `width` | The least without a warning |
@@ -134,7 +138,7 @@ read easily.
 
 The table is for small letters and the usual error correction. Digits alone, or capitals and digits, take less room.
 
-- **For a label printer leave `width` out.** The least width is for a good printer. We had 150 codes read by two programs, ZBar and
+- **For a label printer leave `width` out**, and give `DrawQrCode` the one in the middle column. The least width is for a good printer. We had 150 codes read by two programs, ZBar and
   ZXing, in the black and white dots of a printer. With 203 dots to the inch they read 150 and 143 at the usual width, but only 144
   and 11 at the least. With 300 dots they read 150 and 149 at the usual width, and 150 and 130 at the least.
 - **In a cell, a frame or on a page with less room the code is made smaller**, as an image is. When its squares become narrower
@@ -151,7 +155,7 @@ The table is for small letters and the usual error correction. Digits alone, or 
 
 ## How large a barcode has to be
 
-`width` includes the light space at both sides. Leave it out where you can: the narrowest bar is then 0.375 mm wide, exactly three dots
+`width` includes the light space at both sides. With `AddBarcode` leave it out where you can: the narrowest bar is then 0.375 mm wide, exactly three dots
 of a label printer with 203 dots to the inch. With a width of your own its bars can come out uneven there.
 
 | Barcode | Without a `width` | The least without a warning |
@@ -163,7 +167,7 @@ of a label printer with 203 dots to the inch. With a width of your own its bars 
 | Code 128, 20 digits alone | 176 points (62 mm) | 117 points |
 | EAN-13 and UPC-A | 121 points (42 mm) | 85 points |
 
-- **For a label printer leave `width` out here too.** The same two programs read 150 barcodes of each kind in the dots of a printer. At
+- **For a label printer leave `width` out here too**, and give `DrawBarcode` the one in the middle column. The same two programs read 150 barcodes of each kind in the dots of a printer. At
   the usual width they read every one, with 203 and with 300 dots to the inch. At the least width and 203 dots ZBar read 145 of the Code 128
   and 28 of the EAN-13, and ZXing none; at 300 dots only ZXing missed some, 73 of the EAN-13.
 - A barcode with a narrowest bar below 0.25 mm, or 0.264 mm for the number of a product, is still drawn, with a `BarcodeTooSmall`

@@ -449,10 +449,11 @@ foreach (string person in new[] { "Ada", "Grace", "Linus" })
 {
     var pdf = PdfDocument.Open(form);
     pdf.Form!["name"].SetValue(person);
-    // Flattened, a value that is cut off cannot be seen to be cut off.
-    if (pdf.Warnings.Any(warning => warning.Kind == PdfWarningKind.FieldValueCut))
+    // One that has no room in its field, or that the form does not allow, such as one that is too long. Flattened, nobody can tell.
+    var bad = pdf.Warnings.FirstOrDefault(warning => warning.Kind is PdfWarningKind.FieldValueCut or PdfWarningKind.FieldValueNotAllowed);
+    if (bad is not null)
     {
-        Console.WriteLine($"{person}: a value has no room in its field, so nothing is saved.");
+        Console.WriteLine($"{person}: nothing is saved. {bad.Message}");
         return;
     }
     pdf.Form.Flatten();

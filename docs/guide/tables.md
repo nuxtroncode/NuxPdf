@@ -44,10 +44,13 @@ doc.Save("table.pdf");
 - `AddHeaderRow` adds a bold, shaded row that is repeated at the top of every page the table runs on to. Call
   it again for a second header row beneath the first: [Keep rows together](#keep-rows-together) has a title above the
   names of the columns.
+- For a header row without the shading, take its color away: `table.AddHeaderRow("#", "Program").Background = null;`. Its text stays bold.
 - A title across the table needs a cell with a `columnSpan`: `AddHeaderRow("Title")` alone makes a cell in the first
   column. Each cell of a header row is tagged as the heading of the columns it covers, so a screen reader can read
   the title and the name of the column with each cell beneath them.
 - `AddRow` takes the text of each cell and returns the row.
+- A row with a total is a row like any other here: add it last, with the sum you worked out, as [Borders and colors](#borders-and-colors)
+  shows. `AddTotalRow` is only on [a table from a list of objects](#a-table-from-a-list-of-objects), whose sample has one.
 - A new table has thin grey lines around every cell and 4 points of padding inside each. In a cell that is
   too narrow for its padding, the padding at the left and the right is smaller, so that the content starts
   inside the cell. That leaves the text hardly any room: it then has a letter to a line.
@@ -125,7 +128,7 @@ public record OrderLine(string Sku, string Description, int Quantity, decimal Pr
   the left, unless you give an `alignment`. A function that makes the text itself, such as `line => $"{line.Quantity} kg"`, gives a
   text, and writes its numbers as the computer does: use `line.Quantity.ToString("N0", culture)` inside it.
 - The headers are in `table.HeaderRow`, a row like the one `AddHeaderRow` adds. Give it your look:
-  `table.HeaderRow.Background = accent;`. For a table without a header row, give each column the header `""` and then take the
+  `table.HeaderRow.Background = accent;`, or `null` for no shading. For a table without a header row, give each column the header `""` and then take the
   row out: `table.Rows.Remove(table.HeaderRow); table.HeaderRowCount = 0;`.
 - `AddRows(objects, emptyText)` reads the sequence once, adds a row for each object and returns how many there were. With
   none, it adds one row with `emptyText` across the table, or no row when you leave `emptyText` out.
