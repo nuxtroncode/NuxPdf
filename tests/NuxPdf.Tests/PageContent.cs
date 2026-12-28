@@ -66,6 +66,9 @@ internal sealed class PageContent
         public double TopOfLine(double lineHeight) => Y - Ascent - (lineHeight - Ascent - Descent) / 2;
     }
 
+    /// <summary>A run of text that is read from the bottom up, with the room that its letters take.</summary>
+    public sealed record UprightText(string Value, PdfRect Room, string Font);
+
     /// <summary>A straight line that is stroked: one drawn by itself, or one side of a rectangle. From left to right, or from the top down.</summary>
     public sealed record Line(double X1, double Y1, double X2, double Y2, double Width, PdfColor Color, bool Dashed, string? Artifact)
     {
@@ -93,6 +96,8 @@ internal sealed class PageContent
     public sealed record Picture(PdfRect Area, string Tag, string? Artifact);
 
     public List<Text> Texts { get; } = new();
+    /// <summary>The runs that are read from the bottom up, such as the names above a narrow column. They are in none of the other lists.</summary>
+    public List<UprightText> Upright { get; } = new();
     public List<Line> Lines { get; } = new();
     public List<Fill> Fills { get; } = new();
     public List<Picture> Pictures { get; } = new();
@@ -308,6 +313,13 @@ internal sealed class PageContent
             }
             var (x, y) = OnPaper(matrix, 0, 0);
             var (endX, endY) = OnPaper(matrix, advance, 0);
+            if (widthKnown && Math.Abs(endX - x) < 0.0001 && endY < y)
+            {
+                double high = state.FontSize * Math.Abs(matrix.B);
+                Upright.Add(new UprightText(text.ToString(), new PdfRect(x - 0.76 * high, endY, 0.92 * high, y - endY), font.Name));
+                textMatrix = new Matrix(1, 0, 0, 1, advance, 0).Then(textMatrix);
+                return;
+            }
             if (Math.Abs(endY - y) > 0.0001) throw new NotSupportedException("Text that is not level is not read.");
             double size = state.FontSize * Math.Abs(matrix.D);
             Texts.Add(new Text(text.ToString(), x, y, widthKnown ? endX - x : double.NaN, size, font.Ascent / 1000 * size, font.Descent / 1000 * size,

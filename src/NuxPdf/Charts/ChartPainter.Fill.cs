@@ -7,7 +7,7 @@ internal sealed partial class ChartPainter
     /// Whether the scale is that of <see cref="Layout.Chart.ValueRange"/>. All charts of one size with the same range then have bars of the same length for the
     /// same value, whether they show an axis or the values: nothing that a bar's length follows from may depend on that.
     /// </summary>
-    private bool Ranged => _chart.ValueRange is not null && _chart.Kind == ChartKind.Bar;
+    private bool Ranged => _chart.ValueRange is not null && _chart.Kind is ChartKind.Bar or ChartKind.Waterfall;
 
     /// <summary>Lets the scale end at the lowest and the highest value, or at 0, and not at a tick beyond them: the longest bar fills the room.</summary>
     private ChartScale Filled(ChartScale scale)

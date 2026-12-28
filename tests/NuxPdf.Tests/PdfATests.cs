@@ -120,6 +120,10 @@ public static class PdfATests
         section.AddBarChart("Sales", new[] { 3, 5, 4 }, n => "Month " + n, n => n).AddLine("Before", n => n - 1).AddTarget("Goal", 4);
         section.AddLineChart("Visits", new[] { 3, 5, 4 }, n => "Week " + n, n => n).Filled = true;
         section.AddPieChart("Shares", new[] { 3, 5, 4 }, n => "Part " + n, n => n).Ring = true;
+        section.AddWaterfallChart("Cash", new[] { 5, 3, -4 }, n => "Step " + n, n => n);
+        section.AddGanttChart("Plan", new[] { 3, 5, 9 }, n => "Task " + n, n => new DateOnly(2027, 1, n), n => n == 9 ? null : new DateOnly(2027, 1, 2 * n), n => n == 5).Today = new DateTime(2027, 1, 7);
+        section.AddHeatMap("Visitors", Enumerable.Range(0, 9), n => "Column " + n % 3, n => "Row " + n / 3, n => n == 4 ? null : n - 3);
+        section.AddProgressBar(5, 4);
         var table = section.AddTable();
         table.AddColumn();
         table.AddHeaderRow("Item");

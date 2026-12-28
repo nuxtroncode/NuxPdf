@@ -1029,7 +1029,7 @@ public sealed class PdfGraphics : IDisposable
     /// <para>Its text is read, in the order it is drawn in. For a figure with a description draw it between <see cref="BeginMarkedContent"/> and
     /// <see cref="EndMarkedContent"/>. <see cref="BlockContainer.AddBarChart{T}"/> does that by itself.</para>
     /// </remarks>
-    /// <param name="chart">The chart, made with <see cref="Chart.Bar{T}"/>, <see cref="Chart.Line{T}"/> or <see cref="Chart.Pie{T}"/>.</param>
+    /// <param name="chart">The chart, made with <see cref="Chart.Bar{T}"/>, <see cref="Chart.Line{T}"/>, <see cref="Chart.Pie{T}"/> or another method of <see cref="Chart"/>.</param>
     /// <param name="x">The left edge of the rectangle.</param>
     /// <param name="y">The top edge of the rectangle.</param>
     /// <param name="width">How wide the rectangle is.</param>

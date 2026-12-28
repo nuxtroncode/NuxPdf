@@ -1,6 +1,6 @@
 ---
 title: Charts
-description: Bar charts, line charts, areas, pies and rings in a PDF with NuxPdf, made from a list of your own objects in one line, also in the rows of a table.
+description: Bar, line, pie, waterfall and Gantt charts, heat maps and progress bars in a PDF with NuxPdf, each made from a list of your own objects in one line.
 order: 57
 ---
 
@@ -16,8 +16,12 @@ readers come by themselves. A chart is drawn as shapes and text, so it is sharp 
 | How something changes over time, or many values | `AddLineChart` |
 | The parts of a whole, up to about six | `AddPieChart`, and `Ring = true` for a ring with the total |
 | Against a plan or a goal | `AddLine` over bars, `AddTarget` |
+| How a value gets from a start to an end, step by step | `AddWaterfallChart` |
+| Tasks over dates: a plan, a schedule | `AddGanttChart` |
+| A pattern in many values: by weekday and hour, by region and month | `AddHeatMap` |
+| How much of a goal is reached, in a table row | `AddProgressBar` |
 
-The three calls work in a section, a table cell, a header and a footer, and in a text frame as `frame.Content.AddBarChart(...)`.
+These calls work in a section, a table cell, a header and a footer, and in a text frame as `frame.Content.AddBarChart(...)`.
 `page.Graphics.DrawChart` draws one at a fixed place.
 
 ## Bars from a list of objects
@@ -173,6 +177,141 @@ public record Month(DateOnly First, decimal Sales, decimal Plan, int Shop, int W
   they are added up: a `null` then counts as 0. Series that go both above and below 0 cannot be added up, and are drawn each from 0, with a warning.
 - **`Ring = true` makes a ring of a pie**, with the total in the middle, written as `Format` says. The total is left out, with a warning, where it has no room, or where a value is below 0.
 
+## From a start to an end, step by step
+
+```csharp sample=StepsAndTotals
+using System.Globalization;
+using NuxPdf;
+using NuxPdf.Layout;
+
+(string Name, decimal Amount)[] moves = [("Opening balance", 48200), ("Sales", 31500), ("Subscriptions", 8400), ("Wages", -22900), ("Rent", -6200)];
+// A total whose amount is null is worked out.
+Line[] lines = [new("Revenue", 912, true), new("Materials", -341), new("Wages", -228), new("Gross profit", null, true), new("Rent", -74), new("Interest", 12), new("Profit", null, true)];
+
+var doc = new Document { Title = "Cash and profit", Language = "en-US" };
+var section = doc.AddSection();
+// The first object is the start, the others are steps, and the end is added.
+section.AddWaterfallChart("Cash in March, in dollars", moves, move => move.Name, move => move.Amount);
+// With totals between, say which objects they are.
+section.AddWaterfallChart("From revenue to profit, in thousands", lines, line => line.Name, line => line.Amount, total: line => line.IsTotal);
+
+doc.Save("cash-and-profit.pdf");
+foreach (var warning in doc.Warnings) Console.WriteLine(warning);
+
+public record Line(string Name, decimal? Amount, bool IsTotal = false);
+```
+
+- Each bar begins where the one before it ends. Steps up are blue with a plus sign, steps down orange with a minus sign, and totals are dark and stand on 0.
+- **Without `total:` the first object is the start and the end is added by itself**, named "Total". `chart.TotalText = "Endbestand"` names it in another language, and `null` leaves it out.
+  Do not add up the end yourself: a last value that is the sum of all before it has a warning.
+- **With `total:` nothing is added.** A total whose value is `null` is the sum so far. One that is given and does not agree with the steps is drawn as it is given, with a warning that has both numbers.
+  Mark the first object as a total too, if it is one.
+- A step whose value is `null` has a dash and changes nothing.
+- The values have up to two decimals where the smallest step needs them, or the steps as they are written would not come to the totals. `chart.Format` decides it another way.
+- The values stand on the bars. Where a name or a value has no room, the bars run from left to right.
+- `chart.Colors` are those for up, down and totals.
+- Nothing can be added to it: `AddSeries`, `AddLine` and `AddTarget` are for bar and line charts.
+
+## Tasks over dates
+
+```csharp sample=APlanAndItsMilestones
+using System.Globalization;
+using NuxPdf;
+using NuxPdf.Layout;
+
+DateOnly D(int month, int day) => new(2027, month, day);
+Job[] plan =
+[
+    new("Interviews with customers", D(1, 11), D(2, 5)), new("Design", D(1, 25), D(3, 12)), new("Design approved", D(3, 15), D(3, 15), IsMilestone: true),
+    new("Payment and orders", D(3, 8), D(5, 14)), new("Test with 20 customers", D(5, 17), D(6, 18)), new("Opening", D(6, 28), D(6, 28), IsMilestone: true),
+    // A null is an end that is not known.
+    new("Support", D(6, 28), null),
+];
+
+var doc = new Document { Title = "Plan for the new shop", Language = "en-US" };
+var section = doc.AddSection();
+var chart = section.AddGanttChart("Plan for the new shop", plan, job => job.Name, job => job.Start, job => job.End, milestone: job => job.IsMilestone);
+// DateTime.Today for the day on which the program runs. Left out, there is no such line.
+chart.Today = new DateTime(2027, 4, 14);
+
+doc.Save("plan-for-the-shop.pdf");
+foreach (var warning in doc.Warnings) Console.WriteLine(warning);
+
+public record Job(string Name, DateOnly? Start, DateOnly? End, bool IsMilestone = false);
+```
+
+- The name, the start and the end of each task: a `DateOnly`, a `DateTime` or a `DateTimeOffset`. Tasks keep the order of the list: sort it before.
+- **A day without a time is whole**: from 3 to 5 March are three days, and a task of one day has the same start and end. With times, the exact times count.
+- The dates above are days, weeks, months, quarters or years, as there is room, in the calendar of the language. `chart.LabelFormat = "MMM yy"` writes them another way.
+- A `null` as the end is a bar that ends in a point at the edge, and as the start one that begins in a point. Without either there is only the name.
+- `milestone:` says which objects are a mark with a date and no bar.
+- **`chart.Today` draws a dashed line, with its date beneath it.** Nothing draws it by itself: the same program would make another file each day. Outside the dates of the chart there is no line.
+- Of several time zones, times are on the clock of the first, unless all are at midnight. An end before its start is drawn the right way round, with a warning.
+- `DateTimeOffset` values from before and after a change to summer time have two offsets, and count as two time zones: later ones are an hour off the local clock. Give `DateTime` values of the local time instead.
+- **A plan that is higher than a page goes on over the next pages**, with its dates above each part.
+
+## A pattern in many values
+
+```csharp sample=APatternInManyValues
+using System.Globalization;
+using NuxPdf;
+using NuxPdf.Layout;
+
+string[] days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
+// One object for each cell, in any order.
+var visits = (from day in Enumerable.Range(0, 5) from hour in Enumerable.Range(8, 11)
+              select new Visit(days[day], hour, 70 - 6 * Math.Abs(hour - 12 - day % 2) + 7 * day)).ToList();
+
+var doc = new Document { Title = "Visitors", Language = "en-US" };
+var section = doc.AddSection();
+// The column, the row and the value of each object.
+section.AddHeatMap("Visitors by hour", visits, visit => visit.Hour, visit => visit.Day, visit => visit.Count);
+
+doc.Save("visitors-by-hour.pdf");
+foreach (var warning in doc.Warnings) Console.WriteLine(warning);
+
+public record Visit(string Day, int Hour, int Count);
+```
+
+- The column, the row and the value of each object: one object for each cell. Two for one cell are refused: add them up or take their average before.
+- **Darker is more.** Where every number has room, each cell has its own; otherwise there is a legend. Dates and numbers are sorted, and names keep the order of the list.
+- Values on both sides of 0 have two colors with light gray between them. Where there are no numbers, a cell below 0 has a small minus, for print in black and white. Cells of less than 4 points have no room for it.
+- A cell without an object, or with `null`, is an empty frame. That is not 0.
+- One very high value makes all others pale. `chart.ValueRange = (0, 40)` gives all from 40 on the darkest color, and the legend then says "≥ 40".
+- Names of columns that have no room stand upright. Of dates and numbers, every second or third is shown.
+- Rows that are higher than a page go on over the next pages, with the names of the columns above each part.
+- **Where the numbers matter more than the pattern, make a table** and color its cells: `table.AddColumn("Change", (cell, row) => { cell.AddParagraph(...); cell.Background = ...; })`. A table has a total, wraps its text,
+  and a screen reader goes through it cell by cell. A heat map is one figure to it.
+
+## Progress towards a goal, in a table
+
+```csharp sample=GoalsWithProgress
+using System.Globalization;
+using NuxPdf;
+using NuxPdf.Layout;
+
+Goal[] goals = [new("New customers", 172, 200), new("Orders", 1310, 1000), new("Stores opened", 0, 4), new("Training days", 45, null)];
+
+var doc = new Document { Title = "Goals", Language = "en-US" };
+var table = doc.AddSection().AddTable<Goal>(CultureInfo.GetCultureInfo("en-US"));
+table.AddColumn("Goal", goal => goal.Name);
+table.AddColumn("Now", goal => goal.Now, "N0", width: 60);
+table.AddColumn("Target", goal => goal.Target, "N0", width: 60);
+// The value and its goal, and not the percent.
+table.AddColumn("Reached", (cell, goal) => cell.AddProgressBar(goal.Now, goal.Target).SpaceAfter = 0, width: 150);
+table.AddRows(goals);
+
+doc.Save("goals.pdf");
+foreach (var warning in doc.Warnings) Console.WriteLine(warning);
+
+public record Goal(string Name, int Now, int? Target);
+```
+
+- **Give the value and its goal**, and the percent is worked out. For a share such as 0.72 the goal is 1, and for a percent such as 72 it is 100.
+- It is one line high, with the percent in the size of the text around it. It has 12 points of space beneath it, as every chart: `SpaceAfter = 0` in a table keeps the rows low.
+- Beyond the goal the bar is full with a point, and the percent says how much: 131%. Without a value or a goal, or with a goal of 0, the bar is empty and has a dash.
+- 100% is written when the goal is reached and not before: 99.6% is ">99%", and 0.4% is "<1%". `chart.Format = "P1"` shows a decimal.
+
 ## A chart in each row of a table
 
 ```csharp sample=AChartInEachRow
@@ -259,6 +398,9 @@ public record Team(string Name, int[] Joined);
 
 - **Small charts side by side**, one for each series, with one height and one `ValueRange`. This is the best way for four series and more.
 - **A ring or a pie** has a legend in the order of its slices, clockwise from the top, so it can be read without the colors.
+- **A waterfall** needs nothing: totals stand on the line of 0 and are the darkest, a step up has a plus and a step down a minus.
+- **A Gantt chart** has one color for its bars, and its milestones and today's line have a form and a date of their own.
+- **A heat map** goes from light to dark, so more is always darker. With values on both sides of 0 both ends are dark: there the numbers have their sign, or the cells below 0 a small minus.
 - **Grays of your own** in `Colors`, for up to five parts, from 0 for black to about 0.9: 1 is white, like the paper.
 
 ## The settings
@@ -268,17 +410,18 @@ All of them are optional, and set on what the call returns: `var chart = section
 | Setting | What it does |
 |---|---|
 | `Format` | How values are written: `"C0"`, `"P0"`, `"0.0"`. Without it, with the decimals that three digits need: 12.5, but 1,235 |
-| `LabelFormat` | How dates and numbers beneath the chart are written: `"MMM yyyy"` |
+| `LabelFormat` | How dates and numbers beneath the chart are written, and the dates of a Gantt chart: `"MMM yyyy"` |
+| `Today` | The day or time of the dashed line in a Gantt chart |
 | `Culture` | The culture of both. Without it, **that of `doc.Language`**, which is `en-US` until you set it, and never that of the computer |
 | `ValueTitle` | A small line above the axis, such as `"EUR"` |
-| `ValueRange` | What the axis, or the longest bar, reaches at least: `(0, 200)`. Values stay on the bars where they have room |
+| `ValueRange` | What the axis, or the longest bar, reaches at least: `(0, 200)`. Values stay on the bars where they have room. Waterfalls with the same range can be compared by eye too. **Of a heat map, the range of the colors** |
 | `Stacked`, `Horizontal` | Bars, or filled areas, on each other; bars from left to right |
 | `Filled`, `Ring` | A line chart with areas; a pie with a hole and the total |
-| `Colors` | A list of `PdfColor`, one for each series or slice |
-| `EmptyText`, `OtherText` | "No data" in a chart without values, and "Other" in a pie |
+| `Colors` | A list of `PdfColor`, one for each series or slice. Of a heat map the last is for the highest value, and the first for the lowest where that is below 0 |
+| `EmptyText`, `OtherText`, `TotalText` | "No data" in a chart without values, "Other" in a pie, and "Total" at the end of a waterfall |
 | `Width`, `Height`, `Alignment`, `SpaceBefore`, `SpaceAfter`, `AltText` | As for an image. Without a width a chart is as wide as the room |
 
-**In a document that is not in English** set `doc.Language`, and also `EmptyText`, `OtherText` and `AltText`: the words "No data" and "Other", and
+**In a document that is not in English** set `doc.Language`, and also `EmptyText`, `OtherText`, `TotalText` and `AltText`: the words "No data", "Other" and "Total", and
 the first words of the description, "Bar chart", are English.
 
 ## What screen readers say
@@ -286,20 +429,28 @@ the first words of the description, "Bar chart", are English.
 A chart is one figure. Its description has the kind, the title, the targets, the total of a ring and every value, up to 40 values in
 all series together. **Of a chart with more than 40 values** it has only the first, the last, the lowest and the highest of each series. Then put a table with the numbers
 beside the chart, or several smaller charts in place of one. In any case, say in `AltText` what the chart shows, in a sentence of your own:
-"Sales rose from March on and were highest in December."
+"Sales rose from March on and were highest in December." A progress bar is read as "86% (172 / 200)", which is right in every language.
+
+A Gantt chart that goes over several pages, and a heat map, are one figure on each page. Each says which rows it has: "Tasks 35 to 68 of 90". Your own `AltText` is read on each page too, with the names of its first
+and its last row. For a long plan, a table of the tasks is better to listen to than the names of the first and the last.
 
 ## When there is no room
 
 A chart is always drawn. `doc.Warnings`, or `pdf.Warnings` for `DrawChart`, then has one warning of the kind `ChartIncomplete` for it, which says all
 that is not shown and what to change: names that were cut or left out, a chart too low for its values, more series than colors, more than three targets,
-areas that cannot be added up, a value below 0 in a pie, and a total that is not in its ring.
+areas that cannot be added up, a value below 0 in a pie, a total that is not in its ring, a total of a waterfall that is not the sum of its steps, and a task of a Gantt chart that ends
+before it starts.
 
-A chart that is higher than the page has room for is made lower. One without a `Height` is also made lower, by up to a quarter, so that it can be on one page with the
+**A Gantt chart or a heat map without a `Height` goes on over the next pages**, in the text of a section. At least three rows stay together where a page has room for them, and a heading above it stays with the first of them. In a table cell, and with
+a `Height`, it is on one page: rows that are then too low lose their names, with a warning. In a header, a footer or a text frame it is as high as it needs to be, and can run off the page: only a frame with a `Height` warns of that.
+
+Any other chart that is higher than the page has room for is made lower. One without a `Height` is also made lower, by up to a quarter, so that it can be on one page with the
 heading above it.
 
 ## Not supported
 
 - Other kinds: points without a line, two axes of values, 3D.
+- In a Gantt chart: arrows between tasks, how much of a task is done, groups, a color for each task, weekends.
 - Settings for the font, the lines and the distances. The font is that of the text around the chart, a little smaller.
 - A dark background: the colors are made for white paper.
 - Slanted names, and names inside the lines or slices.

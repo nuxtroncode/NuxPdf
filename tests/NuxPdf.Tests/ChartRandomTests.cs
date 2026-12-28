@@ -74,7 +74,8 @@ public static class ChartRandomTests
 
     internal static string? Fault(PageContent page, double width, double height)
     {
-        var texts = page.Texts.Where(text => text.Value.Trim().Length > 0).Select(text => (Text: text, Room: Room(text))).OrderBy(one => one.Room.X).ToList();
+        var texts = page.Texts.Where(text => text.Value.Trim().Length > 0).Select(text => (Text: text, Room: Room(text)))
+            .Concat(page.Upright.Select(text => (Text: new PageContent.Text(text.Value, 0, 0, 0, 0, 0, 0, default, text.Font, null, "", null), text.Room))).OrderBy(one => one.Room.X).ToList();
         for (int i = 0; i < texts.Count; i++)
         {
             var (text, room) = texts[i];

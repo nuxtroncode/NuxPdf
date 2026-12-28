@@ -192,4 +192,99 @@ public static class ChartSamples
         foreach (var warning in pdf.Warnings) Console.WriteLine(warning);
         #endregion
     }
+
+    public static void StepsAndTotals()
+    {
+        #region Sample: StepsAndTotals
+        (string Name, decimal Amount)[] moves = [("Opening balance", 48200), ("Sales", 31500), ("Subscriptions", 8400), ("Wages", -22900), ("Rent", -6200)];
+        // A total whose amount is null is worked out.
+        Line[] lines = [new("Revenue", 912, true), new("Materials", -341), new("Wages", -228), new("Gross profit", null, true), new("Rent", -74), new("Interest", 12), new("Profit", null, true)];
+
+        var doc = new Document { Title = "Cash and profit", Language = "en-US" };
+        var section = doc.AddSection();
+        // The first object is the start, the others are steps, and the end is added.
+        section.AddWaterfallChart("Cash in March, in dollars", moves, move => move.Name, move => move.Amount);
+        // With totals between, say which objects they are.
+        section.AddWaterfallChart("From revenue to profit, in thousands", lines, line => line.Name, line => line.Amount, total: line => line.IsTotal);
+
+        doc.Save("cash-and-profit.pdf");
+        foreach (var warning in doc.Warnings) Console.WriteLine(warning);
+        #endregion
+    }
+
+    #region Types: StepsAndTotals
+    public record Line(string Name, decimal? Amount, bool IsTotal = false);
+    #endregion
+
+    public static void GoalsWithProgress()
+    {
+        #region Sample: GoalsWithProgress
+        Goal[] goals = [new("New customers", 172, 200), new("Orders", 1310, 1000), new("Stores opened", 0, 4), new("Training days", 45, null)];
+
+        var doc = new Document { Title = "Goals", Language = "en-US" };
+        var table = doc.AddSection().AddTable<Goal>(CultureInfo.GetCultureInfo("en-US"));
+        table.AddColumn("Goal", goal => goal.Name);
+        table.AddColumn("Now", goal => goal.Now, "N0", width: 60);
+        table.AddColumn("Target", goal => goal.Target, "N0", width: 60);
+        // The value and its goal, and not the percent.
+        table.AddColumn("Reached", (cell, goal) => cell.AddProgressBar(goal.Now, goal.Target).SpaceAfter = 0, width: 150);
+        table.AddRows(goals);
+
+        doc.Save("goals.pdf");
+        foreach (var warning in doc.Warnings) Console.WriteLine(warning);
+        #endregion
+    }
+
+    #region Types: GoalsWithProgress
+    public record Goal(string Name, int Now, int? Target);
+    #endregion
+
+    public static void APlanAndItsMilestones()
+    {
+        #region Sample: APlanAndItsMilestones
+        DateOnly D(int month, int day) => new(2027, month, day);
+        Job[] plan =
+        [
+            new("Interviews with customers", D(1, 11), D(2, 5)), new("Design", D(1, 25), D(3, 12)), new("Design approved", D(3, 15), D(3, 15), IsMilestone: true),
+            new("Payment and orders", D(3, 8), D(5, 14)), new("Test with 20 customers", D(5, 17), D(6, 18)), new("Opening", D(6, 28), D(6, 28), IsMilestone: true),
+            // A null is an end that is not known.
+            new("Support", D(6, 28), null),
+        ];
+
+        var doc = new Document { Title = "Plan for the new shop", Language = "en-US" };
+        var section = doc.AddSection();
+        var chart = section.AddGanttChart("Plan for the new shop", plan, job => job.Name, job => job.Start, job => job.End, milestone: job => job.IsMilestone);
+        // DateTime.Today for the day on which the program runs. Left out, there is no such line.
+        chart.Today = new DateTime(2027, 4, 14);
+
+        doc.Save("plan-for-the-shop.pdf");
+        foreach (var warning in doc.Warnings) Console.WriteLine(warning);
+        #endregion
+    }
+
+    #region Types: APlanAndItsMilestones
+    public record Job(string Name, DateOnly? Start, DateOnly? End, bool IsMilestone = false);
+    #endregion
+
+    public static void APatternInManyValues()
+    {
+        #region Sample: APatternInManyValues
+        string[] days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
+        // One object for each cell, in any order.
+        var visits = (from day in Enumerable.Range(0, 5) from hour in Enumerable.Range(8, 11)
+                      select new Visit(days[day], hour, 70 - 6 * Math.Abs(hour - 12 - day % 2) + 7 * day)).ToList();
+
+        var doc = new Document { Title = "Visitors", Language = "en-US" };
+        var section = doc.AddSection();
+        // The column, the row and the value of each object.
+        section.AddHeatMap("Visitors by hour", visits, visit => visit.Hour, visit => visit.Day, visit => visit.Count);
+
+        doc.Save("visitors-by-hour.pdf");
+        foreach (var warning in doc.Warnings) Console.WriteLine(warning);
+        #endregion
+    }
+
+    #region Types: APatternInManyValues
+    public record Visit(string Day, int Hour, int Count);
+    #endregion
 }

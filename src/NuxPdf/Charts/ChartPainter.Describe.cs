@@ -12,6 +12,7 @@ internal sealed partial class ChartPainter
     /// <summary>The kind, the title and every value; of more than 40 values the ends and the lowest and highest of each series.</summary>
     public string Describe()
     {
+        if (IsOwn) return DescribeOwn();
         var says = new StringBuilder(_chart.Kind switch { ChartKind.Bar => "Bar chart", ChartKind.Line => _chart.Filled ? "Area chart" : "Line chart", _ => _chart.Ring ? "Ring chart" : "Pie chart" });
         if (!string.IsNullOrWhiteSpace(_chart.Title)) says.Append(": ").Append(_chart.Title.Trim().TrimEnd('.'));
         says.Append('.');
@@ -43,5 +44,7 @@ internal sealed partial class ChartPainter
     private string Said(object number) =>
         ChartNumbers.Given(number, _chart.Format ?? (Math.Abs(ChartLabels.Number(number)!.Value) is >= 1e15 or (< 0.0001 and > 0) ? "G4" : "#,0.####"), _culture);
 
-    private object TargetNumber(ChartTarget target) => _series.Concat(Over).Any(s => s.Given?.Any(v => v is decimal) == true) ? ChartNumbers.AsDecimal(target.Value) : target.Value;
+    private object TargetNumber(ChartTarget target) => AsValues(target.Value);
+    /// <summary>A target or the end of a range, which a program can only give as a double: beside decimals as the decimal it was.</summary>
+    private object AsValues(double number) => _series.Concat(Over).Any(s => s.Given?.Any(v => v is decimal) == true) ? ChartNumbers.AsDecimal(number) : number;
 }

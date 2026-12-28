@@ -115,6 +115,37 @@ public static class ChartNumberTests
     private static double ShareOf(object[] values, int i) => Convert.ToDouble(values[i], CultureInfo.InvariantCulture) / values.Sum(v => Convert.ToDouble(v, CultureInfo.InvariantCulture));
 
     [Fact]
+    public static void WaterfallsHeatMapsAndProgressBarsWriteANumberAsATableDoes() => InAll(233, (random, format, language, type, what) =>
+    {
+        // The steps have a sign, and the end is the sum of the program.
+        var (all, sum) = Amounts(random, type, below: true);
+        double[] signs = Array.ConvertAll(all, v => Convert.ToDouble(v, CultureInfo.InvariantCulture));
+        string plus = CultureInfo.GetCultureInfo(language).NumberFormat.PositiveSign;
+        string Signed(string text, int i) => i > 0 && i < all.Length && signs[i] > 0 ? plus + text : text;
+        var steps = Chart.Waterfall(null, all.Index(), one => "N" + one.Index, one => one.Item);
+        steps.Horizontal = random.Next(2) == 0;
+        var (page, says) = Show(steps, format, language);
+        Has([.. Table([.. all, sum], format, language).Select(Signed)], page, "waterfall " + what);
+        string[] plain = [.. Plain([.. all, sum], format, language).Select(Signed)];
+        Equal($"Waterfall chart. {Listed(plain[..^1])}; Total: {plain[^1]}.", says);
+        // With a total between them that is worked out, and steps after it.
+        var between = Chart.Waterfall(null, all.Take(3).Append(null).Concat(all.Skip(3)).Append(null).Index(), one => "N" + one.Index, one => one.Item, one => one.Item is null);
+        says = Show(between, format, language).Says;
+        True(says.EndsWith($"N6: {plain[^1]}.", StringComparison.Ordinal), $"{what}: {says} and not {plain[^1]}");
+
+        var map = Chart.HeatMap(null, all.Index(), one => "N" + one.Index, _ => "Row", one => one.Item);
+        (page, says) = Show(map, format, language);
+        Has(Table(all, format, language), page, "heat map " + what);
+        Equal($"Heat map. {string.Join("; ", Plain(all, format, language).Select((text, n) => $"Row, N{n}: {text}"))}.", says);
+
+        // A share that is given as one, and what a screen reader is told of a value and its goal.
+        object share = type switch { 0 => random.Next(20, 980) / 1000m, 1 => random.Next(20, 980) / 1000.0, 2 => random.Next(20, 980) / 1000f, _ => 1 };
+        foreach (string percent in new[] { "P0", "P1" })
+            Equal(Table([share], percent, language)[0], Show(Chart.ProgressBar(share, 1), percent, language).Page.Single(), $"{share} {what};");
+        Equal($"({Plain([all[0]], "#,0.####", language)[0]} / {Plain([sum], "#,0.####", language)[0]})", Show(Chart.ProgressBar(all[0], sum), null, language).Says is var told ? told[told.IndexOf('(')..] : "");
+    });
+
+    [Fact]
     public static void WithoutAFormatANumberIsRoundedAsWithOne()
     {
         var random = new Random(5);
@@ -168,6 +199,8 @@ public static class ChartNumberTests
             True(says.Contains("N0: 29 (14.5%); N1: 171 (85.5%)"), says);
             True(page.Contains("14.5%") && page.Contains("85.5%"), string.Join("|", page));
         }
+        // The same of a progress bar, which has the value and the goal.
+        foreach (var (now, goal) in new (object, object)[] { (29m, 200m), (29.0, 200.0), (29, 200), (29f, 200) }) Equal("15% (29 / 200)", Show(Chart.ProgressBar(now, goal), null, "en-US").Says);
         // The numbers of an axis with a format that has too few decimals.
         var line = Chart.Line(null, Enumerable.Range(0, 7), i => i, i => 0.05 * i);
         line.Format = "N2";
@@ -176,6 +209,13 @@ public static class ChartNumberTests
         string Target<T>(T value) { var chart = Chart.Bar(null, new[] { value }, _ => "A", v => v).AddTarget("Goal", 535.55); return Show(chart, "N1", "en-US").Says; }
         Equal("Bar chart. A: 535.6. Target Goal: 535.6.", Target(535.55m));
         Equal("Bar chart. A: 535.5. Target Goal: 535.5.", Target(535.55));
+        // So is the end of the range of a heat map.
+        foreach (bool asDecimal in new[] { true, false })
+        {
+            var map = Chart.HeatMap(null, Enumerable.Range(0, 100), i => i, _ => "Row", i => asDecimal ? i * 10m : i * 10.0);
+            map.ValueRange = (0, 535.55);
+            True(Show(map, "N1", "en-US").Page[^1] == "\u2265 " + Table([asDecimal ? 535.55m : 535.55], "N1", "en-US")[0], "the end of the legend");
+        }
     }
 
     [Fact]
@@ -186,6 +226,9 @@ public static class ChartNumberTests
             var chart = Chart.Bar(null, new[] { value }, v => v, _ => 1);
             chart.LabelFormat = "N1";
             True(Show(chart, "N0", "en-US").Page.Contains(Table([value], "N1", "en-US")[0]), value.GetType().Name);
+            var map = Chart.HeatMap(null, new[] { value }, v => v, v => v, _ => 1);
+            map.LabelFormat = "N1";
+            Equal(2, Show(map, "N0", "en-US").Page.Count(text => text == Table([value], "N1", "en-US")[0]), "as a column and as a row;");
         }
     }
 }

@@ -34,7 +34,7 @@ internal sealed partial class ChartPainter
     private ChartScale ScaleFor(int most)
     {
         var (low, high, whole) = _ends ??= Ends();
-        bool? fromZero = _chart.Kind == ChartKind.Bar || _chart.Filled;
+        bool? fromZero = _chart.Kind is ChartKind.Bar or ChartKind.Waterfall || _chart.Filled;
         if (_chart.ValueRange is { } range)
         {
             // What the axis looks like is left to the range alone, so that charts with the same one get the same axis.
@@ -55,6 +55,7 @@ internal sealed partial class ChartPainter
             double largest = all.Max(Math.Abs);
             int most = largest == 0 ? 0 : Math.Clamp(2 - (int)Math.Floor(Math.Log10(largest)), 0, 6);
             for (_decimals = 0; _decimals < most && all.Exists(v => Math.Abs(Math.Round(v, _decimals) - v) > 1e-9 * largest); _decimals++) { }
+            if (_chart.Kind == ChartKind.Waterfall) _decimals = StepDecimals(_decimals, scale);
         }
         object divided = ChartNumbers.Divided(value, scale);
         // -0.2 is 0 and not "-0".

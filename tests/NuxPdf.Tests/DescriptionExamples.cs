@@ -462,4 +462,44 @@ public static class DescriptionExamples
         doc.Save("sales.pdf");
         #endregion
     }
+
+    public static void AddWaterfallChart()
+    {
+        #region Example
+        // using NuxPdf; using NuxPdf.Layout;
+        var moves = new[] { (Name: "Opening balance", Amount: 48200m), (Name: "Sales", Amount: 31500m), (Name: "Rent", Amount: -6200m) };
+        var doc = new Document();
+        var section = doc.AddSection();
+        section.AddWaterfallChart("Cash in March, in dollars", moves, m => m.Name, m => m.Amount);
+        doc.Save("cash.pdf");
+        #endregion
+    }
+
+    public static void AddGanttChart()
+    {
+        #region Example
+        // using NuxPdf; using NuxPdf.Layout;
+        var tasks = new[]
+        {
+            (Name: "Design", From: new DateOnly(2027, 1, 11), To: new DateOnly(2027, 2, 5)),
+            (Name: "Build", From: new DateOnly(2027, 2, 1), To: new DateOnly(2027, 4, 16)),
+        };
+        var doc = new Document();
+        var section = doc.AddSection();
+        section.AddGanttChart("Plan", tasks, t => t.Name, t => t.From, t => t.To);
+        doc.Save("plan.pdf");
+        #endregion
+    }
+
+    public static void AddHeatMap()
+    {
+        #region Example
+        // using NuxPdf; using NuxPdf.Layout;
+        var visits = new[] { (Day: "Monday", Hour: 9, Count: 12), (Day: "Monday", Hour: 10, Count: 31), (Day: "Tuesday", Hour: 9, Count: 8) };
+        var doc = new Document();
+        var section = doc.AddSection();
+        section.AddHeatMap("Visitors by hour", visits, v => v.Hour, v => v.Day, v => v.Count);
+        doc.Save("visitors.pdf");
+        #endregion
+    }
 }

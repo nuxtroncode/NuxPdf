@@ -94,4 +94,70 @@ public static class ChartColorTests
             for (int k = i + 1; k < colors.Count; k++)
                 True(Math.Abs(Grey(colors[i]) - Grey(colors[k])) >= (k < 3 ? 15 : 7), $"in grey: {i} and {k} are {Math.Abs(Grey(colors[i]) - Grey(colors[k])):0.0} apart");
     }
+
+    // ---- the kinds of NUXPDF-233 --------------------------------------------------------------------------------------
+
+    private static PageContent Page(Chart chart, double width = 300, double height = 200)
+    {
+        var pdf = new PdfDocument();
+        pdf.AddPage().Graphics.DrawChart(chart, 0, 0, width, height);
+        return PageContent.Of(RoundTrip(pdf).Pages[0]);
+    }
+
+    [Fact]
+    public static void UpAndDownAndTotalsAreToldApartByAnyoneAndInGrey()
+    {
+        var colors = Page(Chart.Waterfall(null, new[] { 5, 3, -4 }, i => "N" + i, i => i)).Fills.Select(fill => fill.Color).Distinct().ToList();
+        Equal(3, colors.Count);
+        for (int i = 0; i < 3; i++)
+        {
+            True(Contrast(colors[i], PdfColor.White) >= 3, $"{colors[i]} on white");
+            for (int k = i + 1; k < 3; k++)
+            {
+                foreach (var (who, sight) in Sights) True(Apart(colors[i], colors[k], sight) >= 15, $"{who}: {i} and {k} are {Apart(colors[i], colors[k], sight):0.0} apart");
+                True(Math.Abs(Grey(colors[i]) - Grey(colors[k])) >= 15, $"in grey: {i} and {k} are {Math.Abs(Grey(colors[i]) - Grey(colors[k])):0.0} apart");
+            }
+        }
+        // The bar of a share on what is left of its goal.
+        var bar = Page(Chart.ProgressBar(1, 2), 200, 14).Fills.Select(fill => fill.Color).ToList();
+        True(Math.Abs(Grey(bar[0]) - Grey(bar[1])) >= 30, $"in grey: {Math.Abs(Grey(bar[0]) - Grey(bar[1])):0.0} apart");
+    }
+
+    [Fact]
+    public static void AHeatMapReadsForAnyoneAndInGrey()
+    {
+        // Eleven steps from least to most, each darker than the one before in every sight, and the numbers on them can be read.
+        var page = Page(Chart.HeatMap(null, Enumerable.Range(0, 11), i => i, i => "Row", i => i), 400, 60);
+        var colors = page.Fills.ConvertAll(fill => fill.Color);
+        Equal(11, colors.Count);
+        for (int i = 1; i < 11; i++)
+        {
+            True(Grey(colors[i - 1]) - Grey(colors[i]) >= 5, $"in grey {i} is {Grey(colors[i - 1]) - Grey(colors[i]):0.0} darker");
+            foreach (var (who, sight) in Sights) True(Apart(colors[i - 1], colors[i], sight) >= 3 && Seen(colors[i - 1], sight)[0] > Seen(colors[i], sight)[0], $"{who}: {i}");
+        }
+        void Read(PageContent drawn)
+        {
+            foreach (var fill in drawn.Fills)
+                foreach (var text in drawn.Texts.Where(text => text.X > fill.Area.X && text.Right < fill.Area.Right && text.Y > fill.Area.Y && text.Y < fill.Area.Bottom))
+                    True(Contrast(text.Color, fill.Color) >= 4.5, $"{text.Value} on {fill.Color}: {Contrast(text.Color, fill.Color):0.00}");
+        }
+        Read(page);
+        // Below and above 0: the same distance is apart for everyone, but looks alike in grey, so the numbers have their sign, and cells without a number a minus.
+        page = Page(Chart.HeatMap(null, Enumerable.Range(-20, 41), i => i, i => "Row", i => i), 1500, 60);
+        Read(page);
+        colors = page.Fills.ConvertAll(fill => fill.Color);
+        for (int i = 6; i <= 20; i++) foreach (var (who, sight) in Sights) True(Apart(colors[20 - i], colors[20 + i], sight) >= 8, $"{who}: {i} below and above are {Apart(colors[20 - i], colors[20 + i], sight):0.0} apart");
+        for (int i = 1; i <= 20; i++) True(Grey(colors[20 + i]) < Grey(colors[19 + i]) && Grey(colors[20 - i]) < Grey(colors[21 - i]), "darker on both sides");
+        page = Page(Chart.HeatMap(null, Enumerable.Range(-20, 41), i => i, i => "Row", i => i), 300, 60);
+        var marks = page.Lines.Where(line => line.IsHorizontal && line.Length < 6).ToList();
+        True(marks.Count >= 20, $"{marks.Count} of 20 cells below 0 have a minus");
+        foreach (var mark in marks) True(Contrast(mark.Color, page.ColorAt(mark.X1 - 0.3, mark.Y1)) >= 4.5, "seen on its cell");
+        // Today's line and the bars of a Gantt chart.
+        var gantt = Chart.Gantt(null, new[] { 1, 2 }, i => "T" + i, i => new DateOnly(2027, 1, i), i => new DateOnly(2027, 1, 9), i => i == 2);
+        gantt.Today = new DateTime(2027, 1, 5);
+        page = Page(gantt);
+        var today = page.Lines.First(line => line.Dashed).Color;
+        True(Contrast(today, PdfColor.White) >= 4.5, "its date is read on white");
+        foreach (var other in new[] { page.Fills[0].Color, page.Shapes[0].Color }) foreach (var (who, sight) in Sights) True(Apart(today, other, sight) >= 10, $"{who}: today and {other} are {Apart(today, other, sight):0.0} apart");
+    }
 }

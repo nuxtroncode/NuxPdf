@@ -116,7 +116,7 @@ Each page of the guide is about one task, with whole programs that the tests run
 | Set paper size, headers and footers | [Page setup](https://www.nuxpdf.com/docs/page-setup) |
 | Use pictures, or your own fonts | [Images](https://www.nuxpdf.com/docs/images), [Fonts](https://www.nuxpdf.com/docs/fonts) |
 | Put a QR code or a barcode on an invoice, a ticket or a label | [Barcodes and QR codes](https://www.nuxpdf.com/docs/barcodes) |
-| Show numbers as bars, lines, areas, a pie or a ring | [Charts](https://www.nuxpdf.com/docs/charts) |
+| Show numbers as bars, lines, areas, a pie, a ring, a waterfall, a Gantt chart, a heat map or progress | [Charts](https://www.nuxpdf.com/docs/charts) |
 | Print labels, or place things exactly | [Labels](https://www.nuxpdf.com/docs/labels-and-fixed-positions), [Drawing](https://www.nuxpdf.com/docs/drawing) |
 | Merge, split and stamp, or open a file you do not trust | [Existing PDFs](https://www.nuxpdf.com/docs/existing-pdfs) |
 | Take comments, attached files and hidden data out of a file | [Before you pass a file on](https://www.nuxpdf.com/docs/existing-pdfs#before-you-pass-a-file-on) |
@@ -129,7 +129,7 @@ Each page of the guide is about one task, with whole programs that the tests run
 ## Known limits
 
 **Not in NuxPdf:** HTML to PDF, reading the text of a PDF, turning a page into a picture, checking digital signatures,
-charts other than bars, lines, areas, pies and rings, barcodes other than QR code, Code 128, EAN-13 and UPC-A, and text in several columns.
+charts other than bars, lines, areas, pies, rings, waterfalls, Gantt charts, heat maps and progress bars, barcodes other than QR code, Code 128, EAN-13 and UPC-A, and text in several columns.
 
 **Text**
 

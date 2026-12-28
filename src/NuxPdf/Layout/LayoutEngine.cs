@@ -586,6 +586,29 @@ internal sealed class ChartFragment : PictureFragment
 {
     public required Chart Block;
     public required ChartArea Area;
+    /// <summary>It is higher than a page and goes over several, row by row. Each part is a figure of its own.</summary>
+    public bool Divided;
+    public override double MinimumHeight => Divided ? _least ??= Math.Min(Height, Block.LeastPart(Area)) : Height;
+    private double? _least;
+
+    public override (Fragment Head, Fragment? Tail)? Split(double available)
+    {
+        if (!Divided || Block.PartIn(Area, available) is not { } part) return null;
+        int next = Area.FirstRow + part.Rows;
+        var rest = Area with { FirstRow = next };
+        return (Of(Area with { LastRow = next - 1 }, Tag, part.Height, TopSpace, 0), Of(rest, Tag?.Parent?.AddChild("Figure"), Block.HeightIn(rest), 0, TrailingSpace));
+
+        ChartFragment Of(ChartArea area, PdfStructureElement? tag, double height, double above, double under) =>
+            new() { Block = Block, Area = area, Divided = true, SplitEagerly = true, Tag = tag, X = X, W = W, H = height, Height = height + under, TopSpace = above, TrailingSpace = under };
+    }
+
+    public override void Draw(PdfGraphics g, double x, double y, RenderContext? rc)
+    {
+        // What a part shows is known when no more is taken from it.
+        if (Divided && Tag != null) Tag.AltText = Block.DescriptionIn(Area);
+        base.Draw(g, x, y, rc);
+    }
+
     protected override void Show(PdfGraphics g, double x, double y, RenderContext? rc)
     {
         g.Save();
@@ -2301,7 +2324,9 @@ internal static partial class LayoutEngine
             }
             case Chart chart:
             {
-                var area = chart.AreaIn(width, style, ctx.Document?.Language);
+                var area = chart.WithRows(chart.AreaIn(width, style, ctx.Document?.Language));
+                if (!ctx.InFurniture && !ctx.InCell && chart.GoesOver(area, ctx.ImageRoom, ctx.ImageAbove) is { } over)
+                    return Picture(new ChartFragment { Block = chart, Area = over, Divided = true, SplitEagerly = true, W = area.Width, H = chart.HeightIn(area) }, chart.Alignment, chart.SpaceBefore, chart.SpaceAfter, parent is null ? null : "");
                 double h = FittingHeight(chart.HeightIn(area), chart.MakesRoom, out bool shrunk);
                 return Picture(new ChartFragment { Block = chart, Area = area, Shrunk = shrunk, W = area.Width, H = h }, chart.Alignment, chart.SpaceBefore, chart.SpaceAfter, parent is null ? null : chart.DescriptionIn(area));
             }

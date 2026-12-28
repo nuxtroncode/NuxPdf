@@ -322,7 +322,8 @@ public enum PdfWarningKind
     BarcodeTooSmall,
     /// <summary>
     /// <see cref="PdfGraphics.DrawChart"/> drew a chart that does not show all it was given: names were cut or left out for want of room, it is too low for its values, it has more
-    /// series than colors or more than three targets, areas could not be added up, a pie has a value below 0, or the total of a ring is left out. The message has the page and what to change. Listed for the first 100 such charts of a document;
+    /// series than colors or more than three targets, areas could not be added up, a pie has a value below 0, the total of a ring is left out, a total of a waterfall is not the
+    /// sum of its steps, or a task of a Gantt chart ends before it starts. The message has the page and what to change. Listed for the first 100 such charts of a document;
     /// one more warning of this kind then says there are more. A chart of a layout document has a
     /// <see cref="Layout.LayoutWarningKind.ChartIncomplete"/> warning there instead. It is no damage of a file, so a document opened with
     /// <see cref="PdfOpenOptions.Strict"/> lists it too.
