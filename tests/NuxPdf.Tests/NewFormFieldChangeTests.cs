@@ -105,6 +105,107 @@ public static class NewFormFieldChangeTests
     }
 
     [Fact]
+    public static void TheValueOfAButtonThatWentWithItsPageIsFree()
+    {
+        var pdf = new PdfDocument();
+        var area = new PdfRect(50, 50, 14, 14);
+        foreach (string value in new[] { "single", "group" }) pdf.AddPage().AddField(area, new RadioButton("kind", value));
+        pdf.RemovePage(0);
+        pdf.Pages[0].AddField(area, new RadioButton("kind", "single"));
+        Equal("group, single", string.Join(", ", pdf.Form!["kind"].States));
+        Equal(0, pdf.Form["kind"].Dictionary.GetInt("Ff") & 1 << 25, "no two of one value");
+        Assert.Throws<InvalidOperationException>(() => pdf.Pages[0].AddField(area, new RadioButton("kind", "single")));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public static void AFieldThatIsAddedBetweenRemovedPagesIsFollowed(bool another)
+    {
+        // After the second page that goes, the pages of each field are known and not looked for again.
+        var pdf = new PdfDocument();
+        var area = new PdfRect(50, 50, 90, 18);
+        var early = new TextField("early");
+        for (int i = 0; i < 6; i++) pdf.AddPage().AddField(area, i == 5 ? early : new TextField("f" + i));
+        for (int i = 0; i < 3; i++) { pdf.RemovePage(0); Equal(5 - i, pdf.Form!.Fields.Count); }
+        // f3, f4 and "early" are left, on a page each.
+        pdf.Pages[0].AddField(area, another ? early : new TextField("late"));
+        pdf.RemovePage(another ? 2 : 0);
+        Equal(another ? "f3, f4, early" : "f4, early", string.Join(", ", pdf.Form!.Fields.Select(field => field.Name)));
+        Equal(another ? "f3, f4, early" : "f4, early", string.Join(", ", RoundTrip(pdf).Form!.Fields.Select(field => field.Name)));
+    }
+
+    [Fact]
+    public static void ACutValueStaysReportedWhenAPlaceWithRoomIsAdded()
+    {
+        var pdf = new PdfDocument();
+        var page = pdf.AddPage();
+        var field = new TextField("t") { Value = "a value that is fairly long for a field" };
+        int Cut() => pdf.Warnings.Count(warning => warning.Kind == PdfWarningKind.FieldValueCut);
+        page.AddField(new PdfRect(50, 20, 400, 18), field);
+        Equal(0, Cut());
+        page.AddField(new PdfRect(50, 50, 40, 18), field);
+        Equal(1, Cut());
+        page.AddField(new PdfRect(50, 80, 400, 18), field);
+        Equal(1, Cut(), "the narrow place still cuts it");
+        pdf.Form!["t"].SetValue("ok");
+        Equal(0, Cut());
+    }
+
+    [Fact]
+    public static void AFormThatHasTheNameOfTheFontForAnotherKeepsIt()
+    {
+        var made = new PdfDocument();
+        made.AddPage().AddField(new PdfRect(50, 50, 90, 18), new TextField("old") { TextStyle = { Font = PdfFontFamily.Helvetica }, Value = "x" });
+        var fonts = made.Form!.Dictionary.GetDict("DR")!.GetDict("Font")!;
+        var other = fonts["Helvetica"]!;
+        // Two names of the new font are taken already.
+        fonts["Arimo"] = fonts["ArimoRegular"] = fonts["Arimo_2"] = fonts["ArimoRegular_2"] = other;
+        var pdf = RoundTrip(made);
+        pdf.Pages[0].AddField(new PdfRect(50, 80, 90, 18), new TextField("new") { Value = "y" });
+        pdf = RoundTrip(pdf);
+        fonts = pdf.Form!.Dictionary.GetDict("DR")!.GetDict("Font")!;
+        string name = Regex.Match(pdf.Form["new"].Dictionary.GetText("DA")!, @"/(\S+) \S+ Tf").Groups[1].Value;
+        True(name.EndsWith("_3"), name);
+        True(fonts.GetDict(name)!.GetName("BaseFont")!.Contains("Arimo"), "the new font has a name of its own");
+        foreach (string taken in new[] { "Arimo", "Arimo_2" }) Equal("Helvetica", fonts.GetDict(taken)!.GetName("BaseFont"));
+    }
+
+    [Fact]
+    public static void AFieldInAGroupOfAFileIsWhatTheProgramSays()
+    {
+        // The group hands down: read-only and of several lines, 3 characters, a value, a size, and text at the right. So does the one around it.
+        byte[] file = RawPdf.Build("/Root 1 0 R",
+            "<</Type /Catalog /Pages 2 0 R /AcroForm <</Fields [4 0 R] /DA (/Helv 10 Tf 0 g) /DR <</Font <</Helv 8 0 R>> >> >> >>",
+            "<</Type /Pages /Kids [3 0 R] /Count 1>>",
+            "<</Type /Page /Parent 2 0 R /MediaBox [0 0 400 400] /Annots [6 0 R 7 0 R]>>",
+            "<</T (outer) /Kids [5 0 R] /DV (default) /Q 2>>",
+            "<</T (address) /Parent 4 0 R /Kids [6 0 R 7 0 R] /FT /Tx /Ff 4097 /MaxLen 3 /V (abc) /Opt [(x)]>>",
+            "<</T (city) /Parent 5 0 R /Type /Annot /Subtype /Widget /Rect [10 10 100 50]>>",
+            "<</T (zip) /Parent 5 0 R /Type /Annot /Subtype /Widget /Rect [10 60 100 100] /Ff 0 /V (own)>>",
+            "<</Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding>>");
+        var pdf = PdfDocument.Open(file);
+        string Said(string name)
+        {
+            var field = pdf.Form![name];
+            object? Of(string key) { for (PdfDictionary? at = field.Dictionary; at is not null; at = at.GetDict("Parent")) if (at.Get(key) is { } found) return found is PdfString text ? text.ToText() : (found as PdfNumber)?.Value; return null; }
+            return $"{field.Type} {field.Value} {field.IsReadOnly} {field.MaxLength} {Of("Ff")} {Of("Q")} {Of("DV")}";
+        }
+        string[] old = ["outer.address.city", "outer.address.zip"];
+        var before = old.Select(Said).ToList();
+        Equal("Text abc True 3 4097 2 default | Text own False 3 0 2 default", string.Join(" | ", before));
+        pdf.Pages[0].AddField(new PdfRect(200, 10, 90, 18), new TextField("outer.address.street") { Value = "12345" });
+        pdf.Pages[0].AddField(new PdfRect(200, 40, 14, 14), new CheckBox("outer.address.home.same"));
+        for (int round = 0; round < 2; round++)
+        {
+            Equal(string.Join(" | ", before), string.Join(" | ", old.Select(Said)), "the fields that were there are what they were");
+            Equal("Text 12345 False   0 ", Said("outer.address.street"));
+            Equal("CheckBox Off False    ", Said("outer.address.home.same"));
+            pdf = RoundTrip(pdf);
+        }
+    }
+
+    [Fact]
     public static void AGroupThatWentWithItsPageIsMadeAnew()
     {
         var pdf = new PdfDocument();
@@ -207,6 +308,22 @@ public static class NewFormFieldChangeTests
     }
 
     private static IEnumerable<PdfDictionary> KidsOf(PdfDictionary tag) => (tag.Get("K") as PdfArray)?.Items.Select(item => item.Resolve()).OfType<PdfDictionary>() ?? [];
+
+    [Fact]
+    public static void TextAndFieldsOfALineAreReadInTheirOrder()
+    {
+        var doc = new Document { Title = "Order", Language = "en", Font = PdfFontFamily.Helvetica };
+        var section = doc.AddSection();
+        section.AddParagraph("From: ").AddField(new TextField("from") { Width = 80 }).AddText("  Paid by: ").AddDropDown("paid-by", ["Card"]);
+        section.AddParagraph("I, ").AddTextField("who", 100).AddText(", agree ").AddCheckBox("agree").AddText(" to the rules.");
+        section.AddParagraph("Kind: ").AddRadioButton("kind", "a").AddText("Single ").AddRadioButton("kind", "b").AddText("Family");
+        var pdf = RoundTrip(doc.Render());
+        string content = ContentOf(pdf.Pages[0]);
+        string TextOfMark(int number) => string.Concat(Regex.Matches(Regex.Match(content, $@"/MCID {number}>>\s*BDC(.*?)EMC", RegexOptions.Singleline).Groups[1].Value, @"\(([^)]*)\) Tj").Select(m => m.Groups[1].Value)).Trim();
+        var read = Tags(pdf).Where(tag => tag.Tag.GetName("S") == "P").Select(tag => string.Join(" | ", (tag.Tag.Get("K") is PdfArray kids ? kids.Items.Select(kid => kid.Resolve()) : [tag.Tag.Get("K")!])
+            .Select(kid => kid is PdfNumber number ? TextOfMark(number.AsInt) : kid is PdfDictionary { } form && form.GetName("S") == "Form" ? "[field]" : "?"))).ToList();
+        Equal("From: | [field] | Paid by: | [field]\nI, | [field] | , agree | [field] | to the rules.\nKind: | [field] | Single | [field] | Family", string.Join("\n", read));
+    }
 
     [Fact]
     public static void EachPlaceOfAFieldHasATag()

@@ -150,11 +150,6 @@ public sealed partial class PdfForm
     /// use has to (ISO 32000-1, Annex E).
     /// </summary>
     internal const string Before = "XXNuxPdfDA";
-    /// <summary>
-    /// The key of a widget of a drop-down that NuxPdf made: its drawing has an arrow, which few viewers show before one clicks, and keeps
-    /// it when the field is set later, also in the saved file. In the drawing it is where a viewer that has an arrow of its own takes it away or covers it. On the page beneath it would stay beside that one.
-    /// </summary>
-    internal const string Arrow = "XXNuxPdfArrow";
 
     // The built-in fonts SetValue draws fields in, by their names in the form's resources (/DR): each with the
     // document's font for it, and the resources of the appearances drawn in it.
@@ -822,7 +817,7 @@ public sealed partial class PdfForm
         Refused();
 
         var pages = new List<(PdfPage Page, PdfArray Keep, List<FlattenedDrawing> Stamps)>();
-        Dictionary<PdfStream, PdfRef>? forms = null;
+        Dictionary<PdfStream, PdfRef>? forms = null, plain = null;
         foreach (var page in _doc.Pages)
         {
             if (page.Dictionary.GetArray("Annots") is not { } annots) continue;
@@ -839,6 +834,7 @@ public sealed partial class PdfForm
                 if (Hidden(a) || (shown.TryGetValue(a, out var planned) ? planned : NormalAppearance(a)) is not { } ap || ap.Value is not PdfStream stream) continue;
                 if (a.GetArray("Rect") is not { Count: >= 4 } rect || stream.Dictionary.GetArray("BBox") is not { Count: >= 4 } bbox) continue; // Viewers show no drawing without its box either.
 
+                if (PdfFormField.HasArrow(stream)) stream = (PdfStream)(ap = PdfFormField.WithoutArrow(ap, plain ??= new(ReferenceEqualityComparer.Instance))).Value;
                 if (!IsForm(stream)) ap = AsForm(stream, forms ??= new(ReferenceEqualityComparer.Instance));
 
                 // Map the appearance's bounding box (after its own matrix) onto the widget rectangle.
@@ -1605,6 +1601,7 @@ public sealed class PdfFormField
             _fontStands = false;
             _standsIn = null;
             IsCut = false;
+            _flattening = takeOver || builtIn;
             return WriteAppearanceOf(widget, out why, bare, ref read, builtIn, takeOver, setting);
         }
         catch (NumberBeyondTheLimit)
@@ -1644,12 +1641,12 @@ public sealed class PdfFormField
         if (bare)
         {
             // All sides of a border look the same, but an arrow is at the end of the text.
-            if (HasArrow(widget) && widget.GetDict("MK")?.GetInt("R") is int way and (90 or 180 or 270))
+            if (ArrowOf(widget) is not null && widget.GetDict("MK")?.GetInt("R") is int way and (90 or 180 or 270))
             {
                 if (way != 180) { (w, h) = (h, w); sb = Background(widget, w, h, out border); }
-                return Finish(sb, w, h, null, way);
+                return Finish(sb, w, h, WithArrow(null, widget), way);
             }
-            return sb.Length > 0 ? Finish(sb, w, h, null) : null;
+            return sb.Length > 0 ? Finish(sb, w, h, WithArrow(null, widget)) : null;
         }
         if (text && (Flags & Password) != 0) return Finish(sb, w, h, null);
         bool comb = text && (Flags & Comb) != 0;
@@ -1742,7 +1739,7 @@ public sealed class PdfFormField
             return null;
         }
 
-        double width = Math.Max(1, w - 4), size = f.Text.Size;
+        double textEnd = EndOfText(widget, w, h), width = Math.Max(1, textEnd - 4), size = f.Text.Size;
         // The lines of a field of several lines: wrapped at the field's width by the widths of its own font, and a
         // line break in the value starts a new line.
         List<string> Wrapped()
@@ -1855,7 +1852,7 @@ public sealed class PdfFormField
             }
             sb = Background(widget, w, h, out border, above, below, sides);
         }
-        sb.Append("/Tx BMC q ").Append(Num(edge)).Append(' ').Append(Num(edge)).Append(' ').Append(Num(Math.Max(0, w - 2 * edge))).Append(' ').Append(Num(Math.Max(0, h - 2 * edge))).Append(" re W n ");
+        sb.Append("/Tx BMC q ").Append(Num(edge)).Append(' ').Append(Num(edge)).Append(' ').Append(Num(Math.Max(0, textEnd - 2 * edge))).Append(' ').Append(Num(Math.Max(0, h - 2 * edge))).Append(" re W n ");
         double bar = Math.Max(1, border);
         foreach (var row in rows.Where(row => choice!.Picked.Contains(row.Option)))
             sb.Append("q 0.6 0.75 0.85 rg ").Append(Num(bar)).Append(' ').Append(Num(row.Top + 2 - top - leading)).Append(' ').Append(Num(Math.Max(0, w - 2 * bar)))
@@ -1864,7 +1861,7 @@ public sealed class PdfFormField
         void Show(string line, double y, bool ofValue = true)
         {
             double end = ShowLine(sb, f, size, quadding, w, beside, line, y);
-            if (ofValue && !IsCut) IsCut = CutOff(f, size, line, end, y, w, h, edge);
+            if (ofValue && !IsCut) IsCut = CutOff(f, size, line, end, y, textEnd, h, edge);
         }
         // Of a list, only the chosen options are its value: that others are cut, or are further up or down, loses nothing.
         if (list) for (int i = 0; i < rows.Count; i++) Show(lines[i], rows[i].Top + 2 - top - size * 0.9, choice!.Picked.Contains(rows[i].Option));
@@ -1893,7 +1890,7 @@ public sealed class PdfFormField
         sb.Append("ET Q EMC");
         if (setting && f.Key is { } key)
             _standsIn = (key, new PdfString(Encoding.Latin1.GetBytes(f.Colour + "/" + key + " " + Num(f.Text.Size <= 0 ? 0 : size) + " Tf")));
-        return Finish(sb, w, h, f.Resources, turned);
+        return Finish(sb, w, h, WithArrow(f.Resources, widget), turned);
     }
 
     /// <summary>
@@ -2484,13 +2481,13 @@ public sealed class PdfFormField
     /// takes at the left and the right of the field. Above, below and beside the text it takes no more than the room there,
     /// but for the 1 point that it always had.
     /// </summary>
-    private static StringBuilder Background(PdfDictionary widget, double w, double h, out double border, double above = double.PositiveInfinity, double below = double.PositiveInfinity, double beside = double.PositiveInfinity)
+    private StringBuilder Background(PdfDictionary widget, double w, double h, out double border, double above = double.PositiveInfinity, double below = double.PositiveInfinity, double beside = double.PositiveInfinity)
     {
         border = 0;
         var sb = new StringBuilder();
         if (widget.GetDict("MK") is not { } mk) return sb;
         if (ColorOps(mk.GetArray("BG"), fill: true) is { } bg) sb.Append(bg).Append("0 0 ").Append(Num(w)).Append(' ').Append(Num(h)).Append(" re f ");
-        if (HasArrow(widget)) AppendArrow(sb, mk, mk.GetArray("BC") is null ? 0 : BorderOf(widget).Width, w, h);
+        if (ArrowOf(widget) is not null) AppendArrow(sb, BorderBesideArrow(widget), w, h);
         if (ColorOps(mk.GetArray("BC"), fill: false) is not { } bc) return sb;
         var (width, style, dashes) = BorderOf(widget);
         // One that is wider than the field has room for fills it.
@@ -2518,8 +2515,57 @@ public sealed class PdfFormField
         return sb;
     }
 
-    /// <summary>Whether the field is a drop-down that was made with an arrow in its drawing: see <see cref="PdfForm.Arrow"/>.</summary>
-    private static bool HasArrow(PdfDictionary widget) => widget.ContainsKey(PdfForm.Arrow);
+    /// <summary>The name that the arrow of a drop-down has among the resources of a drawing.</summary>
+    private const string Arrow = "DropDownArrow";
+    private const double ArrowWide = 4.4, ArrowHigh = 2.8;
+
+    /// <summary>
+    /// The arrow in the drawing of a drop-down that NuxPdf made, or null. Few viewers show one before somebody clicks. It is a drawing of its own among
+    /// the resources, so the drawing itself tells that it has one, also in a file that was saved, and <see cref="SetValue"/> keeps it. A viewer that draws the
+    /// field anew leaves it out. On the page beneath the field it would stay, beside the arrow of a viewer that has its own.
+    /// </summary>
+    private static PdfRef? ArrowIn(PdfDictionary drawing) => drawing.GetDict("Resources")?.GetDict("XObject")?[Arrow] as PdfRef;
+
+    // A field that is flattened has nothing to choose any more.
+    private PdfRef? ArrowOf(PdfDictionary widget) => _flattening ? null : widget.GetDict("AP")?.Get("N") is PdfStream drawing ? ArrowIn(drawing.Dictionary) : null;
+    private bool _flattening;
+
+    /// <summary>Gives a widget that has no drawing yet one with nothing but an arrow of this color, by which the drawings that follow have one.</summary>
+    internal static void StartWithArrow(PdfDictionary widget, PdfRef arrow) =>
+        widget["AP"] = new PdfDictionary { ["N"] = Finish(new StringBuilder(), 0, 0, new PdfDictionary { ["XObject"] = new PdfDictionary { [Arrow] = arrow } }) };
+
+    internal static PdfRef ArrowIn(PdfColor color) =>
+        Finish(new StringBuilder($"{Num(color.R)} {Num(color.G)} {Num(color.B)} rg 0 {Num(ArrowHigh)} m {Num(ArrowWide)} {Num(ArrowHigh)} l {Num(ArrowWide / 2)} 0 l f"), ArrowWide, ArrowHigh, null);
+
+    /// <summary>The resources of a drawing with the arrow of the widget, where it has one.</summary>
+    private PdfObject? WithArrow(PdfObject? resources, PdfDictionary widget)
+    {
+        if (ArrowOf(widget) is not { } arrow) return resources;
+        var own = resources?.Resolve() is PdfDictionary of ? new PdfDictionary(of) : new PdfDictionary();
+        own["XObject"] = own.GetDict("XObject") is { } others ? new PdfDictionary(others) { [Arrow] = arrow } : new PdfDictionary { [Arrow] = arrow };
+        return own;
+    }
+
+    internal static bool HasArrow(PdfStream drawing) => ArrowIn(drawing.Dictionary) is not null;
+
+    /// <summary>The drawing of a drop-down without its arrow, for a page on which there is nothing to choose any more. Many fields can share one.</summary>
+    internal static PdfRef WithoutArrow(PdfRef from, Dictionary<PdfStream, PdfRef> made)
+    {
+        var drawing = (PdfStream)from.Value;
+        if (made.TryGetValue(drawing, out var known)) return known;
+        string content = Encoding.Latin1.GetString(drawing.Decode());
+        string without = System.Text.RegularExpressions.Regex.Replace(content, $@"\bq [-0-9. ]+ cm /{Arrow} Do Q ", "");
+        // One that another program wrote anew is left as it is.
+        if (without.Length == content.Length) return made[drawing] = from;
+        var dict = new PdfDictionary(drawing.Dictionary);
+        foreach (string key in new[] { "Length", "Filter", "DecodeParms" }) dict.Remove(key);
+        var resources = new PdfDictionary(dict.GetDict("Resources")!);
+        var drawings = new PdfDictionary(resources.GetDict("XObject")!);
+        drawings.Remove(Arrow);
+        if (drawings.Entries.Count > 0) resources["XObject"] = drawings; else resources.Remove("XObject");
+        dict["Resources"] = resources;
+        return made[drawing] = new PdfRef(PdfStream.Create(Encoding.Latin1.GetBytes(without), compress: true, dict));
+    }
 
     /// <summary>Draws the arrow of a drop-down at the right end of the field, in the color of its border.</summary>
     /// <remarks>
@@ -2527,16 +2573,26 @@ public sealed class PdfFormField
     /// 17 pixels wide in a field 18.5 points high: 8.9 points, up to the inner side of the border. The arrow ends less than 6 points from there. So the button
     /// covers it also where it stays 17 pixels wide, up to 2.9 pixels to a point.
     /// </remarks>
-    private static void AppendArrow(StringBuilder sb, PdfDictionary mk, double border, double w, double h)
+    private static void AppendArrow(StringBuilder sb, double border, double w, double h)
     {
-        const double Wide = 4.4, High = 2.8, Beside = 1.4;
+        if (ArrowPlace(border, w, h) is not var (left, scale)) return;
+        sb.Append($"q {Num(scale)} 0 0 {Num(scale)} {Num(left)} {Num((h - ArrowHigh * scale) / 2)} cm /{Arrow} Do Q ");
+    }
+
+    /// <summary>Where that arrow starts, and how large it is; null in a field that has no room for one.</summary>
+    private static (double Left, double Scale)? ArrowPlace(double border, double w, double h)
+    {
         double line = Math.Min(border, Math.Min(w, h) / 2);
         // Smaller where the field is lower than a line of small text.
-        double scale = Math.Clamp((h - 2 * line) / 12, 0, 1), right = w - line - Beside * scale, left = right - Wide * scale, top = (h + High * scale) / 2;
-        if (left <= line || scale < 0.01) return;
-        sb.Append("q ").Append(ColorOps(mk.GetArray("BC"), fill: true) ?? "0.33 0.33 0.33 rg ")
-            .Append($"{Num(left)} {Num(top)} m {Num(right)} {Num(top)} l {Num((left + right) / 2)} {Num(top - High * scale)} l f Q ");
+        double scale = Math.Clamp((h - 2 * line) / 12, 0, 1), left = w - line - (1.4 + ArrowWide) * scale;
+        return left <= line || scale < 0.01 ? null : (left, scale);
     }
+
+    private static double BorderBesideArrow(PdfDictionary widget) => widget.GetDict("MK")?.GetArray("BC") is null ? 0 : BorderOf(widget).Width;
+
+    /// <summary>Where the room for the text of a field ends: at its edge, or before the arrow of a drop-down.</summary>
+    private double EndOfText(PdfDictionary widget, double w, double h) =>
+        ArrowOf(widget) is not null && ArrowPlace(BorderBesideArrow(widget), w, h) is var (left, _) && left >= 4 ? left : w;
 
     /// <summary>
     /// The width of a widget's border in points, its style (S, D, B, I or U) and the operator of its dashes: by its border style

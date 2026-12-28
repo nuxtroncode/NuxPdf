@@ -209,7 +209,8 @@ public sealed class PdfGraphics : IDisposable
     /// <summary>Whether what is drawn now belongs to a structure element.</summary>
     internal bool IsTagged => _openTag != null;
 
-    private void CloseTag()
+    /// <summary>Ends the open marked content of an element, so that what is drawn next for it is a part of its own. An artifact stays open.</summary>
+    internal void CloseTag()
     {
         if (_openTag is null) return;
         _openTag = null;

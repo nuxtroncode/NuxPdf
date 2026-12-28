@@ -23,7 +23,7 @@ namespace NuxPdf.Layout;
 /// </para>
 /// <para>
 /// People type in the font of the field (<see cref="TextStyle"/>), which is put into the file with all letters of Western
-/// Europe, about 27 KB for Arimo. For a font that cannot be embedded so, an OpenType font with CFF outlines (.otf), a font of
+/// Europe: about 27 KB for Arimo, and as much again for its bold and its italic where fields have those. For a font that cannot be embedded so, an OpenType font with CFF outlines (.otf), a font of
 /// symbols or one whose license does not allow it to be embedded for editing, the field has Arimo.
 /// Helvetica, Times and Courier are not embedded.
 /// </para>
@@ -50,15 +50,21 @@ public abstract class FormField : Block
         ArgumentNullException.ThrowIfNull(name);
         if (name.Split('.').Any(string.IsNullOrWhiteSpace))
             throw new ArgumentException(name.Length == 0 ? "The name of a form field is empty. A field is found by its name: give it one, such as \"address.city\"."
+                : !name.Contains('.') ? $"The name of a form field, \"{PdfForm.Cut(name)}\", is blank. A field is found by its name: give it one, such as \"address.city\"."
                 : $"The name of a form field, \"{PdfForm.Cut(name)}\", has a dot with nothing before or after it. A dot divides the name of a group from the name in it, as in \"address.city\".", nameof(name));
+        if (name.Count(c => c == '.') is >= MostParts and var dots)
+            throw new ArgumentException(PdfWarningLog.Say($"The name of a form field, \"{PdfForm.Cut(name)}\", has {dots + 1} parts with dots between them, and it can have {MostParts} at most: programs that read a form follow its groups only so deep. Give it a name of fewer parts."), nameof(name));
         if (Objects.PdfString.FromText(name).ToText() != name)
             throw new ArgumentException($"The name of a form field, \"{PdfForm.Cut(name)}\", has a character that is no text: half of a surrogate pair, or the control character U+001B. It could not be read back from the file.", nameof(name));
         Name = name;
     }
 
+    // Readers stop at about 100 groups in one another, some at fewer, and a program that takes the form over can put it into groups of its own.
+    private const int MostParts = 32;
+
     /// <summary>
     /// The name that <see cref="PdfForm.FindField"/> finds the field by, and that a viewer sends or exports its value under. A
-    /// dot makes a group: <c>address.city</c>. Upper and lower case differ. It is not shown on the page.
+    /// dot makes a group: <c>address.city</c>, 32 parts at most. Upper and lower case differ. It is not shown on the page.
     /// </summary>
     public string Name { get; }
 
@@ -76,7 +82,7 @@ public abstract class FormField : Block
     /// </summary>
     /// <remarks>
     /// Give one in the cell of a table, where the field stands alone. That of a radio button is about this button; the group has the text
-    /// that its line begins with.
+    /// before the first of its buttons in the line. Between a button and a field of another name, a tab or two spaces divide the text of the one from that of the other.
     /// </remarks>
     public string? Description { get; set; }
 
@@ -96,7 +102,8 @@ public abstract class FormField : Block
     /// <summary>
     /// The width of a text field or a drop-down in points. Null, the default, for all of the room: the width of the text or of the
     /// cell, or in a line of text what is left of the line, which several such fields share. One that finds less than 72 points
-    /// there goes to the next line. It is never wider than the room. A check box and a radio button are as large as the text and pay no attention to it.
+    /// there goes to the next line. It is never wider than the room, and a field of the width 0 is left out, with a warning
+    /// (<see cref="LayoutWarningKind.ContentClipped"/>). A check box and a radio button are as large as the text and pay no attention to it.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is below 0, larger than 2,147,483,647 or not a number.</exception>
     public double? Width { get => _width; set => _width = GivenNumber.Size(value, "The width of a form field", nameof(value)); }
@@ -202,7 +209,7 @@ public sealed class TextField : FormField
     /// </summary>
     /// <param name="name">The name <see cref="PdfForm"/> finds it by, as <see cref="FormField.Name"/> says.</param>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="name"/> is empty, or has a dot with nothing before or after it.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is empty or blank, or has a dot with nothing before or after it.</exception>
     public TextField(string name) : base(name) { }
 
     /// <summary>The text the field starts with. "", the default, or null for none, which reads as "".</summary>
@@ -258,7 +265,7 @@ public sealed class CheckBox : FormField
     /// </summary>
     /// <param name="name">The name <see cref="PdfForm"/> finds it by, as <see cref="FormField.Name"/> says.</param>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="name"/> is empty, or has a dot with nothing before or after it.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is empty or blank, or has a dot with nothing before or after it.</exception>
     public CheckBox(string name) : base(name) { }
 
     /// <summary>Whether the box is ticked at the start; false unless it is set.</summary>
@@ -284,7 +291,7 @@ public sealed class RadioButton : FormField
     /// <param name="value">What the group has as its value while this button is chosen: see <see cref="Value"/>.</param>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="value"/> is null.</exception>
     /// <exception cref="ArgumentException">
-    /// <paramref name="name"/> is empty, or has a dot with nothing before or after it. Or <paramref name="value"/> is empty or "Off", which
+    /// <paramref name="name"/> is empty or blank, or has a dot with nothing before or after it. Or <paramref name="value"/> is empty or "Off", which
     /// stands for a button that is not chosen, or takes more than 127 bytes in UTF-8.
     /// </exception>
     public RadioButton(string name, string value) : base(name)
@@ -330,7 +337,7 @@ public sealed class DropDown : FormField
     /// <param name="name">The name <see cref="PdfForm"/> finds it by, as <see cref="FormField.Name"/> says.</param>
     /// <param name="options">The texts to choose from, in their order. They are copied.</param>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="options"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="name"/> is empty, or has a dot with nothing before or after it. Or one of <paramref name="options"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is empty or blank, or has a dot with nothing before or after it. Or one of <paramref name="options"/> is null.</exception>
     public DropDown(string name, IEnumerable<string> options) : base(name)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -341,7 +348,7 @@ public sealed class DropDown : FormField
     }
 
     /// <summary>
-    /// The texts to choose from, in their order, to be read or changed. It has what the program gave: the empty entry that a drop-down gets which is not
+    /// The texts to choose from, in their order, to be read or changed. There has to be one at least when the document is made. It has what the program gave: the empty entry that a drop-down gets which is not
     /// <see cref="FormField.Required"/> is in the file alone, where <see cref="PdfFormField.Options"/> gives it first.
     /// </summary>
     public Collection<string> Options { get; }
@@ -359,6 +366,7 @@ public sealed class DropDown : FormField
 
     internal override string Start => Value;
 
-    internal override string? Fault() => Options.IndexOf(null!) is >= 0 and var none ? PdfWarningLog.Say($"has an option that is null, number {none + 1}. Take it out, or give \"\" for an empty entry.")
+    internal override string? Fault() => Options.Count == 0 ? $"has no {nameof(Options)}, so there is nothing to choose. Give it some, or leave the field out."
+        : Options.IndexOf(null!) is >= 0 and var none ? PdfWarningLog.Say($"has an option that is null, number {none + 1}. Take it out, or give \"\" for an empty entry.")
         : Value.Length > 0 && !Options.Contains(Value) ? $"starts with the value \"{PdfForm.Cut(Value)}\", which is none of its {nameof(Options)}. Give one of them, or \"\" for none." : null;
 }

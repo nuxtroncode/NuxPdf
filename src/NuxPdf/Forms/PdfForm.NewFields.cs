@@ -34,7 +34,6 @@ public sealed partial class PdfForm
     internal PdfFormField Add(PdfRef field, string name)
     {
         FreshNames();
-        _doc.FieldTreeChanges++;
         var dict = (PdfDictionary)field.Value;
         PutInto(dict, field, name);
         var entry = new PdfFormField(this, dict, name) { Place = _entries.Count };
@@ -45,6 +44,31 @@ public sealed partial class PdfForm
         _fields.Add(entry);
         _fieldsShown = _fields.AsReadOnly();
         return entry;
+    }
+
+    /// <summary>
+    /// What a field takes from the group it is in where it does not say it itself (ISO 32000-1, tables 220, 222, 229 and 231).
+    /// </summary>
+    private static readonly string[] HandedDown = ["FT", "Ff", "V", "DV", "DA", "Q", "MaxLen", "Opt", "TI", "I"];
+
+    /// <summary>
+    /// Has each field in a group say itself what it took from the group and from those that this is in, and the groups say it no longer: a field that is
+    /// put into the group is what the program says of it. For the others nothing changes, and it is done once for a group.
+    /// </summary>
+    private static void KeepToItsFields(PdfDictionary group)
+    {
+        var line = new List<PdfDictionary>();
+        for (PdfDictionary? at = group; at is not null && line.Count < MostLevels; at = at.GetDict("Parent")) line.Add(at);
+        for (int i = line.Count - 1; i >= 0; i--)
+            foreach (string key in HandedDown)
+            {
+                if (line[i].Get(key) is not { } value) continue;
+                // A list or a long text that many take is one object for all.
+                var given = line[i][key] is PdfRef known ? known : value is PdfNumber or PdfName ? value : new PdfRef(value);
+                foreach (var item in line[i].GetArray("Kids")?.Items ?? [])
+                    if (item.Resolve() is PdfDictionary kid && kid.Get(key) is null) kid[key] = given;
+                line[i].Remove(key);
+            }
     }
 
     private void PutInto(PdfDictionary what, PdfRef reference, string name)
@@ -60,6 +84,7 @@ public sealed partial class PdfForm
                 _groups[above] = group = new PdfRef(new PdfDictionary { ["Kids"] = new PdfArray() });
                 PutInto((PdfDictionary)group.Value, group, above);
             }
+            KeepToItsFields((PdfDictionary)group.Value);
             what["Parent"] = group;
             list = (PdfDictionary)group.Value;
         }

@@ -883,7 +883,7 @@ public sealed class Paragraph : Block
     /// <param name="name">The name of the field, as <see cref="FormField.Name"/> says.</param>
     /// <param name="width">The width in points. Null for what is left of the line: see <see cref="FormField.Width"/>.</param>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="name"/> is empty, or has a dot with nothing before or after it.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is empty or blank, or has a dot with nothing before or after it.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is below 0, larger than 2,147,483,647 or not a number.</exception>
     public Paragraph AddTextField(string name, double? width = null) => AddField(new TextField(name) { Width = GivenNumber.Size(width, "The width of a form field", nameof(width)) });
 
@@ -891,7 +891,7 @@ public sealed class Paragraph : Block
     /// <param name="name">The name of the field, as <see cref="FormField.Name"/> says.</param>
     /// <param name="isChecked">Whether it is ticked at the start.</param>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="name"/> is empty, or has a dot with nothing before or after it.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is empty or blank, or has a dot with nothing before or after it.</exception>
     public Paragraph AddCheckBox(string name, bool isChecked = false) => AddField(new CheckBox(name) { IsChecked = isChecked });
 
     /// <summary>
@@ -909,7 +909,7 @@ public sealed class Paragraph : Block
     /// <param name="name">The name of the field, as <see cref="FormField.Name"/> says.</param>
     /// <param name="options">The texts to choose from, in their order. They are copied.</param>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="options"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="name"/> is empty, or has a dot with nothing before or after it. Or one of <paramref name="options"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is empty or blank, or has a dot with nothing before or after it. Or one of <paramref name="options"/> is null.</exception>
     public Paragraph AddDropDown(string name, IEnumerable<string> options) => AddField(new DropDown(name, options));
 
     /// <summary>
@@ -1029,14 +1029,14 @@ public class BlockContainer
     /// <param name="name">The name <see cref="PdfForm"/> finds it by, as <see cref="FormField.Name"/> says.</param>
     /// <param name="label">The text above the field, or null for none: see <see cref="FormField.Label"/>.</param>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="name"/> is empty, or has a dot with nothing before or after it.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is empty or blank, or has a dot with nothing before or after it.</exception>
     public TextField AddTextField(string name, string? label = null) => Add(new TextField(name) { Label = label });
 
     /// <summary>Adds a form field that is a box to tick, and returns it.</summary>
     /// <param name="name">The name <see cref="PdfForm"/> finds it by, as <see cref="FormField.Name"/> says.</param>
     /// <param name="label">The text beside the box, or null for none: see <see cref="FormField.Label"/>.</param>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="name"/> is empty, or has a dot with nothing before or after it.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is empty or blank, or has a dot with nothing before or after it.</exception>
     public CheckBox AddCheckBox(string name, string? label = null) => Add(new CheckBox(name) { Label = label });
 
     /// <summary>
@@ -1057,7 +1057,7 @@ public class BlockContainer
     /// <param name="options">The texts to choose from, in their order. They are copied.</param>
     /// <param name="label">The text above the field, or null for none: see <see cref="FormField.Label"/>.</param>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="options"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="name"/> is empty, or has a dot with nothing before or after it. Or one of <paramref name="options"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is empty or blank, or has a dot with nothing before or after it. Or one of <paramref name="options"/> is null.</exception>
     public DropDown AddDropDown(string name, IEnumerable<string> options, string? label = null) => Add(new DropDown(name, options) { Label = label });
 
     /// <summary>Adds a paragraph and returns it, to be formatted or given more text.</summary>

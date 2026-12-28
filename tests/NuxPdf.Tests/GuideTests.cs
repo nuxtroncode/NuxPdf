@@ -100,6 +100,13 @@ public static class GuideTests
         return string.Join("|", CodeReader.Read([.. codes.Select(at => new CodeReader.Place(pdf, 1, at.X, at.Y, at.Width, at.Height))]).Select(code => code?.Text));
     }
 
+    /// <summary>One of the places of a field, from the bottom left of its page.</summary>
+    private static PdfRect FieldPlace(PdfFormField field, int which)
+    {
+        var r = ((PdfDictionary)field.Dictionary.GetArray("Kids")!.Items[which].Resolve()).GetArray("Rect")!;
+        return new PdfRect(r.Number(0), r.Number(1), r.Number(2) - r.Number(0), r.Number(3) - r.Number(1));
+    }
+
     /// <summary>The files the samples read, under the names the samples use.</summary>
     private static void Prepare(string folder)
     {
@@ -940,6 +947,15 @@ public static class GuideTests
             Equal(", , Ireland, single, , , Off", string.Join(", ", form.Fields.Select(field => field.Value)));
             Equal("|France|Ireland|Spain", string.Join("|", form["country"].Options), "the empty entry is the first");
             Equal("", run.Printed["AFormToFillIn"], "no warning");
+            PdfRect Place(string name, int which = 0) => FieldPlace(form[name], which);
+            foreach (string name in new[] { "name", "address", "country" }) { Near(72, Place(name).X, name + " starts with the text"); Near(468, Place(name).Width, name + " is as wide as the text"); }
+            True(Place("address").Height > 2 * Place("name").Height, "three lines");
+            Equal("name, rules", string.Join(", ", form.Fields.Where(field => (field.Dictionary.GetInt("Ff") & 2) != 0).Select(field => field.Name)));
+            Equal("Name | Address | Country | Membership | From, as day.month.year | Paid by | I have read the rules of the club.", string.Join(" | ", form.Fields.Select(field => field.Dictionary.GetText("TU"))));
+            Near(Place("kind").Y, Place("kind", 1).Y, "the buttons are in one line");
+            True(Place("paid-by").X > Place("from").X + 80 && Math.Abs(Place("paid-by").Y - Place("from").Y) < 1, "and so are these fields");
+            Near(80, Place("from").Width);
+            Near(540, Place("paid-by").X + Place("paid-by").Width, "it takes what is left of the line");
         },
         ["FieldsInATable"] = run =>
         {
@@ -947,12 +963,23 @@ public static class GuideTests
             Equal(6, form.Fields.Count);
             Equal("yes, no", string.Join(", ", form["swim.answer"].States));
             Equal(40, form["drive.remark"].MaxLength);
+            Equal("Can you swim? Yes, Can you swim? No", string.Join(", ", form["swim.answer"].Dictionary.GetArray("Kids")!.Items.Select(kid => ((PdfDictionary)kid.Resolve()).GetText("TU"))));
+            Equal("Can you swim? Remark", form["swim.remark"].Dictionary.GetText("TU"));
+            PdfRect yes = FieldPlace(form["swim.answer"], 0), no = FieldPlace(form["swim.answer"], 1), remark = FieldPlace(form["swim.remark"], 0);
+            // The columns are 60, 60 and 160 wide, up to the right margin.
+            Near(290, yes.X + yes.Width / 2, "in the middle of its column"); Near(350, no.X + no.Width / 2);
+            True(remark.X > 380 && remark.X < 392 && remark.X + remark.Width < 540 && remark.Width > 140, $"as wide as the cell: {remark}");
         },
         ["AFieldOnAPageOfAFile"] = run =>
         {
             var pdf = run.Open("contract-to-fill-in.pdf");
             Equal("2027-0113", pdf.Form!["customer.number"].Value);
             Equal(PdfFieldType.CheckBox, pdf.Form["customer.agrees"].Type);
+            Equal(12, pdf.Form["customer.number"].MaxLength);
+            Equal("Customer number, The customer agrees", string.Join(", ", pdf.Form.Fields.Select(field => field.Dictionary.GetText("TU"))));
+            double high = pdf.Pages[1].Height;
+            Equal(new PdfRect(72, high - 620, 200, 20), FieldPlace(pdf.Form["customer.number"], 0), "its place, from the bottom of the page");
+            Equal(new PdfRect(72, high - 644, 14, 14), FieldPlace(pdf.Form["customer.agrees"], 0));
             True(!pdf.Pages[0].Dictionary.ContainsKey("Annots") && pdf.Pages[1].Dictionary.GetArray("Annots")!.Count == 2, "both are on the last page");
         },
         ["FillInAForm"] = run =>

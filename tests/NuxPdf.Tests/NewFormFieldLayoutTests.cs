@@ -167,6 +167,132 @@ public static class NewFormFieldLayoutTests
         Equal((1, 2), (Places(pdf, "a").Single().Page, Places(pdf, "b").Single().Page));
     }
 
+    [Theory]
+    [InlineData(71, false)]
+    [InlineData(73, true)]
+    public static void AFieldWithoutAWidthStaysWhereTheLineHas72PointsLeft(double left, bool stays)
+    {
+        var pdf = WithHelvetica((_, section) => section.AddParagraph("").AddField(new TextField("before") { Width = 468 - left }).AddTextField("a"));
+        var place = Places(pdf, "a").Single();
+        Near(stays ? left : 468, place.Width);
+        Equal(stays, Math.Abs(place.Y - Places(pdf, "before").Single().Y) < 0.1);
+    }
+
+    [Fact]
+    public static void AFieldBeforeATabKeepsItsLeastWidth()
+    {
+        var pdf = WithHelvetica((_, section) =>
+        {
+            var paragraph = section.AddParagraph("");
+            paragraph.TabStops.Add(new TabStop(200));
+            paragraph.AddTextField("before").AddTab().AddTextField("after");
+        });
+        Near(72, Places(pdf, "before").Single().Width);
+        Near(Left + 200, Places(pdf, "after").Single().X);
+        Near(268, Places(pdf, "after").Single().Width);
+    }
+
+    [Theory]
+    [InlineData(TabAlignment.Left)]
+    [InlineData(TabAlignment.Center)]
+    [InlineData(TabAlignment.Right)]
+    public static void AFieldAfterATabIsNoWiderThanTheRoom(TabAlignment alignment)
+    {
+        var pdf = WithHelvetica((_, section) =>
+        {
+            void Tabbed(Paragraph paragraph, string name)
+            {
+                paragraph.TabStops.Add(new TabStop(53, alignment));
+                paragraph.AddTab().AddTextField(name, 900);
+            }
+            Tabbed(section.AddParagraph(""), "line");
+            var table = section.AddTable();
+            table.CellPadding = 0;
+            table.AddColumn(100);
+            table.AddColumn(100);
+            Tabbed(table.AddRow().AddCell().AddParagraph(""), "cell");
+        });
+        Near(Left, Places(pdf, "line").Single().X); Near(Right, RightOf(Places(pdf, "line").Single()));
+        Near(Left, Places(pdf, "cell").Single().X); Near(100, Places(pdf, "cell").Single().Width);
+    }
+
+    [Fact]
+    public static void ABoxStandsOnTheLineWithAGapBeforeTheText()
+    {
+        var pdf = WithHelvetica((_, section) =>
+        {
+            section.AddParagraph("Before ").AddField(new CheckBox("tight") { TextStyle = { Size = 20 } }).AddText("after");
+            section.AddParagraph("").AddField(new CheckBox("spaced") { TextStyle = { Size = 20 } }).AddText(" then");
+        });
+        var box = Places(pdf, "tight").Single();
+        Near(box.X + box.Width + 8, TextAt(pdf, "after").X, "0.4 of the size");
+        Near(TextAt(pdf, "after").Y - 2.8, box.Y, "0.14 of the size beneath the line of the text");
+        // A text that starts with a space has its gap already: 3.336 points, of Helvetica at 12.
+        True(TextAt(pdf, "then").X < RightOf(Places(pdf, "spaced").Single()) + 3.4, "no second gap");
+    }
+
+    [Fact]
+    public static void TheLabelIsALittleSmallerThanTheText()
+    {
+        var pdf = WithHelvetica((_, section) => section.Add(new TextField("a") { Label = "Label", TextStyle = { Size = 20 } }));
+        True(Regex.IsMatch(ContentOf(pdf.Pages[0]), @" 17\.4 Tf[^(]*\(Label\)"), ContentOf(pdf.Pages[0]));
+    }
+
+    [Fact]
+    public static void AFieldThatDoesNotFitBesideALongMarkerIsOnTheNextLine()
+    {
+        var pdf = WithHelvetica((_, section) =>
+        {
+            section.AddNumbered(1_000_000_000, "").AddTextField("wide", 440);
+            section.AddNumbered(1_000_000_000, "").AddTextField("beside", 200);
+        });
+        var (wide, beside) = (Places(pdf, "wide").Single(), Places(pdf, "beside").Single());
+        Near(440, wide.Width, "it keeps its width");
+        True(beside.X > wide.X + 20, $"the narrow one is beside the marker: {beside.X}, {wide.X}");
+        var markers = Regex.Matches(ContentOf(pdf.Pages[0]), @"1 0 0 -1 \S+ (\S+) Tm \(1000000000").Select(m => 792 - double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture)).ToList();
+        True(markers[0] > wide.Y + wide.Height, "beneath its marker");
+        True(markers[1] > beside.Y && markers[1] < beside.Y + beside.Height, "on the line of its marker");
+    }
+
+    [Fact]
+    public static void AFieldIsBesideACodeInARow()
+    {
+        var pdf = WithHelvetica((_, section) =>
+        {
+            var table = section.AddTable();
+            table.AddColumn(100);
+            table.AddColumn();
+            var row = table.AddRow();
+            var cell = row.AddCell();
+            cell.AddQrCode("https://example.com/", 60);
+            cell.AddTextField("beneath");
+            row.AddCell().AddTextField("beside", "Seen on");
+            section.AddBarcode("DN-2027-00410");
+            section.AddTextField("after");
+        });
+        var (beneath, beside) = (Places(pdf, "beneath").Single(), Places(pdf, "beside").Single());
+        True(beside.Y > beneath.Y + 30 && beside.X > RightOf(beneath), $"{beneath}, {beside}");
+        True(beneath.Y + beneath.Height < 720 - 60 && beneath.Width < 100, "beneath the code, in its cell");
+        True(Places(pdf, "after").Single().Y < beneath.Y - 40, "beneath the barcode");
+    }
+
+    [Fact]
+    public static void AFieldWithoutAnyRoomIsLeftOutWithAWarning()
+    {
+        var doc = new Document();
+        var section = doc.AddSection();
+        var zero = section.Add(new TextField("zero") { Width = 0, Value = "gone" });
+        section.AddParagraph("In a line: ").AddTextField("line", 0);
+        var row = section.AddTable().AddRow();
+        row.Height = 10;
+        var cut = row.AddCell().AddTextField("cut", "Label");
+        section.AddTextField("there");
+        Equal("there", doc.Render().Form!.Fields.Single().Name);
+        foreach (string name in new[] { "zero", "line", "cut" })
+            Equal(1, doc.Warnings.Count(warning => warning.Kind == LayoutWarningKind.ContentClipped && warning.Source is FormField field && field.Name == name && warning.Message.Contains($"\"{name}\" has no room at its place on page 1")), name);
+        Equal(4, doc.Warnings.Count, "and one of the row");
+    }
+
     // ---- what a screen reader says ----------------------------------------------------------------------
 
     [Fact]
@@ -184,6 +310,26 @@ public static class NewFormFieldLayoutTests
         string Says(string name) => Field(pdf, name).Dictionary.GetText("TU")!;
         Equal("Name, Born, I agree to all, Kind, alone, Own, Label", string.Join(", ", new[] { "a", "b", "c", "r", "alone", "own", "label" }.Select(Says)));
         Equal("First, Second", string.Join(", ", WidgetsOn(pdf.Pages[0]).Where(widget => NameOf(widget) == "r").Select(widget => widget.GetText("TU"))));
+    }
+
+    [Fact]
+    public static void EachGroupInALineHasTheTextBeforeItsButtons()
+    {
+        var pdf = WithHelvetica((_, section) =>
+        {
+            section.AddParagraph("Name: ").AddTextField("name", 100).AddText("  Sex: ").AddRadioButton("sex", "f").AddText("female ").AddRadioButton("sex", "m").AddText("male");
+            section.AddParagraph("Smoker: ").AddRadioButton("smoke", "y").AddText("yes ").AddRadioButton("smoke", "n").AddText("no   Driver: ")
+                .AddRadioButton("drive", "y").AddText("yes ").AddRadioButton("drive", "n").AddText("no");
+            section.AddParagraph("").AddCheckBox("news").AddText("Send me news").AddTab().AddText("E-mail: ").AddTextField("mail");
+            // Nothing divides these two, so both have all of it.
+            section.AddParagraph("").AddCheckBox("agree").AddText("I agree to pay ").AddTextField("amount");
+            // A group without a text of its own is not named after the button before it.
+            section.AddParagraph("").AddRadioButton("one", "a").AddText("A ").AddRadioButton("two", "b").AddText("B");
+        });
+        string Says(string name) => Field(pdf, name).Dictionary.GetText("TU")!;
+        string Buttons(string name) => string.Join("|", WidgetsOn(pdf.Pages[0]).Where(widget => NameOf(widget) == name).Select(widget => widget.GetText("TU")));
+        Equal("Sex, Smoker, Driver, Send me news, E-mail, I agree to pay, I agree to pay, two", string.Join(", ", new[] { "sex", "smoke", "drive", "news", "mail", "agree", "amount", "two" }.Select(Says)));
+        Equal("female|male, yes|no, yes|no, A, B", string.Join(", ", new[] { "sex", "smoke", "drive", "one", "two" }.Select(Buttons)));
     }
 
     // ---- in containers ----------------------------------------------------------------------------------
@@ -272,7 +418,7 @@ public static class NewFormFieldLayoutTests
             var cell = row.AddCell();
             cell.Add(new TextField("a") { Lines = 6 });
             cell.AddTextField("hidden");
-        }, LayoutWarningKind.ContentClipped);
+        }, LayoutWarningKind.ContentClipped, LayoutWarningKind.ContentClipped); // the row, and the field that is not there
         var place = Places(pdf, "a").Single();
         True(place.Height <= 30.01, $"it is no higher than the row: {place.Height}");
         Equal(0, Places(pdf, "hidden").Count, "one that would not be seen is not there");
@@ -325,6 +471,43 @@ public static class NewFormFieldLayoutTests
         True(place.Height is > 550 and < 648 && place.Y >= 71.9, $"{place}");
         if (label) Equal(place.Page, TextAt(pdf, "Label").Page, "the page of the label");
         True(pdf.Pages.Count <= 3, "no pages without end");
+    }
+
+    [Theory]
+    [InlineData(700, 0, 0, 0)]        // a box alone
+    [InlineData(1500, 0, 0, 0)]
+    [InlineData(0, 958, 0, 0)]        // a field of one line in a text that is larger than the page
+    [InlineData(0, 0, 500, 0)]
+    [InlineData(0, 0, 500, 40)]       // the space of a high line
+    [InlineData(20, 958, 500, 0)]     // one reaches far above the line of the text, and one far beneath it
+    public static void ALineWithATallFieldStaysOnThePage(double box, double size, int lines, double lineHeight)
+    {
+        var pdf = WithHelvetica((_, section) =>
+        {
+            section.AddParagraph("Before");
+            var paragraph = section.AddParagraph("");
+            if (lineHeight > 0) paragraph.LineHeight = lineHeight;
+            if (box > 0) paragraph.AddField(new CheckBox("box") { TextStyle = { Size = box } });
+            if (size > 0) paragraph.AddField(new TextField("large") { Width = 100, TextStyle = { Size = size } });
+            if (lines > 0) paragraph.AddField(new TextField("many") { Width = 100, Lines = lines });
+        });
+        foreach (var field in pdf.Form!.Fields)
+        {
+            var place = Places(pdf, field.Name).Single();
+            True(place.Y >= 71.9 && place.Y + place.Height <= 720.1 && RightOf(place) <= Right + 0.1, $"{field.Name}: {place}");
+            True(field.Name == "box" && box == 20 ? place.Height > 20 : place.Height > 400, $"{field.Name} is high: {place}");
+        }
+    }
+
+    [Fact]
+    public static void AFieldBeneathAHighHeaderStaysOnThePaper()
+    {
+        var doc = new Document { PageSetup = new PageSetup { Size = new PageSize(300, 300), Margins = new Margins(20) } };
+        var section = doc.AddSection();
+        section.Header.AddSpacer(215);
+        section.Add(new TextField("a") { Lines = 5 });
+        var place = Places(RoundTrip(doc.Render()), "a").Single();
+        True(place.Y >= -0.1, $"it goes up over the header where the paper ends: {place}");
     }
 
     [Fact]
@@ -472,5 +655,6 @@ public static class NewFormFieldLayoutTests
         string rtf = doc.ToRtf();
         foreach (string part in new[] { "Name", "Ada \\{1\\}", "Address", "Country", "____________________", "\\u9746?", "\\u9673?", "\\u9675?", "One", "In a cell", "cell" }) True(rtf.Contains(part), part);
         Equal(3, Regex.Matches(rtf, "_{20}").Count, "two lines to write on, and one");
+        Equal(3, Regex.Matches(rtf, @"\\sa180\b").Count, "9 points beneath each field but the one in the cell");
     }
 }

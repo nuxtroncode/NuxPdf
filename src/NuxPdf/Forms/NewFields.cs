@@ -25,6 +25,8 @@ internal sealed class NewFields(PdfDocument doc)
         /// <summary>The widgets that show nothing yet, and a value that the ones before them do not show yet either.</summary>
         public readonly List<PdfDictionary> Undrawn = new();
         public string? NewValue = "";
+        /// <summary>How many pages had been removed when <see cref="States"/> was right last.</summary>
+        public int PagesGone;
         public bool Required, WasRequired, ReadOnly, InUnison, HasWords;
         public PdfDictionary Dict => (PdfDictionary)Ref.Value;
     }
@@ -34,6 +36,8 @@ internal sealed class NewFields(PdfDocument doc)
     private readonly List<Made> _unfinished = new();
     private readonly Dictionary<PdfFontFace, (string Name, PdfRef Font)> _fonts = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<(Type, double Width, double Height, bool On, PdfPen?, PdfColor?, int Turned), PdfRef> _looks = new();
+    // The arrows of drop-downs, one for each color of a border.
+    private readonly Dictionary<PdfColor, PdfRef> _arrows = new();
 
     /// <summary>Puts a field at a fixed place on a page.</summary>
     public void AddTo(PdfPage page, PdfRect area, FormField field)
@@ -66,6 +70,12 @@ internal sealed class NewFields(PdfDocument doc)
         var there = doc.Form;
         var known = there?.FindField(field.Name);
         var made = known is null ? null : _made.GetValueOrDefault(known.Dict);
+        // A button that went with a removed page leaves its value free. The buttons that are left are asked only where that can be.
+        if (field is RadioButton asked && made is { First: RadioButton } && made.PagesGone != doc.PagesRemoved.Count && made.States.Contains(asked.Value))
+        {
+            made.States.IntersectWith(known!.States);
+            made.PagesGone = doc.PagesRemoved.Count;
+        }
         another = made is not null && !made.Sources.Contains(field) && !(field is RadioButton button && made.First is RadioButton && !made.States.Contains(button.Value));
         if (known is not null) RequireSameField(made, known, field, shown, refuseAnother && another);
         else if (there?.WhyNoNew(field.Name) is { } why) throw new InvalidOperationException($"A form field cannot be named \"{shown}\": {why}. Give it another name.");
@@ -91,6 +101,12 @@ internal sealed class NewFields(PdfDocument doc)
             string N(double v) => PdfNumber.Format(v);
             // A size of 0 stands for one that the viewer chooses, and no size is written with more than four decimals.
             widget["DA"] = new PdfString(Encoding.Latin1.GetBytes($"{N(style.Color.R)} {N(style.Color.G)} {N(style.Color.B)} rg /{NameOf(font, form)} {N(Math.Max(style.Size, 0.01))} Tf"));
+            if (field is DropDown)
+            {
+                var color = field.Border?.Color ?? PdfColor.FromGray(0.33);
+                if (!_arrows.TryGetValue(color, out var arrow)) _arrows[color] = arrow = PdfFormField.ArrowIn(color);
+                PdfFormField.StartWithArrow(widget, arrow);
+            }
             widget.Set("Q", alignment switch { TextAlignment.Center => 1L, TextAlignment.Right => 2L, _ => 0L });
         }
 
@@ -98,7 +114,7 @@ internal sealed class NewFields(PdfDocument doc)
         {
             var dict = new PdfDictionary();
             dict.Set("FT", field switch { TextField => "Tx", DropDown => "Ch", _ => "Btn" });
-            made = new Made { Ref = new PdfRef(dict), First = field };
+            made = new Made { Ref = new PdfRef(dict), First = field, PagesGone = doc.PagesRemoved.Count };
             form.Add(made.Ref, field.Name);
             dict.SetText("TU", field.Name);
             foreach (string key in new[] { "DA", "Q" }) if (!field.IsButton) dict[key] = widget[key]!;
@@ -115,17 +131,23 @@ internal sealed class NewFields(PdfDocument doc)
         widget["Parent"] = made.Ref;
         made.Dict.GetArray("Kids")!.Add(reference);
         page.AddAnnotation(reference);
+        // Also a further place of a field: what is known of the pages that each field is on is no longer all.
+        doc.FieldTreeChanges++;
         page.HasNewFields = true;
 
         made.Sources.Add(field);
         made.InUnison |= field is RadioButton same && !made.States.Add(same.Value);
         made.Required |= field.Required;
         made.ReadOnly |= field.ReadOnly;
-        if (made.Start.Length == 0 && field.Start.Length > 0) made.Start = made.NewValue = field.Start;
+        // What the program has set since the same start was given stays.
+        if (field.Start.Length > 0 && field.Start != made.Start && Now(made, known).Length == 0) made.Start = made.NewValue = field.Start;
         if (made.Undrawn.Count == 0) _unfinished.Add(made);
         made.Undrawn.Add(widget);
         return reference;
     }
+
+    /// <summary>The value of a field at this moment, "" for none: what it is to start with, where it does not have that yet.</summary>
+    private static string Now(Made made, PdfFormField? field) => made.NewValue ?? (field?.Value is { } value and not "Off" ? value : "");
 
     /// <summary>Refuses a field that cannot be one with the field that has its name.</summary>
     private static void RequireSameField(Made? made, PdfFormField known, FormField field, string shown, bool refused)
@@ -138,13 +160,14 @@ internal sealed class NewFields(PdfDocument doc)
             : first is TextField a && field is TextField b ? a.MaxLength != b.MaxLength ? $"they differ in {nameof(TextField.MaxLength)}" : a.Lines > 1 != b.Lines > 1 ? $"one has one line and one has several" : null
             : first is DropDown c && field is DropDown d && !c.Options.SequenceEqual(d.Options) ? $"they differ in {nameof(DropDown.Options)}" : null;
         if (differs is not null) throw new InvalidOperationException($"Two form fields have the name \"{shown}\", which makes them one field, and {differs}. Give each a name of its own.");
-        // What the program has set since counts as well.
-        string has = made.Start.Length > 0 ? made.Start : known.Value is { } value and not "Off" ? value : "";
-        if (field.Start.Length > 0 && has.Length > 0 && has != field.Start)
+        // What counts is the value that the field has now, which the program can have set since.
+        string has = Now(made, known);
+        if (field.Start.Length > 0 && has.Length > 0 && has != field.Start && made.Start != field.Start)
             throw new InvalidOperationException(field is RadioButton ? $"Two radio buttons of the group \"{shown}\" are chosen at the start, \"{PdfForm.Cut(has)}\" and \"{PdfForm.Cut(field.Start)}\", and a group has one at most. Set {nameof(RadioButton.IsChecked)} of one of them alone."
                 : $"Two form fields have the name \"{shown}\", which makes them one field, and they start with different values, \"{PdfForm.Cut(has)}\" and \"{PdfForm.Cut(field.Start)}\". Give each a name of its own.");
         if (refused)
-            throw new InvalidOperationException($"The document has a form field \"{shown}\" already, made of another object. Give each field a name of its own. For one field that shows in several places, add the same object again.");
+            throw new InvalidOperationException(field is RadioButton { Value: var twice } ? $"The group \"{shown}\" has a radio button with the value \"{PdfForm.Cut(twice)}\" already, made of another object. Give each button of a group a value of its own. For one that shows in several places, add the same object again."
+                : $"The document has a form field \"{shown}\" already, made of another object. Give each field a name of its own. For one field that shows in several places, add the same object again.");
     }
 
     /// <summary>
@@ -218,7 +241,6 @@ internal sealed class NewFields(PdfDocument doc)
         // The mark of a viewer that draws the button itself, by its place in the font ZapfDingbats: a tick and a dot.
         if (field.IsButton) look.SetText("CA", field is CheckBox ? "4" : "l");
         widget["MK"] = look;
-        if (field is DropDown) widget[PdfForm.Arrow] = PdfBool.True;
         return widget;
     }
 

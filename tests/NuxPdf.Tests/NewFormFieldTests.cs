@@ -254,7 +254,7 @@ public static class NewFormFieldTests
                 Equal("|Oslo|Rome", string.Join("|", Field(pdf, "d").Options));
                 string drawing = Drawing(WidgetsOn(pdf.Pages[0]).Single());
                 Equal(value.Length > 0, drawing.Contains("Tj") || drawing.Contains("TJ"), "a text is drawn");
-                True(Regex.IsMatch(drawing, @"m \S+ \S+ l \S+ \S+ l f"), "the arrow is drawn: " + drawing);
+                True(drawing.Contains(" cm /DropDownArrow Do Q "), "the arrow is drawn: " + drawing);
                 Equal(0, pdf.Warnings.Count, "warnings");
             }
         }
@@ -275,15 +275,126 @@ public static class NewFormFieldTests
     {
         var pdf = new PdfDocument();
         pdf.AddPage().AddField(new PdfRect(100, 100, 150, height), new DropDown("d", ["a"]));
-        string drawing = Drawing(WidgetsOn(RoundTrip(pdf).Pages[0]).Single());
-        var points = Regex.Match(drawing, @"q \S+ \S+ \S+ rg (\S+) (\S+) m (\S+) \S+ l \S+ (\S+) l f Q");
-        True(points.Success, drawing);
-        double Number(int group) => double.Parse(points.Groups[group].Value, System.Globalization.CultureInfo.InvariantCulture);
+        var widget = WidgetsOn(RoundTrip(pdf).Pages[0]).Single();
+        string drawing = Drawing(widget);
+        var place = Regex.Match(drawing, @"q (\S+) 0 0 (\S+) (\S+) (\S+) cm /DropDownArrow Do Q");
+        True(place.Success, drawing);
+        var arrow = (PdfStream)((PdfStream)widget.GetDict("AP")!.Get("N")!).Dictionary.GetDict("Resources")!.GetDict("XObject")!.Get("DropDownArrow")!;
+        Equal("0.4627 0.5059 0.5608 rg 0 2.8 m 4.4 2.8 l 2.2 0 l f", Encoding.Latin1.GetString(arrow.Decode()), "the arrow, in the color of the border");
+        double Of(int group) => double.Parse(place.Groups[group].Value, System.Globalization.CultureInfo.InvariantCulture);
+        // From the left to the right, and from the top to the bottom.
+        double Number(int side) => side switch { 1 => Of(3), 3 => Of(3) + 4.4 * Of(1), 2 => Of(4) + 2.8 * Of(2), _ => Of(4) };
         // The button of Adobe Reader was seen 8.9 points wide, up to the border of 1 point.
         True(Number(1) >= 150 - 1 - 6 && Number(3) <= 150 - 1 - 0.4, $"from {Number(1)} to {Number(3)}");
         Near(height / 2, (Number(2) + Number(4)) / 2, "in the middle");
         True(Number(2) - Number(4) < height / 2, "with room above and beneath");
         True(!ContentOf(pdf.Pages[0]).Contains(" l h") && !ContentOf(pdf.Pages[0]).Contains(" l f"), "none is on the page, where it would show beside the arrow of a viewer");
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(90)]
+    public static void ALongChoiceEndsBeforeTheArrow(int rotation)
+    {
+        // In Arimo at 10 points "Ireland WWWi" is as wide as the field, and would lie under the arrow.
+        var pdf = new PdfDocument();
+        var page = pdf.AddPage();
+        page.Rotation = rotation;
+        string[] options = ["Ireland", "Ireland WWWi", "Ireland WWWWWW"];
+        for (int i = 0; i < 3; i++) page.AddField(new PdfRect(100, 100 + 30 * i, 72, 18.5), new DropDown("d" + i, options) { Value = options[i] });
+        Equal("d1, d2", string.Join(", ", pdf.Warnings.Where(warning => warning.Kind == PdfWarningKind.FieldValueCut).Select(warning => Regex.Match(warning.Message, "'(.*?)'").Groups[1].Value)));
+        foreach (var widget in WidgetsOn(page))
+        {
+            string drawing = Drawing(widget);
+            double Number(string pattern) => double.Parse(Regex.Match(drawing, pattern).Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+            double clipped = 1 + Number(@"q 1 1 (\S+) \S+ re W n"), arrow = Number(@" (\S+) \S+ cm /DropDownArrow Do");
+            True(clipped <= arrow && clipped > arrow - 2, $"the text is cut at {clipped}, and the arrow starts at {arrow}");
+        }
+        // One without room for an arrow and a letter is cut at its edge.
+        page.AddField(new PdfRect(100, 300, 8, 18.5), new DropDown("narrow", options) { Value = options[0] });
+        True(pdf.Warnings.Any(warning => warning.Message.Contains("'narrow'")), "a very narrow one is reported");
+    }
+
+    [Fact]
+    public static void ANameThatIsBlankAndAListWithoutOptionsAreRefused()
+    {
+        string blank = Assert.Throws<ArgumentException>(() => new TextField(" ")).Message;
+        True(blank.Contains("is blank") && !blank.Contains("has a dot"), blank);
+        True(Assert.Throws<ArgumentException>(() => new TextField("a. ")).Message.Contains("has a dot with nothing"), "a dot");
+        // The options can be added after the field was made, so it is asked when the document is.
+        var field = new DropDown("d", []);
+        var doc = new Document();
+        doc.AddSection().Add(field);
+        string none = Assert.Throws<InvalidOperationException>(() => doc.Render()).Message;
+        True(none.Contains("\"d\" has no Options"), none);
+        field.Options.Add("x");
+        Equal("|x", string.Join("|", doc.Render().Form!["d"].Options));
+    }
+
+    [Fact]
+    public static void AFlattenedDropDownHasNoArrow()
+    {
+        var pdf = Made(section =>
+        {
+            foreach (string value in new[] { "", "Oslo" }) section.Add(new DropDown("d" + value, ["Oslo", "Rome"]) { Value = value });
+        });
+        pdf.Form!.Flatten();
+        pdf = RoundTrip(pdf);
+        var drawn = pdf.Pages[0].Dictionary.GetDict("Resources")!.GetDict("XObject")!.Entries.Values.Select(item => (PdfStream)item.Resolve()).ToList();
+        Equal(2, drawn.Count);
+        foreach (var one in drawn) True(!Encoding.Latin1.GetString(one.Decode()).Contains("Arrow") && one.Dictionary.GetDict("Resources")?.ContainsKey("XObject") != true, "no arrow");
+        True(drawn.Exists(one => Encoding.Latin1.GetString(one.Decode()).Contains("(Oslo) Tj")), "the text is there");
+        True(drawn.TrueForAll(one => Encoding.Latin1.GetString(one.Decode()).Contains(" re S ")), "and the borders");
+    }
+
+    [Fact]
+    public static void NoWidgetHasAKeyOfNuxPdfsOwn()
+    {
+        var pdf = Made(section => { section.AddDropDown("d", ["a"]); section.AddTextField("t"); section.AddCheckBox("c"); section.AddRadioButton("r", "x"); });
+        foreach (var widget in WidgetsOn(pdf.Pages[0])) Equal("", string.Join(", ", widget.Entries.Keys.Where(key => key.StartsWith("XX"))));
+    }
+
+    [Fact]
+    public static void AButtonHasTheFontOfItsMark()
+    {
+        // A viewer that draws the fields anew takes the mark from there.
+        var pdf = Made(section => { section.AddCheckBox("c"); section.AddRadioButton("r", "x"); });
+        foreach (var widget in WidgetsOn(pdf.Pages[0])) Equal("/ZaDb 0 Tf 0.1 0.1 0.1 rg", widget.GetText("DA"));
+        Equal("ZapfDingbats", pdf.Form!.Dictionary.GetDict("DR")!.GetDict("Font")!.GetDict("ZaDb")!.GetName("BaseFont"));
+    }
+
+    [Fact]
+    public static void ANameOfManyPartsIsRefused()
+    {
+        string Name(int parts) => string.Join('.', Enumerable.Repeat("k", parts));
+        var pdf = Made(section => section.AddTextField(Name(32)).Value = "kept");
+        Equal("kept", Field(pdf, Name(32)).Value);
+        string message = Assert.Throws<ArgumentException>(() => new TextField(Name(33))).Message;
+        True(message.Contains("has 33 parts") && message.Contains("32 at most"), message);
+    }
+
+    [Fact]
+    public static void AButtonThatIsChosenAtTheStartGoesByTheValueOfNow()
+    {
+        var pdf = new PdfDocument();
+        var page = pdf.AddPage();
+        void Add(string value) => page.AddField(new PdfRect(20, 20, 9, 9), new RadioButton("r", value) { IsChecked = true });
+        Add("a");
+        Assert.Throws<InvalidOperationException>(() => Add("b"));
+        pdf.Form!["r"].SetValue("Off");
+        Add("b");
+        Equal("b", pdf.Form["r"].Value);
+        Assert.Throws<InvalidOperationException>(() => Add("c"));
+        Equal("a: Off, b: b", string.Join(", ", WidgetsOn(page).Select(widget => widget.GetText("TU") + ": " + widget.GetName("AS"))));
+        // One object in a further place does not take back what the program has set.
+        var text = new TextField("t") { Value = "start" };
+        page.AddField(new PdfRect(20, 50, 90, 18), text);
+        foreach (string set in new[] { "set", "" })
+        {
+            pdf.Form["t"].SetValue(set);
+            page.AddField(new PdfRect(20, 80, 90, 18), text);
+            Equal(set, pdf.Form["t"].Value);
+        }
     }
 
     // ---- names and groups -------------------------------------------------------------------------------
@@ -452,6 +563,13 @@ public static class NewFormFieldTests
         foreach (string value in new[] { "x", "y", "x" }) doc.AddSection().AddRadioButton("r", value);
         var pdf = RoundTrip(doc.Render());
         Equal(LayoutWarningKind.DuplicateFieldName, doc.Warnings.Single().Kind);
+        True(doc.Warnings.Single().Message.Contains("Give each button of a group a value of its own"), doc.Warnings.Single().Message);
+        string refused = Assert.Throws<InvalidOperationException>(() => pdf.Pages[0].AddField(new PdfRect(0, 0, 9, 9), new RadioButton("r", "x"))).Message;
+        True(refused.Contains("already that was not made here"), refused);
+        var own = new PdfDocument();
+        own.AddPage().AddField(new PdfRect(0, 0, 9, 9), new RadioButton("r", "x"));
+        refused = Assert.Throws<InvalidOperationException>(() => own.Pages[0].AddField(new PdfRect(0, 9, 9, 9), new RadioButton("r", "x"))).Message;
+        True(refused.Contains("Give each button of a group a value of its own"), refused);
         Field(pdf, "r").SetValue("x");
         Equal("x, Off, x", string.Join(", ", pdf.Pages.SelectMany(WidgetsOn).Select(widget => widget.GetName("AS"))));
         Equal(1 << 25, Field(pdf, "r").Dictionary.GetInt("Ff") & 1 << 25, "a viewer switches them on together");

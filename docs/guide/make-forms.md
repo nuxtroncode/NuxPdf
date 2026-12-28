@@ -127,8 +127,8 @@ pdf.Save("contract-to-fill-in.pdf");
   follows the size. At a fixed place it is Arimo at 10 points.
 - `Border` is a pen and `Background` a color, and `null` leaves either out. Leave the border 1 point wide or more: Chrome does not show a
   thinner one. The colors in a viewer can differ: Chrome and Firefox tint fields so that people see them.
-- The font is put into the file with all letters of Western Europe, so that people can type with it. For Arimo that is about 27 KB, once for each
-  document. A font that cannot be used so is replaced by Arimo: an OpenType font with outlines in CFF, a font of symbols, and one whose
+- The font is put into the file with all letters of Western Europe, so that people can type with it. For Arimo that is about 27 KB, once for the
+  document, and as much again for each other style that fields have: bold, italic, or another font. A font that cannot be used so is replaced by Arimo: an OpenType font with outlines in CFF, a font of symbols, and one whose
   license does not allow to embed it for editing. Helvetica, Times and Courier are not embedded.
 - A letter outside Western Europe that people type, such as `Ł` or `Я`, is shown in a font of the viewer.
 
@@ -149,12 +149,14 @@ The form is a form like any other, also before it is saved: `doc.Render()` gives
 
 | What you did | What you get | What to do |
 | --- | --- | --- |
-| `new TextField("")`, or a name such as `"address."` | `ArgumentException` | Give each part of the name at least one character. |
+| `new TextField("")`, a name such as `"address."`, or one of more than 32 parts | `ArgumentException` | Give each part of the name at least one character, and make fewer groups in one another. |
 | `new RadioButton("kind", "Off")` | `ArgumentException` | `Off` stands for a button that is not chosen. Use another value, such as `"none"`. |
 | A `Value` that is none of the `Options`, or longer than `MaxLength` | `InvalidOperationException` when the document is saved or rendered, with the name of the field | Give a value that the field allows. |
+| A drop-down without `Options` | `InvalidOperationException` when the document is saved or rendered | Give it the texts to choose from, or leave the field out. |
 | Two radio buttons of one name with `IsChecked = true` | `InvalidOperationException` when the document is saved or rendered | Set it on one of them. |
 | A field `address` and a field `address.city` | `InvalidOperationException` when the document is saved or rendered | `address` is a group then. Give the field another name, such as `address.street`. |
 | A `Value` with no room in its field, or with characters that no built-in font has | No exception: `doc.Warnings` has a warning of the kind `ContentClipped`, with the name of the field | Make the field wider, give it more `Lines`, or set a shorter value. |
+| A field with no room at all: a `Width` of 0, or beneath what is cut off in a row of an exact height | No exception: the field is left out, and `doc.Warnings` has a warning of the kind `ContentClipped` with its name | Give it a width, or make the row higher. |
 
 ## Not supported
 
