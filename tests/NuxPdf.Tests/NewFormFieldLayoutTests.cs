@@ -496,6 +496,7 @@ public static class NewFormFieldLayoutTests
             var place = Places(pdf, field.Name).Single();
             True(place.Y >= 71.9 && place.Y + place.Height <= 720.1 && RightOf(place) <= Right + 0.1, $"{field.Name}: {place}");
             True(field.Name == "box" && box == 20 ? place.Height > 20 : place.Height > 400, $"{field.Name} is high: {place}");
+            if (field.Name == "box") Near(place.Width, place.Height, "a box is square");
         }
     }
 

@@ -1605,7 +1605,6 @@ public sealed class PdfFormField
             _fontStands = false;
             _standsIn = null;
             IsCut = false;
-            _flattening = takeOver || builtIn;
             return WriteAppearanceOf(widget, out why, bare, ref read, builtIn, takeOver, setting);
         }
         catch (NumberBeyondTheLimit)
@@ -2530,10 +2529,8 @@ public sealed class PdfFormField
     /// </summary>
     private static PdfRef? ArrowIn(PdfDictionary drawing) => drawing.GetDict("Resources")?.GetDict("XObject")?[Arrow] as PdfRef;
 
-    // A field that is flattened has nothing to choose any more.
-    private PdfRef? ArrowOf(PdfDictionary widget) => _flattening ? null
-        : widget.GetDict("AP")?.Get("N") is PdfStream drawing ? ArrowIn(drawing.Dictionary) : _form.ArrowsOfUndrawn.GetValueOrDefault(widget);
-    private bool _flattening;
+    private PdfRef? ArrowOf(PdfDictionary widget) =>
+        widget.GetDict("AP")?.Get("N") is PdfStream drawing ? ArrowIn(drawing.Dictionary) : _form.ArrowsOfUndrawn.GetValueOrDefault(widget);
 
     /// <summary>Gives a widget that has no drawing yet one with nothing but an arrow of this color, by which the drawings that follow have one.</summary>
     internal static void StartWithArrow(PdfDictionary widget, PdfRef arrow) =>

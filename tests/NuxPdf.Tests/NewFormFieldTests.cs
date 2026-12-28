@@ -355,6 +355,13 @@ public static class NewFormFieldTests
         True(!WidgetsOn(pdf.Pages[0]).Single().ContainsKey("AP"), "no drawing");
         pdf.Form["d"].SetValue("Oslo");
         True(Drawing(WidgetsOn(pdf.Pages[0]).Single()).Contains("/DropDownArrow Do"), "the arrow is there again");
+        // A value that flattening draws itself has none.
+        pdf.Form["d"].SetValue("\u65e5\u672c");
+        pdf.Form["d"].Dictionary.SetText("V", "Oslo");
+        pdf.Form.Flatten();
+        var drawn = (PdfStream)pdf.Pages[0].Dictionary.GetDict("Resources")!.GetDict("XObject")!.Entries.Values.Single().Resolve();
+        string content = Encoding.Latin1.GetString(drawn.Decode());
+        True(content.Contains(" Tj") && !content.Contains("Arrow"), content);
     }
 
     [Fact]
