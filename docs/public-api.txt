@@ -125,6 +125,7 @@ NuxPdf.Layout.LayoutWarningKind.ColumnWithoutRoom = 6
 NuxPdf.Layout.LayoutWarningKind.ContentClipped = 0
 NuxPdf.Layout.LayoutWarningKind.DuplicateBookmark = 7
 NuxPdf.Layout.LayoutWarningKind.DuplicateFieldName = 13
+NuxPdf.Layout.LayoutWarningKind.FootnoteOnLaterPage = 14
 NuxPdf.Layout.LayoutWarningKind.HeaderOrFooterTooTall = 5
 NuxPdf.Layout.LayoutWarningKind.MissingBookmark = 8
 NuxPdf.Layout.LayoutWarningKind.MissingCharacter = 3
@@ -162,6 +163,8 @@ NuxPdf.Layout.Paragraph.AddBold(string text): Paragraph
 NuxPdf.Layout.Paragraph.AddCheckBox(string name, bool isChecked = false): Paragraph
 NuxPdf.Layout.Paragraph.AddDropDown(string name, IEnumerable<string> options): Paragraph
 NuxPdf.Layout.Paragraph.AddField(FormField field): Paragraph
+NuxPdf.Layout.Paragraph.AddFootnote(Paragraph note): Paragraph
+NuxPdf.Layout.Paragraph.AddFootnote(string text): Paragraph
 NuxPdf.Layout.Paragraph.AddInternalLink(string text, string bookmark, TextStyle? textStyle = null): Paragraph
 NuxPdf.Layout.Paragraph.AddItalic(string text): Paragraph
 NuxPdf.Layout.Paragraph.AddLineBreak(): Paragraph

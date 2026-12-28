@@ -115,6 +115,39 @@ internal sealed class LayoutContext
         }
     }
 
+    /// <summary>Whether the text of the document has footnotes.</summary>
+    public bool HasNotes;
+    /// <summary>The width that footnotes have in the section being laid out, and the formatting of their text.</summary>
+    public double NoteWidth;
+    public ResolvedStyle NoteStyle;
+    /// <summary>The notes whose marks are on each line that has any. Here and not in the line, as <see cref="CutLines"/>.</summary>
+    public readonly Dictionary<LineFragment, List<LaidOutNote>> NotesOf = new(ReferenceEqualityComparer.Instance);
+    private Dictionary<Footnote, (string Number, Paragraph Shown)>? _footnotes;
+    /// <summary>The footnotes of the document, each with its number and the paragraph it is laid out as.</summary>
+    public Dictionary<Footnote, (string Number, Paragraph Shown)> Footnotes
+    {
+        get
+        {
+            if (_footnotes != null) return _footnotes;
+            var all = new List<Footnote>();
+            foreach (var section in Document!.SectionList) FindIn(section);
+            var numbers = System.Globalization.CultureInfo.InvariantCulture;
+            int digits = all.Count.ToString(numbers).Length;
+            _footnotes = new(all.Count);
+            // A paragraph that is in the document twice has the number of its first place.
+            foreach (var note in all)
+                if (!_footnotes.ContainsKey(note)) _footnotes[note] = ((_footnotes.Count + 1).ToString(numbers), note.Text.AsFootnote((_footnotes.Count + 1).ToString(numbers), NoteStyle.Size, digits));
+            return _footnotes;
+
+            void FindIn(BlockContainer container)
+            {
+                foreach (var block in container.BlockList)
+                    if (block is Paragraph { HasFootnote: true } p) all.AddRange(p.Inlines.Select(inline => inline.Target).OfType<Footnote>());
+                    else if (block is Table table) foreach (var row in table.RowList) foreach (var cell in row.CellList) FindIn(cell);
+            }
+        }
+    }
+
     private (PdfFontFace? Face, int Left, int Right, double Value)[]? _kerning;
 
     /// <summary>
@@ -247,6 +280,8 @@ internal sealed class RenderContext
     public string? Container;
     /// <summary>Where the room for the text of the section ends on the page that is being drawn.</summary>
     public double PageBottom = double.PositiveInfinity;
+    /// <summary>How many footnotes were drawn.</summary>
+    public int Notes;
     /// <summary>
     /// Where what is in a table row that passes the bottom of the page has to end, for a cell that puts it in the
     /// middle or at the bottom: at <see cref="PageBottom"/> in the text of a section. Infinite where nothing is moved
@@ -401,6 +436,19 @@ internal abstract class Fragment
         }
         end = null;
         return needed;
+    }
+
+    /// <summary>Finds the footnotes whose marks are in it, or, with start, in the part of it that <see cref="MinimumHeight"/> is the height of.</summary>
+    public virtual void FindNotes(NoteFinder found, bool start) { }
+
+    /// <summary>The same for the run of fragments that <see cref="LeadingKeepHeight"/> gives the height of.</summary>
+    public static void FindNotesOfKept(IReadOnlyList<Fragment> fragments, int from, NoteFinder found)
+    {
+        for (int j = from; j < fragments.Count && !fragments[j].IsPageBreak; j++)
+        {
+            fragments[j].FindNotes(found, start: !fragments[j].KeepWithNext);
+            if (!fragments[j].KeepWithNext) return;
+        }
     }
 
     /// <summary>Bookmark keys this fragment carries, for page references.</summary>
@@ -564,6 +612,32 @@ internal sealed class FrameFragment : Fragment
 
     public override IEnumerable<object> Anchors => Children.SelectMany(c => c.Anchors);
 
+    /// <summary>Where what it shows ends, which is beneath its bottom edge where that is more than its height has room for.</summary>
+    public double ContentBottom
+    {
+        get
+        {
+            double cy = Y + Padding, bottom = cy;
+            for (int i = 0; i < Children.Count; i++)
+            {
+                var c = Children[i];
+                if (c.IsPageBreak) continue;
+                if (i > 0) cy += c.TopSpace;
+                cy += c.Height;
+                // Blank space shows nothing that could be past the edge, and neither does a line without text.
+                if (c.Height - c.TrailingSpace > 0.01 && !(c is LineFragment { Marker: null } line && line.Pieces.TrueForAll(piece => piece.IsBlank && !piece.IsTab)))
+                    bottom = Math.Max(bottom, cy - c.TrailingSpace);
+            }
+            return bottom;
+        }
+    }
+
+    public override void FindNotes(NoteFinder found, bool start)
+    {
+        found.Frames.Add(this);
+        foreach (var c in Children) c.FindNotes(found, start: false);
+    }
+
     public override void Draw(PdfGraphics g, double x, double y, RenderContext? rc)
     {
         // A frame is placed against the page, not in the cell it was added to. Where the content of that cell
@@ -581,7 +655,7 @@ internal sealed class FrameFragment : Fragment
         bool off = rc?.TextOffPaper == true;    // a frame has a warning of its own, and is not in the room of the row
         double end = rc?.ContentEnd ?? 0;
         if (rc != null) (rc.Container, rc.ContentEnd) = ("a text frame", double.PositiveInfinity);
-        double cy = Y + Padding, bottom = cy;
+        double cy = Y + Padding;
         for (int i = 0; i < Children.Count; i++)
         {
             var c = Children[i];
@@ -591,12 +665,9 @@ internal sealed class FrameFragment : Fragment
             if (c is TableRowsFragment { Seen: false }) TableRowsFragment.DrawBackgrounds(TableRowsFragment.From(Children, i, cx, cy), g, rc);
             c.Draw(g, cx, cy, rc);
             cy += c.Height;
-            // Blank space shows nothing that could be past the edge, and neither does a line without text.
-            if (c.Height - c.TrailingSpace > 0.01 && !(c is LineFragment { Marker: null } line && line.Pieces.TrueForAll(piece => piece.IsBlank && !piece.IsTab)))
-                bottom = Math.Max(bottom, cy - c.TrailingSpace);
         }
         if (rc != null) (rc.Container, rc.ContentEnd, rc.TextOffPaper) = (around, end, off);
-        if (rc != null && Sized != null && bottom > Y + H + 0.01) Warn(rc, Sized, bottom, g.Page.Height);
+        if (rc != null && Sized != null && ContentBottom is var bottom && bottom > Y + H + 0.01) Warn(rc, Sized, bottom, g.Page.Height);
     }
 
     /// <summary>Records that the content ends at <paramref name="bottom"/>, beneath the bottom edge of the frame.</summary>
@@ -809,6 +880,7 @@ internal sealed class LineFragment : Fragment
     public bool MovedAsAWhole => Pieces.Count > 0 && Pieces.TrueForAll(piece => piece.Style.Shift != 0);
 
     public override IEnumerable<object> Anchors => AnchorKeys ?? (IEnumerable<object>)Array.Empty<object>();
+    public override void FindNotes(NoteFinder found, bool start) => found.Look(this);
 
     public override void Draw(PdfGraphics g, double x, double y, RenderContext? rc)
     {
@@ -1077,6 +1149,12 @@ internal sealed class BorderedParagraphFragment : Fragment
             for (int i = 0; i < LeastBefore; i++) height += Lines[i].Height;
             return height;
         }
+    }
+
+    public override void FindNotes(NoteFinder found, bool start)
+    {
+        int count = start && Lines.Count >= LeastBefore + LeastAfter ? LeastBefore : Lines.Count;
+        for (int i = 0; i < count; i++) found.Look(Lines[i]);
     }
 
     // The second part always gets the lines that must stay together at the end, also when every line would fit
@@ -1399,6 +1477,14 @@ internal sealed class RowFragment : TableRowsFragment
             }
             return divisible ? Math.Min(Height, first + 2 * Padding) : Height;
         }
+    }
+
+    public override void FindNotes(NoteFinder found, bool start)
+    {
+        start = start && MinimumHeight < Height;
+        foreach (var c in Cells)
+            if (start) FindNotesOfKept(c.Content, 0, found);
+            else foreach (var f in c.Content) f.FindNotes(found, start: false);
     }
 
     /// <summary>
@@ -2261,7 +2347,7 @@ internal static class LayoutEngine
         string? Beside(int from, int step)
         {
             int to = from;
-            while (to >= 0 && to < p.Inlines.Count && p.Inlines[to].Kind is InlineKind.Text or InlineKind.Tab) to += step;
+            while (to >= 0 && to < p.Inlines.Count && p.Inlines[to].Kind is InlineKind.Text or InlineKind.Tab or InlineKind.Footnote) to += step;
             var texts = step > 0 ? p.Inlines.GetRange(from, to - from) : p.Inlines.GetRange(to + 1, from - to);
             string text = string.Concat(texts.Select(one => one.Kind == InlineKind.Tab ? "\t" : one.Text));
             // Between a button and a field of another name stand two texts, as in "( ) no   Driver: ( ) yes": what is after the button, and
@@ -2300,7 +2386,7 @@ internal static class LayoutEngine
         for (int n = 0; n < p.Inlines.Count; n++)
         {
             var inline = p.Inlines[n];
-            var style = inline.Style?.ApplyTo(baseStyle) ?? baseStyle;
+            var style = inline.Kind == InlineKind.Footnote ? p.StyleOfMark(n, baseStyle) : inline.Style?.ApplyTo(baseStyle) ?? baseStyle;
             string text = inline.Text;
             object? target = inline.Target;
             switch (inline.Kind)
@@ -2332,6 +2418,11 @@ internal static class LayoutEngine
                 case InlineKind.PageReference:
                     ctx.UsedPageReferences = true;
                     text = target != null && ctx.KnownPages.TryGetValue(target, out int page) ? page.ToString() : "0";
+                    break;
+                case InlineKind.Footnote:
+                    // Two marks beside one another are no number of two digits.
+                    if (n > 0 && p.Inlines[n - 1].Kind == InlineKind.Footnote) yield return new Token(TokenKind.Word, ",", style, null, null);
+                    text = ctx.Footnotes[(Footnote)target!].Number;
                     break;
             }
             int i = taken;
@@ -2457,6 +2548,7 @@ internal static class LayoutEngine
         List<int>? places = null;
         (bool Known, bool? Is) address = default;    // not looked at
         bool numbered = false;  // a page number of a paragraph in a cell
+        bool marked = false;    // the mark of a footnote
         // Where a word that is cut may be cut on the line that is being filled: after which piece and character, and the width up to there.
         List<(int Piece, int At, double Width)>? cutPlaces = null;
 
@@ -2936,6 +3028,7 @@ internal static class LayoutEngine
                         numbered = true;
                     }
                     if (t.Field is InlineKind.PageCount or InlineKind.PageReference) ctx.Numbers.Add((group[^1], t.Field == InlineKind.PageCount ? ctx.Run : null, t.Target));
+                    marked |= t.Field == InlineKind.Footnote;
                     groupMayBreak |= LineBreaks.MayBreak(t.Text);
                     break;
                 case TokenKind.Field: PlaceGroup(); PlaceField(t.LinkOf!, (int)t.Target!, t.Style); break;
@@ -3008,6 +3101,7 @@ internal static class LayoutEngine
 
         // A marker whose text starts on the next line is not left alone at the end of a page.
         if (besideMarker && lines.Count > 1 && lines[0].Pieces.Count == 0) lines[0].KeepWithNext = lines[0].MarkerAlone = true;
+        if (marked && ctx.NumberInCells is null) LayoutNotes(lines, p, ctx, tag);
         if (numbered && ctx.NumberInCells is null) NumberLines(lines, p, width, ctx.Again, inherited, alignOverride);
 
         var result = new List<Fragment>();
@@ -3042,6 +3136,29 @@ internal static class LayoutEngine
         }
         result.AddRange(lines);
         return result;
+    }
+
+    // Lays out the footnotes whose marks are on the lines. Each has a tag in that of the paragraph, so that it is read with it.
+    private static void LayoutNotes(List<LineFragment> lines, Paragraph p, LayoutContext ctx, PdfStructureElement? tag)
+    {
+        Footnote? before = null; // a mark that was cut is on two lines
+        foreach (var line in lines)
+            foreach (var pc in line.Pieces)
+            {
+                if (pc.Target is not Footnote of || ReferenceEquals(of, before)) continue;
+                before = of;
+                var (number, shown) = ctx.Footnotes[of];
+                var note = new LaidOutNote(of, number, p);
+                // A note can come to a page after that of its paragraph, so a page number in it is found as one in a cell is.
+                bool inCell = ctx.InCell;
+                int cuts = ctx.CutWords?.Count ?? 0;
+                ctx.InCell = true;
+                foreach (var one in LayoutParagraph(shown, ctx.NoteWidth, ctx, ctx.NoteStyle, tag?.AddChild("Note"), tagIsParent: true)) note.Add((LineFragment)one);
+                ctx.InCell = inCell;
+                ctx.CutWords?.RemoveRange(cuts, ctx.CutWords.Count - cuts);
+                if (!ctx.NotesOf.TryGetValue(line, out var notes)) ctx.NotesOf[line] = notes = new();
+                notes.Add(note);
+            }
     }
 
     // Lets each line of a paragraph in a cell that shows the number of its page be drawn with that of the page it is

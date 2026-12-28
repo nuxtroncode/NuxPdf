@@ -142,6 +142,19 @@ internal sealed class SpanGroupFragment : TableRowsFragment
         }
     }
 
+    public override void FindNotes(NoteFinder found, bool start)
+    {
+        if (!start || MinimumHeight >= Height)
+        {
+            foreach (var row in Rows) row.FindNotes(found, start: false);
+            return;
+        }
+        var first = Row(0);
+        foreach (var c in first.Cells)
+            if (c.RowSpan > 1 || first is { CanSplit: true, SplitEagerly: true }) FindNotesOfKept(c.Content, 0, found);
+            else foreach (var f in c.Content) f.FindNotes(found, start: false);
+    }
+
     /// <summary>
     /// Whether a first part that shows something of the rows, a line of one cell at the least, fits in the room. That
     /// may be much lower than <see cref="MinimumHeight"/>, which has room for the start of each cell of the first row.

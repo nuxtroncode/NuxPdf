@@ -72,6 +72,8 @@ internal sealed class PageContent
         public bool IsHorizontal => Math.Abs(Y1 - Y2) < 0.0001;
         public bool IsVertical => Math.Abs(X1 - X2) < 0.0001;
         public double Length => Math.Sqrt((X2 - X1) * (X2 - X1) + (Y2 - Y1) * (Y2 - Y1));
+        /// <summary>The rectangle outside which nothing of it is painted; null where nothing is cut off.</summary>
+        public PdfRect? Clip { get; init; }
     }
 
     /// <summary>A rectangle that is filled with a colour.</summary>
@@ -234,7 +236,7 @@ internal sealed class PageContent
                         var (a, b) = (onPaper[i], onPaper[i + 1]);
                         // From left to right, or from the top down, so that two lines can be compared.
                         if (b.X < a.X - 0.0001 || (Math.Abs(b.X - a.X) <= 0.0001 && b.Y < a.Y)) (a, b) = (b, a);
-                        Lines.Add(new Line(a.X, a.Y, b.X, b.Y, width, state.StrokeColor, state.Dashed, Artifact()));
+                        Lines.Add(new Line(a.X, a.Y, b.X, b.Y, width, state.StrokeColor, state.Dashed, Artifact()) { Clip = state.Clip });
                         InOrder.Add(Lines[^1]);
                     }
                 }

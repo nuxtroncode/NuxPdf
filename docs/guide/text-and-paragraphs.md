@@ -1,6 +1,6 @@
 ---
 title: Text and paragraphs
-description: Headings, paragraphs, bold and italic text, alignment, indents, borders, lists, links, tab stops and named styles in a NuxPdf document.
+description: Headings, paragraphs, bold and italic text, alignment, indents, borders, lists, links, footnotes, tab stops and named styles in a NuxPdf document.
 order: 20
 ---
 
@@ -356,6 +356,56 @@ for (int i = 1; i <= 120; i++)
 doc.Save("references.pdf");
 ```
 
+## Footnotes
+
+`AddFootnote` puts a small raised number where the paragraph has got to, and the text of the note at the foot of the
+same page, beneath a short line and above the footer:
+
+```csharp sample=Footnotes
+using NuxPdf;
+using NuxPdf.Layout;
+
+var doc = new Document { Title = "Annual report" };
+var section = doc.AddSection();
+
+section.AddParagraph("Net revenue rose to 59.8 million")
+    .AddFootnote("Without the boats taken back under the guarantee.")
+    .AddText(", and repairs grew for the third year.");
+
+// A note with formatting and a link: a paragraph of its own.
+var note = new Paragraph("See ").AddItalic("Leases")
+    .AddText(" at ").AddLink("example.com", "https://example.com/leases");
+section.AddParagraph("The lease ends in 2034").AddFootnote(note).AddText(".");
+
+var table = section.AddTable();
+table.AddColumn();
+table.AddColumn();
+table.AddHeaderRow("Yard", "Boats");
+// A note in a cell belongs to the paragraph in the cell.
+var row = table.AddRow("", "26");
+row[0].AddParagraph("Kiel").AddFootnote("Work began in March.");
+
+doc.Save("footnotes.pdf");
+```
+
+- The notes are numbered 1, 2, 3 through the document, in the order of the text. NuxPdf writes the number, in the font, the size and
+  the color of the text before it, but is not underlined with it, and beside a link it has the color of the paragraph. It is a link to
+  the note, and it is not in the bookmark or the contents entry of a heading.
+- A note is set in 0.8 of `doc.FontSize`. For other formatting, or a link in the note, give a `Paragraph` in place of the text. It
+  keeps the text style, the named style, the alignment, the indents and the spacing you set. Its borders, `KeepWithNext`,
+  `PageBreakBefore` and `OutlineLevel` have no effect. `AddFootnote` returns the paragraph with the number, not the note.
+- A line goes to the next page when its note has no room beneath it, and so does a table row or the part of a
+  [row that is divided](tables.md#tables-that-run-over-many-pages). A heading goes with the text beneath it. A row, or a
+  paragraph with `KeepWithNext`, that has no room on a page together with its notes is divided as one that is taller than a page.
+- A long note goes on at the foot of the next page. Where what would start that page leaves it no room, as a row as high as the page
+  does, the note has the page to itself and the text goes on after it: such a page can hold only the last lines of the note.
+- Where a page has no room at all for a note, as beneath a row with an exact height that fills it, the note starts on a later page,
+  and `doc.Warnings` has a warning of the kind `FootnoteOnLaterPage` with the number of the note and both pages.
+- The note of a header row is on every page that repeats the row. Where it would leave no room for the rows, only the first has it.
+- Notes can be in the text of a section and in table cells. One in a header, a footer, a text frame or another
+  note makes `Render`, `Save` and `ToRtf` throw `InvalidOperationException`, which says where it is.
+- Notes stay clear of a [text frame](labels-and-fixed-positions.md#boxes-at-fixed-positions) near the foot of the page: they are above it.
+
 ## Tab stops
 
 ```csharp sample=TabStops
@@ -680,7 +730,7 @@ word processor shows may differ from the PDF, and the output may change between 
 Look at the result in the word processors your users have before you rely on it.
 
 It writes sections, headers and footers with page-number fields, formatting, lists, tab stops, paragraph
-borders, tables with spans and borders, images, links and bookmarks. Known limits:
+borders, tables with spans and borders, images, footnotes, links and bookmarks. Known limits:
 
 - **Layout.** The word processor does its own line and page breaking, so pagination can differ from
   the PDF. The content of a text frame is not at the frame's position: it is in the text flow, where
@@ -695,6 +745,9 @@ borders, tables with spans and borders, images, links and bookmarks. Known limit
   and the table of contents only says to update the field.
 - **Warnings.** Writing RTF adds nothing to `doc.Warnings`: only laying out the PDF does. A bookmark that two
   paragraphs have is written once, where links lead in the PDF.
+- **Footnotes** are footnotes of the word processor, which numbers and places them. LibreOffice shows the numbers in
+  front of the notes in a font and size of its own, drops the alignment and the indents of notes, and shows the numbers in table
+  cells small and in Times.
 - **Fonts** are named in the file, not embedded. A computer without a font shows the text in another. A
   built-in family is named together with Arial, Times New Roman or Courier New, whose characters have the same
   widths, as the font to use when it is not installed.
@@ -725,7 +778,8 @@ borders, tables with spans and borders, images, links and bookmarks. Known limit
 - Ligatures, and hyphenation by dictionary: a word is hyphenated only at a soft hyphen you put in it.
 - The line-breaking rules of Chinese, Japanese and Korean. Text in those languages breaks only where
   the rules above allow, and is otherwise cut where the line is full.
-- Footnotes and text in several columns.
+- Text in several columns.
+- Endnotes, footnotes that are numbered per page or section or with letters or symbols, and a mark of your own for a note.
 - A decimal tab stop, and a tab leader other than dots.
 - A background color behind a paragraph, a border with rounded corners or a double line, and a padding
   that differs from side to side. For a box with a background, use a table with one cell, or a text

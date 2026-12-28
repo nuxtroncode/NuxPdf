@@ -298,7 +298,8 @@ public sealed class ImageBlock : Block
     }
 }
 
-internal enum InlineKind { Text, PageNumber, PageCount, LineBreak, Tab, PageReference, Field }
+// NoteNumber: the number that a footnote starts with, in the paragraph it is laid out as (Paragraph.AsFootnote).
+internal enum InlineKind { Text, PageNumber, PageCount, LineBreak, Tab, PageReference, Field, Footnote, NoteNumber }
 
 /// <summary>
 /// The target of a page number: itself, so that in a cell of a table each finds the page it stands on as a reference
@@ -306,7 +307,7 @@ internal enum InlineKind { Text, PageNumber, PageCount, LineBreak, Tab, PageRefe
 /// </summary>
 internal sealed class PageNumberPlace;
 
-// Target: for internal links and page references, a bookmark name or the target paragraph.
+// Target: for internal links and page references, a bookmark name or the target paragraph; for the mark of a footnote, the footnote.
 internal sealed record Inline(InlineKind Kind, string Text, TextStyle? Style, string? Link, object? Target = null);
 
 /// <summary>Which part of the text after a tab is put at the tab stop.</summary>
@@ -450,7 +451,9 @@ public sealed class Paragraph : Block
     /// </summary>
     internal bool OwnFormatOnly;
 
-    internal List<Inline> Inlines { get; } = new();
+    internal List<Inline> Inlines { get; private set; } = new();
+    /// <summary>Whether one of them is the mark of a footnote.</summary>
+    internal bool HasFootnote;
 
     /// <summary>
     /// Makes a paragraph without text, to be filled with <see cref="AddText"/> and the other Add methods.
@@ -649,7 +652,7 @@ public sealed class Paragraph : Block
     /// </remarks>
     public Collection<TabStop> TabStops => _tabStops ?? Interlocked.CompareExchange(ref _tabStops, new(TabStopList), null) ?? _tabStops;
     private Collection<TabStop>? _tabStops;
-    internal readonly List<TabStop> TabStopList = new();
+    internal List<TabStop> TabStopList { get; private set; } = new();
 
     /// <summary>
     /// Says that the paragraph has no tab stops: empties <see cref="TabStops"/> and stops the paragraph taking
@@ -771,7 +774,7 @@ public sealed class Paragraph : Block
     // The numbers are what the page numbers, page counts and page references in it show. Without them they are left out.
     private string TextOnOneLine(Func<Inline, int>? numbers)
     {
-        string text = string.Concat(Inlines.Select(i => i.Kind switch { InlineKind.Text => i.Text, InlineKind.LineBreak => "\n", InlineKind.Tab => "\t", InlineKind.Field => "", _ => numbers?.Invoke(i).ToString() ?? "" }));
+        string text = string.Concat(Inlines.Select(i => i.Kind switch { InlineKind.Text => i.Text, InlineKind.LineBreak => "\n", InlineKind.Tab => "\t", InlineKind.Field or InlineKind.Footnote => "", _ => numbers?.Invoke(i).ToString() ?? "" }));
         int at = text.AsSpan().IndexOfAny(Breaks);
         if (at < 0) return text;
         var line = new System.Text.StringBuilder(text.Length);
@@ -958,6 +961,100 @@ public sealed class Paragraph : Block
         ArgumentNullException.ThrowIfNull(bookmark);
         Inlines.Add(new Inline(InlineKind.PageReference, "", textStyle, null, bookmark));
         return this;
+    }
+
+    /// <summary>
+    /// Adds a footnote: a small raised number here, and the text at the foot of the same page, beneath a short line and above the footer.
+    /// Returns this paragraph, so that calls can be chained and the text can go on after the number.
+    /// </summary>
+    /// <param name="text">The text of the note, without a number. It is set in 0.8 of <see cref="Document.FontSize"/>.</param>
+    /// <remarks>
+    /// <para>
+    /// The notes are numbered 1, 2, 3 through the document, in the order of the text. The number in the text is a link to the note.
+    /// It is no part of the text of a heading in the bookmarks and in a contents list.
+    /// </para>
+    /// <para>
+    /// A line that has no room with its note starts the next page, and so does a table row, or the part of a row that may be divided. A note
+    /// that is longer than a page has room for goes on at the foot of the next. Where the page of the number has no room at all for the
+    /// note, it is on a later one, and <see cref="Document.Warnings"/> says so (<see cref="LayoutWarningKind.FootnoteOnLaterPage"/>).
+    /// </para>
+    /// <para>
+    /// A footnote can be in the text of a section and in the cells of its tables. One in a header, a footer, a text frame or another footnote is refused
+    /// when the document is laid out: <see cref="Document.Render"/>, the Save methods and <see cref="Document.ToRtf"/> throw
+    /// <see cref="InvalidOperationException"/>.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
+    /// <example>
+    /// <code>
+    /// // using NuxPdf.Layout;
+    /// var doc = new Document();
+    /// doc.AddSection().AddParagraph("Net revenue rose to 59.8 million")
+    ///     .AddFootnote("Without the boats taken back under the guarantee.")
+    ///     .AddText(", and repairs grew for the third year.");
+    /// doc.Save("revenue.pdf");
+    /// </code>
+    /// </example>
+    public Paragraph AddFootnote(string text) => AddFootnote(new Paragraph(text));
+
+    /// <summary>
+    /// Adds a footnote with formatting, links or a <see cref="Bookmark"/> of its own: see <see cref="AddFootnote(string)"/>. Returns this paragraph, not the note.
+    /// </summary>
+    /// <param name="note">
+    /// The note, a paragraph that is not in the document otherwise. It keeps its text style, its named style, its alignment, indents and spacing; where it sets no
+    /// size, it has 0.8 of <see cref="Document.FontSize"/>. From <c>Styles.Normal</c> it takes the font, the color, bold, italic and underline, and, only with a
+    /// named style, the alignment, indents and spacing. Its <see cref="Borders"/>,
+    /// <see cref="KeepWithNext"/>, <see cref="PageBreakBefore"/> and <see cref="OutlineLevel"/> have no effect.
+    /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="note"/> is null.</exception>
+    public Paragraph AddFootnote(Paragraph note)
+    {
+        ArgumentNullException.ThrowIfNull(note);
+        Inlines.Add(new Inline(InlineKind.Footnote, "", null, null, new Footnote(note)));
+        HasFootnote = true;
+        return this;
+    }
+
+    /// <summary>
+    /// The formatting of the mark of a footnote: raised, and otherwise that of the text right before it, or of the paragraph where there is none on the
+    /// line. It is not underlined with that text, and beside a link it has the paragraph's color, so that it does not look like a part of the link.
+    /// </summary>
+    internal ResolvedStyle StyleOfMark(int at, ResolvedStyle style)
+    {
+        while (--at >= 0 && (Inlines[at].Kind == InlineKind.Footnote || Inlines[at] is { Kind: InlineKind.Text, Text: "" })) { }
+        // A line break and a tab have no style: after them it is the paragraph's.
+        var before = at < 0 ? style : (Inlines[at].Target is FormField field ? field.TextStyle : Inlines[at].Style)?.ApplyTo(style) ?? style;
+        bool link = at >= 0 && (Inlines[at].Link ?? Inlines[at].Target) is string;
+        return before with { Shift = 1, Underline = style.Underline, Color = link ? style.Color : before.Color };
+    }
+
+    /// <summary>
+    /// The paragraph that this one is laid out as where it is a footnote: a copy that starts with the number of the note. Nothing is written to
+    /// this one, as other threads may lay it out too.
+    /// </summary>
+    /// <param name="number">The number.</param>
+    /// <param name="size">The size of its text where it sets none.</param>
+    /// <param name="digits">How many digits there has to be room for beside the text, in a note that sets no indents.</param>
+    internal Paragraph AsFootnote(string number, double size, int digits)
+    {
+        double indent = (TextStyle.Size ?? size) * (0.6 + 0.4 * digits);
+        var shown = (Paragraph)MemberwiseClone();
+        (shown.OwnKeepWithNext, shown.OwnPageBreakBefore, shown.OwnOutlineLevel, shown.BordersSet, shown.OwnBorders, shown.ListMarker) = (false, false, 0, true, null, null);
+        bool plain = OwnStyle is null && OwnStyleName is null, hangs = plain && OwnLeftIndent is null && OwnFirstLineIndent is null && OwnAlignment is null or TextAlignment.Left or TextAlignment.Justify;
+        if (plain)
+        {
+            shown.OwnFormatOnly = true;
+            shown.OwnSpaceAfter ??= 2;
+        }
+        if (hangs)
+        {
+            (shown.OwnLeftIndent, shown.OwnFirstLineIndent) = (indent, -indent);
+            shown.TabStopList = [new TabStop(indent), .. TabStopList];
+        }
+        shown.Inlines = [new Inline(InlineKind.NoteNumber, number, new TextStyle { Superscript = true }, null), hangs ? new Inline(InlineKind.Tab, "", null, null) : new Inline(InlineKind.Text, " ", null, null)];
+        if (ListMarker is { Length: > 0 }) shown.Inlines.Add(new Inline(InlineKind.Text, ListMarker + " ", null, null));
+        shown.Inlines.AddRange(Inlines);
+        return shown;
     }
 }
 

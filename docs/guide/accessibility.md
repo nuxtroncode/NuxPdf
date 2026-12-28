@@ -63,6 +63,8 @@ doc.Save("accessible.pdf");
   and where it has more than one formatting. Texts that you add one after the other with `AddLink` for the same address, or
   with `AddInternalLink` and `AddPageReference` for the same bookmark, are one link. With anything between them that is
   shown, or a tab or a line break that you add, they are two.
+- A [footnote](text-and-paragraphs.md#footnotes) has a tag of its own (`Note`) in that of the paragraph with its number, so it is read
+  after the text the paragraph has on that page. The number is a link to it. Where a header row is repeated, its note is read once.
 - Where a line wraps, or you break it, and where a tab stands between two texts, there is a space for software that reads
   the tags, so that the words on both sides stay apart. Where a word is divided there is none.
 - List items that follow each other, of every level, are tagged as one list. Anything between two items, such as
