@@ -15,8 +15,9 @@ public sealed class BarcodeBlock : Block
     /// <summary>
     /// How wide the barcode is in points, with the light space at both sides. When null, its narrowest bar is 0.375 mm wide, so a
     /// longer value makes a wider barcode, and the number of a product is about 120 points wide. It is made narrower where the cell, the
-    /// frame or the page has less room. Where it is then too narrow to be read, <see cref="Document.Warnings"/> has a
-    /// <see cref="LayoutWarningKind.BarcodeTooSmall"/> warning with the width it needs.
+    /// frame or the page has less room. Where its narrowest bar is then below 0.25 mm, or 0.264 mm for the number
+    /// of a product, <see cref="Document.Warnings"/> has a <see cref="LayoutWarningKind.BarcodeTooSmall"/> warning with the width it
+    /// needs. That is the least for a good printer: for a label printer leave the width out.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is below 0 or not a number.</exception>
     public double? Width { get => _width; set => _width = CheckWidth(value, nameof(value)); }

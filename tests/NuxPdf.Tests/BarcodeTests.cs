@@ -41,6 +41,75 @@ public static class BarcodeTests
         Equal((113, 113), (new BarcodeBlock(Ean, BarcodeType.Ean13).Bars.Width, new BarcodeBlock(Upc, BarcodeType.UpcA).Bars.Width));
     }
 
+    /// <summary>The modules of the symbols 0 to 105 of a Code 128 as the standard draws them, 1 for dark, in hexadecimal. The code has their widths.</summary>
+    private static readonly int[] Symbols = """
+        6CC 66C 666 498 48C 44C 4C8 4C4 464 648 644 624 59C 4DC 4CE 5CC 4EC 4E6 672 65C 64E 6E4 674 76E 74C 72C 726 764 734 732 6D8 6C6 636 518 458 446
+        588 468 462 688 628 622 5B8 58E 46E 5D8 5C6 476 776 68E 62E 6E8 6E2 6EE 758 746 716 768 762 71A 77A 642 78A 530 50C 4B0 486 42C 426 590 584 4D0
+        4C2 434 432 612 650 7BA 614 47A 53C 4BC 49E 5E4 4F4 4F2 7A4 794 792 6DE 6F6 7B6 578 51E 45E 5E8 5E2 7A8 7A2 5DE 5EE 75E 7AE 684 690 69C
+        """.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(symbol => Convert.ToInt32(symbol, 16)).ToArray();
+
+    /// <summary>
+    /// Every symbol of a Code 128, read by a few lines that know the standard and share nothing with the code that writes: where no other
+    /// program is there to read it, a wrong bar is noticed all the same.
+    /// </summary>
+    [Fact]
+    public static void EverySymbolOfACode128CanBeRead()
+    {
+        Equal(106, Symbols.Distinct().Count(), "symbols;");
+        var seen = new HashSet<int>();
+        string Read(string row)
+        {
+            True(row.EndsWith("1100011101011", StringComparison.Ordinal) && row.Length % 11 == 2, "the end");
+            var symbols = row[..^13].Chunk(11).Select(bits => Array.IndexOf(Symbols, Convert.ToInt32(new string(bits), 2))).ToList();
+            True(!symbols.Contains(-1), "a symbol that there is not");
+            Equal(symbols[^1], symbols.Select((symbol, i) => symbol * Math.Max(1, i)).SkipLast(1).Sum() % 103, "the check symbol;");
+            seen.UnionWith(symbols);
+            var text = new System.Text.StringBuilder();
+            char set = "ABC"[symbols[0] - 103];
+            for (int i = 1; i < symbols.Count - 1; i++)
+            {
+                int symbol = symbols[i];
+                char now = set;
+                if (set != 'C' && symbol == 98) { now = set == 'A' ? 'B' : 'A'; symbol = symbols[++i]; }   // for one character
+                else if (symbol == (set == 'C' ? 100 : set == 'A' ? 100 : -1)) { set = 'B'; continue; }
+                else if (symbol == (set == 'A' ? -1 : 101)) { set = 'A'; continue; }
+                else if (set != 'C' && symbol == 99) { set = 'C'; continue; }
+                if (now == 'C') text.Append(symbol.ToString("00", System.Globalization.CultureInfo.InvariantCulture));
+                else text.Append((char)(now == 'A' && symbol >= 64 ? symbol - 64 : symbol + 32));
+            }
+            return text.ToString();
+        }
+        var random = new Random(15417);
+        string[] kinds = ["0123456789", "ABCXYZ -/", "abcxyz{}~\u007f", "\0\t\n\u001f"];
+        var values = Enumerable.Range(0, 100).Select(pair => $"{pair:00}").Concat(Enumerable.Range(0, 128).Select(c => ((char)c).ToString())).Append("AB\tcd\tef").ToList();
+        for (int i = 0; i < 1000; i++)
+            values.Add(string.Concat(Enumerable.Range(0, random.Next(1, 5)).Select(_ => kinds[random.Next(4)]).SelectMany(kind => Enumerable.Range(0, random.Next(1, 6)).Select(_ => kind[random.Next(kind.Length)]))));
+        foreach (string value in values) Equal(value, Read(Row(new BarcodeBlock(value).Bars)), "read back;");
+        Equal(106, seen.Count, "symbols that were in a code;");
+        True(Bars.SymbolsOf("ab\tcd").Contains(98), "a set is changed for one character");
+    }
+
+    /// <summary>Every digit in each half, and every first digit, from the modules of the standard and not their widths.</summary>
+    [Fact]
+    public static void EveryDigitOfAProductHasItsBars()
+    {
+        string[] left = ["0001101", "0011001", "0010011", "0111101", "0100011", "0110001", "0101111", "0111011", "0110111", "0001011"];
+        // Which digits of the left half have an even number of dark modules: a bit for each of the six.
+        int[] even = [0, 0b001011, 0b001101, 0b001110, 0b010011, 0b011001, 0b011100, 0b010101, 0b010110, 0b011010];
+        var random = new Random(15420);
+        for (int i = 0; i < 100; i++)
+        {
+            int[] digits = [i % 10, .. Enumerable.Range(0, 11).Select(_ => random.Next(10))];
+            digits = [.. digits, (10 - digits.Select((digit, at) => at % 2 == 0 ? digit : digit * 3).Sum() % 10) % 10];
+            string Right(int digit) => string.Concat(left[digit].Select(module => module == '0' ? '1' : '0'));
+            string expected = "101" + string.Concat(Enumerable.Range(0, 6).Select(at => (even[digits[0]] >> (5 - at) & 1) == 0 ? left[digits[at + 1]] : string.Concat(Right(digits[at + 1]).Reverse())))
+                + "01010" + string.Concat(digits[7..].Select(Right)) + "101";
+            string value = string.Concat(digits);
+            Equal(expected, Row(new BarcodeBlock(value, BarcodeType.Ean13).Bars), value);
+            if (digits[0] == 0) Equal(expected, Row(new BarcodeBlock(value[1..], BarcodeType.UpcA).Bars), value[1..]);
+        }
+    }
+
     /// <summary>Whatever changes of the set are possible, the code has as few symbols as the best of them.</summary>
     [Fact]
     public static void ACode128HasAsFewSymbolsAsThereCanBe()
@@ -78,7 +147,8 @@ public static class BarcodeTests
     [InlineData("a\u0085", BarcodeType.Code128, "\"a \" cannot be a Code 128 barcode: U+0085 (character 2) is not an ASCII character. A QR code holds any text.")]
     [InlineData("a\U0001F600", BarcodeType.Code128, "\"a\U0001F600\" cannot be a Code 128 barcode: '\U0001F600' (character 2) is not an ASCII character. A QR code holds any text.")]
     [InlineData("400638133393", BarcodeType.Ean13, "\"400638133393\" cannot be an EAN-13 barcode: it takes 13 digits, the check digit at the end among them, and this has 12. If the check digit at the end is missing, it is 1.")]
-    [InlineData(Upc, BarcodeType.Ean13, "\"036000291452\" cannot be an EAN-13 barcode: it takes 13 digits, the check digit at the end among them, and this has 12. It is a whole UPC-A number: use BarcodeType.UpcA.")]
+    [InlineData(Upc, BarcodeType.Ean13, "\"036000291452\" cannot be an EAN-13 barcode: it takes 13 digits, the check digit at the end among them, and this has 12. If the check digit at the end is missing, it is 2. If it is a whole UPC-A number, use BarcodeType.UpcA.")]
+    [InlineData("123456789012", BarcodeType.Ean13, "\"123456789012\" cannot be an EAN-13 barcode: it takes 13 digits, the check digit at the end among them, and this has 12. If the check digit at the end is missing, it is 8. If it is a whole UPC-A number, use BarcodeType.UpcA.")]
     [InlineData("4006381333932", BarcodeType.Ean13, "\"4006381333932\" is not a valid EAN-13 number: by its other digits the last one, the check digit, is 1. One of the digits is wrong.")]
     [InlineData("4006381-33393", BarcodeType.Ean13, "\"4006381-33393\" cannot be an EAN-13 barcode: it takes 13 digits and nothing else, no spaces or hyphens either.")]
     [InlineData("٤٠٠٦٣٨١٣٣٣٩٣١", BarcodeType.Ean13, "\"٤٠٠٦٣٨١٣٣٣٩٣١\" cannot be an EAN-13 barcode: it takes 13 digits and nothing else, no spaces or hyphens either.")]
@@ -113,6 +183,18 @@ public static class BarcodeTests
         Equal("The value is too long for a barcode: it has 50,000,000 characters, and more than 1,000 are wider than any scanner reads. A QR code has room for more. (Parameter 'value')",
             Assert.Throws<ArgumentException>(() => new BarcodeBlock(huge)).Message);
         True(GC.GetAllocatedBytesForCurrentThread() - before < 100_000, "it is refused before it is looked at");
+    }
+
+    /// <summary>Without the assembly of the built-in fonts, as a test makes it by loading the family another way: the advice is one for a page.</summary>
+    [Fact]
+    public static void AMissingFontsAssemblyIsSaidWithWhatToDoOnAPage()
+    {
+        var missing = Assert.Throws<InvalidOperationException>(() => PdfFontFamily.BuiltInForBarcode(() => throw new InvalidOperationException("not loaded", new FileNotFoundException("NuxPdf.Fonts"))));
+        Equal("The value of a barcode is drawn in the built-in font Arimo, and NuxPdf.Fonts.dll, which holds the built-in fonts, is missing or damaged. "
+            + "Deploy NuxPdf.Fonts.dll with the program, next to NuxPdf.dll: it is installed with the NuxPdf package. Or draw the barcode with showText: false, "
+            + "and its value in another font with PdfGraphics.DrawString. Nothing has been drawn.", missing.Message);
+        True(missing.InnerException is FileNotFoundException, "the reason is kept");
+        Equal(PdfFontFamily.Arimo, PdfFontFamily.BuiltInForBarcode());
     }
 
     // ---- on the page ---------------------------------------------------------------------------
@@ -229,6 +311,35 @@ public static class BarcodeTests
         var pdf = RoundTrip(doc.Render());
         Equal(1, pdf.Pages.Count, "pages;");
         Near(72 - 20 - 6, CodesOn(pdf.Pages[0]).Single().Height, "the height;");
+    }
+
+    /// <summary>On a page with less than half an inch of room too, such as a label: the bars become lower, and keep their width.</summary>
+    [Theory]
+    [InlineData(40, 5, null, 0, 30, "")]
+    [InlineData(40, 5, 300.0, 0, 30, "")]
+    [InlineData(40, 5, 28.0, 4, 26, "")]      // in a cell with a padding of 4 points
+    [InlineData(30, 5, null, 0, 20, "BarcodeTooSmall: Page 1: The barcode \"DN-2027-00410\" is 20 points high, so its bars are 3.5 mm high; below 5 mm many scanners do not find them. It needs a height of 24.8 points.")]
+    [InlineData(11, 5, null, 0, 1, "BarcodeTooSmall: Page 1: The barcode \"DN-2027-00410\" is 1 point high, so its bars are 0.1 mm high; below 5 mm many scanners do not find them. It needs a height of 24.8 points.")]
+    [InlineData(40, 20, null, 0, 46.62, "BarcodeTooSmall: Page 1: The barcode \"DN-2027-00410\" has no room: the margins of the page, with its header, its footer and the padding of a table cell, leave no height for it. It is drawn all the same, and may run off the paper. Give the page more room: a taller page, or smaller margins, header, footer or padding.")]
+    public static void OnAVeryLowPageABarcodeHasLowerBarsAndIsListedWhereTheyAreTooLow(double page, double margin, double? height, double padding, double expected, string warnings)
+    {
+        var doc = new Document { PageSetup = new PageSetup { Size = new PageSize(260, page), Margins = new Margins(margin) } };
+        var section = doc.AddSection();
+        BlockContainer place = section;
+        if (padding > 0)
+        {
+            var table = section.AddTable();
+            table.CellPadding = padding;
+            table.AddColumn();
+            place = table.AddRow()[0];
+        }
+        var block = place.AddBarcode(Order, height: height);
+        var pdf = RoundTrip(doc.Render());
+        var code = CodesOn(pdf.Pages.Single()).Single();
+        Near(expected, code.Height, "the height;");
+        Near(block.SizeIn(260 - 2 * margin - 2 * padding).Width, code.Width, "the width;");
+        Equal(warnings, string.Join("|", doc.Warnings.Select(warning => $"{warning.Kind}: {warning.Message}")));
+        True(expected > 46 || code.Y + code.Height <= page - margin + 0.001, "it ends in the margin");
     }
 
     // ---- too small -----------------------------------------------------------------------------

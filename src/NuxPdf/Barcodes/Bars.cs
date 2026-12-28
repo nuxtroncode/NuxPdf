@@ -60,8 +60,12 @@ internal sealed class Bars
             return check == value[^1] - '0' ? null : $"\"{value}\" is not a valid {name} number: by its other digits the last one, the check digit, is {check}. One of the digits is wrong.";
         }
         string hint = "";
-        if (ean && value.Length == 12 && CheckDigit(value.AsSpan(..11)) == value[11] - '0') hint = $" It is a whole UPC-A number: use {nameof(BarcodeType)}.{nameof(BarcodeType.UpcA)}.";
-        else if (value.Length == count - 1) hint = $" If the check digit at the end is missing, it is {CheckDigit(value)}.";
+        if (value.Length == count - 1)
+        {
+            hint = $" If the check digit at the end is missing, it is {CheckDigit(value)}.";
+            // One in ten of them is right as a UPC-A by chance, so nobody but the caller can know which it is.
+            if (ean && CheckDigit(value.AsSpan(..^1)) == value[^1] - '0') hint += $" If it is a whole UPC-A number, use {nameof(BarcodeType)}.{nameof(BarcodeType.UpcA)}.";
+        }
         else if (!ean && value.Length == 13) hint = $" For 13 digits use {nameof(BarcodeType)}.{nameof(BarcodeType.Ean13)}.";
         return string.Create(CultureInfo.InvariantCulture, $"{start}, the check digit at the end among them, and this has {value.Length:N0}.{hint}");
     }

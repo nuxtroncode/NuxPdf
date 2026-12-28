@@ -53,13 +53,13 @@ internal static class CodeSize
         double least = LeastModule(bars.Type), module = width / bars.Width;
         if (module < PdfUnit.Mm(least) * (1 - Tolerance))
             return string.Create(CultureInfo.InvariantCulture,
-                $"The barcode \"{Shown(bars.Value, 40)}\" is {width:0.#} points wide, so its narrowest bar is {Math.Floor(module / PdfUnit.Mm(1) * 100) / 100:0.00} mm wide; below {least} mm many scanners cannot read it. It needs a width of {Up(PdfUnit.Mm(least) * bars.Width)} points{(bars.Type == BarcodeType.Code128 ? ", or less text" : "")}.");
+                $"The barcode \"{Shown(bars.Value, 40)}\" is {Points(width)} wide, so its narrowest bar is {Math.Floor(module / PdfUnit.Mm(1) * 100) / 100:0.00} mm wide; below {least} mm many scanners cannot read it. It needs a width of {Up(PdfUnit.Mm(least) * bars.Width)} points{(bars.Type == BarcodeType.Code128 ? ", or less text" : "")}.");
         double room = text ? bars.TextRoom(bars.TextSize(module, height)) : 0, bar = PdfUnit.Mm(LeastBarHeight);
         if (height - room >= bar * (1 - Tolerance)) return null;
         // The text takes half of the height at most, so twice the height of the bars is always enough.
         double needed = bar + (text ? Math.Min(bar, bars.TextRoom(bars.TextSize(module))) : 0);
         return string.Create(CultureInfo.InvariantCulture,
-            $"The barcode \"{Shown(bars.Value, 40)}\" is {height:0.#} points high, so its bars are {Math.Floor((height - room) / PdfUnit.Mm(1) * 10) / 10:0.0} mm high; below {LeastBarHeight} mm many scanners do not find them. It needs a height of {Up(needed)} points.");
+            $"The barcode \"{Shown(bars.Value, 40)}\" is {Points(height)} high, so its bars are {Math.Floor((height - room) / PdfUnit.Mm(1) * 10) / 10:0.0} mm high; below {LeastBarHeight} mm many scanners do not find them. It needs a height of {Up(needed)} points.");
     }
 
     /// <summary>A size rounded up to a tenth of a point, so that the one a message names is enough.</summary>

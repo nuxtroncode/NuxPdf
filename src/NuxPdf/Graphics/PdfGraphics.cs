@@ -949,6 +949,8 @@ public sealed class PdfGraphics : IDisposable
     /// the number of a product or a wrong check digit. The message says what is wrong with it. Nothing is drawn.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="type"/> is not one of the values there are, a size is below 0, or a
     /// number is not one that a page can hold. Nothing is drawn.</exception>
+    /// <exception cref="InvalidOperationException"><paramref name="showText"/> is true and NuxPdf.Fonts.dll, which holds the font of the
+    /// text, is not deployed with the application. Nothing is drawn.</exception>
     public void DrawBarcode(string value, BarcodeType type, double x, double y, double width, double height, bool showText = true)
     {
         using var turn = Begin();
@@ -957,7 +959,7 @@ public sealed class PdfGraphics : IDisposable
         GivenNumber.Size(width, "The width of a barcode", nameof(width));
         GivenNumber.Size(height, "The height of a barcode", nameof(height));
         var bars = new Bars(value, type, nameof(value), nameof(type));
-        DrawBars(bars, x, y, width, height, showText ? PdfFontFamily.Arimo.Regular : null);
+        DrawBars(bars, x, y, width, height, showText ? PdfFontFamily.BuiltInForBarcode().Regular : null);
         if (CodeSize.TooSmall(bars, width, height, showText) is { } message) _page.Document.CodeIsTooSmall(_page, message);
     }
 

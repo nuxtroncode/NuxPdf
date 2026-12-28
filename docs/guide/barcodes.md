@@ -154,7 +154,7 @@ The table is for small letters and the usual error correction. Digits alone, or 
 `width` includes the light space at both sides. Leave it out where you can: the narrowest bar is then 0.375 mm wide, exactly three dots
 of a label printer with 203 dots to the inch. With a width of your own its bars can come out uneven there.
 
-| Barcode | Without a `width` | The least that is safe |
+| Barcode | Without a `width` | The least without a warning |
 |---|---|---|
 | Code 128, 8 letters and digits | 153 points (54 mm) | 102 points |
 | Code 128, 12 letters and digits | 199 points (70 mm) | 133 points |
@@ -163,11 +163,14 @@ of a label printer with 203 dots to the inch. With a width of your own its bars 
 | Code 128, 20 digits alone | 176 points (62 mm) | 117 points |
 | EAN-13 and UPC-A | 121 points (42 mm) | 85 points |
 
+- **For a label printer leave `width` out here too.** The same two programs read 150 barcodes of each kind in the dots of a printer. At
+  the usual width they read every one, with 203 and with 300 dots to the inch. At the least width and 203 dots ZBar read 145 of the Code 128
+  and 28 of the EAN-13, and ZXing none; at 300 dots only ZXing missed some, 73 of the EAN-13.
 - A barcode with a narrowest bar below 0.25 mm, or 0.264 mm for the number of a product, is still drawn, with a `BarcodeTooSmall`
   warning that has the width it needs. So is one with bars lower than 5 mm.
 - `height` includes the number beneath. Without it the bars are half an inch high, or 15% of the width where that is more. For the
   number of a product, bars and digits are about an inch high, as shops want them.
-- Where a page has less room, the bars become lower and keep their width.
+- Where a page has less room, as a low label has, the bars become lower and keep their width.
 - `showText: false` leaves out the number beneath. Otherwise it is in the font of the document, and with `DrawBarcode` in Arimo.
 - `AddBarcode` returns its block, with `Alignment`, `SpaceBefore`, `SpaceAfter` and `AltText`. Without an `altText` a screen reader says
   "Barcode: " and the value.

@@ -1171,7 +1171,7 @@ public class BlockContainer
     /// <param name="type">The kind: <see cref="BarcodeType.Code128"/>, for numbers and codes of your own, unless another is given.</param>
     /// <param name="width">How wide it is in points, with the light space at both sides, or null for a width that is easy to scan
     /// (<see cref="BarcodeBlock.Width"/>). It is made narrower where there is less room, and <see cref="Document.Warnings"/> says when
-    /// it is then too narrow to be read (<see cref="LayoutWarningKind.BarcodeTooSmall"/>).</param>
+    /// its bars are then too narrow for many scanners (<see cref="LayoutWarningKind.BarcodeTooSmall"/>).</param>
     /// <param name="height">How high it is in points, with the text, or null for the usual height (<see cref="BarcodeBlock.Height"/>).</param>
     /// <param name="altText">What screen readers say, in the language of the document, or null for "Barcode: " and the value.</param>
     /// <param name="showText">Whether the value stands beneath the bars, for people to read.</param>

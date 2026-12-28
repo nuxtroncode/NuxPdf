@@ -225,7 +225,23 @@ public sealed class PdfFontFamily
         }
     }
 
-    /// <summary>The same for a field that SetValue draws, or null where NuxPdf.Fonts.dll is missing or damaged: the value is stored then all the same.</summary>
+    /// <summary>Arimo for the value beneath a barcode that is drawn on a page, with a message for that where NuxPdf.Fonts.dll is missing or damaged.</summary>
+    internal static PdfFontFamily BuiltInForBarcode(Func<PdfFontFamily>? load = null)
+    {
+        try
+        {
+            return load?.Invoke() ?? Arimo;
+        }
+        catch (InvalidOperationException missing) when (missing.InnerException is FileNotFoundException or FileLoadException or BadImageFormatException or TypeLoadException)
+        {
+            throw new InvalidOperationException(
+                "The value of a barcode is drawn in the built-in font Arimo, and NuxPdf.Fonts.dll, which holds the built-in fonts, is missing or damaged. " +
+                "Deploy NuxPdf.Fonts.dll with the program, next to NuxPdf.dll: it is installed with the NuxPdf package. " +
+                $"Or draw the barcode with showText: false, and its value in another font with {nameof(PdfGraphics)}.{nameof(PdfGraphics.DrawString)}. Nothing has been drawn.", missing.InnerException);
+        }
+    }
+
+    /// <summary>The same as <see cref="BuiltInForForm"/> for a field that SetValue draws, or null where NuxPdf.Fonts.dll is missing or damaged: the value is stored then all the same.</summary>
     internal static PdfFontFamily? BuiltInOrNull(string family, Func<string, PdfFontFamily>? load = null)
     {
         try
