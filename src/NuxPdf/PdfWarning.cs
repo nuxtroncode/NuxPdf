@@ -179,7 +179,9 @@ public enum PdfWarningKind
     /// A text was drawn into the document with a character its font cannot show: it is drawn as the font's box
     /// for a missing character, or as '?' in a standard font. Or with a mark, such as U+0301, that the font has no one
     /// character for together with its letter and draws beside the letter instead of on it. The message
-    /// names the character, the font and the page it is first drawn on. Listed once for each font and character, for the first 100; one more warning of
+    /// names the character, the font and the page it is first drawn on. A font can have others for what it lacks
+    /// (<see cref="PdfFontFamily.WithFallback"/>, <see cref="PdfFont.WithFallback"/>): then only a character that none of them has is
+    /// listed, and the message names them all. Listed once for each font and character, for the first 100; one more warning of
     /// this kind then says there are more. It is not about the file, so a document opened with
     /// <see cref="PdfOpenOptions.Strict"/> lists it too. <see cref="PdfFontFace.CanDisplay"/> tells beforehand.
     /// </summary>

@@ -590,11 +590,11 @@ internal sealed class BarcodeFragment : PictureFragment
     /// <summary>The page has no height at all for it, so it may run off the paper.</summary>
     public required bool NoRoom;
     /// <summary>The font of the value beneath the bars, or null without it.</summary>
-    public required PdfFontFace? Face;
+    public required PdfFont? Font;
     protected override void Show(PdfGraphics g, double x, double y, RenderContext? rc)
     {
-        g.DrawBars(Block.Bars, x, y, W, H, Face);
-        if ((NoRoom ? CodeSize.NoRoom("barcode", Block.Value) : CodeSize.TooSmall(Block.Bars, W, H, Face != null)) is { } message) rc?.Warn(LayoutWarningKind.BarcodeTooSmall, Block, page => $"Page {page}: {message}");
+        g.DrawBars(Block.Bars, x, y, W, H, Font);
+        if ((NoRoom ? CodeSize.NoRoom("barcode", Block.Value) : CodeSize.TooSmall(Block.Bars, W, H, Font != null)) is { } message) rc?.Warn(LayoutWarningKind.BarcodeTooSmall, Block, page => $"Page {page}: {message}");
     }
 }
 
@@ -982,6 +982,10 @@ internal sealed class LineFragment : Fragment
             }
             string text = sb.ToString();
             bool isLink = first.Link != null || first.Target != null;
+            // A link has one area for all that is next to one another in it and differs only in the font that has the characters.
+            int linkEnd = isLink && first.Style.Font.IsDivided ? EndAcrossFonts(i, j) : j;
+            if (linkEnd < j) isLink = false;
+            else if (linkEnd > j) width += WidthOf(j, linkEnd);
             var area = new PdfRect(x + first.X, y, width, Height - TrailingSpace);
             // An exact line height that is less than the size of the text, or so much less than that of larger text beside it
             // that this text stands beneath the line: the area is that of the letters, which reach over the line.
@@ -999,7 +1003,7 @@ internal sealed class LineFragment : Fragment
             }
             // Nothing of a link that is blank here is shown: a space where the line was broken, for example. An area for
             // it would have no words to describe it.
-            string label = isLink ? PdfFontFace.WithoutSteering(text).Trim() : "";
+            string label = isLink ? PdfFontFace.WithoutSteering(linkEnd == j ? text : text + TextOf(j, linkEnd)).Trim() : "";
             isLink = label.Length > 0;
             // A link gets its own structure element so the annotation can be tied to its text: one for the whole link, with the
             // text and the area of each line and each formatting it has (ISO 14289-1, 7.18.5). What is blank of a link that
@@ -1035,6 +1039,29 @@ internal sealed class LineFragment : Fragment
     }
 
     /// <summary>
+    /// For the run from <paramref name="from"/> up to <paramref name="to"/>, which is in a link and may be next to a run that differs from it
+    /// only in that another font has its characters: where the last of these ends, or -1 when it is not the first of them.
+    /// </summary>
+    private int EndAcrossFonts(int from, int to)
+    {
+        if (from > 0 && Follows(from)) return -1;
+        while (to < Pieces.Count && Follows(to)) to++;
+        return to;
+
+        bool Follows(int k)
+        {
+            Piece piece = Pieces[k], before = Pieces[k - 1];
+            PdfFontFamily asked = Asked(piece), askedBefore = Asked(before);
+            return !piece.IsTab && !piece.IsHyphen && ReferenceEquals(piece.LinkOf, before.LinkOf) && ReferenceEquals(asked, askedBefore)
+                && piece.Style with { Font = asked } == before.Style with { Font = asked };
+        }
+        static PdfFontFamily Asked(Piece piece) => piece.Style.Font.Asked ?? piece.Style.Font;
+    }
+
+    private double WidthOf(int from, int to) => Pieces.Skip(from).Take(to - from).Sum(piece => piece.Kern + piece.Width);
+    private string TextOf(int from, int to) => string.Concat(Pieces.Skip(from).Take(to - from).Select(piece => piece.Text));
+
+    /// <summary>
     /// Whether nothing drawn says that a word ends before the piece at <paramref name="next"/>: there the line ends between two
     /// words, or there are tabs, and the text after them does not start with a space of its own.
     /// </summary>
@@ -1068,7 +1095,8 @@ internal sealed class LineFragment : Fragment
     private void DrawLeader(PdfGraphics g, Piece tab, double x, double y)
     {
         if (tab.Leader != TabLeader.Dots) return;
-        double width = tab.Font.MeasureWidth(".");
+        var font = tab.Font.Fallback is null ? tab.Font : tab.Font.Parts(".").First().Font;
+        double width = font.MeasureWidth(".");
         if (!(width >= NarrowestLeaderDot)) return;
         double dot = width * 1.6;
         // Snap dots to a fixed grid so leaders on consecutive lines line up.
@@ -1077,7 +1105,7 @@ internal sealed class LineFragment : Fragment
         double fit = Math.Floor((end + 0.01 - start) / dot);
         if (!(fit >= 1)) return;
         if (fit > MostLeaderDots) start += (fit - MostLeaderDots) * dot;
-        g.DrawRow('.', (int)Math.Min(fit, MostLeaderDots), dot, tab.Font, tab.Style.Color, x + start, y + Baseline);
+        g.DrawRow('.', (int)Math.Min(fit, MostLeaderDots), dot, font, tab.Style.Color, x + start, y + Baseline);
     }
 }
 
@@ -2035,7 +2063,7 @@ internal sealed class RowFragment : TableRowsFragment
     }
 }
 
-internal static class LayoutEngine
+internal static partial class LayoutEngine
 {
     public static List<Fragment> LayoutBlocks(IReadOnlyList<Block> blocks, double width, LayoutContext ctx, ResolvedStyle style, PdfStructureElement? parent, TextAlignment? alignOverride = null, bool mergeSingleParagraph = false)
     {
@@ -2171,7 +2199,7 @@ internal static class LayoutEngine
                 // Lower bars are read as well as high ones, and narrower ones are not: only its height gives way.
                 var (w, h) = bar.SizeIn(width);
                 h = FittingCode(h, bar.MakesRoom, out bool shrunk, out bool noRoom);
-                return Picture(new BarcodeFragment { Block = bar, NoRoom = noRoom, Face = bar.ShowText ? style.Font.Regular : null, Shrunk = shrunk, W = w, H = h }, bar.Alignment, bar.SpaceBefore, bar.SpaceAfter, bar.Description);
+                return Picture(new BarcodeFragment { Block = bar, NoRoom = noRoom, Font = bar.ShowText ? (style with { Bold = false, Italic = false, Shift = 0 }).ToFont() : null, Shrunk = shrunk, W = w, H = h }, bar.Alignment, bar.SpaceBefore, bar.SpaceAfter, bar.Description);
             }
             default: throw new NotSupportedException($"Unknown block type {block.GetType().Name}.");
         }
@@ -2369,7 +2397,13 @@ internal static class LayoutEngine
             && string.Join(' ', PdfFontFace.WithoutSteering(text).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).TrimEnd(':', '*', ' ') is { Length: > 0 } clean ? clean : null;
     }
 
+    // Not a choice within LayoutParagraph, and not one within the iterator: the loops of both were measurably slower then, for every
+    // paragraph.
     private static IEnumerable<Token> Tokenize(Paragraph p, LayoutContext ctx, ResolvedStyle baseStyle)
+        => NeedsFallback(p, baseStyle) ? InFontsThatHaveIt(p, ctx, baseStyle) : Words(p, ctx, baseStyle, divided: false);
+
+    /// <summary>The words of a paragraph. <paramref name="divided"/>: they are divided into fonts after this, so what shows nothing is still in them.</summary>
+    private static IEnumerable<Token> Words(Paragraph p, LayoutContext ctx, ResolvedStyle baseStyle, bool divided)
     {
         // A carriage return breaks the line, and is one break with what it may be the start of: a line feed, also at the
         // start of the next text, or a line break that was added after it. So it waits for what follows.
@@ -2452,7 +2486,7 @@ internal static class LayoutEngine
                     string word = text[start..i];
                     string? marks = i == text.Length && inline.Kind == InlineKind.Text ? MarksAfter(p, ref n, ref taken, style, inline, baseStyle) : null;
                     // Only now, with its marks: how many of them were taken is counted in the text as it is.
-                    word = LineBreaks.WithoutHidden(word + marks);
+                    word = divided ? word + marks : LineBreaks.WithoutHidden(word + marks);
                     if (word.Length > 0) yield return new Token(TokenKind.Word, word, style, LinkOf(inline), target, inline.Kind);
                     if (marks is not null) break;
                 }
@@ -2573,7 +2607,7 @@ internal static class LayoutEngine
 
         PdfFont FontOf(ResolvedStyle s)
         {
-            if (cachedFont is null || s != cachedStyle) { cachedFont = s.ToFont(); cachedStyle = s; }
+            if (cachedFont is null || s != cachedStyle) { cachedFont = s.ToFont(divided: true); cachedStyle = s; }
             return cachedFont;
         }
 
@@ -2581,7 +2615,7 @@ internal static class LayoutEngine
         double clearOfMarker = double.NegativeInfinity; // text that starts left of this would touch the marker
         if (p.ListMarker is { Length: > 0 } shown)
         {
-            var font = FontOf(style);
+            var font = style.ToFont();
             marker = new Piece { Text = shown, Style = style, Font = font, Width = font.MeasureWidth(shown) };
             // The marker stays in the indent, left of a border line on that side.
             marker.X = Math.Max(0, format.LeftIndent - marker.Width - style.Size * MarkerGap);

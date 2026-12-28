@@ -7,19 +7,19 @@ public static class FontSamples
     {
         #region Sample: AFontThatHasTheCharacters
         var fonts = new PdfFontCollection().AddFolder("fonts");
-        // The first that has every character of a name is taken.
-        PdfFontFamily[] families = [PdfFontFamily.Arimo, fonts.GetFamily("DejaVu Sans")];
+        // Text in Arimo, and what Arimo lacks from DejaVu Sans. Make the family once and keep it.
+        var text = PdfFontFamily.Arimo.WithFallback(fonts.GetFamily("DejaVu Sans"));
 
-        var doc = new Document { Title = "Guests", Font = families[0] };
-        var section = doc.AddSection();
-        foreach (string name in new[] { "Ada Winter", "Գրիգոր", "山田" })
-        {
-            // Ask the face that is used: Regular here, Bold for bold text.
-            var family = families.FirstOrDefault(family => family.Regular.CanDisplay(name));
-            if (family is null) Console.WriteLine($"No font has every character of {name}.");
-            section.AddParagraph().AddText(name, new TextStyle { Font = family });
-        }
+        var doc = new Document { Title = "Guests", Font = text };
+        var table = doc.AddSection().AddTable();
+        table.AddHeaderRow("Name", "Paid");
+        table.AddRow("Ada Winter", "✓");
+        table.AddRow("Գրիգոր (Grigor)", "✓");
+        table.AddRow("山田", "–");
         doc.Save("guests.pdf");
+
+        // Neither font has the Japanese name: there it needs one more.
+        foreach (var warning in doc.Warnings) Console.WriteLine(warning.Message);
         #endregion
     }
 

@@ -40,13 +40,14 @@ public sealed partial class PdfDocument
     /// A mark that is drawn beside its letter (<see cref="PdfFontFace.IsBeside"/>) is listed as well, also where the letter
     /// is in a text of its own before this one.
     /// </summary>
-    internal void CheckCharacters(PdfPage page, PdfFontFace face, string text, bool continues = false)
+    internal void CheckCharacters(PdfPage page, PdfFont font, string text, bool continues = false)
     {
+        var face = font.Face;
         if (face.HasAscii && System.Text.Ascii.IsValid(text)) return;
-        if (Fonts.JoinedCharacters.HasMarks(text)) { CheckWithMarks(page, face, text, continues); return; }
+        if (Fonts.JoinedCharacters.HasMarks(text)) { CheckWithMarks(page, font, text, continues); return; }
         int rightToLeft = 0, first = 0;
         foreach (var rune in text.EnumerateRunes())
-            if (face.Missing(rune.Value) is int missing and >= 0) CharacterMissing(page, face, missing);
+            if (face.Missing(rune.Value) is int missing and >= 0) CharacterMissing(page, font, missing);
             else if (IsRightToLeft(rune.Value) && rightToLeft++ == 0) first = rune.Value;
         if (rightToLeft > 1) ReadsBackwards(page, text, first);
     }
@@ -55,24 +56,26 @@ public sealed partial class PdfDocument
     /// The same for a text with marks. It is apart because few texts have any: <see cref="CheckCharacters"/> stays small
     /// enough for the runtime to compile it into its caller, which makes it faster while a program starts.
     /// </summary>
-    private void CheckWithMarks(PdfPage page, PdfFontFace face, string text, bool continues)
+    private void CheckWithMarks(PdfPage page, PdfFont font, string text, bool continues)
     {
+        var face = font.Face;
         int before = continues ? 0 : -1, rightToLeft = 0, first = 0;
         foreach (var rune in text.EnumerateRunes())
-            if (face.IsBeside(rune.Value, ref before)) CharacterMissing(page, face, rune.Value, before);
-            else if (face.Missing(rune.Value) is int missing and >= 0) CharacterMissing(page, face, missing);
+            if (face.IsBeside(rune.Value, ref before)) CharacterMissing(page, font, rune.Value, before);
+            else if (face.Missing(rune.Value) is int missing and >= 0) CharacterMissing(page, font, missing);
             else if (IsRightToLeft(rune.Value) && rightToLeft++ == 0) first = rune.Value;
         if (rightToLeft > 1) ReadsBackwards(page, text, first);
     }
 
-    private void CharacterMissing(PdfPage page, PdfFontFace face, int codePoint, int letter = -1)
+    private void CharacterMissing(PdfPage page, PdfFont font, int codePoint, int letter = -1)
     {
+        var face = font.Face;
         var listed = _missingCharacters ??= new();
         if (listed.Count > MostMissingCharacters || !listed.Add((face is Fonts.StandardFontFace, face.Name, codePoint))) return;
         string message = listed.Count > MostMissingCharacters
             ? Say($"More than {MostMissingCharacters} characters are missing from the fonts of this document. The first {MostMissingCharacters} are listed, and the others are not.")
             : letter >= 0 ? MarkBesideMessage(face, codePoint, letter, _pages.IndexOf(page) + 1)
-            : MissingCharacterMessage(face, codePoint, _pages.IndexOf(page) + 1);
+            : MissingCharacterMessage(face, codePoint, _pages.IndexOf(page) + 1, font.FallbackNames());
         _log.Note(PdfWarningKind.MissingCharacter, message);
         _textWarningListed?.Invoke(PdfWarningKind.MissingCharacter, message);
     }
@@ -88,7 +91,7 @@ public sealed partial class PdfDocument
     }
 
     /// <summary>The message for a character a face lacks, first drawn on a page; 0 for a page that is not in the document.</summary>
-    internal static string MissingCharacterMessage(PdfFontFace face, int codePoint, int pageNumber)
+    internal static string MissingCharacterMessage(PdfFontFace face, int codePoint, int pageNumber, string[]? others = null)
     {
         bool standard = face is Fonts.StandardFontFace;
         var category = CharUnicodeInfo.GetUnicodeCategory(codePoint);
@@ -99,17 +102,25 @@ public sealed partial class PdfDocument
             : category is UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.SpaceSeparator or UnicodeCategory.LineSeparator
                 or UnicodeCategory.ParagraphSeparator or UnicodeCategory.Surrogate or UnicodeCategory.PrivateUse or UnicodeCategory.OtherNotAssigned
                 ? code : $"'{character}' ({code})";
+        string nor = others switch
+        {
+            null => "",
+            [var one] => $", and neither has its fallback font {one}",
+            _ => $", and neither has any of its fallback fonts {string.Join(", ", others[..^1])} and {others[^1]}",
+        };
         // A page taken out of the document has no number.
         string where = pageNumber > 0 ? Say($"It is first drawn on page {pageNumber}") : "It is first drawn on a page that is not in the document";
         string what = standard
-            ? Say($"The standard font {face.Name} cannot show the character {shown}: the standard fonts have only the characters of Windows-1252. {where}, as '?'.")
-            : Say($"The font {face.Name} has no glyph for the character {shown}. {where}, as the font's box for a missing character, and a reader of the file gets no text for it.");
+            ? Say($"The standard font {face.Name} cannot show the character {shown}: the standard fonts have only the characters of Windows-1252{nor}. {where}, as '?'.")
+            : Say($"The font {face.Name} has no glyph for the character {shown}{nor}. {where}, as the font's box for a missing character, and a reader of the file gets no text for it.");
         if (mark) what += " A mark is drawn as one character with the letter before it where the font has that character and the two have the same formatting and link.";
         if (codePoint is >= 0x80 and <= 0x9F)
             what += " A control character of U+0080 to U+009F is nearly always text read as ISO-8859-1 that was written in Windows-1252: U+0092 for \U00002019, for example.";
-        what += standard
-            ? $" Use an embedded font that has the character (the built-in Arimo, Tinos and Cousine have Latin, Greek, Cyrillic and Vietnamese); {nameof(PdfFontFace)}.{nameof(PdfFontFace.CanDisplay)} tells beforehand whether a font has every character of a text."
-            : $" Use a font that has the character; {nameof(PdfFontFace)}.{nameof(PdfFontFace.CanDisplay)} tells beforehand whether a font has every character of a text.";
+        const string Fallback = $"{nameof(PdfFontFamily)}.{nameof(PdfFontFamily.WithFallback)}, or {nameof(PdfFont)}.{nameof(PdfFont.WithFallback)} for text that is drawn";
+        what += others is not null ? $" Add a font that has the character to the fallback fonts ({Fallback}); {nameof(PdfFontFace)}.{nameof(PdfFontFace.CanDisplay)} tells beforehand whether a font has every character of a text."
+            : standard
+            ? $" Use an embedded font that has the character (the built-in Arimo, Tinos and Cousine have Latin, Greek, Cyrillic and Vietnamese), or keep this one and add one as a fallback ({Fallback}); {nameof(PdfFontFace)}.{nameof(PdfFontFace.CanDisplay)} tells beforehand whether a font has every character of a text."
+            : $" Use a font that has the character, or keep this one and add one that has it as a fallback ({Fallback}); {nameof(PdfFontFace)}.{nameof(PdfFontFace.CanDisplay)} tells beforehand whether a font has every character of a text.";
         // Said here, so that a font that has the character is not looked for in vain.
         if (IsRightToLeft(codePoint)) what += " The character is of a script written from right to left, and NuxPdf draws it from left to right in any font, so a text of them reads backwards.";
         return what;

@@ -172,6 +172,29 @@ public static class DescriptionExamples
         #endregion
     }
 
+    public static void FamilyWithFallback()
+    {
+        #region Example
+        // using NuxPdf; using NuxPdf.Layout;
+        var dejaVu = PdfFontFamily.FromFiles("fonts/DejaVuSans.ttf", bold: "fonts/DejaVuSans-Bold.ttf");
+        var doc = new Document { Font = PdfFontFamily.Tinos.WithFallback(dejaVu) };
+        doc.AddSection().AddParagraph("Paid \u2713");   // the check mark is from DejaVu Sans
+        doc.Save("paid.pdf");
+        #endregion
+    }
+
+    public static void FontWithFallback()
+    {
+        #region Example
+        // using NuxPdf;
+        var pdf = new PdfDocument();
+        var g = pdf.AddPage().Graphics;
+        var font = new PdfFont(PdfFontFamily.Arimo.Bold, 28).WithFallback(PdfFontFace.FromFile("fonts/DejaVuSans-Bold.ttf"));
+        g.DrawString("Ben Okafor \u2713", font, PdfColor.Black, 72, 72);
+        pdf.Save("badge.pdf");
+        #endregion
+    }
+
     public static void PageSetup()
     {
         #region Example

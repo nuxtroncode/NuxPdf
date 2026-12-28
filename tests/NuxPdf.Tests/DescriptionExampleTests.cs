@@ -70,6 +70,8 @@ public static class DescriptionExampleTests
         [nameof(DescriptionExamples.DrawPolygon)] = ("triangle.pdf", "", pdf => ContentOf(pdf.Pages[0]).Contains("100 200 m 150 100 l 200 200 l h B")),
         [nameof(DescriptionExamples.DrawPath)] = ("path.pdf", "", pdf => ContentOf(pdf.Pages[0]).Contains("72 200 m 144 200 l 200 200 200 100 256 100 c S")),
         [nameof(DescriptionExamples.FontFromFiles)] = ("own-font.pdf", "", pdf => FontPrograms(pdf.ToArray()).Count == 2),
+        [nameof(DescriptionExamples.FamilyWithFallback)] = ("paid.pdf", "", pdf => string.Join("|", Texts(pdf).Select(text => text.Font + ":" + text.Value)) == "Tinos-Regular:Paid |DejaVuSans:\u2713"),
+        [nameof(DescriptionExamples.FontWithFallback)] = ("badge.pdf", "", pdf => string.Join("|", Texts(pdf).Select(text => text.Font + ":" + text.Value)) == "Arimo-Bold:Ben Okafor |DejaVuSans-Bold:\u2713"),
         [nameof(DescriptionExamples.PageSetup)] = ("landscape.pdf", "", pdf => pdf.Pages.Single().Size == PageSize.A4.Landscape()
             && Math.Abs(Texts(pdf).Single().X - PdfUnit.Mm(20)) < 0.001),
         [nameof(DescriptionExamples.FormField)] = ("application.pdf", "", pdf => pdf.Form!["name"].Value == "" && pdf.Form["country"].Value == "Ireland" && pdf.Form["country"].Options.SequenceEqual(["", "France", "Ireland", "Spain"])

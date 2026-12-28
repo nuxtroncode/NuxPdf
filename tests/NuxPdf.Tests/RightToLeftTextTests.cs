@@ -307,7 +307,8 @@ public static class RightToLeftTextTests
         // thread, a check of one step beside a layout of five was a fifth.
         var pdf = new PdfDocument();
         var page = pdf.AddPage(PageSize.Letter);
-        double ratio = ThreadCpu.Ratio(() => { foreach (string text in texts) pdf.CheckCharacters(page, Arimo, text); }, () =>
+        var font = new PdfFont(Arimo, 11);
+        double ratio = ThreadCpu.Ratio(() => { foreach (string text in texts) pdf.CheckCharacters(page, font, text); }, () =>
         {
             var doc = new Document();
             var section = doc.AddSection();

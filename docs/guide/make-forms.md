@@ -132,6 +132,7 @@ pdf.Save("contract-to-fill-in.pdf");
   Arimo: an OpenType font with outlines in CFF, a font of symbols, and one whose license does not allow to embed it for editing. Helvetica,
   Times and Courier are not embedded.
 - A letter outside Western Europe that people type, such as `Ł` or `Я`, is shown in a font of the viewer.
+- A field has one font. The others that `WithFallback` gives a font are for the text around the field and for its label, not for what is in it.
 
 ## Names that are there twice
 

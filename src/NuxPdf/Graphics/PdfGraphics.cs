@@ -624,7 +624,25 @@ public sealed class PdfGraphics : IDisposable
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> or <paramref name="font"/> is null. Nothing is drawn.</exception>
     public void DrawString(string text, PdfFont font, PdfColor color, double x, double y)
-        => DrawSpacedString(font is null || text is null ? text! : font.Face.Joined(text), font!, color, x, y, 0, 0);
+    {
+        if (font?.Fallback is not null && text is not null && !font.Face.CanDisplay(text)) DrawInParts(text, font, color, x, y);
+        else DrawSpacedString(font is null || text is null ? text! : font.Face.Joined(text), font!, color, x, y, 0, 0);
+    }
+
+    // One line of text in several fonts, each part in the one that has its characters: as wide as PdfFont.MeasureWidth says.
+    private void DrawInParts(string text, PdfFont font, PdfColor color, double x, double y)
+    {
+        using var turn = Begin();
+        AsOne(() =>
+        {
+            foreach (var (part, its) in font.Parts(text))
+            {
+                DrawSpacedString(its.Face.Joined(part), its, color, x, y, 0, 0);
+                x += its.MeasureWidth(part);
+            }
+            return 0;
+        });
+    }
 
     /// <summary>
     /// Draws a single line of text in which every space from the character at <paramref name="from"/> on is
@@ -643,7 +661,7 @@ public sealed class PdfGraphics : IDisposable
         Checked(x); Checked(y); Checked(font.Size);
         if (text.Length == 0) return;
         text = PdfFontFace.LineEndsAsOne(text);
-        _page.Document.CheckCharacters(_page, font.Face, text, continues);
+        _page.Document.CheckCharacters(_page, font, text, continues);
         var (binding, name) = _page.Document.BindFont(_page, font.Face);
         Fill(color);
         _sb.Append("BT ").Append(PdfName.Token(name)).Append(' ');
@@ -702,7 +720,7 @@ public sealed class PdfGraphics : IDisposable
         double spacing = Checked(pitch - font.Face.WrittenAdvance(character) * Math.Round(font.Size, 4));
         // Where the last copy is, as a copy drawn by itself there would be refused.
         Checked(x + pitch * (count - 1));
-        _page.Document.CheckCharacters(_page, font.Face, character.ToString());
+        _page.Document.CheckCharacters(_page, font, character.ToString());
         var (binding, name) = _page.Document.BindFont(_page, font.Face);
         var one = new StringBuilder();
         binding.Encode(character.ToString(), one, kerning: false);
@@ -827,7 +845,7 @@ public sealed class PdfGraphics : IDisposable
         Checked(bounds.X); Checked(bounds.Y);
         if (double.IsNaN(bounds.Width)) Checked(bounds.Width);
         if (double.IsNaN(bounds.Height)) Checked(bounds.Height);
-        var style = new Layout.ResolvedStyle(new PdfFontFamily(font.Face), font.Size, color, font.SyntheticBold, font.SyntheticItalic, false);
+        var style = new Layout.ResolvedStyle(PdfFontFamily.Of(font), font.Size, color, font.SyntheticBold, font.SyntheticItalic, false);
         var para = new Layout.Paragraph(text) { Alignment = align, SpaceAfter = 0 };
         var lines = Layout.LayoutEngine.LayoutParagraph(para, bounds.Width, new Layout.LayoutContext(), style);
         double total = 0;
@@ -960,26 +978,26 @@ public sealed class PdfGraphics : IDisposable
         GivenNumber.Size(width, "The width of a barcode", nameof(width));
         GivenNumber.Size(height, "The height of a barcode", nameof(height));
         var bars = new Bars(value, type, nameof(value), nameof(type));
-        DrawBars(bars, x, y, width, height, showText ? PdfFontFamily.BuiltInForBarcode().Regular : null);
+        DrawBars(bars, x, y, width, height, showText ? new PdfFont(PdfFontFamily.BuiltInForBarcode().Regular, 1) : null);
         if (CodeSize.TooSmall(bars, width, height, showText) is { } message) _page.Document.CodeIsTooSmall(_page, message);
     }
 
     /// <summary>Draws a barcode, and its value beneath it when there is a font for that, all of it in the rectangle.</summary>
-    internal void DrawBars(Bars bars, double x, double y, double width, double height, PdfFontFace? face)
+    internal void DrawBars(Bars bars, double x, double y, double width, double height, PdfFont? font)
     {
-        double module = width / bars.Width, size = face is null ? 0 : bars.TextSize(module, height), tall = height - bars.TextRoom(size);
+        double module = width / bars.Width, size = font is null ? 0 : bars.TextSize(module, height), tall = height - bars.TextRoom(size);
         if (Math.Round(module, 4) == 0 || Math.Round(tall, 4) == 0) return;   // too small for the numbers of a page
         AsOne(() =>
         {
             OnWhitePaper(x, y, width, height, x, y, module, tall);
             // The bars at the ends and in the middle of the number of a product reach down between its digits.
-            bars.Fill(_sb, face is null ? 1 : Math.Min(height, tall + 5 * module) / tall);
+            bars.Fill(_sb, font is null ? 1 : Math.Min(height, tall + 5 * module) / tall);
             Op("Q");
-            if (face is null) return 0;
+            if (font is null) return 0;
             foreach (var (part, from, to) in bars.Texts)
             {
-                double room = (to - from) * module, wide = new PdfFont(face, size).MeasureWidth(part), share = Math.Min(1, room / wide);
-                DrawString(part, new PdfFont(face, size * share), PdfColor.Black, x + from * module + (room - wide * share) / 2, y + tall + 0.92 * size);
+                double room = (to - from) * module, wide = font.At(size).MeasureWidth(part), share = Math.Min(1, room / wide);
+                DrawString(part, font.At(size * share), PdfColor.Black, x + from * module + (room - wide * share) / 2, y + tall + 0.92 * size);
             }
             return 0;
         });

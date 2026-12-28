@@ -133,7 +133,8 @@ charts, barcodes other than QR code, Code 128, EAN-13 and UPC-A, and text in sev
 - Hebrew, Arabic and other scripts written from right to left are drawn from left to right, so they read backwards.
   `doc.Warnings` says where. Scripts that need shaping, such as Arabic and the Indic scripts, come out wrong.
 - Chinese, Japanese and Korean need a font file of yours that has the characters.
-- A character the font does not have is drawn as a box or `?`, and `doc.Warnings` names it. No other font is tried.
+- A character the font does not have is drawn as a box or `?`, and `doc.Warnings` names it. Another font is tried only where you
+  [give one](https://www.nuxpdf.com/docs/fonts#characters-from-another-font).
 - Words are hyphenated only where you put a soft hyphen (U+00AD).
 - Tinos, Cousine and some other fonts have one glyph for the space and the no-break space. In a document that uses both
   in such a font, text copied from the PDF has the one that was drawn first in place of the other.

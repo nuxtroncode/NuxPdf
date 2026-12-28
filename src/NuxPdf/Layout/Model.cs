@@ -60,10 +60,11 @@ internal readonly record struct ResolvedStyle(PdfFontFamily Font, double Size, P
 {
     internal const double ShiftedScale = 0.62;
 
-    public PdfFont ToFont()
+    public PdfFont ToFont(bool divided = false)
     {
         var (face, fakeBold, fakeItalic) = Font.Resolve(Bold, Italic);
-        return new PdfFont(face, Shift == 0 ? Size : Size * ShiftedScale) { SyntheticBold = fakeBold, SyntheticItalic = fakeItalic };
+        var font = new PdfFont(face, Shift == 0 ? Size : Size * ShiftedScale) { SyntheticBold = fakeBold, SyntheticItalic = fakeItalic };
+        return !Font.IsDivided ? font : new PdfFont(font, (Font.Asked ?? Font).Get(Bold, Italic), Font.Fallback, Bold, Italic, divided);
     }
 
     /// <summary>Distance the text is moved up from the line's baseline (negative moves it down).</summary>

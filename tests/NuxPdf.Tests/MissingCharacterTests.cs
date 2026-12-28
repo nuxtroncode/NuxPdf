@@ -38,7 +38,7 @@ public static class MissingCharacterTests
         var message = Assert.Single(Missing(doc));
         Assert.Equal("The standard font Helvetica cannot show the character '" + Sun + "' (U+65E5): the standard fonts have only the characters of Windows-1252. "
             + "It is first drawn on page 1, as '?'. Use an embedded font that has the character (the built-in Arimo, Tinos and Cousine have Latin, Greek, "
-            + "Cyrillic and Vietnamese); PdfFontFace.CanDisplay tells beforehand whether a font has every character of a text.", message);
+            + "Cyrillic and Vietnamese), or keep this one and add one as a fallback (PdfFontFamily.WithFallback, or PdfFont.WithFallback for text that is drawn); PdfFontFace.CanDisplay tells beforehand whether a font has every character of a text.", message);
         Assert.Contains("(A?B) Tj", ContentOf(page));
         TestOutput.Record(doc.ToArray());
     }
@@ -56,7 +56,8 @@ public static class MissingCharacterTests
         }
         var message = Assert.Single(Missing(doc));
         Assert.Equal($"The font {Arimo.Name} has no glyph for the character '{Sun}' (U+65E5). It is first drawn on page 2, as the font's box for a missing "
-            + "character, and a reader of the file gets no text for it. Use a font that has the character; PdfFontFace.CanDisplay tells beforehand whether "
+            + "character, and a reader of the file gets no text for it. Use a font that has the character, or keep this one and add one that has it as a "
+            + "fallback (PdfFontFamily.WithFallback, or PdfFont.WithFallback for text that is drawn); PdfFontFace.CanDisplay tells beforehand whether "
             + "a font has every character of a text.", message);
         TestOutput.Record(doc.ToArray());
     }
@@ -499,7 +500,8 @@ public static class MissingCharacterTests
             // A new document each time: it makes the message for a missing character once, which is part of the cost.
             var pdf = new PdfDocument();
             var page = pdf.AddPage(PageSize.Letter);
-            foreach (string text in texts) pdf.CheckCharacters(page, Arimo, text);
+            var font = new PdfFont(Arimo, 11);
+            foreach (string text in texts) pdf.CheckCharacters(page, font, text);
         }, () => document.Render(), pairs: 11);
         TestContext.Current.TestOutputHelper?.WriteLine($"{ratio:P2}");
         InTime(ratio < bound, $"the check of {kind} text took {ratio:P2} of the time of the layout, more than {bound:P0}");

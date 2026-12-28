@@ -147,6 +147,67 @@ public sealed class PdfFontFamily
         return new PdfFontFamily(face, bold ? face : null, italic ? face : null, bold && italic ? face : null) { _name = _name, RtfSubstitute = RtfSubstitute };
     }
 
+    /// <summary>
+    /// The families that are asked, in order, for a character this one lacks, each with this one as <see cref="Asked"/>. Null for none.
+    /// </summary>
+    internal PdfFontFamily[]? Fallback { get; private init; }
+
+    /// <summary>For a family in the <see cref="Fallback"/> of another: that other one, which the text was given. A line is as high as that one makes it.</summary>
+    internal PdfFontFamily? Asked { get; private init; }
+
+    /// <summary>Whether text of this family can be next to text that is the same but for the font that has its characters.</summary>
+    internal bool IsDivided => Fallback is not null || Asked is not null;
+
+    /// <summary>
+    /// The same family with others for the characters it lacks: a name in Japanese or a check mark in a text that is
+    /// otherwise in this font. The others are asked in the order they are given. This family stays as it is.
+    /// </summary>
+    /// <remarks>
+    /// <para>A character that this family has stays in it. One that it lacks, or whose accent it cannot place, is
+    /// taken from the first of the others that has all of it: with its accents, and an emoji as a whole. Only a joined emoji that none has as a whole is drawn as its parts, each from the first that has it. A space or a punctuation mark between two characters of one
+    /// of the others is taken from that font too, and so is a bracket whose partner is.
+    /// Where none has a character, it is drawn as without them, and the
+    /// <see cref="PdfWarningKind.MissingCharacter"/> warning names all the fonts that were asked.</para>
+    /// <para>The height of a line and the place of its letters are those of this family, whatever the others are. Bold and italic text
+    /// has the bold or italic face of each family, imitated where a family has none. A font is put into the file only when a
+    /// character is taken from it, and once however many families it is in.</para>
+    /// <para>It is for the text of a <see cref="Document"/>. What is typed into a form field is in this family alone, as a field has one
+    /// font, and RTF names this family alone. For text that is drawn there is <see cref="PdfFont.WithFallback"/>.</para>
+    /// </remarks>
+    /// <param name="families">The other families, the one to ask first at the front. They come after those this family has
+    /// already, and each brings its own along. With none the result is this family.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="families"/> or one of them is null.</exception>
+    /// <example>
+    /// <code>
+    /// // using NuxPdf; using NuxPdf.Layout;
+    /// var dejaVu = PdfFontFamily.FromFiles("fonts/DejaVuSans.ttf", bold: "fonts/DejaVuSans-Bold.ttf");
+    /// var doc = new Document { Font = PdfFontFamily.Tinos.WithFallback(dejaVu) };
+    /// doc.AddSection().AddParagraph("Paid \u2713");   // the check mark is from DejaVu Sans
+    /// doc.Save("paid.pdf");
+    /// </code>
+    /// </example>
+    public PdfFontFamily WithFallback(params PdfFontFamily[] families)
+    {
+        ArgumentNullException.ThrowIfNull(families);
+        var all = new List<PdfFontFamily>(Fallback ?? []);
+        foreach (var family in families)
+        {
+            ArgumentNullException.ThrowIfNull(family, nameof(families));
+            all.Add(family);
+            if (family.Fallback is { } more) all.AddRange(more);
+        }
+        if (families.Length == 0) return this;
+        var others = new PdfFontFamily[all.Count];
+        var made = new PdfFontFamily(_regular, _bold, _italic, _boldItalic) { _name = _name, RtfSubstitute = RtfSubstitute, Fallback = others };
+        // Nobody else has seen them yet: from here on neither the family nor these change.
+        for (int i = 0; i < others.Length; i++)
+            others[i] = new PdfFontFamily(all[i]._regular, all[i]._bold, all[i]._italic, all[i]._boldItalic) { _name = all[i]._name, RtfSubstitute = all[i].RtfSubstitute, Asked = made };
+        return made;
+    }
+
+    /// <summary>A family of one face, with the fallback families of a font (<see cref="PdfFont.WithFallback"/>).</summary>
+    internal static PdfFontFamily Of(PdfFont font) => font.Fallback is { } others ? new PdfFontFamily(font.Face).WithFallback(others) : new PdfFontFamily(font.Face);
+
     private bool HasBold => _bold is not null;
     private bool HasItalic => _italic is not null;
     private bool HasBoldItalic => _boldItalic is not null;
