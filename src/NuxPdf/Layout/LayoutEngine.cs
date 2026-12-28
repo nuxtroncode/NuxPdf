@@ -1623,11 +1623,23 @@ internal sealed class RowFragment : TableRowsFragment
         // Whether something is above a piece in this part. The marker of a list whose text starts on the next line then goes
         // on to the next part with it, also where nothing else is kept together.
         bool Shows(int before) => content.Take(before).Any(f => f is not GapFragment);
+        // Where the headings right above a piece start that are kept with it: all of them, or the last where the part shows nothing above
+        // them. A rule or a text frame does not count: a part with nothing else would be a page without text.
+        bool ShowsMore(int before) => content.Take(before).Any(f => f is not (GapFragment or RuleFragment or FrameFragment));
+        int AboveHeadings(int piece)
+        {
+            int all = piece, last = piece;
+            for (int i = piece - 1; i >= 0 && content[i] is { KeepWithNext: true } f && (f.StartsHeading || f.Carried); i--)
+                if (!f.Carried) (all, last) = (i, last == piece ? i : last);
+            return ShowsMore(all) ? all : last;
+        }
         (Fragment Head, Fragment? Tail)? part = null, first = null;
         if (!kept || !next.KeepWithNext && (k == 0 || next.SplitEagerly || next is not TableRowsFragment))
         {
             double rest = room - used - (k == 0 ? 0 : next.TopSpace);
             part = next is TableRowsFragment row ? (keeping == Keeping.Forced && k == 0 ? row.Split(rest, dropSpace, made, starts) : row.Divide(rest, keeping == Keeping.Kept ? Keeping.Kept : Keeping.AsFits, false, made, starts && k == 0)) : next.Split(rest);
+            // Beneath a heading that can go on with it a paragraph has the lines that must stay together, or none.
+            if (next is BorderedParagraphFragment { StartsHeading: false } && next.MinimumHeight > rest + 0.01 && AboveHeadings(k) is var above && above < k && (kept || ShowsMore(above))) part = null;
             if (part is { } begins && EndsWithMarker(begins.Head) && (kept || Shows(k))) part = null;
             first = part;
             // A first part kept as tall as its row's least height that does not fit here goes on whole to the
@@ -1644,6 +1656,8 @@ internal sealed class RowFragment : TableRowsFragment
         // Not after a piece that is kept with the next: two lines of a paragraph stay together at either end.
         if (kept) while (k > 0 && content[k - 1].KeepWithNext) k--;
         else if (k > 0 && EndsWithMarker(content[k - 1]) && Shows(k - 1)) k--;
+        // Nor does a heading stay without the start of its text, where the part shows something above it.
+        else if (content.Skip(k).FirstOrDefault(static f => !f.Carried && f is not GapFragment) is { StartsHeading: false } && AboveHeadings(k) is var heading && ShowsMore(heading)) k = heading;
         // What does not fit in the room of a whole page is kept together on no page: the cell would stay empty for as long as
         // others of the row go on. It gives as much as fits.
         if (kept && starts && k == 0) return DivideCell(content, room, Keeping.AsFits, dropSpace, padding, made, starts);
@@ -2112,10 +2126,12 @@ internal static partial class LayoutEngine
     /// nothing is kept with the next block but the last of its text, with what follows the chain: it fills its pages,
     /// as it does in the text of a section. That last one is not kept either where no page holds it with the start of what
     /// follows. A block that is taller than that room alone is divided by its own rule.
+    /// A heading is kept with the start of its text all the same (<see cref="KeepHeadings"/>).
     /// </summary>
     private static void EndChain(List<Fragment> result, List<int> ends, double room)
     {
         int last = ends.FindLastIndex(end => result[end] is { Carried: false, KeepWithNext: true });
+        bool[]? carried = null; // which blocks were carried, where the chain is too long and has a heading
         if (last > 0 && !double.IsPositiveInfinity(room))
         {
             int first = ends[0];
@@ -2128,7 +2144,10 @@ internal static partial class LayoutEngine
                 each = height <= room + 0.01;
             }
             if (each && Fragment.LeadingKeepHeight(result, first, out _) > room + 0.01)
+            {
+                if (ends.Exists(end => result[end].StartsHeading)) carried = ends.Select(end => result[end].Carried).ToArray();
                 for (int k = 0; k < last; k++) result[ends[k]].KeepWithNext = result[ends[k]].Carried = false;
+            }
         }
         // Nor is the last of its text, where that fits on a page but not with the start of what follows.
         if (last >= 0 && !double.IsPositiveInfinity(room))
@@ -2140,7 +2159,61 @@ internal static partial class LayoutEngine
             if (height <= room + 0.01 && Fragment.LeadingKeepHeight(result, from, out _) > room + 0.01)
                 for (int k = last; k < ends.Count; k++) result[ends[k]].KeepWithNext = result[ends[k]].Carried = false;
         }
+        if (carried != null) KeepHeadings(result, ends, carried, last, room);
         ends.Clear();
+    }
+
+    /// <summary>
+    /// Keeps each heading of a chain that is too long for a page with the start of the text beneath it, where a page has room for
+    /// both. Text that is itself kept with the next becomes two pieces, so that it is divided beneath the heading and only its
+    /// last lines are kept with what follows it. Text too short for that stays with the heading, and with what follows it only
+    /// where all of that fits. Headings beneath one another stay together where a page has room for all of them with that start;
+    /// otherwise only the last of them stays with it.
+    /// </summary>
+    private static void KeepHeadings(List<Fragment> result, List<int> ends, bool[] carried, int last, double room)
+    {
+        // From the last text on, so that a piece that is added moves nothing that is still to be looked at.
+        for (int k = last; k > 0; k--)
+        {
+            var text = result[ends[k]];
+            if (carried[k] || text.StartsHeading && (k < last || !text.KeepWithNext)) continue;
+            int first = k, nearest = k;
+            for (int n = k - 1; n >= 0 && (carried[n] || result[ends[n]].StartsHeading); n--)
+                if (!carried[n]) (first, nearest) = (n, nearest == k ? n : nearest);
+            if (first == k) continue;
+            if (!Keep(first) && nearest > first && !text.StartsHeading) Keep(nearest);
+            k = first;
+
+            bool Keep(int heading)
+            {
+                int from = StartOf(heading), at = StartOf(k);
+                // What starts the cell is what a heading above its table is kept with: half a page leaves that heading room.
+                double most = (from == 0 ? room / 2 : room) + 0.01, start = Fragment.StartOfKept(result, from, ends[k]);
+                bool whole = start - Fragment.StartOfKept(result, at, ends[k]) + Fragment.LeadingKeepHeight(result, at, out _) <= most;
+                if (!whole && (start > most || text.StartsHeading)) return false;
+                for (int n = heading; n < k; n++) (result[ends[n]].KeepWithNext, result[ends[n]].Carried) = (true, carried[n]);
+                if (!text.KeepWithNext || text.StartsHeading) return true;
+                if (text is BorderedParagraphFragment && text.MinimumHeight < text.Height && text.Split(text.Height) is { Tail: { } end } parts)
+                {
+                    result[ends[k]] = parts.Head;
+                    result.Insert(ends[k] + 1, end);
+                }
+                else if (!whole)
+                {
+                    text.KeepWithNext = false;
+                    for (int n = k + 1; n < ends.Count && carried[n]; n++) result[ends[n]].KeepWithNext = result[ends[n]].Carried = false;
+                }
+                return true;
+            }
+        }
+
+        int StartOf(int k)
+        {
+            if (k > 0) return ends[k - 1] + 1;
+            int from = ends[0];
+            while (from > 0 && result[from - 1].KeepWithNext && !result[from - 1].IsPageBreak) from--;
+            return from;
+        }
     }
 
     /// <summary>
