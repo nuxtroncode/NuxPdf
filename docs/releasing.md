@@ -2,8 +2,8 @@
 
 How a version of NuxPdf is released, for a maintainer who has not done it before.
 
-A release is two packages with one version: `NuxPdf`, and `NuxPdf.Fonts`, which `NuxPdf` asks for
-in exactly that version. They are always built, checked and published together.
+A release is three packages with one version: `NuxPdf`, `NuxPdf.Fonts`, which `NuxPdf` asks for
+in exactly that version, and `NuxPdf.Signing`, which asks for exactly that `NuxPdf`. They are always built, checked and published together.
 
 A release has five steps, and only the second runs by itself. The sections below have the same
 numbers.
@@ -24,7 +24,7 @@ and approving a publish are steps only a maintainer takes ([working agreement](w
 
 The tag is the version. Nothing else in the repository holds it.
 
-| Tag | Version of both packages |
+| Tag | Version of all packages |
 | --- | --- |
 | `v1.2.3` | `1.2.3` |
 | `v1.2.3-preview.4` | `1.2.3-preview.4` |
@@ -48,6 +48,11 @@ The tag is the version. Nothing else in the repository holds it.
   `NuxPdf.Fonts` and no other. A plain `1.2.3` would ask for "1.2.3 or later".
   [src/NuxPdf/NuxPdf.csproj](../src/NuxPdf/NuxPdf.csproj) makes the dependency exact, and
   [tools/check-packages.sh](../tools/check-packages.sh) fails the build if it is not.
+  `NuxPdf.Signing` names `NuxPdf` in the same way. It also asks for Microsoft's `System.Security.Cryptography.Pkcs`, in the version
+  that [its project](../src/NuxPdf.Signing/NuxPdf.Signing.csproj) names or a later one. The check
+  refuses anything below 10.0.13, because of the faults known when this was written. That number stands in
+  [tools/PackageCheck/Program.cs](../tools/PackageCheck/Program.cs) and learns of no new fault by itself: when Microsoft
+  publishes one, raise it there and in the project.
 - **NuGet warns about another version; it does not refuse it.** A project that installs only
   `NuxPdf` gets the right `NuxPdf.Fonts`. A project that also names `NuxPdf.Fonts` itself, in
   another version, gets that one: with `NuxPdf` 1.2.3 and `NuxPdf.Fonts` 1.2.4, the restore gives
@@ -56,7 +61,8 @@ The tag is the version. Nothing else in the repository holds it.
   runs: `NuxPdf` reads the fonts through a class that `NuxPdf.Fonts` keeps internal, and that
   class is only sure to be what `NuxPdf` expects in the version it was built with. Nothing in
   `NuxPdf` checks the version of the fonts when it runs, so such a failure does not name the
-  cause.
+  cause. `NuxPdf.Signing` depends on `NuxPdf` in the same way, and a project that names another `NuxPdf` gets the same warning.
+  There `PdfSigner` compares the two versions when it is made, and its exception names both.
 
 Choosing the version:
 
@@ -130,24 +136,25 @@ The push starts [release.yml](../.github/workflows/release.yml). Watch it under 
    that is only too slow is a warning, as on every run on GitHub: look at the warnings, and at the full
    suite on the development machine (the computer you work on), which fails for it, before you publish.
    The job
-   `packages (ubuntu-latest)` packs both packages with their symbols packages
+   `packages (ubuntu-latest)` packs the three packages with their symbols packages
    (`.snupkg`) and checks them with [tools/check-packages.sh](../tools/check-packages.sh): each
-   of the four files holds the files of its kind and no other, says about itself what it should
+   of the six files holds the files of its kind and no other, says about itself what it should
    and nothing more, and every assembly, symbols file, readme, guide page and licence text in it
    is, byte for byte, the file the build made or the repository holds. It then installs the
    package into a new project with
    [tools/test-installed-package.sh](../tools/test-installed-package.sh): nothing is copied into
    the project, the guide is where [its page for AI assistants](guide/ai-assistants.md) says, and
    the programs of that page build and run. It does so once for .NET 10 and once for .NET 11, and each project has to take the
-   build that is meant for it. It keeps the four files on the run, as the artifact
+   build that is meant for it. [tools/test-installed-signing.sh](../tools/test-installed-signing.sh) does the same
+   with `NuxPdf.Signing`, and signs a document twice. The job keeps the six files on the run, as the artifact
    `nuget-package`. Nothing is packed a second time. The jobs of the tests build the same commit with
    the same version, each for itself, and test that; two such builds give the same bytes, as said below.
-3. **Draft release.** It takes the four files from the run and checks them against the tag once
+3. **Draft release.** It takes the six files from the run and checks them against the tag once
    more: each file holds the package its name says, in the tag's version; `NuxPdf` depends on
-   exactly that version of `NuxPdf.Fonts`; both symbols packages are there; and each package
+   exactly that version of `NuxPdf.Fonts`, and `NuxPdf.Signing` on that of `NuxPdf`; the symbols packages are there; and each package
    records the tagged commit, with source links that lead to the files of that commit. This job
    has the packages and not the build, so it does not compare their files with it again. Then it
-   makes a draft release for the tag. The draft holds the four files, and its notes list the
+   makes a draft release for the tag. The draft holds the six files, and its notes list the
    commits since the release before this one: the nearest release tag on an earlier commit. A
    version with a label is marked as a pre-release. If any release, draft or not, has the tag's
    name already, the job stops and changes nothing.
@@ -169,8 +176,8 @@ every `@`.
 
 Open Releases on GitHub. Only people who can write to the repository see a draft.
 
-- It holds four files: `NuxPdf.1.2.3.nupkg`, `NuxPdf.1.2.3.snupkg`, `NuxPdf.Fonts.1.2.3.nupkg`
-  and `NuxPdf.Fonts.1.2.3.snupkg`. **Leave the files as they are.** Step 4 compares them with
+- It holds six files: `NuxPdf.1.2.3.nupkg`, `NuxPdf.Fonts.1.2.3.nupkg`, `NuxPdf.Signing.1.2.3.nupkg`,
+  and beside each the same name with `.snupkg`. **Leave the files as they are.** Step 4 compares them with
   what the run built, byte for byte, and publishes nothing if one was replaced, added or taken
   away.
 - Its notes name the commit you tagged and link to the run that built it. Rewrite the notes for
@@ -204,8 +211,8 @@ stops at the first thing that is not so:
 3. The tag exists, and `main` itself was at the commit it names: the rule of step 2, asked of the
    whole history again.
 4. The Release workflow has exactly one run that succeeded for this tag on this commit, and
-   GitHub still keeps that run's packages. The job takes the four files from that run.
-5. There is exactly one release with the tag's name, and it holds the same four files, byte for
+   GitHub still keeps that run's packages. The job takes the six files from that run.
+5. There is exactly one release with the tag's name, and it holds the same six files, byte for
    byte, and no other file. So what you looked at in step 3 is what is published.
 6. The packages pass [tools/check-packages.sh](../tools/check-packages.sh) for the tag's version
    and commit: each holds the files of its kind and no other, and says about itself what it
@@ -225,19 +232,19 @@ The second job, **Publish**, waits until the reviewer of the `nuget` environment
 the run's page, the reviewer chooses "Review deployments". The summary of the first job shows
 what is about to be published. After approval the job:
 
-1. takes the four files from the first job;
-2. asks nuget.org which of the two packages it already has in this version
-   ([tools/publish-plan.sh](../tools/publish-plan.sh)). This needs no key. With neither there,
-   both are pushed. With one there, only the other is pushed. With both there, the job fails:
+1. takes the six files from the first job;
+2. asks nuget.org which of the three packages it already has in this version
+   ([tools/publish-plan.sh](../tools/publish-plan.sh)). This needs no key. With none there,
+   all are pushed. With some there, only the others are pushed. With all there, the job fails:
    the version is published, and a version on nuget.org is never replaced;
 3. signs in to nuget.org;
-4. pushes `NuxPdf.Fonts` and then `NuxPdf`, each with its symbols package. A push of a version
+4. pushes `NuxPdf.Fonts`, then `NuxPdf`, then `NuxPdf.Signing`, each with its symbols package. A push of a version
    that is there already fails; nothing is passed over in silence.
 
 The summary of the Publish job says what was on nuget.org already and what this run pushed.
 
 **Nothing is checked again between the first job and the approval**, however long the approval
-takes. That is safe, because nothing is fetched again either. The first job keeps the four files
+takes. That is safe, because nothing is fetched again either. The first job keeps the six files
 it took from the Release workflow's run and checked, as an artifact of this run, and the Publish
 job pushes those: nothing outside the run can put other files in their place. A draft release
 that is changed after the check, a tag that is moved, a branch that is pushed: none of them
@@ -247,8 +254,9 @@ already has.
 
 nuget.org validates a package before it lists it. Microsoft's page on symbols packages says that
 this usually takes under 15 minutes. Wait until
-`https://www.nuget.org/packages/NuxPdf/1.2.3` and
-`https://www.nuget.org/packages/NuxPdf.Fonts/1.2.3` both show the version.
+`https://www.nuget.org/packages/NuxPdf/1.2.3`,
+`https://www.nuget.org/packages/NuxPdf.Fonts/1.2.3` and
+`https://www.nuget.org/packages/NuxPdf.Signing/1.2.3` all show the version.
 
 While publishing is switched off, the run ends in one of two ways, and nothing is published
 either way:
@@ -258,12 +266,12 @@ either way:
 - "Publish" fails at "Sign in to NuGet": the variable is set, and nuget.org has no policy yet that
   lets this workflow sign in.
 
-The sign-in and both pushes, symbols packages included, worked in the first release. Read the log of
-both push steps to the end all the same: each has to say that the symbols package was pushed.
+The sign-in and the pushes of `NuxPdf.Fonts` and `NuxPdf`, symbols packages included, worked in the first release. Read the log of
+every push step to the end all the same: each has to say that the symbols package was pushed.
 
 ## 5. Publish the GitHub release
 
-When both packages are on nuget.org, open the draft and choose "Publish release", or:
+When all three packages are on nuget.org, open the draft and choose "Publish release", or:
 
     gh release edit v1.2.3 --draft=false
 
@@ -317,10 +325,11 @@ to count (`gh run delete <run id>`), or use the next version number.
 | Publish: the same step says a file is not the file the run built, is missing, or does not belong | The files on the release were changed after the workflow made it. Do not publish them. Delete the release, then run the "Draft release" job of the Release workflow's run again: it makes the draft anew from what the run built. Find out who changed the files, and why. |
 | Publish: "The environment must have its rules" fails | Publishing is switched on and the environment `nuget` is missing or lacks a rule; the log names each one. See "What the owner sets up once". |
 | Publish: "Publishing is switched off" | The repository variable is not set. See "What the owner sets up once". |
-| Publish: "Ask nuget.org what it has already" says both packages are there | This version is published. There is nothing to do; if it is wrong, see below. |
+| Publish: "Ask nuget.org what it has already" says all packages are there | This version is published. There is nothing to do; if it is wrong, see below. |
 | Publish: the same step says nuget.org could not be asked | nuget.org did not answer, or not with a list of versions. Nothing was pushed. Start the workflow again later. |
 | Publish stops at "Sign in to NuGet" | Nothing was pushed by this run. nuget.org refused the sign-in, or the secret `NUGET_USER` is missing: compare the trusted publishing policy with the values below, letter by letter, and see whether it has become inactive. |
 | `NuxPdf.Fonts` was pushed and `NuxPdf` was not | The publish stopped half-way. `NuxPdf.Fonts` alone does no harm: nothing depends on it yet. Wait until `https://www.nuget.org/packages/NuxPdf.Fonts/1.2.3` shows the version, then start the Publish workflow again for the same tag. It finds `NuxPdf.Fonts` there, says so in its summary, and pushes only `NuxPdf`. Started too early, it tries to push `NuxPdf.Fonts` again and fails, with nothing changed; wait and start it again. |
+| `NuxPdf` was pushed and `NuxPdf.Signing` was not | The two others work without it. If the log says that nuget.org refused the package, the trusted publishing policy may not allow a new package of this name: see step 8 of "What the owner sets up once". Then start the Publish workflow again for the same tag, as in the row above: it pushes only `NuxPdf.Signing`. |
 | A package was pushed and its symbols package was not | The log of the push step says so. The workflow does not push the symbols later, because it finds the package there and leaves it. The maintainer pushes the `.snupkg` file from the release by hand, and that takes **a long-lived API key**, the one thing trusted publishing is there to avoid: the workflow's key lasted an hour and never left the run. On nuget.org: your user name, "API Keys", "Create"; under "Select Scopes" choose "Push"; under "Select Packages" the glob pattern `NuxPdf*`; the shortest expiry on offer. Then `dotnet nuget push NuxPdf.1.2.3.snupkg --api-key <the key> --source https://api.nuget.org/v3/index.json`, and delete the key on the same page at once. Do not store it anywhere. |
 | A version is on nuget.org and is wrong | It cannot be deleted or replaced. See below. |
 
@@ -331,11 +340,11 @@ can do:
 
 1. **Unlist the version.** On nuget.org: your account name, "Manage packages", "Published
    packages", the "Manage package" icon, the "Listing" section, choose the version, clear "List
-   in search results", save. Do it for both packages, `NuxPdf` first. An unlisted version no longer
+   in search results", save. Do it for all three packages, `NuxPdf.Signing` first, then `NuxPdf`. An unlisted version no longer
    appears in search, and a project that asks for exactly that version can still restore it. So can
    a project that asks for a floating version such as `1.0.0-*`, when the unlisted version is the
    newest that fits. Unlisting keeps new users away; only a fixed version helps the others.
-2. **Release a fixed version** with a higher number, of both packages, by the five steps above.
+2. **Release a fixed version** with a higher number, of all packages, by the five steps above.
 3. If people should move away from the bad version, nuget.org can also mark it as deprecated;
    Microsoft's page on deleting packages, under "Sources", links to how.
 4. **Say so on GitHub.** If the GitHub release is still a draft, do not publish it. If it is public,
@@ -351,7 +360,8 @@ copyright violation; the "Contact support" button on the package's page reaches 
 
 ## What the owner sets up once
 
-All of it is done since 25 December 2026, except the mail about the name prefix in step 8. This is the
+All of it is done since 25 December 2026, except two things in step 8: the mail about the name prefix, and a look at whether
+the policy lets the workflow publish `NuxPdf.Signing`, which came later. This is the
 record, and the way to set it up again. Each item is done by hand, by the owner, **in this order**. The
 order matters: from the moment nuget.org has the policy of step 8, a run of `publish.yml` in the
 environment `nuget` can get a key. So the environment and the rules around it come first, the
@@ -460,8 +470,9 @@ environment that does not exist makes it, with no rule on it, and then waits for
 1. **An account.** Sign in at https://www.nuget.org with a Microsoft account. The user name you
    choose (the profile name, not the email address) is what the sign-in step sends. If the
    packages are to belong to an organization, create it on nuget.org and be a member of it.
-2. **The names.** See that https://www.nuget.org/packages/NuxPdf and
-   https://www.nuget.org/packages/NuxPdf.Fonts are still free.
+2. **The names.** See that https://www.nuget.org/packages/NuxPdf,
+   https://www.nuget.org/packages/NuxPdf.Fonts and
+   https://www.nuget.org/packages/NuxPdf.Signing are still free, or yours.
 
 ### 8. nuget.org: the trusted publishing policy
 
@@ -478,8 +489,8 @@ a policy with exactly these values. nuget.org compares them without regard to ca
 
 Microsoft's page says a policy also has scopes, which decide whether it may publish new
 packages or only new versions of packages that exist, and a pattern for package names. The
-first publish creates both packages, so the scope has to allow new packages, and a pattern
-has to match `NuxPdf` and `NuxPdf.Fonts`. The page does not show that part of the form.
+first publish of a package creates it, so the scope has to allow new packages, and a pattern
+has to match `NuxPdf`, `NuxPdf.Fonts` and `NuxPdf.Signing`: `NuxPdf*` does. The page does not show that part of the form.
 
 If the policy is made while the repository is private, it is active for 7 days only and
 becomes permanent with the first publish; the 7 days can be started again.
@@ -531,7 +542,7 @@ What the owner approved on 24 December 2026:
 | Version | v1.2.0, the newest release on 24 December 2026. Its tag and the tag `v1` both name the commit `8d196754b4036150537f80ac539e15c2f1028841`, read from the action's own repository. |
 | What it does | Asks GitHub for the job's identity token, for the audience `https://www.nuget.org`. Sends it with the user name to `https://www.nuget.org/api/v2/token`. Gives the key that comes back to the next steps as `steps.login.outputs.NUGET_API_KEY`. |
 | What it runs as | JavaScript on the runner (Node 24), inside the Publish job, after the approval. |
-| What it can reach | The job's identity token, which the job already asks for with `id-token: write`, the user name, and the four files that are about to be published. The job has no other permission on the repository than reading the run's files, checks out no code, and uses no other action. |
+| What it can reach | The job's identity token, which the job already asks for with `id-token: write`, the user name, and the package files that are about to be published. The job has no other permission on the repository than reading the run's files, checks out no code, and uses no other action. |
 
 Two things to know with it:
 
@@ -539,7 +550,7 @@ Two things to know with it:
   repository. A tag such as `v1` is moved by its makers to each new release; the hash stays the
   code that was looked at. "The actions the workflows use" says how a hash is raised.
 - The key is valid for one hour and GitHub's token can be exchanged once, so the step sits
-  directly before the two pushes, and after the question to nuget.org:
+  directly before the pushes, and after the question to nuget.org:
   a run that has nothing to push never signs in.
 
 Microsoft's page also shows the exchange done without an action, with `curl`, for GitLab. The

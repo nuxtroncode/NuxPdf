@@ -1266,7 +1266,7 @@ cannot make `OpenAsync` allocate what it claims.
   it in: see [Text and metadata of a file](#text-and-metadata-of-a-file).
 - Saving writes the whole file anew. Saving a PDF that was signed makes its signature invalid, whether anything was
   changed or not, and `pdf.Warnings` then has a warning of the kind `SignatureBroken`. The signature stays in the
-  saved file, and a viewer says that it is not valid. To keep it valid, pass on the file as you received it. The same
+  saved file, and a viewer says that it is not valid. To keep it valid, pass on the file as you received it, or add only [another signature](signing.md). The same
   warning tells of a signature that came with imported pages. A signature field that nobody has signed gives none. Usage rights,
   a signature that lets Adobe Reader offer more for a form, are taken out with a warning: see
   [A form with usage rights](forms.md#a-form-with-usage-rights).
@@ -1357,5 +1357,5 @@ document information and in the XMP.
   with the [low-level objects](#good-to-know), which can change in any version.
 - Replacing a picture. One drawn over it hides the old one, which is still in the file. `g.DrawImage(image, x, y, width)`,
   without a height, keeps the proportions of the new one.
-- Signing a PDF and checking a signature.
+- Checking a signature. To make one, see [Sign PDFs](signing.md).
 - Files larger than 2 GB.

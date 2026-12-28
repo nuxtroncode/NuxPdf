@@ -62,6 +62,7 @@ Anything in this table. Each page also shows the code, if you want to read it or
 | To make a form that people fill in | [Make PDF forms](make-forms.md) |
 | To fill in a form | [Forms](forms.md) |
 | To protect a PDF with a password | [Password protection](password-protection.md) |
+| To sign a PDF | [Sign PDFs](signing.md) |
 | A PDF that works with a screen reader | [Accessibility](accessibility.md) |
 | To send a PDF from a web application | [Saving](saving.md) |
 
@@ -90,7 +91,7 @@ doc.Save("hello.pdf");
 
 ## What NuxPdf does not do
 
-It does not turn HTML into PDF, read the text of a PDF, turn pages into pictures, or sign files.
+It does not turn HTML into PDF, read the text of a PDF, or turn pages into pictures. A package beside it [signs files](signing.md).
 Of [barcodes](barcodes.md), it makes QR codes, Code 128, EAN-13 and UPC-A, and of [charts](charts.md) bars, lines, areas, pies and rings. No conformance to PDF/UA is claimed.
 
 Text written from right to left, such as Hebrew and Arabic, [comes out backwards](fonts.md#text-written-from-right-to-left),

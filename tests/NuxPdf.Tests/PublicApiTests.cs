@@ -6,7 +6,7 @@ using Xunit;
 using static TestSupport;
 
 /// <summary>
-/// docs/public-api.txt lists everything that a program can use of the two packages. From 1.0.0 on none of it goes away
+/// docs/public-api.txt lists everything that a program can use of the packages. From 1.0.0 on none of it goes away
 /// or changes before 2.0.0, so a change must not happen unnoticed (NUXPDF-183).
 /// </summary>
 public static class PublicApiTests
@@ -15,14 +15,14 @@ public static class PublicApiTests
 
     private static readonly string[] Heading =
     [
-        "# Everything that a program can use of the packages NuxPdf and NuxPdf.Fonts: one type, member or value a line, sorted.",
+        "# Everything that a program can use of the packages NuxPdf, NuxPdf.Signing and NuxPdf.Fonts: one type, member or value a line, sorted.",
         "# NuxPdf.Fonts holds the built-in fonts for NuxPdf, and has nothing a program can use.",
         "# [Experimental] at the end of a line: the name can change in any version. [Obsolete]: it will go.",
         $"# A test fails when this list and the code differ. To write the list anew: run the tests once with {UpdateVariable}=1.",
     ];
 
-    /// <summary>The two assemblies that are published.</summary>
-    private static readonly Assembly[] Published = [typeof(PdfDocument).Assembly, typeof(NuxPdf.Fonts.BundledFontFiles).Assembly];
+    /// <summary>The assemblies that are published.</summary>
+    private static readonly Assembly[] Published = [typeof(PdfDocument).Assembly, typeof(NuxPdf.Signing.PdfSigner).Assembly, typeof(NuxPdf.Fonts.BundledFontFiles).Assembly];
 
     /// <summary>
     /// The lines are compared without regard to their order, so that a merge that put two new lines the wrong way round,

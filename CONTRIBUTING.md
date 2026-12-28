@@ -34,8 +34,9 @@ output are named where the checking is described.
       Metadata                the XMP of a file
       Forms                   AcroForm reading, filling and flattening
       Layout                  flow-document model, layout engine, RTF writer
-    tests/NuxPdf.Tests    xUnit tests
-    tests/readers             the program that reads codes back for the tests
+    src/NuxPdf.Signing    signs files; a package of its own, with Microsoft's package for the signature itself
+    tests/NuxPdf.Tests    xUnit tests, of both
+    tests/readers             the programs that read codes back and check signatures for the tests
     docs/guide                one page for each task; the website shows these pages
     docs/public-api.txt       every public name; a test fails when one changes unnoticed
     docs/issue-review-bugs.md common PDF library bug classes, and how each was checked here
@@ -68,7 +69,7 @@ names and the same behaviour. Which SDK you have decides what those commands do:
 `dotnet test -p:TestFramework=net11.0` tests the build for .NET 11, and the same property on `dotnet build` and
 `dotnet run --project samples/Demo` takes it there (`Directory.Build.props`). The two lie beside each other, in a folder each under `tests/NuxPdf.Tests/bin/Release`.
 
-The library has no dependencies outside this repository; keep it that way. Tests use xUnit. If generated PDFs change, also check them
+`NuxPdf` has no dependencies outside this repository; keep it that way. `NuxPdf.Signing` has one, `System.Security.Cryptography.Pkcs` from Microsoft. Tests use xUnit. If generated PDFs change, also check them
 with an independent tool such as `qpdf --check` and by opening them in a viewer.
 
 CI divides the tests over several jobs; you do not have to. A new test class needs nothing for that.
@@ -161,7 +162,7 @@ an AI assistant read first, often instead of the guide.
 
 ## The list of public names
 
-`docs/public-api.txt` lists every public type, member and value of both packages, one a line. From 1.0.0 on, what
+`docs/public-api.txt` lists every public type, member and value of all packages, one a line. From 1.0.0 on, what
 is in it stays as it is until the next major version, so `PublicApiTests` fails when the code and the list differ, and says
 which lines are gone and which are new. A line that ends with `[Experimental NUXPDF001]` is a name that may change in any
 version, also after 1.0.0: the low-level objects of a PDF. `[Obsolete]` marks a name that will go in a later major version.
@@ -189,6 +190,8 @@ every sample the demo produces, the others inside the unit tests:
 - **Apache PDFBox** (text extraction): whether the text NuxPdf wrote can be read back by another
   reader, which is what a search or a signing service looking for its anchor depends on. It says
   nothing about screen readers, which go by the document's structure; that is veraPDF's subject.
+  It also checks the signatures that `NuxPdf.Signing` makes, with Bouncy Castle, which is inside its app jar
+  (`SignatureReader.Read`, `tests/readers/CheckSignatures.java`).
   CI downloads a pinned version and checks it against the checksum Apache publishes.
 - **ZXing and ZBar** (barcodes and QR codes): whether a scanner reads what a code was made from. "Checking codes with independent readers" below has more.
 

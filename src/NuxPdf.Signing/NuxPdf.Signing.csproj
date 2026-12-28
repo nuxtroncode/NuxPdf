@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- One build, which .NET 11 takes too, with the build of NuxPdf for .NET 11: what the two have inside is the same. -->
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>13</LangVersion>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- As in NuxPdf: everything public has a description. -->
+    <WarningsAsErrors>$(WarningsAsErrors);CS1591</WarningsAsErrors>
+    <NoWarn>$(NoWarn);NUXPDF001</NoWarn>
+    <PackageId>NuxPdf.Signing</PackageId>
+    <Description>Signs PDF files with a certificate, for .NET 10 and .NET 11: visibly or invisibly, with a key in the program or in a key service, and without breaking the signatures a file has. An addition to NuxPdf, MIT-licensed.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageTags>pdf;signature;signing;pades;certificate;nuxpdf</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <EmbeddedResource Include="../../LICENSE" LogicalName="LICENSE" />
+    <ProjectReference Include="../NuxPdf/NuxPdf.csproj" />
+    <!-- Microsoft's (MIT). It makes the signature itself, a CMS message. Versions before 10.0.13 have two known faults
+         (CVE-2026-84008 and CVE-2026-70162). NuxPdf itself does not refer to it and must not. -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
+  </ItemGroup>
+  <Import Project="../Packages.targets" />
+</Project>

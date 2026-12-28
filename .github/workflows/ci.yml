@@ -249,10 +249,12 @@ jobs:
         run: |
           dotnet pack src/NuxPdf -c Release --no-build -o artifacts ${{ env.VERSION_PROPERTY }}
           dotnet pack src/NuxPdf.Fonts -c Release --no-build -o artifacts ${{ env.VERSION_PROPERTY }}
+          dotnet pack src/NuxPdf.Signing -c Release --no-build -o artifacts ${{ env.VERSION_PROPERTY }}
       - name: Check the packages
         if: matrix.part == 'packages'
         # The code package stays MIT and brings the fonts; the fonts package carries its licence texts.
-        # Both have the version this build was asked for and their symbols, and record this commit.
+        # NuxPdf.Signing asks for exactly that NuxPdf and for one package of Microsoft's.
+        # All have the version this build was asked for and their symbols, and record this commit.
         # Each holds the files of its kind and no other, and every one of them is the file the
         # build above made.
         run: tools/check-packages.sh artifacts --version "$PACKAGE_VERSION" --commit "$(git rev-parse HEAD)" --repository .
@@ -265,6 +267,12 @@ jobs:
         run: |
           tools/test-installed-package.sh artifacts "$PACKAGE_VERSION" . net10.0
           tools/test-installed-package.sh artifacts "$PACKAGE_VERSION" . net11.0
+      - name: Install the package that signs into a new project
+        if: matrix.part == 'packages'
+        # It brings NuxPdf and Microsoft's package along, signs a document and adds a second signature, on each .NET.
+        run: |
+          tools/test-installed-signing.sh artifacts "$PACKAGE_VERSION" net10.0
+          tools/test-installed-signing.sh artifacts "$PACKAGE_VERSION" net11.0
       - name: Test the release tools
         if: matrix.part == 'packages'
         # The rule that turns a tag into a version, the rule that says what main itself was at, the

@@ -165,6 +165,9 @@ Everything else is prepared up to the point where one approval finishes it.
 
 - The core package depends on nothing outside this repository. Its one dependency is
   `NuxPdf.Fonts`, the built-in font files, which is built and released with it. Keep it that way.
+- `NuxPdf.Signing` depends on `NuxPdf` in exactly its own version and on one package of Microsoft's,
+  `System.Security.Cryptography.Pkcs` (MIT), which the maintainer approved on 12 December 2026 for this package alone.
+  When Microsoft publishes a security notice about it, the version here goes up and a release follows.
 - NuxPdf never depends on a hobby project. Where an optional package needs a dependency, it comes
   from a major company or another established software provider.
 - Anything bundled with NuxPdf, such as fonts, must be free to use forever and free to redistribute

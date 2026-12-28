@@ -15,6 +15,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/NuxPdf/NuxPdf.csproj" />
+    <ProjectReference Include="../../src/NuxPdf.Signing/NuxPdf.Signing.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!--

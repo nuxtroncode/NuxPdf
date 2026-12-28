@@ -1,0 +1,43 @@
+<Project>
+  <!-- For the packages that a program refers to: NuxPdf and NuxPdf.Signing. NuxPdf.Fonts has nothing public and asks for nothing. -->
+  <ItemGroup>
+    <!-- Used by the build only, in the target below. No package names it. -->
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../tools/PublicDescriptions/PublicDescriptions.csproj" ReferenceOutputAssembly="false" OutputItemType="PublicDescriptionsTool" Private="false" PrivateAssets="all" />
+  </ItemGroup>
+  <!-- The compiler checks and writes the comments of everything, internal and private members too. What lies
+       beside the assembly and in the package describes only what a program can use. -->
+  <Target Name="DescribeOnlyWhatIsPublic" AfterTargets="CoreCompile" DependsOnTargets="ResolveReferences"
+          Inputs="@(IntermediateAssembly);@(DocFileItem);@(PublicDescriptionsTool)" Outputs="$(IntermediateOutputPath)public/$(AssemblyName).xml">
+    <PropertyGroup>
+      <!-- The dotnet that runs this build. A build started by Visual Studio may not say which that is. -->
+      <_DotNetToDescribeWith>$(DOTNET_HOST_PATH)</_DotNetToDescribeWith>
+      <_DotNetToDescribeWith Condition="'$(_DotNetToDescribeWith)' == ''">dotnet</_DotNetToDescribeWith>
+    </PropertyGroup>
+    <!-- The assemblies that have to be read with it: those of this repository, and Microsoft's package for signing. -->
+    <ItemGroup>
+      <_NeededToDescribe Include="@(ReferencePath->WithMetadataValue('Filename', 'NuxPdf.Fonts'))" />
+      <_NeededToDescribe Include="@(ReferencePath->WithMetadataValue('Filename', 'NuxPdf'))" />
+      <_NeededToDescribe Include="@(ReferencePath->WithMetadataValue('Filename', 'System.Security.Cryptography.Pkcs'))" />
+    </ItemGroup>
+    <MakeDir Directories="$(IntermediateOutputPath)public" />
+    <Exec Command="&quot;$(_DotNetToDescribeWith)&quot; &quot;@(PublicDescriptionsTool)&quot; &quot;@(IntermediateAssembly)&quot; &quot;@(DocFileItem)&quot; &quot;$(IntermediateOutputPath)public/$(AssemblyName).xml&quot; @(_NeededToDescribe->'&quot;%(FullPath)&quot;', ' ')" />
+  </Target>
+  <Target Name="ShipOnlyWhatIsPublic" AfterTargets="DescribeOnlyWhatIsPublic">
+    <ItemGroup>
+      <!-- The compiler's file stays where the next build looks for it; the other is copied and packed. -->
+      <FileWrites Include="@(DocFileItem);$(IntermediateOutputPath)public/$(AssemblyName).xml" />
+      <DocFileItem Remove="@(DocFileItem)" />
+      <DocFileItem Include="$(IntermediateOutputPath)public/$(AssemblyName).xml" />
+    </ItemGroup>
+  </Target>
+  <!-- NuxPdf reads the font files through a class that NuxPdf.Fonts keeps internal, and NuxPdf.Signing adds to a file
+       through classes that NuxPdf keeps internal. So each works only with the one it was built with. Pack writes the
+       dependency on a referenced project as "that version or later"; this makes it "exactly that version", [1.2.3] in
+       the package. The target it follows is one of NuGet's own with no promise that it stays, so
+       tools/check-packages.sh fails the build if a package does not say [version]. -->
+  <Target Name="DependOnExactlyWhatItWasBuiltWith" AfterTargets="_GetProjectReferenceVersions">
+    <ItemGroup>
+      <_ProjectReferencesWithVersions Update="@(_ProjectReferencesWithVersions)" ProjectVersion="[%(ProjectVersion)]" />
+    </ItemGroup>
+  </Target>
+</Project>

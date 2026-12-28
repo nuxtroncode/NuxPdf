@@ -1,4 +1,4 @@
-# Everything that a program can use of the packages NuxPdf and NuxPdf.Fonts: one type, member or value a line, sorted.
+# Everything that a program can use of the packages NuxPdf, NuxPdf.Signing and NuxPdf.Fonts: one type, member or value a line, sorted.
 # NuxPdf.Fonts holds the built-in fonts for NuxPdf, and has nothing a program can use.
 # [Experimental] at the end of a line: the name can change in any version. [Obsolete]: it will go.
 # A test fails when this list and the code differ. To write the list anew: run the tests once with NUXPDF_UPDATE_API=1.
@@ -907,6 +907,23 @@ NuxPdf.QrErrorCorrection.Low = 0
 NuxPdf.QrErrorCorrection.Medium = 1
 NuxPdf.QrErrorCorrection.Quartile = 2
 NuxPdf.QrErrorCorrection: enum of int, in NuxPdf
+NuxPdf.Signing.PdfSignatureBox.Area: PdfRect { get; }
+NuxPdf.Signing.PdfSignatureBox.Draw: Action<PdfGraphics, PdfSize>? { get; init; }
+NuxPdf.Signing.PdfSignatureBox.PageIndex: int { get; }
+NuxPdf.Signing.PdfSignatureBox.new(int pageIndex, PdfRect area)
+NuxPdf.Signing.PdfSignatureBox: sealed class, in NuxPdf.Signing
+NuxPdf.Signing.PdfSigner.Box: PdfSignatureBox? { get; set; }
+NuxPdf.Signing.PdfSigner.FieldName: string? { get; set; }
+NuxPdf.Signing.PdfSigner.Location: string? { get; set; }
+NuxPdf.Signing.PdfSigner.OtherCertificates: X509Certificate2Collection { get; }
+NuxPdf.Signing.PdfSigner.Password: string? { get; set; }
+NuxPdf.Signing.PdfSigner.Reason: string? { get; set; }
+NuxPdf.Signing.PdfSigner.Sign(byte[] pdf): byte[]
+NuxPdf.Signing.PdfSigner.Sign(string path, string signedPath): void
+NuxPdf.Signing.PdfSigner.SignAsync(byte[] pdf, CancellationToken cancellationToken = default): Task<byte[]>
+NuxPdf.Signing.PdfSigner.new(X509Certificate2 certificate)
+NuxPdf.Signing.PdfSigner.new(X509Certificate2 certificate, Func<ReadOnlyMemory<byte>, CancellationToken, Task<byte[]>> signHash)
+NuxPdf.Signing.PdfSigner: sealed class, in NuxPdf.Signing
 NuxPdf.TextAlignment.Center = 1
 NuxPdf.TextAlignment.Justify = 3
 NuxPdf.TextAlignment.Left = 0
