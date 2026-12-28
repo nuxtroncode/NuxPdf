@@ -7,11 +7,11 @@ order: 5
 # For AI assistants
 
 NuxPdf is a .NET library that lays out text, tables and pictures into PDF pages, draws at exact positions, and merges, stamps, fills in and
-protects existing PDFs. It does not turn HTML into PDF, read the text of a PDF, sign, or make charts or new form fields.
+protects existing PDFs. It does not turn HTML into PDF, read the text of a PDF, sign, or make charts.
 
-**Asked for a form to fill in on screen?** NuxPdf fills in fields that a PDF has and cannot make new ones. Make a form to print, with
-[lines and boxes to write in](text-and-paragraphs.md), and tell the user. Never write the code of a PDF file by hand, for this or for
-anything else NuxPdf cannot do.
+**Asked for a form to fill in on screen?** `section.AddTextField("name", "Name")` and its like place and draw the fields: read
+[Make PDF forms](make-forms.md). Each field gets a name of its own, also in a loop; radio buttons of one name are a group.
+Never write the code of a PDF file by hand for something NuxPdf cannot do: tell the user.
 
 **NuxPdf needs .NET 10, .NET 11 or later.** In a project for an older version, say so first. Then move it to `net10.0` or `net11.0`, or add a small `net10.0` program to the
 solution that makes the PDF.
@@ -293,6 +293,7 @@ without a form (`pdf.Form` is `null`), and a `/` in a file name made from a name
 | Sheets of labels, boxes of text at fixed positions | [Labels and fixed positions](labels-and-fixed-positions.md) |
 | Lines, shapes, text and pictures at exact positions, measuring text, links, a page of another PDF under or on a page | [Drawing on a page](drawing.md) |
 | Merge, split, remove, move and stamp pages, take hidden data out of a file, open a file you do not trust | [Merge, split and stamp existing PDFs](existing-pdfs.md) |
+| A form to fill in on screen: text fields, check boxes, radio buttons, drop-downs | [Make PDF forms](make-forms.md) |
 | List, fill in and flatten the fields of a PDF form, where a field stands, its size of text | [Fill in PDF forms](forms.md) |
 | Protect a PDF with a password, open a protected PDF | [Password protection](password-protection.md) |
 | What makes a PDF readable with a screen reader, and what is not claimed | [Accessibility](accessibility.md) |

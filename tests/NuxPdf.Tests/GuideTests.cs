@@ -107,6 +107,7 @@ public static class GuideTests
         Copy("form.pdf");
         Copy("logo.png");
         Copy("logo.png", "chart.png");
+        File.WriteAllBytes(Path.Combine(folder, "contract.pdf"), Numbered("Contract", 2));
         Copy("photo.jpg");
         // The folder of fonts an application brings along.
         Directory.CreateDirectory(Path.Combine(folder, "fonts"));
@@ -932,6 +933,28 @@ public static class GuideTests
             "agree (CheckBox) = \"Off\"\n    can be: Yes\n" +
             "color (RadioGroup) = \"\"\n    can be: red, blue\n",
             run.Printed["ListTheFields"]),
+        ["AFormToFillIn"] = run =>
+        {
+            var form = run.Open("application.pdf").Form!;
+            Equal("name, address, country, kind, from, paid-by, rules", string.Join(", ", form.Fields.Select(field => field.Name)));
+            Equal(", , Ireland, single, , , Off", string.Join(", ", form.Fields.Select(field => field.Value)));
+            Equal("|France|Ireland|Spain", string.Join("|", form["country"].Options), "the empty entry is the first");
+            Equal("", run.Printed["AFormToFillIn"], "no warning");
+        },
+        ["FieldsInATable"] = run =>
+        {
+            var form = run.Open("questions.pdf").Form!;
+            Equal(6, form.Fields.Count);
+            Equal("yes, no", string.Join(", ", form["swim.answer"].States));
+            Equal(40, form["drive.remark"].MaxLength);
+        },
+        ["AFieldOnAPageOfAFile"] = run =>
+        {
+            var pdf = run.Open("contract-to-fill-in.pdf");
+            Equal("2027-0113", pdf.Form!["customer.number"].Value);
+            Equal(PdfFieldType.CheckBox, pdf.Form["customer.agrees"].Type);
+            True(!pdf.Pages[0].Dictionary.ContainsKey("Annots") && pdf.Pages[1].Dictionary.GetArray("Annots")!.Count == 2, "both are on the last page");
+        },
         ["FillInAForm"] = run =>
         {
             var form = run.Open("filled.pdf").Form!;

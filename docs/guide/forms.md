@@ -6,6 +6,8 @@ order: 100
 
 # Fill in PDF forms
 
+This page is about a form that is there. To make one, see [Make PDF forms](make-forms.md).
+
 ## See what fields a form has
 
 ```csharp sample=ListTheFields
@@ -783,7 +785,6 @@ is in use, because each save reads it again.
 
 ## Not supported
 
-- Making new form fields.
 - XFA forms. In a file that has both, NuxPdf goes by the fields: see
   [A form that is also an XFA form](#a-form-that-is-also-an-xfa-form).
 - Choosing several options of a list that allows it: `SetValue` chooses one. A list that another

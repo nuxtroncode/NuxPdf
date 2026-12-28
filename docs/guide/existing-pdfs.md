@@ -1235,6 +1235,7 @@ cannot make `OpenAsync` allocate what it claims.
 
 ## Good to know
 
+- A new form field is put on a page of a file with `page.AddField`: see [Make PDF forms](make-forms.md#a-field-at-a-fixed-place).
 - Form fields come along with the pages they are shown on, and are renamed where two have one name: see
   [What comes along with imported pages](#what-comes-along-with-imported-pages).
 - `Info` holds the title, the author and the other document information of a file. Many files say the
