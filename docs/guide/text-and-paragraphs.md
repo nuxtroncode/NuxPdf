@@ -156,7 +156,7 @@ draws a horizontal line. Each returns what it added, as `AddParagraph` does. A s
 not fit beneath it, such as a tall table row, stays on its page, which can then be blank.
 
 A measure that can never be meant throws `ArgumentOutOfRangeException` where it is set: NaN for any of them, a font
-size or a `LineSpacing` below 0, a spacer, an image or a text frame of a size below 0, a padding below 0 in a table or a
+size or a `LineSpacing` below 0, a spacer, an image, a QR code or a text frame of a size below 0, a padding below 0 in a table or a
 text frame, and an indent, a margin or the place of a text frame that is infinite. So does one that no page can hold:
 a font size, line height, `LineSpacing`, padding or finite row height above 2,147,483,647, and a `LeftIndent`, a
 `FirstLineIndent`, a margin or the place of a text frame beyond that either way. An alignment that is not one of the values of `TextAlignment` throws the same.

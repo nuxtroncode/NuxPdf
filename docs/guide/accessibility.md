@@ -48,7 +48,7 @@ doc.Save("accessible.pdf");
 - Real headings, made with `AddHeading`, in order: level 2 beneath level 1.
 - An `altText` for every picture that tells the reader something. A picture without one counts as
   decoration: it gets no tag, a screen reader skips it, and nothing warns of it. A document that
-  holds nothing but such pictures is still saved with tags.
+  holds nothing but such pictures is still saved with tags. A [QR code](barcodes.md) without one is read as "QR code: " and what it holds.
 - A header row for every table of data, made with `AddHeaderRow`.
 - An embedded font. The built-in fonts and fonts from your own files are embedded. The standard
   `Helvetica`, `Times` and `Courier` are not.

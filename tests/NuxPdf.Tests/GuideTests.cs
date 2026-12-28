@@ -90,6 +90,16 @@ public static class GuideTests
         ]
         """;
 
+    /// <summary>The white squares that codes are drawn on.</summary>
+    private static List<PdfRect> WhiteSquares(PdfPage page) => PageContent.Of(page).Fills.Where(fill => fill.Color == PdfColor.White).Select(fill => fill.Area).ToList();
+
+    /// <summary>What another program reads in the codes, one after the other. Without one the test is skipped, so this comes last in it.</summary>
+    private static string TextsOfCodes(Run run, string file, params PdfRect[] codes)
+    {
+        byte[] pdf = run.Bytes(file);
+        return string.Join("|", CodeReader.Read([.. codes.Select(at => new CodeReader.Place(pdf, 1, at.X, at.Y, at.Width, at.Height))]).Select(code => code?.Text));
+    }
+
     /// <summary>The files the samples read, under the names the samples use.</summary>
     private static void Prepare(string folder)
     {
@@ -699,6 +709,29 @@ public static class GuideTests
             True(ContentOf(page).Contains("0.2126"), "italic is the regular face, slanted");
         },
         ["AFontFromItsFiles"] = run => Equal(2, Count(run.Open("font-files.pdf").Pages.Single(), "Font"), "the regular and the bold file"),
+        ["QrCodeForAPayment"] = run =>
+        {
+            Equal("", run.Printed["QrCodeForAPayment"], "warnings;");
+            var code = WhiteSquares(run.Open("invoice-with-code.pdf").Pages.Single()).Single();
+            Close(PdfUnit.Mm(38), code.Width, 0.01, "the width of the code");
+            Equal("BCD\n002\n1\nSCT\n\nExample Cycles GmbH\nDE89370400440532013000\nEUR1249.50\n\n\nInvoice 2027-0042", TextsOfCodes(run, "invoice-with-code.pdf", code));
+        },
+        ["QrCodesInATable"] = run =>
+        {
+            var codes = WhiteSquares(run.Open("stock.pdf").Pages.Single());
+            Equal(2, codes.Count, "a code in each row");
+            True(codes.TrueForAll(code => code.Width is > 55 and <= 62), $"a code is {codes[0].Width} points wide");
+            Equal("SHELF:A-07|SHELF:C-12", TextsOfCodes(run, "stock.pdf", [.. codes]));
+        },
+        ["QrCodeAtAFixedPlace"] = run =>
+        {
+            var pdf = run.Open("parcel.pdf");
+            Equal(0, pdf.Warnings.Count);
+            var codes = WhiteSquares(pdf.Pages.Single());
+            Equal(new PdfRect(18, 60, 100, 100), codes[0]);
+            Equal(new PdfRect(150, 60, 120, 120), codes[1]);
+            Equal("https://example.com/track/4711|https://example.com/track/4711", TextsOfCodes(run, "parcel.pdf", [.. codes]));
+        },
         ["LabelSheet"] = run =>
         {
             var pdf = run.Open("labels.pdf");
