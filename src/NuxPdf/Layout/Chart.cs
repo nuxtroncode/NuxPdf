@@ -91,9 +91,10 @@ public abstract class Chart : Block
     /// <summary>Whether a pie is a ring, with the total of its values in the middle. It is false unless it is set. Bars and lines pass over it.</summary>
     public bool Ring { get; set; }
     /// <summary>
-    /// The values that the axis reaches at least, from the lower to the higher, so that several charts can be compared: give those in the rows of a table the
-    /// same, <c>chart.ValueRange = (0, 200)</c>. Null, as it is unless it is set, for an axis that suits the values. Where a value is beyond the range, the axis goes on to
-    /// it. Bars and areas always start at 0. With a range the axis is always shown, and no value on its bar. A pie passes over it.
+    /// The values that the axis, or the longest bar, reaches at least, from the lower to the higher, so that several charts can be compared: give those in the rows of a table the
+    /// same, <c>chart.ValueRange = (0, 200)</c>. Null, as it is unless it is set, for a scale that suits the values. Where a value is beyond the range, the scale goes on to
+    /// it. Bars and areas always start at 0. Bars of one value have the same length in all charts of one size with the same names and the same range,
+    /// whether the values stand on the bars or beside an axis. A pie passes over it.
     /// </summary>
     /// <exception cref="ArgumentException">The first number is not below the second, or one of them is not a number that is finite.</exception>
     public (double From, double To)? ValueRange
@@ -133,7 +134,7 @@ public abstract class Chart : Block
     internal override bool MakesRoom => Height is null;
     /// <summary>
     /// What screen readers read aloud, and what an RTF file has in place of the chart. When null or blank, that is the kind of chart, its title and
-    /// its values, or of more than 30 values the first, the last, the lowest and the highest. Its first words are English, "Bar chart": set it, in the
+    /// its values, or of more than 40 values the first, the last, the lowest and the highest. Its first words are English, "Bar chart": set it, in the
     /// language of the document, in one that is not.
     /// </summary>
     public string? AltText { get; set; }
@@ -224,7 +225,7 @@ public sealed class Chart<T> : Chart
         ArgumentNullException.ThrowIfNull(label);
         _items = [.. items];
         foreach (var item in _items) Labels.Add(label(item));
-        if (value != null) Series.Add(new(null, ValuesOf(value)));
+        if (value != null) Series.Add(ValuesOf(null, value));
     }
 
     /// <summary>
@@ -242,7 +243,7 @@ public sealed class Chart<T> : Chart
         ArgumentNullException.ThrowIfNull(value);
         if (Kind == ChartKind.Pie) throw new InvalidOperationException("A pie shows one value of each object. Use a bar chart for several.");
         if (Series is [{ Name: null }]) throw new InvalidOperationException("The chart was made with a value, which has no name for a legend. For several, leave the value out where the chart is made, and add each with AddSeries.");
-        Series.Add(new(name, ValuesOf(value)));
+        Series.Add(ValuesOf(name, value));
         return this;
     }
 
@@ -261,7 +262,7 @@ public sealed class Chart<T> : Chart
         ArgumentNullException.ThrowIfNull(value);
         if (Kind != ChartKind.Bar) throw new InvalidOperationException(Kind == ChartKind.Line ? "AddLine adds a line over bars. In a line chart, add another line with AddSeries." : "A pie has no lines. Use a bar chart.");
         if (Horizontal == true) throw new InvalidOperationException(LineNeedsUpright);
-        Lines.Add(new(name, ValuesOf(value)));
+        Lines.Add(ValuesOf(name, value));
         return this;
     }
 
@@ -283,9 +284,10 @@ public sealed class Chart<T> : Chart
         return this;
     }
 
-    private double[] ValuesOf(Func<T, object?> value)
+    private ChartSeries ValuesOf(string? name, Func<T, object?> value)
     {
         var values = new double[_items.Length];
+        object?[]? own = null;
         for (int i = 0; i < values.Length; i++)
         {
             object? given = value(_items[i]);
@@ -293,7 +295,8 @@ public sealed class Chart<T> : Chart
             values[i] = ChartLabels.Number(given) ?? throw new ArgumentException($"The value of object {i + 1} of this chart is of the type {given.GetType().Name}. Give a number, or null where there is none.", nameof(value));
             if (!double.IsFinite(values[i]))
                 throw new ArgumentException(string.Create(CultureInfo.InvariantCulture, $"The value of object {i + 1} of this chart is {(given.ToString() is { Length: > 40 } digits ? digits[..40] + "..." : given)}. Give a finite number, or null where there is none."), nameof(value));
+            if (ChartNumbers.IsMoreThan(values[i], given)) (own ??= new object?[values.Length])[i] = given;
         }
-        return values;
+        return new(name, values) { Given = own };
     }
 }

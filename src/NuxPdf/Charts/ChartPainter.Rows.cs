@@ -7,12 +7,13 @@ internal sealed partial class ChartPainter
     {
         var g = _g!;
         var names = Names();
-        var scale = ScaleFor(Math.Clamp((int)(W / 90), 2, 8));
+        int most = Math.Clamp((int)(W / 90), 2, 8);
+        var scale = Ranged ? RangedScale(most) : ScaleFor(most);
         double noteAt = top;
         if (!bare) top += Noted(scale) ? _line + 2 : 0;
         if (!bare && H - _line - 6 - top < 12) { TooLow(H); WithoutText(noteAt, H); return; }
         if (!bare) Note(scale, noteAt);
-        bool valued = !bare && !Stacks && _chart.ValueRange is null && !Overdrawn && Math.Min(24, (H - top) / _count * 0.72 / _series.Count) >= _text.Size * 0.95;
+        bool valued = !bare && !Stacks && !Overdrawn && Math.Min(24, (H - top) / _count * 0.72 / _series.Count) >= _text.Size * 0.95;
         double bottom = bare || valued ? H : H - _line - 6, band = (bottom - top) / _count;
         int lines = Math.Max(1, (int)((band - 1) / _line)), every = 1;
         // The first name of very narrow bars is moved down into the chart, so the next one is further away.
@@ -21,8 +22,13 @@ internal sealed partial class ChartPainter
         double left = nameRoom + (bare ? 0 : 6);
         int side = Stacks ? 1 : _series.Count;
         // The widest value has its room at the end of its bar, on both sides where some are below 0.
-        double beside = valued ? _series.Max(s => s.Values.Max(v => double.IsNaN(v) ? 0 : Wide(ValueText(v, scale)))) + 5 : 0;
-        if (beside > (W - left) * 0.35) (valued, beside, bottom, band) = (false, 0, H - _line - 6, (H - _line - 6 - top) / _count);
+        double beside = valued ? _series.Max(s => Enumerable.Range(0, _count).Max(i => double.IsNaN(s.Values[i]) ? 0 : Wide(ValueText(s.At(i), scale)))) + 5 : 0;
+        // With a range the room is that of the numbers of the axis and two digits more, also where no value is shown.
+        double kept = Ranged && !bare ? scale.Texts.Max(Wide) + Wide("00") + 5 : 0;
+        if (kept > (W - left) * 0.35) kept = 0;
+        if (Ranged ? beside > kept : beside > (W - left) * 0.35) (valued, beside, bottom, band) = (false, 0, H - _line - 6, (H - _line - 6 - top) / _count);
+        if (kept > 0) beside = kept;
+        if (bare || valued) Filled(scale);
         double thick = Math.Min(24, band * 0.72 / side);
         // Half of a number at each end of the axis, as far as that leaves room for the bars.
         double Half(string text) => bare || valued ? 0 : Math.Min(Wide(text) / 2, (W - left) * 0.35);
@@ -61,13 +67,13 @@ internal sealed partial class ChartPainter
                     double x = v < 0 ? less - wide : more, gap = Math.Min(0.75, wide / 3);
                     if (v < 0) less -= wide; else more += wide;
                     g.DrawRectangle(null, Color(s), x + (v < 0 ? 0 : gap), y, wide - gap, thick);
-                    string text = ValueText(v, scale);
+                    string text = ValueText(_series[s].At(i), scale);
                     if (!bare && thick > _text.Size && Wide(text) <= wide - 4 && !Targets.Exists(t => Math.Abs(X(t.Value) - x - wide / 2) < Wide(text) / 2 + 2)) Put(text, x + wide / 2, middle, On(Color(s)), 0.5);
                     continue;
                 }
                 double gapped = side > 1 && thick > 3 ? 0.75 : 0;
                 if (v != 0) g.DrawRectangle(null, Color(s), Math.Min(far, zero), y + s * thick + gapped / 2, Math.Max(0.4, wide), thick - gapped);
-                if (valued) Put(ValueText(v, scale), far + (Below(v, scale) ? -3 : 3), y + (s + 0.5) * thick, _area.TextColor, Below(v, scale) ? 1 : 0);
+                if (valued) Put(ValueText(_series[s].At(i), scale), far + (Below(v, scale) ? -3 : 3), y + (s + 0.5) * thick, _area.TextColor, Below(v, scale) ? 1 : 0);
             }
         }
         g.DrawLine(new PdfPen(Axis, 0.75), zero, top, zero, bottom);

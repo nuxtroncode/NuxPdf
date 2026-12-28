@@ -798,6 +798,17 @@ public static class GuideTests
             Equal(18, bars.Count);
             True(Math.Abs(bars[11].Area.Height / bars[0].Area.Height - 134.0 / 42) < 0.02, "a bar of one row can be compared with that of another");
         },
+        ["ChartsInBlackAndWhite"] = run =>
+        {
+            Equal("", run.Printed["ChartsInBlackAndWhite"], "warnings;");
+            var page = PageContent.Of(run.Open("new-members.pdf").Pages.Single());
+            True(page.Fills.Concat(page.Shapes.Select(shape => new PageContent.Fill(shape.Area, shape.Color, null))).All(one => one.Color.R == one.Color.G && one.Color.G == one.Color.B), "all gray");
+            Equal(5, page.Shapes.Select(shape => shape.Color).Distinct().Count(), "a gray of its own for each slice;");
+            var bars = page.Fills.Where(fill => fill.Area.Width > 20).ToList();
+            Equal(20, bars.Count, "bars");
+            True(Math.Abs(bars[16].Area.Height / bars[0].Area.Height - 5.0 / 18) < 0.01, "Gymnastics and Football are on one scale");
+            True(page.Texts.Count(text => text.Value == "18") == 3, "the values stand on the bars, and one in the legend");
+        },
         ["APieInADocumentAndOnAPage"] = run =>
         {
             Equal("", run.Printed["APieInADocumentAndOnAPage"], "warnings;");

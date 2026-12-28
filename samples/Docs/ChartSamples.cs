@@ -130,6 +130,48 @@ public static class ChartSamples
     public record Product(string Name, decimal Price, int[] Sold);
     #endregion
 
+    public static void ChartsInBlackAndWhite()
+    {
+        #region Sample: ChartsInBlackAndWhite
+        var teams = new List<Team>
+        {
+            new("Football", [18, 11, 16, 9]), new("Swimming", [12, 18, 6, 11]), new("Chess", [2, 12, 10, 5]), new("Tennis", [10, 6, 5, 6]), new("Gymnastics", [5, 3, 6, 4]),
+        };
+        var doc = new Document { Title = "New members", Language = "en-US" };
+        var section = doc.AddSection();
+
+        // The parts of a whole: a ring. The slices go round clockwise in the order of the legend, and the grays are far apart.
+        var ring = section.AddPieChart("New members by team", teams, team => team.Name, team => team.Joined.Sum(), height: 150);
+        ring.Ring = true;
+        ring.Colors = [PdfColor.FromGray(0), PdfColor.FromGray(0.32), PdfColor.FromGray(0.54), PdfColor.FromGray(0.73), PdfColor.FromGray(0.89)];
+
+        // Values over time: a small chart for each team, all of one height and on one scale. No color has to be told apart.
+        section.AddHeading("New members in each quarter", level: 2);
+        int highest = teams.Max(team => team.Joined.Max());
+        var table = section.AddTable();
+        table.Border = null;
+        table.AddColumn();
+        table.AddColumn();
+        foreach (var two in teams.Chunk(2))
+        {
+            var row = table.AddRow();
+            foreach (var team in two)
+            {
+                var chart = row.AddCell().AddBarChart(team.Name, team.Joined.Index(), quarter => $"Q{quarter.Index + 1}", quarter => quarter.Item, height: 100);
+                chart.ValueRange = (0, highest);
+                chart.Colors = [PdfColor.FromGray(0.3)];
+            }
+        }
+
+        doc.Save("new-members.pdf");
+        foreach (var warning in doc.Warnings) Console.WriteLine(warning);
+        #endregion
+    }
+
+    #region Types: ChartsInBlackAndWhite
+    public record Team(string Name, int[] Joined);
+    #endregion
+
     public static void APieInADocumentAndOnAPage()
     {
         #region Sample: APieInADocumentAndOnAPage

@@ -54,7 +54,8 @@ public static class ChartPlaceTests
             double Next() => Math.Round((0.1 + r.NextDouble()) * size * (r.Next(3) == 0 ? -1 : 1), 3);
             Row[] rows = [.. Enumerable.Range(0, r.Next(1, 7)).Select(i => new Row($"N{i}", Next(), Next(), Next()))];
             var chart = Chart.Bar(null, rows, row => row.Label).AddSeries("One", row => row.A).AddSeries("Two", row => row.B).AddSeries("Three", row => row.C);
-            // With a range the axis is always there.
+            // With a target the axis is always there.
+            chart.AddTarget("Goal", size / 10);
             (chart.Horizontal, chart.Stacked, chart.Format, chart.ValueRange) = (horizontal, stacked, "#,0.####", (0, size / 10));
             var page = Show(chart).Page;
             var scale = horizontal ? Across(page) : ChartMoreTests.Scale(page);

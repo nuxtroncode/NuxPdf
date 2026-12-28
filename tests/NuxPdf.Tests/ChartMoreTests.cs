@@ -460,8 +460,8 @@ public static class ChartMoreTests
         Row[] rows = [new("A", 10, 20), new("B", 30, null)];
         Equal("Bar chart: Sales. A: 10; B: 30. Line Plan: A: 20; B: \u2013. Target Goal: 1,200.5.",
             Says(section => section.AddBarChart("Sales", rows, r => r.Label, r => r.A).AddLine("Plan", r => r.B).AddTarget("Goal", 1200.5)));
-        Row[] many = [.. Enumerable.Range(1, 20).Select(i => new Row($"N{i}", i, 50 - i))];
-        Equal("Bar chart. 20 values from N1: 1 to N20: 20; lowest N1: 1; highest N20: 20. Line Plan: 20 values from N1: 49 to N20: 30; lowest N20: 30; highest N1: 49.",
+        Row[] many = [.. Enumerable.Range(1, 21).Select(i => new Row($"N{i}", i, 50 - i))];
+        Equal("Bar chart. 21 values from N1: 1 to N21: 21; lowest N1: 1; highest N21: 21. Line Plan: 21 values from N1: 49 to N21: 29; lowest N21: 29; highest N1: 49.",
             Says(section => section.AddBarChart(null, many, r => r.Label, r => r.A).AddLine("Plan", r => r.B)));
         Equal("Area chart. A: 10; B: 30.", Says(section => section.AddLineChart(null, rows, r => r.Label, r => r.A).Filled = true));
         Equal("Ring chart. A: 10 (25%); B: 30 (75%). Total: 40.", Says(section => section.AddPieChart(null, rows, r => r.Label, r => r.A).Ring = true));

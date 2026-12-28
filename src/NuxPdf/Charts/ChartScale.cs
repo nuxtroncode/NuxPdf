@@ -56,5 +56,5 @@ internal sealed class ChartScale
         }
     }
 
-    public static string Text(double value, string format, CultureInfo culture) => (value == 0 ? 0 : value).ToString(format, culture);
+    public static string Text(double value, string format, CultureInfo culture) => ChartNumbers.Made(value, format, culture);
 }
