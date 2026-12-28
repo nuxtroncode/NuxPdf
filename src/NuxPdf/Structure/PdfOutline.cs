@@ -582,6 +582,14 @@ public sealed class PdfOutline
         (_entry, Changed) = (catalog["Outlines"], false);
     }
 
+    /// <summary>Whether two references that lead to the same value do so by the same object, straight or by way of an object that is only a reference.</summary>
+    private static bool SameObject(PdfRef a, PdfRef b)
+    {
+        while (a.Value is PdfRef next) a = next;
+        while (b.Value is PdfRef next) b = next;
+        return ReferenceEquals(a, b);
+    }
+
     /// <summary>
     /// Goes through every list of bookmarks and compares the entries that link them, and the numbers that say
     /// how many show, with the tree as it is here. When saving, an entry that is not right is written, and what
@@ -596,8 +604,11 @@ public sealed class PdfOutline
             var d = holder?.Dictionary ?? root;
             var have = d[key];
             var target = toRoot ? root : to is null ? null : reading?.Source(to) ?? to.Dictionary;
-            // A bookmark is an object of its own, so what leads to it is a reference.
-            if (target is null ? have is null || have.Resolve() is PdfNull : have is PdfRef && ReferenceEquals(have.Resolve(), target)) return;
+            // A bookmark is an object of its own, so what leads to it is a reference. In a damaged file two numbers can lead to one
+            // dictionary, which is saved as an object for each of them: the entry has to give the number the bookmark is listed by.
+            var listed = toRoot ? _rootRef : to is null ? null : reading?.RefOf(to) ?? to.Ref;
+            if (target is null ? have is null || have.Resolve() is PdfNull
+                : have is PdfRef leads && ReferenceEquals(leads.Resolve(), target) && (listed is not PdfRef by || SameObject(leads, by))) return;
             // An entry of a list that leads to what cannot be a bookmark was counted when the list was read.
             bool counted = key != "Parent" && have?.Resolve() is { } led and not PdfNull && (led is not PdfDictionary other || Foreign(other));
             if (!counted) reading?.Links.Add(holder is null ? _rootRef : reading.RefOf(holder));

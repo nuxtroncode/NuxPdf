@@ -1080,7 +1080,11 @@ public sealed class Document
             // it (at a page break, at the end, before something that needs the page for itself) ends with the first
             // carried block, which then counts as it does when nothing keeps it: blank space moves no heading.
             // Notes are the footnotes of what the height is of.
-            (double Height, Fragment? Last, bool Links, bool Long, List<LaidOutNote> Notes) NextBlocksStart(int b, double above, bool heading)
+            // Where one block of text is above a text of almost a page, and no page holds even its last lines (lastLines is their
+            // height) with that text and the start of what follows, the chain ends with the start of that text: it is then
+            // divided for its last lines (textOfHeading), as a longer text is.
+            int textOfHeading = -1; // the block that starts beneath its heading, though it is kept with more than a page holds
+            (double Height, Fragment? Last, bool Links, bool Long, List<LaidOutNote> Notes) NextBlocksStart(int b, double above, double lastLines, bool heading)
             {
                 var notes = new List<LaidOutNote>();
                 double total = 0, room = bottom - top, beforeLastText = 0;
@@ -1136,6 +1140,13 @@ public sealed class Document
                     if (text) beforeLastText = total;
                     // Of the text of a heading its last lines are enough: it is divided for them, so it starts beneath the heading.
                     if (text && heading && !next[^1].StartsHeading) beforeLastText += start - Fragment.StartOfKept(next, 0, next.Count - 1);
+                    if (n == b + 2 && end != null && !heading && !(b > 0 && endsKept[b - 1]) && lastLines + total + start > room + 0.01
+                        && Layout(b + 1, keep: true) is [BorderedParagraphFragment { StartsHeading: false } only] && only.Height > room * 0.75)
+                    {
+                        textOfHeading = b + 1;
+                        (total, last, notes) = (only.TopSpace + only.MinimumHeight, only, foot.NotesOf(Layout(b + 1, keep: true), 0, 0, start: true));
+                        break;
+                    }
                     total += start;
                     notes.AddRange(foot.NotesOfKept(next, 0));
                     last = end;
@@ -1306,7 +1317,6 @@ public sealed class Document
             bool headingsApart = false;
             bool partsForNotes = false; // the blocks being placed are kept together, and have room on a page but not with their notes
             bool notesGoOn = false; // the notes of the fragment placed last, or of what it is kept with, have no room on its page
-            int textOfHeading = -1; // the block that starts beneath its heading, though it is kept with more than a page holds
             for (int b = 0; b < blocks.Count; b++)
             {
                 var fragments = Layout(b, keep: false);
@@ -1354,7 +1364,7 @@ public sealed class Document
                     (double Height, int Text, List<LaidOutNote> Notes)? text = null;
                     if (keepsWithNextBlock)
                     {
-                        nextStart ??= NextBlocksStart(b, run, f.StartsHeading);
+                        nextStart ??= NextBlocksStart(b, run, fragments[^1].MinimumHeight, f.StartsHeading);
                         run += nextStart.Value.Height;
                         last = nextStart.Value.Last;
                         inLong = nextStart.Value.Long || inLongChain && nextStart.Value.Links;

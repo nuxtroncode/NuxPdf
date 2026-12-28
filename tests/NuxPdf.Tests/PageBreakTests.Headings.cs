@@ -580,36 +580,57 @@ public static partial class PageBreakTests
         Equal(kept, rtf.Split("\\keepn").Length - 1, rtf);
     }
 
-    // ---- a heading above text that is itself kept with more than a page holds (NUXPDF-221) ---------------------------
+    // ---- a heading above text that is itself kept with more than a page holds (NUXPDF-221, 223) ----------------------
+
+    /// <summary>What a heading with kept text stands in: the text of a section, a cell that may be divided, or a cell of a table in one.</summary>
+    private static BlockContainer Within(Section s, string where)
+    {
+        BlockContainer c = s;
+        for (int depth = where switch { "section" => 0, "cell" => 1, _ => 2 }; depth > 0; depth--)
+        {
+            var t = c.AddTable();
+            t.AllowRowsToSplit = true;
+            c = t.AddRow().AddCell();
+        }
+        return c;
+    }
 
     [Theory]
-    [InlineData(1, false, false, "text")]
-    [InlineData(1, false, true, "table")]
-    [InlineData(1, true, false, "picture")]
-    [InlineData(2, false, false, "code")]
-    [InlineData(2, true, true, "field")]
-    public static void AHeadingHasTheStartOfItsTextWhereThatIsKeptWithMoreThanAPageHolds(int headings, bool between, bool borders, string after)
+    [InlineData("section", 1, false, false, "text")]
+    [InlineData("section", 1, false, true, "table")]
+    [InlineData("section", 1, true, false, "picture")]
+    [InlineData("section", 2, false, false, "code")]
+    [InlineData("section", 2, true, true, "field")]
+    [InlineData("cell", 1, false, false, "text")]
+    [InlineData("cell", 1, true, true, "table")]
+    [InlineData("cell", 1, false, false, "picture")]
+    [InlineData("cell", 2, false, true, "code")]
+    [InlineData("cell", 2, true, false, "field")]
+    [InlineData("cell in a cell", 1, false, false, "text")]
+    [InlineData("cell in a cell", 2, true, true, "text")]
+    public static void AHeadingHasTheStartOfItsTextWhereThatIsKeptWithMoreThanAPageHolds(string where, int headings, bool between, bool borders, string after)
     {
         // The text fits on a page with the start of what follows it, but not beneath the headings too.
         int lines = after == "field" ? 46 : 48;
         for (int above = 0; above <= 50; above++)
         {
             var doc = Doc(out var s);
-            if (above > 0) s.AddParagraph(Lines("A", above));
-            for (int i = 1; i <= headings; i++) s.AddHeading($"HD{i:000}", 1);
-            if (between) s.AddHorizontalLine();
-            var text = s.AddParagraph(Lines("K", lines));
+            var c = Within(s, where);
+            if (above > 0) c.AddParagraph(Lines("A", above));
+            for (int i = 1; i <= headings; i++) c.AddHeading($"HD{i:000}", 1);
+            if (between) c.AddHorizontalLine();
+            var text = c.AddParagraph(Lines("K", lines));
             text.KeepWithNext = true;
             if (borders) text.Borders = Borders.All(Pen);
             switch (after)
             {
-                case "table": s.AddTable().AddRow("N001"); break;
-                case "picture": s.AddImage(PdfImage.FromFile(Asset("logo.png")), 20); break;
-                case "code": s.AddQrCode("N001", 20); break;
-                case "field": s.AddTextField("name").Label = "N001"; break;
-                default: s.AddParagraph("N001"); break;
+                case "table": c.AddTable().AddRow("N001"); break;
+                case "picture": c.AddImage(PdfImage.FromFile(Asset("logo.png")), 20); break;
+                case "code": c.AddQrCode("N001", 20); break;
+                case "field": c.AddTextField("name").Label = "N001"; break;
+                default: c.AddParagraph("N001"); break;
             }
-            s.AddParagraph(Lines("Z", 3));
+            c.AddParagraph(Lines("Z", 3));
             var pages = Pages(doc);
             int PageOf(string shown) => pages.FindIndex(page => page.Texts.Any(t => t.Shown == shown));
             string found = $"{above} lines above: {Where(pages, "A", "HD", "K", "N", "Z")}";
@@ -622,21 +643,24 @@ public static partial class PageBreakTests
         }
     }
 
-    [Fact]
-    public static void EachHeadingOfALongChainHasTheStartOfItsText()
+    [Theory]
+    [InlineData("section")]
+    [InlineData("cell")]
+    public static void EachHeadingOfALongChainHasTheStartOfItsText(string where)
     {
         // Nothing here is without KeepWithNext but the last paragraph, and all of it is longer than a page.
         for (int above = 0; above <= 50; above++)
         {
             var doc = Doc(out var s);
-            if (above > 0) s.AddParagraph(Lines("A", above));
+            var c = Within(s, where);
+            if (above > 0) c.AddParagraph(Lines("A", above));
             for (int i = 1; i <= 12; i++)
             {
-                s.AddHeading($"HD{i:000}", 2);
-                s.AddParagraph($"K{i:000}").KeepWithNext = true;
-                if (i % 3 == 0) s.AddParagraph(Lines($"L{i:00}", 9)).KeepWithNext = true;
+                c.AddHeading($"HD{i:000}", 2);
+                c.AddParagraph($"K{i:000}").KeepWithNext = true;
+                if (i % 3 == 0) c.AddParagraph(Lines($"L{i:00}", 9)).KeepWithNext = true;
             }
-            s.AddParagraph("N001");
+            c.AddParagraph("N001");
             var pages = Pages(doc);
             string found = $"{above} lines above: {Where(pages, "A", "HD", "K", "L", "N")}";
             foreach (var page in pages)
@@ -646,19 +670,22 @@ public static partial class PageBreakTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public static void AHeadingWithSpaceBeneathItHasTheStartOfKeptTextThatIsTallerThanAPage(bool kept)
+    [InlineData("section", false)]
+    [InlineData("section", true)]
+    [InlineData("cell", false)]
+    [InlineData("cell", true)]
+    public static void AHeadingWithSpaceBeneathItHasTheStartOfKeptTextThatIsTallerThanAPage(string where, bool kept)
     {
         // The paragraph above the heading can be kept with it too: then the chain starts there, and is divided where a page ends.
         for (int above = 0; above <= 50; above++)
         {
             var doc = Doc(out var s);
-            if (above > 0) s.AddParagraph(Lines("A", above)).KeepWithNext = kept;
-            s.AddHeading("HD001", 2);
-            s.AddSpacer(6);
-            s.AddParagraph(Lines("K", 70)).KeepWithNext = true;
-            s.AddParagraph("N001");
+            var c = Within(s, where);
+            if (above > 0) c.AddParagraph(Lines("A", above)).KeepWithNext = kept;
+            c.AddHeading("HD001", 2);
+            c.AddSpacer(6);
+            c.AddParagraph(Lines("K", 70)).KeepWithNext = true;
+            c.AddParagraph("N001");
             var pages = Pages(doc);
             string found = $"{above} lines above: {Where(pages, "A", "HD", "K", "N")}";
             True(pages.Single(page => page.AllText.Contains("HD001")).AllText.Contains("K001"), found);
@@ -667,20 +694,22 @@ public static partial class PageBreakTests
     }
 
     [Theory]
-    [InlineData(0, 600)]
-    [InlineData(10, 612)]
-    public static void AShortTextStaysWithItsHeadingAndNotWithWhatNeedsThePage(double space, double height)
+    [InlineData("section", 0, 600)]
+    [InlineData("section", 10, 612)]
+    [InlineData("cell", 0, 600)]
+    public static void AShortTextStaysWithItsHeadingAndNotWithWhatNeedsThePage(string where, double space, double height)
     {
         // The two lines and the row fit on a page, but not with the heading; the second time only without the space above the lines.
         for (int above = 0; above <= 50; above++)
         {
             var doc = Doc(out var s);
-            if (above > 0) s.AddParagraph(Lines("A", above));
-            s.AddHeading("HD001", 1);
-            var text = s.AddParagraph(Lines("K", 2));
+            var c = Within(s, where);
+            if (above > 0) c.AddParagraph(Lines("A", above));
+            c.AddHeading("HD001", 1);
+            var text = c.AddParagraph(Lines("K", 2));
             text.KeepWithNext = true;
             text.SpaceBefore = space;
-            s.AddTable().AddRow("N001").Height = height;
+            c.AddTable().AddRow("N001").Height = height;
             var pages = Pages(doc);
             string found = $"{above} lines above: {Where(pages, "A", "HD", "K", "N")}";
             True(pages.Any(page => page.AllText.Contains("HD001 K001 K002")), found);
@@ -716,17 +745,20 @@ public static partial class PageBreakTests
         }
     }
 
-    [Fact]
-    public static void OfMoreHeadingsThanAPageHoldsTheLastHasTheStartOfItsKeptText()
+    [Theory]
+    [InlineData("section")]
+    [InlineData("cell")]
+    public static void OfMoreHeadingsThanAPageHoldsTheLastHasTheStartOfItsKeptText(string where)
     {
         // The others fill their pages, as they do above text that is not kept with the next.
         for (int above = 0; above <= 50; above += 2)
         {
             var doc = Doc(out var s);
-            if (above > 0) s.AddParagraph(Lines("A", above));
-            for (int i = 1; i <= 40; i++) s.AddHeading($"HD{i:000}", 2);
-            s.AddParagraph(Lines("K", 48)).KeepWithNext = true;
-            s.AddParagraph("N001");
+            var c = Within(s, where);
+            if (above > 0) c.AddParagraph(Lines("A", above));
+            for (int i = 1; i <= 40; i++) c.AddHeading($"HD{i:000}", 2);
+            c.AddParagraph(Lines("K", 48)).KeepWithNext = true;
+            c.AddParagraph("N001");
             var pages = Pages(doc);
             string found = $"{above} lines above: {Where(pages, "A", "HD", "K", "N")}";
             int last = pages.FindIndex(page => page.Texts.Any(t => t.Shown == "HD040"));
@@ -738,16 +770,19 @@ public static partial class PageBreakTests
         }
     }
 
-    [Fact]
-    public static void HeadingsThatEndALongChainStayTogetherWithWhatFollows()
+    [Theory]
+    [InlineData("section")]
+    [InlineData("cell")]
+    public static void HeadingsThatEndALongChainStayTogetherWithWhatFollows(string where)
     {
         for (int above = 0; above <= 50; above++)
         {
             var doc = Doc(out var s);
-            if (above > 0) s.AddParagraph(Lines("A", above));
-            for (int i = 1; i <= 80; i++) s.AddParagraph($"K{i:000}").KeepWithNext = true;
-            for (int i = 1; i <= 3; i++) s.AddHeading($"HD{i:000}", 2);
-            s.AddParagraph(Lines("N", 3));
+            var c = Within(s, where);
+            if (above > 0) c.AddParagraph(Lines("A", above));
+            for (int i = 1; i <= 80; i++) c.AddParagraph($"K{i:000}").KeepWithNext = true;
+            for (int i = 1; i <= 3; i++) c.AddHeading($"HD{i:000}", 2);
+            c.AddParagraph(Lines("N", 3));
             var pages = Pages(doc);
             True(pages.Any(page => page.AllText.Contains("HD001 HD002 HD003 N001")), $"{above} lines above: {Where(pages, "A", "K", "HD", "N")}");
             AllOnce(pages, Bottom, ("A", above), ("K", 80), ("HD", 3), ("N", 3));
@@ -841,6 +876,163 @@ public static partial class PageBreakTests
         }
     }
 
+    // ---- kept text of almost a page beneath a line that is kept with it (NUXPDF-225) ---------------------------------
+
+    [Theory]
+    [InlineData(1, false, "text")]
+    [InlineData(1, true, "text")]
+    [InlineData(1, false, "table")]
+    [InlineData(3, false, "text")]
+    [InlineData(6, false, "text")]
+    public static void KeptTextOfAnyLengthIsOnThePageOfTheLineAboveItAndEndsWithWhatFollows(int kept, bool borders, string after)
+    {
+        // One length after the other, past that of a page: at some the text and what follows it fit on a page only without the lines above.
+        for (int lines = 36; lines <= 60; lines++)
+        {
+            foreach (int above in new[] { 0, 1, 10, 47 })
+            {
+                // Text that no page holds together with what follows it does not take lines that end their page over with it.
+                if (kept == 3 && above == 47 && lines > 49) continue;
+                var doc = Doc(out var s);
+                if (above > 0) s.AddParagraph(Lines("A", above));
+                s.AddParagraph(Lines("P", kept)).KeepWithNext = true;
+                var text = s.AddParagraph(Lines("K", lines));
+                text.KeepWithNext = true;
+                if (borders) text.Borders = Borders.All(Pen);
+                if (after == "table") s.AddTable().AddRow("N001"); else s.AddParagraph("N001");
+                s.AddParagraph(Lines("Z", 3));
+                var pages = Pages(doc);
+                string found = $"{lines} kept lines, {above} lines above: {Where(pages, "A", "P", "K", "N", "Z")}";
+                True(pages.Any(page => page.AllText.Contains($"P{kept:000} K001 K002")), found);
+                True(pages.Any(page => page.AllText.Contains($"K{lines - 1:000} K{lines:000} N001")), found);
+                AllOnce(pages, Bottom, ("A", above), ("P", kept), ("K", lines), ("N", 1), ("Z", 3));
+            }
+        }
+    }
+
+    [Fact]
+    public static void KeptTextOfAlmostAPageStaysWholeWhereTheTextAboveItSendsItsLastLinesOver()
+    {
+        for (int above = 0; above <= 50; above++)
+        {
+            var doc = Doc(out var s);
+            if (above > 0) s.AddParagraph(Lines("A", above));
+            s.AddParagraph(Lines("P", 6)).KeepWithNext = true;
+            s.AddParagraph(Lines("K", 45)).KeepWithNext = true;
+            s.AddParagraph("N001");
+            var pages = Pages(doc);
+            True(pages.Any(page => page.AllText.Contains($"P005 P006 {string.Join(" ", Lines("K", 45).Split('\n'))} N001")), $"{above} lines above: {Where(pages, "A", "P", "K", "N")}");
+            AllOnce(pages, Bottom, ("A", above), ("P", 6), ("K", 45), ("N", 1));
+        }
+    }
+
+    [Fact]
+    public static void TheLineAboveKeptTextOfAlmostAPageGoesOnWithItWhereTheNoteOfItsFirstLineHasNoRoom()
+    {
+        // The line and the first two lines of the text have room beneath 45 to 47 lines, but not with the three lines of the note too.
+        for (int above = 43; above <= 48; above++)
+        {
+            var doc = Doc(out var s);
+            s.AddParagraph(Lines("A", above));
+            s.AddParagraph("P001").KeepWithNext = true;
+            var text = s.AddParagraph("K001");
+            text.AddFootnote(Lines("F", 3));
+            text.AddText("\n" + string.Join("\n", Lines("K", 44).Split('\n').Skip(1)));
+            text.KeepWithNext = true;
+            s.AddTable().AddRow("N001").Height = 792 - 2 * 72 - 44 * 13.1;
+            var pages = Pages(doc);
+            string found = $"{above} lines above: {Where(pages, "A", "P", "K", "F", "N")}";
+            var page = pages.Single(page => page.Texts.Any(t => t.Shown == "P001"));
+            True(page.Texts.Any(t => t.Shown == "K001") && page.Texts.Any(t => t.Shown == "K002"), "the line is on the page where the text starts: " + found);
+            True(page.Texts.Any(t => t.Shown == "F001") && page.Texts.Any(t => t.Shown == "F003"), "the note is on the page of its mark: " + found);
+            True(pages.Any(page => page.AllText.Contains("K043 K044 N001")), found);
+            Equal(0, doc.Warnings.Count, found);
+            AllOnce(pages, Bottom, ("A", above), ("P", 1), ("K", 44), ("F", 3), ("N", 1));
+        }
+    }
+
+    [Fact]
+    public static void ShortKeptTextStaysWithItsHeadingInACellWhereWhatFollowsItLeavesNoRoomForBoth()
+    {
+        // A picture of almost a page has room for the line that is kept with it, but not for the heading above that too.
+        for (int above = 0; above <= 50; above++)
+        {
+            var doc = Doc(out var s);
+            var c = Within(s, "cell");
+            if (above > 0) c.AddParagraph(Lines("A", above));
+            c.AddHeading("HD001", 2);
+            c.AddParagraph("K001").KeepWithNext = true;
+            c.AddTable().AddRow("N001").Height = 600;
+            var pages = Pages(doc);
+            string found = $"{above} lines above: {Where(pages, "A", "HD", "K", "N")}";
+            var page = pages.Single(page => page.AllText.Contains("HD001"));
+            True(page.AllText.Contains("HD001 K001"), found);
+            if (above is > 0 and <= 46) True(page.AllText.Contains("A001"), "beneath the text, and not on a page of their own: " + found);
+            AllOnce(pages, Bottom, ("A", above), ("HD", 1), ("K", 1), ("N", 1));
+        }
+    }
+
+    [Fact]
+    public static void OnlyKeptTextOfMoreThanThreeQuartersOfAPageIsDividedForTheLineAboveIt()
+    {
+        // The row has a page with the text, but not with the line above that too.
+        for (int lines = 24; lines <= 46; lines++)
+        {
+            var doc = Doc(out var s);
+            s.AddParagraph(Lines("A", 10));
+            s.AddParagraph("P001").KeepWithNext = true;
+            s.AddParagraph(Lines("K", lines)).KeepWithNext = true;
+            s.AddTable().AddRow("N001").Height = 792 - 2 * 72 - lines * 13.1;
+            var pages = Pages(doc);
+            string found = $"{lines} kept lines: {Where(pages, "A", "P", "K", "N")}";
+            string text = string.Join(" ", Lines("K", lines).Split('\n'));
+            if (lines < 38) True(pages.Any(page => page.AllText.Contains(text + " N001")), found);
+            else True(pages.Any(page => page.AllText.Contains("P001 K001 K002")) && pages.Any(page => page.AllText.Contains($"K{lines - 1:000} K{lines:000} N001")), found);
+            AllOnce(pages, Bottom, ("A", 10), ("P", 1), ("K", lines), ("N", 1));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public static void KeptTextOfAlmostAPageStaysWithWhatFollowsBeneathALineThatIsItselfKeptFromAbove(bool heading)
+    {
+        // Of such a chain only the last text stays with what follows it, and the line stays with the one above it.
+        for (int lines = 47; lines <= 49; lines++)
+            for (int above = 0; above <= 50; above++)
+            {
+                var doc = Doc(out var s);
+                if (above > 0) s.AddParagraph(Lines("A", above));
+                if (heading) s.AddHeading("Q001", 2); else s.AddParagraph("Q001").KeepWithNext = true;
+                s.AddParagraph(Lines("P", 50 - lines)).KeepWithNext = true;
+                s.AddParagraph(Lines("K", lines)).KeepWithNext = true;
+                s.AddParagraph("N001");
+                var pages = Pages(doc);
+                string found = $"{lines} kept lines, {above} lines above: {Where(pages, "A", "Q", "P", "K", "N")}";
+                if (heading) True(pages.Any(page => page.AllText.Contains("Q001 P001")), found);
+                True(pages.Any(page => page.AllText.Contains(string.Join(" ", Lines("K", lines).Split('\n')) + " N001")), found);
+                AllOnce(pages, Bottom, ("A", above), ("Q", 1), ("P", 50 - lines), ("K", lines), ("N", 1));
+            }
+    }
+
+    [Fact]
+    public static void AHeadingOfAlmostAPageIsNotDividedForTheLineAboveIt()
+    {
+        for (int lines = 40; lines <= 49; lines++)
+        {
+            var doc = Doc(out var s);
+            s.AddParagraph(Lines("A", 10));
+            s.AddParagraph("P001").KeepWithNext = true;
+            var heading = s.AddParagraph(Lines("K", lines));
+            heading.OutlineLevel = 2;
+            heading.KeepWithNext = true;
+            s.AddParagraph("N001");
+            var pages = Pages(doc);
+            True(pages.Any(page => page.AllText.Contains(string.Join(" ", Lines("K", lines).Split('\n')) + " N001")), $"{lines} lines: {Where(pages, "A", "P", "K", "N")}");
+            AllOnce(pages, Bottom, ("A", 10), ("P", 1), ("K", lines), ("N", 1));
+        }
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
@@ -868,18 +1060,65 @@ public static partial class PageBreakTests
     }
 
     [Fact]
-    public static void InACellAHeadingAboveKeptTextThatIsTooLongForAPageStaysWhereItFits()
+    public static void AHeadingInACellHasTwoLinesOfItsTextOrNone()
     {
-        // There the chain fills its pages line by line, and the heading may be the last on its page.
-        var doc = Doc(out var s);
-        var t = s.AddTable();
+        // The text has borders, and is divided between its lines.
+        for (int above = 30; above <= 50; above++)
+        {
+            var doc = Doc(out var s);
+            var c = Within(s, "cell");
+            c.AddParagraph(Lines("A", above));
+            c.AddHeading("HD001", 1);
+            c.AddParagraph(Lines("K", 10)).Borders = Borders.All(Pen);
+            var pages = Pages(doc);
+            string found = $"{above} lines above: {Where(pages, "A", "HD", "K")}";
+            True(pages.Any(page => page.AllText.Contains("HD001 K001 K002")), found);
+            AllOnce(pages, Bottom, ("A", above), ("HD", 1), ("K", 10));
+        }
+    }
+
+    [Fact]
+    public static void AHeadingAboveATableIsNotPartedFromItByTheHeadingsThatACellStartsWith()
+    {
+        // The 17 headings and the start of their text fit on a page, but not beneath the heading of the table.
+        for (int above = 0; above <= 50; above++)
+        {
+            var doc = Doc(out var s);
+            if (above > 0) s.AddParagraph(Lines("A", above));
+            s.AddHeading("TOP", 1);
+            var cell = Within(s, "cell");
+            for (int i = 1; i <= 17; i++) cell.AddHeading($"HD{i:000}", 2);
+            cell.AddParagraph(Lines("K", 48)).KeepWithNext = true;
+            cell.AddParagraph("N001");
+            var pages = Pages(doc);
+            string found = $"{above} lines above: {Where(pages, "A", "HD", "K", "N")}";
+            True(pages.Any(page => page.AllText.Contains("TOP HD001")), found);
+            True(pages.Any(page => page.AllText.Contains("HD017 K001")), found);
+            AllOnce(pages, Bottom, ("A", above), ("HD", 17), ("K", 48), ("N", 1));
+        }
+    }
+
+    [Fact]
+    public static void HeadingsInACellOfJoinedRowsLeaveNoPageWithNothingButTheRuleAboveThem()
+    {
+        // The headings start their cell but for the rule.
+        var doc = Doc(out var s, height: 243, width: 439);
+        doc.FontSize = 9;
+        s.AddParagraph("A001");
+        var outer = s.AddTable();
+        outer.AllowRowsToSplit = true;
+        var row = outer.AddRow();
+        row.AddCell(Lines("U", 50));
+        var t = row.AddCell().AddTable();
         t.AllowRowsToSplit = true;
-        var cell = t.AddRow().AddCell();
-        cell.AddParagraph(Lines("A", 30));
-        cell.AddHeading("HD001", 1);
-        cell.AddParagraph(Lines("K", 48)).KeepWithNext = true;
-        cell.AddParagraph("N001");
-        Equal("A30 HD1 | K48 N1", Where(Pages(doc), "A", "HD", "K", "N"));
+        var cell = t.AddRow().AddCell("", 1, 2);
+        cell.AddHorizontalLine();
+        for (int i = 1; i <= 4; i++) cell.AddHeading($"HD{i:000}", i % 2 + 1);
+        cell.AddParagraph(Lines("K", 3));
+        t.AddRow();
+        var pages = Pages(doc);
+        Equal("A1 HD3 | HD1 K3", string.Join(" | ", Where(pages, "A", "HD", "K").Split(" | ").Take(2)));
+        AllOnce(pages, 243 - 20, ("A", 1), ("HD", 4), ("K", 3), ("U", 50));
     }
 
     // ---- a heading above a picture that needs the page ---------------------------------------------------------------

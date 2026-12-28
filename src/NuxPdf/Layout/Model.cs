@@ -727,9 +727,9 @@ public sealed class Paragraph : Block
     /// </para>
     /// <para>
     /// With <see cref="KeepWithNext"/>, a paragraph that fits on one page with the start of the next block
-    /// stays whole and on the page of that block, as it does without borders. In the text of a section, one
-    /// that has no room for that on a page together with the heading above it starts beneath the heading.
-    /// A longer one starts where it is and fills each page. If the next block cannot start beneath its end, its last two lines (its last
+    /// stays whole and on the page of that block, as it does without borders. One that has no room for that on
+    /// a page together with the heading above it starts beneath the heading. A longer one starts where it is and
+    /// fills each page. If the next block cannot start beneath its end, its last two lines (its last
     /// line without <see cref="WidowControl"/>) go to the next page with that block, where they fit there
     /// together. A paragraph without borders ends on the page of the next block too, but takes there as
     /// many of its lines as fit on that page.
@@ -2241,7 +2241,9 @@ public class Table : Block
         return r;
     }
 
-    /// <summary>Adds a bold row that repeats on every page.</summary>
+    /// <summary>
+    /// Adds a bold, shaded row that repeats on every page. Set its <see cref="TableRow.Background"/> to null for no shading.
+    /// </summary>
     public TableRow AddHeaderRow(params string[] cells)
     {
         CheckTexts(cells);

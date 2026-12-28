@@ -97,6 +97,9 @@ doc.Save("questions.pdf");
 - `Description` is what a screen reader says, and what many viewers show when the mouse is over the field. Without one it is the `Label`, then the text
   beside the field in its line, and then the name. A tab or two spaces divide the text of one field from that of the next.
 - Radio buttons of one name are one group wherever they are, in the cells of a row or on several pages.
+- **What a screen reader calls the group** is the text before the first of its buttons in the same line of text: `Membership` in
+  the first sample. Where no text is before them, as in the cells above, between the paragraphs and at a fixed place, it is the name of the field.
+  So give the group a name that says something, such as `smoke.answer`. The `Description` or the `Label` of a button is for that button alone.
 
 ## A field at a fixed place
 

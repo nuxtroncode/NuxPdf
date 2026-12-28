@@ -182,13 +182,10 @@ Where pages break around a paragraph:
   Only the last of them is kept: it is on the page where the text after them starts. A run that fits
   on a page stays together where what follows needs a page for itself. In a table cell this holds
   where each of the paragraphs fits on a page.
-- In the text of a section, a heading in such a run still has at least the start of its text on its page,
-  where a page has room for both. The text is divided beneath the heading. A text too short to be divided
-  stays with the heading, and the block it is kept with goes on without it. Headings beneath one another
-  stay together above the start of their text where a page has room for that.
-- Not in a table cell: there a heading can stand alone at the foot of a page, above text that is itself kept
-  with the next block and is too long for a page together with that block and the heading. Leave
-  `KeepWithNext` off on such a text, and the heading stays with its start.
+- A heading in such a run still has at least the start of its text on its page, where a page has room for
+  both. The text is divided beneath the heading. A text too short to be divided stays with the heading, and
+  the block it is kept with goes on without it. Headings beneath one another stay together above the start
+  of their text where a page has room for that, and in a table cell that starts with them where half a page has.
 - Blank space (`AddSpacer`), a rule (`AddHorizontalLine`), a text frame and a paragraph without text between
   the paragraph and the next block do not end that: a heading stays on the page of its text though one of
   them stands between the two, in a table cell too. Where the heading cannot be kept, because what
@@ -197,13 +194,15 @@ Where pages break around a paragraph:
   follows them that the heading could be kept with (the section ends, a page break follows, or something
   that needs the page for itself), they move no heading: it stays where it fits.
 - A kept paragraph that fits on one page with that start moves to the next page whole when it does
-  not fit beneath what is on the page. In the text of a section, one that has no room on a page together
-  with that start and the heading above it starts beneath the heading instead.
+  not fit beneath what is on the page. One that has no room on a page together with that start and the
+  heading above it starts beneath the heading instead.
 - A longer one fills each page. When the next block cannot start beneath its end, its last two lines go
   to the next page with that block (its last line, if `WidowControl` is off).
 - Kept paragraphs that are taller than a page together are kept two at a time: a paragraph that does
   not fit on a page with the whole of the next sends its last two lines over with it. A page of such a
-  chain can end with room to spare.
+  chain can end with room to spare. In the text of a section one paragraph above a kept one of almost a page
+  stays with its start: the long one is divided where the next block has no room with both. In a table cell it is not, and
+  the paragraph above can be parted from it.
 
 ## Borders and padding
 

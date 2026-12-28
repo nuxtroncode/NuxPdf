@@ -82,7 +82,7 @@ public abstract class FormField : Block
     /// </summary>
     /// <remarks>
     /// Give one in the cell of a table, where the field stands alone. That of a radio button is about this button; the group has the text
-    /// before the first of its buttons in the line. Between a button and a field of another name, a tab or two spaces divide the text of the one from that of the other.
+    /// before the first of its buttons in the line, and where there is none its <see cref="Name"/>. Between a button and a field of another name, a tab or two spaces divide the text of the one from that of the other.
     /// </remarks>
     public string? Description { get; set; }
 

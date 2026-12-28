@@ -965,7 +965,8 @@ public sealed class PdfGraphics : IDisposable
     /// <param name="type">The kind of barcode, such as <see cref="BarcodeType.Code128"/>.</param>
     /// <param name="x">The left edge of the rectangle.</param>
     /// <param name="y">The top edge of the rectangle.</param>
-    /// <param name="width">How wide the rectangle is.</param>
+    /// <param name="width">How wide the rectangle is, with the light space at both sides. 200 points are enough for 12 letters and
+    /// digits as Code 128, and 121 for the number of a product, on a label printer too.</param>
     /// <param name="height">How high the rectangle is, with the text.</param>
     /// <param name="showText">Whether the value stands beneath the bars, for people to read.</param>
     /// <exception cref="ArgumentNullException"><paramref name="value"/> is null. Nothing is drawn.</exception>
