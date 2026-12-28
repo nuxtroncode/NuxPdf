@@ -219,7 +219,8 @@ page. `IndependentReader.Read` also returns what the reader printed, for a failu
 
 Which reader runs depends on the machine:
 
-- **In CI:** Apache PDFBox. The workflow sets `NUXPDF_PDFBOX_JAR` to the downloaded jar and
+- **In CI:** Apache PDFBox. GitHub keeps the jar between the runs, and its checksum is checked each
+  time. The workflow sets `NUXPDF_PDFBOX_JAR` to it and
   `NUXPDF_REQUIRE_INDEPENDENT_READER` to 1, which makes a missing reader a failure. On GitHub
   Actions a missing reader is a failure even without that variable.
 - **On your machine:** PDFBox if you set `NUXPDF_PDFBOX_JAR` yourself (it needs Java). Otherwise
