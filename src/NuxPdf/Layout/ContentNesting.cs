@@ -13,20 +13,23 @@ internal static class ContentNesting
     /// </summary>
     internal const int MaxDepth = 100;
 
-    /// <exception cref="InvalidOperationException">Something holds itself, or is nested too deep, or something in a list is null.</exception>
-    public static void Check(Document document)
+    /// <returns>Whether the text has footnotes.</returns>
+    /// <exception cref="InvalidOperationException">Something holds itself, or is nested too deep, or something in a list is null, or a footnote is where none can be.</exception>
+    public static bool Check(Document document)
     {
+        bool notes = false;
         for (int i = 0; i < document.SectionList.Count; i++)
         {
             if (document.SectionList[i] is not { } section) throw Missing("Section", i, $"the document");
-            if (TooDeep(section.Header.BlockList, 0)) throw Refusal(section.Header, "header", i + 1);
-            if (TooDeep(section.BlockList, 0)) throw Refusal(section, "text", i + 1);
-            if (TooDeep(section.Footer.BlockList, 0)) throw Refusal(section.Footer, "footer", i + 1);
+            if (TooDeep(section.Header.BlockList, 0, "a header", ref notes)) throw Refusal(section.Header, "header", i + 1);
+            if (TooDeep(section.BlockList, 0, null, ref notes)) throw Refusal(section, "text", i + 1);
+            if (TooDeep(section.Footer.BlockList, 0, "a footer", ref notes)) throw Refusal(section.Footer, "footer", i + 1);
         }
+        return notes;
     }
 
-    // What holds itself is without end, so it is always too deep.
-    private static bool TooDeep(List<Block> blocks, int depth)
+    // What holds itself is without end, so it is always too deep. In: what the blocks are in, where that can have no footnotes.
+    private static bool TooDeep(List<Block> blocks, int depth, string? noNotesIn, ref bool notes)
     {
         for (int i = 0; i < blocks.Count; i++)
         {
@@ -40,18 +43,35 @@ internal static class ContentNesting
                 {
                     var cells = (table.RowList[r] ?? throw Missing("Row", r, $"a table")).CellList;
                     for (int c = 0; c < cells.Count; c++)
-                        if (TooDeep((cells[c] ?? throw Missing("Cell", c, $"row {r + 1} of a table")).BlockList, depth + 1)) return true;
+                        if (TooDeep((cells[c] ?? throw Missing("Cell", c, $"row {r + 1} of a table")).BlockList, depth + 1, noNotesIn, ref notes)) return true;
                 }
             }
             else if (block is Paragraph paragraph)
             {
-                for (int t = 0; t < paragraph.TabStopList.Count; t++)
-                    if (paragraph.TabStopList[t] is null) throw Missing("Tab stop", t, $"a paragraph");
+                CheckTabStops(paragraph);
+                if (!paragraph.HasFootnote) continue;
+                if (noNotesIn != null) throw Misplaced(paragraph, noNotesIn);
+                notes = true;
+                foreach (var inline in paragraph.Inlines)
+                {
+                    if (inline.Target is not Footnote note) continue;
+                    CheckTabStops(note.Text);
+                    if (note.Text.HasFootnote) throw Misplaced(note.Text, "another footnote");
+                }
             }
-            else if (block is TextFrame frame && (depth == MaxDepth || TooDeep(frame.Content.BlockList, depth + 1))) return true;
+            else if (block is TextFrame frame && (depth == MaxDepth || TooDeep(frame.Content.BlockList, depth + 1, noNotesIn ?? "a text frame", ref notes))) return true;
         }
         return false;
     }
+
+    private static void CheckTabStops(Paragraph paragraph)
+    {
+        for (int t = 0; t < paragraph.TabStopList.Count; t++)
+            if (paragraph.TabStopList[t] is null) throw Missing("Tab stop", t, $"a paragraph");
+    }
+
+    private static InvalidOperationException Misplaced(Paragraph paragraph, string place) =>
+        new(PdfWarningLog.Say($"The paragraph{(paragraph.PlainText is { Length: > 0 } text ? $" that begins \"{PdfForm.Cut(text)}\"" : "")} has a footnote and is in {place}. Footnotes can be in the text of a section and in the cells of its tables. Put the text of the note in the paragraph, or the paragraph in the text."));
 
     private static InvalidOperationException Missing(string what, int index, FormattableString where) =>
         new(FormattableString.Invariant($"{what} {index + 1} of {FormattableString.Invariant(where)} is null, so the document cannot be laid out. Take it out of the list, or put something in its place."));

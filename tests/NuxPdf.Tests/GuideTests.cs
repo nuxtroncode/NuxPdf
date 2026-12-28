@@ -492,6 +492,13 @@ public static class GuideTests
             foreach (var text in texts.Where(t => t.Value.StartsWith("Entry"))) Close(72 + 26, text.X, 0.01, "the text of every entry starts at the indent");
             foreach (var number in texts.Where(t => t.Value.EndsWith('.') && !t.Value.StartsWith("Entry"))) Close(72 + 26 - 4.4, number.Right, 0.01, "every number ends a gap before it");
         },
+        ["Footnotes"] = run =>
+        {
+            var page = PageContent.Of(run.Open("footnotes.pdf").Pages.Single());
+            var notes = page.Texts.Where(text => text.Size < 9.5 && text.Y > page.Height / 2).ToList();
+            Equal("1Without the boats taken back under the guarantee.2See Leases at example.com3Work began in March.", string.Concat(notes.Select(text => text.Shown == "See" || text.Shown.EndsWith("Leases") || text.Shown.Trim() == "at" ? text.Shown.Trim() + " " : text.Shown.Trim())), "the notes at the foot");
+            Equal(1, page.Lines.Count(line => line.IsHorizontal && Math.Abs(line.Length - 72) < 0.01), "the short line above them");
+        },
         ["TabStops"] = run => Pages(run, "tab-stops.pdf", 1),
         ["LinesToWriteOn"] = run =>
         {
@@ -1392,6 +1399,7 @@ public static class GuideTests
     [InlineData("hello.pdf", null, "Hello, PDF", "Made with NuxPdf.", "Widgets 42")]
     [InlineData("borders.pdf", null, "Ask us about anything that is not clear.", "Signature")]
     [InlineData("lists-and-links.pdf", 1, "which is on page 2.")]
+    [InlineData("footnotes.pdf", null, "Net revenue rose to 59.8 million", "Work began in March.")]
     [InlineData("tab-stops.pdf", null, "Coffee", "3.50", "Centered on 300")]
     [InlineData("styles.pdf", null, "The ridge trail", "Return the way you came.")]
     [InlineData("heading-styles.pdf", null, "Handbook", "Visitors", "Welcome!")]

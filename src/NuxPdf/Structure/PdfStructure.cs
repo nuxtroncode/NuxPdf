@@ -40,6 +40,9 @@ public sealed class PdfStructureElement
     [Experimental(LowLevel.Id, Message = LowLevel.Message)]
     public PdfDictionary? Attributes { get; set; }
 
+    /// <summary>Its identifier, which no other element of the document has. Null for none.</summary>
+    internal string? Id;
+
     internal PdfStructureElement(string type, PdfStructureElement parent) : this(type, parent.Document) => (Parent, _depth) = (parent, parent._depth + 1);
     internal PdfStructureElement(string type, PdfDocument? document) => (Type, Document) = (type, document);
 
@@ -102,6 +105,7 @@ public sealed class PdfStructureTree
         var pages = new HashSet<PdfPage>(doc.Pages);
         var byMcid = new Dictionary<PdfPage, PdfObject[]>();
         var annotEntries = new List<(PdfPage Page, PdfDictionary Annot, PdfRef Element)>();
+        var ids = new SortedDictionary<string, PdfRef>(StringComparer.Ordinal);
         var treeRoot = new PdfDictionary();
         var treeRef = new PdfRef(treeRoot);
 
@@ -189,6 +193,11 @@ public sealed class PdfStructureTree
             if (at.Removed && !at.Something && above is not null) { above.Removed = true; continue; }
             if (first != null) d["Pg"] = first.Ref;
             d["K"] = at.Kids;
+            if (e.Id != null)
+            {
+                d.SetText("ID", e.Id);
+                ids.Add(e.Id, e.Ref);
+            }
             e.Ref.Value = d;
             if (above is null) break;
             above.Kids.Add(e.Ref);
@@ -219,6 +228,7 @@ public sealed class PdfStructureTree
         treeRoot["K"] = new PdfArray(new PdfObject[] { Root.Ref });
         treeRoot["ParentTree"] = new PdfRef(parentTree);
         treeRoot.Set("ParentTreeNextKey", (long)key);
+        if (ids.Count > 0) treeRoot["IDTree"] = new PdfRef(new PdfDictionary { ["Names"] = new PdfArray(ids.SelectMany(id => new PdfObject[] { PdfString.FromText(id.Key), id.Value }).ToArray()) });
         doc.Catalog["StructTreeRoot"] = treeRef;
         doc.Catalog["MarkInfo"] = new PdfDictionary { ["Marked"] = PdfBool.True };
         doc.Catalog.GetOrCreateDict("ViewerPreferences")["DisplayDocTitle"] = PdfBool.True;

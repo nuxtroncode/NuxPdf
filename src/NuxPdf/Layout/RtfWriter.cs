@@ -19,6 +19,7 @@ internal sealed class RtfWriter
     private readonly HashSet<string> _bookmarksWritten = new();
     // The paragraphs of the headers and footers, and whether each is in the text as well, where its bookmarks then are.
     private readonly Dictionary<Paragraph, bool> _repeated = new();
+    private readonly Dictionary<Footnote, Paragraph> _notes = new(); // each footnote as the paragraph it is written as
     private bool _inText; // what is written is the text of a section, and not a header or a footer
 
     public RtfWriter(Document doc) => _doc = doc;
@@ -114,6 +115,12 @@ internal sealed class RtfWriter
             {
                 if (!inText) _repeated[p] = false; else if (_repeated.ContainsKey(p)) _repeated[p] = true;
                 if (p.Bookmark is { } name && (inText || !_bookmarked.ContainsKey(name))) _bookmarked[name] = p;
+                if (p.HasFootnote)
+                    foreach (var note in p.Inlines.Select(inline => inline.Target).OfType<Footnote>())
+                    {
+                        var shown = _notes[note] = note.Text.AsFootnote("", _doc.FontSize * Footnote.Scale, digits: 3);
+                        if (shown.Bookmark is { } its) _bookmarked[its] = shown;
+                    }
             }
             else if (block is TextFrame frame) FindBookmarks(frame.Content.BlockList, inText);
             else if (block is Table table)
@@ -260,7 +267,7 @@ internal sealed class RtfWriter
         // By the specification this word is not used where portrait and landscape sections are mixed: each has its own.
         if (first.Landscape && _doc.SectionList.TrueForAll(section => (section.OwnPageSetup ?? _doc.PageSetup).Landscape)) sb.Append("\\landscape");
         sb.Append("\\margl").Append(Twips(first.Margins.Left)).Append("\\margr").Append(Twips(first.Margins.Right))
-          .Append("\\margt").Append(Twips(first.Margins.Top)).Append("\\margb").Append(Twips(first.Margins.Bottom)).Append("\\widowctrl\n");
+          .Append("\\margt").Append(Twips(first.Margins.Top)).Append("\\margb").Append(Twips(first.Margins.Bottom)).Append("\\widowctrl").Append(_notes.Count > 0 ? "\\ftnbj\n" : "\n");
         sb.Append(body).Append("}\n");
         return sb.ToString();
     }
@@ -556,7 +563,8 @@ internal sealed class RtfWriter
         // of that level, and in none without a level.
         int number = format.Style is { } used ? ParagraphStyleCollection.RtfNumber(used) : 0;
         if (number == 0 || (number <= ParagraphStyleCollection.HeadingLevels && p.OwnOutlineLevel != null)) number = format.OutlineLevel;
-        if (number > 0) sb.Append("\\s").Append(number);
+        // Not in a footnote: LibreOffice then shows it without the font, size and color that are written with it.
+        if (number > 0 && p.Inlines is not [{ Kind: InlineKind.NoteNumber }, ..]) sb.Append("\\s").Append(number);
         if (format.OutlineLevel > 0) sb.Append("\\outlinelevel").Append(format.OutlineLevel - 1);
         ParagraphFormat(sb, format, list);
         sb.Append(' ');
@@ -575,7 +583,7 @@ internal sealed class RtfWriter
         {
             var inline = p.Inlines[n];
             string text = n == last.Inline ? inline.Text.Remove(last.At, last.Length) : inline.Text;
-            var s = inline.Style?.ApplyTo(style) ?? style;
+            var s = inline.Kind == InlineKind.Footnote ? p.StyleOfMark(n, style) : inline.Style?.ApplyTo(style) ?? style;
             if (inline is { Kind: not InlineKind.Text } or { Text.Length: > 0 })
             {
                 if (returned && inline.Kind != InlineKind.LineBreak && !(inline.Kind == InlineKind.Text && inline.Text[0] == '\n')) sb.Append("\\line ");
@@ -594,6 +602,24 @@ internal sealed class RtfWriter
                     sb.Append(Escape(field.InRtf)).Append('}');
                     break;
                 }
+                case InlineKind.Footnote:
+                {
+                    // The word processor gives the number and the place.
+                    if (n > 0 && p.Inlines[n - 1].Kind == InlineKind.Footnote) { sb.Append('{'); RunFormat(sb, s); sb.Append(",}"); }
+                    sb.Append('{');
+                    RunFormat(sb, s);
+                    sb.Append("\\chftn{\\footnote ");
+                    var normal = _doc.BaseTextStyle();
+                    Paragraph(sb, _notes[(Footnote)inline.Target!], normal with { Size = normal.Size * Footnote.Scale }, 0, null, "");
+                    sb.Append("}}");
+                    break;
+                }
+                case InlineKind.NoteNumber:
+                    // LibreOffice drops a tab that stands right after the number, so there is a space between them.
+                    sb.Append('{');
+                    RunFormat(sb, s);
+                    sb.Append(p.Inlines[n + 1].Kind == InlineKind.Tab ? "\\chftn  }" : "\\chftn}");
+                    break;
                 case InlineKind.PageNumber: Field(sb, "PAGE", "1", s); break;
                 case InlineKind.PageCount: Field(sb, _pageCount, "1", s); break;
                 case InlineKind.PageReference: Field(sb, "PAGEREF " + BookmarkFor(inline.Target!) + " \\\\h", "0", s); break;

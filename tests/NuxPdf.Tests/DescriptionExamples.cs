@@ -335,6 +335,18 @@ public static class DescriptionExamples
         #endregion
     }
 
+    public static void AddFootnote()
+    {
+        #region Example
+        // using NuxPdf.Layout;
+        var doc = new Document();
+        doc.AddSection().AddParagraph("Net revenue rose to 59.8 million")
+            .AddFootnote("Without the boats taken back under the guarantee.")
+            .AddText(", and repairs grew for the third year.");
+        doc.Save("revenue.pdf");
+        #endregion
+    }
+
     public static void AddFieldInALine()
     {
         #region Example

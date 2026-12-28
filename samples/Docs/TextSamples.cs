@@ -131,6 +131,33 @@ public static class TextSamples
         #endregion
     }
 
+    public static void Footnotes()
+    {
+        #region Sample: Footnotes
+        var doc = new Document { Title = "Annual report" };
+        var section = doc.AddSection();
+
+        section.AddParagraph("Net revenue rose to 59.8 million")
+            .AddFootnote("Without the boats taken back under the guarantee.")
+            .AddText(", and repairs grew for the third year.");
+
+        // A note with formatting and a link: a paragraph of its own.
+        var note = new Paragraph("See ").AddItalic("Leases")
+            .AddText(" at ").AddLink("example.com", "https://example.com/leases");
+        section.AddParagraph("The lease ends in 2034").AddFootnote(note).AddText(".");
+
+        var table = section.AddTable();
+        table.AddColumn();
+        table.AddColumn();
+        table.AddHeaderRow("Yard", "Boats");
+        // A note in a cell belongs to the paragraph in the cell.
+        var row = table.AddRow("", "26");
+        row[0].AddParagraph("Kiel").AddFootnote("Work began in March.");
+
+        doc.Save("footnotes.pdf");
+        #endregion
+    }
+
     public static void TabStops()
     {
         #region Sample: TabStops

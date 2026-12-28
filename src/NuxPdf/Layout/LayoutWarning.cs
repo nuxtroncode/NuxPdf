@@ -112,6 +112,13 @@ public enum LayoutWarningKind
     /// Given once for each object after the first. <see cref="LayoutWarning.Source"/> is the field.
     /// </summary>
     DuplicateFieldName = 13,
+    /// <summary>
+    /// A footnote (<see cref="Paragraph.AddFootnote(string)"/>) starts on a later page than its mark, because the page of the mark has no room for
+    /// it beneath what has to be there, such as a picture that fills the page or a high row of a table. Nothing of the note is lost. A note
+    /// that starts on the page of its mark and goes on on the next gives no warning. The message has the number of the note and
+    /// both pages. Given once for a note, on the page it starts on. <see cref="LayoutWarning.Source"/> is the <see cref="Paragraph"/> with the mark.
+    /// </summary>
+    FootnoteOnLaterPage = 14,
 }
 
 /// <summary>
@@ -156,7 +163,8 @@ public sealed class LayoutWarning : IEquatable<LayoutWarning>
     /// <see cref="LayoutWarningKind.ColumnTooNarrow"/> it is the <see cref="Table"/>, for
     /// <see cref="LayoutWarningKind.HeaderOrFooterTooTall"/> the <see cref="Section"/>, for
     /// <see cref="LayoutWarningKind.TextFrameTooSmall"/> the <see cref="TextFrame"/>, for
-    /// <see cref="LayoutWarningKind.BarcodeTooSmall"/> the <see cref="QrCodeBlock"/> or the <see cref="BarcodeBlock"/>. For
+    /// <see cref="LayoutWarningKind.BarcodeTooSmall"/> the <see cref="QrCodeBlock"/> or the <see cref="BarcodeBlock"/>, for
+    /// <see cref="LayoutWarningKind.FootnoteOnLaterPage"/> the <see cref="Paragraph"/> with the mark. For
     /// <see cref="LayoutWarningKind.MissingCharacter"/>, <see cref="LayoutWarningKind.RightToLeftText"/> and
     /// <see cref="LayoutWarningKind.MissingBookmark"/> it is null.
     /// </summary>

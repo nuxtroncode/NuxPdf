@@ -126,7 +126,7 @@ Each page of the guide is about one task, with whole programs that the tests run
 ## Known limits
 
 **Not in NuxPdf:** HTML to PDF, reading the text of a PDF, turning a page into a picture, digital signatures, PDF/A,
-charts, barcodes other than QR code, Code 128, EAN-13 and UPC-A, footnotes, and text in several columns.
+charts, barcodes other than QR code, Code 128, EAN-13 and UPC-A, and text in several columns.
 
 **Text**
 
