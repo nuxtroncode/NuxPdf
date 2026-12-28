@@ -1037,7 +1037,7 @@ public sealed class Document
             // What is carried counts only where something follows that it can be carried to. A chain that ends with
             // it (at a page break, at the end, before something that needs the page for itself) ends with the first
             // carried block, which then counts as it does when nothing keeps it: blank space moves no heading.
-            (double Height, Fragment? Last, bool Links, bool Long) NextBlocksStart(int b, double above)
+            (double Height, Fragment? Last, bool Links, bool Long) NextBlocksStart(int b, double above, bool heading)
             {
                 double total = 0, room = bottom - top, beforeLastText = 0;
                 Fragment? last = null;
@@ -1084,10 +1084,14 @@ public sealed class Document
                         // More kept text than a page holds is a long chain. So is kept text that fits on a page, but
                         // not with the start of what follows it, where that start fits on a page with the last of the
                         // text. Anything else is what the chain ends before.
+                        // Nor does it end before the text of a heading, which only blank space or a rule parts from it.
+                        links |= heading && text;
                         cut = links && (end is null || total - beforeLastText + start <= room + 0.01);
                         break;
                     }
                     if (text) beforeLastText = total;
+                    // Of the text of a heading its last lines are enough: it is divided for them, so it starts beneath the heading.
+                    if (text && heading && !next[^1].StartsHeading) beforeLastText += start - Fragment.StartOfKept(next, 0, next.Count - 1);
                     total += start;
                     last = end;
                     if (!carried) uncarried = null;
@@ -1096,6 +1100,33 @@ public sealed class Document
                 }
                 if (uncarried is { } alone && !cut) return (alone.Height, alone.Last, links, links && above + alone.Height > room + 0.01);
                 return (total, last, links, links && (cut || above + total > room + 0.01));
+            }
+
+            // Height that a heading in such a long chain needs beneath it, to be on the page where what it is above starts: that
+            // of the headings and the carried blocks between the two, and that start. The second value is the block that starts
+            // there, where it is text that is itself kept with the next, or else -1. Null where nothing follows, or a page
+            // has no room for all of that. Headings beneath one another that have no page together with what they
+            // are above fill their pages: only the last of them stays with it (apart).
+            (double Height, int Text)? StartBeneath(int b, double above, ref bool apart)
+            {
+                double total = 0, room = bottom - top;
+                for (int n = b + 1; n < blocks.Count; n++)
+                {
+                    var next = Layout(n, keep: true);
+                    if (next.Count == 0 || next[0].IsPageBreak) return null;
+                    double start = next[0].TopSpace + Fragment.LeadingKeepHeight(next, 0, out var end);
+                    bool another = end is null && next[^1].StartsHeading, text = end is null && !another && !next[^1].Carried;
+                    if (another && apart) return null;
+                    if (text) start = next[0].TopSpace + Fragment.StartOfKept(next, 0, next.Count - 1);
+                    if (above + total + start > room + 0.01)
+                    {
+                        apart = true;
+                        return null;
+                    }
+                    if (text || end != null) return (total + start, text ? n : -1);
+                    total += start;
+                }
+                return null;
             }
 
             // A new page for the fragment, with the header rows it repeats. Above a row that may be divided they are
@@ -1175,9 +1206,12 @@ public sealed class Document
                 return row > 0 && row == fragments[row].RepeatOnNewPage!.Count && NeverFitsBeneathHeader(fragments[row]) ? row : -1;
             }
 
+            bool headingsApart = false;
+            int textOfHeading = -1; // the block that starts beneath its heading, though it is kept with more than a page holds
             for (int b = 0; b < blocks.Count; b++)
             {
                 var fragments = Layout(b, keep: false);
+                if (fragments.Count > 0 && !fragments[^1].StartsHeading && !fragments[^1].Carried) headingsApart = false;
                 (double Height, Fragment? Last, bool Links, bool Long)? nextStart = null;
                 bool laidOutAgain = false, placedAny = false;
                 // Rows that were given KeepWithNext and fill a page to the last point fit on it, whatever adding up makes of them.
@@ -1214,23 +1248,37 @@ public sealed class Document
                     // was looked at: keeping gives up for each of its blocks but the last of the text, which stays
                     // with what follows the chain. So the chain fills its pages.
                     bool inLong = false;
+                    // But a heading stays with the start of its text, which is then divided, or parts from what follows it.
+                    (double Height, int Text)? text = null;
                     if (keepsWithNextBlock)
                     {
-                        nextStart ??= NextBlocksStart(b, run);
+                        nextStart ??= NextBlocksStart(b, run, f.StartsHeading);
                         run += nextStart.Value.Height;
                         last = nextStart.Value.Last;
                         inLong = nextStart.Value.Long || inLongChain && nextStart.Value.Links;
                         inLongChain |= inLong;
+                        if (inLong && f.StartsHeading) text = StartBeneath(b, f.Height, ref headingsApart);
+                        // Where the chain ends beneath the heading, all that is left of it stays together as a short one does.
+                        if (text is { Text: -1 }) (inLong, text) = (false, null);
+                        if (text != null) textOfHeading = text.Value.Text;
                     }
                     double beneathRun = bottom - y - lead - run, more = MoreToStart(last, beneathRun);
                     bool movesForLeastHeight = more > 0 && MoreForLeastHeight(last, beneathRun) > 0;
                     run += more;
+                    // A heading also stays with the start of its text where the chain is too long only with that room for the row at its end.
+                    if (more > 0 && !inLong && keepsWithNextBlock && f.StartsHeading && run > bottom - top + slack
+                        && StartBeneath(b, f.Height, ref headingsApart) is { Text: >= 0 } beneath)
+                    {
+                        text = beneath;
+                        textOfHeading = beneath.Text;
+                        inLong = inLongChain = true;
+                    }
                     double needed = lead + run;
                     // What it must stay with can never be on one page with it, though the space above it is dropped
                     // at the top of a page: give up keeping them together.
                     // A fragment that can be divided then needs room only to start, as it does without keeping.
                     bool divisible = f.MinimumHeight < f.Height;
-                    bool gaveUp = inLong || run > bottom - top + slack || PageTall(f);
+                    bool gaveUp = inLong || b == textOfHeading && i == 0 || run > bottom - top + slack || PageTall(f);
                     // Rows joined by a cell that spans them, which fit on a page but are kept with more than a page
                     // holds, would be placed one by one from here and part from their cell or run over the bottom.
                     // Where they do not fit beneath what the page holds they become one piece, which moves to the
@@ -1249,7 +1297,7 @@ public sealed class Document
                             continue;
                         }
                     }
-                    if (gaveUp) needed = divisible ? lead + f.MinimumHeight : own;
+                    if (gaveUp) needed = text != null ? lead + f.Height + text.Value.Height : divisible ? lead + f.MinimumHeight : own;
                     // Not where a heading is kept with the table: it would be alone then.
                     if (gaveUp && i == 0 && !atTop && (b == 0 || !endsKept[b - 1]) && HeaderStartsPage(fragments)) needed = double.PositiveInfinity;
 

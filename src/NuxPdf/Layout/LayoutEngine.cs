@@ -361,6 +361,21 @@ internal abstract class Fragment
     /// <summary>The least height that must fit on a page for this fragment to start there.</summary>
     public virtual double MinimumHeight => Height;
 
+    /// <summary>Whether it is a heading, or the first part of one: a paragraph with an outline level.</summary>
+    public virtual bool StartsHeading => false;
+
+    /// <summary>
+    /// Height needed to start a block of text that is kept with the next, without the space above it: the whole of what the
+    /// block holds, and of its last fragment the start.
+    /// </summary>
+    public static double StartOfKept(IReadOnlyList<Fragment> fragments, int from, int to)
+    {
+        double needed = 0;
+        for (int i = from; i <= to; i++) needed += (i == from ? 0 : fragments[i].TopSpace) + (i < to ? fragments[i].Height : 0);
+        double least = fragments[to].MinimumHeight;
+        return needed + least - (least == fragments[to].Height ? fragments[to].TrailingSpace : 0);
+    }
+
     /// <summary>
     /// Height needed to start a run of fragments on a page: everything chained by KeepWithNext plus the
     /// start of the fragment that follows the chain. That fragment, or the page break there, is the last value; it is
@@ -779,6 +794,7 @@ internal sealed class LineFragment : Fragment
     public bool MarkerAlone;
     public List<object>? AnchorKeys;
     public (int Level, Paragraph Heading)? Outline;
+    public override bool StartsHeading => Outline != null;
     /// <summary>
     /// How far above the line a link or a bookmark to it leads: to the top of the box, for the first line of a
     /// paragraph with a border line above it.
@@ -1013,6 +1029,8 @@ internal sealed class BorderedParagraphFragment : Fragment
     public bool WidowControl;
 
     public BorderedParagraphFragment() => SplitEagerly = true;
+
+    public override bool StartsHeading => Lines.Count > 0 && Lines[0].StartsHeading;
 
     private PdfPen? TopPen => StartsParagraph ? Top : null;
     private PdfPen? BottomPen => EndsParagraph ? Bottom : null;
