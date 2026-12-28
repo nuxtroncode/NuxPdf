@@ -300,7 +300,7 @@ public sealed class ImageBlock : Block
 }
 
 // NoteNumber: the number that a footnote starts with, in the paragraph it is laid out as (Paragraph.AsFootnote).
-internal enum InlineKind { Text, PageNumber, PageCount, LineBreak, Tab, PageReference, Field, Footnote, NoteNumber }
+internal enum InlineKind { Text, PageNumber, PageCount, LineBreak, Tab, PageReference, Field, Footnote, NoteNumber, CarriedValue }
 
 /// <summary>
 /// The target of a page number: itself, so that in a cell of a table each finds the page it stands on as a reference
@@ -455,6 +455,8 @@ public sealed class Paragraph : Block
     internal List<Inline> Inlines { get; private set; } = new();
     /// <summary>Whether one of them is the mark of a footnote.</summary>
     internal bool HasFootnote;
+    /// <summary>Whether <see cref="AddCarriedValue"/> was called on it.</summary>
+    internal bool HasCarriedValue;
 
     /// <summary>
     /// Makes a paragraph without text, to be filled with <see cref="AddText"/> and the other Add methods.
@@ -775,7 +777,7 @@ public sealed class Paragraph : Block
     // The numbers are what the page numbers, page counts and page references in it show. Without them they are left out.
     private string TextOnOneLine(Func<Inline, int>? numbers)
     {
-        string text = string.Concat(Inlines.Select(i => i.Kind switch { InlineKind.Text => i.Text, InlineKind.LineBreak => "\n", InlineKind.Tab => "\t", InlineKind.Field or InlineKind.Footnote => "", _ => numbers?.Invoke(i).ToString() ?? "" }));
+        string text = string.Concat(Inlines.Select(i => i.Kind switch { InlineKind.Text => i.Text, InlineKind.LineBreak => "\n", InlineKind.Tab => "\t", InlineKind.Field or InlineKind.Footnote or InlineKind.CarriedValue => "", _ => numbers?.Invoke(i).ToString() ?? "" }));
         int at = text.AsSpan().IndexOfAny(Breaks);
         if (at < 0) return text;
         var line = new System.Text.StringBuilder(text.Length);
@@ -930,6 +932,25 @@ public sealed class Paragraph : Block
     /// of several in one file.
     /// </summary>
     public Paragraph AddPageCount(TextStyle? textStyle = null) { Inlines.Add(new Inline(InlineKind.PageCount, "", textStyle, null)); return this; }
+    /// <summary>
+    /// Inserts, in a <see cref="Table.AddCarriedForwardRow"/> or a <see cref="Table.AddBroughtForwardRow"/>, the value the table has come to where
+    /// the page ends: that of the last row above with <see cref="TableRow.CarriedValues"/>, as the program wrote it there. Before the
+    /// first such row, and where that row has no value with this index, it shows nothing. Returns the paragraph, so that calls can be chained.
+    /// </summary>
+    /// <param name="index">Which of the values of a row, from 0.</param>
+    /// <param name="textStyle">How it differs from the paragraph's text; null for text that looks like the rest.</param>
+    /// <remarks>
+    /// Anywhere else it is refused when the document is laid out: <see cref="Document.Render"/>, the Save methods and <see cref="Document.ToRtf"/>
+    /// throw <see cref="InvalidOperationException"/>.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is below 0.</exception>
+    public Paragraph AddCarriedValue(int index = 0, TextStyle? textStyle = null)
+    {
+        if (index < 0) throw new ArgumentOutOfRangeException(nameof(index), index, "The values of a row are counted from 0.");
+        Inlines.Add(new Inline(InlineKind.CarriedValue, "", textStyle, null, index));
+        HasCarriedValue = true;
+        return this;
+    }
     /// <summary>
     /// Goes on with the text on a new line of the same paragraph, without the space between paragraphs. Returns the
     /// paragraph, so that calls can be chained.
@@ -1820,6 +1841,18 @@ public sealed class TableRow
     /// </example>
     public bool KeepWithNext { get; set; }
 
+    /// <summary>
+    /// What the table has come to with this row, such as the balance after a payment, for the <see cref="Table.AddCarriedForwardRow"/> of
+    /// a page that ends beneath it and the <see cref="Table.AddBroughtForwardRow"/> of the next. Empty from the start.
+    /// <para>
+    /// The program adds up and writes the numbers; they are shown as they are. <see cref="Paragraph.AddCarriedValue"/> shows one by its index: a table with
+    /// a debit and a credit column has two. A row without values, such as the name of a group, leaves what the rows above came to. In a table without those two rows the values do nothing.
+    /// </para>
+    /// </summary>
+    public Collection<string> CarriedValues => CarriedList ?? Interlocked.CompareExchange(ref CarriedList, new(), null) ?? CarriedList;
+    /// <summary>The same, or null where nobody has asked for them.</summary>
+    internal Collection<string>? CarriedList;
+
     /// <summary>The exact height when one is set that can be used.</summary>
     internal double? ExactHeight => Height is { } height && height > 0 && double.IsFinite(height) ? height : null;
 
@@ -1899,17 +1932,21 @@ public class Table : Block
         if (ColumnList.Count > MostColumns)
             throw new InvalidOperationException(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"A table has {ColumnList.Count:N0} columns, and a table has at most 1,000."));
         int most = ColumnList.Count;
-        for (int r = 0; r < RowList.Count; r++)
-        {
-            long covered = 0;
-            foreach (var cell in RowList[r].CellList) covered += cell.ColumnSpan;
-            if (covered > MostColumns)
-                throw new InvalidOperationException(string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                    $"The cells of row {r + 1} of a table cover {covered:N0} columns together, and a table has at most 1,000. Give the cells smaller spans, or split the table."));
-            most = Math.Max(most, (int)covered);
-        }
+        for (int r = 0; r < RowList.Count; r++) Cover(RowList[r], r);
+        if (CarriedForwardRow != null) Cover(CarriedForwardRow, -1);
+        if (BroughtForwardRow != null) Cover(BroughtForwardRow, -2);
         CheckEveryCellHasAColumn(most);
         return most;
+
+        void Cover(TableRow row, int r)
+        {
+            long covered = 0;
+            foreach (var cell in row.CellList) covered += cell.ColumnSpan;
+            if (covered > MostColumns)
+                throw new InvalidOperationException(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"The cells of {(r == -1 ? "the carried forward row" : r == -2 ? "the brought forward row" : $"row {r + 1}")} of a table cover {covered:N0} columns together, and a table has at most 1,000. Give the cells smaller spans, or split the table."));
+            most = Math.Max(most, (int)covered);
+        }
     }
 
     /// <summary>
@@ -2143,6 +2180,68 @@ public class Table : Block
         foreach (var text in cells) r.AddCell(text);
         RowList.Insert(HeaderRowCount++, r);
         return r;
+    }
+
+    /// <summary>The rows of <see cref="AddCarriedForwardRow"/> and <see cref="AddBroughtForwardRow"/>, or null.</summary>
+    internal TableRow? CarriedForwardRow, BroughtForwardRow;
+
+    /// <summary>
+    /// Adds the row that ends each page the table goes on from, such as "Carried forward" with the balance so far, and returns it. It is not
+    /// on the page the table ends on. <see cref="Paragraph.AddCarriedValue"/> in one of its cells shows the value of the last row
+    /// above it, which the program puts into <see cref="TableRow.CarriedValues"/> of each row.
+    /// </summary>
+    /// <param name="cells">A text for each cell; without texts the row is empty, to be filled with <see cref="TableRow.AddCell"/>.</param>
+    /// <remarks>
+    /// <para>
+    /// It is a row like any other, with a look and a height of its own, but it is not in <see cref="Rows"/>, and its <see cref="TableRow.KeepWithNext"/>
+    /// and <see cref="TableRow.CarriedValues"/> do nothing. A row of the table that is divided between two pages counts on the page it starts on.
+    /// Where a page is so low, or a row so tall and in one piece, that there is no room for this row or the brought
+    /// forward row, both are left out between those two pages, and <see cref="Document.Warnings"/> has a <see cref="LayoutWarningKind.ContentClipped"/> warning.
+    /// </para>
+    /// <para>
+    /// In a tagged document it is no part of the table for a screen reader, as a repeated header row is not. RTF output does not have it. A
+    /// table with this row has to be in the text of a section, and the row can have no footnote and no cell that spans rows: <see cref="Document.Render"/>, the
+    /// Save methods and <see cref="Document.ToRtf"/> throw <see cref="InvalidOperationException"/> otherwise.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="cells"/> or one of the texts is null.</exception>
+    /// <exception cref="InvalidOperationException">The table has such a row already.</exception>
+    /// <example>
+    /// <code>
+    /// // using System.Globalization; using NuxPdf.Layout;
+    /// var doc = new Document();
+    /// var table = doc.AddSection().AddTable();
+    /// table.AddHeaderRow("Payment", "Amount", "Balance");
+    /// table.AddCarriedForwardRow("Carried forward", "").AddCell().AddParagraph().AddCarriedValue();
+    /// table.AddBroughtForwardRow("Brought forward", "").AddCell().AddParagraph().AddCarriedValue();
+    /// decimal balance = 0;
+    /// for (int i = 1; i &lt;= 50; i++)
+    /// {
+    ///     balance += 12.5m;
+    ///     string shown = balance.ToString("N2", CultureInfo.InvariantCulture);
+    ///     table.AddRow("Payment " + i, "12.50", shown).CarriedValues.Add(shown);
+    /// }
+    /// doc.Save("payments.pdf");
+    /// </code>
+    /// </example>
+    public TableRow AddCarriedForwardRow(params string[] cells) => AddOnce(ref CarriedForwardRow, "carried", cells);
+
+    /// <summary>
+    /// Adds the row that starts each page the table goes on to, beneath the header rows, such as "Brought forward" with the balance so far, and returns it. It
+    /// is not on the page the table starts on. It shows the same values as the row of <see cref="AddCarriedForwardRow"/> on the page before, and all that is said there holds for it.
+    /// </summary>
+    /// <param name="cells">A text for each cell; without texts the row is empty, to be filled with <see cref="TableRow.AddCell"/>.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="cells"/> or one of the texts is null.</exception>
+    /// <exception cref="InvalidOperationException">The table has such a row already.</exception>
+    public TableRow AddBroughtForwardRow(params string[] cells) => AddOnce(ref BroughtForwardRow, "brought", cells);
+
+    private TableRow AddOnce(ref TableRow? place, string what, string[] cells)
+    {
+        CheckTexts(cells);
+        if (place != null) throw new InvalidOperationException($"The table has a {what} forward row already, and it can have one. Change the row that the first call returned.");
+        var r = new TableRow { Table = this };
+        foreach (var text in cells) r.AddCell(text);
+        return place = r;
     }
 }
 

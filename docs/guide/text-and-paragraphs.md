@@ -752,6 +752,8 @@ borders, tables with spans and borders, images, footnotes, links and bookmarks. 
   built-in family is named together with Arial, Times New Roman or Courier New, whose characters have the same
   widths, as the font to use when it is not installed. The fonts for the characters another one lacks (`WithFallback`) are not named: the
   word processor takes one of its own for these.
+- **Carried forward and brought forward rows** of a [table](tables.md#carried-forward-brought-forward) are left out: only the word
+  processor knows where its pages end.
 - **A table inside a table cell** is written as a nested table of RTF. A program that does not know these
   shows its cells below one another, without borders.
 - **Border lines** are all solid, whatever the dash pattern of the pen, and at most 3.75 points thick, which is

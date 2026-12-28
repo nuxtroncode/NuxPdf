@@ -160,6 +160,7 @@ NuxPdf.Layout.PageSetup.Size: PageSize { get; set; }
 NuxPdf.Layout.PageSetup.new()
 NuxPdf.Layout.PageSetup: sealed class, in NuxPdf
 NuxPdf.Layout.Paragraph.AddBold(string text): Paragraph
+NuxPdf.Layout.Paragraph.AddCarriedValue(int index = 0, TextStyle? textStyle = null): Paragraph
 NuxPdf.Layout.Paragraph.AddCheckBox(string name, bool isChecked = false): Paragraph
 NuxPdf.Layout.Paragraph.AddDropDown(string name, IEnumerable<string> options): Paragraph
 NuxPdf.Layout.Paragraph.AddField(FormField field): Paragraph
@@ -285,6 +286,8 @@ NuxPdf.Layout.TabStop.new(double Position, TabAlignment Alignment = TabAlignment
 NuxPdf.Layout.TabStop.op_Equality(TabStop? left, TabStop? right): static bool
 NuxPdf.Layout.TabStop.op_Inequality(TabStop? left, TabStop? right): static bool
 NuxPdf.Layout.TabStop: sealed record : IEquatable<TabStop>, in NuxPdf
+NuxPdf.Layout.Table.AddBroughtForwardRow(params string[] cells): TableRow
+NuxPdf.Layout.Table.AddCarriedForwardRow(params string[] cells): TableRow
 NuxPdf.Layout.Table.AddColumn(double? width = null, TextAlignment alignment = TextAlignment.Left): TableColumn
 NuxPdf.Layout.Table.AddHeaderRow(params string[] cells): TableRow
 NuxPdf.Layout.Table.AddRow(params string[] cells): TableRow
@@ -328,6 +331,7 @@ NuxPdf.Layout.TableOfContents.new()
 NuxPdf.Layout.TableOfContents: sealed class : Block, in NuxPdf
 NuxPdf.Layout.TableRow.AddCell(string text = "", int columnSpan = 1, int rowSpan = 1): TableCell
 NuxPdf.Layout.TableRow.Background: PdfColor? { get; set; }
+NuxPdf.Layout.TableRow.CarriedValues: Collection<string> { get; }
 NuxPdf.Layout.TableRow.Cells: Collection<TableCell> { get; }
 NuxPdf.Layout.TableRow.Height: double? { get; set; }
 NuxPdf.Layout.TableRow.Item[int index]: TableCell { get; }
@@ -336,13 +340,13 @@ NuxPdf.Layout.TableRow.MinHeight: double { get; set; }
 NuxPdf.Layout.TableRow.TextStyle: TextStyle { get; set; }
 NuxPdf.Layout.TableRow.new()
 NuxPdf.Layout.TableRow: sealed class, in NuxPdf
-NuxPdf.Layout.TextFrame.AddBarcode(string value, BarcodeType type = BarcodeType.Code128, double? width = null, double? height = null, string? altText = null, bool showText = true): BarcodeBlock
 NuxPdf.Layout.TextField.Alignment: TextAlignment? { get; set; }
 NuxPdf.Layout.TextField.Lines: int { get; set; }
 NuxPdf.Layout.TextField.MaxLength: int? { get; set; }
 NuxPdf.Layout.TextField.Value: string? { get; set; }
 NuxPdf.Layout.TextField.new(string name)
 NuxPdf.Layout.TextField: sealed class : FormField, in NuxPdf
+NuxPdf.Layout.TextFrame.AddBarcode(string value, BarcodeType type = BarcodeType.Code128, double? width = null, double? height = null, string? altText = null, bool showText = true): BarcodeBlock
 NuxPdf.Layout.TextFrame.AddImage(PdfImage image, double? width = null, string? altText = null): ImageBlock
 NuxPdf.Layout.TextFrame.AddParagraph(string text = ""): Paragraph
 NuxPdf.Layout.TextFrame.AddParagraph(string text, ParagraphStyle style): Paragraph

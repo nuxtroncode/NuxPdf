@@ -41,9 +41,11 @@ internal sealed class LayoutContext
     public bool NumbersInCells;
     /// <summary>The page whose number the page numbers in cells show, where a paragraph is laid out again for a page (<see cref="NumberedParagraph"/>).</summary>
     public int? NumberInCells;
+    /// <summary>What the carried values show, while a row that has them is laid out (<see cref="CarriedRows"/>).</summary>
+    public IReadOnlyList<string>? Carried;
     private LayoutContext? _again;
     /// <summary>What a paragraph with a page number needs to be laid out again when it is drawn. It does not hold what else this pass found.</summary>
-    public LayoutContext Again => _again is { } again && again.PageCount == PageCount ? again : _again = new LayoutContext { PageCount = PageCount, KnownPages = KnownPages, Document = Document, InCell = true };
+    public LayoutContext Again => _again is { } again && again.PageCount == PageCount && ReferenceEquals(again.Carried, Carried) ? again : _again = new LayoutContext { PageCount = PageCount, Carried = Carried, KnownPages = KnownPages, Document = Document, InCell = true };
     /// <summary>The sections whose header and footer leave no room for the text.</summary>
     public readonly HashSet<Section> WithoutRoom = new();
     /// <summary>The blocks of headers and footers that are the same on every page, laid out for a run and its page count; in a section of <see cref="WithoutRoom"/> as one piece, for all runs alike (0).</summary>
@@ -431,6 +433,7 @@ internal abstract class Fragment
             bool last = !f.KeepWithNext;
             // Asked for once: a table in a cell of a table asks for that of what it holds, and so on down.
             double least = last ? f.MinimumHeight : f.Height;
+            if (last && f.RepeatOnNewPage is CarriedRows rows) least = rows.Start(f, least);
             needed += (j == from ? 0 : f.TopSpace) + (last ? least - (least == f.Height ? f.TrailingSpace : 0) : least);
             if (last) { end = f; return needed; }
         }
@@ -446,8 +449,14 @@ internal abstract class Fragment
     {
         for (int j = from; j < fragments.Count && !fragments[j].IsPageBreak; j++)
         {
-            fragments[j].FindNotes(found, start: !fragments[j].KeepWithNext);
-            if (!fragments[j].KeepWithNext) return;
+            bool last = !fragments[j].KeepWithNext;
+            if (last && CarriedRows.Of(fragments[j]) is { } rows && rows.NeedsRest(fragments[j]))
+            {
+                for (; j < fragments.Count && fragments[j] is TableRowsFragment; j++) fragments[j].FindNotes(found, start: false);
+                return;
+            }
+            fragments[j].FindNotes(found, start: last);
+            if (last) return;
         }
     }
 
@@ -1032,7 +1041,7 @@ internal sealed class LineFragment : Fragment
                     annot = pending.Annot;
                 }
                 if (annot != null && linkTag != null) linkTag.AddAnnotation(g.Page, annot);
-                else if (annot != null && tagged && rc!.Furniture != null) rc.FurnitureLinks.Add(((first.Link, first.Target, first.LinkOf!.Text), g.Page, annot));
+                else if (annot != null && tagged && (rc!.Furniture != null || rc.Repeated)) rc.FurnitureLinks.Add(((first.Link, first.Target, first.LinkOf!.Text), g.Page, annot));
             }
             i = j;
         }
@@ -1835,7 +1844,8 @@ internal sealed class RowFragment : TableRowsFragment
     private string Named(RenderContext rc, int page, bool first = false)
     {
         string text = TextStart();
-        return $"{(first ? "Row" : "row")} {RowNumber} (header rows counted) of a table in {Where(rc)} on page {page}" + (text.Length == 0 ? "" : $", the row that begins \"{text}\",");
+        string row = RowNumber > 0 ? $"{(first ? "Row" : "row")} {RowNumber} (header rows counted)" : $"{(first ? "The" : "the")} {(RowNumber == CarriedRows.Forward ? "carried" : "brought")} forward row";
+        return $"{row} of a table in {Where(rc)} on page {page}" + (text.Length == 0 ? "" : $", the row that begins \"{text}\",");
     }
 
     /// <summary>What the table is in, in the words a warning uses.</summary>
@@ -2414,7 +2424,7 @@ internal static partial class LayoutEngine
         Inline? linkOf = null;
         Inline? LinkOf(Inline inline)
         {
-            if (inline.Link is null && inline.Target is null || inline.Kind == InlineKind.PageNumber) return linkOf = null;
+            if (inline.Link is null && inline.Target is null || inline.Kind is InlineKind.PageNumber or InlineKind.CarriedValue) return linkOf = null;
             return linkOf is null || linkOf.Link != inline.Link || !Equals(linkOf.Target, inline.Target) ? linkOf = inline : linkOf;
         }
         for (int n = 0; n < p.Inlines.Count; n++)
@@ -2452,6 +2462,9 @@ internal static partial class LayoutEngine
                 case InlineKind.PageReference:
                     ctx.UsedPageReferences = true;
                     text = target != null && ctx.KnownPages.TryGetValue(target, out int page) ? page.ToString() : "0";
+                    break;
+                case InlineKind.CarriedValue:
+                    text = ctx.Carried is { } values && (int)target! < values.Count ? values[(int)target] ?? "" : "";
                     break;
                 case InlineKind.Footnote:
                     // Two marks beside one another are no number of two digits.
@@ -3228,11 +3241,13 @@ internal static partial class LayoutEngine
         return a;
     }
 
-    private static List<Fragment> LayoutTable(Table t, double width, LayoutContext ctx, ResolvedStyle inherited, PdfStructureElement? parent)
+    // only: lays out that row alone, in a table of so many columns: the one that is carried forward or brought forward.
+    private static List<Fragment> LayoutTable(Table t, double width, LayoutContext ctx, ResolvedStyle inherited, PdfStructureElement? parent, (TableRow Row, int Number, int Columns)? only = null)
     {
         var result = new List<Fragment>();
-        int columnCount = t.ColumnCount();
-        if (columnCount == 0 || t.RowList.Count == 0) return result;
+        int columnCount = only?.Columns ?? t.ColumnCount();
+        var tableRows = only is { } single ? [single.Row] : t.RowList;
+        if (columnCount == 0 || tableRows.Count == 0) return result;
         var columns = new List<TableColumn>(t.ColumnList);
         while (columns.Count < columnCount) columns.Add(new TableColumn());
 
@@ -3255,25 +3270,38 @@ internal static partial class LayoutEngine
         for (int i = 0; i < columnCount; i++) offsets[i + 1] = offsets[i] + widths[i];
 
         // A header count larger than the table would send spans past the last row.
-        int headerRows = Math.Clamp(t.HeaderRowCount, 0, t.RowList.Count);
+        int headerRows = only is null ? Math.Clamp(t.HeaderRowCount, 0, tableRows.Count) : 0;
         var tableTag = parent?.AddChild("Table");
         var tableStyle = t.TextStyle.ApplyTo(inherited);
         var defaultBorders = t.DefaultBorders();
         var rows = new List<RowFragment>();
-        var minHeights = new double[t.RowList.Count];
-        var exact = new double?[t.RowList.Count]; // the height of each row that has an exact one
+        var minHeights = new double[tableRows.Count];
+        var exact = new double?[tableRows.Count]; // the height of each row that has an exact one
         var covered = new int[columnCount]; // rows still covered by a span from above, per column
         var spanning = new List<(int Row, RowFragment.CellBox Box)>();
         // In a tagged document: the cells that are joined with cells of rows further down, each with the first row it does not reach.
         List<(int End, RowFragment.CellBox Box)>? joinedDown = null;
         List<CutColumn>? cutColumns = null;
 
+        // The rows that are carried forward and brought forward are laid out when a page ends, with its values.
+        CarriedRows? carried = null;
+        if (only is null && (t.CarriedForwardRow ?? t.BroughtForwardRow) != null)
+            carried = new CarriedRows(t, tableStyle.ToFont(), ctx.ImageRoom, (row, number, values) =>
+            {
+                double above = ctx.ImageAbove;
+                (ctx.Carried, ctx.ImageAbove) = (values, 0);
+                var made = (RowFragment)LayoutTable(t, width, ctx, inherited, null, (row, number, columnCount))[0];
+                (ctx.Carried, ctx.ImageAbove) = (null, above);
+                (made.TopSpace, made.CanSplit) = (0, false);
+                return made;
+            });
+
         // What an image without a width in a row beneath the header rows leaves room for: the header rows that are
         // repeated above the row.
         double underHeaders = 0;
-        for (int r = 0; r < t.RowList.Count; r++)
+        for (int r = 0; r < tableRows.Count; r++)
         {
-            var row = t.RowList[r];
+            var row = tableRows[r];
             bool isHeader = r < headerRows;
             if (r == headerRows && !ctx.InCell && !ctx.InFurniture)
             {
@@ -3283,13 +3311,14 @@ internal static partial class LayoutEngine
                     foreach (var c in rows[k].Cells) if (c.RowSpan == 1) content = Math.Max(content, c.ContentHeight);
                     underHeaders += exact[k] ?? Math.Max(minHeights[k], content + 2 * t.CellPadding);
                 }
+                if (carried != null) underHeaders += carried.ForwardHeight + carried.BroughtHeight;
             }
             var rowStyle = row.TextStyle.ApplyTo(tableStyle);
             var frag = new RowFragment { Padding = t.CellPadding, RowTag = tableTag?.AddChild("TR"), SplitEagerly = t.AllowRowsToSplit };
             minHeights[r] = row.MinHeight;
             frag.LeastHeight = row.MinHeight;
             frag.Source = row;
-            frag.RowNumber = r + 1;
+            frag.RowNumber = only?.Number ?? r + 1;
             if ((exact[r] = row.ExactHeight) != null)
             {
                 frag.ExactHeight = exact[r];
@@ -3309,14 +3338,14 @@ internal static partial class LayoutEngine
                 int maxSpan = 1;
                 while (col + maxSpan < columnCount && maxSpan < span && coveredNow[col + maxSpan] == 0) maxSpan++;
                 span = maxSpan;
-                int limit = isHeader ? headerRows : t.RowList.Count;
+                int limit = isHeader ? headerRows : tableRows.Count;
                 int rowSpan = cell is null ? 1 : Math.Clamp(cell.RowSpan, 1, limit - r);
                 var box = new RowFragment.CellBox
                 {
                     X = offsets[col], Width = offsets[col + span] - offsets[col],
                     Background = cell?.Background ?? row.Background,
                     VAlign = cell?.VerticalAlignment ?? VerticalAlignment.Top,
-                    Borders = cell?.Borders ?? defaultBorders[Table.BordersOf(r, headerRows)],
+                    Borders = cell?.Borders ?? defaultBorders[only is { Number: CarriedRows.Forward } ? 2 : Table.BordersOf(r, headerRows)],
                     BordersAtStart = cell?.Borders is null && r > headerRows && t.RowBorder != null ? defaultBorders[1] : null,
                     RowSpan = rowSpan,
                     Column = col + 1,
@@ -3427,8 +3456,8 @@ internal static partial class LayoutEngine
             while (stretched >= r && exact[stretched] != null) stretched--;
             if (stretched >= r) heights[stretched] += need - have;
         }
-        rows[0].WidthFault = fault;
-        var headers = new List<Fragment>();
+        if (only is null) rows[0].WidthFault = fault;
+        var headers = carried ?? new List<Fragment>();
         // Header rows that hold more than an empty page has room for can stand on no page with all of their lines, and
         // nothing could follow a copy of them. They are divided between pages as other rows are, so that no line of
         // them is beneath the page, and are not repeated. Only what they hold counts: a row that is taller than the
@@ -3459,8 +3488,9 @@ internal static partial class LayoutEngine
                 c.Clipped = c.TooTall && c.ContentHeight > c.Height - t.CellPadding + 0.01;
             }
             if (r < headerRows) { headers.Add(frag); frag.KeepWithNext = true; frag.CanSplit = false; }
-            else if (headers.Count > 0) frag.RepeatOnNewPage = headers;
+            else if (headers.Count > 0 || carried != null && r >= keptRows) frag.RepeatOnNewPage = headers;
         }
+        carried?.Take(rows, Math.Max(headerRows, keptRows));
         foreach (var (r, box) in spanning)
         {
             // Rows joined by a span stay on one page where they fit on one. The page breaker makes one piece of
@@ -3473,7 +3503,7 @@ internal static partial class LayoutEngine
         }
         // The last row has no row after it, and a header row is kept in any case.
         for (int r = headerRows; r < rows.Count - 1; r++)
-            if (r < keptRows || t.RowList[r].KeepWithNext) rows[r].KeepWithNext = rows[r].AskedToKeep = true;
+            if (r < keptRows || tableRows[r].KeepWithNext) rows[r].KeepWithNext = rows[r].AskedToKeep = true;
         result.AddRange(rows);
         result[0].TopSpace = t.SpaceBefore;
         result.Add(new GapFragment { Height = t.SpaceAfter, TrailingSpace = t.SpaceAfter });
