@@ -6,7 +6,7 @@ public enum LayoutWarningKind
     /// <summary>
     /// Content was taller than a table row with an exact height (<see cref="TableRow.Height"/>) and was cut off
     /// at the edge of its cell. It is given too for a form field (<see cref="FormField"/>) whose value does not show in full, and for
-    /// one that has no room at all and was left out; <see cref="LayoutWarning.Source"/> is the field then.
+    /// one that has no room at all and was left out, or that runs over the bottom edge of the paper; <see cref="LayoutWarning.Source"/> is the field then.
     /// </summary>
     ContentClipped,
     /// <summary>

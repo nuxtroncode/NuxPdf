@@ -196,12 +196,55 @@ public static class NewFormFieldChangeTests
         Equal("Text abc True 3 4097 2 default | Text own False 3 0 2 default", string.Join(" | ", before));
         pdf.Pages[0].AddField(new PdfRect(200, 10, 90, 18), new TextField("outer.address.street") { Value = "12345" });
         pdf.Pages[0].AddField(new PdfRect(200, 40, 14, 14), new CheckBox("outer.address.home.same"));
+        pdf.Pages[0].AddField(new PdfRect(200, 70, 90, 18), new TextField("outer.address.none"));
+        // A group of buttons of which none is chosen has no value of its own.
+        pdf.Pages[0].AddField(new PdfRect(200, 90, 14, 14), new RadioButton("outer.address.choice", "abc"));
         for (int round = 0; round < 2; round++)
         {
             Equal(string.Join(" | ", before), string.Join(" | ", old.Select(Said)), "the fields that were there are what they were");
             Equal("Text 12345 False   0 ", Said("outer.address.street"));
             Equal("CheckBox Off False    ", Said("outer.address.home.same"));
+            Equal("Text  False   0 ", Said("outer.address.none"));
+            Equal("RadioGroup  False  49152  ", Said("outer.address.choice"));
             pdf = RoundTrip(pdf);
+        }
+    }
+
+    [Theory]
+    [InlineData("", "ReadOnly 5", "free 2")]
+    [InlineData("/Parent 4 0 R", "ReadOnly 5", "ReadOnly 2")]
+    [InlineData("/Parent 5 0 R", "ReadOnly 5", "free 2")]
+    public static void FieldsInDamagedGroupsAreWhatTheyWere(string parentOfSub, string ofFirst, string ofSecond)
+    {
+        // The group "sub" is in "g", and names no parent, or itself. And with the right one, "g" names "sub" as its own, so that the way up is a ring.
+        foreach (bool ring in new[] { false, true })
+        {
+            if (ring && parentOfSub != "/Parent 4 0 R") continue;
+            byte[] file = RawPdf.Build("/Root 1 0 R",
+                "<</Type /Catalog /Pages 2 0 R /AcroForm <</Fields [4 0 R] /DA (/Helv 10 Tf 0 g)>> >>",
+                "<</Type /Pages /Kids [3 0 R] /Count 1>>",
+                "<</Type /Page /Parent 2 0 R /MediaBox [0 0 400 400] /Annots [6 0 R 7 0 R]>>",
+                $"<</T (g) /Kids [5 0 R 6 0 R] /Ff 1 {(ring ? "/Parent 5 0 R" : "/MaxLen 5")}>>",
+                $"<</T (sub) {parentOfSub} /Kids [7 0 R] /MaxLen 2>>",
+                "<</T (a) /FT /Tx /Parent 4 0 R /Type /Annot /Subtype /Widget /Rect [10 10 100 50]>>",
+                "<</T (b) /FT /Tx /Parent 5 0 R /Type /Annot /Subtype /Widget /Rect [10 60 100 100]>>");
+            var pdf = PdfDocument.Open(file);
+            string Said(string name) => $"{(pdf.Form![name].IsReadOnly ? "ReadOnly" : "free")} {pdf.Form[name].MaxLength}";
+            void Same()
+            {
+                Equal(ring ? "ReadOnly 2" : ofFirst, Said("g.a"));
+                Equal(ofSecond, Said("g.sub.b"));
+            }
+            Same();
+            foreach (string name in new[] { "g.new", "g.sub.new" })
+            {
+                pdf.Pages[0].AddField(new PdfRect(200, 10, 90, 18), new TextField(name));
+                Same();
+                Equal("free ", Said(name));
+            }
+            pdf = PdfDocument.Open(pdf.ToArray());
+            Same();
+            foreach (string name in new[] { "g.new", "g.sub.new" }) Equal("free ", Said(name));
         }
     }
 

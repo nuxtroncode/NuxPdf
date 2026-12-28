@@ -144,12 +144,57 @@ public sealed partial class PdfForm
     }
 
     /// <summary>
-    /// What a widget says that <see cref="PdfFormField.SetValue"/> drew in a built-in font: the default appearance it
-    /// had before (/DA), or false where it had none of its own. Its own names the built-in font until the field is set
-    /// again, so that a viewer that draws the field anew has a font for the value. The name begins as one for private
-    /// use has to (ISO 32000-1, Annex E).
+    /// Where a widget that <see cref="PdfFormField.SetValue"/> drew in a built-in font has the default appearance it had before (/DA). Its own names the
+    /// built-in font until the field is set again, so that a viewer that draws the field anew has a font for the value. It is in the drawing itself, as a
+    /// list of properties among the resources (/Properties), which is where the format lets a program keep data of its own (ISO 32000-1, 14.6.2): without an
+    /// entry where the widget had none. It goes with the drawing: a field that another program drew anew stays as that one left it.
     /// </summary>
-    internal const string Before = "XXNuxPdfDA";
+    private const string Before = "DefaultAppearanceBefore";
+    /// <summary>The key of the widget that earlier versions kept it under, or false for none. It is read, and goes when the field is set.</summary>
+    private const string OldBefore = "XXNuxPdfDA";
+
+    /// <summary>Whether a widget has the default appearance from before its built-in font beside its own, and that one, or null where it had none.</summary>
+    internal static bool KeepsBefore(PdfDictionary widget, out PdfString? before)
+    {
+        var kept = KeptIn(PropertiesOf(widget));
+        before = (kept is null ? widget.Get(OldBefore) : kept.Get("DA")) as PdfString;
+        return kept is not null || widget.ContainsKey(OldBefore);
+    }
+
+    /// <summary>What <see cref="Keep"/> wrote into a list of properties, or null. What another program has under the name says something else.</summary>
+    private static PdfDictionary? KeptIn(PdfDictionary? properties) =>
+        properties?.Get(Before) is PdfDictionary kept && kept.Entries.Count == (kept.Get("DA") is PdfString ? 1 : 0) ? kept : null;
+
+    private static PdfDictionary? PropertiesOf(PdfDictionary widget) => (widget.GetDict("AP")?.Get("N") as PdfStream)?.Dictionary.GetDict("Resources")?.GetDict("Properties");
+
+    /// <summary>Changes the default appearance that <see cref="KeepsBefore"/> found.</summary>
+    internal static void ChangeBefore(PdfDictionary widget, PdfString before)
+    {
+        if (KeptIn(PropertiesOf(widget)) is not null) Keep((PdfStream)widget.GetDict("AP")!.Get("N")!, before);
+        else widget[OldBefore] = before;
+    }
+
+    // The resources can be those of other drawings too, so a drawing gets its own.
+    private static void Keep(PdfStream drawing, PdfString? before)
+    {
+        var resources = drawing.Dictionary.GetDict("Resources") is { } known ? new PdfDictionary(known) : new PdfDictionary();
+        var properties = resources.GetDict("Properties") is { } others ? new PdfDictionary(others) : new PdfDictionary();
+        var kept = new PdfDictionary();
+        if (before is not null) kept["DA"] = before;
+        properties[Before] = kept;
+        resources["Properties"] = properties;
+        drawing.Dictionary["Resources"] = resources;
+    }
+
+    /// <summary>Takes it out of the resources of a drawing that is no longer that of a field. Says whether it was there.</summary>
+    internal static bool ForgetBefore(PdfDictionary resources)
+    {
+        if (resources.GetDict("Properties") is not { } known || KeptIn(known) is null) return false;
+        var others = new PdfDictionary(known);
+        others.Remove(Before);
+        if (others.Entries.Count > 0) resources["Properties"] = others; else resources.Remove("Properties");
+        return true;
+    }
 
     /// <summary>The arrows of drop-downs whose value cannot be drawn, so that they have no drawing: the next value has it again.</summary>
     internal readonly Dictionary<PdfDictionary, PdfRef> ArrowsOfUndrawn = new(ReferenceEqualityComparer.Instance);
@@ -179,7 +224,7 @@ public sealed partial class PdfForm
     private static string? StandInOf(PdfDictionary widget)
     {
         // One that SetValue wrote is not long: it is made of one of 1,000 bytes at most.
-        if (!widget.ContainsKey(Before) || widget.Get("DA") is not PdfString { Bytes.Length: <= 2000 } da) return null;
+        if (widget.Get("DA") is not PdfString { Bytes.Length: <= 2000 } da) return null;
         var bytes = da.Bytes.AsSpan();
         int at = bytes.IndexOf("/NuxF-"u8);
         if (at < 0) return null;
@@ -189,7 +234,7 @@ public sealed partial class PdfForm
     }
 
     /// <summary>The default appearance (/DA) of a field or a widget itself: where SetValue drew it in a built-in font, the one from before.</summary>
-    internal static PdfObject? OwnAppearance(PdfDictionary of) => StandInOf(of) is null ? of.Get("DA") : of.Get(Before) as PdfString;
+    internal static PdfObject? OwnAppearance(PdfDictionary of) => StandInOf(of) is not null && KeepsBefore(of, out var before) ? before : of.Get("DA");
 
     private Dictionary<string, HashSet<PdfDictionary>> Standing()
     {
@@ -214,10 +259,10 @@ public sealed partial class PdfForm
 
     /// <summary>
     /// Says on a widget that it was drawn in a built-in font: its default appearance names the font, which the form's
-    /// resources have, and the one it had is kept beside it. A viewer that draws the field anew, because its value is
+    /// resources have, and the one it had is kept in the new drawing. A viewer that draws the field anew, because its value is
     /// edited or because the file asks for it, does it by that font.
     /// </summary>
-    internal void NowIn(string key, PdfDictionary widget, PdfString da)
+    internal void NowIn(string key, PdfDictionary widget, PdfString da, PdfStream drawing)
     {
         DrawnIn(key).Add(widget);
         var binding = _standIns[key].Binding;
@@ -228,7 +273,7 @@ public sealed partial class PdfForm
         var fonts = resources.GetOrCreateDict("Font");
         if (resources["Font"] is PdfDictionary) resources["Font"] = new PdfRef(fonts);
         fonts[key] = binding.Ref;
-        widget[Before] = widget.Get("DA") is PdfString ? widget["DA"]! : PdfBool.False;
+        Keep(drawing, widget.Get("DA") as PdfString);
         widget["DA"] = da;
     }
 
@@ -238,11 +283,10 @@ public sealed partial class PdfForm
     /// </summary>
     internal void AsBefore(PdfDictionary widget)
     {
-        if (!widget.ContainsKey(Before)) return;
-        if (StandInOf(widget) is { } key)
+        if (StandInOf(widget) is { } key && KeepsBefore(widget, out var before))
         {
             var standing = DrawnIn(key);
-            if (widget.Get(Before) is PdfString) widget["DA"] = widget[Before]!; else widget.Remove("DA");
+            if (before is not null) widget["DA"] = before; else widget.Remove("DA");
             standing.Remove(widget);
             if (standing.Count == 0 && _acro.GetDict("DR") is { } resources && resources.GetDict("Font") is { } fonts)
             {
@@ -252,7 +296,7 @@ public sealed partial class PdfForm
                 if (_standIns.TryGetValue(key, out var one)) one.Binding.ForTyping = false;
             }
         }
-        widget.Remove(Before);
+        widget.Remove(OldBefore);
     }
 
     /// <summary>
@@ -276,10 +320,53 @@ public sealed partial class PdfForm
     /// </summary>
     internal void AskNoLonger()
     {
-        if (!_doc.ValuesNotDrawn.None || _doc.AskedViewers is not { } asked) return;
+        if (!_doc.ValuesNotDrawn.None) return;
+        if (_doc.AskedViewers is not { } asked) { AskNoLongerForTheFile(); return; }
         _doc.AskedViewers = null;
         if (asked.Form != _acro || asked.Lists != _doc.FieldListsChanged) return;
         if (asked.Before is null) _acro.Remove("NeedAppearances"); else _acro["NeedAppearances"] = asked.Before;
+    }
+
+    // Of a file that came with the request: whether a value was set where the last one had been left to the viewer, and the places that are
+    // not known to show their value.
+    private bool _drawnAfterAll;
+    private HashSet<PdfDictionary>? _uncertain;
+    private readonly HashSet<PdfDictionary> _drawnHere = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Whether the file asks viewers to draw its fields, and did so before NuxPdf had a reason to.</summary>
+    internal bool CameWithTheRequest => _doc.AskedViewers is null && _acro.Get("NeedAppearances") is PdfBool { Value: true };
+
+    /// <summary>Whether a place of a field with a value has no drawing, though no value was set in it since the file was opened.</summary>
+    internal bool WasLeft(PdfDictionary widget) => widget.GetDict("AP")?.Get("N") is not PdfStream && _doc.ValuesNotDrawn.Of(widget) is null;
+
+    /// <summary>Notes that a place of a field was set, and whether it is drawn. <paramref name="wasLeft"/> is what <see cref="WasLeft"/> said before.</summary>
+    internal void WasSet(PdfDictionary widget, bool drawn, bool wasLeft)
+    {
+        _drawnAfterAll |= wasLeft && drawn;
+        if (drawn) _drawnHere.Add(widget); else _drawnHere.Remove(widget);
+        // One that is not drawn need not be noted: nothing is asked of the list before it is drawn or gone.
+        if (drawn) _uncertain?.Remove(widget);
+    }
+
+    /// <summary>
+    /// A file can come with the request because NuxPdf left a value of it to the viewer in an earlier session, and because another program changed values
+    /// without drawing them. Nothing in the file tells which. So the request goes once the value that was left is drawn, and every other field
+    /// is seen to show its value: in a file with a drawing of which that is not certain it stays. A form from before an import
+    /// (see <see cref="Lost"/>) does not know every field.
+    /// </summary>
+    private void AskNoLongerForTheFile()
+    {
+        if (!_drawnAfterAll || _doc.FormAsRead != this || _acro.Get("NeedAppearances") is not PdfBool { Value: true }) return;
+        if (_uncertain is null)
+        {
+            _uncertain = new(ReferenceEqualityComparer.Instance);
+            foreach (var entry in _entries) entry.AddUncertain(_uncertain);
+            _uncertain.ExceptWith(_drawnHere);
+        }
+        if (_uncertain.Count > 0) return;
+        _acro.Remove("NeedAppearances");
+        (_drawnAfterAll, _uncertain) = (false, null);
+        _drawnHere.Clear();
     }
 
     /// <summary>
@@ -837,7 +924,8 @@ public sealed partial class PdfForm
                 if (Hidden(a) || (shown.TryGetValue(a, out var planned) ? planned : NormalAppearance(a)) is not { } ap || ap.Value is not PdfStream stream) continue;
                 if (a.GetArray("Rect") is not { Count: >= 4 } rect || stream.Dictionary.GetArray("BBox") is not { Count: >= 4 } bbox) continue; // Viewers show no drawing without its box either.
 
-                if (PdfFormField.HasArrow(stream)) stream = (PdfStream)(ap = PdfFormField.WithoutArrow(ap, plain ??= new(ReferenceEqualityComparer.Instance))).Value;
+                bool dropDown = fieldOf.TryGetValue(a, out var its) && its.IsDropDown;
+                if (PdfFormField.HasOfField(stream, dropDown)) stream = (PdfStream)(ap = PdfFormField.WithoutOfField(ap, dropDown, plain ??= new(ReferenceEqualityComparer.Instance))).Value;
                 if (!IsForm(stream)) ap = AsForm(stream, forms ??= new(ReferenceEqualityComparer.Instance));
 
                 // Map the appearance's bounding box (after its own matrix) onto the widget rectangle.
@@ -1058,6 +1146,8 @@ public sealed class PdfFormField
     /// <summary>Whether a widget that was emptied has only its background and border drawn: a drop-down, one with boxes for characters, a turned one.</summary>
     private bool BareWhenEmpty(PdfDictionary widget) => Type == PdfFieldType.Choice
         || (Flags & (1 << 13)) == 0 && ((Flags & (1 << 24)) != 0 || widget.GetDict("MK")?.Get("R") is PdfNumber turn && turn.AsInt % 360 != 0);
+
+    internal bool IsDropDown => Type == PdfFieldType.Choice && (Flags & (1 << 17)) != 0;
 
     /// <summary>Whether the field is a list, of which several rows show, and not a drop-down.</summary>
     private bool IsList => Type == PdfFieldType.Choice && (Flags & (1 << 17)) == 0;
@@ -1298,6 +1388,46 @@ public sealed class PdfFormField
         return WriteAppearance(widget, out why, ref read, takeOver: true);
     }
 
+    /// <summary>Adds the places of this entry of which it is not certain that their drawing shows the value the field has.</summary>
+    internal void AddUncertain(HashSet<PdfDictionary> places)
+    {
+        try
+        {
+            string? value = Value;
+            Choice? read = null;
+            foreach (var widget in Widgets()) if (!Shows(widget, value, ref read)) places.Add(widget);
+        }
+        // A fault in one field is not to stand in the way of setting another.
+        catch (PdfFormatException) { places.Add(_dict); }
+        catch (PdfNotSupportedException) { places.Add(_dict); }
+    }
+
+    private bool Shows(PdfDictionary widget, string? value, ref Choice? read)
+    {
+        var drawing = widget.GetDict("AP")?.Get("N");
+        // A viewer that is asked shows the rich text of a field that has one, and no drawing of NuxPdf does.
+        if (Type == PdfFieldType.Text && (Flags & 1 << 25) != 0 && Inherited("RV") is not null) return false;
+        switch (Type)
+        {
+            case PdfFieldType.CheckBox or PdfFieldType.RadioGroup:
+                if (drawing is not PdfDictionary states || widget.GetName("AS") is not { } state) return false;
+                return value is { Length: > 0 } and not "Off" && states.ContainsKey(value) ? state == value : state == "Off";
+            case PdfFieldType.Text or PdfFieldType.Choice:
+                // Where there is nothing to draw, there is no drawing.
+                bool empty = !IsList && value is not { Length: > 0 };
+                if (drawing is not PdfStream stream) return empty && drawing is null && widget.GetDict("MK") is var look && look?.GetArray("BG") is null && look?.GetArray("BC") is null;
+                string content = Encoding.Latin1.GetString(stream.Decode());
+                // An empty field shows no text, and that of an empty string is none. Any other is certain only where NuxPdf draws the value just so.
+                if (empty) return !System.Text.RegularExpressions.Regex.IsMatch(System.Text.RegularExpressions.Regex.Replace(content.Replace($"/{Arrow} Do", ""), @"(?<!\\|<[^<>]*)(\(\)|<>) Tj", ""), @"T[jJ]|['""]|\bDo\b|\bBI\b");
+                return WriteAppearance(widget, out _, ref read)?.Value is PdfStream again && Encoding.Latin1.GetString(again.Decode()) == content
+                    && Placed(again, "BBox") == Placed(stream, "BBox") && Placed(again, "Matrix") == Placed(stream, "Matrix");
+            case PdfFieldType.PushButton: return drawing is PdfStream;
+            default: return true;
+        }
+        // The numbers as they are in a file.
+        static string? Placed(PdfStream of, string key) => of.Dictionary.GetArray(key) is { } all ? string.Join(' ', all.Items.Select(item => item?.Resolve() is PdfNumber number ? PdfNumber.Format(number.Value) : "?")) : null;
+    }
+
     /// <summary>Draws a field that Plan found is drawn in a built-in font.</summary>
     internal PdfRef? DrawInBuiltIn(PdfDictionary widget, out string? why, ref Choice? read) => WriteAppearance(widget, out why, ref read, builtIn: true);
 
@@ -1439,6 +1569,9 @@ public sealed class PdfFormField
             }
         }
         string? whyNot = WhyNotAllowed(value, options);
+        HashSet<PdfDictionary>? wereLeft = null;
+        bool asked = only is null && _form.CameWithTheRequest;
+        if (asked) foreach (var (entry, w) in places) if (_form.WasLeft(w) && entry.Value is { Length: > 0 }) (wereLeft ??= new(ReferenceEqualityComparer.Instance)).Add(w);
         _form.FieldsChange();
         foreach (var entry in Entries())
         {
@@ -1467,10 +1600,11 @@ public sealed class PdfFormField
                 // A widget without a rectangle is nowhere, so nothing of it can be seen.
                 if (!empty && w.GetArray("Rect") is { Count: >= 4 }) left = entry.CannotDraw(why);
             }
-            else if (entry._standsIn is { } stand) _form.NowIn(stand.Key, w, stand.Appearance);
+            else if (entry._standsIn is { } stand) _form.NowIn(stand.Key, w, stand.Appearance, (PdfStream)ap.Value);
             if (ap is null && ArrowOf(w) is { } arrow) _form.ArrowsOfUndrawn[w] = arrow;
             if (ap is not null) w["AP"] = new PdfDictionary { ["N"] = ap }; else w.Remove("AP");
             _form.LeaveToTheViewer(w, left);
+            if (asked) _form.WasSet(w, left is null, wereLeft?.Contains(w) == true);
             cut |= ap is not null && entry.IsCut && !PdfForm.Hidden(w);
         }
         _form.AskNoLonger();
@@ -2525,19 +2659,35 @@ public sealed class PdfFormField
     /// <summary>
     /// The arrow in the drawing of a drop-down that NuxPdf made, or null. Few viewers show one before somebody clicks. It is a drawing of its own among
     /// the resources, so the drawing itself tells that it has one, also in a file that was saved, and <see cref="SetValue"/> keeps it. A viewer that draws the
-    /// field anew leaves it out. On the page beneath the field it would stay, beside the arrow of a viewer that has its own.
+    /// field anew leaves it out. On the page beneath the field it would stay, beside the arrow of a viewer that has its own. What another program
+    /// has under the name is none: the arrow is known by all that it draws.
     /// </summary>
-    private static PdfRef? ArrowIn(PdfDictionary drawing) => drawing.GetDict("Resources")?.GetDict("XObject")?[Arrow] as PdfRef;
+    private static PdfRef? ArrowIn(PdfDictionary drawing) =>
+        drawing.GetDict("Resources")?.GetDict("XObject")?[Arrow] is PdfRef { Value: PdfStream one } found && _areArrows.GetValue(one, static one => new(IsArrow(one))).Value ? found : null;
 
-    private PdfRef? ArrowOf(PdfDictionary widget) =>
-        widget.GetDict("AP")?.Get("N") is PdfStream drawing ? ArrowIn(drawing.Dictionary) : _form.ArrowsOfUndrawn.GetValueOrDefault(widget);
+    // Many fields have one arrow, which is looked at once.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PdfStream, System.Runtime.CompilerServices.StrongBox<bool>> _areArrows = new();
+
+    private static bool IsArrow(PdfStream one)
+    {
+        if (one.RawData.Length > 200 || one.Dictionary.GetArray("BBox") is not { Count: 4 } box) return false;
+        if (box.Number(0) != 0 || box.Number(1) != 0 || box.Number(2) != ArrowWide || box.Number(3) != ArrowHigh) return false;
+        try { return System.Text.RegularExpressions.Regex.IsMatch(Encoding.Latin1.GetString(one.Decode()), $@"\A[0-9.]+ [0-9.]+ [0-9.]+ {System.Text.RegularExpressions.Regex.Escape(ArrowShape)}\z"); }
+        catch (PdfFormatException) { return false; }
+        catch (PdfNotSupportedException) { return false; }
+    }
+
+    private static readonly string ArrowShape = $"rg 0 {Num(ArrowHigh)} m {Num(ArrowWide)} {Num(ArrowHigh)} l {Num(ArrowWide / 2)} 0 l f";
+
+    private PdfRef? ArrowOf(PdfDictionary widget) => !IsDropDown ? null
+        : widget.GetDict("AP")?.Get("N") is PdfStream drawing ? ArrowIn(drawing.Dictionary) : _form.ArrowsOfUndrawn.GetValueOrDefault(widget);
 
     /// <summary>Gives a widget that has no drawing yet one with nothing but an arrow of this color, by which the drawings that follow have one.</summary>
     internal static void StartWithArrow(PdfDictionary widget, PdfRef arrow) =>
         widget["AP"] = new PdfDictionary { ["N"] = Finish(new StringBuilder(), 0, 0, new PdfDictionary { ["XObject"] = new PdfDictionary { [Arrow] = arrow } }) };
 
     internal static PdfRef ArrowIn(PdfColor color) =>
-        Finish(new StringBuilder($"{Num(color.R)} {Num(color.G)} {Num(color.B)} rg 0 {Num(ArrowHigh)} m {Num(ArrowWide)} {Num(ArrowHigh)} l {Num(ArrowWide / 2)} 0 l f"), ArrowWide, ArrowHigh, null);
+        Finish(new StringBuilder($"{Num(color.R)} {Num(color.G)} {Num(color.B)} {ArrowShape}"), ArrowWide, ArrowHigh, null);
 
     /// <summary>The resources of a drawing with the arrow of the widget, where it has one.</summary>
     private PdfObject? WithArrow(PdfObject? resources, PdfDictionary widget)
@@ -2548,24 +2698,29 @@ public sealed class PdfFormField
         return own;
     }
 
-    internal static bool HasArrow(PdfStream drawing) => ArrowIn(drawing.Dictionary) is not null;
+    /// <summary>Whether a drawing has something that is of use to a field alone: the arrow of a drop-down, or what <see cref="PdfForm.KeepsBefore"/> reads.</summary>
+    internal static bool HasOfField(PdfStream drawing, bool dropDown) =>
+        drawing.Dictionary.GetDict("Resources") is { } of && (dropDown && ArrowIn(drawing.Dictionary) is not null || PdfForm.ForgetBefore(new PdfDictionary(of)));
 
-    /// <summary>The drawing of a drop-down without its arrow, for a page on which there is nothing to choose any more. Many fields can share one.</summary>
-    internal static PdfRef WithoutArrow(PdfRef from, Dictionary<PdfStream, PdfRef> made)
+    /// <summary>The drawing of a field without that, for a page on which there is nothing to choose or to type any more. Many fields can share one.</summary>
+    internal static PdfRef WithoutOfField(PdfRef from, bool dropDown, Dictionary<PdfStream, PdfRef> made)
     {
         var drawing = (PdfStream)from.Value;
         if (made.TryGetValue(drawing, out var known)) return known;
+        var dict = new PdfDictionary(drawing.Dictionary);
+        var resources = new PdfDictionary(dict.GetDict("Resources")!);
+        dict["Resources"] = resources;
+        PdfForm.ForgetBefore(resources);
+        PdfRef Same() => made[drawing] = new PdfRef(new PdfStream(dict, drawing.RawData) { Origin = drawing.Origin, OriginNumber = drawing.OriginNumber, Home = drawing.Home });
+        if (!dropDown || ArrowIn(dict) is null) return Same();
         string content = Encoding.Latin1.GetString(drawing.Decode());
         string without = System.Text.RegularExpressions.Regex.Replace(content, $@"\bq [-0-9. ]+ cm /{Arrow} Do Q ", "");
         // One that another program wrote anew is left as it is.
-        if (without.Length == content.Length) return made[drawing] = from;
-        var dict = new PdfDictionary(drawing.Dictionary);
+        if (without.Length == content.Length) return Same();
         foreach (string key in new[] { "Length", "Filter", "DecodeParms" }) dict.Remove(key);
-        var resources = new PdfDictionary(dict.GetDict("Resources")!);
         var drawings = new PdfDictionary(resources.GetDict("XObject")!);
         drawings.Remove(Arrow);
         if (drawings.Entries.Count > 0) resources["XObject"] = drawings; else resources.Remove("XObject");
-        dict["Resources"] = resources;
         return made[drawing] = new PdfRef(PdfStream.Create(Encoding.Latin1.GetBytes(without), compress: true, dict));
     }
 

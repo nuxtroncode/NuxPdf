@@ -100,9 +100,9 @@ public sealed partial class PdfDocument
             if (!ReferenceEquals(named, appearance)) copy["DA"] = Shared(named);
             // SetValue drew it in a built-in font, and keeps the default appearance it had beside this one. It gets that
             // back, so its names are those of the target too. Without one of its own it had that of its form.
-            if (!copy.ContainsKey(PdfForm.Before)) return;
-            if ((copy.Get(PdfForm.Before) ?? PdfNull.Instance) is var kept && kept is not PdfString && field.Parent is null) kept = _sourceForm!.Get("DA") ?? kept;
-            if (kept is PdfString before) copy[PdfForm.Before] = Renamed(before, (kind, name) => own?.GetDict(kind)?.Get(name) is not null ? name : SoundNameInForm(form, kind, name));
+            if (!PdfForm.KeepsBefore(copy, out var before)) return;
+            if (before is null && field.Parent is null) before = _sourceForm!.Get("DA") as PdfString;
+            if (before is not null) PdfForm.ChangeBefore(copy, Renamed(before, (kind, name) => own?.GetDict(kind)?.Get(name) is not null ? name : SoundNameInForm(form, kind, name)));
         }
 
         /// <summary>As <see cref="NameInForm"/>. If the resource, or something it leads to, was refused, it is asked for again.</summary>

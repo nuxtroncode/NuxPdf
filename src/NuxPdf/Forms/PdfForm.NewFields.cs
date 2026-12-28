@@ -57,18 +57,29 @@ public sealed partial class PdfForm
     /// </summary>
     private static void KeepToItsFields(PdfDictionary group)
     {
+        // In a damaged file the way up can lead back to a group it came through.
         var line = new List<PdfDictionary>();
-        for (PdfDictionary? at = group; at is not null && line.Count < MostLevels; at = at.GetDict("Parent")) line.Add(at);
-        for (int i = line.Count - 1; i >= 0; i--)
-            foreach (string key in HandedDown)
+        PdfDictionary? at = group;
+        for (; at is not null && line.Count < MostLevels && !line.Contains(at); at = at.GetDict("Parent")) line.Add(at);
+        int back = at is null ? -1 : line.IndexOf(at);
+        foreach (string key in HandedDown)
+        {
+            // What the groups above hand down to the one that is looked at, from the top; at the top of a ring it is what comes round.
+            PdfObject? given = null;
+            for (int i = back; i >= 0 && i < line.Count && given is null; i++) given = Own(line[i]);
+            for (int i = line.Count - 1; i >= 0; i--)
             {
-                if (line[i].Get(key) is not { } value) continue;
-                // A list or a long text that many take is one object for all.
-                var given = line[i][key] is PdfRef known ? known : value is PdfNumber or PdfName ? value : new PdfRef(value);
+                given = Own(line[i]) ?? given;
+                if (given is null) continue;
+                // One that names no parent, or another, takes nothing from this group.
                 foreach (var item in line[i].GetArray("Kids")?.Items ?? [])
-                    if (item.Resolve() is PdfDictionary kid && kid.Get(key) is null) kid[key] = given;
-                line[i].Remove(key);
+                    if (item.Resolve() is PdfDictionary kid && ReferenceEquals(kid.GetDict("Parent"), line[i]) && kid.Get(key) is null && !line.Contains(kid)) kid[key] = given;
             }
+            foreach (var one in line) one.Remove(key);
+
+            // A list or a long text that many take is one object for all.
+            PdfObject? Own(PdfDictionary of) => of.Get(key) is not { } value ? null : of[key] is PdfRef known ? known : value is PdfNumber or PdfName ? value : new PdfRef(value);
+        }
     }
 
     private void PutInto(PdfDictionary what, PdfRef reference, string name)

@@ -1,5 +1,6 @@
 using System.Text;
 using NuxPdf;
+using NuxPdf.Layout;
 using NuxPdf.Objects;
 using Xunit;
 using static TestSupport;
@@ -74,6 +75,126 @@ public static class FieldDrawnAfterAllTests
         doc.Form!["f"].SetValue("ok");
         Equal(0, Told(doc), "warnings after an import:");
         True(Asked(doc) is PdfBool { Value: true }, "the imported form came with the request");
+    }
+
+    /// <summary>
+    /// After the file was opened again, nothing says who made the request. It goes with the value that was left, once every other place of a
+    /// field is seen to show its value too.
+    /// </summary>
+    [Theory]
+    [InlineData("ok", false)]
+    [InlineData("\u0141\u00f3d\u017a", false)] // in a built-in font
+    [InlineData(Bad, true)]
+    public static void TheRequestGoesInALaterSession(string value, bool stays)
+    {
+        var doc = PdfDocument.Open(Form());
+        doc.Form!["g"].SetValue("plain");
+        foreach (string name in new[] { "f", "both" }) doc.Form[name].SetValue(Bad);
+        doc = PdfDocument.Open(Encoding.Latin1.GetBytes(Saved(doc)));
+        doc.Form!["both"].SetValue("ok");
+        True(Asked(doc) is PdfBool { Value: true }, "a value is left still");
+        doc.Form["f"].SetValue(value);
+        Equal(stays, Asked(doc) is PdfBool { Value: true }, "the request:");
+        doc = PdfDocument.Open(Encoding.Latin1.GetBytes(Saved(doc)));
+        Equal(stays, Asked(doc) is not null, "and in the file:");
+        Equal($"{value}, plain, ok", string.Join(", ", doc.Form!.Fields.Select(field => field.Value)));
+
+        // One that is the only one left.
+        doc = PdfDocument.Open(Form());
+        doc.Form!["f"].SetValue(Bad);
+        doc = PdfDocument.Open(doc.ToArray());
+        doc.Form!["f"].SetValue(value);
+        Equal(stays, Asked(doc) is PdfBool { Value: true }, "the request for one field:");
+    }
+
+    /// <summary>A drawing that may be that of an older value, as after another program, is what a viewer has to draw anew.</summary>
+    [Theory]
+    [InlineData("stale")]
+    [InlineData("gone")]
+    [InlineData("box")]
+    public static void TheRequestStaysWhereADrawingMayBeOfAnOlderValue(string how)
+    {
+        var doc = PdfDocument.Open(how != "box" ? Form() : Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(Form()).Replace("/FT /Tx /T (g)", "/FT /Btn /T (g) /V /Yes /AS /Off /AP <</N <</Yes 9 0 R>>>>", StringComparison.Ordinal)));
+        if (how != "box") doc.Form!["g"].SetValue("before");
+        doc.Form!["f"].SetValue(Bad);
+        doc.Form["both"].SetValue("ok");
+        if (how == "stale") doc.Form["g"].Dictionary.SetText("V", "after"); else if (how == "gone") doc.Form["g"].Dictionary.Remove("V");
+        doc = PdfDocument.Open(doc.ToArray());
+        doc.Form!["f"].SetValue("ok");
+        True(Asked(doc) is PdfBool { Value: true }, "the request stays");
+        if (how == "box") return;
+        doc.Form["g"].SetValue("anew");
+        Equal(null, Asked(doc), "until that one is set too:");
+    }
+
+    /// <summary>An empty field that NuxPdf drew shows its border and an empty string, which is no text.</summary>
+    [Theory]
+    [InlineData("", false)]
+    [InlineData("(\\() Tj", true)]
+    [InlineData("<41<> Tj", true)] // viewers show an A
+    [InlineData("<20> TL <> Tj () Tj", false)]
+    public static void AnEmptyFieldWithADrawingDoesNotKeepTheRequest(string text, bool stays)
+    {
+        var pdf = new PdfDocument();
+        pdf.AddPage().AddField(new PdfRect(50, 50, 200, 18), new TextField("e") { Value = Bad });
+        pdf.Pages[0].AddField(new PdfRect(50, 90, 200, 18), new TextField("empty"));
+        pdf.Pages[0].AddField(new PdfRect(50, 130, 200, 18), new DropDown("list", ["a"]));
+        if (text.Length > 0)
+        {
+            // One of another program with a text that has the same signs in it.
+            var place = pdf.Form!["empty"].Dictionary;
+            if (place.GetArray("Kids") is { } kids) place = (PdfDictionary)kids.Items[0].Resolve();
+            place["AP"] = new PdfDictionary { ["N"] = new PdfRef(PdfStream.Create(Encoding.Latin1.GetBytes($"/Tx BMC BT /F 9 Tf {text} ET EMC"), compress: true, new PdfDictionary { ["BBox"] = new PdfArray(0, 0, 200, 18) })) };
+        }
+        var doc = PdfDocument.Open(pdf.ToArray());
+        True(Asked(doc) is PdfBool { Value: true }, "a value is left");
+        doc.Form!["e"].SetValue("x");
+        Equal(stays, Asked(doc) is not null, "the request:");
+    }
+
+    /// <summary>The same text in another place, or beside a rich one that a viewer would show, is not what NuxPdf would draw.</summary>
+    [Theory]
+    [InlineData("", false)]
+    [InlineData("BBox", true)]
+    [InlineData("Matrix", true)]
+    [InlineData("RV", true)]
+    [InlineData("RV without its flag", false)]
+    public static void TheRequestStaysWhereTheSameDrawingShowsSomethingElse(string what, bool stays)
+    {
+        var doc = PdfDocument.Open(Form());
+        doc.Form!["g"].SetValue("plain");
+        doc.Form["f"].SetValue(Bad);
+        doc = PdfDocument.Open(doc.ToArray());
+        var field = doc.Form!["g"].Dictionary;
+        var drawing = ((PdfStream)field.GetDict("AP")!.Get("N")!).Dictionary;
+        if (what == "BBox") drawing["BBox"] = new PdfArray(0, 0, 1, 1);
+        if (what == "Matrix") drawing["Matrix"] = new PdfArray(-1, 0, 0, -1, 260, 20);
+        if (what.StartsWith("RV", StringComparison.Ordinal)) field.SetText("RV", "<body><p>more</p></body>");
+        if (what == "RV") field.Set("Ff", 1 << 25);
+        doc = PdfDocument.Open(doc.ToArray());
+        doc.Form!["f"].SetValue("ok");
+        Equal(stays, Asked(doc) is not null, "the request:");
+    }
+
+    /// <summary>Fields that came from another file in between are looked at too.</summary>
+    [Fact]
+    public static void ImportedFieldsAreLookedAtBeforeTheRequestGoes()
+    {
+        var from = PdfDocument.Open(Form(second: "h"));
+        from.Form!["h"].SetValue("before");
+        from.Form["h"].Dictionary.SetText("V", "after");
+        var doc = PdfDocument.Open(Form());
+        doc.Form!["g"].SetValue("before");
+        doc.Form["f"].SetValue(Bad);
+        doc.Form["g"].Dictionary.SetText("V", "after");
+        doc = PdfDocument.Open(doc.ToArray());
+        doc.Form!["f"].SetValue("ok");
+        // This one is of the form as it was before the import.
+        var held = doc.Form["g"];
+        doc.ImportPages(PdfDocument.Open(from.ToArray()));
+        held.SetValue("ok");
+        Equal("ok, after", $"{doc.Form!["g"].Value}, {doc.Form["h"].Value}");
+        True(Asked(doc) is PdfBool { Value: true }, "a field that came shows an older value");
     }
 
     /// <summary>Two entries of one name are one field: the warning goes when it is set, and not before.</summary>
