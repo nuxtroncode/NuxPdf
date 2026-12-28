@@ -560,6 +560,7 @@ NuxPdf.PdfFont.MeasureWidth(string text): double
 NuxPdf.PdfFont.Size: double { get; }
 NuxPdf.PdfFont.SyntheticBold: bool { get; init; }
 NuxPdf.PdfFont.SyntheticItalic: bool { get; init; }
+NuxPdf.PdfFont.WithFallback(params PdfFontFace[] faces): PdfFont
 NuxPdf.PdfFont.new(PdfFontFace face, double size)
 NuxPdf.PdfFont: sealed class, in NuxPdf
 NuxPdf.PdfFontCollection.AddBytes(byte[] font, string? name = null): PdfFontCollection
@@ -612,6 +613,7 @@ NuxPdf.PdfFontFamily.Name: string { get; init; }
 NuxPdf.PdfFontFamily.Regular: PdfFontFace { get; }
 NuxPdf.PdfFontFamily.Times: static PdfFontFamily { get; }
 NuxPdf.PdfFontFamily.Tinos: static PdfFontFamily { get; }
+NuxPdf.PdfFontFamily.WithFallback(params PdfFontFamily[] families): PdfFontFamily
 NuxPdf.PdfFontFamily.new(PdfFontFace regular, PdfFontFace? bold = null, PdfFontFace? italic = null, PdfFontFace? boldItalic = null)
 NuxPdf.PdfFontFamily: sealed class, in NuxPdf
 NuxPdf.PdfFontNotFoundException.ClosestName: string? { get; }

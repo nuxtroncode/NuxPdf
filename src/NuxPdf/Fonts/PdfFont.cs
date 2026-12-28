@@ -407,6 +407,91 @@ public sealed class PdfFont
         Size = GivenNumber.Size(size, "The size of text", nameof(size));
     }
 
+    /// <summary>
+    /// A font that takes what its face lacks from other families, or one of those in a line of the font that was asked for.
+    /// </summary>
+    /// <param name="like">The size, and how the letters look.</param>
+    /// <param name="line">The face whose height the line has.</param>
+    /// <param name="fallback">The families that are asked for a character the face lacks, or null.</param>
+    /// <param name="bold">Whether the bold face of those families is meant.</param>
+    /// <param name="italic">Whether their italic face is.</param>
+    internal PdfFont(PdfFont like, PdfFontFace line, PdfFontFamily[]? fallback, bool bold, bool italic)
+    {
+        (Face, Size, SyntheticBold, SyntheticItalic) = (like.Face, like.Size, like.SyntheticBold, like.SyntheticItalic);
+        _with = new With(line, fallback, bold, italic);
+    }
+
+    // Null for nearly every font.
+    private readonly With? _with;
+    private sealed record With(PdfFontFace Line, PdfFontFamily[]? Fallback, bool Bold, bool Italic);
+    private PdfFontFace Line => _with is null ? Face : _with.Line;
+
+    /// <summary>The families that are asked, in order, for a character the face lacks. Null for none.</summary>
+    internal PdfFontFamily[]? Fallback => _with?.Fallback;
+
+    /// <summary>
+    /// The same font with others for the characters it lacks, to draw and measure with: a name in Japanese or a check mark in a
+    /// text that is otherwise in this font. The others are asked in the order they are given. This font stays as it is.
+    /// </summary>
+    /// <remarks>
+    /// The rules are those of <see cref="PdfFontFamily.WithFallback"/>, which is for the text of a <see cref="Layout.Document"/>.
+    /// The size is that of this font, and <see cref="Face"/>, <see cref="Ascent"/>, <see cref="Descent"/> and
+    /// <see cref="LineHeight"/> stay those of its own face. <see cref="MeasureWidth"/> measures each character in the font it is
+    /// drawn in. Nothing looks for a bold face here: give one with a bold font. <see cref="SyntheticBold"/> and
+    /// <see cref="SyntheticItalic"/> imitate the style in all the faces alike.
+    /// </remarks>
+    /// <param name="faces">The other faces, the one to ask first at the front. They come after those this font has already.
+    /// With none the result is this font.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="faces"/> or one of them is null.</exception>
+    /// <example>
+    /// <code>
+    /// // using NuxPdf;
+    /// var pdf = new PdfDocument();
+    /// var g = pdf.AddPage().Graphics;
+    /// var font = new PdfFont(PdfFontFamily.Arimo.Bold, 28).WithFallback(PdfFontFace.FromFile("fonts/DejaVuSans-Bold.ttf"));
+    /// g.DrawString("Ben Okafor \u2713", font, PdfColor.Black, 72, 72);
+    /// pdf.Save("badge.pdf");
+    /// </code>
+    /// </example>
+    public PdfFont WithFallback(params PdfFontFace[] faces)
+    {
+        ArgumentNullException.ThrowIfNull(faces);
+        foreach (var face in faces) ArgumentNullException.ThrowIfNull(face, nameof(faces));
+        return faces.Length == 0 ? this
+            : new PdfFont(this, Line, [.. Fallback ?? [], .. faces.Select(face => new PdfFontFamily(face))], Fallback is null ? SyntheticBold : _with!.Bold, Fallback is null ? SyntheticItalic : _with!.Italic);
+    }
+
+    /// <summary>The same font at another size.</summary>
+    internal PdfFont At(double size)
+    {
+        var font = new PdfFont(Face, size) { SyntheticBold = SyntheticBold, SyntheticItalic = SyntheticItalic };
+        return _with is null ? font : new PdfFont(font, _with.Line, _with.Fallback, _with.Bold, _with.Italic);
+    }
+
+    /// <summary>The names of the faces that are asked for a character the face lacks, or null where there are none.</summary>
+    internal string[]? FallbackNames() => Fallback?.Select(family => family.Get(_with!.Bold, _with.Italic).Name).Distinct().ToArray();
+
+    /// <summary>
+    /// A text of one line in the parts that each have one font (<see cref="Fonts.FontRuns"/>), in order: this one without its fallback, or one of those.
+    /// </summary>
+    internal IEnumerable<(string Text, PdfFont Font)> Parts(string text)
+    {
+        var fonts = new PdfFont?[Fallback!.Length + 1];
+        PdfFont Of(int k)
+        {
+            if (fonts[k] is { } known) return known;
+            if (k == 0) return fonts[0] = this;
+            var (face, thicker, slanted) = Fallback[k - 1].Resolve(_with!.Bold, _with.Italic);
+            return fonts[k] = new PdfFont(new PdfFont(face, Size) { SyntheticBold = thicker, SyntheticItalic = slanted }, Line, null, false, false);
+        }
+        var taken = Fonts.FontRuns.Divide(text, fonts.Length, (_, k) => Of(k).Face);
+        for (int from = 0, to; from < text.Length; from = to)
+        {
+            to = Fonts.FontRuns.End(taken, from);
+            yield return (text[from..to], Of(taken[from]));
+        }
+    }
+
     /// <summary>Thickens the glyphs to imitate bold when no bold font file is available.</summary>
     public bool SyntheticBold { get; init; }
     /// <summary>Slants the glyphs to imitate italic when no italic font file is available.</summary>
@@ -416,14 +501,14 @@ public sealed class PdfFont
     /// How far the font reaches above the baseline, in points. Text whose top is to be at y has its baseline at y +
     /// Ascent.
     /// </summary>
-    public double Ascent => Face.Ascent * Size;
+    public double Ascent => Line.Ascent * Size;
     /// <summary>How far the font reaches below the baseline, in points, as a positive number.</summary>
-    public double Descent => Face.Descent * Size;
+    public double Descent => Line.Descent * Size;
     /// <summary>
     /// The distance in points from one baseline to the next that the font recommends:
     /// <see cref="PdfFontFace.LineHeightFactor"/> times the size.
     /// </summary>
-    public double LineHeight => Face.LineHeightFactor * Size;
+    public double LineHeight => Line.LineHeightFactor * Size;
 
     /// <summary>The width of a text in points, as it is drawn in one piece: with the font's kerning between its characters.</summary>
     /// <remarks>
@@ -438,6 +523,7 @@ public sealed class PdfFont
     public double MeasureWidth(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
+        if (Fallback is not null && WidthInParts(text) is { } parts) return parts;
         double w = 0;
         int previous = -1;
         foreach (var rune in PdfFontFace.LineEndsAsOne(Face.Joined(text)).EnumerateRunes())
@@ -449,5 +535,14 @@ public sealed class PdfFont
             previous = cp;
         }
         return w * Size;
+    }
+
+    // The width of a text that is drawn in several fonts; null where all of it is in the one face. (A method of its own, so that text
+    // in a font without fallback is measured as fast as ever: most of the time of a layout goes into measuring.)
+    private double? WidthInParts(string text)
+    {
+        if (Face.CanDisplay(text)) return null;
+        var parts = Parts(text).ToList();
+        return parts is [var all] && ReferenceEquals(all.Font, this) ? null : parts.Sum(part => part.Font.MeasureWidth(part.Text));
     }
 }

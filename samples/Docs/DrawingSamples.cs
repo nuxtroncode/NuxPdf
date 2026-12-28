@@ -84,6 +84,25 @@ public static class DrawingSamples
         #endregion
     }
 
+    public static void ANameInAnyScript()
+    {
+        #region Sample: ANameInAnyScript
+        var fonts = new PdfFontCollection().AddFolder("fonts");
+        // A bold face, and the bold face of another family for the characters it lacks.
+        var font = new PdfFont(PdfFontFamily.Arimo.Bold, 28).WithFallback(fonts.GetFace("DejaVu Sans", bold: true));
+
+        var pdf = new PdfDocument();
+        var badge = new PageSize(PdfUnit.Mm(90), PdfUnit.Mm(55));
+        foreach (string name in new[] { "Ada Winter", "Գրիգոր ✓" })
+        {
+            var g = pdf.AddPage(badge).Graphics;
+            // Measured in the fonts that it is drawn in, so it is in the middle.
+            g.DrawString(name, font, PdfColor.Black, (badge.Width - g.MeasureString(name, font).Width) / 2, 85);
+        }
+        pdf.Save("badges.pdf");
+        #endregion
+    }
+
     public static void MeasureAndPlaceText()
     {
         #region Sample: MeasureAndPlaceText

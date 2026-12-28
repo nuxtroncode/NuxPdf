@@ -1,6 +1,6 @@
 ---
 title: Fonts
-description: The three font families that come with NuxPdf, how to register fonts of your own and use them by name, and what the standard PDF fonts cost you.
+description: The three font families that come with NuxPdf, fonts of your own by name, characters from another font, and what the standard PDF fonts cost you.
 order: 60
 ---
 
@@ -403,7 +403,8 @@ font's box for a missing character, and a reader of the file gets no text for it
   `PdfDocument` afterwards is in that document's own `Warnings`, with its page.
 - `face.CanDisplay(text)` tells beforehand whether a font has every character of a text, so a program can
   choose another font. It is true exactly when drawing the text with that font gives no such warning.
-- For names in several scripts, see [the program below](#a-font-that-has-the-characters).
+- To have the character taken from another font, see [below](#characters-from-another-font). The warning then comes only for a character
+  that none of the fonts has, and names them all.
 - The soft hyphen and characters that show nothing of their own, such as the zero-width joiner, the marks
   of direction that come with copied phone numbers and dates, and the variation selectors, are never drawn,
   have no width and are never missing, whatever the font has for them. The Hangul fillers, such as U+3164, are
@@ -417,33 +418,54 @@ font's box for a missing character, and a reader of the file gets no text for it
 - The standard fonts have the characters of Windows-1252 only. Arimo, Tinos and Cousine have Latin, Greek,
   Cyrillic and Vietnamese.
 
-### A font that has the characters
+## Characters from another font
+
+Give a font others to take from what it lacks: a name in another script, a check mark in a table.
 
 ```csharp sample=AFontThatHasTheCharacters
 using NuxPdf;
 using NuxPdf.Layout;
 
 var fonts = new PdfFontCollection().AddFolder("fonts");
-// The first that has every character of a name is taken.
-PdfFontFamily[] families = [PdfFontFamily.Arimo, fonts.GetFamily("DejaVu Sans")];
+// Text in Arimo, and what Arimo lacks from DejaVu Sans. Make the family once and keep it.
+var text = PdfFontFamily.Arimo.WithFallback(fonts.GetFamily("DejaVu Sans"));
 
-var doc = new Document { Title = "Guests", Font = families[0] };
-var section = doc.AddSection();
-foreach (string name in new[] { "Ada Winter", "Գրիգոր", "山田" })
-{
-    // Ask the face that is used: Regular here, Bold for bold text.
-    var family = families.FirstOrDefault(family => family.Regular.CanDisplay(name));
-    if (family is null) Console.WriteLine($"No font has every character of {name}.");
-    section.AddParagraph().AddText(name, new TextStyle { Font = family });
-}
+var doc = new Document { Title = "Guests", Font = text };
+var table = doc.AddSection().AddTable();
+table.AddHeaderRow("Name", "Paid");
+table.AddRow("Ada Winter", "✓");
+table.AddRow("Գրիգոր (Grigor)", "✓");
+table.AddRow("山田", "–");
 doc.Save("guests.pdf");
+
+// Neither font has the Japanese name: there it needs one more.
+foreach (var warning in doc.Warnings) Console.WriteLine(warning.Message);
 ```
 
 It prints:
 
 ```text output=AFontThatHasTheCharacters
-No font has every character of 山田.
+The font Arimo-Regular has no glyph for the character '山' (U+5C71), and neither has its fallback font DejaVuSans. It is first drawn on page 1, as the font's box for a missing character, and a reader of the file gets no text for it. Add a font that has the character to the fallback fonts (PdfFontFamily.WithFallback, or PdfFont.WithFallback for text that is drawn); PdfFontFace.CanDisplay tells beforehand whether a font has every character of a text.
+The font Arimo-Regular has no glyph for the character '田' (U+7530), and neither has its fallback font DejaVuSans. It is first drawn on page 1, as the font's box for a missing character, and a reader of the file gets no text for it. Add a font that has the character to the fallback fonts (PdfFontFamily.WithFallback, or PdfFont.WithFallback for text that is drawn); PdfFontFace.CanDisplay tells beforehand whether a font has every character of a text.
 ```
+
+- `family.WithFallback(other, another)` gives a new family, for `doc.Font`, a `TextStyle` or a named style. The others are asked
+  in this order. For text that is drawn there is `font.WithFallback(face, anotherFace)`: see
+  [Drawing on a page](drawing.md#a-name-in-any-script). Nothing is taken from another font unless you ask for it, and fonts that are installed on
+  the computer are not looked at.
+- A character that the first font has stays in it. One that it lacks comes from the first of the others that has it, with
+  its accents and as the whole of an emoji: what is one character to a reader is never divided between two fonts.
+- A space or a punctuation mark between two characters of one of the other fonts comes from that font too, and so does a bracket whose
+  partner does. So in `山田(太郎) Works` both brackets are from the font of the name, and in `Tanaka (田中)` from the first one.
+- The other fonts change neither the height of a line nor where its letters stand. A glyph that is higher than the
+  first font's line can reach into the line above: set `LineSpacing` then.
+- Bold and italic text has the bold and italic faces of each family, imitated where one has none. With `font.WithFallback` you give
+  the bold face yourself.
+- A font is embedded when a character comes from it, and once. `CanDisplay` is still about one face.
+- A link has one area for each line, whatever fonts are in it. Text can be searched and copied as it was written.
+- A page number, a page count and the mark of a footnote are each in one font, and the dots of a leader are in the first one.
+- What people type into a [form field](make-forms.md) is in the first font alone, as a field has one font. Its label can have the others.
+- [RTF output](text-and-paragraphs.md#rtf-output-is-experimental) names the first font alone, and the word processor chooses for what that lacks.
 
 ## Text written from right to left
 
@@ -497,5 +519,7 @@ NuxPdf draws and measures both as the one character, where the font has it:
 - Tinos, Cousine and some other fonts have one glyph for the space and the no-break space. In a document
   that uses both in such a font, text copied from the PDF has the one that was drawn first in place of the
   other. Arimo has a glyph for each.
-- A character that the font does not have is not taken from another font: it is drawn as the font's box
-  for a missing character, or as `?` in the standard fonts, and warned about.
+- A character that the font does not have is taken from another font only where you [give one](#characters-from-another-font). Without, it is drawn
+  as the font's box for a missing character, or as `?` in the standard fonts, and warned about.
+- Emoji in color: they are drawn in the color of the text, from a font that has them as outlines. The parts of a joined emoji, such as a
+  family, are drawn side by side.

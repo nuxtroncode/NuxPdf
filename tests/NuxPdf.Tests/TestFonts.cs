@@ -112,6 +112,43 @@ internal static class TestFonts
     /// </summary>
     public static byte[] Small() => OutOfCollection(File.ReadAllBytes(TestSupport.Asset("DejaVuSubset.ttc")), 0);
 
+    /// <summary>
+    /// A copy of a font that has the given characters and no others, under another name: each of them looks like one of the
+    /// letters from "A" on. So a text in Japanese can be tested without a font file for it.
+    /// </summary>
+    /// <param name="font">A TrueType file with an OS/2 table.</param>
+    /// <param name="family">The name of the family. The PostScript name is the same without spaces.</param>
+    /// <param name="characters">The characters; those outside the basic plane too.</param>
+    /// <param name="style">Regular or Bold.</param>
+    public static byte[] WithCharacters(byte[] font, string family, string characters, string style = "Regular")
+    {
+        var letters = (NuxPdf.Fonts.TrueTypeFontFace)NuxPdf.PdfFontFace.FromBytes(font);
+        var all = characters.EnumerateRunes().Select(rune => rune.Value).Distinct().Order().ToArray();
+        // A character map in format 12, for Windows and all of Unicode: one group for each character.
+        var map = new byte[12 + 16 + 12 * all.Length];
+        BinaryPrimitives.WriteUInt16BigEndian(map.AsSpan(2), 1);
+        BinaryPrimitives.WriteUInt16BigEndian(map.AsSpan(4), 3);
+        BinaryPrimitives.WriteUInt16BigEndian(map.AsSpan(6), 10);
+        BinaryPrimitives.WriteUInt32BigEndian(map.AsSpan(8), 12);
+        BinaryPrimitives.WriteUInt16BigEndian(map.AsSpan(12), 12);
+        BinaryPrimitives.WriteUInt32BigEndian(map.AsSpan(16), (uint)(map.Length - 12));
+        BinaryPrimitives.WriteUInt32BigEndian(map.AsSpan(24), (uint)all.Length);
+        for (int i = 0; i < all.Length; i++)
+        {
+            BinaryPrimitives.WriteUInt32BigEndian(map.AsSpan(28 + 12 * i), (uint)all[i]);
+            BinaryPrimitives.WriteUInt32BigEndian(map.AsSpan(32 + 12 * i), (uint)all[i]);
+            BinaryPrimitives.WriteUInt32BigEndian(map.AsSpan(36 + 12 * i), (uint)letters.GlyphFor(all[i] < 0x7F ? all[i] : 'A' + i % 26));
+        }
+        int at = (font.Length + 3) & ~3;
+        var copy = new byte[at + map.Length];
+        font.CopyTo(copy, 0);
+        map.CopyTo(copy, at);
+        int record = TableRecord(copy, "cmap");
+        BinaryPrimitives.WriteUInt32BigEndian(copy.AsSpan(record + 8), (uint)at);
+        BinaryPrimitives.WriteUInt32BigEndian(copy.AsSpan(record + 12), (uint)map.Length);
+        return Renamed(copy, family, style, weight: style == "Bold" ? 700 : 400, postScriptName: family.Replace(" ", "") + "-" + style);
+    }
+
     /// <summary>One record of a name table: which name it is, and where its bytes are among the texts.</summary>
     public readonly record struct NameRecord(int Platform, int Encoding, int Language, int Id, int Length, int Offset)
     {

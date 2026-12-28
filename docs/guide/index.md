@@ -18,7 +18,7 @@ One page for each task. Every program on these pages is whole, and the tests of 
 - [Page size, margins, headers and footers](page-setup.md): paper size, landscape pages, margins, headers and footers with page numbers, and sections.
 - [Images](images.md): PNG and JPEG pictures from a file, a stream or bytes, with the description a screen reader needs.
 - [Barcodes and QR codes](barcodes.md): in a document, a table or at a fixed place, how large they have to be, and a payment code on an invoice.
-- [Fonts](fonts.md): the three font families that come with NuxPdf, your own fonts by name, and what happens when a font is not there.
+- [Fonts](fonts.md): the three font families that come with NuxPdf, your own fonts by name, characters from another font, and what happens when a font is not there.
 - [Labels and fixed positions](labels-and-fixed-positions.md): a sheet of labels printed at exact size, boxes of text at fixed positions on a page, and a certificate with its text in the middle of the page.
 - [Drawing on a page](drawing.md): text, lines, shapes and pictures at exact positions, measuring text, links and bookmarks.
 - [Merge, split and stamp existing PDFs](existing-pdfs.md): open PDF files, merge them, take pages out, remove and move pages, take hidden data out before you pass a file on, stamp every page, and open a file you do not trust.

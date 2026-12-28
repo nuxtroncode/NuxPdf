@@ -750,7 +750,8 @@ borders, tables with spans and borders, images, footnotes, links and bookmarks. 
   cells small and in Times.
 - **Fonts** are named in the file, not embedded. A computer without a font shows the text in another. A
   built-in family is named together with Arial, Times New Roman or Courier New, whose characters have the same
-  widths, as the font to use when it is not installed.
+  widths, as the font to use when it is not installed. The fonts for the characters another one lacks (`WithFallback`) are not named: the
+  word processor takes one of its own for these.
 - **A table inside a table cell** is written as a nested table of RTF. A program that does not know these
   shows its cells below one another, without borders.
 - **Border lines** are all solid, whatever the dash pattern of the pen, and at most 3.75 points thick, which is
@@ -784,9 +785,9 @@ borders, tables with spans and borders, images, footnotes, links and bookmarks. 
 - A background color behind a paragraph, a border with rounded corners or a double line, and a padding
   that differs from side to side. For a box with a background, use a table with one cell, or a text
   frame where the box has a fixed place on the page.
-- A character that the font does not have is not taken from another font. It is drawn as the font's box
-  for a missing character, or as `?` in the standard fonts, and `doc.Warnings` names it: see
-  [Fonts](fonts.md#a-character-the-font-does-not-have).
+- A character that the font does not have is taken from another font only where you give one: see
+  [Fonts](fonts.md#characters-from-another-font). Without, it is drawn as the font's box for a missing character, or as `?` in the
+  standard fonts, and `doc.Warnings` names it.
 - Character styles, which format a run of text and not a paragraph. Keep a `TextStyle` object and pass
   it to `AddText`.
 - Named styles for tables, rows and cells. They have a `TextStyle` for the text inside

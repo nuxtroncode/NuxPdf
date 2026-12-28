@@ -1160,9 +1160,17 @@ public static class GuideTests
         },
         ["AFontThatHasTheCharacters"] = run =>
         {
-            Equal("No font has every character of 山田.\n", run.Printed["AFontThatHasTheCharacters"]);
-            var missing = run.Open("guests.pdf").Pages.Single();
-            Equal(2, Count(missing, "Font"), "Arimo for the first name, DejaVu Sans for the Armenian one");
+            string[] printed = run.Printed["AFontThatHasTheCharacters"].TrimEnd('\n').Split('\n');
+            Equal(2, printed.Length, "a warning for each character of the Japanese name");
+            True(printed.All(line => line.StartsWith("The font Arimo-Regular has no glyph for", StringComparison.Ordinal) && line.Contains("neither has its fallback font DejaVuSans.")), "both name the two fonts");
+            var texts = PageContent.Of(run.Open("guests.pdf").Pages.Single()).Texts;
+            Equal("✓|Գրիգոր|✓", string.Join("|", texts.Where(text => text.Font == "DejaVuSans").Select(text => text.Value)));
+        },
+        ["ANameInAnyScript"] = run =>
+        {
+            var pages = run.Open("badges.pdf").Pages.Select(PageContent.Of).ToList();
+            Equal("Arimo-Bold:Ada Winter|DejaVuSans-Bold:Գրիգոր ✓", string.Join("|", pages.SelectMany(page => page.Texts).Select(text => text.Font + ":" + text.Value)));
+            foreach (var page in pages) Near(page.Width / 2, (page.Texts[0].X + page.Texts[^1].Right) / 2, "the name is in the middle");
         },
         ["WithoutTags"] = run => True(run.Open("untagged.pdf").Catalog.GetDict("StructTreeRoot") is null, "the file is not tagged"),
 

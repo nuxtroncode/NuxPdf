@@ -43,7 +43,7 @@ Many documents can be made at the same time. Each public class is of one of thre
   the process uses, and they are safe for the same reason. A different setting is another object:
   `face.WithKerning(false)` gives the font's one face without kerning, the same object whenever and
   on whatever thread it is asked for, and `new PdfFontFamily(regular) { Name = "..." }` names a family
-  when it is made. `FromBytes` copies the array it is given, and a pen copies its dash pattern. The
+  when it is made. `WithFallback` gives a new family or font too. `FromBytes` copies the array it is given, and a pen copies its dash pattern. The
   small values `PdfColor`, `PdfRect`, `PdfSize`, `PageSize`, `Margins`, `TabStop` and `PdfPen` do not change
   either, and neither do a `PdfOpenOptions`, which is set when it is made and can be kept for every
   call to `Open`, and a `PdfWarning`. Static methods and properties can be called from any thread;

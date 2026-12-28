@@ -94,6 +94,32 @@ page.AddLink(area, "https://www.nuxpdf.com");
 pdf.Save("measured.pdf");
 ```
 
+## A name in any script
+
+A character that the font lacks can come from another one:
+
+```csharp sample=ANameInAnyScript
+using NuxPdf;
+
+var fonts = new PdfFontCollection().AddFolder("fonts");
+// A bold face, and the bold face of another family for the characters it lacks.
+var font = new PdfFont(PdfFontFamily.Arimo.Bold, 28).WithFallback(fonts.GetFace("DejaVu Sans", bold: true));
+
+var pdf = new PdfDocument();
+var badge = new PageSize(PdfUnit.Mm(90), PdfUnit.Mm(55));
+foreach (string name in new[] { "Ada Winter", "Գրիգոր ✓" })
+{
+    var g = pdf.AddPage(badge).Graphics;
+    // Measured in the fonts that it is drawn in, so it is in the middle.
+    g.DrawString(name, font, PdfColor.Black, (badge.Width - g.MeasureString(name, font).Width) / 2, 85);
+}
+pdf.Save("badges.pdf");
+```
+
+`DrawString`, `DrawText` and `MeasureString` then go by the same division of the text into fonts, whose rules are in
+[Fonts](fonts.md#characters-from-another-font). `Ascent`, `Descent`, `LineHeight` and the size are those of the first face. Give a bold face
+with a bold font: none is looked for.
+
 ## Text that must fit a box
 
 Wrapped first, then made smaller, and shortened only when the smallest size you allow is too large:

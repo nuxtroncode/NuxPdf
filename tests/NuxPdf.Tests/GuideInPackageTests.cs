@@ -298,9 +298,10 @@ public static class GuideMistakeTests
         True(starts[1].X > 72 && starts[1].Y > 200 && starts[1].Y < 200 + height, "DrawText puts the text inside the box, centred");
     }
 
-    [Fact, Row("That a font is found by the name of one installed on the computer",
+    [Fact, Row("That a font is found by the name of one installed on the computer, or that a character it lacks, such as ✓ or 山, is taken from another one by itself",
         "Installed fonts are never used.", "Built in: `new PdfFont(PdfFontFamily.Arimo.Bold, 12)`, `doc.Font = PdfFontFamily.Tinos`.",
-        """From your files: `new PdfFontCollection().AddFolder("fonts").GetFamily("DejaVu Sans")`, which throws `PdfFontNotFoundException` for a name that is not registered""")]
+        """From your files: `new PdfFontCollection().AddFolder("fonts").GetFamily("DejaVu Sans")`, which throws `PdfFontNotFoundException` for a name that is not registered.""",
+        "A character no font was given for is a box or `?`, and only the warnings say so. Give the fonts to ask: `family.WithFallback(otherFamily)` for a document, `font.WithFallback(otherFace)` for `DrawString`, `DrawText` and `MeasureString`")]
     public static void AFontIsNeverTakenFromTheComputer()
     {
         var fonts = new PdfFontCollection();
@@ -309,6 +310,19 @@ public static class GuideMistakeTests
         Throws<PdfFontNotFoundException>(() => fonts.GetFamily("Arial"));
         fonts.AddFile(Asset("DejaVuSans.ttf"));
         Equal("DejaVu Sans", fonts.GetFamily("DejaVu Sans").Name, "the family is found by the name the font file gives it;");
+
+        var dejaVu = PdfFontFamily.FromFiles(Asset("DejaVuSans.ttf"));
+        foreach (var (family, warnings) in new[] { (PdfFontFamily.Arimo, 1), (PdfFontFamily.Helvetica, 1), (PdfFontFamily.Arimo.WithFallback(dejaVu), 0), (PdfFontFamily.Helvetica.WithFallback(dejaVu), 0) })
+        {
+            var doc = new Document { Font = family };
+            doc.AddSection().AddParagraph("Paid \u2713");
+            var pdf = doc.Render();
+            Equal(warnings, doc.Warnings.Count, "warnings of the document;");
+            Equal(warnings == 0 ? 2 : 1, PageContent.OfAll(pdf.ToArray())[0].Texts.Count, "a run for each font;");
+        }
+        var font = new PdfFont(PdfFontFamily.Arimo.Regular, 11);
+        var g = new PdfDocument().AddPage().Graphics;
+        Near(g.MeasureString("Paid ", font).Width + g.MeasureString("\u2713", new PdfFont(dejaVu.Regular, 11)).Width, g.MeasureString("Paid \u2713", font.WithFallback(dejaVu.Regular)).Width);
     }
 
     [Fact, Row("That the parts of a color go from 0 to 255, or that a fill is an object of a kind of its own",
