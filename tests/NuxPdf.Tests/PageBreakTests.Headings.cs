@@ -876,6 +876,36 @@ public static partial class PageBreakTests
         }
     }
 
+    // ---- kept text of almost a page beneath a line that is kept with it (NUXPDF-225) ---------------------------------
+
+    [Theory]
+    [InlineData(false, "text")]
+    [InlineData(true, "text")]
+    [InlineData(false, "table")]
+    public static void KeptTextOfAnyLengthIsOnThePageOfTheLineAboveItAndEndsWithWhatFollows(bool borders, string after)
+    {
+        // One length after the other, past that of a page: at some the text and what follows it fit on a page only without the line above.
+        for (int lines = 36; lines <= 60; lines++)
+        {
+            foreach (int above in new[] { 0, 1, 10, 47 })
+            {
+                var doc = Doc(out var s);
+                if (above > 0) s.AddParagraph(Lines("A", above));
+                s.AddParagraph("P001").KeepWithNext = true;
+                var text = s.AddParagraph(Lines("K", lines));
+                text.KeepWithNext = true;
+                if (borders) text.Borders = Borders.All(Pen);
+                if (after == "table") s.AddTable().AddRow("N001"); else s.AddParagraph("N001");
+                s.AddParagraph(Lines("Z", 3));
+                var pages = Pages(doc);
+                string found = $"{lines} kept lines, {above} lines above: {Where(pages, "A", "P", "K", "N", "Z")}";
+                True(pages.Any(page => page.AllText.Contains("P001 K001 K002")), found);
+                True(pages.Any(page => page.AllText.Contains($"K{lines - 1:000} K{lines:000} N001")), found);
+                AllOnce(pages, Bottom, ("A", above), ("P", 1), ("K", lines), ("N", 1), ("Z", 3));
+            }
+        }
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
