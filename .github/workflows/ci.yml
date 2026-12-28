@@ -126,11 +126,32 @@ jobs:
             echo "NUXPDF_PDFBOX_JAR=$jar"
             echo "NUXPDF_REQUIRE_INDEPENDENT_READER=1"
           } >> "$GITHUB_ENV"
+      - name: Get ZXing, which reads the codes of the tests back
+        if: matrix.part == 'rest'
+        shell: bash
+        env:
+          ZXING_VERSION: 3.5.4
+          # Of the file on Maven Central, which publishes only its MD5 and SHA-1 beside it. Both agreed with the file this was taken from.
+          ZXING_SHA256: 71de5d89341b5fcf5dd89da7f44e84d825d0e084cdf3ec77c9abe26b0f0ceb13
+        run: |
+          jar="$RUNNER_TEMP/zxing-core-$ZXING_VERSION.jar"
+          curl --fail --silent --show-error --location --retry 3 --output "$jar" \
+            "https://repo1.maven.org/maven2/com/google/zxing/core/$ZXING_VERSION/core-$ZXING_VERSION.jar"
+          actual=$(sha256sum < "$jar" | cut -d' ' -f1)
+          if [ "$actual" != "$ZXING_SHA256" ]; then
+            echo "::error::ZXing's core-$ZXING_VERSION.jar does not match the pinned SHA-256. Got $actual"
+            exit 1
+          fi
+          echo "NUXPDF_ZXING_JAR=$jar" >> "$GITHUB_ENV"
       - run: dotnet build -c Release ${{ env.VERSION_PROPERTY }}
       - name: Install qpdf, the independent checker of the files
         if: runner.os == 'Linux'
         # For the PDFs the tests save, and in the job of the packages for the samples.
         run: sudo apt-get update && sudo apt-get install -y qpdf
+      - name: Install ZBar, which reads the codes of the tests a second time
+        if: runner.os == 'Linux' && matrix.part == 'rest'
+        # A program that is run and nothing else: no package of NuxPdf holds any of it.
+        run: sudo apt-get install -y --no-install-recommends zbar-tools
       - name: Tests
         if: matrix.part != 'packages'
         # Fails when a test fails, when a test is in no part or in two, and when the part runs no test or does not

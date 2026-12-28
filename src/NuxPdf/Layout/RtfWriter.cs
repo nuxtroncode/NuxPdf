@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using NuxPdf.Barcodes;
 
 namespace NuxPdf.Layout;
 
@@ -369,13 +370,37 @@ internal sealed class RtfWriter
                 case ImageBlock im:
                 {
                     var (w, h) = im.SizeIn(width);
-                    sb.Append("\\pard").Append(Place(depth)).Append(AlignWord(im.Alignment)).Append("\\sb").Append(Twips(im.SpaceBefore)).Append("\\sa").Append(Twips(im.SpaceAfter))
-                      .Append("{\\pict").Append(im.Image.IsJpeg ? "\\jpegblip" : "\\pngblip")
-                      .Append("\\picw").Append(im.Image.PixelWidth).Append("\\pich").Append(im.Image.PixelHeight)
-                      .Append("\\picwgoal").Append(Twips(w)).Append("\\pichgoal").Append(Twips(h)).Append('\n');
-                    var hex = Convert.ToHexString(im.Image.ToFile().Span);
-                    for (int k = 0; k < hex.Length; k += 128) sb.Append(hex, k, Math.Min(128, hex.Length - k)).Append('\n');
-                    sb.Append('}').Append(end).Append('\n');
+                    Picture(sb, depth, im.Alignment, im.SpaceBefore, im.SpaceAfter, im.Image.IsJpeg, im.Image.PixelWidth, im.Image.PixelHeight, w, h, im.Image.ToFile().Span);
+                    sb.Append(end).Append('\n');
+                    break;
+                }
+                case QrCodeBlock qr:
+                {
+                    // Word processors show no drawing that all of them know, so the code is a picture.
+                    double size = qr.SizeIn(width);
+                    int border = qr.Border, across = qr.Code.Size + 2 * border;
+                    var (file, pixels, _) = CodePicture.Png(across, across, (x, y) => qr.Code.IsDark(x - border, y - border));
+                    Picture(sb, depth, qr.Alignment, qr.SpaceBefore, qr.SpaceAfter, false, pixels, pixels, size, size, file);
+                    sb.Append(end).Append('\n');
+                    break;
+                }
+                case BarcodeBlock bar:
+                {
+                    // The bars are a picture, all of one height, and the value is a line of text beneath them.
+                    var (w, h) = bar.SizeIn(width);
+                    double module = w / bar.Bars.Width, size = bar.ShowText ? bar.Bars.TextSize(module, h) : 0;
+                    h -= bar.Bars.TextRoom(size);
+                    var dark = new bool[bar.Bars.Width];
+                    foreach (var one in bar.Bars.All) Array.Fill(dark, true, one.At, one.Width);
+                    var (file, across, down) = CodePicture.Png(dark.Length, 1, (x, _) => dark[x]);
+                    Picture(sb, depth, bar.Alignment, bar.SpaceBefore, bar.SpaceAfter, false, across, down, w, h, file);
+                    if (bar.ShowText)
+                    {
+                        sb.Append("\\line{");
+                        RunFormat(sb, style with { Size = Math.Max(1, size), Color = PdfColor.Black, Bold = false, Italic = false, Underline = false, Shift = 0 });
+                        sb.Append(EscapeLine(CodeSize.Shown(bar.Value, bar.Value.Length))).Append('}');
+                    }
+                    sb.Append(end).Append('\n');
                     break;
                 }
             }
@@ -390,6 +415,18 @@ internal sealed class RtfWriter
             if (!IsBlank(blocks[i])) _firstPageIsBlank = false;
         }
         if (cellEnd && blocks.Count == 0) sb.Append("\\pard").Append(Place(depth)).Append(CellEnd(depth)).Append('\n');
+    }
+
+    /// <summary>Begins a paragraph with a picture in it, given as a PNG or a JPEG file.</summary>
+    private void Picture(RtfText sb, int depth, TextAlignment alignment, double before, double after, bool jpeg, int pixelWidth, int pixelHeight, double width, double height, ReadOnlySpan<byte> file)
+    {
+        sb.Append("\\pard").Append(Place(depth)).Append(AlignWord(alignment)).Append("\\sb").Append(Twips(before)).Append("\\sa").Append(Twips(after))
+          .Append("{\\pict").Append(jpeg ? "\\jpegblip" : "\\pngblip")
+          .Append("\\picw").Append(pixelWidth).Append("\\pich").Append(pixelHeight)
+          .Append("\\picwgoal").Append(Twips(width)).Append("\\pichgoal").Append(Twips(height)).Append('\n');
+        var hex = Convert.ToHexString(file);
+        for (int k = 0; k < hex.Length; k += 128) sb.Append(hex, k, Math.Min(128, hex.Length - k)).Append('\n');
+        sb.Append('}');
     }
 
     private bool _carried;     // the paragraph being written has no text and follows one that is kept with the next

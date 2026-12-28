@@ -991,6 +991,9 @@ internal static class PngReader
         return false;
     }
 
+    /// <summary>The checksum of a part of a file, as the chunks of a PNG file have it.</summary>
+    internal static uint Crc(byte[] file, int from, int to) => Crc(CrcTable, file, from, to);
+
     // Compiled for good at once, as all that looks at every byte here: a program that loads a few pictures would run
     // it unoptimised for most of them. It is a method of its own, and short, so that compiling it takes little.
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]

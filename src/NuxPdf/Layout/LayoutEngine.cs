@@ -1,4 +1,5 @@
 using System.Text;
+using NuxPdf.Barcodes;
 using NuxPdf.Objects;
 
 namespace NuxPdf.Layout;
@@ -443,11 +444,13 @@ internal sealed class RuleFragment : Fragment
     }
 }
 
-internal sealed class ImageFragment : Fragment
+/// <summary>Something that is shown as one picture: a figure for screen readers where it has a tag, and decoration where it has none.</summary>
+internal abstract class PictureFragment : Fragment
 {
-    public required PdfImage Image; public double X, W, H;
+    public double X, W, H;
     public bool Shrunk;
     public override bool MadeSmaller => Shrunk;
+    protected abstract void Show(PdfGraphics g, double x, double y, RenderContext? rc);
     public override void Draw(PdfGraphics g, double x, double y, RenderContext? rc)
     {
         // In a header row that is repeated, everything is decoration already: nothing is begun there, and nothing ended.
@@ -464,8 +467,40 @@ internal sealed class ImageFragment : Fragment
             g.BeginMarkedContent(Tag);
         }
         else if (tagged) g.BeginArtifact();
-        g.DrawImage(Image, x + X, y, W, H);
+        Show(g, x + X, y, rc);
         if (tagged) g.EndMarkedContent();
+    }
+}
+
+internal sealed class ImageFragment : PictureFragment
+{
+    public required PdfImage Image;
+    protected override void Show(PdfGraphics g, double x, double y, RenderContext? rc) => g.DrawImage(Image, x, y, W, H);
+}
+
+internal sealed class QrCodeFragment : PictureFragment
+{
+    public required QrCodeBlock Block;
+    /// <summary>The page has no height at all for it, so it may run off the paper.</summary>
+    public required bool NoRoom;
+    protected override void Show(PdfGraphics g, double x, double y, RenderContext? rc)
+    {
+        g.DrawCode(Block.Code, x, y, W, Block.Border);
+        if ((NoRoom ? CodeSize.NoRoom("QR code", Block.Text) : CodeSize.TooSmall(Block.Code, Block.Border, W)) is { } message) rc?.Warn(LayoutWarningKind.BarcodeTooSmall, Block, page => $"Page {page}: {message}");
+    }
+}
+
+internal sealed class BarcodeFragment : PictureFragment
+{
+    public required BarcodeBlock Block;
+    /// <summary>The page has no height at all for it, so it may run off the paper.</summary>
+    public required bool NoRoom;
+    /// <summary>The font of the value beneath the bars, or null without it.</summary>
+    public required PdfFontFace? Face;
+    protected override void Show(PdfGraphics g, double x, double y, RenderContext? rc)
+    {
+        g.DrawBars(Block.Bars, x, y, W, H, Face);
+        if ((NoRoom ? CodeSize.NoRoom("barcode", Block.Value) : CodeSize.TooSmall(Block.Bars, W, H, Face != null)) is { } message) rc?.Warn(LayoutWarningKind.BarcodeTooSmall, Block, page => $"Page {page}: {message}");
     }
 }
 
@@ -1846,11 +1881,11 @@ internal static class LayoutEngine
         List<int>? ends = null;
         for (int i = 0; i < blocks.Count; i++)
         {
-            // An image without a width leaves room for what is kept with it above it, in a cell as in the text of a section.
+            // An image or a code without a width leaves room for what is kept with it above it, in a cell as in the text of a section.
             double above = 0;
-            if (blocks[i] is ImageBlock { Width: null } image && result.Count > 0 && result[^1].KeepWithNext && !double.IsPositiveInfinity(ctx.ImageRoom))
+            if (blocks[i].MakesRoom && result.Count > 0 && result[^1].KeepWithNext && !double.IsPositiveInfinity(ctx.ImageRoom))
             {
-                above = image.SpaceBefore;
+                above = blocks[i] switch { ImageBlock image => image.SpaceBefore, QrCodeBlock code => code.SpaceBefore, BarcodeBlock code => code.SpaceBefore, _ => 0 };
                 for (int k = result.Count - 1; k >= 0 && result[k].KeepWithNext && !result[k].IsPageBreak; k--) above += (k > 0 ? result[k].TopSpace : 0) + result[k].Height;
             }
             ctx.ImageAbove += above;
@@ -1939,32 +1974,58 @@ internal static class LayoutEngine
             case ImageBlock im:
             {
                 var (w, h) = im.SizeIn(width);
-                // One that is taller than a page's room would run off it: it is made smaller, in proportion. Not to
-                // a speck: where the room is less than half an inch, the image keeps its size.
-                bool shrunk = !ctx.InFurniture && h > ctx.ImageRoom + 0.01 && ctx.ImageRoom >= LeastImageRoom;
-                if (shrunk)
-                {
-                    h = ctx.ImageRoom;
-                    w = im.Image.WidthAt(h);
-                }
-                // One that was given no width also leaves room for what has to be on its page with it, so that a
-                // heading is not alone on the page before. Not by more than a quarter: otherwise it keeps its size.
-                double under = ctx.ImageRoom - ctx.ImageAbove - ctx.PaddingBeneath;
-                if (im.Width is null && ctx.ImageAbove > 0 && !ctx.InFurniture && h > under + 0.01 && under >= Math.Max(LeastImageRoom, h * LeastImageShare))
-                {
-                    h = under;
-                    w = im.Image.WidthAt(h);
-                }
-                double x = im.Alignment switch { TextAlignment.Center => (width - w) / 2, TextAlignment.Right => width - w, _ => 0 };
-                var frag = new ImageFragment { Image = im.Image, Shrunk = shrunk, X = x, W = w, H = h, TopSpace = im.SpaceBefore, Height = h + im.SpaceAfter, TrailingSpace = im.SpaceAfter };
-                if (parent != null && !string.IsNullOrWhiteSpace(im.AltText))
-                {
-                    frag.Tag = parent.AddChild("Figure");
-                    frag.Tag.AltText = im.AltText;
-                }
-                return new List<Fragment> { frag };
+                double fitting = FittingHeight(h, im.MakesRoom, out bool shrunk);
+                if (fitting != h) (w, h) = (im.Image.WidthAt(fitting), fitting);
+                return Picture(new ImageFragment { Image = im.Image, Shrunk = shrunk, W = w, H = h }, im.Alignment, im.SpaceBefore, im.SpaceAfter, string.IsNullOrWhiteSpace(im.AltText) ? null : im.AltText);
+            }
+            case QrCodeBlock qr:
+            {
+                double size = FittingCode(qr.SizeIn(width), qr.MakesRoom, out bool shrunk, out bool noRoom);
+                return Picture(new QrCodeFragment { Block = qr, NoRoom = noRoom, Shrunk = shrunk, W = size, H = size }, qr.Alignment, qr.SpaceBefore, qr.SpaceAfter, qr.Description);
+            }
+            case BarcodeBlock bar:
+            {
+                // Lower bars are read as well as high ones, and narrower ones are not: only its height gives way.
+                var (w, h) = bar.SizeIn(width);
+                h = FittingCode(h, bar.MakesRoom, out bool shrunk, out bool noRoom);
+                return Picture(new BarcodeFragment { Block = bar, NoRoom = noRoom, Face = bar.ShowText ? style.Font.Regular : null, Shrunk = shrunk, W = w, H = h }, bar.Alignment, bar.SpaceBefore, bar.SpaceAfter, bar.Description);
             }
             default: throw new NotSupportedException($"Unknown block type {block.GetType().Name}.");
+        }
+
+        // The height that a picture of this height has where it is.
+        double FittingHeight(double height, bool makesRoom, out bool shrunk)
+        {
+            // One that is taller than a page's room would run off it: it is made smaller, in proportion. Not to
+            // a speck: where the room is less than half an inch, the image keeps its size.
+            shrunk = !ctx.InFurniture && height > ctx.ImageRoom + 0.01 && ctx.ImageRoom >= LeastImageRoom;
+            if (shrunk) height = ctx.ImageRoom;
+            // One that was given no width also leaves room for what has to be on its page with it, so that a
+            // heading is not alone on the page before. Not by more than a quarter: otherwise it keeps its size.
+            double under = ctx.ImageRoom - ctx.ImageAbove - ctx.PaddingBeneath;
+            return makesRoom && ctx.ImageAbove > 0 && !ctx.InFurniture && height > under + 0.01 && under >= Math.Max(LeastImageRoom, height * LeastImageShare) ? under : height;
+        }
+
+        // The same for a code. One that is not whole cannot be read, so it is made smaller on a very low page too, such as
+        // a label, and has a warning where it is then too small. Where there is no room at all, it keeps its size.
+        double FittingCode(double height, bool makesRoom, out bool shrunk, out bool noRoom)
+        {
+            noRoom = !ctx.InFurniture && ctx.ImageRoom <= 0.01;
+            if (noRoom || ctx.InFurniture || ctx.ImageRoom >= LeastImageRoom || height <= ctx.ImageRoom + 0.01) return FittingHeight(height, makesRoom, out shrunk);
+            shrunk = true;
+            return ctx.ImageRoom;
+        }
+
+        List<Fragment> Picture(PictureFragment picture, TextAlignment alignment, double before, double after, string? altText)
+        {
+            picture.X = alignment switch { TextAlignment.Center => (width - picture.W) / 2, TextAlignment.Right => width - picture.W, _ => 0 };
+            (picture.TopSpace, picture.Height, picture.TrailingSpace) = (before, picture.H + after, after);
+            if (parent != null && altText != null)
+            {
+                picture.Tag = parent.AddChild("Figure");
+                picture.Tag.AltText = altText;
+            }
+            return [picture];
         }
     }
 

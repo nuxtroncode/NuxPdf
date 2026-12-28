@@ -631,10 +631,10 @@ public static partial class DamagedFileTests
         // RightToLeftTextTests have their tests.
         // Nor is AttachmentsNotImported, which is about sound files: AttachmentImportTests has its tests. Nor AnnotationsNotDrawn: PlacedPageTests.
         // The two kinds of an XFA form are no damage either, nor is a field that was not drawn, or not in full: XfaFormTests,
-        // NamesTheFontLacksTests and CutFormValueTests have theirs, and a value the form does not allow: FieldOptionTests. Usage rights that a save took out are none: UsageRightsTests.
+        // NamesTheFontLacksTests and CutFormValueTests have theirs, and a value the form does not allow: FieldOptionTests. Usage rights that a save took out are none: UsageRightsTests. Nor is a code drawn too small: QrCodeTests.
         string source = string.Concat(Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "..", "..", ".."), "DamagedFileTests*.cs").Select(File.ReadAllText));
         foreach (var kind in Enum.GetValues<PdfWarningKind>())
-            True(source.Contains("W(PdfWarningKind." + kind + ",", StringComparison.Ordinal) || kind is PdfWarningKind.WarningsOmitted or PdfWarningKind.MissingCharacter or PdfWarningKind.RightToLeftText or PdfWarningKind.AttachmentsNotImported or PdfWarningKind.XfaFormNotRead or PdfWarningKind.XfaFormRemoved or PdfWarningKind.UsageRightsRemoved or PdfWarningKind.FieldValueCut or PdfWarningKind.FieldNotDrawn or PdfWarningKind.FieldValueNotAllowed or PdfWarningKind.AnnotationsNotDrawn,
+            True(source.Contains("W(PdfWarningKind." + kind + ",", StringComparison.Ordinal) || kind is PdfWarningKind.WarningsOmitted or PdfWarningKind.MissingCharacter or PdfWarningKind.RightToLeftText or PdfWarningKind.AttachmentsNotImported or PdfWarningKind.XfaFormNotRead or PdfWarningKind.XfaFormRemoved or PdfWarningKind.UsageRightsRemoved or PdfWarningKind.FieldValueCut or PdfWarningKind.FieldNotDrawn or PdfWarningKind.FieldValueNotAllowed or PdfWarningKind.AnnotationsNotDrawn or PdfWarningKind.BarcodeTooSmall,
                 $"a test above damages a file so that it gives a {kind} warning");
     }
 

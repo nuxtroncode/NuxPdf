@@ -367,5 +367,5 @@ static void Check(bool holds, string what)
 
 ## Not supported
 
-What NuxPdf cannot do, an assistant cannot do with it: turning HTML into PDF, charts, barcodes, new form
+What NuxPdf cannot do, an assistant cannot do with it: turning HTML into PDF, charts, new form
 fields and signatures are among them. See [What NuxPdf does not do](getting-started.md#what-nuxpdf-does-not-do).

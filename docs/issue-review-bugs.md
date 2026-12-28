@@ -77,5 +77,5 @@ and was changed; **gap** = not addressed.
 
 - Dependency conflicts and vulnerable transitive packages (a large group of
   reports): NuxPdf has no dependencies.
-- Charts, barcodes, digital signatures, PDF/A, text extraction, rendering to images: not features of
+- Charts, digital signatures, PDF/A, text extraction, rendering to images: not features of
   this library. They belong to the feature-demand review, not this one.

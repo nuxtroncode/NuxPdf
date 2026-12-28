@@ -3,7 +3,7 @@
 **AI assistants:** read `docs/guide/ai-assistants.md` in the folder of this package before you write code with NuxPdf.
 
 A free, MIT-licensed PDF library for .NET 10, .NET 11 and later. Describe the PDF you want to the AI coding assistant in your project,
-and it writes the C# with NuxPdf; or write it by hand. NuxPdf makes documents with paragraphs and tables, tagged for
+and it writes the C# with NuxPdf; or write it by hand. NuxPdf makes documents with paragraphs, tables, barcodes and QR codes, tagged for
 screen readers, and merges, splits, stamps, fills in and protects PDFs that exist. It has no third-party dependencies.
 
 The guide ships inside the NuGet package, so it matches the version you install and needs no
@@ -115,6 +115,7 @@ Each page of the guide is about one task, with whole programs that the tests run
 | Make a table from a list of objects, or over many pages | [Tables](https://www.nuxpdf.com/docs/tables) |
 | Set paper size, headers and footers | [Page setup](https://www.nuxpdf.com/docs/page-setup) |
 | Use pictures, or your own fonts | [Images](https://www.nuxpdf.com/docs/images), [Fonts](https://www.nuxpdf.com/docs/fonts) |
+| Put a QR code or a barcode on an invoice, a ticket or a label | [Barcodes and QR codes](https://www.nuxpdf.com/docs/barcodes) |
 | Print labels, or place things exactly | [Labels](https://www.nuxpdf.com/docs/labels-and-fixed-positions), [Drawing](https://www.nuxpdf.com/docs/drawing) |
 | Merge, split and stamp, or open a file you do not trust | [Existing PDFs](https://www.nuxpdf.com/docs/existing-pdfs) |
 | Take comments, attached files and hidden data out of a file | [Before you pass a file on](https://www.nuxpdf.com/docs/existing-pdfs#before-you-pass-a-file-on) |
@@ -124,7 +125,7 @@ Each page of the guide is about one task, with whole programs that the tests run
 ## Known limits
 
 **Not in NuxPdf:** HTML to PDF, reading the text of a PDF, turning a page into a picture, digital signatures, making
-new form fields, PDF/A, charts, barcodes, footnotes, and text in several columns.
+new form fields, PDF/A, charts, barcodes other than QR code, Code 128, EAN-13 and UPC-A, footnotes, and text in several columns.
 
 **Text**
 
@@ -194,9 +195,9 @@ been checked in LibreOffice Writer, and only briefly in Microsoft Word. The guid
 
 ## How it is checked
 
-Before a change is merged, the tests run on Linux and on Windows, and three tools that share no code with NuxPdf look at its
+Before a change is merged, the tests run on Linux and on Windows, and five tools that share no code with NuxPdf look at its
 output: qpdf checks the structure of files, veraPDF checks the samples against the PDF/UA-1 rules (they do not pass all
-of them, and a recorded baseline must not get worse), and Apache PDFBox reads text back.
+of them, and a recorded baseline must not get worse), Apache PDFBox reads text back, and ZXing and ZBar read the barcodes and QR codes.
 
 NuxPdf can be given damaged and hostile files. `tools/PdfFuzzer` damages PDF files, and opens, changes and saves each;
 the tests do the same with a smaller number, and with fonts and pictures. That is evidence, not a guarantee: the guide
@@ -213,6 +214,6 @@ length.
 [THIRD-PARTY-NOTICES.md](https://github.com/nuxtroncode/NuxPdf/blob/main/THIRD-PARTY-NOTICES.md). Both texts are also inside
 `NuxPdf.dll`, and the licences of the fonts inside `NuxPdf.Fonts.dll`, so they go along with a program that is shipped with
 the two files. NuxPdf is written from scratch against the PDF, OpenType and RTF specifications and contains no code from
-any other PDF library.
+any other PDF library. QR Code is a registered trademark of DENSO WAVE INCORPORATED.
 [CONTRIBUTING.md](https://github.com/nuxtroncode/NuxPdf/blob/main/CONTRIBUTING.md) says why the license cannot be changed later,
 how the repository is laid out, and how to build and test it.

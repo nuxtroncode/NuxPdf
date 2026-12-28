@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Text;
+using NuxPdf.Barcodes;
 using NuxPdf.Objects;
 
 namespace NuxPdf;
@@ -874,6 +875,120 @@ public sealed class PdfGraphics : IDisposable
         double h = image.HeightAt(width);
         DrawImage(image, x, y, width, h);
         return h;
+    }
+
+    // ---- codes ----------------------------------------------------------------------------
+
+    /// <summary>
+    /// Draws a QR code in a square, given by its top-left corner and its width in points. The light border that a scanner needs is
+    /// inside the square, and the square is painted white first, so the code can lie on a color or a picture.
+    /// </summary>
+    /// <remarks>
+    /// <para>Its squares are black. When each of them is narrower than 0.34 mm, many scanners and phones cannot read the code:
+    /// it is drawn all the same, and <see cref="PdfDocument.Warnings"/> has the width it needs
+    /// (<see cref="PdfWarningKind.BarcodeTooSmall"/>).</para>
+    /// <para>Screen readers skip it, as they do an image, unless it is drawn between <see cref="BeginMarkedContent"/> and
+    /// <see cref="EndMarkedContent"/> with a description. <see cref="Layout.BlockContainer.AddQrCode"/> does that by itself.</para>
+    /// </remarks>
+    /// <param name="text">What the code holds: an address, a number or any other text, up to 2,331 bytes with the usual error
+    /// correction. A scanner gives it back as it is.</param>
+    /// <param name="x">The left edge of the square.</param>
+    /// <param name="y">The top edge of the square.</param>
+    /// <param name="width">How wide and high the square is. 72 points, one inch, is enough for most addresses,
+    /// on a label printer too.</param>
+    /// <param name="errorCorrection">How much of the code can be damaged and still be read.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is null. Nothing is drawn.</exception>
+    /// <exception cref="ArgumentException"><paramref name="text"/> is empty, too long for a QR code, or cut in the middle of a
+    /// character such as an emoji. Nothing is drawn.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="errorCorrection"/> is not one of the values there are,
+    /// <paramref name="width"/> is below 0, or a number is not one that a page can hold. Nothing is drawn.</exception>
+    public void DrawQrCode(string text, double x, double y, double width, QrErrorCorrection errorCorrection = QrErrorCorrection.Medium)
+    {
+        using var turn = Begin();
+        GivenNumber.Place(x, "The left edge of a QR code", nameof(x));
+        GivenNumber.Place(y, "The top edge of a QR code", nameof(y));
+        GivenNumber.Size(width, "The width of a QR code", nameof(width));
+        var code = new QrCode(text, errorCorrection, nameof(text), nameof(errorCorrection));
+        DrawCode(code, x, y, width, QrCode.QuietZone);
+        if (CodeSize.TooSmall(code, QrCode.QuietZone, width) is { } message) _page.Document.CodeIsTooSmall(_page, message);
+    }
+
+    /// <summary>Draws a QR code with a light border of so many squares, all of it in a square of the width.</summary>
+    internal void DrawCode(QrCode code, double x, double y, double width, int border)
+    {
+        double module = width / (code.Size + 2 * border);
+        if (Math.Round(module, 4) == 0) return;   // too small for the numbers of a page
+        AsOne(() =>
+        {
+            OnWhitePaper(x, y, width, width, x + border * module, y + border * module, module, module);
+            code.Fill(_sb);
+            return Op("Q");
+        });
+    }
+
+    /// <summary>
+    /// Draws a barcode in a rectangle, given by its top-left corner, its width and its height in points. The light space that a scanner
+    /// needs at both sides and the value beneath the bars are inside the rectangle, and the rectangle is painted white first.
+    /// </summary>
+    /// <remarks>
+    /// <para>Its bars and its text are black, and the text is in Arimo. When its narrowest bar is narrower than 0.25 mm, or 0.264 mm for the
+    /// number of a product, or its bars are lower than 5 mm, many scanners cannot read it: it is drawn all the same, and
+    /// <see cref="PdfDocument.Warnings"/> has the size it needs (<see cref="PdfWarningKind.BarcodeTooSmall"/>).</para>
+    /// <para>Screen readers skip the bars, as they do an image, unless it is drawn between <see cref="BeginMarkedContent"/> and
+    /// <see cref="EndMarkedContent"/> with a description. <see cref="Layout.BlockContainer.AddBarcode"/> does that by itself.</para>
+    /// </remarks>
+    /// <param name="value">What the barcode holds. A scanner gives it back as it is.</param>
+    /// <param name="type">The kind of barcode, such as <see cref="BarcodeType.Code128"/>.</param>
+    /// <param name="x">The left edge of the rectangle.</param>
+    /// <param name="y">The top edge of the rectangle.</param>
+    /// <param name="width">How wide the rectangle is.</param>
+    /// <param name="height">How high the rectangle is, with the text.</param>
+    /// <param name="showText">Whether the value stands beneath the bars, for people to read.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="value"/> is null. Nothing is drawn.</exception>
+    /// <exception cref="ArgumentException"><paramref name="value"/> is something that the kind of barcode cannot hold, such as a letter in
+    /// the number of a product or a wrong check digit. The message says what is wrong with it. Nothing is drawn.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="type"/> is not one of the values there are, a size is below 0, or a
+    /// number is not one that a page can hold. Nothing is drawn.</exception>
+    /// <exception cref="InvalidOperationException"><paramref name="showText"/> is true and NuxPdf.Fonts.dll, which holds the font of the
+    /// text, is not deployed with the application. Nothing is drawn.</exception>
+    public void DrawBarcode(string value, BarcodeType type, double x, double y, double width, double height, bool showText = true)
+    {
+        using var turn = Begin();
+        GivenNumber.Place(x, "The left edge of a barcode", nameof(x));
+        GivenNumber.Place(y, "The top edge of a barcode", nameof(y));
+        GivenNumber.Size(width, "The width of a barcode", nameof(width));
+        GivenNumber.Size(height, "The height of a barcode", nameof(height));
+        var bars = new Bars(value, type, nameof(value), nameof(type));
+        DrawBars(bars, x, y, width, height, showText ? PdfFontFamily.BuiltInForBarcode().Regular : null);
+        if (CodeSize.TooSmall(bars, width, height, showText) is { } message) _page.Document.CodeIsTooSmall(_page, message);
+    }
+
+    /// <summary>Draws a barcode, and its value beneath it when there is a font for that, all of it in the rectangle.</summary>
+    internal void DrawBars(Bars bars, double x, double y, double width, double height, PdfFontFace? face)
+    {
+        double module = width / bars.Width, size = face is null ? 0 : bars.TextSize(module, height), tall = height - bars.TextRoom(size);
+        if (Math.Round(module, 4) == 0 || Math.Round(tall, 4) == 0) return;   // too small for the numbers of a page
+        AsOne(() =>
+        {
+            OnWhitePaper(x, y, width, height, x, y, module, tall);
+            // The bars at the ends and in the middle of the number of a product reach down between its digits.
+            bars.Fill(_sb, face is null ? 1 : Math.Min(height, tall + 5 * module) / tall);
+            Op("Q");
+            if (face is null) return 0;
+            foreach (var (part, from, to) in bars.Texts)
+            {
+                double room = (to - from) * module, wide = new PdfFont(face, size).MeasureWidth(part), share = Math.Min(1, room / wide);
+                DrawString(part, new PdfFont(face, size * share), PdfColor.Black, x + from * module + (room - wide * share) / 2, y + tall + 0.92 * size);
+            }
+            return 0;
+        });
+    }
+
+    /// <summary>Paints a rectangle white and begins to draw in black, in units of the size of a part of a code. Ends with the next Q.</summary>
+    private void OnWhitePaper(double x, double y, double width, double height, double left, double top, double across, double down)
+    {
+        _sb.Append("q 1 g "); Num(x); Num(y); Num(width); Num(height); _sb.Append("re f 0 g ");
+        Num(across); _sb.Append("0 0 "); Num(down); Num(left); Num(top); _sb.Append("cm\n");
     }
 
     // ---- pages ----------------------------------------------------------------------------

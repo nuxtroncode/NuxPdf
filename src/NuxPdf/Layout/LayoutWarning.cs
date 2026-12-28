@@ -96,6 +96,14 @@ public enum LayoutWarningKind
     /// than 60, and between the characters of a script without spaces, such as Chinese.
     /// </summary>
     ColumnTooNarrow,
+    /// <summary>
+    /// A QR code or a barcode is drawn so small that many scanners and phones cannot read it, because the cell, the frame, the page or
+    /// the size it was given is too small for what it holds: the squares of a QR code are narrower than 0.34 mm, the narrowest bar
+    /// of a barcode narrower than 0.25 mm (0.264 mm for the number of a product), or its bars lower than 5 mm. It is drawn all the
+    /// same. The message has its size and the size it needs. A code on a page whose margins, header and footer leave no height at all
+    /// is listed too, with a message that says so. Given once for a code, on the first page it is on.
+    /// </summary>
+    BarcodeTooSmall,
 }
 
 /// <summary>
@@ -139,7 +147,8 @@ public sealed class LayoutWarning : IEquatable<LayoutWarning>
     /// <see cref="LayoutWarningKind.TableMadeNarrower"/>, <see cref="LayoutWarningKind.ColumnWithoutRoom"/> and
     /// <see cref="LayoutWarningKind.ColumnTooNarrow"/> it is the <see cref="Table"/>, for
     /// <see cref="LayoutWarningKind.HeaderOrFooterTooTall"/> the <see cref="Section"/>, for
-    /// <see cref="LayoutWarningKind.TextFrameTooSmall"/> the <see cref="TextFrame"/>. For
+    /// <see cref="LayoutWarningKind.TextFrameTooSmall"/> the <see cref="TextFrame"/>, for
+    /// <see cref="LayoutWarningKind.BarcodeTooSmall"/> the <see cref="QrCodeBlock"/> or the <see cref="BarcodeBlock"/>. For
     /// <see cref="LayoutWarningKind.MissingCharacter"/>, <see cref="LayoutWarningKind.RightToLeftText"/> and
     /// <see cref="LayoutWarningKind.MissingBookmark"/> it is null.
     /// </summary>

@@ -7,7 +7,7 @@ order: 5
 # For AI assistants
 
 NuxPdf is a .NET library that lays out text, tables and pictures into PDF pages, draws at exact positions, and merges, stamps, fills in and
-protects existing PDFs. It does not turn HTML into PDF, read the text of a PDF, sign, or make charts, barcodes or new form fields.
+protects existing PDFs. It does not turn HTML into PDF, read the text of a PDF, sign, or make charts or new form fields.
 
 **Asked for a form to fill in on screen?** NuxPdf fills in fields that a PDF has and cannot make new ones. Make a form to print, with
 [lines and boxes to write in](text-and-paragraphs.md), and tell the user. Never write the code of a PDF file by hand, for this or for
@@ -288,6 +288,7 @@ without a form (`pdf.Form` is `null`), and a `/` in a file name made from a name
 | A table from a list of objects, column widths, borders and colors, cells that span, rows of an exact height, long tables, rows kept together | [Tables](tables.md) |
 | Paper size, landscape, margins, headers, footers, page numbers, sections | [Page size, margins, headers and footers](page-setup.md) |
 | Pictures from a file, a stream or bytes | [Images](images.md) |
+| QR codes and barcodes (Code 128, EAN-13, UPC-A), how large they have to be, a payment code on an invoice | [Barcodes and QR codes](barcodes.md) |
 | The built-in fonts, your own fonts by name, a font name that is not there, text in Chinese and other scripts | [Fonts](fonts.md) |
 | Sheets of labels, boxes of text at fixed positions | [Labels and fixed positions](labels-and-fixed-positions.md) |
 | Lines, shapes, text and pictures at exact positions, measuring text, links, a page of another PDF under or on a page | [Drawing on a page](drawing.md) |

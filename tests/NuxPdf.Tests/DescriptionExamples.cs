@@ -295,4 +295,27 @@ public static class DescriptionExamples
         doc.Save("logo.pdf");
         #endregion
     }
+    public static void AddQrCode()
+    {
+        #region Example
+        // using NuxPdf; using NuxPdf.Layout;
+        var doc = new Document();
+        var section = doc.AddSection();
+        section.AddParagraph("Track your parcel:");
+        section.AddQrCode("https://example.com/track/4711");
+        doc.Save("parcel.pdf");
+        #endregion
+    }
+    public static void AddBarcode()
+    {
+        #region Example
+        // using NuxPdf; using NuxPdf.Layout;
+        var doc = new Document();
+        var section = doc.AddSection();
+        section.AddHeading("Delivery note DN-2027-00410");
+        section.AddBarcode("DN-2027-00410");
+        section.AddBarcode("4006381333931", BarcodeType.Ean13);
+        doc.Save("delivery-note.pdf");
+        #endregion
+    }
 }

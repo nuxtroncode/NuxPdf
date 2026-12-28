@@ -41,6 +41,7 @@ public static class WarningIsRepairTests
         [PdfWarningKind.FieldValueNotAllowed] = Answer.Note,
         [PdfWarningKind.AnnotationsNotDrawn] = Answer.Note,
         [PdfWarningKind.EntryLost] = Answer.Repair,
+        [PdfWarningKind.BarcodeTooSmall] = Answer.Note,
     };
 
     private const string Pages = "<</Type /Pages /Kids [3 0 R] /Count 1>>";
@@ -102,6 +103,7 @@ public static class WarningIsRepairTests
         [PdfWarningKind.FieldNotDrawn] = () => Set(Form("/FT /Tx"), "漢"),
         [PdfWarningKind.FieldValueNotAllowed] = () => Set(Form("/FT /Ch /Opt [(a)]"), "b"),
         [PdfWarningKind.AnnotationsNotDrawn] = () => { var doc = new PdfDocument(); doc.AddPage().Graphics.DrawPage(Form("/FT /Tx /V (filled in)").Pages[0], 0, 0, 100); return doc; },
+        [PdfWarningKind.BarcodeTooSmall] = () => { var doc = new PdfDocument(); doc.AddPage().Graphics.DrawQrCode("a", 0, 0, 9); return doc; },
         [PdfWarningKind.MetadataNotUpdated] = () =>
         {
             var doc = Form("/FT /Tx", "/XFA 6 0 R", info: " /Info 7 0 R", others: [RawPdf.Stream("", "no xml"u8.ToArray()), "<</Title (Old)>>"]);
