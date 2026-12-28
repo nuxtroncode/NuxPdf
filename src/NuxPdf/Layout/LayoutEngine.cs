@@ -2628,7 +2628,7 @@ internal static partial class LayoutEngine
         double clearOfMarker = double.NegativeInfinity; // text that starts left of this would touch the marker
         if (p.ListMarker is { Length: > 0 } shown)
         {
-            var font = style.ToFont();
+            var font = style.Font.Fallback is null ? FontOf(style) : style.ToFont();
             marker = new Piece { Text = shown, Style = style, Font = font, Width = font.MeasureWidth(shown) };
             // The marker stays in the indent, left of a border line on that side.
             marker.X = Math.Max(0, format.LeftIndent - marker.Width - style.Size * MarkerGap);
