@@ -163,8 +163,8 @@ public sealed class PdfFontFamily
     /// otherwise in this font. The others are asked in the order they are given. This family stays as it is.
     /// </summary>
     /// <remarks>
-    /// <para>A character that this family has stays in it. One that it lacks, with its accents or as the whole of an emoji, is
-    /// taken from the first of the others that has all of it. A space or a punctuation mark between two characters of one
+    /// <para>A character that this family has stays in it. One that it lacks, or whose accent it cannot place, is
+    /// taken from the first of the others that has all of it: with its accents, and an emoji as a whole. Only a joined emoji that none has as a whole is drawn as its parts, each from the first that has it. A space or a punctuation mark between two characters of one
     /// of the others is taken from that font too, and so is a bracket whose partner is.
     /// Where none has a character, it is drawn as without them, and the
     /// <see cref="PdfWarningKind.MissingCharacter"/> warning names all the fonts that were asked.</para>

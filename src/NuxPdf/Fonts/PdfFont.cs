@@ -415,15 +415,16 @@ public sealed class PdfFont
     /// <param name="fallback">The families that are asked for a character the face lacks, or null.</param>
     /// <param name="bold">Whether the bold face of those families is meant.</param>
     /// <param name="italic">Whether their italic face is.</param>
-    internal PdfFont(PdfFont like, PdfFontFace line, PdfFontFamily[]? fallback, bool bold, bool italic)
+    /// <param name="divided">Its texts are divided among the fonts already: each is measured in this face, as it is drawn. The others are then only named.</param>
+    internal PdfFont(PdfFont like, PdfFontFace line, PdfFontFamily[]? fallback, bool bold, bool italic, bool divided = false)
     {
         (Face, Size, SyntheticBold, SyntheticItalic) = (like.Face, like.Size, like.SyntheticBold, like.SyntheticItalic);
-        _with = new With(line, fallback, bold, italic);
+        _with = new With(line, fallback, bold, italic, divided);
     }
 
     // Null for nearly every font.
     private readonly With? _with;
-    private sealed record With(PdfFontFace Line, PdfFontFamily[]? Fallback, bool Bold, bool Italic);
+    private sealed record With(PdfFontFace Line, PdfFontFamily[]? Fallback, bool Bold, bool Italic, bool Divided);
     private PdfFontFace Line => _with is null ? Face : _with.Line;
 
     /// <summary>The families that are asked, in order, for a character the face lacks. Null for none.</summary>
@@ -465,7 +466,7 @@ public sealed class PdfFont
     internal PdfFont At(double size)
     {
         var font = new PdfFont(Face, size) { SyntheticBold = SyntheticBold, SyntheticItalic = SyntheticItalic };
-        return _with is null ? font : new PdfFont(font, _with.Line, _with.Fallback, _with.Bold, _with.Italic);
+        return _with is null ? font : new PdfFont(font, _with.Line, _with.Fallback, _with.Bold, _with.Italic, _with.Divided);
     }
 
     /// <summary>The names of the faces that are asked for a character the face lacks, or null where there are none.</summary>
@@ -480,7 +481,7 @@ public sealed class PdfFont
         PdfFont Of(int k)
         {
             if (fonts[k] is { } known) return known;
-            if (k == 0) return fonts[0] = this;
+            if (k == 0) return fonts[0] = new PdfFont(this, Line, Fallback, _with!.Bold, _with.Italic, divided: true);
             var (face, thicker, slanted) = Fallback[k - 1].Resolve(_with!.Bold, _with.Italic);
             return fonts[k] = new PdfFont(new PdfFont(face, Size) { SyntheticBold = thicker, SyntheticItalic = slanted }, Line, null, false, false);
         }
@@ -523,7 +524,7 @@ public sealed class PdfFont
     public double MeasureWidth(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        if (Fallback is not null && WidthInParts(text) is { } parts) return parts;
+        if (_with is { Fallback: not null, Divided: false } && WidthInParts(text) is { } parts) return parts;
         double w = 0;
         int previous = -1;
         foreach (var rune in PdfFontFace.LineEndsAsOne(Face.Joined(text)).EnumerateRunes())
@@ -539,10 +540,5 @@ public sealed class PdfFont
 
     // The width of a text that is drawn in several fonts; null where all of it is in the one face. (A method of its own, so that text
     // in a font without fallback is measured as fast as ever: most of the time of a layout goes into measuring.)
-    private double? WidthInParts(string text)
-    {
-        if (Face.CanDisplay(text)) return null;
-        var parts = Parts(text).ToList();
-        return parts is [var all] && ReferenceEquals(all.Font, this) ? null : parts.Sum(part => part.Font.MeasureWidth(part.Text));
-    }
+    private double? WidthInParts(string text) => Face.CanDisplay(text) ? null : Parts(text).Sum(part => part.Font.MeasureWidth(part.Text));
 }

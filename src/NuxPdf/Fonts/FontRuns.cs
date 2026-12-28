@@ -14,7 +14,8 @@ internal static class FontRuns
     /// </summary>
     /// <remarks>
     /// A character with all that belongs to it, an extended grapheme cluster, goes as a whole to the first font that has all of it: a
-    /// letter with its marks, an emoji with its color of skin, a flag. It goes to the font asked for where none has. Then a space or a
+    /// letter with its marks, an emoji with its color of skin, a flag. Where none has, the parts of a
+    /// joined emoji go each to the first font that has it, and anything else to the font asked for. Then a space or a
     /// punctuation mark between two characters of one of the others goes to that font too, where that has it, and
     /// so does a bracket whose partner is in it.
     /// </remarks>
@@ -32,6 +33,14 @@ internal static class FontRuns
             length = StringInfo.GetNextTextElementLength(text.AsSpan(at));
             string unit = text.Substring(at, length);
             int font = FirstWith(unit, at, fonts, face);
+            if (font < 0 && unit.IndexOf('\u200D') is >= 0 and var joiner)
+            {
+                // What the joiners hold together, no font has. Its parts are then taken as if they stood apart.
+                length = joiner + 1;
+                unit = unit[..length];
+                font = FirstWith(unit, at, fonts, face);
+            }
+            font = Math.Max(font, 0);
             Array.Fill(taken, font, at, length);
             if (length == 1 && char.GetUnicodeCategory(text[at]) is var category and (UnicodeCategory.OpenPunctuation or UnicodeCategory.ClosePunctuation))
             {
@@ -67,6 +76,7 @@ internal static class FontRuns
         return next < 0 ? taken.Length : from + next;
     }
 
+    // -1 where none has it.
     private static int FirstWith(string unit, int at, int fonts, Func<int, int, PdfFontFace> face)
     {
         for (int k = 0; k < fonts; k++) if (face(at, k).CanDisplay(unit)) return k;
@@ -79,7 +89,7 @@ internal static class FontRuns
                 foreach (var rune in its.Joined(unit).EnumerateRunes()) all &= its.Missing(rune.Value) < 0;
                 if (all) return k;
             }
-        return 0;
+        return -1;
     }
 
     /// <summary>Whether a character has no script of its own: a space, a punctuation mark, or one that only steers the layout.</summary>

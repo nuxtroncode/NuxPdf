@@ -453,17 +453,22 @@ The font Arimo-Regular has no glyph for the character '田' (U+7530), and neithe
   in this order. For text that is drawn there is `font.WithFallback(face, anotherFace)`: see
   [Drawing on a page](drawing.md#a-name-in-any-script). Nothing is taken from another font unless you ask for it, and fonts that are installed on
   the computer are not looked at.
-- A character that the first font has stays in it. One that it lacks comes from the first of the others that has it, with
-  its accents and as the whole of an emoji: what is one character to a reader is never divided between two fonts.
+- A character that the first font has stays in it. One that it lacks comes from the first of the others that has it. What is one
+  character to a reader, a letter with its accents or an emoji, comes as a whole from one font. So a letter that the first font has comes from another
+  one where the first cannot place its accent. Only a joined emoji that no font has as a whole is drawn as its parts, each from
+  the first font that has it.
+- Put a font of emoji last: it often has digits and signs of its own, which would otherwise be taken from it before the fonts after it. It has to have
+  outlines, in one color. Many fonts of emoji have only layers or pictures in color, which NuxPdf does not draw. DejaVu Sans has some faces and signs as outlines.
 - A space or a punctuation mark between two characters of one of the other fonts comes from that font too, and so does a bracket whose
   partner does. So in `山田(太郎) Works` both brackets are from the font of the name, and in `Tanaka (田中)` from the first one.
 - The other fonts change neither the height of a line nor where its letters stand. A glyph that is higher than the
   first font's line can reach into the line above: set `LineSpacing` then.
 - Bold and italic text has the bold and italic faces of each family, imitated where one has none. With `font.WithFallback` you give
-  the bold face yourself.
+  the bold face yourself. A bold face can lack a character that the regular one of its family has, as DejaVu Sans Bold lacks some signs. The character then comes from the next
+  font that has it, or is a box with a warning: give one more family, made of the regular face alone.
 - A font is embedded when a character comes from it, and once. `CanDisplay` is still about one face.
 - A link has one area for each line, whatever fonts are in it. Text can be searched and copied as it was written.
-- A page number, a page count and the mark of a footnote are each in one font, and the dots of a leader are in the first one.
+- A page number, a page count and the mark of a footnote are each in one font. The dots of a leader are in the first font that has a dot.
 - What people type into a [form field](make-forms.md) is in the first font alone, as a field has one font. Its label can have the others.
 - [RTF output](text-and-paragraphs.md#rtf-output-is-experimental) names the first font alone, and the word processor chooses for what that lacks.
 

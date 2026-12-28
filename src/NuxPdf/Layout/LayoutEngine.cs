@@ -1095,7 +1095,8 @@ internal sealed class LineFragment : Fragment
     private void DrawLeader(PdfGraphics g, Piece tab, double x, double y)
     {
         if (tab.Leader != TabLeader.Dots) return;
-        double width = tab.Font.MeasureWidth(".");
+        var font = tab.Font.Fallback is null ? tab.Font : tab.Font.Parts(".").First().Font;
+        double width = font.MeasureWidth(".");
         if (!(width >= NarrowestLeaderDot)) return;
         double dot = width * 1.6;
         // Snap dots to a fixed grid so leaders on consecutive lines line up.
@@ -1104,7 +1105,7 @@ internal sealed class LineFragment : Fragment
         double fit = Math.Floor((end + 0.01 - start) / dot);
         if (!(fit >= 1)) return;
         if (fit > MostLeaderDots) start += (fit - MostLeaderDots) * dot;
-        g.DrawRow('.', (int)Math.Min(fit, MostLeaderDots), dot, tab.Font, tab.Style.Color, x + start, y + Baseline);
+        g.DrawRow('.', (int)Math.Min(fit, MostLeaderDots), dot, font, tab.Style.Color, x + start, y + Baseline);
     }
 }
 
@@ -2606,7 +2607,7 @@ internal static partial class LayoutEngine
 
         PdfFont FontOf(ResolvedStyle s)
         {
-            if (cachedFont is null || s != cachedStyle) { cachedFont = s.ToFont(); cachedStyle = s; }
+            if (cachedFont is null || s != cachedStyle) { cachedFont = s.ToFont(divided: true); cachedStyle = s; }
             return cachedFont;
         }
 
@@ -2614,7 +2615,7 @@ internal static partial class LayoutEngine
         double clearOfMarker = double.NegativeInfinity; // text that starts left of this would touch the marker
         if (p.ListMarker is { Length: > 0 } shown)
         {
-            var font = FontOf(style);
+            var font = style.ToFont();
             marker = new Piece { Text = shown, Style = style, Font = font, Width = font.MeasureWidth(shown) };
             // The marker stays in the indent, left of a border line on that side.
             marker.X = Math.Max(0, format.LeftIndent - marker.Width - style.Size * MarkerGap);

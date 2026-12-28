@@ -40,7 +40,9 @@ internal static partial class LayoutEngine
                 together.Clear();
             }
             if (isText) together.Add(t);
-            else yield return t.Kind == TokenKind.Word && t.Style.Font.Fallback is not null ? InOneFont(t) : t;
+            else if (t.Kind != TokenKind.Word) yield return t;
+            // Also a word in a font without others comes here with what shows nothing still in it.
+            else if (Shown(t.Style.Font.Fallback is null ? t : InOneFont(t)) is { Text.Length: > 0 } shown) yield return shown;
         }
         foreach (var part in Divided(together)) yield return part;
     }

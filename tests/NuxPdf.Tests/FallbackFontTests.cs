@@ -106,6 +106,76 @@ public static class FallbackFontTests
     }
 
     [Fact]
+    public static void AJoinedEmojiWhosePartsAreInSeveralFontsIsDrawnAndMeasuredInThose()
+    {
+        // The star is in one font, the thumb in the other, and the two joined in neither.
+        var emoji = Made("Test Emoji Alone", Thumb);
+        const string Joined = "\u2605\u200D" + Thumb;
+        Equal("0:a |1:\u2605\u200D|2:" + Thumb + "|0: b", Parts("a " + Joined + " b", Made("Test Star", "\u2605"), emoji));
+        // What no font has is still a box of the font asked for.
+        Equal("0:\u65E5\u200D|1:" + Thumb, Parts("\u65E5\u200D" + Thumb, emoji));
+        var family = PdfFontFamily.Arimo.WithFallback(new PdfFontFamily(Made("Test Star", "\u2605")), new PdfFontFamily(emoji));
+        var (_, page) = Laid(s => s.AddParagraph("End " + Joined).Alignment = TextAlignment.Right, family);
+        Equal("Arimo-Regular:End |TestStar-Regular:\u2605|TestEmojiAlone-Regular:" + Thumb, string.Join("|", page.Texts.Select(text => text.Font + ":" + text.Value)));
+        Near(380, page.Texts[^1].Right, "the end of the line");
+    }
+
+    [Fact]
+    public static void ANumberThatNoFontHasAllOfIsMeasuredInTheFontItIsDrawnIn()
+    {
+        // A page number stays in one font. Here the first has the "1" of 17 and the other the "7", so the "7" is a box of the first.
+        var doc = new Document { Font = new PdfFontFamily(Made("Test One", "1 End")).WithFallback(new PdfFontFamily(Made("Test Seven", "7"))), FontSize = 12 };
+        var section = doc.AddSection();
+        section.FirstPageNumber = 17;
+        section.PageSetup = new PageSetup { Size = new PageSize(400, 400), Margins = new Margins(20) };
+        section.AddParagraph("End ").AddPageNumber().Alignment = TextAlignment.Right;
+        var runs = PageContent.OfAll(Saved(doc))[0].Texts;
+        Assert.All(runs, run => Equal("TestOne-Regular", run.Font));
+        Near(380, runs[^1].Right, "the end of the line");
+        Assert.Contains("neither has its fallback font TestSeven", Assert.Single(doc.Warnings).Message);
+    }
+
+    [Fact]
+    public static void AWordInAFontWithoutOthersBreaksAsInAnyParagraph()
+    {
+        // The mark of direction shows nothing, and the line can break at the hyphen before it.
+        var cousine = new TextStyle { Font = PdfFontFamily.Cousine };
+        string Lines(string first)
+        {
+            var (_, page) = Laid(s => s.AddParagraph(first).AddText("aaaaaaaaaa-\u200Ebbbbbbbbbb", cousine), width: 140);
+            return string.Join("|", page.Texts.GroupBy(text => text.Y).Select(line => string.Concat(line.Select(text => text.Value))));
+        }
+        Equal("Y aaaaaaaaaa-|bbbbbbbbbb", Lines("Y "));
+        Equal(Yamada[..1] + " aaaaaaaaaa-|bbbbbbbbbb", Lines(Yamada[..1] + " "));
+    }
+
+    [Fact]
+    public static void TheDotsOfALeaderAreFromTheFirstFontThatHasADot()
+    {
+        var (_, page) = Laid(s =>
+        {
+            var p = s.AddParagraph(Yamada).AddTab().AddText(Tarou);
+            p.TabStops.Add(TabStop.RightEdge(TabLeader.Dots));
+        }, JapaneseFamily.WithFallback(PdfFontFamily.Cousine));
+        var dots = page.Texts.Single(text => text.Value.Contains('.'));
+        Equal("Cousine-Regular", dots.Font);
+        Near(380, page.Texts[^1].Right, "the end of the line");
+        True(dots.Right < page.Texts[^1].X, "the dots end before the text after them");
+    }
+
+    [Fact]
+    public static void ABoldFaceThatLacksACharacterIsHelpedByAFamilyOfTheRegularOne()
+    {
+        var gap = new PdfFontFamily(Checks, bold: Made("Test Checks", "\u2605", "Bold"));
+        var doc = new Document { Font = PdfFontFamily.Arimo.WithFallback(gap) };
+        doc.AddSection().AddParagraph().AddBold(Check);
+        doc.Render();
+        Equal(1, doc.Warnings.Count);
+        var (_, page) = Laid(s => s.AddParagraph().AddBold(Check), PdfFontFamily.Arimo.WithFallback(gap, new PdfFontFamily(Checks)));
+        Equal("TestChecks-Regular", page.Texts.Single().Font);
+    }
+
+    [Fact]
     public static void AMarkInATextOfItsOwnIsTakenWithItsLetterFromTheFontThatHasBothAsOne()
     {
         // Each of the two texts alone is in the asked font, which has the letter and the mark and not the one character for both.

@@ -720,7 +720,7 @@ public sealed class PdfGraphics : IDisposable
         double spacing = Checked(pitch - font.Face.WrittenAdvance(character) * Math.Round(font.Size, 4));
         // Where the last copy is, as a copy drawn by itself there would be refused.
         Checked(x + pitch * (count - 1));
-        _page.Document.CheckCharacters(_page, font.Fallback is null ? font : new PdfFont(font.Face, font.Size), character.ToString());
+        _page.Document.CheckCharacters(_page, font, character.ToString());
         var (binding, name) = _page.Document.BindFont(_page, font.Face);
         var one = new StringBuilder();
         binding.Encode(character.ToString(), one, kerning: false);
