@@ -322,6 +322,9 @@ public abstract class PdfFontFace
     /// <summary>Whether the face has a glyph of its own for a code point. A face that cannot say answers yes.</summary>
     internal virtual bool Has(int codePoint) => true;
 
+    /// <summary>Whether the font has a character in color and not as an outline, so that it counts as missing: <see cref="Has"/> says no.</summary>
+    internal virtual bool HasOnlyInColor(int codePoint) => false;
+
     /// <summary>Kerning between two code points as a fraction of the font size.</summary>
     internal virtual double GetKerning(int leftCodePoint, int rightCodePoint) => 0;
 
@@ -469,8 +472,8 @@ public sealed class PdfFont
         return _with is null ? font : new PdfFont(font, _with.Line, _with.Fallback, _with.Bold, _with.Italic, _with.Divided);
     }
 
-    /// <summary>The names of the faces that are asked for a character the face lacks, or null where there are none.</summary>
-    internal string[]? FallbackNames() => Fallback?.Select(family => family.Get(_with!.Bold, _with.Italic).Name).Distinct().ToArray();
+    /// <summary>The faces that are asked for a character the face lacks, or null where there are none.</summary>
+    internal PdfFontFace[]? FallbackFaces() => Fallback?.Select(family => family.Get(_with!.Bold, _with.Italic)).DistinctBy(face => face.Name).ToArray();
 
     /// <summary>
     /// A text of one line in the parts that each have one font (<see cref="Fonts.FontRuns"/>), in order: this one without its fallback, or one of those.

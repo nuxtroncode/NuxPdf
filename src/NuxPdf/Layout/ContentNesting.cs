@@ -13,8 +13,11 @@ internal static class ContentNesting
     /// </summary>
     internal const int MaxDepth = 100;
 
+    /// <summary>What a message calls the two rows that can show a carried value, and have no footnotes.</summary>
+    private const string Forward = "a carried forward row", Brought = "a brought forward row";
+
     /// <returns>Whether the text has footnotes.</returns>
-    /// <exception cref="InvalidOperationException">Something holds itself, or is nested too deep, or something in a list is null, or a footnote is where none can be.</exception>
+    /// <exception cref="InvalidOperationException">Something holds itself, or is nested too deep, or something in a list is null, or a footnote, a carried value or a carried forward row is where none can be.</exception>
     public static bool Check(Document document)
     {
         bool notes = false;
@@ -45,10 +48,20 @@ internal static class ContentNesting
                     for (int c = 0; c < cells.Count; c++)
                         if (TooDeep((cells[c] ?? throw Missing("Cell", c, $"row {r + 1} of a table")).BlockList, depth + 1, noNotesIn, ref notes)) return true;
                 }
+                if (table.CarriedForwardRow is null && table.BroughtForwardRow is null) continue;
+                if (depth > 0 || noNotesIn != null) throw NotDivided(table, noNotesIn ?? "a cell of another table");
+                foreach (var (row, name) in new[] { (table.CarriedForwardRow, Forward), (table.BroughtForwardRow, Brought) })
+                    for (int c = 0; c < (row?.CellList.Count ?? 0); c++)
+                    {
+                        var cell = row!.CellList[c] ?? throw Missing("Cell", c, $"{name}");
+                        if (cell.RowSpan > 1) throw new InvalidOperationException(FormattableString.Invariant($"Cell {c + 1} of {name} spans {cell.RowSpan} rows. That row stands alone at the end or the start of a page, so its cells can span columns only."));
+                        if (TooDeep(cell.BlockList, depth + 1, name, ref notes)) return true;
+                    }
             }
             else if (block is Paragraph paragraph)
             {
                 CheckTabStops(paragraph);
+                if (paragraph.HasCarriedValue && noNotesIn is not (Forward or Brought)) throw NotCarried(paragraph);
                 if (!paragraph.HasFootnote) continue;
                 if (noNotesIn != null) throw Misplaced(paragraph, noNotesIn);
                 notes = true;
@@ -56,6 +69,7 @@ internal static class ContentNesting
                 {
                     if (inline.Target is not Footnote note) continue;
                     CheckTabStops(note.Text);
+                    if (note.Text.HasCarriedValue) throw NotCarried(note.Text);
                     if (note.Text.HasFootnote) throw Misplaced(note.Text, "another footnote");
                 }
             }
@@ -72,6 +86,12 @@ internal static class ContentNesting
 
     private static InvalidOperationException Misplaced(Paragraph paragraph, string place) =>
         new(PdfWarningLog.Say($"The paragraph{(paragraph.PlainText is { Length: > 0 } text ? $" that begins \"{PdfForm.Cut(text)}\"" : "")} has a footnote and is in {place}. Footnotes can be in the text of a section and in the cells of its tables. Put the text of the note in the paragraph, or the paragraph in the text."));
+
+    private static InvalidOperationException NotCarried(Paragraph paragraph) =>
+        new(PdfWarningLog.Say($"The paragraph{(paragraph.PlainText is { Length: > 0 } text ? $" that begins \"{PdfForm.Cut(text)}\"" : "")} has a carried value and is in neither of the two rows that can show one. Call {nameof(Paragraph.AddCarriedValue)} on a paragraph in a cell of the row that {nameof(Table.AddCarriedForwardRow)} or {nameof(Table.AddBroughtForwardRow)} returned."));
+
+    private static InvalidOperationException NotDivided(Table table, string place) =>
+        new(PdfWarningLog.Say($"The table{(table.FirstText() is { Length: > 0 } text ? $" that begins \"{text}\"" : "")} has a carried forward or a brought forward row and is in {place}. Only a table in the text of a section can have these rows. Add the table to the section, or leave the two rows out."));
 
     private static InvalidOperationException Missing(string what, int index, FormattableString where) =>
         new(FormattableString.Invariant($"{what} {index + 1} of {FormattableString.Invariant(where)} is null, so the document cannot be laid out. Take it out of the list, or put something in its place."));
@@ -97,6 +117,9 @@ internal static class ContentNesting
             for (int r = 0; r < table.RowList.Count; r++)
                 for (int c = 0; c < (table.RowList[r]?.CellList.Count ?? 0); c++)
                     if (table.RowList[r].CellList[c] is { } cell) yield return (cell, PdfWarningLog.Say($"row {r + 1}, cell {c + 1}"));
+            foreach (var (row, name) in new[] { (table.CarriedForwardRow, Forward), (table.BroughtForwardRow, Brought) })
+                for (int c = 0; c < (row?.CellList.Count ?? 0); c++)
+                    if (row!.CellList[c] is { } cell) yield return (cell, PdfWarningLog.Say($"{name}, cell {c + 1}"));
         }
         else if (what is TextFrame frame) yield return (frame.Content, "");
         else foreach (var block in ((BlockContainer)what).BlockList)

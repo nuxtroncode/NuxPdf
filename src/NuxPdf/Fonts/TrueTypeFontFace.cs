@@ -124,10 +124,17 @@ internal sealed class TrueTypeFontFace : PdfFontFace
     // Symbol fonts such as Wingdings map their glyphs at U+F000 plus the character code.
     internal int GlyphFor(int codePoint)
     {
-        int glyph = _cmap.GlyphOf(codePoint);
-        if (glyph == 0 && _symbol && codePoint < 256) glyph = _cmap.GlyphOf(0xF000 + codePoint);
+        int glyph = GlyphInFile(codePoint);
         return _colored && IsOnlyInColor(glyph, codePoint) ? 0 : glyph;
     }
+
+    private int GlyphInFile(int codePoint)
+    {
+        int glyph = _cmap.GlyphOf(codePoint);
+        return glyph == 0 && _symbol && codePoint < 256 ? _cmap.GlyphOf(0xF000 + codePoint) : glyph;
+    }
+
+    internal override bool HasOnlyInColor(int codePoint) => _colored && IsOnlyInColor(GlyphInFile(codePoint), codePoint);
 
     // Whether the font has tables for glyphs in color, which are not read here. (False for outlines in CFF, where an empty one is not seen.)
     private readonly bool _colored;
@@ -137,7 +144,8 @@ internal sealed class TrueTypeFontFace : PdfFontFace
     /// as missing then, so that another font or the box stands for it, with a warning, and not a blank.
     /// </summary>
     private bool IsOnlyInColor(int glyph, int codePoint) => glyph != 0 && GlyphLocation(glyph).Length == 0
-        && codePoint != 0x2800 && !IsNeverShown(codePoint)     // U+2800 is the Braille pattern without dots
+        // The Braille pattern without dots, and the character that stands for an object in a text.
+        && codePoint is not (0x2800 or 0xFFFC) && !IsNeverShown(codePoint)
         && System.Globalization.CharUnicodeInfo.GetUnicodeCategory(codePoint) is not (System.Globalization.UnicodeCategory.SpaceSeparator
             or System.Globalization.UnicodeCategory.LineSeparator or System.Globalization.UnicodeCategory.ParagraphSeparator
             or System.Globalization.UnicodeCategory.Control or System.Globalization.UnicodeCategory.Format);

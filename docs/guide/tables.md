@@ -430,8 +430,9 @@ taller than a page starts where it is, beneath the header rows, and continues on
 
 ### Carried forward, brought forward
 
-A table does not add up by page. Decide yourself how many rows a page has, give each an exact height, and make a table
-for each page:
+Statements and ledgers end each page with the sum so far and start the next page with it. Add the two rows to
+the table once, with `AddCarriedForwardRow` and `AddBroughtForwardRow`, and tell each row what the table has come to with
+it, in `CarriedValues`. `AddCarriedValue` in a cell of the two rows shows the value of the last row above:
 
 ```csharp sample=CarriedForward
 using System.Globalization;
@@ -449,34 +450,52 @@ static void Statement(string file, List<(string Text, decimal Amount)> payments)
     var section = doc.AddSection();
     section.Header.AddParagraph("Statement");
 
-    // A table for each page. With no payments there is one, with a total of nothing.
-    var pages = payments.Chunk(27).DefaultIfEmpty([]).ToList();
+    var table = section.AddTable();
+    table.AddColumn();
+    table.AddColumn(100, TextAlignment.Right);
+    table.AddHeaderRow("Payment", "Amount");
+
+    // Each has a second cell, which shows the sum of the rows above it.
+    var carried = table.AddCarriedForwardRow("Carried forward");
+    carried.AddCell().AddParagraph().AddCarriedValue();
+    carried.TextStyle.Italic = true;
+    var brought = table.AddBroughtForwardRow("Brought forward");
+    brought.AddCell().AddParagraph().AddCarriedValue();
+    brought.TextStyle.Italic = true;
+
     decimal sum = 0;
-    for (int page = 0; page < pages.Count; page++)
+    foreach (var (text, amount) in payments)
     {
-        if (page > 0) section.AddPageBreak();
-        var table = section.AddTable();
-        table.AddColumn();
-        table.AddColumn(100, TextAlignment.Right);
-        table.AddHeaderRow("Payment", "Amount");
-
-        if (page > 0) Add("Brought forward", sum);
-        foreach (var (text, amount) in pages[page])
-        {
-            Add(text, amount);
-            sum += amount;
-        }
-        Add(page < pages.Count - 1 ? "Carried forward" : "Total", sum);
-        // 30 rows of 21 points fit the 648 points between the margins of Letter paper.
-        foreach (var row in table.Rows) row.Height = 21;
-
-        void Add(string text, decimal amount) => table.AddRow(text, amount.ToString("N2", CultureInfo.GetCultureInfo("en-US")));
+        sum += amount;
+        var row = table.AddRow(text, Shown(amount));
+        row.CarriedValues.Add(Shown(sum));
     }
+    // The last payment is on the page of the total.
+    if (payments.Count > 0) table.Rows[^1].KeepWithNext = true;
+    table.AddRow("Total", Shown(sum)).TextStyle.Bold = true;
     doc.Save(file);
-    // Says so when a text needs more than its row.
-    foreach (var warning in doc.Warnings) Console.WriteLine(warning.Message);
 }
+
+static string Shown(decimal amount) => amount.ToString("N2", CultureInfo.GetCultureInfo("en-US"));
 ```
+
+- The carried forward row ends every page the table goes on from, and the brought forward row starts every page
+  it goes on to, beneath the header rows. A table that fits on one page shows neither. A table can have one of the two rows alone.
+- NuxPdf neither adds up nor formats numbers: the values are texts, shown as your program wrote them.
+- A row can have several values, such as the sums of a debit and a credit column: add them in order, and show the
+  second with `AddCarriedValue(1)`.
+- A row without values, such as the name of a group, changes nothing: the value of the row above it stays. Values of a
+  header row are those the table starts with. Before the first value the place is empty.
+- A row that is divided between two pages counts on the page it starts on.
+- The two rows have cells, borders, a background and a height as other rows have. They look like the rows of the table until you
+  say otherwise, and are not in `table.Rows`.
+- Page numbers and links work in them. Footnotes and cells that span rows do not, and the table has to be in the text of a section, not in a cell,
+  a header, a footer or a text frame: otherwise `Render`, `Save` and `ToRtf` throw `InvalidOperationException`.
+- A heading or a bookmark in them is no target: no link, page reference or table of contents leads to it.
+- Where a page is too low for the two rows beside what has to be there, as with a row of an exact height that fills the page,
+  both are left out between those two pages, and `doc.Warnings` has a warning of the kind `ContentClipped`, one for a table.
+  Every page keeps the room that the longest value needs, so one very long value makes all pages end higher.
+- [RTF output](text-and-paragraphs.md#rtf-output-is-experimental) does not have the two rows.
 
 ## Keep rows together
 

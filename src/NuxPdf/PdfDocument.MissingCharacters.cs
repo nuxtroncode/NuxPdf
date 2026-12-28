@@ -75,7 +75,7 @@ public sealed partial class PdfDocument
         string message = listed.Count > MostMissingCharacters
             ? Say($"More than {MostMissingCharacters} characters are missing from the fonts of this document. The first {MostMissingCharacters} are listed, and the others are not.")
             : letter >= 0 ? MarkBesideMessage(face, codePoint, letter, _pages.IndexOf(page) + 1)
-            : MissingCharacterMessage(face, codePoint, _pages.IndexOf(page) + 1, font.FallbackNames());
+            : MissingCharacterMessage(face, codePoint, _pages.IndexOf(page) + 1, font.FallbackFaces());
         _log.Note(PdfWarningKind.MissingCharacter, message);
         _textWarningListed?.Invoke(PdfWarningKind.MissingCharacter, message);
     }
@@ -91,7 +91,7 @@ public sealed partial class PdfDocument
     }
 
     /// <summary>The message for a character a face lacks, first drawn on a page; 0 for a page that is not in the document.</summary>
-    internal static string MissingCharacterMessage(PdfFontFace face, int codePoint, int pageNumber, string[]? others = null)
+    internal static string MissingCharacterMessage(PdfFontFace face, int codePoint, int pageNumber, PdfFontFace[]? others = null)
     {
         bool standard = face is Fonts.StandardFontFace;
         var category = CharUnicodeInfo.GetUnicodeCategory(codePoint);
@@ -102,25 +102,33 @@ public sealed partial class PdfDocument
             : category is UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.SpaceSeparator or UnicodeCategory.LineSeparator
                 or UnicodeCategory.ParagraphSeparator or UnicodeCategory.Surrogate or UnicodeCategory.PrivateUse or UnicodeCategory.OtherNotAssigned
                 ? code : $"'{character}' ({code})";
-        string nor = others switch
+        bool inColor = face.HasOnlyInColor(codePoint);
+        string nor = others?.Select(other => other.Name).ToArray() switch
         {
             null => "",
-            [var one] => $", and neither has its fallback font {one}",
-            _ => $", and neither has any of its fallback fonts {string.Join(", ", others[..^1])} and {others[^1]}",
+            [var one] => inColor ? $", and its fallback font {one} has no outline of it either" : $", and neither has its fallback font {one}",
+            { } all when inColor => $", and none of its fallback fonts {string.Join(", ", all[..^1])} and {all[^1]} has an outline of it",
+            { } all => $", and neither has any of its fallback fonts {string.Join(", ", all[..^1])} and {all[^1]}",
         };
         // A page taken out of the document has no number.
         string where = pageNumber > 0 ? Say($"It is first drawn on page {pageNumber}") : "It is first drawn on a page that is not in the document";
         string what = standard
             ? Say($"The standard font {face.Name} cannot show the character {shown}: the standard fonts have only the characters of Windows-1252{nor}. {where}, as '?'.")
-            : Say($"The font {face.Name} has no glyph for the character {shown}{nor}. {where}, as the font's box for a missing character, and a reader of the file gets no text for it.");
+            : Say($"The font {face.Name} {(inColor ? $"has the character {shown} only in color, which NuxPdf does not draw" : $"has no glyph for the character {shown}")}{nor}. {where}, as the font's box for a missing character, and a reader of the file gets no text for it.");
+        if (!inColor && others?.FirstOrDefault(other => other.HasOnlyInColor(codePoint)) is { } colored)
+        {
+            what += $" {colored.Name} has the character only in color, which NuxPdf does not draw.";
+            inColor = true;
+        }
+        string has = inColor ? "has the character as an outline" : "has the character";
         if (mark) what += " A mark is drawn as one character with the letter before it where the font has that character and the two have the same formatting and link.";
         if (codePoint is >= 0x80 and <= 0x9F)
             what += " A control character of U+0080 to U+009F is nearly always text read as ISO-8859-1 that was written in Windows-1252: U+0092 for \U00002019, for example.";
         const string Fallback = $"{nameof(PdfFontFamily)}.{nameof(PdfFontFamily.WithFallback)}, or {nameof(PdfFont)}.{nameof(PdfFont.WithFallback)} for text that is drawn";
-        what += others is not null ? $" Add a font that has the character to the fallback fonts ({Fallback}); {nameof(PdfFontFace)}.{nameof(PdfFontFace.CanDisplay)} tells beforehand whether a font has every character of a text."
+        what += others is not null ? $" Add a font that {has} to the fallback fonts ({Fallback}); {nameof(PdfFontFace)}.{nameof(PdfFontFace.CanDisplay)} tells beforehand whether a font has every character of a text."
             : standard
-            ? $" Use an embedded font that has the character (the built-in Arimo, Tinos and Cousine have Latin, Greek, Cyrillic and Vietnamese), or keep this one and add one as a fallback ({Fallback}); {nameof(PdfFontFace)}.{nameof(PdfFontFace.CanDisplay)} tells beforehand whether a font has every character of a text."
-            : $" Use a font that has the character, or keep this one and add one that has it as a fallback ({Fallback}); {nameof(PdfFontFace)}.{nameof(PdfFontFace.CanDisplay)} tells beforehand whether a font has every character of a text.";
+            ? $" Use an embedded font that {has} (the built-in Arimo, Tinos and Cousine have Latin, Greek, Cyrillic and Vietnamese), or keep this one and add one as a fallback ({Fallback}); {nameof(PdfFontFace)}.{nameof(PdfFontFace.CanDisplay)} tells beforehand whether a font has every character of a text."
+            : $" Use a font that {has}, or keep this one and add one that has it as a fallback ({Fallback}); {nameof(PdfFontFace)}.{nameof(PdfFontFace.CanDisplay)} tells beforehand whether a font has every character of a text.";
         // Said here, so that a font that has the character is not looked for in vain.
         if (IsRightToLeft(codePoint)) what += " The character is of a script written from right to left, and NuxPdf draws it from left to right in any font, so a text of them reads backwards.";
         return what;

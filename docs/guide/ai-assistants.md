@@ -284,7 +284,7 @@ without a form (`pdf.Form` is `null`), and a `/` in a file name made from a name
 | Save to a stream or to bytes, return a PDF from a web request, what a save does to a file that is there | [Saving](saving.md) |
 | Share fonts, images and documents between threads or requests | [How NuxPdf works](how-nuxpdf-works.md) |
 | Headings, bold and italic, alignment, lists, links, footnotes (`AddFootnote`), tab stops, borders around a paragraph, named styles (`doc.Styles`) | [Text and paragraphs](text-and-paragraphs.md) |
-| A table from a list of objects, column widths, borders and colors, cells that span, rows of an exact height, long tables, rows kept together | [Tables](tables.md) |
+| A table from a list of objects, column widths, borders and colors, cells that span, rows of an exact height, long tables, a sum carried forward from page to page (`AddCarriedForwardRow`), rows kept together | [Tables](tables.md) |
 | Paper size, landscape, margins, headers, footers, page numbers, sections | [Page size, margins, headers and footers](page-setup.md) |
 | Pictures from a file, a stream or bytes | [Images](images.md) |
 | QR codes and barcodes (Code 128, EAN-13, UPC-A), how large they have to be, a payment code on an invoice | [Barcodes and QR codes](barcodes.md) |

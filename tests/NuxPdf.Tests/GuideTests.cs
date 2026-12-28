@@ -1126,22 +1126,24 @@ public static class GuideTests
         },
         ["CarriedForward"] = run =>
         {
-            Equal("", run.Printed["CarriedForward"], "no row is cut off;");
-            foreach (var (count, pages, total) in new[] { (0, 1, "0.00"), (1, 1, "10.25"), (500, 19, "5,125.00") })
+            foreach (var (count, total) in new[] { (0, "0.00"), (1, "10.25"), (500, "5,125.00") })
             {
                 var pdf = run.Open($"statement-{count}.pdf");
-                Equal(pages, pdf.Pages.Count, $"pages of the statement with {count} payments");
+                True(count < 500 ? pdf.Pages.Count == 1 : pdf.Pages.Count > 10, $"the statement with {count} payments has {pdf.Pages.Count} pages");
                 string? carried = null;
-                for (int page = 0; page < pages; page++)
+                int payments = 0;
+                for (int page = 0; page < pdf.Pages.Count; page++)
                 {
                     // The first line is the header of the page and the second that of the table.
                     var lines = Lines(pdf.Pages[page]);
                     if (page > 0) Equal("Brought forward|" + carried, lines[2], $"the first row of page {page + 1}");
+                    payments += lines.Count(line => line.StartsWith("Payment ", StringComparison.Ordinal));
                     string[] last = lines[^1].Split('|');
-                    Equal(page < pages - 1 ? "Carried forward" : "Total", last[0], $"the last row of page {page + 1}");
+                    Equal(page < pdf.Pages.Count - 1 ? "Carried forward" : "Total", last[0], $"the last row of page {page + 1}");
                     carried = last[1];
-                    Equal(((page + 1 < pages ? (page + 1) * 27 : count) * 10.25m).ToString("N2", CultureInfo.GetCultureInfo("en-US")), carried, $"the sum at the end of page {page + 1}");
+                    Equal((payments * 10.25m).ToString("N2", CultureInfo.GetCultureInfo("en-US")), carried, $"the sum at the end of page {page + 1}");
                 }
+                Equal(count, payments, "payments");
                 Equal(total, carried, "the total");
             }
         },

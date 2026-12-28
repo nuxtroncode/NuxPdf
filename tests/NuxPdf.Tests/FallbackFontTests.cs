@@ -183,18 +183,34 @@ public static class FallbackFontTests
     public static void ACharacterThatAFontHasOnlyInColorIsMissingFromIt(string table)
     {
         // NUXPDF-230. The thumb and the digit are empty; the star has an outline.
-        const string Blank = Thumb + "1 \u00A0\u2003\u2800";
+        const string Blank = Thumb + "1 \u00A0\u2003\u2800\uFFFC";
         var color = PdfFontFace.FromBytes(TestFonts.WithEmptyGlyphs(DejaVu, "Test Color", Blank + Check + "\u2605", Blank, table));
         Assert.False(color.CanDisplay(Thumb));
         Assert.False(color.CanDisplay("1"));
         // What is meant to be empty is there, and what shows nothing is never missing.
-        True(color.CanDisplay("\u2605 \u00A0\u2003\u2800\u200D\uFE0F" + Check), "blanks and outlines");
+        True(color.CanDisplay("\u2605 \u00A0\u2003\u2800\uFFFC\u200D\uFE0F" + Check), "blanks and outlines");
 
         // Alone: the box, and a warning.
         var doc = new Document { Font = new PdfFontFamily(color) };
         doc.AddSection().AddParagraph("\u2605 " + Thumb);
         doc.Render();
-        Assert.Contains("TestColor-Regular has no glyph", Assert.Single(doc.Warnings).Message);
+        string message = Assert.Single(doc.Warnings).Message;
+        Assert.StartsWith($"The font TestColor-Regular has the character '{Thumb}' (U+1F44D) only in color, which NuxPdf does not draw. It is first drawn on page 1", message);
+        Assert.Contains("Use a font that has the character as an outline, or keep this one", message);
+        // With others that have it no better, or only in color: the message says which font has it so.
+        string Warning(PdfFontFamily font)
+        {
+            var other = new Document { Font = font };
+            other.AddSection().AddParagraph(Thumb);
+            other.Render();
+            return Assert.Single(other.Warnings).Message;
+        }
+        var kanji = new PdfFontFamily(Japanese);
+        Assert.Contains("only in color, which NuxPdf does not draw, and its fallback font TestKanji-Regular has no outline of it either.", Warning(new PdfFontFamily(color).WithFallback(kanji)));
+        Assert.Contains("only in color, which NuxPdf does not draw, and none of its fallback fonts TestKanji-Regular and Arimo-Regular has an outline of it.", Warning(new PdfFontFamily(color).WithFallback(kanji, PdfFontFamily.Arimo)));
+        message = Warning(PdfFontFamily.Arimo.WithFallback(new PdfFontFamily(color)));
+        Assert.Contains($"Arimo-Regular has no glyph for the character '{Thumb}' (U+1F44D), and neither has its fallback font TestColor-Regular.", message);
+        Assert.Contains(" TestColor-Regular has the character only in color, which NuxPdf does not draw. Add a font that has the character as an outline to the fallback fonts", message);
         // With another font that has it, on either side: that one draws it, and the digits stay readable.
         foreach (var family in new[] { new PdfFontFamily(color).WithFallback(new PdfFontFamily(Emoji)), PdfFontFamily.Arimo.WithFallback(new PdfFontFamily(color), new PdfFontFamily(Emoji)) })
         {
@@ -495,6 +511,22 @@ public static class FallbackFontTests
         True(page.Texts.TrueForAll(run => run.Font is "Tinos-Regular" or "TestKanji-Regular" or "TestChecks-Regular"), "fonts");
         // The marker is one text for a screen reader.
         Assert.Contains("Lbl[\"(" + Yamada + ")\"]", TagTree.Of(PdfDocument.Open(bytes)));
+    }
+
+    [Fact]
+    public static void TheMarkerOfAListIsMeasuredInTheFontsItIsDrawnIn()
+    {
+        const double size = 12, indent = 90;
+        var (_, page) = Laid(s =>
+        {
+            var item = s.AddParagraph("Text");
+            item.ListMarker = "No. " + Yamada + Check;
+            item.LeftIndent = indent;
+        });
+        Equal("No. |" + Yamada + "|" + Check + "|Text", string.Join("|", page.Texts.Select(run => run.Value)));
+        // It ends 0.4 of the size before the text, and each part starts where the one before it ends.
+        Near(20 + indent - 0.4 * size, page.Texts[2].Right, "the end of the marker");
+        for (int i = 1; i < 3; i++) Near(page.Texts[i - 1].Right, page.Texts[i].X, "a part of the marker");
     }
 
     [Fact]

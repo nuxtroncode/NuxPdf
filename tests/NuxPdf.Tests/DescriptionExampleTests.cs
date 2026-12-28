@@ -77,6 +77,9 @@ public static class DescriptionExampleTests
         [nameof(DescriptionExamples.FormField)] = ("application.pdf", "", pdf => pdf.Form!["name"].Value == "" && pdf.Form["country"].Value == "Ireland" && pdf.Form["country"].Options.SequenceEqual(["", "France", "Ireland", "Spain"])
             && pdf.Form["kind"].Value == "single" && pdf.Form["kind"].States.SequenceEqual(["single", "family"]) && !pdf.Form["rules"].IsChecked),
         [nameof(DescriptionExamples.AddFootnote)] = ("revenue.pdf", "", pdf => PageContent.Of(pdf.Pages.Single()).AllText.EndsWith("Without the boats taken back under the guarantee.", StringComparison.Ordinal)),
+        [nameof(DescriptionExamples.AddCarriedForwardRow)] = ("payments.pdf", "", pdf => PageContent.OfAll(pdf.ToArray()) is [var first, var second]
+            && first.Texts[^2].Value == "Carried forward" && first.Texts[^1].Value == first.Texts[^3].Value
+            && second.Texts[3].Value == "Brought forward" && second.Texts[4].Value == first.Texts[^1].Value),
         [nameof(DescriptionExamples.AddFieldInALine)] = ("born.pdf", "", pdf => pdf.Form!["born"].MaxLength == 10 && pdf.Form["birthplace"].Type == PdfFieldType.Text),
         [nameof(DescriptionExamples.AddFieldOnAPage)] = ("letter-with-field.pdf", "", pdf => pdf.Form!["reference"] is { Value: "2027-0113", MaxLength: 12 }),
         [nameof(DescriptionExamples.AddSection)] = ("report.pdf", "", pdf => pdf.Info.Title == "Report" && pdf.Outline.Items.Single().Title == "Summary"),

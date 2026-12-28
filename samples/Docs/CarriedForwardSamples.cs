@@ -18,33 +18,33 @@ public static class CarriedForwardSamples
             var section = doc.AddSection();
             section.Header.AddParagraph("Statement");
 
-            // A table for each page. With no payments there is one, with a total of nothing.
-            var pages = payments.Chunk(27).DefaultIfEmpty([]).ToList();
+            var table = section.AddTable();
+            table.AddColumn();
+            table.AddColumn(100, TextAlignment.Right);
+            table.AddHeaderRow("Payment", "Amount");
+
+            // Each has a second cell, which shows the sum of the rows above it.
+            var carried = table.AddCarriedForwardRow("Carried forward");
+            carried.AddCell().AddParagraph().AddCarriedValue();
+            carried.TextStyle.Italic = true;
+            var brought = table.AddBroughtForwardRow("Brought forward");
+            brought.AddCell().AddParagraph().AddCarriedValue();
+            brought.TextStyle.Italic = true;
+
             decimal sum = 0;
-            for (int page = 0; page < pages.Count; page++)
+            foreach (var (text, amount) in payments)
             {
-                if (page > 0) section.AddPageBreak();
-                var table = section.AddTable();
-                table.AddColumn();
-                table.AddColumn(100, TextAlignment.Right);
-                table.AddHeaderRow("Payment", "Amount");
-
-                if (page > 0) Add("Brought forward", sum);
-                foreach (var (text, amount) in pages[page])
-                {
-                    Add(text, amount);
-                    sum += amount;
-                }
-                Add(page < pages.Count - 1 ? "Carried forward" : "Total", sum);
-                // 30 rows of 21 points fit the 648 points between the margins of Letter paper.
-                foreach (var row in table.Rows) row.Height = 21;
-
-                void Add(string text, decimal amount) => table.AddRow(text, amount.ToString("N2", CultureInfo.GetCultureInfo("en-US")));
+                sum += amount;
+                var row = table.AddRow(text, Shown(amount));
+                row.CarriedValues.Add(Shown(sum));
             }
+            // The last payment is on the page of the total.
+            if (payments.Count > 0) table.Rows[^1].KeepWithNext = true;
+            table.AddRow("Total", Shown(sum)).TextStyle.Bold = true;
             doc.Save(file);
-            // Says so when a text needs more than its row.
-            foreach (var warning in doc.Warnings) Console.WriteLine(warning.Message);
         }
+
+        static string Shown(decimal amount) => amount.ToString("N2", CultureInfo.GetCultureInfo("en-US"));
         #endregion
     }
 }

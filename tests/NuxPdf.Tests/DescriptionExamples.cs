@@ -370,6 +370,26 @@ public static class DescriptionExamples
         #endregion
     }
 
+    public static void AddCarriedForwardRow()
+    {
+        #region Example
+        // using System.Globalization; using NuxPdf.Layout;
+        var doc = new Document();
+        var table = doc.AddSection().AddTable();
+        table.AddHeaderRow("Payment", "Amount", "Balance");
+        table.AddCarriedForwardRow("Carried forward", "").AddCell().AddParagraph().AddCarriedValue();
+        table.AddBroughtForwardRow("Brought forward", "").AddCell().AddParagraph().AddCarriedValue();
+        decimal balance = 0;
+        for (int i = 1; i <= 50; i++)
+        {
+            balance += 12.5m;
+            string shown = balance.ToString("N2", CultureInfo.InvariantCulture);
+            table.AddRow("Payment " + i, "12.50", shown).CarriedValues.Add(shown);
+        }
+        doc.Save("payments.pdf");
+        #endregion
+    }
+
     public static void AddFieldInALine()
     {
         #region Example
