@@ -51,13 +51,14 @@ doc.Save("accessible.pdf");
   holds nothing but such pictures is still saved with tags. A
   [barcode or a QR code](barcodes.md) without one is read as "Barcode: " or "QR code: " and what it holds.
 - A header row for every table of data, made with `AddHeaderRow`.
+- What each form field is for, where neither a `Label` nor the text beside the field in its line says it, as in a table: its `Description`.
 - An embedded font. The built-in fonts and fonts from your own files are embedded. The standard
   `Helvetica`, `Times` and `Courier` are not.
 
 ## What NuxPdf does
 
-- Headings, paragraphs, lists, tables with their header cells, pictures with their descriptions, links
-  and a table of contents are tagged, in reading order.
+- Headings, paragraphs, lists, tables with their header cells, pictures with their descriptions, links,
+  [form fields](make-forms.md) and a table of contents are tagged, in reading order.
 - A link has one tag, which holds all of its text: also where the link runs over several lines or on to the next page,
   and where it has more than one formatting. Texts that you add one after the other with `AddLink` for the same address, or
   with `AddInternalLink` and `AddPageReference` for the same bookmark, are one link. With anything between them that is

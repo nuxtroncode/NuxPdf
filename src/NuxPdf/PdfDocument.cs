@@ -1617,6 +1617,31 @@ public sealed partial class PdfDocument : IDisposable
         }
     }
 
+    /// <summary>The structure that NuxPdf makes for the document, or null: for one without tags, and for a file that came with its own.</summary>
+    internal PdfStructureTree? OwnStructure => _structure;
+
+    /// <summary>What makes form fields in this document.</summary>
+    internal NewFields NewFields => _newFields ??= new(this);
+    private NewFields? _newFields;
+
+    /// <summary>The form that new fields go into: the one the document has, or a new one. The reasons to refuse a field have been looked at before.</summary>
+    internal PdfForm FormForNewFields()
+    {
+        var catalog = OwnCatalog;
+        if (catalog.GetDict("AcroForm") is not { } acro)
+        {
+            // A form whose last field went with its page is not this one.
+            _form = null;
+            catalog["AcroForm"] = new PdfRef(acro = new PdfDictionary { ["Fields"] = new PdfArray() });
+        }
+        // Asked first: after that nothing tells the form's own fields from new ones.
+        else if (PdfForm.OnlyXfa(this, acro)) FormWasOnlyXfa = true;
+        var form = Form!;
+        PdfForm.XfaIsBehind(this, acro, PdfForm.XfaLacksNew);
+        if (FormWasOnlyXfa) Log.Note(PdfWarningKind.XfaFormNotRead, PdfForm.XfaBesideNew);
+        return form;
+    }
+
     /// <summary>Whether the document had an XFA form and no fields when the first fields were imported into it.</summary>
     internal bool FormWasOnlyXfa { get; set; }
 

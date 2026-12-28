@@ -58,7 +58,7 @@ internal readonly struct FontProgram(byte[] data, IReadOnlyDictionary<string, (i
     /// like any others. The glyphs do not share bytes (whoever made this has checked the glyph index), so the
     /// walk reads no more than the outlines are long, and the subset is no longer than they are.
     /// </remarks>
-    public byte[] Subset(IEnumerable<int> usedGlyphs)
+    public byte[] Subset(IEnumerable<int> usedGlyphs, byte[]? cmap = null)
     {
         var keep = new SortedSet<int> { 0 };
         var todo = new Stack<int>(usedGlyphs);
@@ -111,6 +111,7 @@ internal readonly struct FontProgram(byte[] data, IReadOnlyDictionary<string, (i
         foreach (var tag in new[] { "hhea", "maxp", "hmtx", "cvt ", "fpgm", "prep" })
             if (tables.TryGetValue(tag, out var t)) kept[tag] = data.AsSpan(t.Offset, t.Length).ToArray();
 
+        if (cmap is not null) kept["cmap"] = cmap;
         int n = kept.Count;
         int pow = 1, log = 0;
         while (pow * 2 <= n) { pow *= 2; log++; }

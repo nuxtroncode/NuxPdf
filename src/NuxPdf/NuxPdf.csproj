@@ -15,7 +15,7 @@
     <!-- The low-level objects are marked with NUXPDF001 for the programs that use NuxPdf, not for NuxPdf. -->
     <NoWarn>$(NoWarn);NUXPDF001</NoWarn>
     <PackageId>NuxPdf</PackageId>
-    <Description>MIT-licensed PDF library for .NET 10 and .NET 11 without third-party dependencies: drawing, document layout, tagged (accessible) output, merging, forms, password protection and RTF export (experimental).</Description>
+    <Description>MIT-licensed PDF library for .NET 10 and .NET 11 without third-party dependencies: drawing, document layout, tagged (accessible) output, merging, making and filling in forms, password protection and RTF export (experimental).</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageTags>pdf;layout;tagged-pdf;accessibility;forms;encryption;rtf</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>

@@ -40,6 +40,7 @@ public static class RefusedArgumentTests
         ["TableColumn.Alignment"] = ("value", n => new TableColumn().Alignment = (TextAlignment)n),
         ["TableCell.Alignment"] = ("value", n => new TableCell().Alignment = (TextAlignment)n),
         ["TableCell.VerticalAlignment"] = ("value", n => new TableCell().VerticalAlignment = (VerticalAlignment)n),
+        ["TextField.Alignment"] = ("value", n => new TextField("a").Alignment = (TextAlignment)n),
         ["TextFrame.HorizontalReference"] = ("value", n => new TextFrame().HorizontalReference = (FrameReference)n),
         ["TextFrame.VerticalReference"] = ("value", n => new TextFrame().VerticalReference = (FrameReference)n),
         ["TabStop.Alignment"] = ("Alignment", n => _ = new TabStop(5) with { Alignment = (TabAlignment)n }),

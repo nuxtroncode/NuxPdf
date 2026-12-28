@@ -37,6 +37,10 @@ internal sealed class StandardFontFace : PdfFontFace
         0, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0, 0x017E, 0x0178,
     };
 
+    /// <summary>The character that a byte of Windows-1252 stands for, or -1 for one that stands for none.</summary>
+    internal static int FromWinAnsi(int code) =>
+        code is >= 32 and <= 126 or >= 0xA0 and <= 0xFF ? code : code is >= 0x80 and < 0xA0 && High[code - 0x80] is > 0 and int c ? c : -1;
+
     /// <summary>Maps a code point to its Windows-1252 byte, or -1 if it has none.</summary>
     internal static int ToWinAnsi(int cp)
     {

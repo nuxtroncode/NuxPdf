@@ -72,6 +72,10 @@ public static class DescriptionExampleTests
         [nameof(DescriptionExamples.FontFromFiles)] = ("own-font.pdf", "", pdf => FontPrograms(pdf.ToArray()).Count == 2),
         [nameof(DescriptionExamples.PageSetup)] = ("landscape.pdf", "", pdf => pdf.Pages.Single().Size == PageSize.A4.Landscape()
             && Math.Abs(Texts(pdf).Single().X - PdfUnit.Mm(20)) < 0.001),
+        [nameof(DescriptionExamples.FormField)] = ("application.pdf", "", pdf => pdf.Form!["name"].Value == "" && pdf.Form["country"].Value == "Ireland" && pdf.Form["country"].Options.SequenceEqual(["", "France", "Ireland", "Spain"])
+            && pdf.Form["kind"].Value == "single" && pdf.Form["kind"].States.SequenceEqual(["single", "family"]) && !pdf.Form["rules"].IsChecked),
+        [nameof(DescriptionExamples.AddFieldInALine)] = ("born.pdf", "", pdf => pdf.Form!["born"].MaxLength == 10 && pdf.Form["birthplace"].Type == PdfFieldType.Text),
+        [nameof(DescriptionExamples.AddFieldOnAPage)] = ("letter-with-field.pdf", "", pdf => pdf.Form!["reference"] is { Value: "2027-0113", MaxLength: 12 }),
         [nameof(DescriptionExamples.AddSection)] = ("report.pdf", "", pdf => pdf.Info.Title == "Report" && pdf.Outline.Items.Single().Title == "Summary"),
         [nameof(DescriptionExamples.HeaderAndFooter)] = ("numbered.pdf", "", pdf => Texts(pdf).Any(text => text is { Value: "Annual report", Artifact: "Header" })
             && Texts(pdf).Any(text => text is { Value: "Page 1 of 1", Artifact: "Footer" })),
@@ -113,6 +117,9 @@ public static class DescriptionExampleTests
                 foreach (int width in widths) pdf.AddPage(new PageSize(width, 500));
                 pdf.Save(file);
             }
+            var letter = new PdfDocument();
+            letter.AddPage(PageSize.A4);
+            letter.Save("letter.pdf");
             foreach (var example in typeof(DescriptionExamples).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly))
             {
                 True(Made.TryGetValue(example.Name, out var made), $"The example {example.Name} has no check.");

@@ -405,6 +405,8 @@ after a tab starts a new line.
 
 ## A line to write on
 
+For a form to fill in on screen, see [Make PDF forms](make-forms.md). This is for one that is printed.
+
 A line to write on, as a form has it, is an underlined tab. The underline of a tab runs from where the
 tab starts to where it ends.
 

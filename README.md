@@ -100,7 +100,7 @@ var merged = PdfDocument.Merge(report, PdfDocument.Open("b.pdf"));
 merged.Save("draft-and-b.pdf");
 ```
 
-Pages can also be taken out, moved and turned, forms filled in and flattened, and files protected with a password.
+Pages can also be taken out, moved and turned, forms made, filled in and flattened, and files protected with a password.
 
 ## Where to read on
 
@@ -119,13 +119,14 @@ Each page of the guide is about one task, with whole programs that the tests run
 | Print labels, or place things exactly | [Labels](https://www.nuxpdf.com/docs/labels-and-fixed-positions), [Drawing](https://www.nuxpdf.com/docs/drawing) |
 | Merge, split and stamp, or open a file you do not trust | [Existing PDFs](https://www.nuxpdf.com/docs/existing-pdfs) |
 | Take comments, attached files and hidden data out of a file | [Before you pass a file on](https://www.nuxpdf.com/docs/existing-pdfs#before-you-pass-a-file-on) |
+| Make a form that people fill in on screen | [Make forms](https://www.nuxpdf.com/docs/make-forms) |
 | Fill in a form, or protect a file | [Forms](https://www.nuxpdf.com/docs/forms), [Passwords](https://www.nuxpdf.com/docs/password-protection) |
 | Make a PDF that a screen reader can read | [Accessibility](https://www.nuxpdf.com/docs/accessibility) |
 
 ## Known limits
 
-**Not in NuxPdf:** HTML to PDF, reading the text of a PDF, turning a page into a picture, digital signatures, making
-new form fields, PDF/A, charts, barcodes other than QR code, Code 128, EAN-13 and UPC-A, footnotes, and text in several columns.
+**Not in NuxPdf:** HTML to PDF, reading the text of a PDF, turning a page into a picture, digital signatures, PDF/A,
+charts, barcodes other than QR code, Code 128, EAN-13 and UPC-A, footnotes, and text in several columns.
 
 **Text**
 

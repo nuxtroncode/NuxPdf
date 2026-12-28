@@ -181,6 +181,89 @@ internal sealed class TrueTypeFontFace : PdfFontFace
 
     internal byte[] BuildSubset(IEnumerable<int> usedGlyphs) => Program.Subset(usedGlyphs);
 
+    /// <summary>
+    /// Whether the font can be embedded so that people type in it. Not one with outlines in CFF, which has no such form here, nor one of symbols. Nor one that says that it
+    /// may only be embedded to be read and printed, or not at all: a form that is filled in is a document that is edited. The font says it in its table OS/2 (fsType): nothing
+    /// set there allows all, and of several the least strict counts.
+    /// </summary>
+    internal bool CanBeTypedIn => !_cff && !_symbol && _hasAscii
+        && (!_tables.TryGetValue("OS/2", out var os2) || os2.Length < 10 || (U16(os2.Offset + 8) & 0xE) == 0 || (U16(os2.Offset + 8) & 8) != 0);
+
+    /// <summary>
+    /// The font as a simple one with every character of Windows-1252 it has, for the default appearance of form fields: a viewer draws in it what
+    /// people type. It is not named as a subset, as viewers take another font for one that is.
+    /// </summary>
+    internal PdfDictionary ForTyping()
+    {
+        var glyphs = new SortedDictionary<int, int>(); // the glyph of each character
+        var widths = new PdfArray();
+        for (int code = 32; code < 256; code++)
+        {
+            int c = StandardFontFace.FromWinAnsi(code), gid = c < 0 ? 0 : GlyphFor(c);
+            if (gid > 0) glyphs[c] = gid;
+            widths.Add(new PdfNumber(gid > 0 ? WidthInFile(gid) : 0));
+        }
+        byte[] program = Program.Subset(glyphs.Values, CharacterMapOf(glyphs));
+        var file = PdfStream.Create(program);
+        file.Dictionary.Set("Length1", (long)program.Length);
+        var font = new PdfDictionary();
+        font.Set("Type", "Font");
+        font.Set("Subtype", "TrueType");
+        font.Set("BaseFont", _psName);
+        font.Set("Encoding", "WinAnsiEncoding");
+        font.Set("FirstChar", 32L);
+        font.Set("LastChar", 255L);
+        font["Widths"] = widths;
+        // Not symbolic (32): its codes are those of the encoding.
+        font["FontDescriptor"] = new PdfRef(Descriptor(_psName, 32, "FontFile2", new PdfRef(file)));
+        return font;
+    }
+
+    /// <summary>What a PDF says of the font as a whole. <paramref name="flags"/> are those that are set beside the ones for a fixed width and for italics.</summary>
+    private PdfDictionary Descriptor(string name, long flags, string key, PdfRef file)
+    {
+        double k = 1000.0 / _unitsPerEm;
+        var desc = new PdfDictionary();
+        desc.Set("Type", "FontDescriptor");
+        desc.Set("FontName", name);
+        desc.Set("Flags", flags | (_fixedPitch ? 1L : 0) | (_italicAngle != 0 ? 64L : 0));
+        desc["FontBBox"] = new PdfArray(_xMin * k, _yMin * k, _xMax * k, _yMax * k);
+        desc.Set("ItalicAngle", _italicAngle);
+        desc.Set("Ascent", _ascender * k);
+        desc.Set("Descent", _descender * k);
+        desc.Set("CapHeight", _capHeight * k);
+        desc.Set("StemV", 80L);
+        desc[key] = file;
+        return desc;
+    }
+
+    /// <summary>A table cmap for Windows (3, 1) in format 4: a segment for each run of characters whose glyphs follow one another too.</summary>
+    private static byte[] CharacterMapOf(SortedDictionary<int, int> glyphs)
+    {
+        var runs = new List<(int From, int To, int Glyph)>();
+        foreach (var (c, glyph) in glyphs)
+            if (runs.Count > 0 && runs[^1] is var last && last.To + 1 == c && last.Glyph + (c - last.From) == glyph) runs[^1] = last with { To = c };
+            else runs.Add((c, c, glyph));
+        // The last segment has to be this one, which leads to no glyph.
+        runs.Add((0xFFFF, 0xFFFF, 0));
+        int n = runs.Count, log = System.Numerics.BitOperations.Log2((uint)n), range = 2 << log;
+        var map = new List<byte>(28 + 8 * n);
+        // One table, for Windows and Unicode, that starts at byte 12; then its format, length and language, and what a search by halves goes by.
+        Write(0, 1, 3, 1, 0, 12);
+        Write(4, 16 + 8 * n, 0, 2 * n, range, log, 2 * n - range);
+        foreach (var run in runs) Write(run.To);
+        Write(0);
+        foreach (var run in runs) Write(run.From);
+        foreach (var run in runs) Write(run.From == 0xFFFF ? 1 : run.Glyph - run.From);
+        foreach (var _ in runs) Write(0);
+        return map.ToArray();
+
+        void Write(params ReadOnlySpan<int> numbers)
+        {
+            foreach (int number in numbers) { map.Add((byte)(number >> 8)); map.Add((byte)number); }
+        }
+    }
+
     /// <summary>The tag of a subset: six uppercase letters derived from its codes, in their order.</summary>
     internal static string TagOf(IEnumerable<int> codes)
     {
@@ -416,17 +499,7 @@ internal sealed class TrueTypeFontFace : PdfFontFace
                 fontFile.Dictionary.Set("Length1", (long)subset.Length);
             }
 
-            var desc = new PdfDictionary();
-            desc.Set("Type", "FontDescriptor");
-            desc.Set("FontName", baseFont);
-            desc.Set("Flags", (long)(4 | (_f._fixedPitch ? 1 : 0) | (_f._italicAngle != 0 ? 64 : 0)));
-            desc["FontBBox"] = new PdfArray(_f._xMin * k, _f._yMin * k, _f._xMax * k, _f._yMax * k);
-            desc.Set("ItalicAngle", _f._italicAngle);
-            desc.Set("Ascent", _f._ascender * k);
-            desc.Set("Descent", _f._descender * k);
-            desc.Set("CapHeight", _f._capHeight * k);
-            desc.Set("StemV", 80L);
-            desc[_f._cff ? "FontFile3" : "FontFile2"] = new PdfRef(fontFile);
+            var desc = _f.Descriptor(baseFont, 4, _f._cff ? "FontFile3" : "FontFile2", new PdfRef(fontFile));
 
             var widths = new PdfArray();
             foreach (var (code, (glyph, _)) in used)

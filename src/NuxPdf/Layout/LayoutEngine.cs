@@ -189,6 +189,33 @@ internal sealed class RenderContext
         return make ? _linkTags[(paragraph, link)] = paragraph.AddChild("Link") : null;
     }
 
+    /// <summary>Of each name the first form field that was drawn, and the page it is on.</summary>
+    public readonly Dictionary<string, (FormField Field, int Page)> Fields = new(StringComparer.Ordinal);
+    /// <summary>The places of form fields in the headers, the footers and the repeated header rows of a tagged document.</summary>
+    public readonly List<(PdfPage Page, PdfRef Widget)> FurnitureFields = new();
+
+    /// <summary>Puts a form field on the page that is being drawn, with a tag of its own in that of its paragraph.</summary>
+    public void PlaceField(PdfGraphics g, PdfRect area, FieldPiece piece, PdfStructureElement? tag)
+    {
+        var field = piece.Field;
+        // Where the content of a cell is cut off, the field is only as large as what is shown of it.
+        if (Clip is { } clip) area = RowFragment.Common(area, clip);
+        if (area.Width <= 0.01 || area.Height <= 0.01)
+        {
+            Warn(LayoutWarningKind.ContentClipped, field, page => $"The form field \"{PdfForm.Cut(field.Name)}\" has no room at its place on page {page}, so it was left out there: its width is 0, or it is in a part of a table row that is cut off. Give it a width, or make the row higher or its content less.");
+            return;
+        }
+        var widget = Pdf.NewFields.Place(g.Page, area, field, piece.Style, piece.Alignment, piece.Says, piece.OfButton, refuseAnother: false, out bool another);
+        if (NewFields.OnThePage(field)) Pdf.NewFields.Draw(g, area, field);
+        Fields.TryAdd(field.Name, (field, PageNumber));
+        if (another) Warn(LayoutWarningKind.DuplicateFieldName, field, page => field is RadioButton { Value: var value }
+            ? $"A radio button on page {page} has the value \"{PdfForm.Cut(value)}\", as another of the group \"{PdfForm.Cut(field.Name)}\" has, so the two are chosen together. Give each button of a group a value of its own; for one that shows in several places, add the same object again."
+            : $"A form field on page {page} has the name \"{PdfForm.Cut(field.Name)}\", as another on page {Fields[field.Name].Page} has. A form has one field for a name, so what is typed into one shows in both. Give each a name of its own; for one field that shows in several places, add the same object again.");
+        if (!Tagged) return;
+        if (tag is not null && Artifact is null) tag.AddChild("Form").AddAnnotation(g.Page, widget);
+        else FurnitureFields.Add((g.Page, widget));
+    }
+
     /// <summary>The number of the page that is being drawn, counted through the file; the first page is 1.</summary>
     public int PageNumber;
     /// <summary>The number that page shows, which starts again with a section that says so (<see cref="Section.FirstPageNumber"/>).</summary>
@@ -546,7 +573,7 @@ internal sealed class FrameFragment : Fragment
             c.Draw(g, cx, cy, rc);
             cy += c.Height;
             // Blank space shows nothing that could be past the edge, and neither does a line without text.
-            if (c.Height - c.TrailingSpace > 0.01 && !(c is LineFragment { Marker: null } line && line.Pieces.TrueForAll(piece => string.IsNullOrWhiteSpace(piece.Text) && !piece.IsTab)))
+            if (c.Height - c.TrailingSpace > 0.01 && !(c is LineFragment { Marker: null } line && line.Pieces.TrueForAll(piece => piece.IsBlank && !piece.IsTab)))
                 bottom = Math.Max(bottom, cy - c.TrailingSpace);
         }
         if (rc != null) (rc.Container, rc.ContentEnd, rc.TextOffPaper) = (around, end, off);
@@ -574,7 +601,7 @@ internal sealed class FrameFragment : Fragment
     }
 }
 
-internal sealed class Piece
+internal class Piece
 {
     public string Text = "";
     public ResolvedStyle Style;
@@ -631,6 +658,9 @@ internal sealed class Piece
     public bool UnderlinedWith(Piece other, bool allMoved) =>
         Style.Underline && other.Style.Underline && Style.Size == other.Style.Size && Style.Color == other.Style.Color && (!allMoved || Style.Shift == other.Style.Shift);
 
+    /// <summary>Whether it shows nothing by itself: a space or a tab, whatever leader that has, and no form field.</summary>
+    public bool IsBlank => string.IsNullOrWhiteSpace(Text) && this is not FieldPiece;
+
     /// <summary>A copy of a page number that shows another one.</summary>
     public Piece WithPageNumber(int page)
     {
@@ -657,6 +687,26 @@ internal sealed class Piece
         }
         return -1;
     }
+}
+
+/// <summary>
+/// A form field in a line. It is a class of its own, as most pieces are text and there are very many. It is in no run with what is beside it:
+/// <see cref="Piece.LinkOf"/> is its own inline, which no other piece has.
+/// </summary>
+internal sealed class FieldPiece : Piece
+{
+    /// <summary>The least space above and beneath a field in its line, so that the borders of two that are beneath one another stay apart.</summary>
+    public const double Apart = 1.5;
+
+    public required FormField Field;
+    /// <summary>Its height, how much of that is beneath the line the text stands on, and the room to the text after it, which is part of its width.</summary>
+    public double Height, Below, Gap;
+    /// <summary>Where the text stands in the field.</summary>
+    public TextAlignment Alignment;
+    /// <summary>What a screen reader says of the field, and of a radio button beside that of its group. Null where nothing says it.</summary>
+    public string? Says, OfButton;
+    /// <summary>Whether it takes what is left of the line, with the others that do.</summary>
+    public bool Stretches => Field is { IsButton: false, Width: null };
 }
 
 /// <summary>
@@ -746,7 +796,7 @@ internal sealed class LineFragment : Fragment
         {
             if (OnPage != null) (Pieces, SpaceExtra) = OnPage(rc.ShownNumber);
             if (!rc.TextOffPaper && rc.Clip is null && y + Baseline > g.Page.Height + 0.01)
-                rc.TextOffPaper = Marker != null || Pieces.Exists(piece => !string.IsNullOrWhiteSpace(piece.Text));
+                rc.TextOffPaper = Marker != null || Pieces.Exists(piece => !piece.IsBlank);
             if (AnchorKeys != null && !rc.Repeated) foreach (var key in AnchorKeys)
             {
                 // A header or a footer is drawn on every page: its bookmark is on the first, unless the text has it too.
@@ -800,6 +850,14 @@ internal sealed class LineFragment : Fragment
                     if (line) under = null;
                     if (tagged) g.EndMarkedContent();
                 }
+                i++;
+                continue;
+            }
+            if (first is FieldPiece field)
+            {
+                // The text after the field is read after it, so it is not in the marked content of the text before.
+                g.CloseTag();
+                rc?.PlaceField(g, new PdfRect(x + field.X, y + Baseline + field.Below - field.Height, field.Width - field.Gap, field.Height), field, Tag);
                 i++;
                 continue;
             }
@@ -1959,6 +2017,18 @@ internal static class LayoutEngine
         switch (block)
         {
             case Paragraph p: return LayoutParagraph(p, width, ctx, style, parent, previous, alignOverride);
+            case FormField field:
+            {
+                var (label, line) = field.AsParagraphs(field.TextStyle.ApplyTo(style).Size, ctx.InCell);
+                if (label is null) return LayoutParagraph(line, width, ctx, style, parent, previous, alignOverride);
+                var made = LayoutParagraph(label, width, ctx, style, parent, previous, alignOverride);
+                // A field that is taller than a page is made low enough to be on one with its label.
+                double room = ctx.ImageRoom;
+                foreach (var part in made) ctx.ImageRoom -= part.TopSpace + part.Height;
+                made.AddRange(LayoutParagraph(line, width, ctx, style, parent, label, alignOverride));
+                ctx.ImageRoom = room;
+                return made;
+            }
             case Table t: return LayoutTable(t, width, ctx, style, parent);
             case TextFrame tf: return new List<Fragment> { LayoutFrame(tf, width, ctx, style, parent) };
             case TableOfContents toc: return LayoutToc(toc, width, ctx, style, parent);
@@ -2142,9 +2212,46 @@ internal static class LayoutEngine
 
     private static double HyphenWidth(Piece pc) => pc.Font.Face.Has('-') ? pc.Font.MeasureWidth("-") : 0;
 
-    private enum TokenKind { Word, Space, Break, Tab }
-    /// <summary>A word of the text; <paramref name="Field"/> says whether it is the page count or a page reference, which the last pass may write again.</summary>
+    private enum TokenKind { Word, Space, Break, Tab, Field }
+    /// <summary>A word of the text, or what stands between words. <paramref name="Field"/> says whether it is the page count or a page reference, which the last pass may write again.</summary>
     private readonly record struct Token(TokenKind Kind, string Text, ResolvedStyle Style, Inline? LinkOf, object? Target, InlineKind Field = InlineKind.Text);
+
+    /// <summary>
+    /// What a screen reader says of a form field, and of a radio button beside that of its group: the description or the label it was given, or the text beside it
+    /// in its paragraph. Null where there is none.
+    /// </summary>
+    private static (string? Says, string? OfButton) WordsFor(Paragraph p, int at, FormField field)
+    {
+        string? given = Clean(field.Description) ?? Clean(field.Label);
+        if (!field.IsButton) return (given ?? Beside(at - 1, -1), null);
+        string? after = given ?? Beside(at + 1, 1);
+        // The group has the text that stands before the first of its buttons: "Membership: " and then the buttons.
+        return field is RadioButton ? (Beside(p.Inlines.FindIndex(one => one.Target is RadioButton first && first.Name == field.Name) - 1, -1), after) : (after, null);
+
+        string? Beside(int from, int step)
+        {
+            int to = from;
+            while (to >= 0 && to < p.Inlines.Count && p.Inlines[to].Kind is InlineKind.Text or InlineKind.Tab) to += step;
+            var texts = step > 0 ? p.Inlines.GetRange(from, to - from) : p.Inlines.GetRange(to + 1, from - to);
+            string text = string.Concat(texts.Select(one => one.Kind == InlineKind.Tab ? "\t" : one.Text));
+            // Between a button and a field of another name stand two texts, as in "( ) no   Driver: ( ) yes": what is after the button, and
+            // what is before the other field. A tab or a wide gap divides them. Without one it is all of the button, and of the other field where it can be.
+            var (left, right) = step > 0 ? (from - 1, to) : (to, from + 1);
+            if (At(left) is { IsButton: true } button && At(right) is { } next && !(next is CheckBox || button is RadioButton && next is RadioButton && next.Name == button.Name))
+            {
+                int start = text.Length - text.TrimStart().Length, end = text.TrimEnd().Length, gap = -1;
+                for (int i = end - 1; i > start; i--)
+                    if (text[i] == '\t' || char.IsWhiteSpace(text[i]) && char.IsWhiteSpace(text[i - 1])) { gap = i; break; }
+                if (gap > 0) text = step > 0 ? text[..gap] : text[gap..];
+                else if (step < 0 && next is RadioButton && !text.TrimEnd().EndsWith(':')) return null;
+            }
+            return Clean(text);
+        }
+        FormField? At(int inline) => inline >= 0 && inline < p.Inlines.Count ? p.Inlines[inline].Target as FormField : null;
+        // On one line, without the colon or the star that a label ends with.
+        static string? Clean(string? text) => text is not null
+            && string.Join(' ', PdfFontFace.WithoutSteering(text).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).TrimEnd(':', '*', ' ') is { Length: > 0 } clean ? clean : null;
+    }
 
     private static IEnumerable<Token> Tokenize(Paragraph p, LayoutContext ctx, ResolvedStyle baseStyle)
     {
@@ -2168,6 +2275,11 @@ internal static class LayoutEngine
             object? target = inline.Target;
             switch (inline.Kind)
             {
+                case InlineKind.Field:
+                    linkOf = null;
+                    if (returned) { returned = false; yield return new Token(TokenKind.Break, "", style, null, null); }
+                    yield return new Token(TokenKind.Field, "", ((FormField)target!).TextStyle.ApplyTo(baseStyle), inline, n);
+                    continue;
                 case InlineKind.LineBreak: returned = false; linkOf = null; yield return new Token(TokenKind.Break, "", style, null, null); continue;
                 case InlineKind.Tab:
                     linkOf = null;
@@ -2335,6 +2447,7 @@ internal static class LayoutEngine
         double tabStart = 0;
         Piece? before = null;   // the piece made last, which the next one follows
         int drawnBefore = -1;   // the last character drawn of the run that "before" is in; -1 where the run has none yet
+        bool hasField = false;  // whether "current" has a form field
 
         PdfFont FontOf(ResolvedStyle s)
         {
@@ -2421,6 +2534,7 @@ internal static class LayoutEngine
                 used += pc.Kern + pc.Width;
             }
             double extra = avail - used;
+            if (hasField && extra > 0) extra = Stretch(extra);
             // Tabs position text explicitly, so alignment and justification do not apply to such lines.
             var lineAlign = lastTab != null ? TextAlignment.Left : align;
             if (lineAlign == TextAlignment.Justify && !hardBreak && stretched > 0 && extra > 0) line.SpaceExtra = extra / stretched;
@@ -2459,12 +2573,51 @@ internal static class LayoutEngine
             }
             line.Height = format.LineHeight is > 0 ? format.LineHeight.Value : natural * format.LineSpacing;
             line.Baseline = (line.Height - (ascent + descent)) / 2 + ascent;
+            // A form field is not cut off by the line it is in, whatever height that was given.
+            if (hasField)
+            {
+                double above = line.Baseline, beneath = line.Height - line.Baseline;
+                foreach (var pc in current)
+                    if (pc is FieldPiece field) (above, beneath) = (Math.Max(above, field.Height - field.Below + FieldPiece.Apart), Math.Max(beneath, field.Below + FieldPiece.Apart));
+                // On a page that a field fills, the space that the line has beside it gives way first. Then the fields go up or down to
+                // where the line has room for them, and are made lower: one can reach far above the line of the text, and another far beneath it.
+                double room = FieldRoom();
+                if (above + beneath > room + 0.01 && room >= LeastImageRoom)
+                {
+                    var fields = current.OfType<FieldPiece>().ToList();
+                    above = Math.Max(ascent, fields.Max(field => field.Height - field.Below) + FieldPiece.Apart);
+                    beneath = Math.Max(descent, fields.Max(field => field.Below) + FieldPiece.Apart);
+                    if (above + beneath > room)
+                    {
+                        beneath = Math.Max(descent, room - above);
+                        above = Math.Max(ascent, room - beneath);
+                        double up = above - FieldPiece.Apart, down = beneath - FieldPiece.Apart;
+                        foreach (var field in fields)
+                        {
+                            field.Below = Math.Min(down, Math.Max(field.Below, field.Height - up));
+                            field.Height = Math.Min(field.Height, field.Below + up);
+                        }
+                    }
+                }
+                (line.Height, line.Baseline) = (above + beneath, above);
+                hasField = false;
+            }
             line.Pieces = current;
             lines.Add(line);
             current = new List<Piece>();
             usedWidth = 0;
             lastTab = null;
             pendingSpaces.Clear();
+        }
+
+        // Form fields without a width share what the line has left, but for those before a tab. Gives what is left then.
+        double Stretch(double extra)
+        {
+            int from = current.FindLastIndex(static pc => pc.IsTab) + 1, sharing = 0;
+            for (int k = from; k < current.Count; k++) if (current[k] is FieldPiece { Stretches: true }) sharing++;
+            if (sharing == 0) return extra;
+            for (int k = from; k < current.Count; k++) if (current[k] is FieldPiece { Stretches: true } field) field.Width += extra / sharing;
+            return 0;
         }
 
         // The width of the hyphen that is drawn where the line breaks at the soft hyphen that ends a piece.
@@ -2682,6 +2835,51 @@ internal static class LayoutEngine
             }
         }
 
+        // The height that a line with a field can have: that of the page, or where that is not known, as in a text frame, of the paper.
+        double FieldRoom() => Math.Min(ctx.ImageRoom, (ctx.Setup ?? ctx.Document?.PageSetup ?? new PageSetup()).Effective.Height);
+
+        void PlaceField(Inline inline, int at, ResolvedStyle s)
+        {
+            var field = (FormField)inline.Target!;
+            var (high, below) = field.HeightAt(s.Size);
+            // One that is taller than the room is made as low as that is. The line then goes by a size of text that the field has at that height.
+            double most = FieldRoom() - 2 * FieldPiece.Apart, inLine = s.Size;
+            if (high > most && FieldRoom() >= LeastImageRoom)
+            {
+                inLine *= most / high;
+                (high, below) = field.IsButton ? (most, most * 0.14) : (most, Math.Max(0, below - high + most));
+            }
+            if (field.IsButton && high > lineWidth)
+            {
+                inLine *= lineWidth / high;
+                (high, below) = (lineWidth, lineWidth * 0.14);
+            }
+            // What follows a box stands a little apart from it, where the text does not start with a space.
+            double gap = field.IsButton && at + 1 < p.Inlines.Count && p.Inlines[at + 1] is { Kind: InlineKind.Text, Text: [not (' ' or '\t' or '\n' or '\r'), ..] } ? s.Size * 0.4 : 0;
+            double wide = field.IsButton ? high : field.Width ?? FormField.LeastWidth;
+            // It goes to the next line as a word does, and there it is no wider than the line.
+            if ((current.Count > 0 || pendingSpaces.Count > 0) && Reach(Spaces() + Math.Min(wide, lineWidth)) > Available() + 0.01)
+            {
+                if (current.Count > 0) { FinishLine(false); lines[^1].EndsWord = true; }
+                pendingSpaces.Clear();
+            }
+            if (current.Count == 0 && NextHasMore() && wide > Available() + 0.01) FinishLine(false);
+            foreach (var sp in pendingSpaces) { current.Add(sp); usedWidth += sp.Kern + sp.Width; }
+            pendingSpaces.Clear();
+            wide = Math.Min(wide, current.Count == 0 ? Available() : lineWidth);
+            var (says, ofButton) = WordsFor(p, at, field);
+            current.Add(new FieldPiece
+            {
+                // A line under the text around it has nothing to do in a field, and neither has a place above or beneath that text.
+                Field = field, LinkOf = inline, Style = s with { Underline = false, Shift = 0 }, Font = FontOf(s with { Underline = false, Shift = 0, Size = inLine }),
+                Width = wide + gap, Gap = gap, Height = high, Below = below, Says = says, OfButton = ofButton,
+                Alignment = field is TextField text ? text.Alignment ?? align : TextAlignment.Left,
+            });
+            usedWidth += wide + gap;
+            before = null;
+            hasField = true;
+        }
+
         foreach (var t in Tokenize(p, ctx, style))
         {
             switch (t.Kind)
@@ -2698,6 +2896,7 @@ internal static class LayoutEngine
                     if (t.Field is InlineKind.PageCount or InlineKind.PageReference) ctx.Numbers.Add((group[^1], t.Field == InlineKind.PageCount ? ctx.Run : null, t.Target));
                     groupMayBreak |= LineBreaks.MayBreak(t.Text);
                     break;
+                case TokenKind.Field: PlaceGroup(); PlaceField(t.LinkOf!, (int)t.Target!, t.Style); break;
                 case TokenKind.Break: PlaceGroup(); FinishLine(true); lines[^1].EndsWord = true; before = null; break;
                 case TokenKind.Tab:
                     PlaceGroup();

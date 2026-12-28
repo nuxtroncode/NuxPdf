@@ -327,4 +327,29 @@ foreach (var name in new[] { "form.pdf", "form-objstm.pdf" })
     try { UploadPackage.Save(new[] { Upload("form.pdf"), Upload("enc-aes256.pdf") }, Path.Combine(output, "not-written.pdf")); }
     catch (UploadPackage.UploadException e) { Console.WriteLine("Refused as it should be: " + e.Message); }
 }
+
+// 16. A form to fill in on screen -------------------------------------------------------------
+{
+    var doc = new Document { Title = "Application for membership", Language = "en-US" };
+    var section = doc.AddSection();
+    // One object on every page is one field that shows on each.
+    section.Header.AddParagraph("Member number: ").AddField(new TextField("number") { Width = 80, MaxLength = 8 });
+    section.AddHeading("Application for membership");
+    section.AddTextField("name", "Name *").Required = true;
+    section.AddTextField("address", "Address").Lines = 3;
+    section.AddDropDown("country", ["France", "Ireland", "Spain"], "Country").Value = "Ireland";
+    section.AddParagraph("Membership:  ")
+        .AddRadioButton("kind", "single", isChecked: true).AddText("Single   ")
+        .AddRadioButton("kind", "family").AddText("Family");
+    var table = section.AddTable();
+    table.AddColumn();
+    table.AddColumn(160);
+    table.AddHeaderRow("Question", "Answer");
+    table.AddRow("Can you swim?").AddCell().Add(new TextField("swim") { Description = "Can you swim?" });
+    section.AddPageBreak();
+    section.AddCheckBox("rules", "I have read the rules of the club. *").Required = true;
+    doc.Save(Path.Combine(output, "16-form-to-fill-in.pdf"));
+    doc.SaveRtf(Path.Combine(output, "16-form-to-fill-in.rtf"));
+    foreach (var warning in doc.Warnings) Console.WriteLine("16-form-to-fill-in.pdf: " + warning.Message);
+}
 Console.WriteLine("done");

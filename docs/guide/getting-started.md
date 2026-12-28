@@ -59,6 +59,7 @@ Anything in this table. Each page also shows the code, if you want to read it or
 | Pictures, or your own fonts | [Images](images.md), [Fonts](fonts.md) |
 | Labels, or things at exact places | [Labels](labels-and-fixed-positions.md), [Drawing](drawing.md) |
 | To merge, split or stamp PDFs | [Existing PDFs](existing-pdfs.md) |
+| To make a form that people fill in | [Make PDF forms](make-forms.md) |
 | To fill in a form | [Forms](forms.md) |
 | To protect a PDF with a password | [Password protection](password-protection.md) |
 | A PDF that works with a screen reader | [Accessibility](accessibility.md) |
@@ -89,8 +90,8 @@ doc.Save("hello.pdf");
 
 ## What NuxPdf does not do
 
-It does not turn HTML into PDF, read the text of a PDF, turn pages into pictures, make charts, add new form
-fields, or sign files. Of [barcodes](barcodes.md), it makes QR codes, Code 128, EAN-13 and UPC-A. PDF/A is not supported, and no conformance to PDF/UA is claimed.
+It does not turn HTML into PDF, read the text of a PDF, turn pages into pictures, make charts, or sign files.
+Of [barcodes](barcodes.md), it makes QR codes, Code 128, EAN-13 and UPC-A. PDF/A is not supported, and no conformance to PDF/UA is claimed.
 
 Text written from right to left, such as Hebrew and Arabic, [comes out backwards](fonts.md#text-written-from-right-to-left),
 with a warning. Scripts whose letters change shape or place, such as Arabic and Hindi, come out wrong too.

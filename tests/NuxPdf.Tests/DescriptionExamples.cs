@@ -318,4 +318,44 @@ public static class DescriptionExamples
         doc.Save("delivery-note.pdf");
         #endregion
     }
+
+    public static void FormField()
+    {
+        #region Example
+        // using NuxPdf.Layout;
+        var doc = new Document { Title = "Application" };
+        var section = doc.AddSection();
+        section.AddTextField("name", "Name").Required = true;
+        section.AddDropDown("country", ["France", "Ireland", "Spain"], "Country").Value = "Ireland";
+        section.AddParagraph("Membership: ")
+            .AddRadioButton("kind", "single", isChecked: true).AddText("Single   ")
+            .AddRadioButton("kind", "family").AddText("Family");
+        section.AddCheckBox("rules", "I have read the rules of the club.");
+        doc.Save("application.pdf");
+        #endregion
+    }
+
+    public static void AddFieldInALine()
+    {
+        #region Example
+        // using NuxPdf.Layout;
+        var doc = new Document();
+        doc.AddSection().AddParagraph("Born on ")
+            .AddField(new TextField("born") { Width = 80, MaxLength = 10, Description = "Date of birth" })
+            .AddText(" in ")
+            .AddTextField("birthplace");
+        doc.Save("born.pdf");
+        #endregion
+    }
+
+    public static void AddFieldOnAPage()
+    {
+        #region Example
+        // using NuxPdf; using NuxPdf.Layout;
+        using var pdf = PdfDocument.Open("letter.pdf");
+        pdf.Pages[0].AddField(new PdfRect(100, 600, 200, 20), new TextField("reference") { MaxLength = 12 });
+        pdf.Form!["reference"].SetValue("2027-0113");
+        pdf.Save("letter-with-field.pdf");
+        #endregion
+    }
 }

@@ -24,7 +24,8 @@ the rest out, and tell the user both. Do not make anything up: only rows marked 
 | Certificate | Landscape, one page; the name as the largest text; what for; date; who gives it | A very long name on one line, a line to sign on, a number to look it up by |
 | Packing slip | Order number, date, address to deliver to, items with quantity | No prices and no internal notes; what follows later, the number of parcels |
 | Labels | The exact size of the sheet and of each label, and nothing else | `PrintScaling = false`, the longest address, a sheet that is partly used, a trial print on plain paper |
-| Form to print | A line or a box for each answer, with its label above or before it; what to do with it when it is filled in | Enough room to write by hand (24 points a line), date and signature. NuxPdf cannot make fields to type in: say so, and make this one |
+| Form to print | A line or a box for each answer, with its label above or before it; what to do with it when it is filled in | Enough room to write by hand (24 points a line), date and signature |
+| Form to fill in on screen | A field for each answer, with its label; which are needed, marked with a star; where to send it. See [Make PDF forms](make-forms.md) | `Required = true` beside the star, a drop-down or buttons where the answers are known, a `Description` for a field in a table, a name for each field that a program can use |
 
 ## What makes a page look designed
 
