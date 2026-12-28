@@ -155,7 +155,7 @@ charts other than bars, lines, areas, pies and rings, barcodes other than QR cod
   warning. The guide has a program that
   [copies the bookmarks](https://www.nuxpdf.com/docs/existing-pdfs#bookmarks-of-a-file). A file made with
   `PdfDocument.Merge` has no title and no language until you set them.
-- Saving a signed PDF makes its signature invalid. Usage rights, a signature that lets Adobe Reader offer more for a
+- Saving a signed PDF makes its signature invalid, and `pdf.Warnings` says so (`SignatureBroken`). Usage rights, a signature that lets Adobe Reader offer more for a
   form, are taken out when a file is saved, and `pdf.Warnings` says so (`UsageRightsRemoved`): the list is not empty for
   every file that is in order, and `IsRepair` tells a repair of a damaged file from a note.
 - A file of another program that says it is PDF/A or PDF/UA does not say so any more when it was changed, and

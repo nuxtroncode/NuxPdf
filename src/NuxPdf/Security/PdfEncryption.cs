@@ -1270,6 +1270,12 @@ internal sealed class Encryptor
         if (kept.Version >= 2) d.Set("Length", (long)kept.KeyBits);
     }
 
+    /// <summary>For adding to a protected file: the very key of the file, and nothing of its protection changed.</summary>
+    public Encryptor(Decryptor kept)
+    {
+        (_kept, _strings, _streams, _key, _perObjectKeys) = (kept, kept.Strings, kept.Streams, kept.Key, kept.Revision < 5);
+    }
+
     /// <summary>The crypt filters of the file, each saying the length of the key that opened it, in bytes.</summary>
     private static PdfDictionary CopyFilters(PdfDictionary filters, Decryptor kept)
     {

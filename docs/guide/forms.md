@@ -654,7 +654,8 @@ as the publisher wrote it (`/Perms` in the document catalog, with `/UR3`, or `/U
   The saved file is an ordinary form: every viewer opens it, shows its fields and lets them be filled in.
   What the rights added in Adobe Reader is no longer offered there. A save that is refused gives no such
   warning.
-- Nothing else goes with them. A certification of the document (`/DocMDP`) is not touched.
+- Nothing else goes with them. A certification of the document (`/DocMDP`) stays in the file. It is a signature, which a
+  save breaks, and a warning of the kind `SignatureBroken` says so.
 - A file without usage rights is saved as before, with no warning.
 - Pages that are imported or merged into another document never bring usage rights along.
 

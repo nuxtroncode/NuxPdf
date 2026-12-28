@@ -631,10 +631,10 @@ public static partial class DamagedFileTests
         // RightToLeftTextTests have their tests.
         // Nor is AttachmentsNotImported, which is about sound files: AttachmentImportTests has its tests. Nor AnnotationsNotDrawn: PlacedPageTests.
         // The two kinds of an XFA form are no damage either, nor is a field that was not drawn, or not in full: XfaFormTests,
-        // NamesTheFontLacksTests and CutFormValueTests have theirs, and a value the form does not allow: FieldOptionTests. Usage rights that a save took out are none: UsageRightsTests. Nor is a code drawn too small: QrCodeTests. Nor a chart with names that have no room: ChartTests. Nor is a file that no longer says that it is PDF/A: PdfAMarkTests.
+        // NamesTheFontLacksTests and CutFormValueTests have theirs, and a value the form does not allow: FieldOptionTests. Usage rights that a save took out are none: UsageRightsTests. Nor is a signature that a save broke: BrokenSignatureTests. Nor is a code drawn too small: QrCodeTests. Nor a chart with names that have no room: ChartTests. Nor is a file that no longer says that it is PDF/A: PdfAMarkTests.
         string source = string.Concat(Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "..", "..", ".."), "DamagedFileTests*.cs").Select(File.ReadAllText));
         foreach (var kind in Enum.GetValues<PdfWarningKind>())
-            True(source.Contains("W(PdfWarningKind." + kind + ",", StringComparison.Ordinal) || kind is PdfWarningKind.WarningsOmitted or PdfWarningKind.MissingCharacter or PdfWarningKind.RightToLeftText or PdfWarningKind.AttachmentsNotImported or PdfWarningKind.XfaFormNotRead or PdfWarningKind.XfaFormRemoved or PdfWarningKind.UsageRightsRemoved or PdfWarningKind.FieldValueCut or PdfWarningKind.FieldNotDrawn or PdfWarningKind.FieldValueNotAllowed or PdfWarningKind.AnnotationsNotDrawn or PdfWarningKind.BarcodeTooSmall or PdfWarningKind.ChartIncomplete or PdfWarningKind.ConformanceMarkRemoved,
+            True(source.Contains("W(PdfWarningKind." + kind + ",", StringComparison.Ordinal) || kind is PdfWarningKind.WarningsOmitted or PdfWarningKind.MissingCharacter or PdfWarningKind.RightToLeftText or PdfWarningKind.AttachmentsNotImported or PdfWarningKind.XfaFormNotRead or PdfWarningKind.XfaFormRemoved or PdfWarningKind.UsageRightsRemoved or PdfWarningKind.FieldValueCut or PdfWarningKind.FieldNotDrawn or PdfWarningKind.FieldValueNotAllowed or PdfWarningKind.AnnotationsNotDrawn or PdfWarningKind.BarcodeTooSmall or PdfWarningKind.ChartIncomplete or PdfWarningKind.ConformanceMarkRemoved or PdfWarningKind.SignatureBroken,
                 $"a test above damages a file so that it gives a {kind} warning");
     }
 
@@ -948,6 +948,9 @@ public static partial class DamagedFileTests
             // else was changed before a field was set, and are thrown on as a refusal to save (NUXPDF-142). And a
             // password that no longer fits the bytes, which is told as bytes that were changed.
             ["PdfDocument.FilledForm.cs"] = "catch (Exception e) when (e is InvalidOperationException or ArgumentException or KeyNotFoundException or PdfNotSupportedException)|catch (PdfPasswordException) { }",
+            // The refusal of a missing password in words for somebody who signs. And a finished file that NuxPdf's own reader does not
+            // take, or whose signature does not fit: it is not given out (NUXPDF-192). None of them is told as damage of the file.
+            ["Forms/PreparedSignature.cs"] = "catch (PdfPasswordException) when (_password.Length == 0)|catch (PdfException e) { throw Wrong(e.Message, e); }|catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or System.Formats.Asn1.AsnContentException) { throw Wrong(",
             ["PdfDocument.Import.cs"] = "catch (Exception refusal) when (IsRefusal(refusal)",
             // Reads no file's data: a C library without statx or fchown, or a mode that cannot be set, makes a save
             // narrow the access of the group and of everyone else (NUXPDF-37).
