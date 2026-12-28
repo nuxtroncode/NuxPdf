@@ -21,6 +21,8 @@ NuxPdf.Layout.Block: abstract class, in NuxPdf
 NuxPdf.Layout.BlockContainer.Add<T>(T block): T where T : Block
 NuxPdf.Layout.BlockContainer.AddBarcode(string value, BarcodeType type = BarcodeType.Code128, double? width = null, double? height = null, string? altText = null, bool showText = true): BarcodeBlock
 NuxPdf.Layout.BlockContainer.AddBullet(string text, int level = 0): Paragraph
+NuxPdf.Layout.BlockContainer.AddCheckBox(string name, string? label = null): CheckBox
+NuxPdf.Layout.BlockContainer.AddDropDown(string name, IEnumerable<string> options, string? label = null): DropDown
 NuxPdf.Layout.BlockContainer.AddHeading(string text, int level = 1): Paragraph
 NuxPdf.Layout.BlockContainer.AddHorizontalLine(): HorizontalLine
 NuxPdf.Layout.BlockContainer.AddImage(PdfImage image, double? width = null, string? altText = null): ImageBlock
@@ -30,10 +32,12 @@ NuxPdf.Layout.BlockContainer.AddParagraph(string text = ""): Paragraph
 NuxPdf.Layout.BlockContainer.AddParagraph(string text, ParagraphStyle style): Paragraph
 NuxPdf.Layout.BlockContainer.AddParagraph(string text, string style): Paragraph
 NuxPdf.Layout.BlockContainer.AddQrCode(string text, double? width = null, string? altText = null, QrErrorCorrection errorCorrection = QrErrorCorrection.Medium): QrCodeBlock
+NuxPdf.Layout.BlockContainer.AddRadioButton(string name, string value, string? label = null): RadioButton
 NuxPdf.Layout.BlockContainer.AddSpacer(double height): Spacer
 NuxPdf.Layout.BlockContainer.AddTable(): Table
 NuxPdf.Layout.BlockContainer.AddTable<T>(CultureInfo culture): Table<T>
 NuxPdf.Layout.BlockContainer.AddTableOfContents(): TableOfContents
+NuxPdf.Layout.BlockContainer.AddTextField(string name, string? label = null): TextField
 NuxPdf.Layout.BlockContainer.AddTextFrame(double left, double top, double? width = null): TextFrame
 NuxPdf.Layout.BlockContainer.Blocks: Collection<Block> { get; }
 NuxPdf.Layout.BlockContainer: class, in NuxPdf
@@ -46,6 +50,9 @@ NuxPdf.Layout.Borders.Right: PdfPen? { get; set; }
 NuxPdf.Layout.Borders.Top: PdfPen? { get; set; }
 NuxPdf.Layout.Borders.new()
 NuxPdf.Layout.Borders: sealed class, in NuxPdf
+NuxPdf.Layout.CheckBox.IsChecked: bool { get; set; }
+NuxPdf.Layout.CheckBox.new(string name)
+NuxPdf.Layout.CheckBox: sealed class : FormField, in NuxPdf
 NuxPdf.Layout.Document.AddSection(): Section
 NuxPdf.Layout.Document.Author: string? { get; set; }
 NuxPdf.Layout.Document.Font: PdfFontFamily { get; set; }
@@ -71,6 +78,22 @@ NuxPdf.Layout.Document.ToRtf(): string
 NuxPdf.Layout.Document.Warnings: IReadOnlyList<LayoutWarning> { get; }
 NuxPdf.Layout.Document.new()
 NuxPdf.Layout.Document: sealed class, in NuxPdf
+NuxPdf.Layout.DropDown.Options: Collection<string> { get; }
+NuxPdf.Layout.DropDown.Value: string? { get; set; }
+NuxPdf.Layout.DropDown.new(string name, IEnumerable<string> options)
+NuxPdf.Layout.DropDown: sealed class : FormField, in NuxPdf
+NuxPdf.Layout.FormField.Background: PdfColor? { get; set; }
+NuxPdf.Layout.FormField.Border: PdfPen? { get; set; }
+NuxPdf.Layout.FormField.Description: string? { get; set; }
+NuxPdf.Layout.FormField.Label: string? { get; set; }
+NuxPdf.Layout.FormField.Name: string { get; }
+NuxPdf.Layout.FormField.ReadOnly: bool { get; set; }
+NuxPdf.Layout.FormField.Required: bool { get; set; }
+NuxPdf.Layout.FormField.SpaceAfter: double? { get; set; }
+NuxPdf.Layout.FormField.SpaceBefore: double? { get; set; }
+NuxPdf.Layout.FormField.TextStyle: TextStyle { get; set; }
+NuxPdf.Layout.FormField.Width: double? { get; set; }
+NuxPdf.Layout.FormField: abstract class : Block, in NuxPdf
 NuxPdf.Layout.FrameReference.Margin = 0
 NuxPdf.Layout.FrameReference.Page = 1
 NuxPdf.Layout.FrameReference: enum of int, in NuxPdf
@@ -101,6 +124,7 @@ NuxPdf.Layout.LayoutWarningKind.ColumnTooNarrow = 11
 NuxPdf.Layout.LayoutWarningKind.ColumnWithoutRoom = 6
 NuxPdf.Layout.LayoutWarningKind.ContentClipped = 0
 NuxPdf.Layout.LayoutWarningKind.DuplicateBookmark = 7
+NuxPdf.Layout.LayoutWarningKind.DuplicateFieldName = 13
 NuxPdf.Layout.LayoutWarningKind.HeaderOrFooterTooTall = 5
 NuxPdf.Layout.LayoutWarningKind.MissingBookmark = 8
 NuxPdf.Layout.LayoutWarningKind.MissingCharacter = 3
@@ -135,6 +159,9 @@ NuxPdf.Layout.PageSetup.Size: PageSize { get; set; }
 NuxPdf.Layout.PageSetup.new()
 NuxPdf.Layout.PageSetup: sealed class, in NuxPdf
 NuxPdf.Layout.Paragraph.AddBold(string text): Paragraph
+NuxPdf.Layout.Paragraph.AddCheckBox(string name, bool isChecked = false): Paragraph
+NuxPdf.Layout.Paragraph.AddDropDown(string name, IEnumerable<string> options): Paragraph
+NuxPdf.Layout.Paragraph.AddField(FormField field): Paragraph
 NuxPdf.Layout.Paragraph.AddInternalLink(string text, string bookmark, TextStyle? textStyle = null): Paragraph
 NuxPdf.Layout.Paragraph.AddItalic(string text): Paragraph
 NuxPdf.Layout.Paragraph.AddLineBreak(): Paragraph
@@ -142,8 +169,10 @@ NuxPdf.Layout.Paragraph.AddLink(string text, string url, TextStyle? textStyle = 
 NuxPdf.Layout.Paragraph.AddPageCount(TextStyle? textStyle = null): Paragraph
 NuxPdf.Layout.Paragraph.AddPageNumber(TextStyle? textStyle = null): Paragraph
 NuxPdf.Layout.Paragraph.AddPageReference(string bookmark, TextStyle? textStyle = null): Paragraph
+NuxPdf.Layout.Paragraph.AddRadioButton(string name, string value, bool isChecked = false): Paragraph
 NuxPdf.Layout.Paragraph.AddTab(): Paragraph
 NuxPdf.Layout.Paragraph.AddText(string text, TextStyle? textStyle = null): Paragraph
+NuxPdf.Layout.Paragraph.AddTextField(string name, double? width = null): Paragraph
 NuxPdf.Layout.Paragraph.Alignment: TextAlignment { get; set; }
 NuxPdf.Layout.Paragraph.Bookmark: string? { get; set; }
 NuxPdf.Layout.Paragraph.Borders: Borders? { get; set; }
@@ -220,6 +249,10 @@ NuxPdf.Layout.QrCodeBlock.Text: string { get; }
 NuxPdf.Layout.QrCodeBlock.Width: double? { get; set; }
 NuxPdf.Layout.QrCodeBlock.new(string text, QrErrorCorrection errorCorrection = QrErrorCorrection.Medium)
 NuxPdf.Layout.QrCodeBlock: sealed class : Block, in NuxPdf
+NuxPdf.Layout.RadioButton.IsChecked: bool { get; set; }
+NuxPdf.Layout.RadioButton.Value: string { get; }
+NuxPdf.Layout.RadioButton.new(string name, string value)
+NuxPdf.Layout.RadioButton: sealed class : FormField, in NuxPdf
 NuxPdf.Layout.Section.FirstPageNumber: int? { get; set; }
 NuxPdf.Layout.Section.Footer: BlockContainer { get; }
 NuxPdf.Layout.Section.Header: BlockContainer { get; }
@@ -301,6 +334,12 @@ NuxPdf.Layout.TableRow.TextStyle: TextStyle { get; set; }
 NuxPdf.Layout.TableRow.new()
 NuxPdf.Layout.TableRow: sealed class, in NuxPdf
 NuxPdf.Layout.TextFrame.AddBarcode(string value, BarcodeType type = BarcodeType.Code128, double? width = null, double? height = null, string? altText = null, bool showText = true): BarcodeBlock
+NuxPdf.Layout.TextField.Alignment: TextAlignment? { get; set; }
+NuxPdf.Layout.TextField.Lines: int { get; set; }
+NuxPdf.Layout.TextField.MaxLength: int? { get; set; }
+NuxPdf.Layout.TextField.Value: string? { get; set; }
+NuxPdf.Layout.TextField.new(string name)
+NuxPdf.Layout.TextField: sealed class : FormField, in NuxPdf
 NuxPdf.Layout.TextFrame.AddImage(PdfImage image, double? width = null, string? altText = null): ImageBlock
 NuxPdf.Layout.TextFrame.AddParagraph(string text = ""): Paragraph
 NuxPdf.Layout.TextFrame.AddParagraph(string text, ParagraphStyle style): Paragraph
@@ -662,6 +701,7 @@ NuxPdf.PdfOutlineItem.Title: string { get; set; }
 NuxPdf.PdfOutlineItem.Top: double { get; set; }
 NuxPdf.PdfOutlineItem.new(string title, PdfPage page, double top = 0)
 NuxPdf.PdfOutlineItem: sealed class, in NuxPdf
+NuxPdf.PdfPage.AddField(PdfRect area, FormField field): void
 NuxPdf.PdfPage.AddLink(PdfRect area, PdfPage target, double targetTop = 0): void
 NuxPdf.PdfPage.AddLink(PdfRect area, string url): void
 NuxPdf.PdfPage.CreateGraphics(PdfContentLayer layer = PdfContentLayer.Over): PdfGraphics

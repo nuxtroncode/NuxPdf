@@ -104,6 +104,13 @@ public enum LayoutWarningKind
     /// is listed too, with a message that says so. Given once for a code, on the first page it is on.
     /// </summary>
     BarcodeTooSmall,
+    /// <summary>
+    /// Two objects of form fields (<see cref="FormField"/>) have the same name, as easily happens in a loop. A form has one field for a
+    /// name, so they were made one field that shows in two places: what is typed into one shows in both. The message has the name and the pages. Radio buttons
+    /// of one name are a group and give none, unless two have the same value; nor does one object that is in several places, as in a header.
+    /// Given once for each object after the first. <see cref="LayoutWarning.Source"/> is the field.
+    /// </summary>
+    DuplicateFieldName = 13,
 }
 
 /// <summary>

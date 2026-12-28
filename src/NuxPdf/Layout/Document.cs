@@ -537,7 +537,7 @@ public sealed class Document
     /// height, which has the space between lines in it. The page ends as far beneath that top as the room says.
     /// </summary>
     private static double Reach(Fragment f, double room) => f is LineFragment line
-        ? line.Pieces.Count == 0 ? line.Marker is { } marker ? line.Baseline + marker.Font.Descent : 0 : line.Baseline + line.Pieces.Max(line.MovedAsAWhole ? piece => piece.Font.Descent - piece.Style.Rise : piece => piece.Font.Descent)
+        ? line.Pieces.Count == 0 ? line.Marker is { } marker ? line.Baseline + marker.Font.Descent : 0 : line.Baseline + line.Pieces.Max(line.MovedAsAWhole ? piece => piece.Font.Descent - piece.Style.Rise : piece => piece is FieldPiece field ? field.Below : piece.Font.Descent)
         : RowFragment.Reach(f, room);
 
     /// <summary>
@@ -683,6 +683,12 @@ public sealed class Document
                 tag.AddAnnotation(page, annot);
             }
         }
+        // So must a form field, and each place of one has an element of its own.
+        if (rc.FurnitureFields.Count > 0)
+        {
+            var paragraph = root!.AddChild("P");
+            foreach (var (page, widget) in rc.FurnitureFields) paragraph.AddChild("Form").AddAnnotation(page, widget);
+        }
         // What a viewer shows as the number of a page: only where that is not its place in the file.
         if (pages.Exists(page => page.Shown != page.PageNumber))
         {
@@ -701,6 +707,14 @@ public sealed class Document
         }
         var missing = new HashSet<string>();
         var unknown = new List<LayoutWarning>();
+        // What a form field starts with is drawn when all its places are known.
+        foreach (var (name, notDrawn) in rc.Fields.Count > 0 ? pdf.NewFields.Finish() : [])
+        {
+            var (field, onPage) = rc.Fields[name];
+            unknown.Add(new LayoutWarning(LayoutWarningKind.ContentClipped, $"The form field \"{PdfForm.Cut(name)}\" on page {onPage} starts with a value that "
+                + (notDrawn is null ? $"does not show in full: it has no room for it at the size of its text, and the rest is cut off. Make it wider, give a {nameof(TextField)} more {nameof(TextField.Lines)}, or set a shorter value."
+                    : $"cannot be drawn, so it is left to the viewer. {notDrawn}"), onPage, field));
+        }
         foreach (var (link, target, onPage) in rc.PendingLinks)
         {
             if (rc.Targets.TryGetValue(target, out var where)) link.SetTarget(where.Page, Math.Max(0, where.Top - 4));
@@ -714,7 +728,7 @@ public sealed class Document
                     ? $"two of them are on page {place.Page}, and links and page references lead to only one of the two."
                     : $"one is on page {place.OtherPage} and one on page {place.Page}, and links and page references lead to the one on page {place.Page}.")
                 + " Give each paragraph a bookmark of its own.", place.SecondPage, null));
-        if (rc.DuplicateBookmarks.Count > 0) unknown = unknown.OrderBy(warning => warning.PageNumber).ToList();
+        if (rc.DuplicateBookmarks.Count > 0 || rc.Fields.Count > 0) unknown = unknown.OrderBy(warning => warning.PageNumber).ToList();
         if (unknown.Count > 0)
         {
             // These are found when every page has been drawn, and listed after the other warnings of their page. Both

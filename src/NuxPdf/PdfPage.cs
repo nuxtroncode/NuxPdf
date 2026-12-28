@@ -772,21 +772,48 @@ public sealed class PdfPage
     // The list of annotations that was made here for this page alone.
     private PdfArray? _ownAnnotations;
 
+    /// <summary>
+    /// The surface for what is drawn beneath form fields, over what was drawn before: a new one where the last was closed or another was made
+    /// since. Like every other it is put on the page when the document is saved, in the order they were made.
+    /// </summary>
+    internal PdfGraphics FieldGraphics() => _fieldGraphics is { } there && _open.Count > 0 && ReferenceEquals(_open[^1], there) ? there : _fieldGraphics = CreateGraphics();
+    private PdfGraphics? _fieldGraphics;
+
+    /// <summary>
+    /// Puts what was drawn on a page that was given fields on it now, as saving does: what is drawn in place of the fields comes over it.
+    /// </summary>
+    internal void FlushBeneathFields() { if (HasNewFields) Flush(); }
+
+    /// <summary>Whether a form field was made on this page (<see cref="AddField"/>, or in the layout).</summary>
+    internal bool HasNewFields { get; set; }
+
+    /// <summary>Puts an annotation on this page, after those that are there.</summary>
+    internal void AddAnnotation(PdfRef annotation)
+    {
+        if (Dictionary.GetArray("Annots") is not { } annots) Dictionary["Annots"] = annots = _ownAnnotations = new PdfArray();
+        // Pages of a file can have one list together. The annotation is on this page only.
+        else if (Document.AnnotationsMayBeShared && !ReferenceEquals(annots, _ownAnnotations)) Dictionary["Annots"] = annots = _ownAnnotations = new PdfArray(annots.Items);
+        annots.Add(annotation);
+    }
+
+    /// <summary>The rectangle of an annotation as the file has it, from its place on the page as it is shown.</summary>
+    internal PdfArray AnnotationRect(PdfRect area)
+    {
+        var (x1, y1) = ToPdf(area.X, area.Y);
+        var (x2, y2) = ToPdf(area.Right, area.Bottom);
+        return new PdfArray(Math.Min(x1, x2), Math.Min(y1, y2), Math.Max(x1, x2), Math.Max(y1, y2));
+    }
+
     private PdfRef AddLinkAnnotation(PdfRect area, string? description)
     {
         var annot = new PdfDictionary();
         annot.Set("Type", "Annot");
         annot.Set("Subtype", "Link");
-        var (x1, y1) = ToPdf(area.X, area.Y);
-        var (x2, y2) = ToPdf(area.Right, area.Bottom);
-        annot["Rect"] = new PdfArray(Math.Min(x1, x2), Math.Min(y1, y2), Math.Max(x1, x2), Math.Max(y1, y2));
+        annot["Rect"] = AnnotationRect(area);
         annot["Border"] = new PdfArray(0, 0, 0);
         if (description != null) annot.SetText("Contents", description);
-        if (Dictionary.GetArray("Annots") is not { } annots) Dictionary["Annots"] = annots = _ownAnnotations = new PdfArray();
-        // Pages of a file can have one list together. The link is on this page only.
-        else if (Document.AnnotationsMayBeShared && !ReferenceEquals(annots, _ownAnnotations)) Dictionary["Annots"] = annots = _ownAnnotations = new PdfArray(annots.Items);
         var r = new PdfRef(annot);
-        annots.Add(r);
+        AddAnnotation(r);
         return r;
     }
 
@@ -863,6 +890,62 @@ public sealed class PdfPage
     {
         foreach (double number in (ReadOnlySpan<double>)[area.X, area.Y, area.Width, area.Height])
             GivenNumber.InFile(number, "A number of the area of a link", nameof(area));
+    }
+
+    /// <summary>
+    /// Puts a form field at a fixed place on the page, for whoever reads the document to fill in. The page can be one of a file that was opened; the field joins the
+    /// form of the file. For a field in the text of a document that NuxPdf lays out, see <see cref="Layout.BlockContainer.AddTextField"/>.
+    /// </summary>
+    /// <param name="area">
+    /// The field, measured on the page as it is shown. A check box or a radio button is as large as its lower side allows, in the middle. A
+    /// text at 10 points, the size unless <see cref="Layout.FormField.TextStyle"/> has another, needs a field about 16 points high.
+    /// </param>
+    /// <param name="field">
+    /// The field. Its <see cref="Layout.FormField.Label"/> is not drawn: screen readers say it, where the field has no
+    /// <see cref="Layout.FormField.Description"/>. Its width and the space around it say nothing here.
+    /// </param>
+    /// <remarks>
+    /// <para>
+    /// The field is in <see cref="PdfDocument.Form"/> at once. The same object can be added to several pages: it is one field that shows in several places. The
+    /// buttons of a radio group are one object each, with one name.
+    /// </para>
+    /// <para>
+    /// In a document that has tags of NuxPdf (<see cref="PdfDocument.Structure"/>) the field gets one, after what was tagged before it. In a file
+    /// that came with tags of its own it has none, as NuxPdf cannot add to them, so the file no longer meets PDF/UA.
+    /// </para>
+    /// <para>
+    /// A field does not follow <see cref="PdfGraphics.Rotate(double)"/> or <see cref="PdfGraphics.Scale"/>. A value it starts with that has no room gives a warning of the kind
+    /// <see cref="PdfWarningKind.FieldValueCut"/>, as after <see cref="PdfFormField.SetValue"/>.
+    /// </para>
+    /// <para>
+    /// A field is over everything that is drawn on the page, before and after. <see cref="PdfForm.Flatten"/> puts its value over what was drawn before, and for that
+    /// closes the drawing surfaces of the page (<see cref="Graphics"/>, <see cref="CreateGraphics"/>), as saving does.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="field"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A number of the area is not a number or beyond 2,147,483,647 either way, or the width or the height is not above 0.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The form has a field of this name already, or one with this name before a dot. Or the field starts with a value that is longer than its
+    /// <see cref="Layout.TextField.MaxLength"/> or none of its <see cref="Layout.DropDown.Options"/>. Or the page was removed from its document. Nothing has been changed.
+    /// </exception>
+    /// <example>
+    /// <code>
+    /// // using NuxPdf; using NuxPdf.Layout;
+    /// using var pdf = PdfDocument.Open("letter.pdf");
+    /// pdf.Pages[0].AddField(new PdfRect(100, 600, 200, 20), new TextField("reference") { MaxLength = 12 });
+    /// pdf.Form!["reference"].SetValue("2027-0113");
+    /// pdf.Save("letter-with-field.pdf");
+    /// </code>
+    /// </example>
+    public void AddField(PdfRect area, Layout.FormField field)
+    {
+        ArgumentNullException.ThrowIfNull(field);
+        foreach (double number in (ReadOnlySpan<double>)[area.X, area.Y]) GivenNumber.Place(number, "A number of the area of a form field", nameof(area));
+        foreach (double size in (ReadOnlySpan<double>)[area.Width, area.Height])
+            if (GivenNumber.Place(size, "The width or the height of a form field", nameof(area)) <= 0)
+                throw new ArgumentOutOfRangeException(nameof(area), size, PdfWarningLog.Say($"The area of a form field is {area.Width} points wide and {area.Height} points high, and both have to be above 0."));
+        using var turn = Document.TakeTurn();
+        Document.NewFields.AddTo(this, area, field);
     }
 
     /// <summary>Creates a link whose target is filled in later (for forward references).</summary>

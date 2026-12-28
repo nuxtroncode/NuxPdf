@@ -298,7 +298,7 @@ public sealed class ImageBlock : Block
     }
 }
 
-internal enum InlineKind { Text, PageNumber, PageCount, LineBreak, Tab, PageReference }
+internal enum InlineKind { Text, PageNumber, PageCount, LineBreak, Tab, PageReference, Field }
 
 /// <summary>
 /// The target of a page number: itself, so that in a cell of a table each finds the page it stands on as a reference
@@ -770,7 +770,7 @@ public sealed class Paragraph : Block
     // The numbers are what the page numbers, page counts and page references in it show. Without them they are left out.
     private string TextOnOneLine(Func<Inline, int>? numbers)
     {
-        string text = string.Concat(Inlines.Select(i => i.Kind switch { InlineKind.Text => i.Text, InlineKind.LineBreak => "\n", InlineKind.Tab => "\t", _ => numbers?.Invoke(i).ToString() ?? "" }));
+        string text = string.Concat(Inlines.Select(i => i.Kind switch { InlineKind.Text => i.Text, InlineKind.LineBreak => "\n", InlineKind.Tab => "\t", InlineKind.Field => "", _ => numbers?.Invoke(i).ToString() ?? "" }));
         int at = text.AsSpan().IndexOfAny(Breaks);
         if (at < 0) return text;
         var line = new System.Text.StringBuilder(text.Length);
@@ -854,6 +854,63 @@ public sealed class Paragraph : Block
         Inlines.Add(new Inline(InlineKind.Text, text, textStyle ?? new TextStyle { Color = PdfColor.Blue, Underline = true }, url));
         return this;
     }
+
+    /// <summary>
+    /// Puts a form field at the end of the paragraph, in the line of the text, and returns the paragraph, so that calls can be chained. For a field with a label
+    /// above it that has a place of its own, see <see cref="BlockContainer.AddTextField"/>.
+    /// </summary>
+    /// <param name="field">The field. Its <see cref="FormField.Label"/> is not shown here, as the text around it says what it is for.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="field"/> is null.</exception>
+    /// <example>
+    /// <code>
+    /// // using NuxPdf.Layout;
+    /// var doc = new Document();
+    /// doc.AddSection().AddParagraph("Born on ")
+    ///     .AddField(new TextField("born") { Width = 80, MaxLength = 10, Description = "Date of birth" })
+    ///     .AddText(" in ")
+    ///     .AddTextField("birthplace");
+    /// doc.Save("born.pdf");
+    /// </code>
+    /// </example>
+    public Paragraph AddField(FormField field)
+    {
+        ArgumentNullException.ThrowIfNull(field);
+        Inlines.Add(new Inline(InlineKind.Field, "", null, null, field));
+        return this;
+    }
+
+    /// <summary>Puts a <see cref="TextField"/> in the line of the text and returns the paragraph, so that calls can be chained.</summary>
+    /// <param name="name">The name of the field, as <see cref="FormField.Name"/> says.</param>
+    /// <param name="width">The width in points. Null for what is left of the line: see <see cref="FormField.Width"/>.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is empty, or has a dot with nothing before or after it.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is below 0, larger than 2,147,483,647 or not a number.</exception>
+    public Paragraph AddTextField(string name, double? width = null) => AddField(new TextField(name) { Width = GivenNumber.Size(width, "The width of a form field", nameof(width)) });
+
+    /// <summary>Puts a <see cref="CheckBox"/> in the line of the text and returns the paragraph, so that calls can be chained. The text after it says what it is for.</summary>
+    /// <param name="name">The name of the field, as <see cref="FormField.Name"/> says.</param>
+    /// <param name="isChecked">Whether it is ticked at the start.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is empty, or has a dot with nothing before or after it.</exception>
+    public Paragraph AddCheckBox(string name, bool isChecked = false) => AddField(new CheckBox(name) { IsChecked = isChecked });
+
+    /// <summary>
+    /// Puts a <see cref="RadioButton"/> in the line of the text and returns the paragraph, so that calls can be chained. Those of one name are a
+    /// group, of which one can be chosen. The text after a button says what it stands for, and the text before the first one what is asked.
+    /// </summary>
+    /// <param name="name">The name of the group, as <see cref="FormField.Name"/> says.</param>
+    /// <param name="value">What the group has as its value while this button is chosen: see <see cref="RadioButton.Value"/>.</param>
+    /// <param name="isChecked">Whether it is chosen at the start.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="value"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> or <paramref name="value"/> is not one a button can have: see <see cref="RadioButton(string, string)"/>.</exception>
+    public Paragraph AddRadioButton(string name, string value, bool isChecked = false) => AddField(new RadioButton(name, value) { IsChecked = isChecked });
+
+    /// <summary>Puts a <see cref="DropDown"/> in the line of the text and returns the paragraph, so that calls can be chained. It takes what is left of the line: see <see cref="FormField.Width"/>.</summary>
+    /// <param name="name">The name of the field, as <see cref="FormField.Name"/> says.</param>
+    /// <param name="options">The texts to choose from, in their order. They are copied.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="options"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is empty, or has a dot with nothing before or after it. Or one of <paramref name="options"/> is null.</exception>
+    public Paragraph AddDropDown(string name, IEnumerable<string> options) => AddField(new DropDown(name, options));
 
     /// <summary>
     /// Inserts the number of the page. In a header or a footer, and in a table in the text, that is the page the number
@@ -965,6 +1022,43 @@ public class BlockContainer
         }
         return null;
     }
+
+    /// <summary>
+    /// Adds a form field that text is typed into, as wide as the room, and returns it: <c>section.AddTextField("name", "Name").Required = true;</c>.
+    /// </summary>
+    /// <param name="name">The name <see cref="PdfForm"/> finds it by, as <see cref="FormField.Name"/> says.</param>
+    /// <param name="label">The text above the field, or null for none: see <see cref="FormField.Label"/>.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is empty, or has a dot with nothing before or after it.</exception>
+    public TextField AddTextField(string name, string? label = null) => Add(new TextField(name) { Label = label });
+
+    /// <summary>Adds a form field that is a box to tick, and returns it.</summary>
+    /// <param name="name">The name <see cref="PdfForm"/> finds it by, as <see cref="FormField.Name"/> says.</param>
+    /// <param name="label">The text beside the box, or null for none: see <see cref="FormField.Label"/>.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is empty, or has a dot with nothing before or after it.</exception>
+    public CheckBox AddCheckBox(string name, string? label = null) => Add(new CheckBox(name) { Label = label });
+
+    /// <summary>
+    /// Adds one button of a group of which one can be chosen, and returns it. Add the others with the same name and a value of their own.
+    /// </summary>
+    /// <param name="name">The name of the group, as <see cref="FormField.Name"/> says.</param>
+    /// <param name="value">What the group has as its value while this button is chosen: see <see cref="RadioButton.Value"/>.</param>
+    /// <param name="label">The text beside the button, or null for none: see <see cref="FormField.Label"/>.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="value"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> or <paramref name="value"/> is not one a button can have: see <see cref="RadioButton(string, string)"/>.</exception>
+    public RadioButton AddRadioButton(string name, string value, string? label = null) => Add(new RadioButton(name, value) { Label = label });
+
+    /// <summary>
+    /// Adds a form field in which one text of a list is chosen, as wide as the room, and returns it. Unless it is made
+    /// <see cref="FormField.Required"/>, people can also choose an empty entry: see <see cref="DropDown"/>.
+    /// </summary>
+    /// <param name="name">The name <see cref="PdfForm"/> finds it by, as <see cref="FormField.Name"/> says.</param>
+    /// <param name="options">The texts to choose from, in their order. They are copied.</param>
+    /// <param name="label">The text above the field, or null for none: see <see cref="FormField.Label"/>.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="options"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is empty, or has a dot with nothing before or after it. Or one of <paramref name="options"/> is null.</exception>
+    public DropDown AddDropDown(string name, IEnumerable<string> options, string? label = null) => Add(new DropDown(name, options) { Label = label });
 
     /// <summary>Adds a paragraph and returns it, to be formatted or given more text.</summary>
     /// <param name="text">The text, in which "\n" starts a new line and "\t" goes to the next tab stop; "" for a

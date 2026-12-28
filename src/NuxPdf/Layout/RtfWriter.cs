@@ -329,6 +329,14 @@ internal sealed class RtfWriter
         // Blank space and a rule after a paragraph that is kept with the next are kept with the next too, as in the PDF:
         // where they are no taller than a quarter of the room a page has for text. So is a paragraph without text.
         bool kept = false;
+        // A form field is the paragraphs that it is in the PDF.
+        if (blocks.Any(static block => block is FormField))
+            blocks = blocks.SelectMany(block =>
+            {
+                if (block is not FormField field) return [block];
+                var (label, line) = field.AsParagraphs(field.TextStyle.ApplyTo(style).Size, depth > 0);
+                return label is null ? new Block[] { line } : [label, line];
+            }).ToList();
         for (int i = 0; i < blocks.Count; i++)
         {
             bool last = cellEnd && i == blocks.Count - 1;
@@ -577,6 +585,15 @@ internal sealed class RtfWriter
             {
                 case InlineKind.LineBreak: if (n != last.Inline) sb.Append("\\line "); break;
                 case InlineKind.Tab: sb.Append("\\tab "); break;
+                case InlineKind.Field:
+                {
+                    // As it is on paper: what is filled in, or a line to write on, and the buttons as characters.
+                    var field = (FormField)inline.Target!;
+                    sb.Append('{');
+                    RunFormat(sb, field.TextStyle.ApplyTo(style));
+                    sb.Append(Escape(field.InRtf)).Append('}');
+                    break;
+                }
                 case InlineKind.PageNumber: Field(sb, "PAGE", "1", s); break;
                 case InlineKind.PageCount: Field(sb, _pageCount, "1", s); break;
                 case InlineKind.PageReference: Field(sb, "PAGEREF " + BookmarkFor(inline.Target!) + " \\\\h", "0", s); break;

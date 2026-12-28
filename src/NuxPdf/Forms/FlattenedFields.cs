@@ -97,6 +97,7 @@ internal sealed class FlattenedFields
         FindFields();
         Walk();
         if (doc.HasForeignStructure && doc.Catalog.GetDict("StructTreeRoot") is { } root) ReadTags(root);
+        if (doc.OwnStructure is { } own) FindInOwn(own.Root);
     }
 
     // ---- what goes ----------------------------------------------------------------------------------
@@ -349,6 +350,7 @@ internal sealed class FlattenedFields
     /// </summary>
     public void PutIntoTags()
     {
+        PutIntoOwn();
         if (_tags is null) return;
         var root = _tags[0];
         // What waits for the tag of each field. It is asked for once: a damaged file can draw one field many times, and name it in many tags.
@@ -425,6 +427,39 @@ internal sealed class FlattenedFields
         }
         foreach (var drawing in _drawings) drawing.Mark ??= "/Artifact BMC ";
         LookUp(root);
+    }
+
+    // The fields that were made here in a document whose tags are not written yet: the tag of each, and the number of its drawing on the page.
+    private readonly List<(PdfStructureElement Tag, FlattenedDrawing Drawing, int Number)> _inOwn = new();
+
+    /// <summary>Finds the drawings of the fields that have a tag in the structure that NuxPdf makes. What a page of a file holds is read for the numbers.</summary>
+    private void FindInOwn(PdfStructureElement root)
+    {
+        var of = new Dictionary<PdfDictionary, FlattenedDrawing>(ReferenceEqualityComparer.Instance);
+        foreach (var drawing in _drawings) of.TryAdd(drawing.Widget, drawing);
+        var todo = new Stack<PdfStructureElement>();
+        todo.Push(root);
+        while (todo.TryPop(out var tag))
+            foreach (var kid in tag.Kids)
+                if (kid is PdfStructureElement below) todo.Push(below);
+                else if (kid is PdfStructureElement.Annotation { Annot.Value: PdfDictionary field } && of.Remove(field, out var drawing)) _inOwn.Add((tag, drawing, drawing.Page.TakeMcid()));
+    }
+
+    /// <summary>Makes those drawings the content of their tags. The tag of a field that shows nothing is left out when the document is saved, as that of a link of a removed page.</summary>
+    private void PutIntoOwn()
+    {
+        foreach (var (tag, drawing, number) in _inOwn)
+        {
+            tag.Kids[tag.Kids.FindIndex(kid => kid is PdfStructureElement.Annotation a && ReferenceEquals(a.Annot.Value, drawing.Widget))] = new PdfStructureElement.Content(drawing.Page, number);
+            // Described as a tag of a file is.
+            var described = new PdfDictionary();
+            described.Set("S", tag.Type);
+            if (tag.AltText is { } alt) described.SetText("Alt", alt);
+            Describe(described, [drawing]);
+            tag.AltText = described.GetText("Alt");
+            tag.Attributes = described["A"] as PdfDictionary;
+            drawing.Mark = PdfWarningLog.Say($"{PdfName.Token(tag.Type)} <</MCID {number}>> BDC ");
+        }
     }
 
     /// <summary>

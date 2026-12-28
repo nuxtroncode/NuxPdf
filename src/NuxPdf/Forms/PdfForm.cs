@@ -150,6 +150,11 @@ public sealed partial class PdfForm
     /// use has to (ISO 32000-1, Annex E).
     /// </summary>
     internal const string Before = "XXNuxPdfDA";
+    /// <summary>
+    /// The key of a widget of a drop-down that NuxPdf made: its drawing has an arrow, which few viewers show before one clicks, and keeps
+    /// it when the field is set later, also in the saved file. In the drawing it is where a viewer that has an arrow of its own takes it away or covers it. On the page beneath it would stay beside that one.
+    /// </summary>
+    internal const string Arrow = "XXNuxPdfArrow";
 
     // The built-in fonts SetValue draws fields in, by their names in the form's resources (/DR): each with the
     // document's font for it, and the resources of the appearances drawn in it.
@@ -289,6 +294,9 @@ public sealed partial class PdfForm
         _doc.CutValues.Say(_doc.Log, field.Dict, !cut ? null : $"The value of the field '{Cut(field.Name)}' does not show in full: the field, or one of its places, has no room for it at the size of its text, and the rest is cut off, so that an amount can read as another. Before {nameof(Flatten)}, after which it can no longer be changed, set a shorter value, or draw the text on the page where the field is too low for it.");
     }
 
+    /// <summary>Whether that warning stands.</summary>
+    internal bool IsCutNow(PdfFormField field) => _doc.CutValues.Has(field.Dict);
+
     /// <summary>
     /// Warns of a field that was set to a value the form does not allow it, for the reason given, once for the field.
     /// Once it is set to one that is allowed (null), the warning goes again, as that of a value that is cut does.
@@ -407,11 +415,13 @@ public sealed partial class PdfForm
     private const string XfaIsGone = " So it was taken out, and every viewer shows the fields. What only the XFA form had is gone, such as its calculations and its checks of what is typed in.";
     internal const string XfaNotSet = "Setting a field does not change the XFA form, which would go on showing the old value.";
     internal const string XfaKeepsRemoved = "A field went with a page that was removed, and the XFA form would have kept it with its value.";
+    internal const string XfaLacksNew = "Fields were added, and the XFA form does not have them, so they would not be shown.";
     internal const string XfaLacksImported = "Fields came with pages that were imported, and the XFA form does not have them, so they would not be shown.";
     private const string LastFieldWent = "The form was in the file twice: as fields, and as an XFA form (/XFA), from which some viewers show it. The last field went with a page that was removed, and the XFA form would have kept it with its value. So the whole form was taken out. What only the XFA form had is gone too.";
     private const string OnlyAsXfa = "The form of the file is there only as an XFA form (/XFA), which NuxPdf does not read. ";
     internal const string XfaMayKeepRemoved = OnlyAsXfa + "Pages were removed, and what they showed may still be in the XFA form, with what was filled in: no field says what belongs to which page, so NuxPdf cannot take it out. Do not pass the file on as one without it.";
     internal const string XfaBesideImported = OnlyAsXfa + "Fields came with pages that were imported. The XFA form was kept, as what was filled in is in it alone, and a viewer that shows the form from it does not show the fields that came.";
+    internal const string XfaBesideNew = OnlyAsXfa + "Fields were added. The XFA form was kept, as what was filled in is in it alone, and a viewer that shows the form from it does not show the fields that were added.";
     private const string RenderedTakenOut = " The file also asked viewers to make its pages from the XFA form (/NeedsRendering). That was taken out too, so the pages are shown as they are in the file. Look at them: they may only say that the viewer cannot show the form.";
 
     /// <summary>
@@ -584,6 +594,7 @@ public sealed partial class PdfForm
                 done.Lists[kids] = hasFieldKids = kids.Items.Exists(k => k.Resolve() is PdfDictionary kd && kd.ContainsKey("T"));
             if (hasFieldKids)
             {
+                if (name.Length > prefix.Length) _groups.TryAdd(name, reference as PdfRef ?? new PdfRef(node));
                 if (depth < 100 && done.Walked.Add(kids))
                     foreach (var k in kids.Items)
                         if (k.Resolve() is PdfDictionary kd) Collect(k, kd, name, done, depth + 1);
@@ -617,6 +628,7 @@ public sealed partial class PdfForm
         get
         {
             FreshList();
+            _listGiven = true;
             return _fieldsShown;
         }
     }
@@ -863,6 +875,7 @@ public sealed partial class PdfForm
         leftovers.PutIntoTags();
         foreach (var (page, keep, stamps) in pages)
         {
+            page.FlushBeneathFields();
             var ops = new StringBuilder();
             foreach (var stamp in stamps)
             {
@@ -939,7 +952,7 @@ public sealed partial class PdfForm
 }
 
 /// <summary>
-/// A field of a form that a document was opened with: its name, its kind and its value, which can be changed.
+/// A field of the form of a document: its name, its kind and its value, which can be changed.
 /// </summary>
 public sealed class PdfFormField
 {
@@ -1213,7 +1226,7 @@ public sealed class PdfFormField
         if (value.Length == 0) return null;
         if (Type == PdfFieldType.Text)
         {
-            return MaxLength is { } most && value.Length > most && LineEnds(value, ' ').EnumerateRunes().Count() > most
+            return MaxLength is { } most && value.Length > most && CharactersOf(value) > most
                 ? PdfWarningLog.Say($"The value of the field '{PdfForm.Cut(Name)}' is longer than the field allows: {most} characters at most (/MaxLen, {nameof(PdfFormField)}.{nameof(MaxLength)}). It is stored whole. A viewer, or a program that reads the form, may cut it or refuse it. Set a shorter value.") : null;
         }
         const int Combo = 1 << 17, Edit = 1 << 18;
@@ -1390,9 +1403,24 @@ public sealed class PdfFormField
         _form.Filled(this, field => field.SetValue(value));
     }
 
-    /// <summary>Sets the value of a text field, a drop-down or a list, in every entry and every place it has.</summary>
-    private void SetTextValue(string value)
+    /// <summary>How many characters a value has as a form counts them (/MaxLen): those of Unicode, with a line end as one.</summary>
+    internal static int CharactersOf(string value) => LineEnds(value, ' ').EnumerateRunes().Count();
+
+    /// <summary>
+    /// Has a text field or a drop-down that is being made show a value. <paramref name="only"/> are the places that are new, where
+    /// the others show the value already: drawing them all for each new one would cost the square of their number.
+    /// </summary>
+    internal void Show(string value, IReadOnlyCollection<PdfDictionary>? only)
     {
+        _form.Shares = new FieldShares(_form.Entries.Count, setting: true);
+        try { SetTextValue(value, only); }
+        finally { _form.Shares = null; }
+    }
+
+    /// <summary>Sets the value of a text field, a drop-down or a list, in every entry and every place it has, or draws it in some places alone.</summary>
+    private void SetTextValue(string value, IReadOnlyCollection<PdfDictionary>? only = null)
+    {
+        var places = only?.Select(widget => (Entry: this, Widget: widget)) ?? AllWidgets();
         var options = _form.Shares!.Options;
         // A fault in what the text is drawn by is found here, before anything is changed: with Strict it is thrown.
         {
@@ -1402,7 +1430,7 @@ public sealed class PdfFormField
                 if (Type == PdfFieldType.Choice) entry.ReadOptions(options); else entry.Inherited("MaxLen");
             }
             // And what a place has of its own, which is read here for the same reason.
-            foreach (var (entry, w) in AllWidgets())
+            foreach (var (entry, w) in places)
             {
                 if (w.Get("DA") is PdfString) entry.FontOf(w, out _);
                 w.Get("Q");
@@ -1425,8 +1453,8 @@ public sealed class PdfFormField
         }
         // What an entry shows is read once for all its widgets: its value is set, and drawing changes none of it.
         (PdfFormField? Entry, Choice? Read) read = default;
-        bool cut = false;
-        foreach (var (entry, w) in AllWidgets())
+        bool cut = only is not null && _form.IsCutNow(this);
+        foreach (var (entry, w) in places)
         {
             if (!ReferenceEquals(read.Entry, entry)) read = (entry, Type == PdfFieldType.Choice ? entry.ReadChoice(options) : null);
             _form.AsBefore(w);
@@ -1613,7 +1641,16 @@ public sealed class PdfFormField
         Num(w); Num(h);
         var sb = Background(widget, w, h, out double border);
         why = null;
-        if (bare) return sb.Length > 0 ? Finish(sb, w, h, null) : null;
+        if (bare)
+        {
+            // All sides of a border look the same, but an arrow is at the end of the text.
+            if (HasArrow(widget) && widget.GetDict("MK")?.GetInt("R") is int way and (90 or 180 or 270))
+            {
+                if (way != 180) { (w, h) = (h, w); sb = Background(widget, w, h, out border); }
+                return Finish(sb, w, h, null, way);
+            }
+            return sb.Length > 0 ? Finish(sb, w, h, null) : null;
+        }
         if (text && (Flags & Password) != 0) return Finish(sb, w, h, null);
         bool comb = text && (Flags & Comb) != 0;
         // The flag counts only beside a greatest length, and not in a field of several lines or one that names a file
@@ -2453,6 +2490,7 @@ public sealed class PdfFormField
         var sb = new StringBuilder();
         if (widget.GetDict("MK") is not { } mk) return sb;
         if (ColorOps(mk.GetArray("BG"), fill: true) is { } bg) sb.Append(bg).Append("0 0 ").Append(Num(w)).Append(' ').Append(Num(h)).Append(" re f ");
+        if (HasArrow(widget)) AppendArrow(sb, mk, mk.GetArray("BC") is null ? 0 : BorderOf(widget).Width, w, h);
         if (ColorOps(mk.GetArray("BC"), fill: false) is not { } bc) return sb;
         var (width, style, dashes) = BorderOf(widget);
         // One that is wider than the field has room for fills it.
@@ -2478,6 +2516,26 @@ public sealed class PdfFormField
         sb.Append(style == "B" ? "1 g " : "0.5 g ").Append($"{near} {near} m {near} {top} l {right} {top} l {innerRight} {innerTop} l {inner} {innerTop} l {inner} {inner} l f ");
         sb.Append(style == "B" ? "0.5 g " : "0.75 g ").Append($"{near} {near} m {right} {near} l {right} {top} l {innerRight} {innerTop} l {innerRight} {inner} l {inner} {inner} l f ");
         return sb;
+    }
+
+    /// <summary>Whether the field is a drop-down that was made with an arrow in its drawing: see <see cref="PdfForm.Arrow"/>.</summary>
+    private static bool HasArrow(PdfDictionary widget) => widget.ContainsKey(PdfForm.Arrow);
+
+    /// <summary>Draws the arrow of a drop-down at the right end of the field, in the color of its border.</summary>
+    /// <remarks>
+    /// Adobe Reader draws a button of its own over that end. In two pictures of it at one zoom (1.9 pixels to a point) that button was
+    /// 17 pixels wide in a field 18.5 points high: 8.9 points, up to the inner side of the border. The arrow ends less than 6 points from there. So the button
+    /// covers it also where it stays 17 pixels wide, up to 2.9 pixels to a point.
+    /// </remarks>
+    private static void AppendArrow(StringBuilder sb, PdfDictionary mk, double border, double w, double h)
+    {
+        const double Wide = 4.4, High = 2.8, Beside = 1.4;
+        double line = Math.Min(border, Math.Min(w, h) / 2);
+        // Smaller where the field is lower than a line of small text.
+        double scale = Math.Clamp((h - 2 * line) / 12, 0, 1), right = w - line - Beside * scale, left = right - Wide * scale, top = (h + High * scale) / 2;
+        if (left <= line || scale < 0.01) return;
+        sb.Append("q ").Append(ColorOps(mk.GetArray("BC"), fill: true) ?? "0.33 0.33 0.33 rg ")
+            .Append($"{Num(left)} {Num(top)} m {Num(right)} {Num(top)} l {Num((left + right) / 2)} {Num(top - High * scale)} l f Q ");
     }
 
     /// <summary>
@@ -2569,7 +2627,7 @@ public sealed class PdfFormField
     /// The appearance: what was laid out upright in a box, turned counterclockwise by quarter turns (/MK /R), so that
     /// the turned box stands with its lower left corner at the origin.
     /// </summary>
-    private static PdfRef Finish(StringBuilder sb, double w, double h, PdfObject? resources, int turned = 0)
+    internal static PdfRef Finish(StringBuilder sb, double w, double h, PdfObject? resources, int turned = 0)
     {
         var dict = new PdfDictionary();
         dict.Set("Type", "XObject");
