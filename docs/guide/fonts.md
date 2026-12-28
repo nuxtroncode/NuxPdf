@@ -458,7 +458,8 @@ The font Arimo-Regular has no glyph for the character '田' (U+7530), and neithe
   one where the first cannot place its accent. Only a joined emoji that no font has as a whole is drawn as its parts, each from
   the first font that has it.
 - Put a font of emoji last: it often has digits and signs of its own, which would otherwise be taken from it before the fonts after it. It has to have
-  outlines, in one color. Many fonts of emoji have only layers or pictures in color, which NuxPdf does not draw. DejaVu Sans has some faces and signs as outlines.
+  outlines, in one color. Many fonts of emoji have only layers or pictures in color, which NuxPdf does not draw: such a character
+  counts as missing from that font, so the next font is asked, or a box and a warning stand for it. DejaVu Sans has some faces and signs as outlines.
 - A space or a punctuation mark between two characters of one of the other fonts comes from that font too, and so does a bracket whose
   partner does. So in `山田(太郎) Works` both brackets are from the font of the name, and in `Tanaka (田中)` from the first one.
 - The other fonts change neither the height of a line nor where its letters stand. A glyph that is higher than the
@@ -526,5 +527,5 @@ NuxPdf draws and measures both as the one character, where the font has it:
   other. Arimo has a glyph for each.
 - A character that the font does not have is taken from another font only where you [give one](#characters-from-another-font). Without, it is drawn
   as the font's box for a missing character, or as `?` in the standard fonts, and warned about.
-- Emoji in color: they are drawn in the color of the text, from a font that has them as outlines. The parts of a joined emoji, such as a
+- Emoji in color: they are drawn in the color of the text, from a font that has them as outlines, and are missing from one that has them only in color. The parts of a joined emoji, such as a
   family, are drawn side by side.

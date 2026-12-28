@@ -175,6 +175,42 @@ public static class FallbackFontTests
         Equal("TestChecks-Regular", page.Texts.Single().Font);
     }
 
+    [Theory]
+    [InlineData("COLR")]
+    [InlineData("SVG ")]
+    [InlineData("sbix")]
+    [InlineData("CBDT")]
+    public static void ACharacterThatAFontHasOnlyInColorIsMissingFromIt(string table)
+    {
+        // NUXPDF-230. The thumb and the digit are empty; the star has an outline.
+        const string Blank = Thumb + "1 \u00A0\u2003\u2800";
+        var color = PdfFontFace.FromBytes(TestFonts.WithEmptyGlyphs(DejaVu, "Test Color", Blank + Check + "\u2605", Blank, table));
+        Assert.False(color.CanDisplay(Thumb));
+        Assert.False(color.CanDisplay("1"));
+        // What is meant to be empty is there, and what shows nothing is never missing.
+        True(color.CanDisplay("\u2605 \u00A0\u2003\u2800\u200D\uFE0F" + Check), "blanks and outlines");
+
+        // Alone: the box, and a warning.
+        var doc = new Document { Font = new PdfFontFamily(color) };
+        doc.AddSection().AddParagraph("\u2605 " + Thumb);
+        doc.Render();
+        Assert.Contains("TestColor-Regular has no glyph", Assert.Single(doc.Warnings).Message);
+        // With another font that has it, on either side: that one draws it, and the digits stay readable.
+        foreach (var family in new[] { new PdfFontFamily(color).WithFallback(new PdfFontFamily(Emoji)), PdfFontFamily.Arimo.WithFallback(new PdfFontFamily(color), new PdfFontFamily(Emoji)) })
+        {
+            var (_, page) = Laid(s => s.AddParagraph("1" + Thumb), family);
+            Equal("1" + Thumb, string.Concat(page.Texts.Select(text => text.Value)));
+            Equal("TestEmoji-Regular", page.Texts[^1].Font);
+        }
+    }
+
+    [Fact]
+    public static void AnEmptyGlyphOfAFontWithoutColorIsDrawnAsBefore()
+    {
+        var plain = PdfFontFace.FromBytes(TestFonts.WithEmptyGlyphs(DejaVu, "Test Plain", Thumb + Check, Thumb, table: null));
+        True(plain.CanDisplay(Thumb + Check), "all characters");
+    }
+
     [Fact]
     public static void AMarkInATextOfItsOwnIsTakenWithItsLetterFromTheFontThatHasBothAsOne()
     {

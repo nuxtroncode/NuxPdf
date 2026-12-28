@@ -100,6 +100,7 @@ internal sealed class TrueTypeFontFace : PdfFontFace
         {
             var loca = _tables["loca"];
             GlyphIndex.Check(data.AsSpan(loca.Offset, loca.Length), _numGlyphs, _longGlyphIndex);
+            _colored = _tables.ContainsKey("COLR") || _tables.ContainsKey("SVG ") || _tables.ContainsKey("sbix") || _tables.ContainsKey("CBDT");
         }
         else _charset = CidCharset.Read(bytes, font.Tables["CFF "], _numGlyphs);
         _kerning = new KerningData(_data, _tables.TryGetValue("GPOS", out var gpos) ? gpos : null, _tables.TryGetValue("kern", out var kern) ? kern : null);
@@ -124,8 +125,22 @@ internal sealed class TrueTypeFontFace : PdfFontFace
     internal int GlyphFor(int codePoint)
     {
         int glyph = _cmap.GlyphOf(codePoint);
-        return glyph == 0 && _symbol && codePoint < 256 ? _cmap.GlyphOf(0xF000 + codePoint) : glyph;
+        if (glyph == 0 && _symbol && codePoint < 256) glyph = _cmap.GlyphOf(0xF000 + codePoint);
+        return _colored && IsOnlyInColor(glyph, codePoint) ? 0 : glyph;
     }
+
+    // Whether the font has tables for glyphs in color, which are not read here. (False for outlines in CFF, where an empty one is not seen.)
+    private readonly bool _colored;
+
+    /// <summary>
+    /// Whether a glyph has no outline though its character shows something: such a font has it as layers or a picture in color. It counts
+    /// as missing then, so that another font or the box stands for it, with a warning, and not a blank.
+    /// </summary>
+    private bool IsOnlyInColor(int glyph, int codePoint) => glyph != 0 && GlyphLocation(glyph).Length == 0
+        && codePoint != 0x2800 && !IsNeverShown(codePoint)     // U+2800 is the Braille pattern without dots
+        && System.Globalization.CharUnicodeInfo.GetUnicodeCategory(codePoint) is not (System.Globalization.UnicodeCategory.SpaceSeparator
+            or System.Globalization.UnicodeCategory.LineSeparator or System.Globalization.UnicodeCategory.ParagraphSeparator
+            or System.Globalization.UnicodeCategory.Control or System.Globalization.UnicodeCategory.Format);
 
     /// <summary>
     /// The code that stands for a glyph in the text of a PDF, in the widths and in the map to Unicode. It is the number of the

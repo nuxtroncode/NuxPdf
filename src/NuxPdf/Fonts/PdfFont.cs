@@ -256,7 +256,7 @@ public abstract class PdfFontFace
     /// <summary>
     /// Whether the font can show every character of a text: whether drawing the text with it gives no
     /// <see cref="PdfWarningKind.MissingCharacter"/> warning. A standard font has the characters of
-    /// Windows-1252; a font from a file, those it has glyphs for. Characters that are never drawn (the
+    /// Windows-1252; a font from a file, those it has glyphs for, except those it has only in color. Characters that are never drawn (the
     /// soft hyphen, zero-width and other default-ignorable characters) and those drawn another way (a no-break space
     /// or hyphen the font lacks) are not missing. A line break and a tab count as the space that
     /// <see cref="PdfGraphics.DrawString"/> draws for them, so they are missing only from a font without a space. A surrogate pair is one character; a

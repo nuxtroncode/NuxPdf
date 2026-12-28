@@ -149,6 +149,22 @@ internal static class TestFonts
         return Renamed(copy, family, style, weight: style == "Bold" ? 700 : 400, postScriptName: family.Replace(" ", "") + "-" + style);
     }
 
+    /// <summary>
+    /// A font of <see cref="WithCharacters"/> in which some of the characters have an empty glyph, as a font has that draws them in
+    /// layers of color. <paramref name="table"/> is the name of a table for color, or null for a font without one.
+    /// </summary>
+    public static byte[] WithEmptyGlyphs(byte[] font, string family, string characters, string empty, string? table)
+    {
+        var made = WithCharacters(font, family, characters);
+        int space = ((NuxPdf.Fonts.TrueTypeFontFace)NuxPdf.PdfFontFace.FromBytes(font)).GlyphFor(' ');
+        var map = made.AsSpan((int)BinaryPrimitives.ReadUInt32BigEndian(made.AsSpan(TableRecord(made, "cmap") + 8)) + 28);
+        for (; map.Length >= 12 && BinaryPrimitives.ReadUInt32BigEndian(map) is > 0 and <= 0x10FFFF and var c; map = map[12..])
+            if (empty.Contains(char.ConvertFromUtf32((int)c), StringComparison.Ordinal)) BinaryPrimitives.WriteUInt32BigEndian(map[8..], (uint)space);
+        // The table that this one takes the place of says something about the glyphs that nothing here asks.
+        if (table is not null) Encoding.ASCII.GetBytes(table).CopyTo(made, TableRecord(made, "FFTM"));
+        return made;
+    }
+
     /// <summary>One record of a name table: which name it is, and where its bytes are among the texts.</summary>
     public readonly record struct NameRecord(int Platform, int Encoding, int Language, int Id, int Length, int Offset)
     {
