@@ -21,6 +21,8 @@ internal sealed class LayoutContext
     /// the program chooses.
     /// </summary>
     public double ImageRoom = double.PositiveInfinity;
+    /// <summary>The height that a form field can have where <see cref="ImageRoom"/> says nothing, as in a text frame: down to the end of the paper.</summary>
+    public double FieldRoom = double.PositiveInfinity;
     /// <summary>
     /// What an image that was given no width leaves room for above it on its page: the header rows that the table
     /// around it repeats, and what is kept with the image, such as a heading. Where there is any, the image leaves
@@ -205,6 +207,8 @@ internal sealed class RenderContext
             Warn(LayoutWarningKind.ContentClipped, field, page => $"The form field \"{PdfForm.Cut(field.Name)}\" has no room at its place on page {page}, so it was left out there: its width is 0, or it is in a part of a table row that is cut off. Give it a width, or make the row higher or its content less.");
             return;
         }
+        if (area.Bottom > g.Page.Height + 0.5)
+            Warn(LayoutWarningKind.ContentClipped, field, page => $"The form field \"{PdfForm.Cut(field.Name)}\" on page {page} runs over the bottom edge of the paper, so that not all of it can be seen or filled in. Give it a smaller text or fewer lines, or put it, or the text frame it is in, higher on the page.");
         var widget = Pdf.NewFields.Place(g.Page, area, field, piece.Style, piece.Alignment, piece.Says, piece.OfButton, refuseAnother: false, out bool another);
         if (NewFields.OnThePage(field)) Pdf.NewFields.Draw(g, area, field);
         Fields.TryAdd(field.Name, (field, PageNumber));
@@ -360,6 +364,21 @@ internal abstract class Fragment
 
     /// <summary>The least height that must fit on a page for this fragment to start there.</summary>
     public virtual double MinimumHeight => Height;
+
+    /// <summary>Whether it is a heading, or the first part of one: a paragraph with an outline level.</summary>
+    public virtual bool StartsHeading => false;
+
+    /// <summary>
+    /// Height needed to start a block of text that is kept with the next, without the space above it: the whole of what the
+    /// block holds, and of its last fragment the start.
+    /// </summary>
+    public static double StartOfKept(IReadOnlyList<Fragment> fragments, int from, int to)
+    {
+        double needed = 0;
+        for (int i = from; i <= to; i++) needed += (i == from ? 0 : fragments[i].TopSpace) + (i < to ? fragments[i].Height : 0);
+        double least = fragments[to].MinimumHeight;
+        return needed + least - (least == fragments[to].Height ? fragments[to].TrailingSpace : 0);
+    }
 
     /// <summary>
     /// Height needed to start a run of fragments on a page: everything chained by KeepWithNext plus the
@@ -779,6 +798,7 @@ internal sealed class LineFragment : Fragment
     public bool MarkerAlone;
     public List<object>? AnchorKeys;
     public (int Level, Paragraph Heading)? Outline;
+    public override bool StartsHeading => Outline != null;
     /// <summary>
     /// How far above the line a link or a bookmark to it leads: to the top of the box, for the first line of a
     /// paragraph with a border line above it.
@@ -1013,6 +1033,8 @@ internal sealed class BorderedParagraphFragment : Fragment
     public bool WidowControl;
 
     public BorderedParagraphFragment() => SplitEagerly = true;
+
+    public override bool StartsHeading => Lines.Count > 0 && Lines[0].StartsHeading;
 
     private PdfPen? TopPen => StartsParagraph ? Top : null;
     private PdfPen? BottomPen => EndsParagraph ? Bottom : null;
@@ -2019,14 +2041,19 @@ internal static class LayoutEngine
             case Paragraph p: return LayoutParagraph(p, width, ctx, style, parent, previous, alignOverride);
             case FormField field:
             {
-                var (label, line) = field.AsParagraphs(field.TextStyle.ApplyTo(style).Size, ctx.InCell);
+                double size = field.TextStyle.ApplyTo(style).Size, before = ctx.FieldRoom;
+                var (label, line) = field.AsParagraphs(size, ctx.InCell);
                 if (label is null) return LayoutParagraph(line, width, ctx, style, parent, previous, alignOverride);
                 var made = LayoutParagraph(label, width, ctx, style, parent, previous, alignOverride);
-                // A field that is taller than a page is made low enough to be on one with its label.
-                double room = ctx.ImageRoom;
-                foreach (var part in made) ctx.ImageRoom -= part.TopSpace + part.Height;
+                // A field that is taller than a page is made low enough to be on one with its label. Where the label is so large that not even a line
+                // of the field has room beneath it, the field has the room of the next page: what is kept together and has no room on a page is divided.
+                var (image, room) = (ctx.ImageRoom, FieldRoomIn(ctx));
+                // In a cell the padding beneath counts too: a row that is higher than the page by it alone would be divided between the two.
+                double taken = ctx.PaddingBeneath;
+                foreach (var part in made) taken += part.TopSpace + part.Height;
+                if (double.IsPositiveInfinity(image) || room - taken >= Math.Min(room, field.LeastHeight(size) + 2 * FieldPiece.Apart)) (ctx.ImageRoom, ctx.FieldRoom) = (image - taken, room - taken);
                 made.AddRange(LayoutParagraph(line, width, ctx, style, parent, label, alignOverride));
-                ctx.ImageRoom = room;
+                (ctx.ImageRoom, ctx.FieldRoom) = (image, before);
                 return made;
             }
             case Table t: return LayoutTable(t, width, ctx, style, parent);
@@ -2106,6 +2133,9 @@ internal static class LayoutEngine
     internal static double SidePadding(double padding, double width) =>
         width - 2 * padding < 1 ? Math.Min(padding, Math.Max(0, (width - 1) / 2)) : padding;
 
+    /// <summary>The height that a line with a field can have: that of the page, or where that is not known, of the paper.</summary>
+    private static double FieldRoomIn(LayoutContext ctx) => Math.Min(ctx.ImageRoom, Math.Min(ctx.FieldRoom, (ctx.Setup ?? ctx.Document?.PageSetup ?? new PageSetup()).Effective.Height));
+
     /// <summary>The least height, in points, that an image too tall for its page is made smaller to.</summary>
     private const double LeastImageRoom = 36;
 
@@ -2120,11 +2150,11 @@ internal static class LayoutEngine
         double y = tf.Top + (tf.VerticalReference == FrameReference.Margin ? setup.Margins.Top : 0);
         double pad = Math.Max(0, tf.Padding);
         double w = tf.Width ?? Math.Max(1, size.Width - setup.Margins.Right - x);
-        double room = ctx.ImageRoom;
-        ctx.ImageRoom = double.PositiveInfinity;
+        var (room, fieldRoom) = (ctx.ImageRoom, ctx.FieldRoom);
+        (ctx.ImageRoom, ctx.FieldRoom) = (double.PositiveInfinity, size.Height - y - pad);
         int cuts = ctx.CutWords?.Count ?? 0;
         var children = LayoutBlocks(tf.Content.BlockList, Math.Max(1, w - 2 * pad), ctx, tf.TextStyle.ApplyTo(style), parent);
-        ctx.ImageRoom = room;
+        (ctx.ImageRoom, ctx.FieldRoom) = (room, fieldRoom);
         // A frame in a cell has a width of its own: what is cut in it has nothing to do with the column.
         ctx.CutWords?.RemoveRange(cuts, ctx.CutWords.Count - cuts);
         double content = 0;
@@ -2520,6 +2550,12 @@ internal static class LayoutEngine
                 current.Add(hyphen);
                 usedWidth += hyphen.Width;
             }
+            // The room between a box and its text is none of the line where the text is on the next one.
+            if (hasField && current is [.., FieldPiece { Gap: > 0 } box])
+            {
+                usedWidth -= box.Gap;
+                (box.Width, box.Gap) = (box.Width - box.Gap, 0);
+            }
             SettleTab();
             var line = new LineFragment();
             double avail = Available(), indent = Indent();
@@ -2581,10 +2617,16 @@ internal static class LayoutEngine
                     if (pc is FieldPiece field) (above, beneath) = (Math.Max(above, field.Height - field.Below + FieldPiece.Apart), Math.Max(beneath, field.Below + FieldPiece.Apart));
                 // On a page that a field fills, the space that the line has beside it gives way first. Then the fields go up or down to
                 // where the line has room for them, and are made lower: one can reach far above the line of the text, and another far beneath it.
-                double room = FieldRoom();
+                double room = FieldRoomIn(ctx);
                 if (above + beneath > room + 0.01 && room >= LeastImageRoom)
                 {
                     var fields = current.OfType<FieldPiece>().ToList();
+                    // Nothing is seen of a space or a tab, however large its text is.
+                    if (current.Exists(static pc => pc.IsTab || pc.IsSpace))
+                    {
+                        var seen = current.FindAll(static pc => !pc.IsTab && !pc.IsSpace);
+                        (ascent, descent) = (seen.Max(pc => pc.Font.Ascent), seen.Max(pc => pc.Font.Descent));
+                    }
                     above = Math.Max(ascent, fields.Max(field => field.Height - field.Below) + FieldPiece.Apart);
                     beneath = Math.Max(descent, fields.Max(field => field.Below) + FieldPiece.Apart);
                     if (above + beneath > room)
@@ -2835,27 +2877,17 @@ internal static class LayoutEngine
             }
         }
 
-        // The height that a line with a field can have: that of the page, or where that is not known, as in a text frame, of the paper.
-        double FieldRoom() => Math.Min(ctx.ImageRoom, (ctx.Setup ?? ctx.Document?.PageSetup ?? new PageSetup()).Effective.Height);
-
         void PlaceField(Inline inline, int at, ResolvedStyle s)
         {
             var field = (FormField)inline.Target!;
             var (high, below) = field.HeightAt(s.Size);
             // One that is taller than the room is made as low as that is. The line then goes by a size of text that the field has at that height.
-            double most = FieldRoom() - 2 * FieldPiece.Apart, inLine = s.Size;
-            if (high > most && FieldRoom() >= LeastImageRoom)
+            double most = FieldRoomIn(ctx) - 2 * FieldPiece.Apart, inLine = s.Size;
+            if (high > most && FieldRoomIn(ctx) >= LeastImageRoom)
             {
                 inLine *= most / high;
                 (high, below) = field.IsButton ? (most, most * 0.14) : (most, Math.Max(0, below - high + most));
             }
-            if (field.IsButton && high > lineWidth)
-            {
-                inLine *= lineWidth / high;
-                (high, below) = (lineWidth, lineWidth * 0.14);
-            }
-            // What follows a box stands a little apart from it, where the text does not start with a space.
-            double gap = field.IsButton && at + 1 < p.Inlines.Count && p.Inlines[at + 1] is { Kind: InlineKind.Text, Text: [not (' ' or '\t' or '\n' or '\r'), ..] } ? s.Size * 0.4 : 0;
             double wide = field.IsButton ? high : field.Width ?? FormField.LeastWidth;
             // It goes to the next line as a word does, and there it is no wider than the line.
             if ((current.Count > 0 || pendingSpaces.Count > 0) && Reach(Spaces() + Math.Min(wide, lineWidth)) > Available() + 0.01)
@@ -2866,7 +2898,17 @@ internal static class LayoutEngine
             if (current.Count == 0 && NextHasMore() && wide > Available() + 0.01) FinishLine(false);
             foreach (var sp in pendingSpaces) { current.Add(sp); usedWidth += sp.Kern + sp.Width; }
             pendingSpaces.Clear();
-            wide = Math.Min(wide, current.Count == 0 ? Available() : lineWidth);
+            // The first line can be wider than the others: a box with a label stands beside their indent. That can be wider than all of the room.
+            double across = current.Count == 0 ? Math.Max(1, Math.Min(Available(), width - format.RightIndent - insetRight - Indent())) : lineWidth;
+            wide = Math.Min(wide, across);
+            // A box that is wider than the line stays square.
+            if (field.IsButton && high > wide)
+            {
+                inLine *= wide / high;
+                (high, below) = (wide, wide * 0.14);
+            }
+            // What follows a box stands a little apart from it, where the text does not start with a space.
+            double gap = field.IsButton && at + 1 < p.Inlines.Count && p.Inlines[at + 1] is { Kind: InlineKind.Text, Text: [not (' ' or '\t' or '\n' or '\r'), ..] } ? Math.Min(inLine * 0.4, across - wide) : 0;
             var (says, ofButton) = WordsFor(p, at, field);
             current.Add(new FieldPiece
             {

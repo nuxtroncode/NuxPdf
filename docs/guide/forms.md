@@ -276,7 +276,10 @@ different, such as a ticked box that looks empty. A file opened with `PdfOpenOpt
 warning too.
 
 Set the field to a value that can be drawn, and the warning goes. With the last such warning the request
-to viewers goes too, unless the file came with it or fields were imported in between.
+to viewers goes too, unless the file came with it or fields were imported in between. When you open a saved
+file again, nothing in it says who made the request. It then goes with the last value that was left, but only if
+every other field is seen to show its value: an empty field shows no text, and any other has a drawing just
+as NuxPdf makes it. Otherwise it stays.
 
 ## A value that has no room in its field
 

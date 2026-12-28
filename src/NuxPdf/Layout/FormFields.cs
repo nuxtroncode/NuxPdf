@@ -166,6 +166,9 @@ public abstract class FormField : Block
         return (height, (height - size) / 2 + size * 0.22);
     }
 
+    /// <summary>The height with one line of text in it, below which nobody can read what is typed.</summary>
+    internal double LeastHeight(double size) => Math.Min(HeightAt(size).Height, size * 1.15 + 7);
+
     /// <summary>What the field is between other blocks: a paragraph with the field in it, and one with its label above that, where it has one there.</summary>
     internal (Paragraph? Label, Paragraph Line) AsParagraphs(double size, bool inCell)
     {

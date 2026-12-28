@@ -253,7 +253,7 @@ public enum PdfWarningKind
     /// characters out, and many draw all other fields anew too, which can change how they look. No longer listed once the
     /// field is set to a value that can be drawn, or went with a removed page. <see cref="PdfForm.Flatten"/> refuses a form
     /// that shows such a field on a page. A field that is hidden or on no page does not stop it, and the warning goes with the form. When no such field is left, viewers are no longer asked to draw the
-    /// fields, unless the file asked for it itself. It is no damage of the
+    /// fields, unless the file asked for it itself. After a save and an opening that is not known, and they are asked until every other field is seen to show its value. It is no damage of the
     /// file, so a document opened with <see cref="PdfOpenOptions.Strict"/> lists it too.
     /// </summary>
     FieldNotDrawn,

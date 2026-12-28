@@ -500,6 +500,136 @@ public static class NewFormFieldLayoutTests
         }
     }
 
+    [Theory]
+    [InlineData(20)]
+    [InlineData(24)]
+    [InlineData(40)]
+    public static void ABoxWithALabelKeepsItsSizeInANarrowColumn(double size)
+    {
+        // The label has no room beside the box. The box has.
+        var pdf = WithHelvetica((_, section) =>
+        {
+            var table = section.AddTable();
+            table.AddColumn(60); table.AddColumn();
+            table.AddRow().AddCell().Add(new CheckBox("box") { Label = "Y", TextStyle = { Size = size } });
+            section.Add(new RadioButton("large", "x") { Label = "Y", TextStyle = { Size = 300 } });
+        });
+        Near(size * 1.02, Places(pdf, "box").Single().Width);
+        Near(306, Places(pdf, "large").Single().Width);
+    }
+
+    [Theory]
+    [InlineData(500)]
+    [InlineData(800)]
+    [InlineData(890)] // the tab behind the box reaches further down than the page has room
+    public static void ABoxWithALabelThatIsLargerThanThePageStaysOnIt(double size)
+    {
+        var pdf = WithHelvetica((_, section) => section.Add(new CheckBox("box") { Label = "Y", TextStyle = { Size = size } }));
+        var place = Places(pdf, "box").Single();
+        Near(468, place.Width); Near(468, place.Height);
+        True(place.X >= 71.9 && place.Y >= 71.9 && place.Y + place.Height <= 720.1, $"{place}");
+    }
+
+    [Theory]
+    [InlineData(TextAlignment.Center, 455)]
+    [InlineData(TextAlignment.Center, 720)]
+    [InlineData(TextAlignment.Right, 455)]
+    [InlineData(TextAlignment.Right, 720)]
+    public static void ABoxAsWideAsTheLineStaysBetweenTheMargins(TextAlignment alignment, double size)
+    {
+        var pdf = WithHelvetica((_, section) =>
+        {
+            var paragraph = section.AddParagraph("");
+            paragraph.Alignment = alignment;
+            paragraph.AddField(new CheckBox("box") { TextStyle = { Size = size } }).AddText("text");
+        });
+        var place = Places(pdf, "box").Single();
+        True(place.X >= 71.9 && RightOf(place) <= Right + 0.1, $"{place}");
+    }
+
+    [Theory]
+    [InlineData(11, 80, false)]
+    [InlineData(300, 1, true)]
+    [InlineData(300, 7, true)]
+    [InlineData(700, 1, true)]
+    [InlineData(838, 3, true)]
+    public static void AFieldWithALargeLabelStaysOnThePage(double size, int lines, bool nextPage)
+    {
+        foreach (bool cell in new[] { false, true })
+        {
+            var pdf = WithHelvetica((_, section) =>
+            {
+                var field = new TextField("f") { Label = "N", Lines = lines, TextStyle = { Size = size } };
+                if (!cell) { section.Add(field); return; }
+                var table = section.AddTable();
+                table.AddColumn();
+                table.AddRow().AddCell().Add(field);
+            });
+            var place = Places(pdf, "f").Single();
+            Equal(nextPage ? 2 : 1, place.Page, "page:");
+            True(place.Y >= 71.9 && place.Y + place.Height <= 720.1 && place.Height > 340, $"{place}");
+        }
+    }
+
+    /// <summary>The room between a box and its text is none of the line where the text goes to the next one.</summary>
+    [Theory]
+    [InlineData(TextAlignment.Right, 11)]
+    [InlineData(TextAlignment.Right, 40)]
+    [InlineData(TextAlignment.Center, 40)]
+    [InlineData(TextAlignment.Left, 40)]
+    public static void ALineThatEndsWithABoxHasNoRoomAfterIt(TextAlignment alignment, double size)
+    {
+        var pdf = WithHelvetica((_, section) =>
+        {
+            var line = section.AddParagraph();
+            line.Alignment = alignment;
+            line.AddTextField("name", 468 - size * 1.02 - 10).AddField(new CheckBox("box") { TextStyle = { Size = size } }).AddText("No");
+        });
+        double free = alignment switch { TextAlignment.Right => 10, TextAlignment.Center => 5, _ => 0 };
+        Near(72 + free, Places(pdf, "name").Single().X);
+        var box = Places(pdf, "box").Single();
+        Near(540 - 10 + free, box.X + box.Width);
+        Near(size * 1.02, box.Width);
+    }
+
+    [Fact]
+    public static void ABoxAtATabEndsAtItWhereTheTextIsOnTheNextLine()
+    {
+        var pdf = WithHelvetica((_, section) =>
+        {
+            var line = section.AddParagraph("a\t");
+            line.TabStops.Add(new TabStop(468, TabAlignment.Right));
+            line.AddField(new CheckBox("box") { TextStyle = { Size = 40 } }).AddText(new string('m', 50));
+        });
+        var box = Places(pdf, "box").Single();
+        Near(540, box.X + box.Width);
+    }
+
+    [Fact]
+    public static void AFieldAfterATextFrameHasTheRoomOfThePage()
+    {
+        var pdf = WithHelvetica((_, section) =>
+        {
+            section.AddTextFrame(0, 600, 200).Content.Add(new TextField("low"));
+            section.Add(new TextField("high") { Lines = 20 });
+        });
+        True(Places(pdf, "high").Single().Height > 200, $"{Places(pdf, "high").Single()}");
+    }
+
+    [Fact]
+    public static void AFieldInATextFrameEndsWithThePaper()
+    {
+        var pdf = WithHelvetica((_, section) =>
+        {
+            foreach (bool label in new[] { false, true })
+                section.AddTextFrame(0, 100, 200).Content.Add(new TextField(label ? "with" : "without") { Label = label ? "N" : null, Lines = 90 });
+        });
+        foreach (string name in new[] { "with", "without" })
+            True(Places(pdf, name).Single() is var place && place.Y >= 0 && place.Height > 590, $"{name}: {place}");
+        // Where even the label leaves no room there is a warning.
+        WithHelvetica((_, section) => section.AddTextFrame(0, 0, 200).Content.Add(new TextField("f") { Label = "N", TextStyle = { Size = 800 } }), LayoutWarningKind.ContentClipped);
+    }
+
     [Fact]
     public static void AFieldBeneathAHighHeaderStaysOnThePaper()
     {

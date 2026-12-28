@@ -331,6 +331,33 @@ public static class NewFormFieldTests
         Equal("|x", string.Join("|", doc.Render().Form!["d"].Options));
     }
 
+    [Theory]
+    [InlineData("/Tx", "", "2.2 1 l")]
+    [InlineData("/Ch", "/Ff 131072 /Opt [(set)]", "2.2 1 l")]
+    [InlineData("/Tx", "", "2.2 0 l")] // that of NuxPdf, where no drop-down is
+    public static void WhatAnotherProgramCallsAnArrowIsNone(string type, string more, string last)
+    {
+        // A drawing of its own under the name, here a tick, in a field that NuxPdf did not make.
+        const string Content = "q 1 0 0 1 150 2 cm /DropDownArrow Do Q /Tx BMC EMC";
+        string tick = $"0 0 1 rg 0 2.8 m 4.4 2.8 l {last} f";
+        byte[] file = RawPdf.Build("/Root 1 0 R",
+            "<</Type /Catalog /Pages 2 0 R /AcroForm <</Fields [4 0 R] /DR <</Font <</F 7 0 R>>>> /DA (/F 10 Tf 0 g)>>>>",
+            "<</Type /Pages /Kids [3 0 R] /Count 1>>",
+            "<</Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Resources <<>> /Annots [4 0 R]>>",
+            $"<</Type /Annot /Subtype /Widget /FT {type} {more} /T (f) /V (old) /F 4 /Rect [20 100 220 120] /P 3 0 R /AP <</N 5 0 R>>>>",
+            $"<</Type /XObject /Subtype /Form /BBox [0 0 200 20] /Resources <</XObject <</DropDownArrow 6 0 R>>>> /Length {Content.Length}>>\nstream\n{Content}\nendstream",
+            $"<</Type /XObject /Subtype /Form /BBox [0 0 4.4 2.8] /Length {tick.Length}>>\nstream\n{tick}\nendstream",
+            "<</Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding>>");
+        var pdf = PdfDocument.Open(file);
+        pdf.Form!["f"].SetValue("set");
+        string drawing = Drawing(WidgetsOn(pdf.Pages[0]).Single());
+        True(!drawing.Contains("DropDownArrow") && drawing.Contains("q 1 1 198 18 re W n"), drawing);
+        pdf = PdfDocument.Open(file);
+        pdf.Form!.Flatten();
+        var drawn = (PdfStream)pdf.Pages[0].Dictionary.GetDict("Resources")!.GetDict("XObject")!.Entries.Values.Single().Resolve();
+        Equal(Content, Encoding.Latin1.GetString(drawn.Decode()));
+    }
+
     [Fact]
     public static void AFlattenedDropDownHasNoArrow()
     {

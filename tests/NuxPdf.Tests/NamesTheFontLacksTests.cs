@@ -312,6 +312,106 @@ public static class NamesTheFontLacksTests
         Equal(0, Set(Form("/Ff 16777216 /MaxLen 8"), "Zo\u00EB").Warnings.Count, "normalized:");
     }
 
+    /// <summary>
+    /// The default appearance from before the built-in font is kept in the drawing, under no key of a name that only NuxPdf has. The field has it back
+    /// when it is set again, also after a save, and the drawing on a flattened page has it no longer.
+    /// </summary>
+    [Theory]
+    [InlineData("/F 10 Tf 0 0 1 rg")]
+    [InlineData("")]
+    public static void TheDefaultAppearanceComesBackAfterASave(string da)
+    {
+        byte[] file = Form(da: da, form: "/DA (/F 12 Tf 0 g)");
+        var doc = Set(file, "\u0141ukasz");
+        doc.CompressObjects = false;
+        byte[] saved = doc.ToArray();
+        string raw = Encoding.Latin1.GetString(saved);
+        True(!raw.Contains("XXNuxPdf") && raw.Contains("/DefaultAppearanceBefore"), "where it is kept");
+        doc = Set(saved, "plain");
+        Equal(da, Da(doc) ?? "");
+        Equal(Drawn(Set(file, "plain")), Drawn(doc));
+        doc.CompressObjects = false;
+        True(!Encoding.Latin1.GetString(doc.ToArray()).Contains("DefaultAppearanceBefore"), "nothing of it is left");
+
+        doc = PdfDocument.Open(saved);
+        doc.Form!.Flatten();
+        doc.CompressObjects = false;
+        True(!Encoding.Latin1.GetString(doc.ToArray()).Contains("DefaultAppearanceBefore"), "nor on a flattened page");
+    }
+
+    /// <summary>Files that earlier versions wrote have it under a key of the widget, or false there for none.</summary>
+    [Theory]
+    [InlineData("(/F 10 Tf 0 0 1 rg)", "/F 10 Tf 0 0 1 rg")]
+    [InlineData("false", null)]
+    public static void AFileOfAnEarlierVersionHasItBackToo(string kept, string? da)
+    {
+        byte[] file = Form(field: $"/V (x) /XXNuxPdfDA {kept}", da: "0 0 1 rg /NuxF-Arimo 10 Tf", form: "/DA (/F 10 Tf 0 g)");
+        var doc = Set(file, "plain");
+        Equal(da, Da(doc));
+        True(Drawn(doc)!.Contains("/F 10 Tf"), Drawn(doc)!);
+        True(!doc.Form!["f"].Dictionary.ContainsKey("XXNuxPdfDA"), "the key goes");
+
+        // Merged, each of the two has its own back.
+        var both = PdfDocument.Merge(PdfDocument.Open(file), PdfDocument.Open(file));
+        foreach (string name in new[] { "f", "f_2" })
+        {
+            both.Form![name].SetValue("plain");
+            Equal("/F 10 Tf " + (da is null ? "0 g" : "0 0 1 rg"), (both.Form[name].Dictionary.Get("DA") as PdfString)?.ToText() ?? (Acro(both).Get("DA") as PdfString)?.ToText());
+        }
+    }
+
+    /// <summary>Two fields drawn in one built-in font have its resources in common, and each keeps its own setting.</summary>
+    [Fact]
+    public static void EachFieldOfOneFontKeepsItsOwnDefaultAppearance()
+    {
+        var doc = PdfDocument.Merge(PdfDocument.Open(Form(da: "/F 10 Tf 1 0 0 rg")), PdfDocument.Open(Form(da: "/F 9 Tf 0 0 1 rg")));
+        string Own(string name) => ((PdfString)doc.Form![name].Dictionary.Get("DA")!).ToText();
+        var (first, second) = (Own("f"), Own("f_2"));
+        True(first != second, "two settings");
+        foreach (string name in new[] { "f", "f_2" }) doc.Form![name].SetValue("\u0141ukasz");
+        doc = PdfDocument.Open(doc.ToArray());
+        foreach (string name in new[] { "f", "f_2" }) doc.Form![name].SetValue("plain");
+        Equal((first, second), (Own("f"), Own("f_2")));
+    }
+
+    /// <summary>What another program has in a drawing under that name stays there when the form is flattened, and is no setting of the field.</summary>
+    [Theory]
+    [InlineData("<</DA (/F 9 Tf) /More 1>>", true)]
+    [InlineData("<</Kind /Other>>", true)]
+    [InlineData("<</DA 5>>", true)]
+    [InlineData("<</DA (/F 9 Tf)>>", false)]
+    [InlineData("<<>>", false)]
+    public static void OnlyWhatNuxPdfKeptIsTakenOutOfADrawing(string kept, bool stays)
+    {
+        const string Content = "/Tx BMC EMC";
+        byte[] file = RawPdf.Build("/Root 1 0 R",
+            "<</Type /Catalog /Pages 2 0 R /AcroForm <</Fields [4 0 R]>>>>",
+            "<</Type /Pages /Kids [3 0 R] /Count 1>>",
+            "<</Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Resources <<>> /Annots [4 0 R]>>",
+            "<</Type /Annot /Subtype /Widget /FT /Tx /T (f) /V (x) /F 4 /Rect [20 100 220 120] /P 3 0 R /AP <</N 5 0 R>>>>",
+            $"<</Type /XObject /Subtype /Form /BBox [0 0 200 20] /Resources <</Properties <</DefaultAppearanceBefore {kept}>>>> /Length {Content.Length}>>\nstream\n{Content}\nendstream");
+        var doc = PdfDocument.Open(file);
+        doc.Form!.Flatten();
+        doc.CompressObjects = false;
+        Equal(stays, Encoding.Latin1.GetString(doc.ToArray()).Contains("DefaultAppearanceBefore"));
+    }
+
+    /// <summary>A field that another program drew anew in the built-in font stays in it: nothing says what it had before.</summary>
+    [Fact]
+    public static void AFieldThatWasDrawnAnewElsewhereKeepsTheFont()
+    {
+        var doc = PdfDocument.Open(Set(Form(), "\u0141ukasz").ToArray());
+        doc.Form!["f"].Dictionary["AP"] = new PdfDictionary { ["N"] = new PdfRef(PdfStream.Create("/Tx BMC EMC"u8.ToArray(), compress: false, new PdfDictionary { ["BBox"] = new PdfArray(0, 0, 260, 20) })) };
+        doc = PdfDocument.Open(doc.ToArray());
+        foreach (string value in new[] { "plain", "\u0141ukasz", "plain" })
+        {
+            doc.Form!["f"].SetValue(value);
+            Equal(0, doc.Warnings.Count, value + ", warnings:");
+            True(Drawn(doc)!.Contains("0 0 1 rg") && Da(doc)!.Contains("/NuxF-Arimo 10 Tf"), Drawn(doc)!);
+            True(Fonts(doc).Contains("NuxF-Arimo"), "the font is in the form");
+        }
+    }
+
     /// <summary>The library writes the request into the file only for a value it leaves, and one that is there stays.</summary>
     [Fact]
     public static void ARequestThatWasInTheFileStays()
