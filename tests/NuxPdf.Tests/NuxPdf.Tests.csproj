@@ -22,6 +22,8 @@
     <ProjectReference Include="../../samples/Docs/Docs.csproj" />
     <None Include="../assets/**" CopyToOutputDirectory="PreserveNewest" LinkBase="assets" />
     <None Include="../validation/**" CopyToOutputDirectory="PreserveNewest" LinkBase="validation" />
+    <!-- The program that reads codes back with ZXing. Java runs it from its source (CodeReader.cs). -->
+    <None Include="../readers/**" CopyToOutputDirectory="PreserveNewest" LinkBase="readers" />
   </ItemGroup>
   <ItemGroup>
     <!--

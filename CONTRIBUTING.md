@@ -28,12 +28,14 @@ output are named where the checking is described.
     src/NuxPdf            the library
       Objects, IO             PDF object model, parser, serializer
       Graphics, Fonts, Imaging
+      Barcodes                QR codes
       Structure               tags and bookmarks
       Security                encryption
       Metadata                the XMP of a file
       Forms                   AcroForm reading, filling and flattening
       Layout                  flow-document model, layout engine, RTF writer
     tests/NuxPdf.Tests    xUnit tests
+    tests/readers             the program that reads QR codes back for the tests
     docs/guide                one page for each task; the website shows these pages
     docs/public-api.txt       every public name; a test fails when one changes unnoticed
     docs/issue-review-bugs.md common PDF library bug classes, and how each was checked here
@@ -171,8 +173,8 @@ after one, update the list again.
 
 ## Validators in CI
 
-CI checks NuxPdf's output with three tools that share no code with NuxPdf. The first two run on
-every sample the demo produces, the third inside the unit tests:
+CI checks NuxPdf's output with five tools that share no code with NuxPdf. The first two run on
+every sample the demo produces, the others inside the unit tests:
 
 - **qpdf** (`qpdf --check`): the file structure. Any error or warning fails the build. On Linux it also checks the PDFs the unit tests save (`NUXPDF_TEST_OUTPUT`, see `tests/NuxPdf.Tests/TestOutput.cs`), by the same rule: a test whose file is faulty on purpose does not save it there.
 - **veraPDF** (PDF/UA-1 profile): the accessibility rules a machine can check. NuxPdf does not pass
@@ -185,7 +187,9 @@ every sample the demo produces, the third inside the unit tests:
   reader, which is what a search or a signing service looking for its anchor depends on. It says
   nothing about screen readers, which go by the document's structure; that is veraPDF's subject.
   CI downloads a pinned version and checks it against the checksum Apache publishes.
-  qpdf and veraPDF run on Linux. PDFBox runs wherever the tests run, on both systems.
+- **ZXing and ZBar** (QR codes): whether a scanner reads what a code was made from. "Checking codes with independent readers" below has more.
+
+qpdf and veraPDF run on Linux. PDFBox and ZXing run wherever the tests run, on both systems, and ZBar on Linux.
 
 "Worse" is judged per rule, not per occurrence. A rule that already fails in a file may fail in
 more places without failing the build, because that number moves whenever a sample's content
@@ -238,3 +242,19 @@ To move to a newer PDFBox, change the version and the checksum together in
 `.github/workflows/ci.yml`, taking the checksum from the `.sha512` file next to the jar on
 Apache's download site (`downloads.apache.org/pdfbox/<version>/` for the current release,
 `archive.apache.org/dist/pdfbox/<version>/` for older ones).
+
+### Checking codes with independent readers
+
+`CodeReader.Read(places)` has QR codes read by [ZXing](https://github.com/zxing/zxing) (Apache License 2.0), each given with its file, page
+and place. PDFBox paints the page first, smoothed as on a screen or, with `Smooth: false`, in dots of black and white as a label printer
+does. The work is done by `tests/readers/ReadCodes.java`, which Java runs from its source. Starting Java takes longer than reading a
+hundred codes, so give one call many codes. `CodeReader.ReadWithZBar` has the same pictures read by [ZBar](https://github.com/mchehab/zbar)
+(LGPL 2.1), a program of another origin.
+
+- **In CI:** the workflow downloads ZXing, checks it, and sets `NUXPDF_ZXING_JAR`; on Linux it installs the package `zbar-tools`. A missing
+  reader is a failure there, and wherever `NUXPDF_REQUIRE_INDEPENDENT_READER` is 1.
+- **On your machine:** set `NUXPDF_ZXING_JAR` to ZXing's `core-<version>.jar` from Maven Central and `NUXPDF_PDFBOX_JAR` as above, and on
+  Linux install `zbar-tools`. Without them these tests are skipped and say why.
+
+Both are used for the tests alone: neither is in a package of NuxPdf, and none of their code is in this repository. To move to a newer
+ZXing, change the version and the checksum together in `.github/workflows/ci.yml`.

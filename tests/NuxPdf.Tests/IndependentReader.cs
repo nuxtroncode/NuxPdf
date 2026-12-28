@@ -273,7 +273,7 @@ internal static partial class IndependentReader
         }
     }
 
-    private static string Java()
+    internal static string Java()
     {
         string? home = Environment.GetEnvironmentVariable("JAVA_HOME");
         if (!string.IsNullOrEmpty(home))
