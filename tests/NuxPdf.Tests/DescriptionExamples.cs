@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using NuxPdf;
 using NuxPdf.Layout;
 
@@ -355,6 +356,42 @@ public static class DescriptionExamples
             .AddRadioButton("kind", "family").AddText("Family");
         section.AddCheckBox("rules", "I have read the rules of the club.");
         doc.Save("application.pdf");
+        #endregion
+    }
+
+    public static void PdfA()
+    {
+        #region Example
+        // using NuxPdf; using NuxPdf.Layout;
+        var doc = new Document { Title = "Annual report", PdfA = PdfALevel.A2u };
+        doc.AddSection().AddParagraph("To be kept for ten years.");
+        doc.Save("report.pdf");
+        #endregion
+    }
+
+    public static void AttachFile()
+    {
+        #region Example
+        // using System.Text; using NuxPdf; using NuxPdf.Layout;
+        var doc = new Document { Title = "Sales" };
+        doc.AddSection().AddParagraph("The numbers are in the attached file.");
+        PdfDocument pdf = doc.Render();
+        pdf.AttachFile("sales.csv", Encoding.UTF8.GetBytes("month;total\n1;120\n"), "text/csv", PdfAttachmentRelationship.Data);
+        pdf.Save("sales.pdf");
+        #endregion
+    }
+
+    public static void AddMetadata()
+    {
+        #region Example
+        // using NuxPdf;
+        using var pdf = PdfDocument.Open("letter.pdf");
+        pdf.AddMetadata("https://example.org/archive/", "archive", new Dictionary<string, string>
+        {
+            ["Department"] = "Sales",
+            ["KeepUntil"] = "2037-12-31",
+        });
+        pdf.Save("letter-for-the-archive.pdf");
         #endregion
     }
 

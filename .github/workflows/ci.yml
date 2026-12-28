@@ -195,10 +195,10 @@ jobs:
       - name: Validate samples with qpdf
         if: matrix.part == 'packages'
         run: |
-          for f in out/*.pdf; do
+          for f in out/*.pdf out/pdfa/*.pdf; do
             if [ "$f" = "out/6-protected.pdf" ]; then qpdf --password=owner --check "$f"; else qpdf --check "$f"; fi
           done
-      - name: Validate samples with veraPDF (PDF/UA-1)
+      - name: Validate samples with veraPDF
         if: matrix.part == 'packages'
         env:
           # veraPDF's own release image on Docker Hub, pinned by digest.
@@ -216,11 +216,15 @@ jobs:
             > validation/verapdf-ua1.xml 2> validation/verapdf-ua1.log || true
           docker run --rm -v "$PWD/out:/data:ro" "$VERAPDF_IMAGE" --flavour ua1 --format mrr --password owner /data/6-protected.pdf \
             > validation/verapdf-ua1-protected.xml 2> validation/verapdf-ua1-protected.log || true
+          # The samples that say they are PDF/A: flavour 0 is the level that each file says it has.
+          docker run --rm -v "$PWD/out/pdfa:/data:ro" "$VERAPDF_IMAGE" --flavour 0 --format mrr $(cd out/pdfa && printf '/data/%s ' *.pdf) \
+            > validation/verapdf-pdfa.xml 2> validation/verapdf-pdfa.log || true
       - name: Compare veraPDF results with the baseline
         if: matrix.part == 'packages'
-        # Fails when a file is worse than tests/validation/verapdf-ua1-baseline.json, when a report
-        # is missing or unreadable, or when a PDF in out/ is in no report. See CONTRIBUTING.md,
-        # "Validators in CI". The tool was built by the solution build above.
+        # Fails when a file is worse than tests/validation/verapdf-ua1-baseline.json or
+        # verapdf-pdfa-baseline.json, when a report is missing or unreadable, or when a PDF in out/ or
+        # out/pdfa/ is in no report. See CONTRIBUTING.md, "Validators in CI". The tool was built by the
+        # solution build above.
         run: |
           dotnet run --project tools/ValidatorBaseline -c Release --no-build -- \
             --baseline tests/validation/verapdf-ua1-baseline.json \
@@ -228,6 +232,12 @@ jobs:
             --proposed validation/verapdf-ua1-proposed.json \
             --summary "$GITHUB_STEP_SUMMARY" \
             validation/verapdf-ua1.xml validation/verapdf-ua1-protected.xml
+          dotnet run --project tools/ValidatorBaseline -c Release --no-build -- \
+            --baseline tests/validation/verapdf-pdfa-baseline.json \
+            --samples out/pdfa \
+            --proposed validation/verapdf-pdfa-proposed.json \
+            --summary "$GITHUB_STEP_SUMMARY" \
+            validation/verapdf-pdfa.xml
       - name: Upload validation reports
         if: matrix.part == 'packages' && always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

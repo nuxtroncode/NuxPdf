@@ -122,11 +122,12 @@ Each page of the guide is about one task, with whole programs that the tests run
 | Take comments, attached files and hidden data out of a file | [Before you pass a file on](https://www.nuxpdf.com/docs/existing-pdfs#before-you-pass-a-file-on) |
 | Make a form that people fill in on screen | [Make forms](https://www.nuxpdf.com/docs/make-forms) |
 | Fill in a form, or protect a file | [Forms](https://www.nuxpdf.com/docs/forms), [Passwords](https://www.nuxpdf.com/docs/password-protection) |
+| Save as PDF/A, attach a file, make an electronic invoice | [PDF/A and electronic invoices](https://www.nuxpdf.com/docs/pdf-a) |
 | Make a PDF that a screen reader can read | [Accessibility](https://www.nuxpdf.com/docs/accessibility) |
 
 ## Known limits
 
-**Not in NuxPdf:** HTML to PDF, reading the text of a PDF, turning a page into a picture, digital signatures, PDF/A,
+**Not in NuxPdf:** HTML to PDF, reading the text of a PDF, turning a page into a picture, digital signatures,
 charts other than bars, lines, areas, pies and rings, barcodes other than QR code, Code 128, EAN-13 and UPC-A, and text in several columns.
 
 **Text**
@@ -157,6 +158,8 @@ charts other than bars, lines, areas, pies and rings, barcodes other than QR cod
 - Saving a signed PDF makes its signature invalid. Usage rights, a signature that lets Adobe Reader offer more for a
   form, are taken out when a file is saved, and `pdf.Warnings` says so (`UsageRightsRemoved`): the list is not empty for
   every file that is in order, and `IsRepair` tells a repair of a damaged file from a note.
+- A file of another program that says it is PDF/A or PDF/UA does not say so any more when it was changed, and
+  `pdf.Warnings` tells you (`ConformanceMarkRemoved`).
 - A protected file opened without its owner password can be read, and not saved or merged. One exception: a file that
   permits filling in its form is saved with its fields filled in and nothing else changed. For many people, one
   open document can be set and saved for each: a value stays until it is set again.
@@ -200,7 +203,8 @@ been checked in LibreOffice Writer, and only briefly in Microsoft Word. The guid
 
 Before a change is merged, the tests run on Linux and on Windows, and five tools that share no code with NuxPdf look at its
 output: qpdf checks the structure of files, veraPDF checks the samples against the PDF/UA-1 rules (they do not pass all
-of them, and a recorded baseline must not get worse), Apache PDFBox reads text back, and ZXing and ZBar read the barcodes and QR codes.
+of them, and a recorded baseline must not get worse) and those saved as PDF/A against the rules of PDF/A (they have to
+pass all), Apache PDFBox reads text back, and ZXing and ZBar read the barcodes and QR codes.
 
 NuxPdf can be given damaged and hostile files. `tools/PdfFuzzer` damages PDF files, and opens, changes and saves each;
 the tests do the same with a smaller number, and with fonts and pictures. That is evidence, not a guarantee: the guide

@@ -315,7 +315,7 @@ public static partial class MetadataTests
                     xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/"
                     pdf:Producer="Old producer" pdf:Keywords='old, keywords' xmp:CreatorTool="Old creator tool"
                     xmp:CreateDate="2020-01-02T03:04:05+01:00" xmp:ModifyDate = "2021-02-03T04:05:06Z" xmp:MetadataDate="2021-02-03T04:05:06Z"
-                    pdfaid:part="1" pdfaid:conformance="A" dc:format="application/pdf">
+                    pdfaid:part="2" pdfaid:conformance="A" dc:format="application/pdf">
                   <dc:title><rdf:Alt><rdf:li xml:lang="x-default">Old title</rdf:li></rdf:Alt></dc:title>
                   <dc:creator><rdf:Seq><rdf:li>Old author</rdf:li></rdf:Seq></dc:creator>
                   <dc:description><rdf:Alt><rdf:li xml:lang="x-default">Old subject</rdf:li></rdf:Alt></dc:description>
@@ -746,7 +746,8 @@ public static partial class MetadataTests
             Equal(null, back.Info.Title, form);
             Equal(0, xmp.All("dc:title").Count + xmp.All("@dc:title").Count, form + ": dc:title");
             Equal(0, xmp.All("pdf:Producer").Count + xmp.All("@pdf:Producer").Count, form + ": pdf:Producer");
-            string[] changed = { "dc:title", "pdf:Producer", "xmp:ModifyDate", "xmp:MetadataDate" };
+            // Without a title a file is not PDF/UA (NUXPDF-231).
+            string[] changed = { "dc:title", "pdf:Producer", "xmp:ModifyDate", "xmp:MetadataDate", "{http://www.aiim.org/pdfua/ns/id/}:part" };
             Equal(new Packet(Encoding.UTF8.GetBytes(packet)).Others(changed), xmp.Others(changed), form + ": the other properties");
         }
     }
@@ -1367,7 +1368,7 @@ public static partial class MetadataTests
         // Nothing changed: the packet is unpacked, gets the two dates and is written without a filter, so that a
         // program that looks for the packet in the file finds it.
         var doc = PdfDocument.Open(file);
-        Assert.Equal(packet, ((PdfStream)doc.Catalog.Get("Metadata")!).Decode());
+        Assert.Equal(packet, ((PdfStream)PdfDocument.Open(file).Catalog.Get("Metadata")!).Decode());
         var kept = (PdfStream)PdfDocument.Open(doc.ToArray()).Catalog.Get("Metadata")!;
         True(kept.Dictionary.Get("Filter") is null, "no filter after a save that changed nothing");
         Assert.Equal(WithoutTheTwoDates(Forms["one description"]), WithoutTheTwoDates(Encoding.UTF8.GetString(kept.RawData.ToArray())));
@@ -1434,12 +1435,14 @@ public static partial class MetadataTests
         var doc = PdfDocument.Open(file, "owner");
         True(doc.Security.WasEncrypted && doc.Security.HasOwnerAccess, "opened with the owner password");
         Equal("Old title", doc.Info.Title, "the document information is decrypted");
-        Assert.Equal(packet, Packet.BytesOf(doc));      // and the packet is read as it is, decrypted or not
+        Assert.Equal(packet, Packet.BytesOf(PdfDocument.Open(file, "owner")));      // and the packet is read as it is, decrypted or not
         Throws<PdfPasswordException>(() => PdfDocument.Open(file, "wrong"));
 
         // Nothing changed, and saved with the protection of the file and with new protection: the packet apart from
-        // the two dates. The protection of the file keeps the packet in the clear where the file had it so (NUXPDF-64).
-        string was = WithoutTheTwoDates(Forms["one description"]);
+        // the two dates and the statement that it is PDF/A, which no protected file is (NUXPDF-229). The protection of the file
+        // keeps the packet in the clear where the file had it so (NUXPDF-64).
+        string others = Regex.Replace(Forms["one description"], @"\s*<pdfaid:(\w+)[^>]*>[^<]*</pdfaid:\1>", "");
+        string was = WithoutTheTwoDates(others);
         byte[] kept = doc.ToArray();
         Equal(metadataInTheClear, Holds(kept, Encoding.ASCII.GetBytes("Old title")), "the packet can be seen in the saved file");
         Assert.Equal(was, WithoutTheTwoDates(Packet.Of(PdfDocument.Open(kept, "owner")).Text));
@@ -1465,7 +1468,7 @@ public static partial class MetadataTests
         Agree(back, Packet.Of(back));
         Equal("New author", Packet.Of(back).Author);
         string[] changed = { "dc:title", "dc:creator", "xmp:ModifyDate", "xmp:MetadataDate" };
-        Equal(new Packet(packet).Others(changed), Packet.Of(back).Others(changed), "the other properties");
+        Equal(new Packet(Encoding.UTF8.GetBytes(others)).Others(changed), Packet.Of(back).Others(changed), "the other properties");
     }
 
     [Theory]

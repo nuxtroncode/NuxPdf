@@ -58,6 +58,9 @@ public static class RefusedArgumentTests
             Equal(first?.Message, second?.Message, "both ways to add a column");
             if (first is not null) throw first;
         }),
+        ["PdfDocument.AttachFile(relationship)"] = ("relationship", n => new PdfDocument().AttachFile("a", [], relationship: (PdfAttachmentRelationship)n)),
+        ["PdfDocument.PdfA"] = ("value", n => new PdfDocument().PdfA = (PdfALevel)n),
+        ["Document.PdfA"] = ("value", n => new Document().PdfA = (PdfALevel)n),
         ["PdfGraphics.DrawText(alignment)"] = ("alignment", n => Page().Graphics.DrawText("a", Font, PdfColor.Black, new PdfRect(0, 0, 90, 90), (TextAlignment)n)),
         ["PdfGraphics.DrawText(verticalAlignment)"] = ("verticalAlignment", n => Page().Graphics.DrawText("a", Font, PdfColor.Black, new PdfRect(0, 0, 90, 90), TextAlignment.Left, (VerticalAlignment)n)),
         ["PdfGraphics.BeginArtifact(kind)"] = ("kind", n => Page().Graphics.BeginArtifact((PdfArtifactKind)n)),

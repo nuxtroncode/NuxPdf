@@ -466,12 +466,36 @@ The font Arimo-Regular has no glyph for the character '田' (U+7530), and neithe
   first font's line can reach into the line above: set `LineSpacing` then.
 - Bold and italic text has the bold and italic faces of each family, imitated where one has none. With `font.WithFallback` you give
   the bold face yourself. A bold face can lack a character that the regular one of its family has, as DejaVu Sans Bold lacks some signs. The character then comes from the next
-  font that has it, or is a box with a warning: give one more family, made of the regular face alone.
+  font that has it, or is a box with a warning. Give one more family then, made of the regular face alone, as below.
 - A font is embedded when a character comes from it, and once. `CanDisplay` is still about one face.
 - A link has one area for each line, whatever fonts are in it. Text can be searched and copied as it was written.
 - A page number, a page count, the mark of a footnote and a carried value are each in one font. The dots of a leader are in the first font that has a dot.
 - What people type into a [form field](make-forms.md) is in the first font alone, as a field has one font. Its label can have the others.
 - [RTF output](text-and-paragraphs.md#rtf-output-is-experimental) names the first font alone, and the word processor chooses for what that lacks.
+
+A sign that the regular face of a family has and the bold face lacks is missing from headings, header rows and other bold text. One more
+family at the end, made of the regular face, has it. Bold text then shows the sign in an imitated bold:
+
+```csharp sample=ASignThatTheBoldFaceLacks
+using NuxPdf;
+using NuxPdf.Layout;
+
+var fonts = new PdfFontCollection().AddFolder("fonts");
+// First the family with both its faces, and last its regular face alone, for what the bold one lacks.
+var signs = fonts.GetFamily("DejaVu Sans");
+var signsOfTheRegularFace = new PdfFontFamily(fonts.GetFace("DejaVu Sans"));
+
+var doc = new Document { Title = "Equations" };
+doc.Font = PdfFontFamily.Arimo.WithFallback(signs, signsOfTheRegularFace);
+var section = doc.AddSection();
+// A heading is bold. DejaVu Sans Bold has the check mark, and lacks the letter 𝖠.
+section.AddHeading("The matrix 𝖠 ✓");
+section.AddParagraph("Here 𝖠 is a matrix with as many rows as columns.");
+
+doc.Save("equations.pdf");
+```
+
+For text that is drawn, give the two faces: `new PdfFont(bold, 12).WithFallback(signsBold, signsRegular)`.
 
 ## Text written from right to left
 

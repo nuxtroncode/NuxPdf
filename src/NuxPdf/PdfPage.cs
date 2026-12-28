@@ -721,7 +721,24 @@ public sealed class PdfPage
     }
 
     /// <summary>The page was copied from another document; its links may point at pages that were not copied.</summary>
-    internal bool Imported;
+    internal bool Imported => From is not null;
+    /// <summary>The document it was imported from, or null.</summary>
+    internal PdfDocument? From { get; init; }
+
+    /// <summary>For PDF/A, which has limits for both: calls of <see cref="PdfGraphics.Save"/> in one another, and characters in one line of text.</summary>
+    internal int DeepestSave, LongestText;
+    /// <summary>For PDF/A: the first font a character was drawn with that it lacks, or null.</summary>
+    internal string? LacksCharacterOf;
+
+    /// <summary>Takes over what PDF/A asks of a page.</summary>
+    /// <param name="other">The page this one is a copy of, or that is drawn on this one.</param>
+    /// <param name="depth">How many calls of <see cref="PdfGraphics.Save"/> it is drawn within.</param>
+    internal void HasWhatIsOn(PdfPage other, int depth = 0)
+    {
+        DeepestSave = Math.Max(DeepestSave, depth + other.DeepestSave);
+        LongestText = Math.Max(LongestText, other.LongestText);
+        LacksCharacterOf ??= other.LacksCharacterOf;
+    }
 
     /// <summary>Whether the page was in the file when the document was opened.</summary>
     internal bool CameWithTheFile;

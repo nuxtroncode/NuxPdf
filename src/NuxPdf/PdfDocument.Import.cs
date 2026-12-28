@@ -279,8 +279,9 @@ public sealed partial class PdfDocument
             }
             return copies.ConvertAll(copy =>
             {
-                var page = new PdfPage(_target, copy.Ref, copy.Dict, loaded: true) { Imported = true };
+                var page = new PdfPage(_target, copy.Ref, copy.Dict, loaded: true) { From = _source };
                 page.SizeAsOf(copy.From);
+                page.HasWhatIsOn(copy.From);
                 return page;
             });
         }

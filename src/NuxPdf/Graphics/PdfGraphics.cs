@@ -345,13 +345,21 @@ public sealed class PdfGraphics : IDisposable
     /// pdf.Save("draft.pdf");
     /// </code>
     /// </example>
-    public void Save() { using var turn = Begin(); _saved = _saved.Push(_changed); Op("q"); }
+    public void Save()
+    {
+        using var turn = Begin();
+        _saved = _saved.Push(_changed);
+        _page.DeepestSave = Math.Max(_page.DeepestSave, ++_depth);
+        Op("q");
+    }
+    // How many calls of Save() have not been restored.
+    private int _depth;
     /// <summary>
     /// Goes back to the coordinate system, clipping area and opacity of the last <see cref="Save"/> that was not
     /// restored yet. It does nothing when there is none.
     /// </summary>
     /// <exception cref="ObjectDisposedException">The graphics object has been disposed.</exception>
-    public void Restore() { using var turn = Begin(); if (!_saved.IsEmpty) { _saved = _saved.Pop(out _changed); Op("Q"); } }
+    public void Restore() { using var turn = Begin(); if (!_saved.IsEmpty) { _saved = _saved.Pop(out _changed); _depth--; Op("Q"); } }
 
     /// <summary>Rounds the corners of the lines drawn until the next <see cref="Restore"/>. A sharp corner has a point otherwise, which reaches beyond it by more than the line is wide.</summary>
     internal void RoundCorners() { using var turn = Begin(); Op("1 j"); }
@@ -667,6 +675,7 @@ public sealed class PdfGraphics : IDisposable
         if (text.Length == 0) return;
         text = PdfFontFace.LineEndsAsOne(text);
         _page.Document.CheckCharacters(_page, font, text, continues);
+        _page.LongestText = Math.Max(_page.LongestText, text.Length);
         var (binding, name) = _page.Document.BindFont(_page, font.Face);
         Fill(color);
         _sb.Append("BT ").Append(PdfName.Token(name)).Append(' ');
@@ -1121,6 +1130,7 @@ public sealed class PdfGraphics : IDisposable
         {
             var (form, group) = _page.Document.FormOf(page, asOne: _changed.SeeThrough);
             string name = PdfDocument.Register(_page, "XObject", "UbP", form);
+            _page.HasWhatIsOn(page, _depth);
             bool skipped = _openTag is null && _artifactDepth == 0 && !_foreignArtifact;
             if (skipped) _sb.Append("/Artifact BMC\n");
             _sb.Append("q ");

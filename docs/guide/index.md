@@ -26,6 +26,7 @@ One page for each task. Every program on these pages is whole, and the tests of 
 - [Make PDF forms](make-forms.md): a form that people fill in on screen, with text fields, check boxes, radio buttons and drop-downs, in the text, in a table or at a fixed place.
 - [Fill in PDF forms](forms.md): list the fields of a form, fill in text fields, check boxes and radio buttons, and flatten the form.
 - [Password protection](password-protection.md): protect a PDF with a password and permissions, open a protected PDF, and handle a wrong password.
+- [PDF/A and electronic invoices](pdf-a.md): save a document as PDF/A for an archive, see everything that stands in the way at once, attach files, and make an electronic invoice (Factur-X, ZUGFeRD).
 - [Accessibility](accessibility.md): what NuxPdf does to make a PDF readable with a screen reader, what you have to supply, and what is not claimed.
 - [Saving](saving.md): save to a file, a stream or bytes, return a PDF from a web application, get the same bytes every time, and what happens to a file that is there already.
 - [How NuxPdf works](how-nuxpdf-works.md): the two ways to make a PDF, sizes and defaults, what threads and requests can share, and why there is nothing to set up.

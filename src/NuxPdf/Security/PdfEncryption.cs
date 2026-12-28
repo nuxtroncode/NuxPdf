@@ -171,6 +171,9 @@ public sealed class PdfSecurity
     /// </summary>
     public bool WillEncrypt => _plan is Plan.Keep or Plan.Replace;
 
+    /// <summary>Whether <see cref="Encrypt"/> was called without the permission that software which reads aloud goes by.</summary>
+    internal bool ShutsOutAssistiveSoftware => _plan is Plan.Replace && !NewPermissions.HasFlag(PdfPermissions.ExtractForAccessibility);
+
     /// <summary>Takes over the protection of the file the document was opened from, which saving keeps.</summary>
     internal void Opened(Decryptor? decryptor)
     {

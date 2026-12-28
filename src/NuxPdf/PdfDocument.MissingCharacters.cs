@@ -70,6 +70,8 @@ public sealed partial class PdfDocument
     private void CharacterMissing(PdfPage page, PdfFont font, int codePoint, int letter = -1)
     {
         var face = font.Face;
+        // A mark beside its letter is a character that the font has.
+        if (letter < 0) page.LacksCharacterOf ??= face.Name;
         var listed = _missingCharacters ??= new();
         if (listed.Count > MostMissingCharacters || !listed.Add((face is Fonts.StandardFontFace, face.Name, codePoint))) return;
         string message = listed.Count > MostMissingCharacters

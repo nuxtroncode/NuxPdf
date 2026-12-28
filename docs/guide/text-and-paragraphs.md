@@ -405,6 +405,42 @@ doc.Save("footnotes.pdf");
   note makes `Render`, `Save` and `ToRtf` throw `InvalidOperationException`, which says where it is.
 - Notes stay clear of a [text frame](labels-and-fixed-positions.md#boxes-at-fixed-positions) near the foot of the page: they are above it.
 
+### Numbers in a column, some with a note
+
+In a column that is aligned to the right, the number of a note stands at the right edge and pushes the figure before it to the left. Give
+the other cells of the column a blank of the same width, and the figures stand beneath each other:
+
+```csharp sample=AStraightColumnWithFootnotes
+using NuxPdf;
+using NuxPdf.Layout;
+
+var doc = new Document { Title = "Boats by yard" };
+var table = doc.AddSection().AddTable();
+table.AddColumn(200);
+table.AddColumn(100, TextAlignment.Right);
+
+// As wide as the number of a note, and nothing to see: a blank of the width of a digit, raised as the number is.
+const string blank = "\u2007";
+var raised = new TextStyle { Superscript = true };
+
+(string Yard, string Boats, string? Note)[] yards =
+    [("Kiel", "1,204", null), ("Oslo", "986", "Without the boats on loan."), ("Riga", "2,310", null)];
+var header = table.AddHeaderRow("Yard");
+header.AddCell().AddParagraph("Boats").AddText(blank, raised);
+foreach (var (yard, boats, note) in yards)
+{
+    var paragraph = table.AddRow(yard).AddCell().AddParagraph(boats);
+    if (note is null) paragraph.AddText(blank, raised);
+    else paragraph.AddFootnote(note);
+}
+
+doc.Save("straight-column.pdf");
+```
+
+One blank is for notes 1 to 9. From note 10 on a number has two digits: give two blanks to the cells without a note, and one after the number
+of a note below 10, `paragraph.AddFootnote(note).AddText(blank, raised)`. The figure beside note 11 is half a point off, as its two
+digits stand closer together, and so are others in fonts whose digits differ in width.
+
 ## Tab stops
 
 ```csharp sample=TabStops

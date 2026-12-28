@@ -352,4 +352,57 @@ foreach (var name in new[] { "form.pdf", "form-objstm.pdf" })
     doc.SaveRtf(Path.Combine(output, "16-form-to-fill-in.rtf"));
     foreach (var warning in doc.Warnings) Console.WriteLine("16-form-to-fill-in.pdf: " + warning.Message);
 }
+
+// PDF/A ---------------------------------------------------------------------------------------
+// In a folder of their own: CI has veraPDF hold each to the level of PDF/A that the file says it has.
+{
+    string kept = Path.Combine(output, "pdfa");
+    Directory.CreateDirectory(kept);
+
+    // What a flowing document can hold.
+    var doc = new Document { Title = "Annual report", Author = "NuxPdf demo", PdfA = PdfALevel.A2u };
+    var section = doc.AddSection();
+    section.Header.AddParagraph("Annual report").TextStyle = new TextStyle { Color = PdfColor.Gray, Size = 9 };
+    section.Footer.AddParagraph("Page ").AddPageNumber().AddText(" of ").AddPageCount();
+    section.AddHeading("Annual report");
+    section.AddParagraph("To be kept for ten years. ").AddBold("Bold, ").AddItalic("italic").AddText(" and a ")
+        .AddLink("link", "https://example.org/").AddText(".").AddFootnote("A footnote.");
+    section.AddBullet("Ünïcödé, Ελληνικά, Кириллица, €");
+    section.AddImage(PdfImage.FromFile(Path.Combine(assets, "logo.png")), 120).AltText = "Logo with a transparent background";
+    section.AddImage(PdfImage.FromFile(Path.Combine(assets, "photo.jpg")), 120).AltText = "Photo";
+    section.AddQrCode("https://example.org/", 80).AltText = "The address example.org";
+    var table = section.AddTable();
+    table.AddColumn();
+    table.AddColumn(80, TextAlignment.Right);
+    table.AddHeaderRow("Item", "Amount");
+    for (int i = 1; i <= 60; i++) table.AddRow($"Item {i}", $"{i * 10}.00");
+    section.AddTextField("name", "Name").Value = "Ann";
+    section.AddCheckBox("agreed", "Agreed").IsChecked = true;
+    section.AddDropDown("country", ["France", "Ireland"], "Country").Value = "Ireland";
+    section.AddRadioButton("kind", "single", "Single").IsChecked = true;
+    doc.Save(Path.Combine(kept, "report-2u.pdf"));
+
+    // What is drawn, with every kind of picture and of font file, a page of another document on a page, attached files and metadata of its own.
+    var pdf = new PdfDocument { PdfA = PdfALevel.A3u };
+    pdf.Info.Title = "Drawn";
+    var g = pdf.AddPage(PageSize.A4).Graphics;
+    double y = 40;
+    foreach (string font in new[] { "DejaVuSans.ttf", "DejaVuSubset.ttc", "lmroman10-regular.otf" })
+        g.DrawString("Drawn text", new PdfFont(PdfFontFace.FromFile(Path.Combine(assets, font)), 12), PdfColor.Black, 40, y += 20);
+    foreach (var face in new[] { PdfFontFamily.Tinos.Italic!, PdfFontFamily.Cousine.BoldItalic! })
+        g.DrawString("Drawn text", new PdfFont(face, 12), PdfColor.Black, 40, y += 20);
+    foreach (string picture in new[] { "logo.png", "logo-palette.png", "logo-gray.png", "photo.jpg", "rgb16-13x9.png", "rgba8-33x17.png", "graykey-13x9.png" })
+        g.DrawImage(PdfImage.FromFile(Path.Combine(assets, picture)), 40, y += 60, 50, 50);
+    g.SetOpacity(0.3);
+    g.DrawEllipse(null, PdfColor.Blue, 60, 60, 300, 500);
+    var second = pdf.AddPage(PageSize.A4);
+    second.Graphics.DrawPage(doc.Render().Pages[0], 50, 50, 300, 424);
+    second.Graphics.DrawBarcode("4006381333931", BarcodeType.Ean13, 380, 60, 120, 60);
+    pdf.Pages[0].AddLink(new PdfRect(300, 700, 100, 20), second);
+    pdf.Outline.Add("The second page", second);
+    pdf.AttachFile("numbers.csv", "item;amount\n1;10\n"u8.ToArray(), "text/csv", PdfAttachmentRelationship.Data, "Numbers", new DateTimeOffset(2027, 1, 13, 9, 30, 0, TimeSpan.Zero));
+    pdf.AttachFile("Übersicht.bin", [1, 2, 3]);
+    pdf.AddMetadata("urn:example:demo#", "demo", new Dictionary<string, string> { ["Kind"] = "Demo", ["Files"] = "2" });
+    pdf.Save(Path.Combine(kept, "drawn-3u.pdf"));
+}
 Console.WriteLine("done");

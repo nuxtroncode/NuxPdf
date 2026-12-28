@@ -482,6 +482,41 @@ static void Statement(string file, List<(string Text, decimal Amount)> payments)
 static string Shown(decimal amount) => amount.ToString("N2", CultureInfo.GetCultureInfo("en-US"));
 ```
 
+In a table with more columns, add the row without texts and let the cell of the label span the columns before the sum:
+
+```csharp sample=CarriedForwardOverSeveralColumns
+using System.Globalization;
+using NuxPdf;
+using NuxPdf.Layout;
+
+var culture = CultureInfo.GetCultureInfo("en-US");
+var doc = new Document { Title = "Journal" };
+var table = doc.AddSection().AddTable();
+table.AddColumn(70);
+table.AddColumn(60);
+table.AddColumn();
+table.AddColumn(90, TextAlignment.Right);
+table.AddHeaderRow("Date", "Number", "Text", "Amount");
+
+// The label is over the first three columns, and the sum is beneath the amounts.
+var carried = table.AddCarriedForwardRow();
+carried.AddCell("Carried forward", columnSpan: 3);
+carried.AddCell().AddParagraph().AddCarriedValue();
+var brought = table.AddBroughtForwardRow();
+brought.AddCell("Brought forward", columnSpan: 3);
+brought.AddCell().AddParagraph().AddCarriedValue();
+
+decimal sum = 0;
+for (int number = 1; number <= 60; number++)
+{
+    sum += 12.50m;
+    var row = table.AddRow("1 March", number.ToString(culture), "Entrance fee", "12.50");
+    row.CarriedValues.Add(sum.ToString("N2", culture));
+}
+
+doc.Save("journal.pdf");
+```
+
 - The carried forward row ends every page the table goes on from, and the brought forward row starts every page
   it goes on to, beneath the header rows. A table that fits on one page shows neither. A table can have one of the two rows alone.
 - NuxPdf neither adds up nor formats numbers: the values are texts, shown as your program wrote them.
