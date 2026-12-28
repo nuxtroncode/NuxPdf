@@ -457,7 +457,7 @@ internal sealed class FlattenedFields
             if (tag.AltText is { } alt) described.SetText("Alt", alt);
             Describe(described, [drawing]);
             tag.AltText = described.GetText("Alt");
-            tag.Attributes = described["A"] as PdfDictionary;
+            tag.OwnAttributes = described["A"] as PdfDictionary;
             drawing.Mark = PdfWarningLog.Say($"{PdfName.Token(tag.Type)} <</MCID {number}>> BDC ");
         }
     }

@@ -1240,7 +1240,9 @@ cannot make `OpenAsync` allocate what it claims.
   [What comes along with imported pages](#what-comes-along-with-imported-pages).
 - `Info` holds the title, the author and the other document information of a file. Many files say the
   same once more in their XMP metadata. When you change any of it in a file you opened, saving changes
-  it in both places. The rest of the XMP is kept as it is, the PDF/A or PDF/UA identification included.
+  it in both places. The rest of the XMP is kept as it is. The statement that
+  a file is PDF/A or PDF/UA goes when you change anything else, with a warning: see
+  [A PDF/A file of somebody else](pdf-a.md#a-pdf-a-file-of-somebody-else).
   `Info` gives what the document information says, not what the XMP says. A document that you make with NuxPdf gets
   its XMP from `Info` on every save, unless you put XMP of your own in its `Catalog`: that is written as it is, and
   what you change in `Info` is not brought into it. Where its stream does not say what it is, saving adds

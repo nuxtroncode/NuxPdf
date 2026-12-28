@@ -58,7 +58,7 @@ public static class VeraPdfReport
         if (endStatus != "normal")
             return Error($"veraPDF ended this job with status '{endStatus ?? "(none)"}'");
 
-        var result = new FileResult();
+        var result = new FileResult { Profile = (string?)report.Attribute("profileName") };
         foreach (var rule in report.Descendants().Where(e => e.Name.LocalName == "rule"))
         {
             if ((string?)rule.Attribute("status") != "failed") continue;

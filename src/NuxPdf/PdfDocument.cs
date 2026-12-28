@@ -233,6 +233,8 @@ public sealed partial class PdfDocument : IDisposable
     internal void Touch(bool drawing = false)
     {
         RequireNoOtherTurn();
+        // The one place that says a document was changed, or can be: every way to change one comes through here, drawing too.
+        _touchedSinceSave = true;
         if (!drawing) Touches++;
         OnlyImportedInto = false;
         if (!AsOpened) return;
@@ -660,6 +662,7 @@ public sealed partial class PdfDocument : IDisposable
         // which file needs repair.
         if (_log.Strict) _ = Outline;
         // Nothing of it has been handed out yet.
+        _touchedSinceSave = false;
         AsOpened = OnlyImportedInto = true;
         HandedOut = false;
     }
@@ -781,8 +784,8 @@ public sealed partial class PdfDocument : IDisposable
         get
         {
             using var turn = TakeTurn();
-            Touch();
             if (HasForeignStructure) throw new PdfNotSupportedException($"This PDF is tagged already, and NuxPdf cannot add to its structure. Draw on its pages without {nameof(PdfGraphics.BeginMarkedContent)}; {nameof(PdfGraphics.BeginArtifact)} marks what is decoration.");
+            Touch();
             return _structure ??= new PdfStructureTree(this);
         }
     }
@@ -1572,6 +1575,7 @@ public sealed partial class PdfDocument : IDisposable
     /// Files that are attached to the documents are not copied: <see cref="Warnings"/> of the new document says so for
     /// each document that has some. To keep those of one document, open it and call <see cref="ImportPages"/> on it
     /// with the others.
+    /// The new document is saved as PDF/A where all of the documents are to be, at the same level (<see cref="PdfA"/>): a document that was opened is not.
     /// The new document has no protection. When pages of a protected file come along, saving it throws
     /// <see cref="InvalidOperationException"/> until <see cref="PdfSecurity.Encrypt"/> or
     /// <see cref="PdfSecurity.RemoveEncryption"/> is called on it: see <see cref="ImportPages"/>.
@@ -1595,6 +1599,7 @@ public sealed partial class PdfDocument : IDisposable
                     $"{nameof(documents)}[{i}] is null: every document to merge has to be given."));
         var result = new PdfDocument();
         foreach (var d in documents) result.ImportPages(d);
+        if (documents.Length > 0 && documents.All(d => d.PdfA == documents[0].PdfA)) result.PdfA = documents[0].PdfA;
         return result;
     }
 
@@ -1946,7 +1951,8 @@ public sealed partial class PdfDocument : IDisposable
     /// Pages of a protected file were imported into it, and nothing says how it is to be protected: see
     /// <see cref="ImportPages"/>. Nothing is written; call <see cref="PdfSecurity.Encrypt"/> or
     /// <see cref="PdfSecurity.RemoveEncryption"/> first. Or <see cref="Reproducible"/> is on and the document would be
-    /// saved protected: nothing is written. Or the document has no pages, which no PDF file may be without: nothing is
+    /// saved protected: nothing is written. Or <see cref="PdfA"/> is set and something is in the way: the message names all of it, and
+    /// nothing is written. Or the document has no pages, which no PDF file may be without: nothing is
     /// written; call <see cref="AddPage()"/> first. Or the document holds an object of another file that was opened, put into
     /// one of its dictionaries or arrays; or a dictionary or an array that holds itself, or a value that is inside 200
     /// or more of them. The message says where. These are found while the document is written.
@@ -1968,8 +1974,10 @@ public sealed partial class PdfDocument : IDisposable
     {
         RequireWritable(stream);
         using var turn = TakeTurn();
-        // Saving takes out of the pages what leads nowhere.
+        _changedAsOpened |= _touchedSinceSave;
+        // Saving takes out of the pages what leads nowhere. That is no change of the program's, also where the save is refused below.
         Touch();
+        _touchedSinceSave = false;
         // Objects of opened and imported files are read on demand, so damage can be found only now. The reader
         // reports it as a warning or, for a file that was opened strict, throws PdfFormatException. Nothing is
         // caught here: any other exception, from this library or from the stream, reaches the caller as it is.
@@ -1994,8 +2002,9 @@ public sealed partial class PdfDocument : IDisposable
         }
         // A save of a document that was opened without its owner password is noted with its time before it changes
         // anything, so that the file as it was opened can be taken through the same steps: see RequireOnlyFilled.
-        if (onlyFilled) _filled!.Add((0, null, (_savingAt = Clock?.Invoke() ?? DateTimeOffset.Now).Value));
+        if (onlyFilled) _filled!.Add((_changedAsOpened ? 1 : 0, null, (_savingAt = Clock?.Invoke() ?? DateTimeOffset.Now).Value));
         Action? putBack = null;
+        bool writes = false;
         try
         {
             putBack = MakeReadyToWrite();
@@ -2023,6 +2032,9 @@ public sealed partial class PdfDocument : IDisposable
             Trailer["ID"] = new PdfArray(new PdfObject[] { id, new PdfString(second, hex: true) });
             var output = new PdfOutput(stream, _file) { Shared = new(this, fewerLetters), Encryptor = Security.EncryptorFor(id.Bytes, Catalog, Trailer, _log) };
             var trailer = Trailer;
+            // From here on only the program can touch the document, whose stream it may be: that is a change for the next save.
+            _touchedSinceSave = false;
+            writes = true;
             RunOfTheProgram(() => output.WriteDocument(trailer, CompressObjects && output.Encryptor?.MayPackObjects != false));
             // Some repairs are told only while the file is encrypted: metadata that the file left readable and the
             // copy does not. What was written is in memory, and is dropped with this.
@@ -2030,8 +2042,10 @@ public sealed partial class PdfDocument : IDisposable
         }
         finally
         {
+            bool byTheProgram = writes && _touchedSinceSave;
             putBack?.Invoke();
             _savingAt = null;
+            _touchedSinceSave = byTheProgram;
         }
         // Every object that was written has been read now, and every stream that names a crypt filter of its own with it.
         Security.RequireWritable();
@@ -2041,12 +2055,13 @@ public sealed partial class PdfDocument : IDisposable
 
     /// <summary>
     /// A save has given its bytes to the stream or the file of the caller. Usage rights that a save took out of the
-    /// document are told of now, and so not by a save that was refused or that failed while it wrote. The same
+    /// document are told of now, and so is a statement that the file is PDF/A or PDF/UA: not by a save that was refused or that failed while it wrote. The same
     /// warning is listed once, however often the document is saved.
     /// </summary>
     private void Delivered()
     {
         if (_usageRightsOut) _log.Note(PdfWarningKind.UsageRightsRemoved, UsageRightsTakenOut);
+        foreach (string said in _marksOut.Values) _log.Note(PdfWarningKind.ConformanceMarkRemoved, said);
     }
 
     // A save took the usage rights out of this document. Told as a warning when a file was written without them.
@@ -2121,6 +2136,7 @@ public sealed partial class PdfDocument : IDisposable
             // What a page of a file names as its content is looked at before the page is written, if nothing
             // has looked yet. Last of all, so that what else is wrong with the file is found in the order it was.
             foreach (var p in _pages) p.CheckContent();
+            putBack += MakePdfA();
             ready = true;
         }
         finally
@@ -2148,7 +2164,8 @@ public sealed partial class PdfDocument : IDisposable
 /// keywords (<c>pdf:Keywords</c>), creator (<c>xmp:CreatorTool</c>), producer (<c>pdf:Producer</c>) and
 /// creation date (<c>xmp:CreateDate</c>). A property that was set to null is removed from the packet, also when only
 /// the packet had it. Everything
-/// else in the packet keeps its bytes, other schemas and the PDF/A or PDF/UA identification included. A property
+/// else in the packet keeps its bytes, other schemas included. The statement that the file is PDF/A or PDF/UA stays
+/// where nothing but these properties was changed: see <see cref="PdfWarningKind.ConformanceMarkRemoved"/>. A property
 /// that was not changed is not touched, even when the packet says something else than the dictionary. So a
 /// save that changes none of these properties gives back the packet byte for byte apart from the two dates. The
 /// packet is written without compression, unless it is larger than 1 MB and was compressed in the file.</para>
@@ -2315,7 +2332,7 @@ public sealed class PdfDocumentInfo
     /// <summary>Sets the modification date for a save. That is not a date somebody chose, so the next save sets it again.</summary>
     internal void StampModificationDate(DateTimeOffset timeOfSaving) => Stamp("ModDate", timeOfSaving);
 
-    private static string? FormatDate(DateTimeOffset? d)
+    internal static string? FormatDate(DateTimeOffset? d)
     {
         if (d is not { } v) return null;
         var off = v.Offset;

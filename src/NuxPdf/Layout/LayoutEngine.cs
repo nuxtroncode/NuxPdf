@@ -567,7 +567,7 @@ internal abstract class PictureFragment : Fragment
             var layout = new PdfDictionary();
             layout.Set("O", "Layout");
             layout["BBox"] = new PdfArray(box.X + x + X, top - (y + H), box.X + x + X + W, top - y);
-            Tag.Attributes = layout;
+            Tag.OwnAttributes = layout;
             g.BeginMarkedContent(Tag);
         }
         else if (tagged) g.BeginArtifact();
@@ -3445,7 +3445,7 @@ internal static partial class LayoutEngine
                     Column = col + 1,
                     Tag = frag.RowTag?.AddChild(isHeader ? "TH" : "TD"),
                 };
-                if (box.Tag != null) box.Tag.Attributes = TableAttributes(isHeader, span, rowSpan);
+                if (box.Tag != null) box.Tag.OwnAttributes = TableAttributes(isHeader, span, rowSpan);
                 if (cell != null)
                 {
                     var align = cell.AlignmentIn(columns[col]);
@@ -3519,11 +3519,11 @@ internal static partial class LayoutEngine
                 frag.RowTag = null;
                 foreach (var (_, box) in joinedDown ?? [])
                 {
-                    if (box.Tag?.Attributes is not { } attributes) continue;
+                    if (box.Tag?.OwnAttributes is not { } attributes) continue;
                     long joined = attributes.GetInt("RowSpan", 1) - 1;
                     if (joined > 1) attributes.Set("RowSpan", joined);
                     else attributes.Remove("RowSpan");
-                    if (!attributes.ContainsKey("RowSpan") && !attributes.ContainsKey("ColSpan") && !attributes.ContainsKey("Scope")) box.Tag.Attributes = null;
+                    if (!attributes.ContainsKey("RowSpan") && !attributes.ContainsKey("ColSpan") && !attributes.ContainsKey("Scope")) box.Tag.OwnAttributes = null;
                 }
             }
             rows.Add(frag);

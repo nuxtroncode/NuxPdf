@@ -40,7 +40,22 @@ internal static class XmpPacket
     public const string DublinCoreNamespace = "http://purl.org/dc/elements/1.1/";
     public const string PdfNamespace = "http://ns.adobe.com/pdf/1.3/";
     public const string XmpNamespace = "http://ns.adobe.com/xap/1.0/";
+    public const string PdfANamespace = "http://www.aiim.org/pdfa/ns/id/";
+    public const string PdfUaNamespace = "http://www.aiim.org/pdfua/ns/id/";
     private const string XmlNamespace = "http://www.w3.org/XML/1998/namespace";
+
+    /// <summary>Whether a packet has the name of a namespace in it as it is, in one of the encodings that XMP has. For a packet that is not read.</summary>
+    public static bool Names(byte[] packet, string ns) => new[] { Utf8, Utf16LittleEndian, Utf16BigEndian, Utf32LittleEndian, Utf32BigEndian }.Any(encoding => packet.AsSpan().IndexOf(encoding.GetBytes(ns)) >= 0);
+
+    /// <summary>What a program does in place of adding properties of a namespace that NuxPdf writes itself, or null for any other namespace.</summary>
+    public static string? WrittenByNuxPdf(string ns) => ns switch
+    {
+        DublinCoreNamespace or PdfNamespace or XmpNamespace => $"Set {nameof(PdfDocument.Info)}.",
+        PdfANamespace => $"Set {nameof(PdfDocument.PdfA)}.",
+        RdfNamespace or XmlNamespace or "http://www.w3.org/2000/xmlns/" or "adobe:ns:meta/" => "They are how a packet is written.",
+        _ when ns.StartsWith("http://www.aiim.org/pdfa/ns/", StringComparison.Ordinal) => "They describe the properties that are added.",
+        _ => null,
+    };
 
     /// <summary>The form XMP gives the value of a property.</summary>
     internal enum Form
@@ -66,6 +81,9 @@ internal static class XmpPacket
     public static readonly Property ModifyDate = new(XmpNamespace, "xmp", "ModifyDate", Form.Text);
     public static readonly Property MetadataDate = new(XmpNamespace, "xmp", "MetadataDate", Form.Text);
 
+    // By which a packet says that the file keeps to a standard. The first names its part, the second for PDF/A the level.
+    private static readonly Property[][] Marks = [.. new[] { (PdfANamespace, "pdfaid"), (PdfUaNamespace, "pdfuaid") }
+        .Select(mark => new[] { "part", "conformance", "amd", "corr", "rev" }.Select(name => new Property(mark.Item1, mark.Item2, name, Form.Text)).ToArray())];
     private static readonly Property Subjects = new(DublinCoreNamespace, "dc", "subject", Form.Text);
     private static readonly Property Dates = new(DublinCoreNamespace, "dc", "date", Form.Text);
 
@@ -157,7 +175,9 @@ internal static class XmpPacket
     public static string Date(DateTimeOffset date) => date.ToString("yyyy-MM-ddTHH:mm:sszzz", CultureInfo.InvariantCulture);
 
     /// <summary>A new packet, in UTF-8, that holds the given properties and nothing else.</summary>
-    public static byte[] Create(IEnumerable<(Property Property, string Value)> values)
+    /// <param name="values">The properties, in the order they are written in.</param>
+    /// <param name="more">More <c>rdf:Description</c> elements, each with a line end after it.</param>
+    public static byte[] Create(IEnumerable<(Property Property, string Value)> values, string more = "")
     {
         var sb = new StringBuilder();
         sb.Append("<?xpacket begin=\"\uFEFF\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n<rdf:RDF xmlns:rdf=\"").Append(RdfNamespace).Append("\">\n");
@@ -167,7 +187,7 @@ internal static class XmpPacket
             string name = property.Prefix + ":" + property.Name;
             sb.Append('<').Append(name).Append('>').Append(Content(property.Form, "rdf", value)).Append("</").Append(name).Append(">\n");
         }
-        sb.Append("</rdf:Description>\n</rdf:RDF>\n</x:xmpmeta>\n<?xpacket end=\"w\"?>");
+        sb.Append("</rdf:Description>\n").Append(more).Append("</rdf:RDF>\n</x:xmpmeta>\n<?xpacket end=\"w\"?>");
         return Encoding.UTF8.GetBytes(sb.ToString());
     }
 
@@ -183,6 +203,9 @@ internal static class XmpPacket
     /// <param name="keywords">The keywords that the document information has now, changed or not.</param>
     /// <param name="subjectsMayBeKeywords">
     /// False when an earlier save has taken the old keywords out of <c>dc:subject</c>: what is left there is something else.
+    /// </param>
+    /// <param name="keepsMark">
+    /// Asked when the packet says that the file is PDF/A or PDF/UA, with the namespace of that and the level it gives, such as 2B: false takes the statement out.
     /// </param>
     /// <returns>
     /// The new packet, or null when this one cannot be changed: it is not well-formed XML, it has a document
@@ -206,7 +229,7 @@ internal static class XmpPacket
     /// alone. That is not what happens here: the whole stream is written anew, by a program that knows the file.
     /// So a packet marked that way is changed like any other, and its marker stays as it is.</para>
     /// </remarks>
-    public static byte[]? Update(byte[] packet, IReadOnlyList<(Property Property, string? Value, string? Old)> changes, string? keywords = null, bool subjectsMayBeKeywords = true)
+    public static byte[]? Update(byte[] packet, IReadOnlyList<(Property Property, string? Value, string? Old)> changes, string? keywords = null, bool subjectsMayBeKeywords = true, Func<string, string, bool>? keepsMark = null)
     {
         if (!TryDecode(packet, out var read)) return null;
         try
@@ -217,6 +240,9 @@ internal static class XmpPacket
             var editor = new Editor(read.Text, rdf);
             foreach (var (property, value, old) in changes) editor.Set(property, value, old);
             editor.SetRepeated(changes, keywords, subjectsMayBeKeywords);
+            foreach (var mark in Marks)
+                if (editor.LevelOf(mark) is { } level && keepsMark?.Invoke(mark[0].Namespace, level) == false)
+                    foreach (var property in mark) editor.Set(property, null, null);
             string updated = editor.Apply();
             // Whatever a packet looked like, one that is not well-formed is never written.
             if (!IsWellFormed(read.ForChecking(updated))) return null;
@@ -658,14 +684,14 @@ internal static class XmpPacket
         }
     }
 
-    private static string EscapeText(string value)
+    internal static string EscapeText(string value)
     {
         var sb = new StringBuilder(value.Length + 8);
         AppendEscaped(sb, value, '\0');
         return sb.ToString();
     }
 
-    private static string EscapeAttribute(string value, char quote)
+    internal static string EscapeAttribute(string value, char quote)
     {
         var sb = new StringBuilder(value.Length + 8);
         AppendEscaped(sb, value, quote);
@@ -833,6 +859,10 @@ internal static class XmpPacket
             Give(Subjects, text => words.HaveAllOf(text) ? ofKeywords : subject.Say(text) && !named.Say(text) ? ofSubject : -1, added);
         }
 
+        /// <summary>The part of a standard and the level that the packet gives the file, or null when it names no part.</summary>
+        public string? LevelOf(Property[] mark) => Said(mark[0]).FirstOrDefault(part => part.Trim().Length > 0) is { } part
+            ? (part + Said(mark[1]).FirstOrDefault()).Trim() : null;
+
         private static List<string> Divided(string? keywords) =>
             new((keywords ?? "").Split([',', ';'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Distinct());
 
@@ -996,7 +1026,7 @@ internal static class XmpPacket
                 // The packet has no prefix for this namespace here: the new element declares one that is free.
                 prefix = property.Prefix;
                 for (int n = 1; Lookup(scope, prefix) != null; n++) prefix = property.Prefix + n.ToString(CultureInfo.InvariantCulture);
-                declaration = " xmlns:" + prefix + "=\"" + property.Namespace + "\"";
+                declaration = " xmlns:" + prefix + "=\"" + EscapeAttribute(property.Namespace, '"') + "\"";
             }
             string name = prefix + ":" + property.Name;
             return "<" + name + declaration + ">" + Content(property.Form, RdfPrefix(scope), value) + "</" + name + ">";

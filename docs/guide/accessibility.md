@@ -153,29 +153,24 @@ statement, not NuxPdf's: add it to a file that you have checked with a validator
 have the validator check the new file too. Without the identifier a validator reports at least that it is missing.
 
 ```csharp sample=SayThatItIsPdfUa
-using System.Text;
 using NuxPdf;
-using NuxPdf.Objects;
 
-#pragma warning disable NUXPDF001
 // A file that you have checked.
 var pdf = PdfDocument.Open("accessible.pdf");
 
-const string Identifier = """
-    <rdf:Description rdf:about="" xmlns:pdfuaid="http://www.aiim.org/pdfua/ns/id/">
-      <pdfuaid:part>1</pdfuaid:part>
-    </rdf:Description>
-    """;
-var metadata = (PdfStream)pdf.Catalog.Get("Metadata")!;
-string xmp = Encoding.UTF8.GetString(metadata.Decode());
-xmp = xmp.Replace("</rdf:RDF>", Identifier + "\n</rdf:RDF>");
-var entries = new PdfDictionary();
-entries.Set("Type", "Metadata");
-entries.Set("Subtype", "XML");
-pdf.Catalog["Metadata"] = new PdfRef(PdfStream.Create(Encoding.UTF8.GetBytes(xmp), compress: false, entries));
+pdf.AddMetadata("http://www.aiim.org/pdfua/ns/id/", "pdfuaid", new Dictionary<string, string> { ["part"] = "1" });
 
 pdf.Save("accessible-ua.pdf");
 ```
+
+A file that you open and that says it is PDF/UA goes on saying so when it is only saved, also with another title or author. After any other change,
+or when you asked for something it can be changed with, such as `Form`, `Outline` or the `Graphics` of a page, saving takes the statement out, and
+`pdf.Warnings` has a `ConformanceMarkRemoved` that gives the reason: a drawing or a page without tags is enough to make it untrue. It
+goes too when you clear the title, or protect the file without `PdfPermissions.ExtractForAccessibility`. When you have
+checked the new file, say it again as above. A program that calls `AddMetadata` with that line keeps the statement whatever it changes.
+
+In a program that saves as [PDF/A](pdf-a.md), call `AddMetadata` with the same line before you save. NuxPdf then writes the description of
+it that PDF/A asks for, and the file can say both. Put there in another way, the identifier makes a PDF/A file fail its own check.
 
 ## What is not claimed
 
@@ -183,7 +178,7 @@ pdf.Save("accessible-ua.pdf");
   sample files are checked against the PDF/UA-1 rules with veraPDF on every change, and they do not
   pass all of them.
 - A table cannot be marked as layout only: see [above](#a-table-that-is-only-layout).
-- PDF/A, the standard for archiving, is not supported.
+- [PDF/A](pdf-a.md), the standard for archiving, is about other things: a file that NuxPdf saves as PDF/A says nothing about its tags by that.
 - A program can only check part of what makes a document accessible. Whether a description fits its
   picture, and whether the headings make sense, is for a person to judge.
 - What you draw yourself with `page.Graphics` is not tagged unless you tag it. A picture drawn with

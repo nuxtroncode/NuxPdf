@@ -158,6 +158,33 @@ public static class TextSamples
         #endregion
     }
 
+    public static void AStraightColumnWithFootnotes()
+    {
+        #region Sample: AStraightColumnWithFootnotes
+        var doc = new Document { Title = "Boats by yard" };
+        var table = doc.AddSection().AddTable();
+        table.AddColumn(200);
+        table.AddColumn(100, TextAlignment.Right);
+
+        // As wide as the number of a note, and nothing to see: a blank of the width of a digit, raised as the number is.
+        const string blank = "\u2007";
+        var raised = new TextStyle { Superscript = true };
+
+        (string Yard, string Boats, string? Note)[] yards =
+            [("Kiel", "1,204", null), ("Oslo", "986", "Without the boats on loan."), ("Riga", "2,310", null)];
+        var header = table.AddHeaderRow("Yard");
+        header.AddCell().AddParagraph("Boats").AddText(blank, raised);
+        foreach (var (yard, boats, note) in yards)
+        {
+            var paragraph = table.AddRow(yard).AddCell().AddParagraph(boats);
+            if (note is null) paragraph.AddText(blank, raised);
+            else paragraph.AddFootnote(note);
+        }
+
+        doc.Save("straight-column.pdf");
+        #endregion
+    }
+
     public static void TabStops()
     {
         #region Sample: TabStops

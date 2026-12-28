@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using NuxPdf;
@@ -50,6 +51,10 @@ public static class DescriptionExampleTests
         [nameof(DescriptionExamples.NewPdfDocument)] = ("hello.pdf", "", pdf => pdf.Pages.Single().Size == PageSize.A4
             && Texts(pdf) is [{ Value: "Hello", X: 72, Y: 72 }]),
         // The pages of a.pdf are 100, 200 and 300 points wide, the one of b.pdf 400.
+        [nameof(DescriptionExamples.PdfA)] = ("report.pdf", "", pdf => pdf.Catalog.GetArray("OutputIntents") is { Count: 1 }),
+        [nameof(DescriptionExamples.AttachFile)] = ("sales.pdf", "", pdf => pdf.Catalog.GetArray("AF") is { Count: 1 }),
+        [nameof(DescriptionExamples.AddMetadata)] = ("letter-for-the-archive.pdf", "", pdf =>
+            Encoding.UTF8.GetString(((NuxPdf.Objects.PdfStream)pdf.Catalog.Get("Metadata")!).Decode()).Contains(">2037-12-31</archive:KeepUntil>")),
         [nameof(DescriptionExamples.CatchPdfException)] = ("copy.pdf", "", pdf => Widths(pdf) is [100, 200, 300]),
         [nameof(DescriptionExamples.MovePage)] = ("reordered.pdf", "", pdf => Widths(pdf) is [300, 100, 200]),
         [nameof(DescriptionExamples.ImportPages)] = ("merged.pdf", "", pdf => Widths(pdf) is [100, 200, 300, 400]),

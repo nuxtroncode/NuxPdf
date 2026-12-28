@@ -1,0 +1,16 @@
+{
+  "validator": "veraPDF 1.30.4",
+  "profile": "PDF/A",
+  "files": {
+    "drawn-3u.pdf": {
+      "status": "compliant",
+      "failedRules": {},
+      "profile": "PDF/A-3u validation profile"
+    },
+    "report-2u.pdf": {
+      "status": "compliant",
+      "failedRules": {},
+      "profile": "PDF/A-2u validation profile"
+    }
+  }
+}

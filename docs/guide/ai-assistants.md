@@ -48,8 +48,7 @@ dotnet nuget locals global-packages --list
 - `nuxpdf/<version>/docs/guide/` in that folder is the guide. `index.md` lists its pages.
 - `nuxpdf/<version>/lib/net10.0/NuxPdf.xml` has the documentation comments of the public classes and methods; the one in `lib/net11.0/` is the same.
 
-`<version>`: `dotnet list package` prints it under "Resolved". The file `obj/project.assets.json` says all of this too: the folder
-under `packageFolders`, the files under `libraries`, in `NuxPdf/<version>`.
+`<version>`: `dotnet list package` prints it under "Resolved". The file `obj/project.assets.json` says all of this too: the folder under `packageFolders`, the files under `libraries`, in `NuxPdf/<version>`.
 
 ## The five most common tasks
 
@@ -218,7 +217,7 @@ section.AddParagraph().AddText("Member number ").AddText("EV-0042", code);
 doc.Save("welcome.pdf");
 ```
 
-`PdfFontFamily.Arimo` (sans-serif, the default), `Tinos` (serif) and `Cousine` (monospaced) need no files. They have Latin, Greek, Cyrillic and Vietnamese letters. For names in another script and for signs such as ✓, give a font file that has them: `doc.Font = PdfFontFamily.Arimo.WithFallback(fonts.GetFamily("DejaVu Sans"))`; see "Characters from another font" in [Fonts](fonts.md).
+`PdfFontFamily.Arimo` (sans-serif, the default), `Tinos` (serif) and `Cousine` (monospaced) need no files. They have Latin, Greek, Cyrillic and Vietnamese letters. For names in another script and for signs such as ✓, give a font file that has them: `doc.Font = PdfFontFamily.Arimo.WithFallback(fonts.GetFamily("DejaVu Sans"))`; for a sign that its bold face lacks, add `new PdfFontFamily(fonts.GetFace("DejaVu Sans"))` as the last; see "Characters from another font" in [Fonts](fonts.md).
 
 ## From a description to a program
 
@@ -295,4 +294,5 @@ without a form (`pdf.Form` is `null`), and a `/` in a file name made from a name
 | A form to fill in on screen: text fields, check boxes, radio buttons, drop-downs | [Make PDF forms](make-forms.md) |
 | List, fill in and flatten the fields of a PDF form, where a field stands, its size of text | [Fill in PDF forms](forms.md) |
 | Protect a PDF with a password, open a protected PDF | [Password protection](password-protection.md) |
+| A file to be kept for years (PDF/A) and what stands in its way, a file attached to a PDF (`AttachFile`), an electronic invoice (Factur-X, ZUGFeRD) | [PDF/A and electronic invoices](pdf-a.md) |
 | What makes a PDF readable with a screen reader, and what is not claimed | [Accessibility](accessibility.md) |

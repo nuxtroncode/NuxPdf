@@ -23,6 +23,25 @@ public static class FontSamples
         #endregion
     }
 
+    public static void ASignThatTheBoldFaceLacks()
+    {
+        #region Sample: ASignThatTheBoldFaceLacks
+        var fonts = new PdfFontCollection().AddFolder("fonts");
+        // First the family with both its faces, and last its regular face alone, for what the bold one lacks.
+        var signs = fonts.GetFamily("DejaVu Sans");
+        var signsOfTheRegularFace = new PdfFontFamily(fonts.GetFace("DejaVu Sans"));
+
+        var doc = new Document { Title = "Equations" };
+        doc.Font = PdfFontFamily.Arimo.WithFallback(signs, signsOfTheRegularFace);
+        var section = doc.AddSection();
+        // A heading is bold. DejaVu Sans Bold has the check mark, and lacks the letter 𝖠.
+        section.AddHeading("The matrix 𝖠 ✓");
+        section.AddParagraph("Here 𝖠 is a matrix with as many rows as columns.");
+
+        doc.Save("equations.pdf");
+        #endregion
+    }
+
     public static void BuiltInFonts()
     {
         #region Sample: BuiltInFonts

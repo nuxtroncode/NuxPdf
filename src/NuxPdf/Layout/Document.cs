@@ -103,6 +103,14 @@ public sealed class Document
     /// off for output that must print at exact size, such as label sheets.
     /// </summary>
     public bool PrintScaling { get; set; } = true;
+    /// <summary>
+    /// Saves the PDF as PDF/A, the standard for files that are to be kept. The default is <see cref="PdfALevel.None"/>, an ordinary
+    /// PDF. Saving throws <see cref="InvalidOperationException"/> when something is in the way, and names all of it:
+    /// <see cref="PdfDocument.PdfA"/> says what can be. An RTF file is the same either way.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is none of <see cref="PdfALevel"/>.</exception>
+    public PdfALevel PdfA { get => _pdfA; set => _pdfA = GivenNumber.OneOf(value, "The level of PDF/A", nameof(value)); }
+    private PdfALevel _pdfA;
 
     /// <summary>
     /// What went wrong, without stopping it, the last time the document was laid out by <see cref="Render"/> or
@@ -605,6 +613,7 @@ public sealed class Document
         pdf.Info.Subject = Subject;
         pdf.Language = Language;
         if (!PrintScaling) pdf.PrintScaling = false;
+        pdf.PdfA = PdfA;
         var root = Tagged ? pdf.Structure.Root : null;
         var style = BaseTextStyle();
 
@@ -752,6 +761,8 @@ public sealed class Document
             rc.Warnings.AddRange(others[next..]);
         }
         if (rc.Warnings.Count > 0) warnings = rc.Warnings.AsReadOnly();
+        // What was handed out so far went to the layout: the program has not had the document yet.
+        pdf.HandedOut = false;
         return pdf;
     }
 

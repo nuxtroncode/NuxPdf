@@ -38,7 +38,15 @@ public sealed class PdfStructureElement
     public string? Language { get; set; }
     /// <summary>Layout or table attributes written to the element's /A entry.</summary>
     [Experimental(LowLevel.Id, Message = LowLevel.Message)]
-    public PdfDictionary? Attributes { get; set; }
+    public PdfDictionary? Attributes
+    {
+        get { if (OwnAttributes is not null) Document?.HandsOut(); return OwnAttributes; }
+        // The program has the dictionary that it gives.
+        set { if (value is not null) Document?.HandsOut(); OwnAttributes = value; }
+    }
+
+    /// <summary>The same for NuxPdf itself, which hands nothing out.</summary>
+    internal PdfDictionary? OwnAttributes;
 
     /// <summary>Its identifier, which no other element of the document has. Null for none.</summary>
     internal string? Id;
@@ -137,7 +145,7 @@ public sealed class PdfStructureTree
             d["P"] = parent;
             if (e.AltText != null) d.SetText("Alt", e.AltText);
             if (e.Language != null) d.SetText("Lang", e.Language);
-            if (e.Attributes != null) d["A"] = e.Attributes;
+            if (e.OwnAttributes != null) d["A"] = e.OwnAttributes;
             PdfPage? first = null;
             foreach (var kid in e.Kids)
                 if (kid is PdfStructureElement.Content c && pages.Contains(c.Page)) { first = c.Page; break; }

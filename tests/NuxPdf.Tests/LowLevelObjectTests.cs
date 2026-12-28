@@ -60,7 +60,7 @@ public static class LowLevelObjectTests
         var files = Directory.GetFiles(samples, "*.*", SearchOption.AllDirectories)
             .Where(file => Path.GetExtension(file) is ".cs" or ".csproj" or ".props" && !Name(file).Split('/').Any(part => part is "bin" or "obj")).ToList();
         True(files.Count > 15, $"the samples are found: {files.Count}");
-        Equal("Docs/CleanFileSamples.cs, Docs/FieldPlaceSamples.cs, Docs/PdfUaSamples.cs, Docs/TaggedFileSamples.cs, Docs/UploadSamples.cs, Reference/UploadPackage.cs",
+        Equal("Docs/CleanFileSamples.cs, Docs/FieldPlaceSamples.cs, Docs/TaggedFileSamples.cs, Docs/UploadSamples.cs, Reference/UploadPackage.cs",
             string.Join(", ", files.Where(file => Regex.IsMatch(File.ReadAllText(file), Id)).Select(Name).Order(StringComparer.Ordinal)), $"files that name {Id};");
     }
 }

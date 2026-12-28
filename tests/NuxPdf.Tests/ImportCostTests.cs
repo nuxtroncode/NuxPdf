@@ -587,7 +587,7 @@ public static class ImportCostTests
     private static readonly HashSet<string> OnlyReads =
     [
         "PdfDocument.get_Info", "PdfDocument.get_Pages", "PdfDocument.get_Warnings", "PdfDocument.get_Security", "PdfDocument.get_Language",
-        "PdfDocument.get_PrintScaling", "PdfDocument.get_CompressObjects", "PdfDocument.set_CompressObjects",
+        "PdfDocument.get_PrintScaling", "PdfDocument.get_CompressObjects", "PdfDocument.set_CompressObjects", "PdfDocument.get_PdfA", "PdfDocument.set_PdfA",
         "PdfDocument.get_Reproducible", "PdfDocument.set_Reproducible",
         "PdfPage.get_Document", "PdfPage.get_Width", "PdfPage.get_Height", "PdfPage.get_Size", "PdfPage.get_Rotation",
         // Does nothing: a source that a using has disposed of is still read by the document it was imported into.
@@ -616,7 +616,9 @@ public static class ImportCostTests
             if (special(p) is { } given) return given;
             var type = p.ParameterType;
             if (type == typeof(string) && p.Name == "path") { temporary.Add(Path.Combine(Path.GetTempPath(), "nuxpdf-doors-" + Guid.NewGuid().ToString("N") + ".pdf")); return temporary[^1]; }
-            if (type == typeof(string)) return "https://example.com/";
+            if (type == typeof(string)) return member.Name is "AttachFile" or "AddMetadata" ? p.Name == "mediaType" ? "text/xml" : "a" : "https://example.com/";
+            if (type == typeof(byte[])) return Array.Empty<byte>();
+            if (type == typeof(IEnumerable<KeyValuePair<string, string>>)) return new Dictionary<string, string> { ["a"] = "b" };
             if (type == typeof(Stream)) return new MemoryStream();
             if (type == typeof(PageSize)) return PageSize.A4;
             if (type == typeof(PdfRect)) return new PdfRect(1, 1, 5, 5);

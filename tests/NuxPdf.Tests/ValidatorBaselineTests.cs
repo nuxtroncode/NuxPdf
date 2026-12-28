@@ -120,6 +120,25 @@ public static class ValidatorBaselineTests
         Assert.Equal(4, proposed.Files["b.pdf"].FailedRules["7.2-1"]);
     }
 
+    /// <summary>With flavour 0 a file is checked against what it says it is. One that says another level passes the rules of that.</summary>
+    [Fact]
+    public static void AFileCheckedAgainstAnotherProfileIsWorseWhereTheBaselineNamesThem()
+    {
+        FileResult By(string? profile) => new() { Profile = profile };
+        var baseline = BaselineOf(("a.pdf", By("PDF/A-3u")), ("b.pdf", By("PDF/A-2u")));
+        Assert.False(BaselineComparer.Compare(baseline, Current(("a.pdf", By("PDF/A-3u")), ("b.pdf", By("PDF/A-2u")))).IsWorse);
+        var worse = BaselineComparer.Compare(baseline, Current(("a.pdf", By("PDF/A-2u")), ("b.pdf", By(null))));
+        Assert.Equal(["a.pdf: was checked against 'PDF/A-2u', and the baseline has 'PDF/A-3u'.", "b.pdf: was checked against '(not named)', and the baseline has 'PDF/A-2u'."], worse.Regressions);
+        // A file added to the baseline without its profile.
+        Assert.Contains("the baseline has '(none)'", Assert.Single(BaselineComparer.Compare(BaselineOf(("a.pdf", By("x")), ("b.pdf", By(null))), Current(("a.pdf", By("x")), ("b.pdf", By("y")))).Regressions));
+        Assert.Equal("PDF/A-2u", BaselineComparer.Propose(baseline, Current(("a.pdf", By("PDF/A-2u")))).Files["a.pdf"].Profile);
+
+        // One profile for all files, named once at the top: nothing is compared, and nothing proposed.
+        var one = BaselineOf(("a.pdf", By(null)));
+        Assert.False(BaselineComparer.Compare(one, Current(("a.pdf", By("PDF/UA-1")))).IsWorse);
+        Assert.DoesNotContain("PDF/UA-1 validation", BaselineComparer.Propose(one, Current(("a.pdf", By("PDF/UA-1 validation")))).ToJson());
+    }
+
     // Cut down from a real veraPDF 1.30.4 report (--format mrr) on the demo samples.
     private const string Report = """
         <?xml version="1.0" encoding="utf-8"?>
@@ -198,6 +217,7 @@ public static class ValidatorBaselineTests
         var clean = results["clean.pdf"];                                 // Windows path separators are handled too
         Assert.Equal(FileStatus.Compliant, clean.Status);
         Assert.Empty(clean.FailedRules);
+        Assert.Equal("PDF/UA-1 validation profile", clean.Profile);
     }
 
     [Fact]
@@ -298,14 +318,20 @@ public static class ValidatorBaselineTests
 
     // ---- the baseline file ----
 
-    [Fact]
-    public static void TheCheckedInBaselineIsUsable()
+    [Theory]
+    [InlineData("verapdf-ua1-baseline.json", "PDF/UA-1", false)]
+    [InlineData("verapdf-pdfa-baseline.json", "PDF/A", true)]
+    public static void TheCheckedInBaselineIsUsable(string file, string profile, bool allCompliant)
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "validation", "verapdf-ua1-baseline.json");
+        var path = Path.Combine(AppContext.BaseDirectory, "validation", file);
         var baseline = Baseline.Parse(File.ReadAllText(path));
 
         Assert.StartsWith("veraPDF ", baseline.Validator);
-        Assert.Equal("PDF/UA-1", baseline.Profile);
+        Assert.Equal(profile, baseline.Profile);
+        // NuxPdf refuses to save as PDF/A what would not be. A file that fails a rule is never to be recorded as the way it is.
+        if (allCompliant) Assert.All(baseline.Files.Values, f => Assert.Equal(FileStatus.Compliant, f.Status));
+        // The name of such a sample ends with its level.
+        if (allCompliant) Assert.All(baseline.Files, f => Assert.Equal($"PDF/A-{f.Key[^6..^4]} validation profile", f.Value.Profile));
         Assert.NotEmpty(baseline.Files);
         Assert.All(baseline.Files, f => Assert.EndsWith(".pdf", f.Key));
         // A file that is not compliant must say which rules fail, or every rule would count as new.

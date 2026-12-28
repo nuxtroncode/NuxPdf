@@ -8,7 +8,7 @@ public sealed partial class PdfDocument
 {
     // For a document that was opened without its owner password, and for no other: what was done to it that a save
     // may write, in the order it was done. A call of SetValue or SetChecked that succeeded, with the place of its
-    // field among the entries of the file; or, with no call, a save and its time. Nothing else is ever added: what a
+    // field among the entries of the file; or, with no call, a save and its time, and 1 where the document counted as changed then. Nothing else is ever added: what a
     // program does to the document in any other way is found by the comparison below, and refused.
     private readonly List<(int Entry, Action<PdfFormField>? Call, DateTimeOffset SavedAt)>? _filled;
 
@@ -104,6 +104,7 @@ public sealed partial class PdfDocument
                 if (call is null)
                 {
                     twin!._savingAt = savedAt;
+                    twin._changedAsOpened = entry != 0;
                     twin.MakeReadyToWrite()();
                     // Writing changes the document as well: it sets /Length in the dictionary of every stream. So an
                     // earlier save is written here too, as this document was; the save that is going on is the last

@@ -183,6 +183,9 @@ every sample the demo produces, the others inside the unit tests:
   rule that passed now fails, a file that was compliant no longer is, veraPDF can no longer check a
   file, or a sample disappears or is left out of the reports. A report the tool cannot fully trust
   (empty, cut short, or contradicting itself) also fails the build.
+  It also holds the samples in `out/pdfa` to the level of PDF/A that each says it has. They pass every
+  rule, and `tests/validation/verapdf-pdfa-baseline.json` says so: a file that fails one fails the build, and so does one that
+  was checked against another level than the one recorded for it.
 - **Apache PDFBox** (text extraction): whether the text NuxPdf wrote can be read back by another
   reader, which is what a search or a signing service looking for its anchor depends on. It says
   nothing about screen readers, which go by the document's structure; that is veraPDF's subject.
@@ -196,7 +199,7 @@ more places without failing the build, because that number moves whenever a samp
 changes; CI prints the change as a note.
 
 When a change fixes a rule, CI says so and uploads a `validation-reports` artifact containing
-`verapdf-ua1-proposed.json`. Copy it over the baseline in the same pull request so the gain is
+`verapdf-ua1-proposed.json` and `verapdf-pdfa-proposed.json`. Copy the one that changed over the baseline in the same pull request so the gain is
 kept. Do the same, deliberately, when a new sample is added. `tools/ValidatorBaseline` does the
 comparison and has its own unit tests.
 

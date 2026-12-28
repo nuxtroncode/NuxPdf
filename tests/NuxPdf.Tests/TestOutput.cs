@@ -26,18 +26,18 @@ internal static class TestOutput
     private static readonly string? Folder = string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(Variable)) ? null : Environment.GetEnvironmentVariable(Variable)!.Trim();
     private static int counter;
 
-    /// <summary>A full run lays out eight times the random documents of a quick one. What is kept stays small: no file over 8 MB, and no more than 300 MB in all.</summary>
-    internal const long MaxFileBytes = 8L << 20, MaxTotalBytes = 300L << 20;
+    /// <summary>A full run lays out eight times the random documents of a quick one. What is kept stays small: no file over 8 MB, and no more than 600 MB in all.</summary>
+    internal const long MaxFileBytes = 8L << 20, MaxTotalBytes = 600L << 20;
     private static long total;
 
     /// <summary>Writes a PDF a test saved to the folder in <c>NUXPDF_TEST_OUTPUT</c>, if there is one. Returns the bytes.</summary>
-    public static byte[] Record(byte[] pdf, string? password = null) => Record(Folder, pdf, password);
+    public static byte[] Record(byte[] pdf, string? password = null) =>
+        Folder is null || pdf.Length > MaxFileBytes || Interlocked.Add(ref total, pdf.Length) > MaxTotalBytes ? pdf : Record(Folder, pdf, password);
 
-    /// <summary>The same for a given folder. Without one nothing is written and the bytes come back as they are.</summary>
+    /// <summary>The same for a given folder, whatever was kept before. Without one nothing is written and the bytes come back as they are.</summary>
     internal static byte[] Record(string? folder, byte[] pdf, string? password)
     {
         if (folder is null) return pdf;
-        if (pdf.Length > MaxFileBytes || Interlocked.Add(ref total, pdf.Length) > MaxTotalBytes) return pdf;
         var test = TestContext.Current;
         string name = (test.TestClass?.TestClassName ?? "NoClass") + "." + (test.TestMethod?.MethodName ?? "NoTest");
         Write(folder, pdf, password, name);

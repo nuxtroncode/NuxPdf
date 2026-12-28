@@ -328,6 +328,19 @@ public enum PdfWarningKind
     /// <see cref="PdfOpenOptions.Strict"/> lists it too.
     /// </summary>
     ChartIncomplete,
+    /// <summary>
+    /// A file was opened that says in its metadata that it is PDF/A or PDF/UA, and a save took that statement out, as NuxPdf cannot vouch for it
+    /// any more. It does so when the document was changed, or something was asked for that it can be changed with, used or not: its form, its
+    /// bookmarks, a <see cref="PdfPage.Graphics"/> or a <see cref="PdfPage.Dictionary"/>. It also does so when the file was damaged. PDF/A goes
+    /// for a file that is or was protected too, after <see cref="PdfDocument.AddMetadata"/>, for PDF/A-4, and for PDF/A-1 unless
+    /// <see cref="PdfDocument.CompressObjects"/> is false, and when a value of more than 32,767 bytes was set in <see cref="PdfDocument.Info"/>;
+    /// PDF/UA when the title was cleared, or the file is protected without <see cref="PdfPermissions.ExtractForAccessibility"/>.
+    /// A document that is only opened and saved, also with other values in <see cref="PdfDocument.Info"/>, keeps the statement and has no such
+    /// warning, and so has one whose program says itself that it is PDF/UA, with <see cref="PdfDocument.AddMetadata"/>. The message gives the
+    /// standard, the level and the reason; a file that said both has two warnings. It is no damage
+    /// of the file, so a document opened with <see cref="PdfOpenOptions.Strict"/> lists it too; and it is not listed by a save that was refused.
+    /// </summary>
+    ConformanceMarkRemoved,
 }
 
 /// <summary>

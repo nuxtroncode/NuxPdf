@@ -186,13 +186,18 @@ public sealed partial class PdfDocument
                 }
                 return;
             }
-            OwnCatalog["Metadata"] = _metadataWritten = MetadataStream(null, XmpPacket.Create(InformationForXmp(modified)));
+            OwnCatalog["Metadata"] = _metadataWritten = MetadataStream(null, XmpPacket.Create(InformationForXmp(modified), MoreMetadata()));
             return;
         }
         var named = OwnCatalog["Metadata"];
         _metadataBefore ??= (named, new Dictionary<string, string?>(_informationAsOpened, StringComparer.Ordinal));
         bool fromTheFile = Reproducible && (ReferenceEquals(named, _metadataWritten) || ReferenceEquals(named, _metadataBefore.Value.Packet));
-        if ((fromTheFile ? _metadataBefore.Value.Packet : named)?.Resolve() is not PdfStream stream) return;
+        if ((fromTheFile ? _metadataBefore.Value.Packet : named)?.Resolve() is not PdfStream stream)
+        {
+            // A file without metadata gets some for what AddMetadata gave, which has no other place.
+            if (_moreMetadata.Count > 0) OwnCatalog["Metadata"] = _metadataWritten = MetadataStream(null, XmpPacket.Create(InformationForXmp(modified), MoreMetadata()));
+            return;
+        }
 
         // What was changed since the packet and the document information were last in step. A value that was not
         // changed is not touched, also when the packet says something else than the document information.
@@ -229,10 +234,20 @@ public sealed partial class PdfDocument
         if (Info.ModificationDateWasGiven)
             foreach (var early in XmpPacket.EarlyNames(XmpPacket.ModifyDate)) changes.Add((early, null, null));
 
+        foreach (var (uri, prefix, values) in _moreMetadata)
+            foreach (var (name, value) in values) changes.Add((new(uri, prefix, name, XmpPacket.Form.Text), value, null));
+
         byte[]? packet = null;
         string reason = "It is not well-formed XML with RDF in it, or it is written in a way that NuxPdf leaves alone: with a document type declaration, with elements nested more than 100 deep, or in another encoding than its XML declaration names.";
         Exception? cause = null;
-        try { packet = XmpPacket.Update(Filters.Decode(stream, DecodeLimit.Here(stream, XmpPacketLimit), _log), changes, current["Keywords"], fromTheFile || !_keywordsWereSaved); }
+        byte[]? had = null;
+        int longest = changed.Select(key => current[key] is { } value ? PdfString.FromText(value).Bytes.Length : 0).DefaultIfEmpty().Max();
+        bool titleOut = changed.Contains("Title") && string.IsNullOrWhiteSpace(current["Title"]);
+        try
+        {
+            had = Filters.Decode(stream, DecodeLimit.Here(stream, XmpPacketLimit), _log);
+            packet = XmpPacket.Update(had, changes, current["Keywords"], fromTheFile || !_keywordsWereSaved, (standard, level) => KeepsMark(standard, level, titleOut, longest));
+        }
         // The stream cannot be unpacked: what it says about how it is packed cannot be right, it unpacks to too
         // much, or it uses a filter NuxPdf does not have. It is treated like a packet that cannot be read. A
         // refusal of strict mode is not caught.
@@ -244,10 +259,18 @@ public sealed partial class PdfDocument
         // The document information has the new values, so the two may then disagree.
         if (packet is null)
         {
+            // Nor can the statement that the file is PDF/A or PDF/UA be taken out of it. That it is still there is told in place of that.
+            string still = "";
+            foreach (var (standard, name) in new[] { (XmpPacket.PdfANamespace, "PDF/A"), (XmpPacket.PdfUaNamespace, "PDF/UA") })
+                if (had is not null && XmpPacket.Names(had, standard) && WhyNoMark(standard, "", titleOut, longest) is { } why)
+                    still += $" It still says that the file is {name}, which may no longer be true: {why}. Do not hand the saved file on as {name} before it was checked.";
+            _marksOut.Clear();
             _log.Add(PdfWarningKind.MetadataNotUpdated,
                 "The XMP metadata of the file could not be read, so saving did not bring it up to date with the document information. " + reason
                 + " It was written back exactly as it was: the title, author and dates in it may now differ from those in the document information."
-                + (changed.Count == 0 ? "" : " What was changed or cleared there may still be in it as it was: " + string.Join(", ", changed) + "."),
+                + (changed.Count == 0 ? "" : " What was changed or cleared there may still be in it as it was: " + string.Join(", ", changed) + ".")
+                + still
+                + (_moreMetadata.Count == 0 ? "" : " These properties were not added: " + string.Join(", ", _moreMetadata.SelectMany(one => one.Values.Select(value => one.Prefix + ":" + value.Key))) + "."),
                 stream.OriginNumber > 0 ? stream.OriginNumber : null, cause: cause, repair: false);
             return;
         }

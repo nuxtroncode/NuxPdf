@@ -90,6 +90,9 @@ public static class GuideTests
         ]
         """;
 
+    private static readonly byte[] InvoiceData = [0xEF, 0xBB, 0xBF, .. "<?xml version='1.0' encoding='UTF-8'?>\r\n<invoice  number = '2027-0042' >\t<total>339.15</total>\r\n</invoice >\r\n"u8];
+    private static readonly DateTime InvoiceDataChanged = new(2027, 1, 13, 9, 30, 15, DateTimeKind.Utc);
+
     /// <summary>The white rectangles that codes are drawn on.</summary>
     private static List<PdfRect> WhiteSquares(PdfPage page) => PageContent.Of(page).Fills.Where(fill => fill.Color == PdfColor.White).Select(fill => fill.Area).ToList();
 
@@ -139,6 +142,10 @@ public static class GuideTests
         // bytes of its kerning overwritten (a sample of the code review behind NUXPDF-28).
         File.WriteAllBytes(Path.Combine(folder, "upload.png"), HostileFiles.Png(30_000, 30_000, colorType: 2, bitDepth: 8, interlaced: false, HostileFiles.Zlib(new byte[10])));
         Copy(Path.Combine("damaged", "DejaVuSans-Bold-kerning-classes-65535.ttf"), "upload.ttf");
+
+        // Data of an invoice that another program made: a byte order mark, Windows line ends and white space, all of which have to stay.
+        File.WriteAllBytes(Path.Combine(folder, "invoice-data.xml"), InvoiceData);
+        File.SetLastWriteTimeUtc(Path.Combine(folder, "invoice-data.xml"), InvoiceDataChanged);
 
         // A file that lost its end: everything from its cross-reference table on is missing.
         var whole = PdfDocument.Open(Numbered("Report", 2));
@@ -398,6 +405,11 @@ public static class GuideTests
     private static PdfFont BodyFont => new(PdfFontFamily.Arimo.Regular, 11);
     private static double WidthOf(string text) => BodyFont.MeasureWidth(text);
 
+    /// <summary>The files attached to a document: the name, what each is to the document, and what it holds.</summary>
+    private static List<(string Name, string? Relationship, string Holds)> AttachedTo(PdfDocument pdf) =>
+        [.. (pdf.Catalog.GetArray("AF")?.Items ?? []).Select(item => (PdfDictionary)item.Resolve()).Select(file =>
+            (file.GetText("UF")!, file.GetName("AFRelationship"), Encoding.UTF8.GetString(((PdfStream)file.GetDict("EF")!.Get("F")!).Decode())))];
+
     /// <summary>What each sample must have made. A sample without an entry here fails the test.</summary>
     private static readonly Dictionary<string, Action<Run>> Checks = new()
     {
@@ -498,6 +510,13 @@ public static class GuideTests
             var notes = page.Texts.Where(text => text.Size < 9.5 && text.Y > page.Height / 2).ToList();
             Equal("1Without the boats taken back under the guarantee.2See Leases at example.com3Work began in March.", string.Concat(notes.Select(text => text.Shown == "See" || text.Shown.EndsWith("Leases") || text.Shown.Trim() == "at" ? text.Shown.Trim() + " " : text.Shown.Trim())), "the notes at the foot");
             Equal(1, page.Lines.Count(line => line.IsHorizontal && Math.Abs(line.Length - 72) < 0.01), "the short line above them");
+        },
+        ["AStraightColumnWithFootnotes"] = run =>
+        {
+            var page = PageContent.Of(run.Open("straight-column.pdf").Pages.Single());
+            double[] edges = [.. new[] { "Boats", "1,204", "986", "2,310" }.Select(figure => page.Texts.First(text => text.Value.Trim('\u2007') == figure).Right)];
+            foreach (double edge in edges) Close(edges[0], edge, 0.01, "the right edge of a figure");
+            Assert.Contains(page.Texts, text => text.Value == "1" && Math.Abs(text.X - edges[0]) < 0.01);
         },
         ["TabStops"] = run => Pages(run, "tab-stops.pdf", 1),
         ["LinesToWriteOn"] = run =>
@@ -1140,6 +1159,47 @@ public static class GuideTests
             Assert.Contains("Germany", text);
             Assert.Contains("10115", text);
         },
+        ["SaveAsPdfA"] = run =>
+        {
+            var pdf = run.Open("annual-report-kept.pdf");
+            var xmp = System.Xml.Linq.XDocument.Parse(Encoding.UTF8.GetString(((PdfStream)pdf.Catalog.Get("Metadata")!).Decode()));
+            Equal("2", xmp.Descendants(System.Xml.Linq.XName.Get("part", "http://www.aiim.org/pdfa/ns/id/")).Single().Value);
+            True(pdf.Catalog.GetArray("OutputIntents") is not null, "the colors are described");
+        },
+        // What it prints is on the page, and ThePagesShowTheSamplesAsTheyAre holds the page to it.
+        ["WhatIsInTheWay"] = run => Assert.Contains("2 things are in the way", run.Printed["WhatIsInTheWay"]),
+        ["AttachAFile"] = run =>
+        {
+            Equal(0, AttachedTo(run.Open("report.pdf")).Count);
+            var (name, relationship, holds) = AttachedTo(run.Open("report-with-numbers.pdf")).Single();
+            Equal(("sales.csv", "Data", "month;total\n2027-01;1200\n2027-02;1350\n"), (name, relationship, holds));
+        },
+        ["ElectronicInvoice"] = run =>
+        {
+            var pdf = run.Open("electronic-invoice.pdf");
+            var (name, relationship, holds) = AttachedTo(pdf).Single();
+            Equal(("factur-x.xml", "Alternative"), (name, relationship));
+            var xmp = System.Xml.Linq.XDocument.Parse(Encoding.UTF8.GetString(((PdfStream)pdf.Catalog.Get("Metadata")!).Decode()));
+            Equal("3", xmp.Descendants(System.Xml.Linq.XName.Get("part", "http://www.aiim.org/pdfa/ns/id/")).Single().Value);
+            Equal("INVOICE|factur-x.xml|1.0|EN 16931", string.Join("|", xmp.Descendants().Where(e => e.Name.NamespaceName.StartsWith("urn:factur-x:", StringComparison.Ordinal)).Select(e => e.Value)));
+            // The page and the XML say the same, and the sums are right.
+            var xml = System.Xml.Linq.XDocument.Parse(holds);
+            string Of(string element) => string.Join("|", xml.Descendants().Where(e => e.Name.LocalName == element).Select(e => e.Value));
+            Equal("125.00|160.00|285.00", Of("LineTotalAmount"));
+            Equal("54.15|54.15|285.00|339.15|339.15", $"{Of("CalculatedAmount")}|{Of("TaxTotalAmount")}|{Of("TaxBasisTotalAmount")}|{Of("GrandTotalAmount")}|{Of("DuePayableAmount")}");
+            string page = string.Join("\n", Lines(pdf.Pages.Single()));
+            foreach (string line in new[] { "Bicycle bell, brass|10|12.50 €|125.00 €", "Net|285.00 €", "VAT 19 %|54.15 €", "Total|339.15 €" }) Assert.Contains(line, page);
+        },
+        ["AttachInvoiceDataFromAFile"] = run =>
+        {
+            var pdf = run.Open("invoice-with-data.pdf");
+            Equal(("factur-x.xml", "Alternative", Encoding.UTF8.GetString(InvoiceData)), AttachedTo(pdf).Single());
+            var attached = (PdfStream)((PdfDictionary)pdf.Catalog.GetArray("AF")!.Items[0].Resolve()).GetDict("EF")!.Get("F")!;
+            Assert.Equal(InvoiceData, attached.Decode());
+            // The time of the file, in whatever zone the computer is.
+            string changed = attached.Dictionary.GetDict("Params")!.GetText("ModDate")!;
+            Equal(InvoiceDataChanged, PdfDocumentInfo.ParseDate(changed)!.Value.UtcDateTime);
+        },
         ["SayThatItIsPdfUa"] = run =>
         {
             static string Xmp(PdfDocument pdf) => Encoding.UTF8.GetString(((PdfStream)pdf.Catalog.Get("Metadata")!).Decode());
@@ -1188,6 +1248,27 @@ public static class GuideTests
                 Equal(total, carried, "the total");
             }
         },
+        ["CarriedForwardOverSeveralColumns"] = run =>
+        {
+            var pdf = run.Open("journal.pdf");
+            True(pdf.Pages.Count > 1, "more than one page");
+            for (int page = 0; page < pdf.Pages.Count; page++)
+            {
+                var lines = Lines(pdf.Pages[page]);
+                var texts = PageContent.Of(pdf.Pages[page]).Texts;
+                string last = lines.Last(line => line.StartsWith("1 March", StringComparison.Ordinal));
+                string sum = (int.Parse(last.Split('|')[1], CultureInfo.InvariantCulture) * 12.5m).ToString("N2", CultureInfo.GetCultureInfo("en-US"));
+                if (page < pdf.Pages.Count - 1)
+                {
+                    Equal("Carried forward|" + sum, lines[^1]);
+                    Equal("Brought forward|" + sum, Lines(pdf.Pages[page + 1])[1]);
+                    // On one line, wider than the first column, and the sum beneath the amounts.
+                    var label = texts.Where(text => text.Y == texts[^1].Y).ToList();
+                    True(label[^2].Right - label[0].X > 70, "over the first column");
+                    Near(texts.First(text => text.Value == "12.50").Right, label[^1].Right, "the sum");
+                }
+            }
+        },
         ["FitTextIntoABox"] = run =>
         {
             var page = run.Open("fitted.pdf").Pages.Single();
@@ -1208,6 +1289,12 @@ public static class GuideTests
             True(printed.All(line => line.StartsWith("The font Arimo-Regular has no glyph for", StringComparison.Ordinal) && line.Contains("neither has its fallback font DejaVuSans.")), "both name the two fonts");
             var texts = PageContent.Of(run.Open("guests.pdf").Pages.Single()).Texts;
             Equal("✓|Գրիգոր|✓", string.Join("|", texts.Where(text => text.Font == "DejaVuSans").Select(text => text.Value)));
+        },
+        ["ASignThatTheBoldFaceLacks"] = run =>
+        {
+            var texts = PageContent.Of(run.Open("equations.pdf").Pages.Single()).Texts;
+            var heading = texts.Where(text => text.Y == texts[0].Y).ToList();
+            Equal("Arimo-Bold:The matrix|DejaVuSans:𝖠|DejaVuSans-Bold:✓", string.Join("|", heading.Where(text => text.Value.Trim().Length > 0).Select(text => text.Font + ":" + text.Value.Trim())));
         },
         ["ANameInAnyScript"] = run =>
         {

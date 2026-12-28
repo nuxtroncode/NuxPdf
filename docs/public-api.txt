@@ -89,6 +89,7 @@ NuxPdf.Layout.Document.Font: PdfFontFamily { get; set; }
 NuxPdf.Layout.Document.FontSize: double { get; set; }
 NuxPdf.Layout.Document.Language: string? { get; set; }
 NuxPdf.Layout.Document.PageSetup: PageSetup { get; set; }
+NuxPdf.Layout.Document.PdfA: PdfALevel { get; set; }
 NuxPdf.Layout.Document.PrintScaling: bool { get; set; }
 NuxPdf.Layout.Document.Render(): PdfDocument
 NuxPdf.Layout.Document.Save(Stream stream): void
@@ -491,6 +492,10 @@ NuxPdf.PageSize.new(double Width, double Height)
 NuxPdf.PageSize.op_Equality(PageSize left, PageSize right): static bool
 NuxPdf.PageSize.op_Inequality(PageSize left, PageSize right): static bool
 NuxPdf.PageSize: readonly struct : IEquatable<PageSize>, in NuxPdf
+NuxPdf.PdfALevel.A2u = 1
+NuxPdf.PdfALevel.A3u = 2
+NuxPdf.PdfALevel.None = 0
+NuxPdf.PdfALevel: enum of int, in NuxPdf
 NuxPdf.PdfArtifactKind.Footer = 1
 NuxPdf.PdfArtifactKind.Header = 0
 NuxPdf.PdfArtifactKind.Layout = 4
@@ -498,6 +503,12 @@ NuxPdf.PdfArtifactKind.Page = 5
 NuxPdf.PdfArtifactKind.Pagination = 3
 NuxPdf.PdfArtifactKind.Watermark = 2
 NuxPdf.PdfArtifactKind: enum of int, in NuxPdf
+NuxPdf.PdfAttachmentRelationship.Alternative = 3
+NuxPdf.PdfAttachmentRelationship.Data = 2
+NuxPdf.PdfAttachmentRelationship.Source = 1
+NuxPdf.PdfAttachmentRelationship.Supplement = 4
+NuxPdf.PdfAttachmentRelationship.Unspecified = 0
+NuxPdf.PdfAttachmentRelationship: enum of int, in NuxPdf
 NuxPdf.PdfColor.B: double { get; init; }
 NuxPdf.PdfColor.Black: static readonly PdfColor
 NuxPdf.PdfColor.Blue: static readonly PdfColor
@@ -524,8 +535,10 @@ NuxPdf.PdfColor: readonly struct : IEquatable<PdfColor>, in NuxPdf
 NuxPdf.PdfContentLayer.Over = 0
 NuxPdf.PdfContentLayer.Under = 1
 NuxPdf.PdfContentLayer: enum of int, in NuxPdf
+NuxPdf.PdfDocument.AddMetadata(string namespaceUri, string prefix, IEnumerable<KeyValuePair<string, string>> values): void
 NuxPdf.PdfDocument.AddPage(): PdfPage
 NuxPdf.PdfDocument.AddPage(PageSize size): PdfPage
+NuxPdf.PdfDocument.AttachFile(string name, byte[] data, string mediaType = "application/octet-stream", PdfAttachmentRelationship relationship = PdfAttachmentRelationship.Unspecified, string? description = null, DateTimeOffset? modified = null): void
 NuxPdf.PdfDocument.Catalog: PdfDictionary { get; } [Experimental NUXPDF001]
 NuxPdf.PdfDocument.CompressObjects: bool { get; set; }
 NuxPdf.PdfDocument.Dispose(): void
@@ -550,6 +563,7 @@ NuxPdf.PdfDocument.OpenAsync(string path, PdfOpenOptions options, CancellationTo
 NuxPdf.PdfDocument.OpenAsync(string path, string? password = null, CancellationToken cancellationToken = default): static Task<PdfDocument>
 NuxPdf.PdfDocument.Outline: PdfOutline { get; }
 NuxPdf.PdfDocument.Pages: IReadOnlyList<PdfPage> { get; }
+NuxPdf.PdfDocument.PdfA: PdfALevel { get; set; }
 NuxPdf.PdfDocument.PrintScaling: bool { get; set; }
 NuxPdf.PdfDocument.RemovePage(int index): void
 NuxPdf.PdfDocument.Reproducible: bool { get; set; }
@@ -861,6 +875,7 @@ NuxPdf.PdfWarningKind.AnnotationsNotDrawn = 24
 NuxPdf.PdfWarningKind.AttachmentsNotImported = 16
 NuxPdf.PdfWarningKind.BarcodeTooSmall = 26
 NuxPdf.PdfWarningKind.ChartIncomplete = 27
+NuxPdf.PdfWarningKind.ConformanceMarkRemoved = 28
 NuxPdf.PdfWarningKind.CrossReferenceRebuilt = 1
 NuxPdf.PdfWarningKind.EntryLost = 25
 NuxPdf.PdfWarningKind.FieldNotDrawn = 22

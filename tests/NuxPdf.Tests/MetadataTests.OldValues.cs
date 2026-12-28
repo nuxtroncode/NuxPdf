@@ -180,7 +180,8 @@ public static partial class MetadataTests
             doc.Info.ModificationDate = Modified;
             foreach (string key in Marks.Keys) Change(doc, key, clear);
             byte[] saved = doc.ToArray();
-            Equal(0, doc.Warnings.Count, "warnings:");
+            // Without a title a file is not PDF/UA (NUXPDF-231).
+            Equal(clear && (packet ?? Forms[form]).Contains("pdfua/ns/id") ? "ConformanceMarkRemoved" : "", string.Join(",", doc.Warnings.Select(w => w.Kind)), "warnings:");
             var back = PdfDocument.Open(saved);
             Agree(back, Packet.Of(back));
             foreach (string mark in Marks.Values.SelectMany(marks => marks).Append("Old title").Append("Old author").Append("Alter Titel").Append("Old subject"))

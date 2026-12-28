@@ -43,6 +43,7 @@ public static class WarningIsRepairTests
         [PdfWarningKind.EntryLost] = Answer.Repair,
         [PdfWarningKind.BarcodeTooSmall] = Answer.Note,
         [PdfWarningKind.ChartIncomplete] = Answer.Note,
+        [PdfWarningKind.ConformanceMarkRemoved] = Answer.Note,
     };
 
     private const string Pages = "<</Type /Pages /Kids [3 0 R] /Count 1>>";
@@ -106,6 +107,14 @@ public static class WarningIsRepairTests
         [PdfWarningKind.AnnotationsNotDrawn] = () => { var doc = new PdfDocument(); doc.AddPage().Graphics.DrawPage(Form("/FT /Tx /V (filled in)").Pages[0], 0, 0, 100); return doc; },
         [PdfWarningKind.ChartIncomplete] = () => { var doc = new PdfDocument(); doc.AddPage().Graphics.DrawChart(NuxPdf.Layout.Chart.Pie(null, new[] { -1, 2 }, i => i, i => i), 0, 0, 200, 200); return doc; },
         [PdfWarningKind.BarcodeTooSmall] = () => { var doc = new PdfDocument(); doc.AddPage().Graphics.DrawQrCode("a", 0, 0, 9); return doc; },
+        [PdfWarningKind.ConformanceMarkRemoved] = () =>
+        {
+            var made = new Document { PdfA = PdfALevel.A2u };
+            made.AddSection().AddParagraph("a");
+            var doc = PdfDocument.Open(made.ToArray(), new PdfOpenOptions { Strict = true });
+            doc.AddPage();
+            return Saved(doc);
+        },
         [PdfWarningKind.MetadataNotUpdated] = () =>
         {
             var doc = Form("/FT /Tx", "/XFA 6 0 R", info: " /Info 7 0 R", others: [RawPdf.Stream("", "no xml"u8.ToArray()), "<</Title (Old)>>"]);
