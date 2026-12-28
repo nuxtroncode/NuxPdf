@@ -541,6 +541,40 @@ public static partial class OutlineTests
         Assert.Throws<PdfFormatException>(() => doc.ToArray());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public static void AListOfBookmarksThatTheFileReadsFromTheObjectOfABookmarkIsSavedWithoutAFault(bool read)
+    {
+        // The table gives the list of the bookmarks (object 5) and the first of them (object 6) as the same entry of the object
+        // stream: both numbers lead to one dictionary, which is saved as two objects. The bookmark beneath names the wrong one.
+        string one = "<</Title (One) /Parent 5 0 R /Dest [3 0 R /Fit] /First 7 0 R /Last 7 0 R /Count 1>>", two = "<</Title (Two) /Parent 6 0 R /Dest [3 0 R /Fit]>>";
+        string first = $"6 0 7 {one.Length + 1} ";
+        var sb = new StringBuilder("%PDF-1.7\n");
+        var at = new List<int>();
+        foreach (string body in new[] { "<</Type /Catalog /Pages 2 0 R /Outlines 5 0 R>>", "<</Type /Pages /Kids [3 0 R] /Count 1>>", "<</Type /Page /Parent 2 0 R /MediaBox [0 0 612 792]>>",
+            RawPdf.Stream($"/Type /ObjStm /N 2 /First {first.Length}", Encoding.Latin1.GetBytes($"{first}{one} {two}")) })
+        {
+            at.Add(sb.Length);
+            sb.Append(CultureInfo.InvariantCulture, $"{at.Count} 0 obj\n{body}\nendobj\n");
+        }
+        int table = sb.Length;
+        var rows = new List<byte> { 0, 0, 0, 0 };
+        void At(int offset) => rows.AddRange([1, (byte)(offset >> 8), (byte)offset, 0]);
+        at.ForEach(At);
+        // Objects 5, 6 and 7 are in object stream 4, and the table itself is object 8.
+        rows.AddRange([2, 0, 4, 0, 2, 0, 4, 0, 2, 0, 4, 1]);
+        At(table);
+        sb.Append(CultureInfo.InvariantCulture, $"8 0 obj\n{RawPdf.Stream("/Type /XRef /W [1 2 1] /Size 9 /Root 1 0 R", rows.ToArray())}\nendobj\nstartxref\n{table}\n%%EOF\n");
+
+        var doc = PdfDocument.Open(Encoding.Latin1.GetBytes(sb.ToString()));
+        if (read) Equal("Two@1", Shown(doc.Outline.Items));
+        byte[] saved = doc.ToArray();
+        var again = PdfDocument.Open(saved, Strict);
+        Equal("Two@1", Shown(again.Outline.Items), "what was saved:");
+        Equal("", Told(again), "warnings when what was saved is opened:");
+    }
+
     // ---- files made to do harm ---------------------------------------------------------------------------------
 
     [Fact]
