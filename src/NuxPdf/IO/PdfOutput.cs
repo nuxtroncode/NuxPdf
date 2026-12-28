@@ -5,7 +5,7 @@ using NuxPdf.Objects;
 namespace NuxPdf.IO;
 
 /// <summary>Serializes an object graph, numbering indirect objects as they are first referenced.</summary>
-internal sealed class PdfOutput
+internal sealed partial class PdfOutput
 {
     private const int ObjectsPerStream = 200;
 
@@ -93,6 +93,9 @@ internal sealed class PdfOutput
     public int NumberOf(PdfRef r)
     {
         if (_numbers.TryGetValue(r, out int n)) return n;
+        // Added to a file: an object of the file keeps its number, and is not written for being named.
+        if (_appending && r.Number > 0 && ReferenceEquals(r.File, _file)) return r.Number;
+        if (_appending && r.File is { } drawn && ReferenceEquals(drawn, Drawing)) return Enqueue(r, _pending);
         if (r.File is { } other && !ReferenceEquals(other, _file)) throw OfAnotherFile(r.Number);
         // A reference that a program made to another reference is the object at the end, not an object that is only a
         // reference. Not where the references go round in a ring, which lead to no object, and not the copy of an object
@@ -115,9 +118,9 @@ internal sealed class PdfOutput
 
     private int Enqueue(PdfRef r, Queue<PdfRef> to)
     {
-        int n = _entries.Count;
+        int n = _appending ? _next++ : _entries.Count;
         _numbers[r] = n;
-        _entries.Add(default);
+        if (!_appending) _entries.Add(default);
         to.Enqueue(r);
         return n;
     }
@@ -127,7 +130,7 @@ internal sealed class PdfOutput
     public int NumberOf(PdfStream stream)
     {
         // A copy that ImportPages made has a home, and is no longer one of the file it came from.
-        if (stream is { Origin: { } other, Home: null } && !ReferenceEquals(other, _file)) throw OfAnotherFile(stream.OriginNumber);
+        if (stream is { Origin: { } other, Home: null } && !ReferenceEquals(other, _file) && !ReferenceEquals(other, Drawing)) throw OfAnotherFile(stream.OriginNumber);
         if (_streams is null)
         {
             _streams = new(ReferenceEqualityComparer.Instance);
@@ -253,9 +256,9 @@ internal sealed class PdfOutput
         Ascii("\nstartxref\n" + xref + "\n%%EOF\n");
     }
 
-    private void WriteIndirect(int number, PdfObject value)
+    private void WriteIndirect(int number, PdfObject value, int generation = 0)
     {
-        Ascii(number + " 0 obj\n");
+        Ascii(number + " " + generation + " obj\n");
         _insideObject = true;
         _number = number;
         value.Write(this);

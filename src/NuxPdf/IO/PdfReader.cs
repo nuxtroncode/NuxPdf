@@ -365,6 +365,7 @@ internal sealed class PdfParser
             Pos++;
             string key = ReadName();
             // A key that is there twice keeps its last value, as other readers have it.
+            if (_file?.KeysTwice is { } twice && dict.ContainsKey(key)) twice[dict] = key;
             dict[key] = ParseObject();
         }
     }
@@ -998,8 +999,9 @@ internal sealed partial class PdfReader
     /// <summary>The SHA-256 of the bytes as they are now, which are the caller's where the file was opened from an array.</summary>
     internal byte[] HashOfTheBytes() => System.Security.Cryptography.SHA256.HashData(_d);
 
-    public PdfReader(byte[] data, string password = "", PdfWarningLog? log = null, long maxDecodedSize = PdfOpenOptions.DefaultMaxDecodedSize)
+    public PdfReader(byte[] data, string password = "", PdfWarningLog? log = null, long maxDecodedSize = PdfOpenOptions.DefaultMaxDecodedSize, bool noteKeysTwice = false)
     {
+        if (noteKeysTwice) KeysTwice = new(ReferenceEqualityComparer.Instance);
         _d = data;
         _password = password;
         _log = log ?? new PdfWarningLog(strict: false);
@@ -1981,7 +1983,24 @@ internal sealed partial class PdfReader
         if (offset <= 0 || offset >= _d.Length)
             throw new PdfFormatException(Say($"The 'startxref' line at byte {sx} gives byte {stated} for the table{FromTheHeader}, and the file has {_d.Length} bytes."));
         ReadTablesOfTheLastSave(offset, sx, line.Pos);
+        LastTableAt = stated;
+        var at = new PdfParser(_d, this, (int)offset);
+        at.SkipWs();
+        LastTableIsStream = !at.Match("xref");
     }
+
+    /// <summary>For adding to the file: where its last table is, as its last 'startxref' line says, and whether that is a stream.</summary>
+    internal long LastTableAt { get; private set; }
+    /// <summary>The dictionaries that have a key twice, each with such a key, where that was asked for; else null.</summary>
+    internal Dictionary<PdfDictionary, string>? KeysTwice { get; }
+    internal bool LastTableIsStream { get; private set; }
+    internal ReadOnlyMemory<byte> TheBytes => _d;
+    /// <summary>The highest number that a table of the file gives an entry.</summary>
+    /// <summary>The numbers of the objects that are written at a place in the file or after it.</summary>
+    internal IEnumerable<int> WrittenFrom(long at) => _xref.Where(entry => entry.Value.Type == 1 && entry.Value.A >= at).Select(entry => entry.Key);
+    internal int HighestNumber => _xref.Count == 0 ? 0 : _xref.Keys.Max();
+    /// <summary>The generation of an object of the file, by the object where it was read and else by the reference to it.</summary>
+    internal int GenerationOf(PdfRef r) => r.Generation >= 0 ? r.Generation : _generations is not null && _generations.TryGetValue(r.Number, out long g) ? (int)g : 0;
 
     /// <summary>Reads the table at a place and the tables before it, each named by the one after it.</summary>
     /// <param name="offset">Where the table is.</param>

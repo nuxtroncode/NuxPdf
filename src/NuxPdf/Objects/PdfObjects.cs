@@ -715,5 +715,5 @@ public sealed class PdfRef : PdfObject
     /// <summary>Whether this is such a font and nobody asked for it yet. It leads to nothing but its own parts, so a walk through a document need not go into it.</summary>
     internal bool IsFontNotMadeYet => _isFont && _value is null;
 
-    internal override void Write(PdfOutput o) => o.Ascii(o.NumberOf(this) + " 0 R");
+    internal override void Write(PdfOutput o) => o.Ascii(o.NumberOf(this) + (o.GenerationOf(this) is var g and not 0 ? $" {g} R" : " 0 R"));
 }
