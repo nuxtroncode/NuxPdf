@@ -130,6 +130,12 @@ public enum LayoutWarningKind
     /// The message says all of it, and what to change. Given once for a chart. <see cref="LayoutWarning.Source"/> is the <see cref="Chart"/>.
     /// </summary>
     ChartIncomplete = 15,
+    /// <summary>
+    /// Blocks that were to stay on one page (<see cref="BlockContainer.AddKeepTogether"/>) were divided between pages: no page has room for all of
+    /// them with their footnotes and the heading right above them, one of them starts a page, or they are in rows of a table that are divided there. Given once for the blocks, on the page they start on.
+    /// <see cref="LayoutWarning.Source"/> is the <see cref="BlockContainer"/> that was returned for them.
+    /// </summary>
+    KeepTogetherDivided = 17,
 }
 
 /// <summary>

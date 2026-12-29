@@ -625,7 +625,9 @@ doc.Save("groups.pdf");
 - Set it on every row of a group but its last to keep the whole group on one page. Where the group does not
   fit beneath what is on the page, it moves to the next page whole.
 - **Set on every row, it makes the whole table one group.** Leave it off the last row of each group. On the last row of
-  the table it does nothing: a table is not kept with the block after it.
+  the table it does nothing: a table is not kept with the block after it. To keep a short table on one page with
+  the title above it and the note beneath it, add all three to `section.AddKeepTogether()`: see
+  [Keep blocks on one page](page-setup.md#start-a-new-page-and-keep-blocks-on-one-page).
 - **Set it on the heading row of every group and of every part of a group**, as above. Set on all rows of a group that
   is taller than a page, it does not hold a sub-heading in the middle of the group to the row after it.
 - A group with more rows than fit on a page beneath the header rows fills the pages. Then only its first

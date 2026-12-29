@@ -192,7 +192,9 @@ doc.Save("paragraphs.pdf");
 
 Between paragraphs, a section also takes `AddPageBreak()`, `AddSpacer(height)` and `AddHorizontalLine()`, which
 draws a horizontal line. Each returns what it added, as `AddParagraph` does. A spacer before something that does
-not fit beneath it, such as a tall table row, stays on its page, which can then be blank.
+not fit beneath it, such as a tall table row, stays on its page, which can then be blank. A page break only where little
+room is left (`AddPageBreak(unlessRoomFor: 200)`) and several blocks that stay on one page (`AddKeepTogether()`) are in
+[Page size, margins, headers and footers](page-setup.md#start-a-new-page-and-keep-blocks-on-one-page).
 
 A measure that can never be meant throws `ArgumentOutOfRangeException` where it is set: NaN for any of them, a font
 size or a `LineSpacing` below 0, a spacer, an image, a code or a text frame of a size below 0, a padding below 0 in a table or a
@@ -814,7 +816,9 @@ borders, tables with spans and borders, images, footnotes, links and bookmarks. 
   the top of the next page in LibreOffice, where in the PDF what does not fit is dropped.
 - **Page breaks.** The RTF has those of the PDF, and one more in two rare cases: after a table of contents that
   finds no heading, and after spacers whose heights add up to nothing. The PDF takes such a page for empty and
-  leaves the page break out.
+  leaves the page break out. `AddPageBreak(unlessRoomFor: 200)` is not in the RTF, since only the word processor knows how much
+  room is left. Blocks in `AddKeepTogether()` are marked as kept together (`\keep`, `\keepn`), and the word processor decides
+  what it does with that.
 - **Fields.** Page numbers, page references and the table of contents are fields that the word
   processor has to fill in. Until it does, a page number or page count reads 1, a page reference 0,
   and the table of contents only says to update the field.

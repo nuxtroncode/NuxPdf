@@ -79,6 +79,12 @@ internal static class ContentNesting
                     if (note.Text.HasFootnote) throw Misplaced(note.Text, "another footnote");
                 }
             }
+            else if (block is KeptBlocks kept)
+            {
+                if (kept.Content.BlockList.Find(static one => one is Table { CarriedForwardRow: not null } or Table { BroughtForwardRow: not null }) is Table carries)
+                    throw NotDivided(carries, "blocks that are kept together");
+                if (depth == MaxDepth || TooDeep(kept.Content.BlockList, depth + 1, noNotesIn, ref notes, inside)) return true;
+            }
             else if (block is TextFrame frame && (depth == MaxDepth || TooDeep(frame.Content.BlockList, depth + 1, noNotesIn ?? "a text frame", ref notes))) return true;
         }
         return false;
@@ -110,7 +116,7 @@ internal static class ContentNesting
         // Every ring has a table or a frame in it: a cell can hold itself only through one.
         int first = ring.FindIndex(one => one.What is Block);
         var table = ring[first].What as Table;
-        string kind = ring[first].What is SideBySide ? "row of boxes" : table is null ? "text frame" : "table", text = table?.FirstText() ?? "";
+        string kind = ring[first].What switch { Table => "table", TextFrame => "text frame", SideBySide => "row of boxes", _ => "group of blocks that are kept together" }, text = table?.FirstText() ?? "";
         var way = Enumerable.Range(1, ring.Count - 1).Select(k => ring[(first + k) % ring.Count].Step).Append($"the {kind} again");
         return new InvalidOperationException(PdfWarningLog.Say(
             $"A {kind}{(text.Length > 0 ? $" that begins \"{text}\"" : "")} in the {part} of section {section} holds itself: {HoldsItself.Way(way, " > ")}. That has no end, so it cannot be laid out. Take it out of there, or make a new {kind} for that place."));
@@ -129,7 +135,9 @@ internal static class ContentNesting
         }
         else if (what is TextFrame frame) yield return (frame.Content, "");
         else if (what is SideBySide side) for (int b = 0; b < side.BoxList.Count; b++) yield return (side.BoxList[b], PdfWarningLog.Say($"box {b + 1}"));
+        else if (what is KeptBlocks kept) yield return (kept.Content, "");
         else foreach (var block in ((BlockContainer)what).BlockList)
-            if (block is Table or TextFrame or SideBySide) yield return (block, block is Table ? "a table" : block is SideBySide ? "a row of boxes" : "a text frame");
+            if (block is Table or TextFrame or SideBySide or KeptBlocks)
+                yield return (block, block switch { Table => "a table", TextFrame => "a text frame", SideBySide => "a row of boxes", _ => "blocks kept together" });
     }
 }
