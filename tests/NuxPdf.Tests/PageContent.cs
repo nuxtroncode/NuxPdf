@@ -13,8 +13,8 @@ using NuxPdf.Objects;
 /// <para>Every position is in points from the top-left corner of the page, x to the right and y down: the way a
 /// sheet of labels is measured.</para>
 /// <para>It reads what the reference documents use and refuses the rest with a <see cref="NotSupportedException"/>
-/// instead of guessing: curves, shadings, inline images, form XObjects, colours other than grey and RGB, and a
-/// clipping path that is not one rectangle. Text is read from fonts with two-byte codes and a /ToUnicode map, as
+/// instead of guessing: lines along curves, inline images, form XObjects, colours other than grey and RGB, a shading that is not
+/// from one color to another across, and a clipping path that is neither one rectangle nor one shape with round corners. Text is read from fonts with two-byte codes and a /ToUnicode map, as
 /// NuxPdf embeds them, and from simple fonts as Windows-1252.</para>
 /// </remarks>
 internal sealed class PageContent
@@ -38,6 +38,8 @@ internal sealed class PageContent
         public string? ActualText { get; init; }
         /// <summary>The number of the marked content the run is in (/MCID), by which a tag names it as its content; null where it has none.</summary>
         public int? Mcid { get; init; }
+        /// <summary>Whether it is cut off at round corners.</summary>
+        public bool Round { get; init; }
         /// <summary>The space added after each character (Tc), which is in <see cref="Width"/> after the last one too.</summary>
         public double Spacing { get; init; }
         /// <summary>
@@ -79,6 +81,8 @@ internal sealed class PageContent
         public double Length => Math.Sqrt((X2 - X1) * (X2 - X1) + (Y2 - Y1) * (Y2 - Y1));
         /// <summary>The rectangle outside which nothing of it is painted; null where nothing is cut off.</summary>
         public PdfRect? Clip { get; init; }
+        /// <summary>Whether it is cut off at round corners.</summary>
+        public bool Round { get; init; }
     }
 
     /// <summary>A rectangle that is filled with a colour.</summary>
@@ -86,16 +90,26 @@ internal sealed class PageContent
     {
         /// <summary>The rectangle outside which nothing of it is painted; null where nothing is cut off.</summary>
         public PdfRect? Clip { get; init; }
+        /// <summary>Whether it is cut off at round corners.</summary>
+        public bool Round { get; init; }
     }
 
-    /// <summary>An image, with the rectangle it is drawn in.</summary>
+    /// <summary>A gradient from one color at the left edge to another at the right one, in the rectangle it is cut off at.</summary>
+    /// <param name="Round">Whether that has round corners.</param>
+    public sealed record Gradient(PdfRect Area, PdfColor From, PdfColor To, bool Round, string? Artifact);
+
     /// <summary>A filled shape that is not a rectangle, with the ends of its lines and curves.</summary>
     public sealed record Shape(List<(double X, double Y)> Points, PdfColor Color, string? Artifact)
     {
         public PdfRect Area => Bounds(Points);
     }
 
-    public sealed record Picture(PdfRect Area, string Tag, string? Artifact);
+    /// <summary>An image, with the rectangle it is drawn in.</summary>
+    public sealed record Picture(PdfRect Area, string Tag, string? Artifact)
+    {
+        /// <summary>Whether it is cut off at round corners.</summary>
+        public bool Round { get; init; }
+    }
 
     public List<Text> Texts { get; } = new();
     /// <summary>The runs that are read from the bottom up, such as the names above a narrow column. They are in none of the other lists.</summary>
@@ -104,6 +118,7 @@ internal sealed class PageContent
     public List<Fill> Fills { get; } = new();
     public List<Picture> Pictures { get; } = new();
     public List<Shape> Shapes { get; } = new();
+    public List<Gradient> Gradients { get; } = new();
     /// <summary>All of these in the order they are drawn: what comes later covers what came before.</summary>
     public List<object> InOrder { get; } = new();
     /// <summary>The size of the paper: the page's /MediaBox.</summary>
@@ -166,6 +181,8 @@ internal sealed class PageContent
         public double LineWidth = 1;
         public bool Dashed;
         public PdfRect? Clip;
+        /// <summary>Whether a clipping path had round corners.</summary>
+        public bool Round;
         public FontInfo? Font;
         public double FontSize;
         /// <summary>What Tc adds after each character, in unscaled text space units.</summary>
@@ -250,7 +267,7 @@ internal sealed class PageContent
                         InOrder.Add(Shapes[^1]);
                         continue;
                     }
-                    Fills.Add(new Fill(Bounds(onPaper), state.FillColor, Artifact()) { Clip = state.Clip });
+                    Fills.Add(new Fill(Bounds(onPaper), state.FillColor, Artifact()) { Clip = state.Clip, Round = state.Round });
                     InOrder.Add(Fills[^1]);
                 }
                 if (stroke)
@@ -262,14 +279,15 @@ internal sealed class PageContent
                         var (a, b) = (onPaper[i], onPaper[i + 1]);
                         // From left to right, or from the top down, so that two lines can be compared.
                         if (b.X < a.X - 0.0001 || (Math.Abs(b.X - a.X) <= 0.0001 && b.Y < a.Y)) (a, b) = (b, a);
-                        Lines.Add(new Line(a.X, a.Y, b.X, b.Y, width, state.StrokeColor, state.Dashed, Artifact()) { Clip = state.Clip });
+                        Lines.Add(new Line(a.X, a.Y, b.X, b.Y, width, state.StrokeColor, state.Dashed, Artifact()) { Clip = state.Clip, Round = state.Round });
                         InOrder.Add(Lines[^1]);
                     }
                 }
             }
             if (clipNext)
             {
-                if (path.Count != 1 || !path[0].IsRectangle) throw new NotSupportedException("A clipping path that is not one rectangle is not read.");
+                if (path.Count != 1 || !path[0].IsRectangle && !curved) throw new NotSupportedException("A clipping path that is neither one rectangle nor one shape with round corners is not read.");
+                state.Round |= curved;
                 var area = Bounds(path[0].Points.Select(point => OnPaper(state.Ctm, point.X, point.Y)).ToList());
                 state.Clip = state.Clip is { } before ? Common(before, area) : area;
                 clipNext = false;
@@ -325,7 +343,7 @@ internal sealed class PageContent
             if (Math.Abs(endY - y) > 0.0001) throw new NotSupportedException("Text that is not level is not read.");
             double size = state.FontSize * Math.Abs(matrix.D);
             Texts.Add(new Text(text.ToString(), x, y, widthKnown ? endX - x : double.NaN, size, font.Ascent / 1000 * size, font.Descent / 1000 * size,
-                state.FillColor, font.Name, state.Clip, Tag(), Artifact()) { ActualText = marked.FirstOrDefault(entry => entry.Actual != null).Actual, Mcid = marked.FirstOrDefault(entry => entry.Mcid != null).Mcid, Spacing = state.CharacterSpacing, Starts = starts, EndBeforeLast = OnPaper(matrix, beforeLast, 0).X });
+                state.FillColor, font.Name, state.Clip, Tag(), Artifact()) { Round = state.Round, ActualText = marked.FirstOrDefault(entry => entry.Actual != null).Actual, Mcid = marked.FirstOrDefault(entry => entry.Mcid != null).Mcid, Spacing = state.CharacterSpacing, Starts = starts, EndBeforeLast = OnPaper(matrix, beforeLast, 0).X });
             InOrder.Add(Texts[^1]);
             textMatrix = new Matrix(1, 0, 0, 1, advance, 0).Then(textMatrix);
         }
@@ -405,8 +423,23 @@ internal sealed class PageContent
                     if (xobject.GetName("Subtype") != "Image") throw new NotSupportedException("A form XObject is not read.");
                     // An image fills the square from (0, 0) to (1, 1) of its own coordinates.
                     var corners = new[] { (0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0) }.Select(corner => OnPaper(state.Ctm, corner.Item1, corner.Item2)).ToList();
-                    Pictures.Add(new Picture(Bounds(corners), Tag(), Artifact()));
+                    Pictures.Add(new Picture(Bounds(corners), Tag(), Artifact()) { Round = state.Round });
                     InOrder.Add(Pictures[^1]);
+                    break;
+                }
+                case "sh":
+                {
+                    string name = ((PdfName)operands[0]).Value;
+                    var shading = _page.Dictionary.GetDict("Resources")?.GetDict("Shading")?.GetDict(name) ?? throw new InvalidDataException($"The page has no shading /{name}.");
+                    var (from, to) = (shading.GetDict("Function")!.GetArray("C0")!, shading.GetDict("Function")!.GetArray("C1")!);
+                    var area = state.Clip ?? throw new NotSupportedException("A shading over the whole page is not read.");
+                    var (left, right) = (OnPaper(state.Ctm, 0, 0).X, OnPaper(state.Ctm, 1, 0).X);
+                    if (shading.GetInt("ShadingType") != 2 || string.Join(' ', Enumerable.Range(0, 4).Select(shading.GetArray("Coords")!.Number)) != "0 0 1 0" || Math.Abs(left - area.X) > 0.001 || Math.Abs(right - area.Right) > 0.001)
+                        throw new NotSupportedException("A shading that does not go from the left edge to the right one is not read.");
+                    // The file has fewer digits than the color it was given.
+                    static PdfColor ColorOf(PdfArray parts) => PdfColor.FromRgb((byte)Math.Round(parts.Number(0) * 255), (byte)Math.Round(parts.Number(1) * 255), (byte)Math.Round(parts.Number(2) * 255));
+                    Gradients.Add(new Gradient(area, ColorOf(from), ColorOf(to), state.Round, Artifact()));
+                    InOrder.Add(Gradients[^1]);
                     break;
                 }
                 default: throw new NotSupportedException($"The operator {op.Name} is not read.");

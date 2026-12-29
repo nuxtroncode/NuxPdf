@@ -138,6 +138,54 @@ public static class TableSamples
         #endregion
     }
 
+    public static void RoundCorners()
+    {
+        #region Sample: RoundCorners
+        var doc = new Document { Title = "Monthly report" };
+        var section = doc.AddSection();
+        var blue = PdfColor.FromHex("#12355B");
+
+        // A title band: one box over the whole width. Its color changes from the left edge to the right one.
+        var band = section.AddSideBySide().AddBox();
+        band.Background = blue;
+        band.BackgroundEnd = PdfColor.FromHex("#1F7A8C");
+        band.CornerRadius = 10;
+        band.Padding = 16;
+        band.AddHeading("Monthly report").TextStyle.Color = PdfColor.White;
+
+        // A table with round corners: it stands in a round box without padding, which cuts off its colors at the corners.
+        var round = section.AddSideBySide().AddBox();
+        round.CornerRadius = 10;
+        round.Border = new PdfPen(blue, 1);
+        var table = round.AddTable();
+        table.Border = null;
+        table.RowBorder = new PdfPen(PdfColor.LightGray, 0.5);
+        table.CellPadding = 7;
+        (table.SpaceBefore, table.SpaceAfter) = (0, 0);
+        table.AddColumn();
+        table.AddColumn(80);
+        table.AddHeaderRow("Invoice", "State");
+
+        foreach (var (number, state, color) in new[] { ("1001", "Paid", "#2F7D4F"), ("1002", "Late", "#A4243B") })
+        {
+            var row = table.AddRow(number);
+            // A badge: a small round box in a cell. A radius of more than half its height makes both ends half circles.
+            var side = row[1].AddSideBySide();
+            (side.SpaceBefore, side.SpaceAfter) = (0, 0);
+            var badge = side.AddBox();
+            badge.Background = PdfColor.FromHex(color);
+            badge.CornerRadius = 20;
+            badge.Padding = 3;
+            var text = badge.AddParagraph(state);
+            text.Alignment = TextAlignment.Center;
+            text.SpaceAfter = 0;
+            text.TextStyle.Color = PdfColor.White;
+        }
+
+        doc.Save("round-corners.pdf");
+        #endregion
+    }
+
     public static void LongTable()
     {
         #region Sample: LongTable

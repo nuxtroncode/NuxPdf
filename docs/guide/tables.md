@@ -1,6 +1,6 @@
 ---
 title: Tables
-description: Columns, a table from a list of objects, repeated header rows, borders and colors, cells that span, exact row heights, long tables, and boxes side by side.
+description: Columns, a table from a list of objects, repeated header rows, borders and colors, cells that span, row heights, long tables, boxes and round corners.
 order: 30
 ---
 
@@ -400,6 +400,75 @@ doc.Save("side-by-side.pdf");
   box, and `Source` is the `SideBySide`.
 - There are no rows of the same columns beneath each other, no header row, no cell over two columns, and at most 500 boxes. For these, and for data, use a table.
 - In [RTF output](text-and-paragraphs.md#rtf-output-is-experimental) it is a table without lines, and a word processor announces it as one.
+
+## Round corners and gradients
+
+A box can have round corners (`CornerRadius`) and a color that changes from left to right (`Background` to `BackgroundEnd`). Title bands, cards, badges and tables
+with round corners are all made from these two. A [text frame](labels-and-fixed-positions.md#boxes-at-fixed-positions) has them too.
+
+```csharp sample=RoundCorners
+using NuxPdf;
+using NuxPdf.Layout;
+
+var doc = new Document { Title = "Monthly report" };
+var section = doc.AddSection();
+var blue = PdfColor.FromHex("#12355B");
+
+// A title band: one box over the whole width. Its color changes from the left edge to the right one.
+var band = section.AddSideBySide().AddBox();
+band.Background = blue;
+band.BackgroundEnd = PdfColor.FromHex("#1F7A8C");
+band.CornerRadius = 10;
+band.Padding = 16;
+band.AddHeading("Monthly report").TextStyle.Color = PdfColor.White;
+
+// A table with round corners: it stands in a round box without padding, which cuts off its colors at the corners.
+var round = section.AddSideBySide().AddBox();
+round.CornerRadius = 10;
+round.Border = new PdfPen(blue, 1);
+var table = round.AddTable();
+table.Border = null;
+table.RowBorder = new PdfPen(PdfColor.LightGray, 0.5);
+table.CellPadding = 7;
+(table.SpaceBefore, table.SpaceAfter) = (0, 0);
+table.AddColumn();
+table.AddColumn(80);
+table.AddHeaderRow("Invoice", "State");
+
+foreach (var (number, state, color) in new[] { ("1001", "Paid", "#2F7D4F"), ("1002", "Late", "#A4243B") })
+{
+    var row = table.AddRow(number);
+    // A badge: a small round box in a cell. A radius of more than half its height makes both ends half circles.
+    var side = row[1].AddSideBySide();
+    (side.SpaceBefore, side.SpaceAfter) = (0, 0);
+    var badge = side.AddBox();
+    badge.Background = PdfColor.FromHex(color);
+    badge.CornerRadius = 20;
+    badge.Padding = 3;
+    var text = badge.AddParagraph(state);
+    text.Alignment = TextAlignment.Center;
+    text.SpaceAfter = 0;
+    text.TextStyle.Color = PdfColor.White;
+}
+
+doc.Save("round-corners.pdf");
+```
+
+- `CornerRadius` is in points, 0 unless you set it, and the same for all four corners. More than half of the shorter side counts as half of it.
+- `BackgroundEnd` is the color at the right edge, and `Background` the one at the left. A box with a `BackgroundEnd` and no `Background` makes `Render`
+  throw `InvalidOperationException`.
+- With a `Padding` of about a third of the radius, the content stays clear of the corners. With less, pictures, the colors and lines of a table and the lines around
+  and between paragraphs are cut off at the curve. Text is never cut off: it stands over the corner, and so do charts, codes and form fields. A text frame that was added to
+  the box has a place of its own on the page and is not cut off either.
+- In a round box without padding, set `table.Border = null` and give the box the `Border`, as above. The lines of a table are cut off at the corners alone: along the
+  straight sides the outer half of a thick line stays outside the box.
+- A box that goes on over a page break is a whole box on each page, with four round corners. A table in a box, round or square, does not repeat its header rows on the
+  next page: leave a long table outside a box.
+- Table cells have no round corners of their own, because they touch each other. Put a box in the cell, or the table in a round box, as above.
+- Look at text on a gradient at both ends: it has to stand out against both colors.
+- Nothing in it is transparent, so it is allowed in PDF/A. A screen reader does not mention it.
+- Not possible: a gradient from top to bottom or with more than two colors, another radius for each corner, and shadows. A thin `Border` does the work of a shadow.
+- In RTF output the corners are square, and the box has the color of `Background` alone.
 
 ## Tables that run over many pages
 

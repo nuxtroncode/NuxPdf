@@ -862,7 +862,8 @@ borders, tables with spans and borders, images, footnotes, links and bookmarks. 
 - **Layout.** The word processor does its own line and page breaking, so pagination can differ from
   the PDF. The content of a text frame is not at the frame's position: it is in the text flow, where
   the frame was added. Boxes [side by side](tables.md#side-by-side-without-a-table) are a table without lines,
-  and the content of all of them starts as low as that of the box with the most padding.
+  and the content of all of them starts as low as that of the box with the most padding. Their corners are square, and
+  a box with a gradient has the color of its left edge.
   A spacer as tall as the text of a page or taller ends the page, as in the PDF. One that is less tall and does not fit is at
   the top of the next page in LibreOffice, where in the PDF what does not fit is dropped.
 - **Page breaks.** The RTF has those of the PDF, and one more in two rare cases: after a table of contents that
@@ -923,7 +924,7 @@ borders, tables with spans and borders, images, footnotes, links and bookmarks. 
 - A decimal tab stop, and a tab leader other than dots.
 - A background color behind a whole paragraph (`Highlight` is behind the words alone), a border with rounded corners or a double line, and a padding
   that differs from side to side. For a box with a background, use `AddSideBySide` with one box, which
-  has a [`Background` and a `Padding`](tables.md#side-by-side-without-a-table), or a text frame where the box has a fixed place on the page.
+  has a [`Background`, a `Padding`](tables.md#side-by-side-without-a-table) and [round corners](tables.md#round-corners-and-gradients), or a text frame where the box has a fixed place on the page.
 - A character that the font does not have is taken from another font only where you give one: see
   [Fonts](fonts.md#characters-from-another-font). Without, it is drawn as the font's box for a missing character, or as `?` in the
   standard fonts, and `doc.Warnings` names it.

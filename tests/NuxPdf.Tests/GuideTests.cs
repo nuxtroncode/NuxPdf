@@ -684,6 +684,16 @@ public static class GuideTests
             Near(190, Assert.Single(page.Fills).Area.Width, "the shaded box");
             Equal(1, page.Texts.Where(text => text.Shown is "Payment" or "Delivery" or "Questions").Select(text => text.Y).Distinct().Count(), "the cards are beside each other");
         },
+        ["RoundCorners"] = run =>
+        {
+            var page = PageContent.WithoutCircles(Assert.Single(run.Open("round-corners.pdf").Pages));
+            var band = Assert.Single(page.Gradients);
+            True(band.Round && band.Area.Width == 468, "the band has round corners and the whole width");
+            Equal((PdfColor.FromHex("#12355B"), PdfColor.FromHex("#1F7A8C")), (band.From, band.To), "its colors");
+            Equal(2, page.Fills.Count(fill => fill.Round), "cells of the header row that are cut off at the corners");
+            Equal(2, page.Shapes.Count, "badges");
+            foreach (var badge in page.Shapes) Near(badge.Area.Height / 2, badge.Points[0].X - badge.Area.X, "the ends are half circles");
+        },
         ["LongTable"] = run => True(run.Open("long-table.pdf").Pages.Count > 3, "200 rows take several pages"),
         ["TableGroups"] = run =>
         {

@@ -549,17 +549,66 @@ public sealed class PdfGraphics : IDisposable
         if (radius < 0)
             throw new ArgumentOutOfRangeException(nameof(radius), radius, string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"The radius of the corners is {radius}, and it has to be 0 or more."));
-        double r = Math.Min(radius, Math.Min(width, height) / 2), k = r * 0.5523;
-        DrawPath(pen, fill, p => p
-            .MoveTo(x + r, y).LineTo(x + width - r, y)
-            .CurveTo(x + width - r + k, y, x + width, y + r - k, x + width, y + r)
-            .LineTo(x + width, y + height - r)
-            .CurveTo(x + width, y + height - r + k, x + width - r + k, y + height, x + width - r, y + height)
-            .LineTo(x + r, y + height)
-            .CurveTo(x + r - k, y + height, x, y + height - r + k, x, y + height - r)
-            .LineTo(x, y + r)
-            .CurveTo(x, y + r - k, x + r - k, y, x + r, y)
-            .Close());
+        DrawPath(pen, fill, p => Rounded(p, x, y, width, height, radius));
+    }
+
+    /// <summary>The path of a rectangle with round corners. Beyond: how far its straight sides are moved out, while the corners stay where they are.</summary>
+    private static void Rounded(PdfPathBuilder p, double x, double y, double width, double height, double radius, double beyond = 0)
+    {
+        double r = Math.Min(radius, Math.Min(width, height) / 2), k = r * 0.5523, right = x + width, bottom = y + height;
+        p.MoveTo(x + r, y);
+        Side(x + r, y - beyond, right - r, y - beyond, right - r, y);
+        p.CurveTo(right - r + k, y, right, y + r - k, right, y + r);
+        Side(right + beyond, y + r, right + beyond, bottom - r, right, bottom - r);
+        p.CurveTo(right, bottom - r + k, right - r + k, bottom, right - r, bottom);
+        Side(right - r, bottom + beyond, x + r, bottom + beyond, x + r, bottom);
+        p.CurveTo(x + r - k, bottom, x, bottom - r + k, x, bottom - r);
+        Side(x - beyond, bottom - r, x - beyond, y + r, x, y + r);
+        p.CurveTo(x, y + r - k, x + r - k, y, x + r, y).Close();
+
+        void Side(double x1, double y1, double x2, double y2, double x3, double y3)
+        {
+            if (beyond > 0) p.LineTo(x1, y1).LineTo(x2, y2);
+            p.LineTo(x3, y3);
+        }
+    }
+
+    /// <summary>
+    /// Draws the background and the border of a box or a text frame. End is the color at the right edge, which the fill changes into from the left
+    /// edge on; null for one color.
+    /// </summary>
+    internal void DrawBox(PdfPen? pen, PdfColor? fill, PdfColor? end, double x, double y, double width, double height, double radius)
+    {
+        using var turn = Begin();
+        // The width is a factor below, and one that is written as 0 is not allowed there.
+        if (fill is { } start && end is { } to && to != start && width >= 0.001)
+        {
+            Save();
+            if (radius > 0) ClipPath(p => Rounded(p, x, y, width, height, radius));
+            else ClipRectangle(x, y, width, height);
+            // The gradient goes from 0 to 1, so that all boxes with the same two colors share one.
+            Transform(width, 0, 0, 1, x, 0);
+            _sb.Append(PdfName.Token(_page.Document.GradientResource(_page, start, to))).Append(" sh\n");
+            Drawn();
+            Restore();
+            if (pen is null) return;
+            fill = null;
+        }
+        if (radius > 0) DrawRoundedRectangle(pen, fill, x, y, width, height, radius);
+        else DrawRectangle(pen, fill, x, y, width, height);
+    }
+
+    /// <summary>
+    /// Cuts off what is drawn until the next <see cref="Restore"/> at the round corners of a rectangle. With sides it is cut off along its
+    /// straight sides too; without, a line along one of them keeps its whole width.
+    /// </summary>
+    internal void ClipCorners(double x, double y, double width, double height, double radius, bool sides) => ClipPath(p => Rounded(p, x, y, width, height, radius, beyond: sides ? 0 : 1000));
+
+    private void ClipPath(Action<PdfPathBuilder> build)
+    {
+        using var turn = Begin();
+        build(new PdfPathBuilder(this, _sb));
+        Op("W n");
     }
 
     /// <summary>

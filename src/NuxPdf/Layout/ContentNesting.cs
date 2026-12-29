@@ -63,6 +63,7 @@ internal static class ContentNesting
             else if (block is SideBySide side)
             {
                 if (depth == MaxDepth) return true;
+                if (side.BoxList.Exists(static box => box is { Background: null, BackgroundEnd: not null })) throw NoStart("box");
                 for (int b = 0; b < side.BoxList.Count; b++)
                     if (TooDeep((side.BoxList[b] ?? throw Missing("Box", b, $"a row of boxes")).BlockList, depth + 1, noNotesIn, ref notes, LayoutEngine.InBox)) return true;
             }
@@ -87,10 +88,14 @@ internal static class ContentNesting
                     throw NotDivided(carries, "blocks that are kept together");
                 if (depth == MaxDepth || TooDeep(kept.Content.BlockList, depth + 1, noNotesIn, ref notes, inside)) return true;
             }
+            else if (block is TextFrame { Background: null, BackgroundEnd: not null }) throw NoStart("text frame");
             else if (block is TextFrame frame && (depth == MaxDepth || TooDeep(frame.Content.BlockList, depth + 1, noNotesIn ?? "a text frame", ref notes))) return true;
         }
         return false;
     }
+
+    private static InvalidOperationException NoStart(string what) =>
+        new($"A {what} has a {nameof(Box.BackgroundEnd)} and no {nameof(Box.Background)}. Set {nameof(Box.Background)} to the color at the left edge.");
 
     private static void CheckTabStops(Paragraph paragraph)
     {

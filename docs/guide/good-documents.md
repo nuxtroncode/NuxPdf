@@ -336,4 +336,4 @@ static void MakeProgram(string file, List<(string Part, List<(string Piece, stri
 ## Not supported
 
 - There are no ready-made themes to choose by name: a look is code, as above, in your project.
-- A background in a `Document` has square corners and one color: no shadows and no gradients. Text does not flow around a picture.
+- A box can have [round corners and a gradient](tables.md#round-corners-and-gradients) from left to right, but no shadow. Text does not flow around a picture.

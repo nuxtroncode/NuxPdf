@@ -131,7 +131,8 @@ doc.Save("frames.pdf");
 - It takes no room in the text. What comes before and after it is laid out as if it were not there.
 - It can hold paragraphs, tables and images, and it can have a `Border`, a `Background`, a `Padding`
   and a `Height`. In a frame that is too narrow for its padding, the padding at the left and the right is
-  smaller, so that the content starts inside the frame.
+  smaller, so that the content starts inside the frame. `CornerRadius` and `BackgroundEnd` give it
+  [round corners and a gradient](tables.md#round-corners-and-gradients), as they do for a box.
 - A frame without a `Height` is as tall as its content. With one, content that is taller runs past the bottom
   edge of the frame, and off the paper if there is much of it: nothing is cut off. `doc.Warnings` then has a
   warning of the kind `TextFrameTooSmall`, with the page, how the text of the frame begins, the height it has

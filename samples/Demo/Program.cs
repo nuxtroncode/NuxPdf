@@ -379,6 +379,7 @@ foreach (var name in new[] { "form.pdf", "form-objstm.pdf" })
     {
         var box = side.AddBox();
         (box.Padding, box.Border, box.Background) = (8, PdfPen.Black(0.5), PdfColor.FromGray(0.95));
+        if (who == "Office") (box.CornerRadius, box.BackgroundEnd) = (12, PdfColor.FromRgb(200, 220, 240));
         box.AddHeading(who, level: 3);
         for (int i = 1; i <= (who == "Office" ? 45 : 4); i++) box.AddParagraph($"{who}, line {i}, from the first box to the next");
     }

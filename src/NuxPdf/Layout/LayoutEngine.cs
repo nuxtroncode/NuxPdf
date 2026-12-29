@@ -343,6 +343,34 @@ internal sealed class RenderContext
     public PdfRect? Clip;
     /// <summary>Frames that were met while content was being cut off. They are drawn once that has ended.</summary>
     public List<FrameFragment> Deferred = new();
+
+    // The boxes with round corners that content being drawn reaches into, from the outside in. Sides: whether it is cut off along the straight sides too.
+    private (PdfRect Box, double Radius, bool Sides)[] _corners = [];
+
+    /// <summary>Draws content that reaches into the round corners of its box. Pictures, the colors and lines of tables and the lines around paragraphs are cut off there. Text is not: none may be lost.</summary>
+    public void WithCorners(PdfRect box, double radius, Action draw, bool sides = false) => DrawWithin([.. _corners, (box, radius, sides)], draw);
+
+    /// <summary>Draws a frame, which has a place of its own on the page: the corners of what it was added to are not around it.</summary>
+    public void WithoutCorners(Action draw) => DrawWithin([], draw);
+
+    private void DrawWithin((PdfRect, double, bool)[] corners, Action draw)
+    {
+        var around = _corners;
+        _corners = corners;
+        draw();
+        _corners = around;
+    }
+
+    /// <summary>Draws something that is cut off at the round corners around it.</summary>
+    public static void CutAtCorners(PdfGraphics g, RenderContext? rc, Action draw)
+    {
+        if (rc is null or { _corners.Length: 0 }) { draw(); return; }
+        g.Save();
+        foreach (var (box, radius, sides) in rc._corners) g.ClipCorners(box.X, box.Y, box.Width, box.Height, radius, sides);
+        draw();
+        g.Restore();
+    }
+
     /// <summary>The warnings of this run, in the order of the pages.</summary>
     public readonly List<LayoutWarning> Warnings = new();
     private readonly Dictionary<LayoutWarningKind, HashSet<object>> _warned = new();
@@ -625,7 +653,7 @@ internal sealed class RuleFragment : Fragment
     public override void Draw(PdfGraphics g, double x, double y, RenderContext? rc)
     {
         if (rc?.Tagged == true) g.BeginArtifact();
-        g.DrawLine(Pen, x, y + Offset, x + Width, y + Offset);
+        RenderContext.CutAtCorners(g, rc, () => g.DrawLine(Pen, x, y + Offset, x + Width, y + Offset));
         if (rc?.Tagged == true) g.EndMarkedContent();
     }
 }
@@ -666,7 +694,7 @@ internal sealed class ImageFragment : PictureFragment
     public required PdfImage Image;
     /// <summary>It has a description, so it is no decoration.</summary>
     public bool Described;
-    protected override void Show(PdfGraphics g, double x, double y, RenderContext? rc) => g.DrawImage(Image, x, y, W, H);
+    protected override void Show(PdfGraphics g, double x, double y, RenderContext? rc) => RenderContext.CutAtCorners(g, rc, () => g.DrawImage(Image, x, y, W, H));
 }
 
 internal sealed class ChartFragment : PictureFragment
@@ -735,8 +763,8 @@ internal sealed class BarcodeFragment : PictureFragment
 /// <summary>A positioned box. It occupies no height in the flow and draws at page coordinates fixed at layout.</summary>
 internal sealed class FrameFragment : Fragment
 {
-    public double X, Y, W, H, Padding;
-    public PdfColor? Background;
+    public double X, Y, W, H, Padding, Radius;
+    public PdfColor? Background, BackgroundEnd;
     public PdfPen? Border;
     public List<Fragment> Children = new();
     /// <summary>The frame in the document.</summary>
@@ -795,28 +823,44 @@ internal sealed class FrameFragment : Fragment
         {
             bool tagged = rc?.Tagged == true;
             if (tagged) g.BeginArtifact();
-            g.DrawRectangle(Border, Background, X, Y, W, H);
+            g.DrawBox(Border, Background, BackgroundEnd, X, Y, W, H, Radius);
             if (tagged) g.EndMarkedContent();
         }
         string? around = rc?.Container;
         bool off = rc?.TextOffPaper == true;    // a frame has a warning of its own, and is not in the room of the row
         double end = rc?.ContentEnd ?? 0;
         if (rc != null) (rc.Container, rc.ContentEnd) = ("a text frame", double.PositiveInfinity);
-        double cy = Y + Padding;
-        for (int i = 0; i < Children.Count; i++)
+        if (rc is null) DrawContent();
+        else rc.WithoutCorners(() =>
         {
-            var c = Children[i];
-            if (c.IsPageBreak) continue;
-            if (i > 0) cy += c.TopSpace;
-            double cx = X + LayoutEngine.SidePadding(Padding, W);
-            if (c is TableRowsFragment { Seen: false }) TableRowsFragment.DrawBackgrounds(TableRowsFragment.From(Children, i, cx, cy), g, rc);
-            c.Draw(g, cx, cy, rc);
-            cy += c.Height;
-        }
+            if (!LayoutEngine.ReachesCorners(Padding, Radius, W, H)) { DrawContent(); return; }
+            // Content that runs past the bottom edge is shown there too: what cuts it off then ends the height of the frame beneath that content,
+            // so that its lower corners are clear of it.
+            double past = ContentBottom - (Y + H), height = past > 0.01 ? H + past + H : H;
+            // Text is drawn over the line around the frame. Pictures and the colors of tables end at its inner edge, or they would cover half of it.
+            double line = Border is null ? 0 : Border.Width / 2;
+            var inside = new PdfRect(X + line, Y + line, Math.Max(0, W - 2 * line), Math.Max(0, height - 2 * line));
+            rc.WithCorners(inside, Math.Max(0, Math.Min(Radius, Math.Min(W, H) / 2) - line), DrawContent, sides: Border != null);
+        });
         if (rc != null) (rc.Container, rc.ContentEnd, rc.TextOffPaper) = (around, end, off);
         if (rc is null) return;
         if (Source.Height != null && ContentBottom is var bottom && bottom > Y + H + 0.01) Warn(rc, Source, bottom, g.Page.Height);
         if (OffPaper.Of(this, g.Page.Width, g.Page.Height, rc.PageBottom) is { Any: true } lost) Warn(rc, lost);
+
+        void DrawContent()
+        {
+            double cy = Y + Padding;
+            for (int i = 0; i < Children.Count; i++)
+            {
+                var c = Children[i];
+                if (c.IsPageBreak) continue;
+                if (i > 0) cy += c.TopSpace;
+                double cx = X + LayoutEngine.SidePadding(Padding, W);
+                if (c is TableRowsFragment { Seen: false }) TableRowsFragment.DrawBackgrounds(TableRowsFragment.From(Children, i, cx, cy), g, rc);
+                c.Draw(g, cx, cy, rc);
+                cy += c.Height;
+            }
+        }
     }
 
     /// <summary>Records that the content ends at <paramref name="bottom"/>, beneath the bottom edge of the frame.</summary>
@@ -1497,6 +1541,18 @@ internal sealed class BorderedParagraphFragment : Fragment
             // The lines are decoration; a screen reader must not meet them as content of the paragraph.
             bool tagged = rc?.Tagged == true;
             if (tagged) g.BeginArtifact();
+            RenderContext.CutAtCorners(g, rc, DrawLines);
+            if (tagged) g.EndMarkedContent();
+        }
+        double lineTop = y + TopRoom;
+        foreach (var line in Lines)
+        {
+            line.Draw(g, x, lineTop, rc);
+            lineTop += line.Height;
+        }
+
+        void DrawLines()
+        {
             // Each line lies inside the box, its outer edge on the edge of the box.
             if (Borders.OnePen(Left, topPen, Right, bottomPen))
             {
@@ -1511,13 +1567,6 @@ internal sealed class BorderedParagraphFragment : Fragment
                 if (Left != null) { double at = left + Paragraph.BorderWidth(Left) / 2; g.DrawLine(Left, at, top, at, bottom); }
                 if (Right != null) { double at = right - Paragraph.BorderWidth(Right) / 2; g.DrawLine(Right, at, top, at, bottom); }
             }
-            if (tagged) g.EndMarkedContent();
-        }
-        double lineTop = y + TopRoom;
-        foreach (var line in Lines)
-        {
-            line.Draw(g, x, lineTop, rc);
-            lineTop += line.Height;
         }
     }
 }
@@ -1626,7 +1675,7 @@ internal abstract class TableRowsFragment : Fragment
         if (!rows.Exists(static at => at.Row.HasBackground)) return;
         bool tagged = rc?.Tagged == true;
         if (tagged) g.BeginArtifact();
-        foreach (var (row, x, y) in rows) row.DrawBackground(g, x, y);
+        RenderContext.CutAtCorners(g, rc, () => { foreach (var (row, x, y) in rows) row.DrawBackground(g, x, y); });
         if (tagged) g.EndMarkedContent();
     }
 
@@ -1653,6 +1702,10 @@ internal sealed class RowFragment : TableRowsFragment
         /// <summary>The padding of a <see cref="Box"/>, beside that of the row, on every side and in each of its parts.</summary>
         public double Padding;
         public PdfColor? Background;
+        /// <summary>The color at the right edge of a <see cref="Box"/>, and the radius of its corners.</summary>
+        public PdfColor? BackgroundEnd;
+        public double Radius;
+        public bool ReachesCorners => LayoutEngine.ReachesCorners(Padding, Radius, Width, Height);
         public VerticalAlignment VAlign;
         public Borders? Borders;
         /// <summary>The borders in place of those where the row starts a part of the table (<see cref="StartsPart"/>); null for the same.</summary>
@@ -2051,7 +2104,7 @@ internal sealed class RowFragment : TableRowsFragment
         SplitEagerly = SplitEagerly, Height = Height, InGroup = InGroup, Cells = new List<CellBox>(Cells),
     };
 
-    internal static CellBox CloneBox(CellBox c) => new() { X = c.X, Width = c.Width, Padding = c.Padding, Background = c.Background, VAlign = VerticalAlignment.Top, Borders = c.Borders, BordersAtStart = c.BordersAtStart, Tag = c.Tag };
+    internal static CellBox CloneBox(CellBox c) => new() { X = c.X, Width = c.Width, Padding = c.Padding, Radius = c.Radius, Background = c.Background, BackgroundEnd = c.BackgroundEnd, VAlign = VerticalAlignment.Top, Borders = c.Borders, BordersAtStart = c.BordersAtStart, Tag = c.Tag };
 
     internal override void StartsPart()
     {
@@ -2296,16 +2349,16 @@ internal sealed class RowFragment : TableRowsFragment
     {
         rows.Add((this, x, y));
         _seen = true;
-        // What is cut off at the edge of its cell is drawn with its cell, backgrounds too.
+        // What is cut off at the edge or the corners of its cell is drawn with its cell, backgrounds too.
         foreach (var c in Cells)
-            if (!c.Clipped && c.Content.Count > 0 && c.Content[0] is TableRowsFragment)
+            if (!c.Clipped && !c.ReachesCorners && c.Content.Count > 0 && c.Content[0] is TableRowsFragment)
                 AddRows(From(c.Content, 0, x + c.X + LayoutEngine.SidePadding(Padding + c.Padding, c.Width), ContentTop(c, y, rc)), rows, rc);
     }
 
     internal void DrawBackground(PdfGraphics g, double x, double y)
     {
         foreach (var c in Cells)
-            if (c.Background is { } bg) g.DrawRectangle(null, bg, x + c.X, y, c.Width, c.Height);
+            if (c.Background is { } bg) g.DrawBox(null, bg, c.BackgroundEnd, x + c.X, y, c.Width, c.Height, c.Radius);
     }
 
     // Joined rows are kept above the bottom of the page wherever they are drawn.
@@ -2339,6 +2392,7 @@ internal sealed class RowFragment : TableRowsFragment
         {
             double cy = ContentTop(c, y, rc);
             if (c.Clipped) DrawClipped(c, g, x, y, cy, rc);
+            else if (rc != null && c.ReachesCorners) rc.WithCorners(new PdfRect(x + c.X, y, c.Width, c.Height), c.Radius, () => DrawContent(c, g, x, cy, rc));
             else DrawContent(c, g, x, cy, rc);
         }
         if (rc?.TextOffPaper == true && Source != null)
@@ -2350,13 +2404,19 @@ internal sealed class RowFragment : TableRowsFragment
         if (Cells.Any(c => c.Borders != null))
         {
             if (tagged) g.BeginArtifact();
+            RenderContext.CutAtCorners(g, rc, DrawBorders);
+            if (tagged) g.EndMarkedContent();
+        }
+
+        void DrawBorders()
+        {
             foreach (var c in Cells)
             {
                 if (c.Borders is not { } b) continue;
                 double l = x + c.X, r = l + c.Width, t = y, bt = y + c.Height;
                 if (Borders.OnePen(b.Left, b.Top, b.Right, b.Bottom))
                 {
-                    g.DrawRectangle(b.Left, null, l, t, c.Width, c.Height);
+                    g.DrawBox(b.Left, null, null, l, t, c.Width, c.Height, c.Radius);
                     continue;
                 }
                 if (b.Top != null) g.DrawLine(b.Top, l, t, r, t);
@@ -2364,7 +2424,6 @@ internal sealed class RowFragment : TableRowsFragment
                 if (b.Left != null) g.DrawLine(b.Left, l, t, l, bt);
                 if (b.Right != null) g.DrawLine(b.Right, r, t, r, bt);
             }
-            if (tagged) g.EndMarkedContent();
         }
     }
 }
@@ -2731,6 +2790,13 @@ internal static partial class LayoutEngine
     /// <summary>The least part of its height that an image keeps where it is made smaller for what is kept above it.</summary>
     private const double LeastImageShare = 0.75;
 
+    /// <summary>Whether content that starts at the padding is not clear of round corners: its own corner is farther from the middle of the curve than the radius.</summary>
+    internal static bool ReachesCorners(double padding, double radius, double width, double height)
+    {
+        double r = Math.Min(radius, Math.Min(width, height) / 2), across = r - SidePadding(padding, width), down = r - padding;
+        return across > 0 && down > 0 && across * across + down * down > r * r;
+    }
+
     private static FrameFragment LayoutFrame(TextFrame tf, double flowWidth, LayoutContext ctx, ResolvedStyle style, PdfStructureElement? parent)
     {
         var setup = ctx.Setup ?? ctx.Document?.PageSetup ?? new PageSetup();
@@ -2749,7 +2815,7 @@ internal static partial class LayoutEngine
         double content = 0;
         for (int i = 0; i < children.Count; i++) content += (i > 0 ? children[i].TopSpace : 0) + children[i].Height;
         if (children.Count > 0) content -= children[^1].TrailingSpace;
-        return new FrameFragment { X = x, Y = y, W = w, H = tf.Height ?? content + 2 * pad, Padding = pad, Background = tf.Background, Border = tf.Border, Children = children, Source = tf };
+        return new FrameFragment { X = x, Y = y, W = w, H = tf.Height ?? content + 2 * pad, Padding = pad, Radius = tf.CornerRadius, Background = tf.Background, BackgroundEnd = tf.BackgroundEnd, Border = tf.Border, Children = children, Source = tf };
     }
 
     // ---- table of contents ----------------------------------------------------------------
@@ -3982,6 +4048,8 @@ internal static partial class LayoutEngine
                     // A box is a group, which a screen reader does not announce. One without content, as a gap is, has no tag.
                     Tag = t.Boxes is null ? frag.RowTag?.AddChild(isHeader ? "TH" : "TD") : cell?.BlockList.Count > 0 ? parent?.AddChild("Div") : null,
                     Padding = cell?.OwnPadding ?? 0,
+                    Radius = cell?.OwnRadius ?? 0,
+                    BackgroundEnd = cell?.OwnBackgroundEnd,
                 };
                 double padding = t.CellPadding + box.Padding;
                 if (box.Tag != null && t.Boxes is null) box.Tag.OwnAttributes = TableAttributes(isHeader, span, rowSpan);

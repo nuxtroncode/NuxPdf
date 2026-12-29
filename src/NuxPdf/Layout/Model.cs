@@ -1682,9 +1682,21 @@ public sealed class TextFrame : Block
     /// <summary>The color the frame is filled with, behind its content; null, the default, leaves it open.</summary>
     public PdfColor? Background { get; set; }
     /// <summary>
+    /// The color at the right edge, which <see cref="Background"/> changes into from the left edge on. Null, the default, for one color. A frame that has it without a
+    /// <see cref="Background"/> is refused with an <see cref="InvalidOperationException"/> when the document is laid out.
+    /// </summary>
+    public PdfColor? BackgroundEnd { get; set; }
+    /// <summary>
     /// The pen for a line around the frame, drawn with its middle on the edge; null, the default, for none.
     /// </summary>
     public PdfPen? Border { get; set; }
+    /// <summary>
+    /// The radius of the four corners in points. The default is 0, for square corners. More than half of the shorter side counts as half of it. Where the padding is too
+    /// small to keep the content out of the corners, pictures, the colors and lines of a table and the lines of paragraphs are cut off there. Text is not.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is below 0, larger than 2,147,483,647 or not a number.</exception>
+    public double CornerRadius { get => _cornerRadius; set => _cornerRadius = GivenNumber.Size(value, "The radius of the corners of a text frame", nameof(value)); }
+    private double _cornerRadius;
     /// <summary>
     /// Space between the frame's edges and its content, on all four sides, in points. At the left and the right it is
     /// smaller in a frame that is too narrow for it, so that the content starts inside the frame.
@@ -1861,6 +1873,9 @@ public sealed class TableCell : BlockContainer
     /// <summary>A cell that stands for a <see cref="Box"/>: it holds the list of its blocks, and has its padding.</summary>
     internal TableCell(List<Block> blocks, double padding) : base(blocks) => OwnPadding = padding;
     internal readonly double OwnPadding;
+    /// <summary>The radius of the corners and the second color of a <see cref="Box"/>.</summary>
+    internal double OwnRadius;
+    internal PdfColor? OwnBackgroundEnd;
 
     /// <summary>Number of columns the cell covers: 1 to 1,000, the most columns a table has.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The number is below 1 or above 1,000.</exception>

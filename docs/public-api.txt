@@ -68,7 +68,9 @@ NuxPdf.Layout.Borders.Top: PdfPen? { get; set; }
 NuxPdf.Layout.Borders.new()
 NuxPdf.Layout.Borders: sealed class, in NuxPdf
 NuxPdf.Layout.Box.Background: PdfColor? { get; set; }
+NuxPdf.Layout.Box.BackgroundEnd: PdfColor? { get; set; }
 NuxPdf.Layout.Box.Border: PdfPen? { get; set; }
+NuxPdf.Layout.Box.CornerRadius: double { get; set; }
 NuxPdf.Layout.Box.Padding: double { get; set; }
 NuxPdf.Layout.Box.VerticalAlignment: VerticalAlignment { get; set; }
 NuxPdf.Layout.Box.Width: double? { get; set; }
@@ -454,8 +456,10 @@ NuxPdf.Layout.TextFrame.AddQrCode(string text, double? width = null, string? alt
 NuxPdf.Layout.TextFrame.AddTable(): Table
 NuxPdf.Layout.TextFrame.AddTable<T>(CultureInfo culture): Table<T>
 NuxPdf.Layout.TextFrame.Background: PdfColor? { get; set; }
+NuxPdf.Layout.TextFrame.BackgroundEnd: PdfColor? { get; set; }
 NuxPdf.Layout.TextFrame.Border: PdfPen? { get; set; }
 NuxPdf.Layout.TextFrame.Content: BlockContainer { get; }
+NuxPdf.Layout.TextFrame.CornerRadius: double { get; set; }
 NuxPdf.Layout.TextFrame.Height: double? { get; set; }
 NuxPdf.Layout.TextFrame.HorizontalReference: FrameReference { get; set; }
 NuxPdf.Layout.TextFrame.Left: double { get; set; }

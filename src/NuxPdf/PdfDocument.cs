@@ -1825,6 +1825,31 @@ public sealed partial class PdfDocument : IDisposable
         return Register(page, "ExtGState", "UbG", gsRef);
     }
 
+    private readonly Dictionary<(PdfColor, PdfColor), PdfRef> _gradients = new();
+
+    /// <summary>A shading that goes from one color at 0 to another at 1, across. Nothing in it is transparent.</summary>
+    internal string GradientResource(PdfPage page, PdfColor from, PdfColor to)
+    {
+        if (!_gradients.TryGetValue((from, to), out var shading))
+        {
+            var function = new PdfDictionary();
+            function.Set("FunctionType", 2L);
+            function["Domain"] = new PdfArray(0, 1);
+            function["C0"] = new PdfArray(from.R, from.G, from.B);
+            function["C1"] = new PdfArray(to.R, to.G, to.B);
+            function.Set("N", 1L);
+            var gradient = new PdfDictionary();
+            gradient.Set("ShadingType", 2L);
+            gradient.Set("ColorSpace", "DeviceRGB");
+            gradient["Coords"] = new PdfArray(0, 0, 1, 0);
+            gradient["Function"] = function;
+            // It goes on past both ends, so that no viewer leaves a thin line open at an edge that is between two dots.
+            gradient["Extend"] = new PdfArray { PdfBool.True, PdfBool.True };
+            _gradients[(from, to)] = shading = new PdfRef(gradient);
+        }
+        return Register(page, "Shading", "UbS", shading);
+    }
+
     internal void FlushGraphics() { foreach (var p in _pages) p.Flush(); }
 
     // ---- saving ---------------------------------------------------------------------------
