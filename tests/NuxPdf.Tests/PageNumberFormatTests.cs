@@ -187,7 +187,7 @@ public static class PageNumberFormatTests
     private static readonly PdfColor Count = PdfColor.FromRgb(255, 0, 0), InAll = PdfColor.FromRgb(254, 0, 0), Own = PdfColor.FromRgb(0, 255, 0), Place = PdfColor.FromRgb(0, 254, 0), Reference = PdfColor.FromRgb(0, 0, 255);
 
     /// <summary>A document whose text, tables and footers are full of numbers, each kind in a color of its own.</summary>
-    private static Document Numbered(Random r, double width, int highest)
+    private static Document Numbered(Random r, double width, int highest, bool own)
     {
         var doc = new Document { Font = r.Next(2) == 0 ? PdfFontFamily.Helvetica : PdfFontFamily.Tinos, FontSize = 8 + r.Next(6), Tagged = false };
         doc.PageSetup = new PageSetup { Size = new PageSize(width + r.Next(250), 150 + r.Next(300)), Margins = new Margins(20) };
@@ -198,6 +198,9 @@ public static class PageNumberFormatTests
             if (s == 1 || r.Next(5) > 0) section.PageNumberFormat = Formats[r.Next(Formats.Length)];
             if (r.Next(4) == 0) section.FirstPageNumber = 1 + r.Next(highest);
             if (r.Next(2) == 0) Numbers(section.Footer.AddParagraph("p "), 2, own: false);
+            if (own)
+                foreach (var part in new[] { section.FirstPageHeader, section.FirstPageFooter, section.EvenPageHeader, section.EvenPageFooter, section.LastPageHeader, section.LastPageFooter })
+                    if (r.Next(2) == 0) Numbers(part.AddParagraph(Words(r.Next(20)) + " "), 1 + r.Next(3), own: false);
             for (int b = 10 + r.Next(150); b > 0; b--)
                 switch (r.Next(12))
                 {
@@ -249,15 +252,17 @@ public static class PageNumberFormatTests
     /// </summary>
     [Theory]
     [InlineData(300, 60)]
+    [InlineData(500, 60, true)]
     [InlineData(150, 900)]
-    [InlineData(300, 60, true)]
-    public static void EachNumberIsRightAndSoIsTheSpaceBesideIt(double width, int highest, bool mixed = false)
+    [InlineData(300, 60, false, true)]
+    [InlineData(500, 60, true, true)]
+    public static void EachNumberIsRightAndSoIsTheSpaceBesideIt(double width, int highest, bool ownHeaders = false, bool mixed = false)
     {
         bool narrow = width < 300;
         int numbers = 0, longDocuments = 0;
-        for (int seed = 0; seed < LongRun.Cases(narrow ? 40 : 120); seed++)
+        for (int seed = 0; seed < LongRun.Cases(narrow || ownHeaders ? 40 : 120); seed++)
         {
-            var doc = Numbered(new Random(237_000 + seed), width, highest);
+            var doc = Numbered(new Random(237_000 + seed), width, highest, ownHeaders);
             if (mixed) Mix(doc, new Random(seed));
             int passes = 0;
             IReadOnlyList<Document.PageRecord> pages = [];
@@ -287,11 +292,11 @@ public static class PageNumberFormatTests
                     }
                 }
         }
-        True(LongRun.Quick || numbers > 20_000 && longDocuments > 15, $"{numbers} numbers, {longDocuments} long documents");
+        True(LongRun.Quick || ownHeaders || numbers > 20_000 && longDocuments > 15, $"{numbers} numbers, {longDocuments} long documents");
     }
 
     /// <summary>Puts blocks of the text into groups that stay together and into boxes side by side, and shortens some of the text.</summary>
-    private static void Mix(Document doc, Random r)
+    internal static void Mix(Document doc, Random r, bool shortened = true)
     {
         foreach (var section in doc.Sections)
         {
@@ -299,13 +304,20 @@ public static class PageNumberFormatTests
             section.Blocks.Clear();
             for (int i = 0; i < blocks.Count;)
             {
+                if (!shortened && r.Next(12) == 0) section.AddPageBreak(unlessRoomFor: r.Next(400));
+                // Sums cannot be carried out of a group or a box.
+                if (blocks[i] is Table { CarriedForwardRow: not null })
+                {
+                    section.Blocks.Add(blocks[i++]);
+                    continue;
+                }
                 BlockContainer to = section;
                 int count = 1;
                 if (r.Next(4) == 0) (to, count) = (section.AddKeepTogether(), 1 + r.Next(5));
                 if (r.Next(4) == 0) to = to.AddSideBySide().AddBox();
-                for (; count > 0 && i < blocks.Count; count--, i++)
+                for (; count > 0 && i < blocks.Count && blocks[i] is not Table { CarriedForwardRow: not null }; count--, i++)
                 {
-                    if (blocks[i] is Paragraph { Bookmark: null } text && r.Next(3) == 0) text.MaxLines = 1 + r.Next(3);
+                    if (shortened && blocks[i] is Paragraph { Bookmark: null } text && r.Next(3) == 0) text.MaxLines = 1 + r.Next(3);
                     to.Blocks.Add(blocks[i]);
                 }
             }

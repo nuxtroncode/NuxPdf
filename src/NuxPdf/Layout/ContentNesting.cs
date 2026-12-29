@@ -25,8 +25,10 @@ internal static class ContentNesting
         {
             if (document.SectionList[i] is not { } section) throw Missing("Section", i, $"the document");
             if (TooDeep(section.Header.BlockList, 0, "a header", ref notes)) throw Refusal(section.Header, "header", i + 1);
+            foreach (var own in section.OwnHeaders) if (TooDeep(own.BlockList, 0, "a header", ref notes)) throw Refusal(own, "header", i + 1);
             if (TooDeep(section.BlockList, 0, null, ref notes)) throw Refusal(section, "text", i + 1);
             if (TooDeep(section.Footer.BlockList, 0, "a footer", ref notes)) throw Refusal(section.Footer, "footer", i + 1);
+            foreach (var own in section.OwnFooters) if (TooDeep(own.BlockList, 0, "a footer", ref notes)) throw Refusal(own, "footer", i + 1);
         }
         return notes;
     }

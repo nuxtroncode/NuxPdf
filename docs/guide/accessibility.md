@@ -118,7 +118,8 @@ of all, or save the merged file without it. A file that is saved as PDF/UA can b
 - A row that has no cell of its own, because cells joined from the rows above cover all of it, is no row for a screen
   reader: the cells that cover it are tagged as joined over one row fewer.
 - Headers, footers, borders, backgrounds and the dots before a page number are marked as decoration,
-  so a screen reader skips them.
+  so a screen reader skips them. Two are read, as they are there once: the [header of the first page](page-setup.md#another-header-or-footer-on-the-first-page-on-even-pages-or-on-the-last-page)
+  of a section, before its text, and the footer of the last page, after it.
 - A link in a header or a footer has a tag all the same, as every link must. The same link on all pages has one, after the
   content of the document, so that it is not read on every page.
 - The language, the title and the metadata of the document are written.

@@ -2512,7 +2512,7 @@ public sealed class Section : BlockContainer
     /// The numbers start again at 1 in a section that sets this, or at its <see cref="FirstPageNumber"/>. Null, as it is unless it is
     /// set, goes on as the section before it, and with a <see cref="FirstPageNumber"/> it is 1, 2, 3.
     /// </summary>
-    /// <exception cref="ArgumentException">The value does not end with 1, i, I, a or A, or has a space, a letter right before a letter, or a digit before the 1.</exception>
+    /// <exception cref="ArgumentException">The value does not end with 1, i, I, a or A, or has a space, a character that shows nothing, a letter right before a letter, or a digit before the 1.</exception>
     public string? PageNumberFormat
     {
         get => _pageNumberFormat;
@@ -2533,19 +2533,55 @@ public sealed class Section : BlockContainer
     internal PageSetup? OwnPageSetup => Volatile.Read(ref _pageSetup);
 
     /// <summary>
-    /// What is shown at the top of every page of the section, starting <see cref="PageSetup.HeaderDistance"/> from
+    /// What is shown at the top of every page of the section that has no header of its own (<see cref="FirstPageHeader"/>, <see cref="EvenPageHeader"/>, <see cref="LastPageHeader"/>), starting <see cref="PageSetup.HeaderDistance"/> from
     /// the edge of the paper. The text begins lower on the page when the header reaches past the top margin.
     /// Where that would leave it less than a line, it gets a third of the height between the margins and is drawn
     /// over what is too tall: <see cref="Document.Warnings"/> says so.
     /// </summary>
     public BlockContainer Header { get; }
     /// <summary>
-    /// What is shown at the bottom of every page of the section, ending <see cref="PageSetup.FooterDistance"/> from
+    /// What is shown at the bottom of every page of the section that has no footer of its own (<see cref="FirstPageFooter"/>, <see cref="EvenPageFooter"/>, <see cref="LastPageFooter"/>), ending <see cref="PageSetup.FooterDistance"/> from
     /// the edge of the paper. The text ends higher on the page when the footer reaches past the bottom margin.
     /// Where that would leave it less than a line, it gets a third of the height between the margins and is drawn
     /// over what is too tall: <see cref="Document.Warnings"/> says so.
     /// </summary>
     public BlockContainer Footer { get; }
+
+    /// <summary>
+    /// The header of the first page of the section, in place of <see cref="Header"/>: a letterhead. While nothing is added to it that page has the
+    /// same header as the others. For a first page without a header add an empty paragraph. In a tagged document it is read before the text.
+    /// </summary>
+    public BlockContainer FirstPageHeader { get; }
+    /// <summary>The footer of the first page of the section, in place of <see cref="Footer"/>. While nothing is added to it that page has the same as the others.</summary>
+    public BlockContainer FirstPageFooter { get; }
+    /// <summary>The header of the pages with an even number, in place of <see cref="Header"/>, for paper that is printed on both sides. While nothing is added to it they have the same as the others.</summary>
+    public BlockContainer EvenPageHeader { get; }
+    /// <summary>The footer of the pages with an even number, in place of <see cref="Footer"/>. While nothing is added to it they have the same as the others.</summary>
+    public BlockContainer EvenPageFooter { get; }
+    /// <summary>The header of the last page of the section, in place of <see cref="Header"/>. While nothing is added to it that page has the same as the others.</summary>
+    public BlockContainer LastPageHeader { get; }
+    /// <summary>
+    /// The footer of the last page of the section, in place of <see cref="Footer"/>: terms, or a signature. While nothing is added to it that page has the
+    /// same as the others. The last page is the one the text ends on. Where the text there leaves no room for this footer, the end of the text goes
+    /// on to one more page, which is the last then. In a tagged document it is read after the text.
+    /// </summary>
+    public BlockContainer LastPageFooter { get; }
+
+    /// <summary>Whether any page has a header or a footer of its own, and whether the last one has.</summary>
+    internal bool HasOwnPages => HasOwnLast || FirstPageHeader.BlockList.Count + FirstPageFooter.BlockList.Count + EvenPageHeader.BlockList.Count + EvenPageFooter.BlockList.Count > 0;
+    internal bool HasOwnLast => LastPageHeader.BlockList.Count + LastPageFooter.BlockList.Count > 0;
+
+    /// <summary>The header of a page. On one that is first and last at once that of the first page counts, and of the footers that of the last.</summary>
+    internal BlockContainer HeaderOn(bool first, bool last, bool even) =>
+        first && FirstPageHeader.BlockList.Count > 0 ? FirstPageHeader : last && LastPageHeader.BlockList.Count > 0 ? LastPageHeader : even && EvenPageHeader.BlockList.Count > 0 ? EvenPageHeader : Header;
+    internal BlockContainer FooterOn(bool first, bool last, bool even) =>
+        last && LastPageFooter.BlockList.Count > 0 ? LastPageFooter : first && FirstPageFooter.BlockList.Count > 0 ? FirstPageFooter : even && EvenPageFooter.BlockList.Count > 0 ? EvenPageFooter : Footer;
+    /// <summary>Which pages a header or a footer is for, in a warning; nothing for the ordinary ones.</summary>
+    internal string PagesOf(BlockContainer part) =>
+        part == FirstPageHeader || part == FirstPageFooter ? "the first page of " : part == EvenPageHeader || part == EvenPageFooter ? "the even pages of " : part == LastPageHeader || part == LastPageFooter ? "the last page of " : "";
+    /// <summary>The headers and the footers that are not the ordinary ones.</summary>
+    internal IEnumerable<BlockContainer> OwnHeaders => [FirstPageHeader, EvenPageHeader, LastPageHeader];
+    internal IEnumerable<BlockContainer> OwnFooters => [FirstPageFooter, EvenPageFooter, LastPageFooter];
 
     /// <summary>The document the section was made by, or null for a section that was put into a list of sections directly.</summary>
     internal Document? Document;
@@ -2558,5 +2594,11 @@ public sealed class Section : BlockContainer
     {
         Header = new BlockContainer { PartOf = this };
         Footer = new BlockContainer { PartOf = this };
+        FirstPageHeader = new BlockContainer { PartOf = this };
+        FirstPageFooter = new BlockContainer { PartOf = this };
+        EvenPageHeader = new BlockContainer { PartOf = this };
+        EvenPageFooter = new BlockContainer { PartOf = this };
+        LastPageHeader = new BlockContainer { PartOf = this };
+        LastPageFooter = new BlockContainer { PartOf = this };
     }
 }

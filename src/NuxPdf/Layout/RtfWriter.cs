@@ -174,6 +174,7 @@ internal sealed class RtfWriter
         {
             FindBookmarks(section.Header.BlockList, false);
             FindBookmarks(section.Footer.BlockList, false);
+            foreach (var own in section.OwnHeaders.Concat(section.OwnFooters)) FindBookmarks(own.BlockList, false);
         }
         PageNumberFormat? numbers = null;
         foreach (var section in _doc.SectionList)
@@ -182,6 +183,8 @@ internal sealed class RtfWriter
             _prefix = numbers?.Prefix ?? "";
             FindBookmarks(section.BlockList, true);
         }
+        // Left and right pages are a setting of the whole file in RTF: every section has its header and its footer twice then.
+        bool facing = _doc.SectionList.Exists(section => section.EvenPageHeader.BlockList.Count + section.EvenPageFooter.BlockList.Count > 0);
         numbers = null;
         var body = new RtfText();
         bool anyHeader = false, anyFooter = false; // a section before this one wrote one
@@ -208,20 +211,44 @@ internal sealed class RtfWriter
             if (setup.Landscape) body.Append("\\lndscpsxn");
             if (section.StartsAt is { } number) body.Append("\\pgnrestart\\pgnstarts").Append(number);
             if (numbers != null) body.Append(numbers.Kind switch { 'i' => "\\pgnlcrm", 'I' => "\\pgnucrm", 'a' => "\\pgnlcltr", 'A' => "\\pgnucltr", _ => "\\pgndec" });
+            bool ownFirst = section.FirstPageHeader.BlockList.Count + section.FirstPageFooter.BlockList.Count > 0;
+            if (ownFirst) body.Append("\\titlepg");
             body.Append("\\marglsxn").Append(Twips(setup.Margins.Left)).Append("\\margrsxn").Append(Twips(setup.Margins.Right))
                 .Append("\\margtsxn").Append(Twips(setup.Margins.Top)).Append("\\margbsxn").Append(Twips(setup.Margins.Bottom))
                 .Append("\\headery").Append(Twips(endsHeader ? DistanceOfNothing(setup.HeaderDistance, setup.Margins.Top) : setup.HeaderDistance))
                 .Append("\\footery").Append(Twips(endsFooter ? DistanceOfNothing(setup.FooterDistance, setup.Margins.Bottom) : setup.FooterDistance)).Append('\n');
-            if (endsHeader) body.Append("{\\header ").Append(EmptyParagraph).Append("}\n");
+            if (facing)
+            {
+                Furniture("headerr", section.Header);
+                Furniture("headerl", section.HeaderOn(false, false, even: true));
+                Furniture("footerr", section.Footer);
+                Furniture("footerl", section.FooterOn(false, false, even: true));
+            }
+            else if (endsHeader) body.Append("{\\header ").Append(EmptyParagraph).Append("}\n");
             else if (section.Header.BlockList.Count > 0) body.Append("{\\header ").Append(header).Append("}\n");
-            if (endsFooter) body.Append("{\\footer ").Append(EmptyParagraph).Append("}\n");
+            if (facing) { }
+            else if (endsFooter) body.Append("{\\footer ").Append(EmptyParagraph).Append("}\n");
             else if (section.Footer.BlockList.Count > 0) body.Append("{\\footer ").Append(footer).Append("}\n");
+            if (ownFirst)
+            {
+                Furniture("headerf", section.HeaderOn(true, false, section.StartsAt % 2 == 0));
+                Furniture("footerf", section.FooterOn(true, false, section.StartsAt % 2 == 0));
+            }
+            void Furniture(string word, BlockContainer content)
+            {
+                var text = HeaderOrFooter(content, baseStyle, width);
+                body.Append("{\\").Append(word).Append(' ');
+                if (text.IsEmpty) body.Append(EmptyParagraph); else body.Append(text);
+                body.Append("}\n");
+            }
             _pageIsEmpty = _pagesBreak = true;
             _pageIsFull = false;
             _firstPageIsBlank = i > 0;
             _inText = true;
             int start = body.Length;
             Blocks(body, section.BlockList, baseStyle, width, 0, null);
+            // No word processor knows a footer of the last page: it stands beneath the text.
+            Blocks(body, section.LastPageFooter.BlockList, baseStyle, width, 0, null);
             ShowFirstPage(body);
             WriteBreak(body);
             _pagesBreak = _inText = false;
@@ -280,7 +307,7 @@ internal sealed class RtfWriter
         // By the specification this word is not used where portrait and landscape sections are mixed: each has its own.
         if (first.Landscape && _doc.SectionList.TrueForAll(section => (section.OwnPageSetup ?? _doc.PageSetup).Landscape)) sb.Append("\\landscape");
         sb.Append("\\margl").Append(Twips(first.Margins.Left)).Append("\\margr").Append(Twips(first.Margins.Right))
-          .Append("\\margt").Append(Twips(first.Margins.Top)).Append("\\margb").Append(Twips(first.Margins.Bottom)).Append("\\widowctrl").Append(_notes.Count > 0 ? "\\ftnbj\n" : "\n");
+          .Append("\\margt").Append(Twips(first.Margins.Top)).Append("\\margb").Append(Twips(first.Margins.Bottom)).Append("\\widowctrl").Append(_notes.Count > 0 ? "\\ftnbj" : "").Append(facing ? "\\facingp\n" : "\n");
         sb.Append(body).Append("}\n");
         return sb.ToString();
     }

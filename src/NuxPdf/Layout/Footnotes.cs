@@ -113,6 +113,23 @@ internal sealed class PageFoot(LayoutContext ctx, double left, double width)
         return true;
     }
 
+    /// <summary>Gives the page another top and bottom: the notes stand at that foot from now on.</summary>
+    public void Move(double top, double bottom)
+    {
+        (_top, _bottom) = (top, bottom);
+        Floor = FloorFor(_height);
+    }
+
+    /// <summary>Whether the text of the page has room above its notes with another top and bottom, where it ends there.</summary>
+    public bool HasRoom(double top, double bottom, double end)
+    {
+        var (top0, bottom0) = (_top, _bottom);
+        Move(top, bottom);
+        bool has = !(end > Floor + 0.01);
+        Move(top0, bottom0);
+        return has;
+    }
+
     private void Put(NoteLine line, bool repeated)
     {
         _height += (_lines.Count == 0 ? Gap : 0) + line.Height;

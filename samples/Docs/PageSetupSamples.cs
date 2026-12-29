@@ -44,6 +44,52 @@ public static class PageSetupSamples
         #endregion
     }
 
+    public static void LetterheadAndTerms()
+    {
+        #region Sample: LetterheadAndTerms
+        var doc = new Document { Title = "Quotation 2027-0113" };
+        var letter = doc.AddSection();
+
+        // Only on the first page.
+        letter.FirstPageHeader.AddHeading("Northwind Traders");
+        letter.FirstPageHeader.AddParagraph("12 Harbor Street, Portland");
+        // On the pages after it.
+        letter.Header.AddParagraph("Northwind Traders, quotation 2027-0113");
+
+        letter.Footer.AddParagraph("Page ").AddPageNumber().AddText(" of ").AddPageCount();
+        // Only on the last page. It takes the place of the footer, so the page number is in it too.
+        letter.LastPageFooter.AddParagraph("Terms: this quotation is valid for 30 days. Payment is due 14 days after delivery.");
+        letter.LastPageFooter.AddParagraph("Page ").AddPageNumber().AddText(" of ").AddPageCount();
+
+        for (int i = 1; i <= 50; i++) letter.AddParagraph($"Item {i} of the quotation.");
+
+        doc.Save("quotation.pdf");
+        #endregion
+    }
+
+    public static void LeftAndRightPages()
+    {
+        #region Sample: LeftAndRightPages
+        var doc = new Document { Title = "Printed on both sides" };
+        var section = doc.AddSection();
+
+        // On pages 1, 3, 5: the number on the right. On pages 2, 4, 6: on the left.
+        section.Footer.AddParagraph().AddPageNumber().Alignment = TextAlignment.Right;
+        section.EvenPageFooter.AddParagraph().AddPageNumber();
+
+        // A title page without a header and a footer: one that is empty stays empty with an empty paragraph.
+        section.Header.AddParagraph("Annual report");
+        section.FirstPageHeader.AddParagraph();
+        section.FirstPageFooter.AddParagraph();
+
+        section.AddHeading("Annual report");
+        section.AddPageBreak();
+        for (int i = 1; i <= 80; i++) section.AddParagraph($"Paragraph {i} of the report.");
+
+        doc.Save("both-sides.pdf");
+        #endregion
+    }
+
     public static void PageNumbersThatStartAgain()
     {
         #region Sample: PageNumbersThatStartAgain

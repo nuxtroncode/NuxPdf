@@ -392,15 +392,16 @@ public static class GuideMistakeTests
         Throws<InvalidOperationException>(() => doc.Render());
     }
 
-    [Fact, Row("That a row has a property that makes it a header row, that a section has more than one kind of header, or that a page number is an object you make first",
+    [Fact, Row("That a row has a property that makes it a header row, that a section has a switch for another first page, or that a page number is an object you make first",
         """`table.AddHeaderRow("No.", "Name")` adds a row that is repeated on every page of the table.""",
-        "A section has one header and one footer: `section.Header`, `section.Footer`.", "In a paragraph, `AddPageNumber()` and `AddPageCount()` write the numbers.",
+        "`section.Header` and `section.Footer` are on every page. `section.FirstPageHeader`, `EvenPageHeader` and `LastPageHeader`, each with its `Footer`, take their place on those pages once something is added to them: there is no switch.", "In a paragraph, `AddPageNumber()` and `AddPageCount()` write the numbers.",
         "They start again, with a count of their own, in a section with `section.FirstPageNumber = 1`: letters in one file need no merge for that.",
         """`section.PageNumberFormat = "i"` gives i, ii, iii, and `"A-1"` gives A-1, A-2: there is no type for it""")]
     public static void HeaderRowsHeadersFootersAndPageNumbersHaveCallsOfTheirOwn()
     {
-        Equal("Header, Footer", string.Join(", ", typeof(Section).GetProperties().Where(property => property.PropertyType == typeof(BlockContainer)).Select(property => property.Name)),
+        Equal("Header, Footer, FirstPageHeader, FirstPageFooter, EvenPageHeader, EvenPageFooter, LastPageHeader, LastPageFooter", string.Join(", ", typeof(Section).GetProperties().Where(property => property.PropertyType == typeof(BlockContainer)).Select(property => property.Name)),
             "what a section has to put a header or a footer into;");
+        True(!typeof(Section).GetProperties().Any(property => property.PropertyType == typeof(bool)), "a section has no switch");
         True(!typeof(TableRow).GetProperties().Any(property => property.Name.Contains("Head", StringComparison.Ordinal)), "a row has no property that makes it a header row");
         var doc = new Document { Font = PdfFontFamily.Helvetica };
         var section = doc.AddSection();
@@ -419,6 +420,9 @@ public static class GuideMistakeTests
         letter.Footer.AddParagraph().AddText("Page ").AddPageNumber().AddText(" of ").AddPageCount();
         pdf = doc.Render();
         Equal("Page 1 of 1", TextOf(pdf.Pages[2]), "the page of a letter whose numbers start again");
+        section.FirstPageHeader.AddParagraph("Letterhead");
+        pdf = doc.Render();
+        True(TextOf(pdf.Pages[0]).Contains("Letterhead") && !TextOf(pdf.Pages[1]).Contains("Letterhead") && TextOf(pdf.Pages[1]).Contains("Header"), "the first page has a header of its own");
         Assert.Contains("Page 2 of 2", TextOf(pdf.Pages[1]));
         letter.PageNumberFormat = "i";
         Equal("Page i of i", TextOf(doc.Render().Pages[2]), "in roman numbers");

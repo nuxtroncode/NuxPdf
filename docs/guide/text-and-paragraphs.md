@@ -410,7 +410,7 @@ doc.Save("lists-and-links.pdf");
 - Any paragraph can have a `Bookmark`. `AddInternalLink(text, bookmark)` jumps to it, and
   `AddPageReference(bookmark)` writes the number of the page it is on. That number is a link as well.
   A number in a heading is in its bookmark and in the table of contents too.
-  A bookmark in a header or a footer is on the first page of its section, unless a paragraph of the text has
+  A bookmark in a header or a footer is on the first page that shows it, unless a paragraph of the text has
   the same one.
   Where no paragraph has the bookmark, the link leads nowhere and the number is 0, and `doc.Warnings` has a
   warning of the kind `MissingBookmark` that names it.
@@ -843,7 +843,8 @@ doc.Save("heading-styles.pdf");
   and `StructureType` changes what a screen reader is told. Both win over the style. The level is 1 to
   6, or 0 for no heading: another number throws `ArgumentOutOfRangeException`.
 - A heading in a header or a footer only looks like one. It is on every page, so it is no bookmark, is
-  not in the table of contents, and is skipped by a screen reader with the rest of the header or footer.
+  not in the table of contents, and is skipped by a screen reader with the rest of the header or footer. In the header of
+  the first page and the footer of the last it is read as a heading.
 
 ## RTF output is experimental
 
@@ -900,6 +901,8 @@ borders, tables with spans and borders, images, footnotes, links and bookmarks. 
   the word processor builds shows no prefix: 1, not A-1. A reference to a page with a roman number or a letter shows digits in
   LibreOffice Writer 24.2. There is no field for the place of a page in the whole document: where numbers start
   again, `AddDocumentPageNumber()` shows the number in the section.
+- **[Headers and footers of their own](page-setup.md#another-header-or-footer-on-the-first-page-on-even-pages-or-on-the-last-page).** Those of the first page and of even pages are those of the word processor.
+  RTF knows no last page: the footer of the last page is written as text beneath the end of the section, and the header of the last page is left out.
 - **Accessibility.** The alternative text of pictures and the document's language are not written, so
   the RTF is not the tagged output that the PDF is.
 

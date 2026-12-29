@@ -49,7 +49,7 @@ public enum LayoutWarningKind
     /// than a line at <see cref="Document.FontSize"/> takes, or less than its first line, picture or table row needs to
     /// be on the page. The text keeps a third of the height between the margins, or starts higher, and is drawn over
     /// what has no room. Where the margins alone leave less than a line, the message says so. Listed once for each
-    /// section.
+    /// section, or for each of its headers and footers where some of its pages have their own.
     /// </summary>
     HeaderOrFooterTooTall,
     /// <summary>

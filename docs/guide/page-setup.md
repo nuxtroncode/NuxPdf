@@ -81,8 +81,74 @@ doc.Save("header-footer.pdf");
   tall. A line or a picture that starts a page beneath a tall header and would pass the edge of the paper
   starts higher, over the header, if the paper is high enough for it. A table row does so only where its
   text or a picture in it would pass the edge. In all these cases `doc.Warnings` has a warning of the kind
-  `HeaderOrFooterTooTall` with the number of the section, the height of the header or footer and the room
-  there is for it. Where the margins themselves leave less than a line, the warning says that instead.
+  `HeaderOrFooterTooTall` with the number of the section, the pages it is on where the section has headers or
+  footers of its own for some, the height of the header or footer and the room there is for it. Where the margins themselves leave less than a line, the warning says that instead.
+
+## Another header or footer on the first page, on even pages or on the last page
+
+A letter with a letterhead on its first page and terms on its last:
+
+```csharp sample=LetterheadAndTerms
+using NuxPdf;
+using NuxPdf.Layout;
+
+var doc = new Document { Title = "Quotation 2027-0113" };
+var letter = doc.AddSection();
+
+// Only on the first page.
+letter.FirstPageHeader.AddHeading("Northwind Traders");
+letter.FirstPageHeader.AddParagraph("12 Harbor Street, Portland");
+// On the pages after it.
+letter.Header.AddParagraph("Northwind Traders, quotation 2027-0113");
+
+letter.Footer.AddParagraph("Page ").AddPageNumber().AddText(" of ").AddPageCount();
+// Only on the last page. It takes the place of the footer, so the page number is in it too.
+letter.LastPageFooter.AddParagraph("Terms: this quotation is valid for 30 days. Payment is due 14 days after delivery.");
+letter.LastPageFooter.AddParagraph("Page ").AddPageNumber().AddText(" of ").AddPageCount();
+
+for (int i = 1; i <= 50; i++) letter.AddParagraph($"Item {i} of the quotation.");
+
+doc.Save("quotation.pdf");
+```
+
+A report that is printed on both sides, with a title page:
+
+```csharp sample=LeftAndRightPages
+using NuxPdf;
+using NuxPdf.Layout;
+
+var doc = new Document { Title = "Printed on both sides" };
+var section = doc.AddSection();
+
+// On pages 1, 3, 5: the number on the right. On pages 2, 4, 6: on the left.
+section.Footer.AddParagraph().AddPageNumber().Alignment = TextAlignment.Right;
+section.EvenPageFooter.AddParagraph().AddPageNumber();
+
+// A title page without a header and a footer: one that is empty stays empty with an empty paragraph.
+section.Header.AddParagraph("Annual report");
+section.FirstPageHeader.AddParagraph();
+section.FirstPageFooter.AddParagraph();
+
+section.AddHeading("Annual report");
+section.AddPageBreak();
+for (int i = 1; i <= 80; i++) section.AddParagraph($"Paragraph {i} of the report.");
+
+doc.Save("both-sides.pdf");
+```
+
+- `section.FirstPageHeader` and `FirstPageFooter`, `EvenPageHeader` and `EvenPageFooter`, and `LastPageHeader` and `LastPageFooter` are filled as
+  `Header` and `Footer` are. Each takes the place of the ordinary one on its page, so a page number has to be in it too. One that you leave empty changes
+  nothing: that page has the same as the others. For no header at all add an empty paragraph to it.
+- They are those of one section. For terms at the end of the document, fill `LastPageFooter` of the last section.
+- The first page and the last go before an even one. A page that is first and last, as in a letter of one page, has the header of the first and the footer of
+  the last. Even is the number that the page shows: a section that starts with page 2 starts with an even page.
+- The last page is the one the text ends on. Where the last footer has no room beneath the text, the end of the text goes on to one more page: two
+  lines of a paragraph, the last row of a table, and what is kept with it. Where nothing can go on, the footer has a page without text. The text of the
+  section is laid out three times at most for this.
+- One page can have more room for the text than another then. A table row that is not divided, a line, or text or [blocks](#start-a-new-page-and-keep-blocks-on-one-page) that are kept together, for which a page is too low, go on to one of
+  the next two pages if they have room there, and the space before them stays empty. `AddPageBreak(unlessRoomFor: 200)` looks at the page it is on, and starts no other from the top of one. A picture in a table is made small enough for the page with the least room.
+- A screen reader reads the header of the first page before the text and the footer of the last page after it. The other headers and
+  footers are marked as decoration.
 
 ## Page numbers that start again
 
@@ -243,7 +309,7 @@ doc.Save("sections.pdf");
 ```
 
 Every section starts on a new page, and one you leave empty is a page with its header and footer. A document
-without any section is saved as one empty page, so a report with nothing to say still opens. A section has its own header and footer, and uses the document's
+without any section is saved as one empty page, so a report with nothing to say still opens. A section has its own headers and footers, and uses the document's
 `PageSetup` until it has one of its own.
 
 - `section.PageSetup` is never `null`. Reading it for the first time gives the section a copy of the
@@ -258,7 +324,6 @@ without any section is saved as one empty page, so a report with nothing to say 
 
 ## Not supported
 
-- A section has one header and one footer. There is no different header for the first page or for odd
-  and even pages.
+- The left and the right margin are the same on all pages of a section: there is no wider inner margin for binding.
 - In a paragraph of the text itself, `AddPageNumber()` gives the page the paragraph starts on, also where
   the paragraph goes on to the next page.
