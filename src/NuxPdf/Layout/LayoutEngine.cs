@@ -44,6 +44,8 @@ internal sealed class LayoutContext
     /// its line stands on, which the passes find as they find that of a bookmark.
     /// </summary>
     public bool InCell;
+    /// <summary>Set while text in columns is laid out, which is as in a cell (<see cref="InCell"/>), and not in the cells of its tables.</summary>
+    public bool InColumns;
     /// <summary>The most lines of a paragraph in the cell that is laid out, from its column (<see cref="TableColumn.MaxLines"/>).</summary>
     public int? MaxLinesInCell;
     /// <summary>For a document with hyphenation patterns: set when a paragraph of this pass is in a language that these are for, and when one is not.</summary>
@@ -156,6 +158,7 @@ internal sealed class LayoutContext
                         case TextFrame frame: FindIn(frame.Content, inside: true); break;
                         case SideBySide side: foreach (var box in side.BoxList) FindIn(box, inside: true); break;
                         case KeptBlocks kept: FindIn(kept.Content, inside); break;
+                        case ColumnsBlock columns: FindIn(columns.Content, inside); break;
                         case Table table: foreach (var row in table.RowList) foreach (var cell in row.CellList) FindIn(cell, inside: true); break;
                     }
             }
@@ -191,6 +194,7 @@ internal sealed class LayoutContext
                 foreach (var block in container.BlockList)
                     if (block is Paragraph { HasFootnote: true } p) all.AddRange(p.Inlines.Select(inline => inline.Target).OfType<Footnote>().Select(note => (note, p)));
                     else if (block is KeptBlocks kept) FindIn(kept.Content);
+                    else if (block is ColumnsBlock columns) FindIn(columns.Content);
                     else if (block is Table table) foreach (var row in table.RowList) foreach (var cell in row.CellList) FindIn(cell);
                     else if (block is SideBySide side) foreach (var box in side.BoxList) FindIn(box);
             }
@@ -218,7 +222,7 @@ internal sealed class LayoutContext
 /// <summary>A word or a number that did not fit on a line and goes on in the next one: all of it, and what is on its first lines.</summary>
 internal sealed record CutWord(string Text, string Start, LineFragment Line, double ContentWidth)
 {
-    /// <summary>The column of the table that it is in.</summary>
+    /// <summary>The column that it is in.</summary>
     public CutColumn Column = null!;
 }
 
@@ -229,10 +233,11 @@ internal sealed record CutWord(string Text, string Start, LineFragment Line, dou
 /// </summary>
 internal sealed record WidthFault(Table Table, int Column, double Width, double Room);
 
-/// <summary>A column of a table, or the columns that a cell spans, in which words were cut, and the width that has room for all of them.</summary>
+/// <summary>A column of a table, or the columns that a cell spans, or text in columns, in which words were cut, and the width that has room for all of them.</summary>
 internal sealed class CutColumn
 {
-    public required Table Table;
+    /// <summary>The table, or the <see cref="TextColumns"/>.</summary>
+    public required object Of;
     public int Column, Span;
     public double Width, Needed;
 }
@@ -403,9 +408,11 @@ internal sealed class RenderContext
 
     /// <summary>See <see cref="LayoutContext.KeptPieces"/>.</summary>
     public Dictionary<object, KeptGroup>? KeptPieces;
-    private readonly Dictionary<BlockContainer, int> _keptOn = new(ReferenceEqualityComparer.Instance);
+    /// <summary>The number of the column of <see cref="TextColumns"/> that is drawn, or 0.</summary>
+    public int Column;
+    private readonly Dictionary<BlockContainer, (int Page, int Column)> _keptOn = new(ReferenceEqualityComparer.Instance);
 
-    /// <summary>Records a warning where a piece is drawn on another page than the first one of the blocks that it was to stay on one page with.</summary>
+    /// <summary>Records a warning where a piece is drawn on another page, or in another column, than the first one of the blocks that it was to stay together with.</summary>
     public void SeeKept(Fragment piece)
     {
         // Repeated header rows and what is in a header or a footer are on many pages.
@@ -415,12 +422,14 @@ internal sealed class RenderContext
             for (var group = KeptPieces.GetValueOrDefault(part); group != null; group = group.Around)
             {
                 var kept = group.Content;
-                if (_keptOn.TryAdd(kept, PageNumber) || _keptOn[kept] is var page && page == PageNumber || Warned(LayoutWarningKind.KeepTogetherDivided, kept)) continue;
+                if (_keptOn.TryAdd(kept, (PageNumber, Column)) || _keptOn[kept] == (PageNumber, Column) || Warned(LayoutWarningKind.KeepTogetherDivided, kept)) continue;
+                int page = _keptOn[kept].Page;
+                var (parted, room) = Column > 0 ? ("columns", "column") : ("pages", "page");
                 // The warnings are in the order of the pages, and this one is about where the blocks start.
                 _warned.TryAdd(LayoutWarningKind.KeepTogetherDivided, new(ReferenceEqualityComparer.Instance));
                 _warned[LayoutWarningKind.KeepTogetherDivided].Add(kept);
                 Warnings.Insert(Warnings.FindLastIndex(before => before.PageNumber <= page) + 1, new LayoutWarning(LayoutWarningKind.KeepTogetherDivided, PdfWarningLog.Say(
-                    $"The blocks that were to stay together{(kept.FirstText() is { Length: > 0 } text ? $", which begin \"{text}\"," : "")} and start on page {page} were divided between pages: no page has room for all of them with their footnotes and the heading above them, one of them starts a page, or they are in rows of a table that are divided there. Keep fewer blocks together, or give the page more room."), page, kept));
+                    $"The blocks that were to stay together{(kept.FirstText() is { Length: > 0 } text ? $", which begin \"{text}\"," : "")} and start on page {page} were divided between {parted}: no {room} has room for all of them with their footnotes and the heading above them, one of them starts a page, or they are in rows of a table that are divided there. Keep fewer blocks together, or give the {room} more room."), page, kept));
             }
         }
     }
@@ -438,9 +447,9 @@ internal sealed class RenderContext
 
     /// <summary>See <see cref="LayoutContext.CutLines"/>.</summary>
     public Dictionary<LineFragment, CutWord>? CutLines;
-    private HashSet<(Table, int Column, int Span)>? _cut;
+    private HashSet<(object, int Column, int Span)>? _cut;
     /// <summary>Whether this is the first word cut in its column that is drawn: one warning is given for a column.</summary>
-    public bool IsFirstCutIn(CutColumn column) => (_cut ??= new()).Add((column.Table, column.Column, column.Span));
+    public bool IsFirstCutIn(CutColumn column) => (_cut ??= new()).Add((column.Of, column.Column, column.Span));
 
     /// <summary>Where a bookmark is: the paragraph links to it lead to, and another that has it too, if one has.</summary>
     public sealed class BookmarkPlace
@@ -936,7 +945,7 @@ internal sealed class FrameFragment : Fragment
         {
             null => rc.Furniture switch { "Header" => "the header", "Footer" => "the footer", _ => "the text of a section" },
             "a text frame" => "another text frame",
-            LayoutEngine.InBox => LayoutEngine.InBox,
+            LayoutEngine.InBox or LayoutEngine.InColumns => _within,
             _ => "a table cell",
         };
         string text = Source.FirstText();
@@ -1471,6 +1480,8 @@ internal sealed class BorderedParagraphFragment : Fragment
     public bool WidowControl;
     /// <summary>Whether no page is to end inside a word that hyphenation patterns divided. In a cell it can.</summary>
     public bool KeepsWordsWhole;
+    /// <summary>Whether it is in <see cref="TextColumns"/>, where the lines that must stay together do so as on a page. In a cell a line can be alone.</summary>
+    public bool InColumns;
     /// <summary>How many lines in a row are kept with the next one for that.</summary>
     public const int MostKeptWhole = 3;
 
@@ -1593,7 +1604,7 @@ internal sealed class BorderedParagraphFragment : Fragment
     private BorderedParagraphFragment Part(IReadOnlyList<LineFragment> lines, bool starts, bool ends) => new BorderedParagraphFragment
     {
         Lines = lines, Left = Left, Top = Top, Right = Right, Bottom = Bottom, BoxX = BoxX, BoxWidth = BoxWidth,
-        TopInset = TopInset, BottomInset = BottomInset, SpaceAfter = SpaceAfter, StartsParagraph = starts, EndsParagraph = ends, WidowControl = WidowControl, OnNoPaper = OnNoPaper, KeepsWordsWhole = KeepsWordsWhole,
+        TopInset = TopInset, BottomInset = BottomInset, SpaceAfter = SpaceAfter, StartsParagraph = starts, EndsParagraph = ends, WidowControl = WidowControl, OnNoPaper = OnNoPaper, KeepsWordsWhole = KeepsWordsWhole, InColumns = InColumns,
     }.Measure();
 
     public override void Draw(PdfGraphics g, double x, double y, RenderContext? rc)
@@ -2017,6 +2028,7 @@ internal sealed class RowFragment : TableRowsFragment
             part = next is TableRowsFragment row ? (keeping == Keeping.Forced && k == 0 ? row.Split(rest, dropSpace, made, starts) : row.Divide(rest, keeping == Keeping.Kept ? Keeping.Kept : Keeping.AsFits, false, made, starts && k == 0)) : next.Split(rest);
             // Beneath a heading that can go on with it a paragraph has the lines that must stay together, or none.
             if (next is BorderedParagraphFragment { StartsHeading: false } && next.MinimumHeight > rest + 0.01 && AboveHeadings(k) is var above && above < k && (kept || ShowsMore(above))) part = null;
+            if (next is BorderedParagraphFragment { InColumns: true } && next.MinimumHeight > rest + 0.01 && (kept || Shows(k))) part = null;
             if (part is { } begins && EndsWithMarker(begins.Head) && (kept || Shows(k))) part = null;
             first = part;
             // A first part kept as tall as its row's least height that does not fit here goes on whole to the
@@ -2254,10 +2266,10 @@ internal sealed class RowFragment : TableRowsFragment
             $"so each was made narrower, to {Points(room / columns * 100)} % of its width{(table.ColumnList.Any(c => c.Width is null) || table.ColumnCount() > table.ColumnList.Count ? ", and nothing was left for a column without a width" : "")}.");
     }
 
-    /// <summary>Records the words and numbers that were cut in two on the lines of this part of the cell.</summary>
-    private static void WarnOfCuts(RenderContext rc, CellBox c)
+    /// <summary>Records the words and numbers that were cut in two on the lines of this part of a cell or of a column.</summary>
+    internal static void WarnOfCuts(RenderContext rc, IEnumerable<Fragment> content)
     {
-        foreach (var f in c.Content)
+        foreach (var f in content)
         {
             if (f is LineFragment one) WarnOfCut(rc, one);
             else if (f is BorderedParagraphFragment p) foreach (var line in p.Lines) WarnOfCut(rc, line);
@@ -2267,9 +2279,16 @@ internal sealed class RowFragment : TableRowsFragment
     private static void WarnOfCut(RenderContext rc, LineFragment line)
     {
         if (!rc.CutLines!.TryGetValue(line, out var cut) || !rc.IsFirstCutIn(cut.Column)) return;
-        var (table, column, span) = (cut.Column.Table, cut.Column.Column, cut.Column.Span);
         // Rounded up, so that the width named is enough.
         string enough = Points(Math.Ceiling(cut.Column.Needed * 100 - 0.0001) / 100);
+        if (cut.Column.Of is TextColumns columns)
+        {
+            rc.Warnings.Add(new LayoutWarning(LayoutWarningKind.ColumnTooNarrow, $"\"{cut.Text}\" in {Where(rc)} on page {rc.PageNumber}, the text that begins \"{columns.FirstText()}\", is wider than its column, " +
+                $"so it was cut in two after \"{cut.Start}\" and goes on in the next line. The columns are {Points(cut.Column.Width)} points wide; {enough} points have room for each word and number that was cut there. " +
+                $"Use fewer columns, a smaller {nameof(TextColumns.Gap)} or smaller text.", rc.PageNumber, columns));
+            return;
+        }
+        var (table, column, span) = ((Table)cut.Column.Of, cut.Column.Column, cut.Column.Span);
         rc.Warnings.Add(new LayoutWarning(LayoutWarningKind.ColumnTooNarrow, table.Boxes is { IsCode: true }
             ? $"\"{cut.Text}\" in a block of code in {Where(rc)} on page {rc.PageNumber}{TableStart(table)} is wider than there is room for, " +
             $"so it was cut in two after \"{cut.Start}\" and goes on in the next line. The block is {Points(cut.Column.Width)} points wide; {enough} points have room for each word and number that was cut there."
@@ -2307,7 +2326,7 @@ internal sealed class RowFragment : TableRowsFragment
                 : $"Column {without.Column} of a table in {Where(rc)} on page {page}{TableStart(without.Table)} has no width, and the columns that have one leave it {Points(without.Width)} of the {Points(without.Room)} points " +
                 "there are, which is too little for its content: the content runs over the edge of the column.");
         // The room beneath the header rows is known for the text of a section only, so only there is it reported.
-        bool inText = rc.Container is null && rc.Furniture is null;
+        bool inText = rc is { Container: null or LayoutEngine.InColumns, Furniture: null };
         if (inText && RoomOnPage is null)
         {
             foreach (var c in Cells)
@@ -2392,7 +2411,7 @@ internal sealed class RowFragment : TableRowsFragment
     private void DrawContent(CellBox c, PdfGraphics g, double x, double cy, RenderContext? rc)
     {
         // A table among the content is in a cell, whatever this table is in.
-        if (rc?.CutLines != null) WarnOfCuts(rc, c);
+        if (rc?.CutLines != null) WarnOfCuts(rc, c.Content);
         string? around = rc?.Container;
         if (rc != null) rc.Container = Boxes != null ? LayoutEngine.InBox : "a cell of another table";
         for (int i = 0; i < c.Content.Count; i++)
@@ -2446,7 +2465,7 @@ internal sealed class RowFragment : TableRowsFragment
     {
         bool tagged = rc?.Tagged == true;
         if (rc != null) Warn(rc, y);
-        bool outer = rc is { Container: null, Furniture: null }, off = !outer && rc?.TextOffPaper == true;
+        bool outer = rc is { Container: null or LayoutEngine.InColumns, Furniture: null }, off = !outer && rc?.TextOffPaper == true;
         if (outer) rc!.TextOffPaper = false;
         // Attach the row and every cell in column order so empty cells still appear in the structure.
         // Of boxes all that hold something, so that they are read from the left also where the first begins on the next page.
@@ -2770,7 +2789,7 @@ internal static partial class LayoutEngine
             case FormField field:
             {
                 double size = field.TextStyle.ApplyTo(style).Size, before = ctx.FieldRoom;
-                var (label, line) = field.AsParagraphs(size, ctx.InCell);
+                var (label, line) = field.AsParagraphs(size, ctx.InCell && !ctx.InColumns);
                 if (label is null) return LayoutParagraph(line, width, ctx, style, parent, previous, alignOverride);
                 var made = LayoutParagraph(label, width, ctx, style, parent, previous, alignOverride);
                 // A field that is taller than a page is made low enough to be on one with its label. Where the label is so large that not even a line
@@ -2795,6 +2814,8 @@ internal static partial class LayoutEngine
             // Only the text of a section has pages to look for room on.
             case PageBreak { UnlessRoomFor: { } needed }: return ctx.InCell || ctx.InFurniture || double.IsPositiveInfinity(ctx.ImageRoom) ? [] : [new RoomFragment(needed)];
             case PageBreak: return new List<Fragment> { new GapFragment { IsPageBreak = true } };
+            case ColumnsBlock columns: return LayoutColumns(columns.Content, width, ctx, style, parent);
+            case ColumnBreak: return [new ColumnBreakFragment()];
             case KeptBlocks kept:
                 var together = new KeptGroup(kept.Content, ctx.KeptIn.GetValueOrDefault(kept));
                 foreach (var one in kept.Content.BlockList) ctx.KeptIn[one] = together;
@@ -2875,6 +2896,57 @@ internal static partial class LayoutEngine
 
     /// <summary>What a table in a <see cref="Box"/> is in, for a warning.</summary>
     internal const string InBox = "a box";
+    /// <summary>The same for a table in <see cref="TextColumns"/>.</summary>
+    internal const string InColumns = "text in columns";
+
+    /// <summary>
+    /// Text in columns is laid out as the content of a cell is, and becomes one piece, or one for each part between two page breaks in it. What is not divided
+    /// keeps the rules it has in a cell: pictures and charts are made to fit, and a page number is that of the page its line comes to stand on.
+    /// </summary>
+    private static List<Fragment> LayoutColumns(TextColumns columns, double width, LayoutContext ctx, ResolvedStyle style, PdfStructureElement? parent)
+    {
+        double column = columns.ColumnWidth(width);
+        var (inCell, inColumns, cuts) = (ctx.InCell, ctx.InColumns, ctx.CutWords?.Count ?? 0);
+        (ctx.InCell, ctx.InColumns) = (true, true);
+        var all = LayoutBlocks(columns.BlockList, column, ctx, style, parent);
+        (ctx.InCell, ctx.InColumns) = (inCell, inColumns);
+        if (ctx.CutWords is { } words && words.Count > cuts)
+        {
+            // One column is as wide as the text of a section, in which a word is cut without a warning.
+            if (columns.Count > 1)
+            {
+                var cut = new CutColumn { Of = columns, Width = column, Needed = words.Skip(cuts).Max(static word => word.ContentWidth) };
+                foreach (var word in words.Skip(cuts))
+                {
+                    word.Column = cut;
+                    (ctx.CutLines ??= new(ReferenceEqualityComparer.Instance)).TryAdd(word.Line, word);
+                }
+            }
+            words.RemoveRange(cuts, words.Count - cuts);
+        }
+        var result = new List<Fragment>();
+        var parts = new List<List<Fragment>> { new() };
+        foreach (var f in all)
+        {
+            if (f is ColumnBreakFragment) parts.Add([]);
+            else if (f.IsPageBreak)
+            {
+                End();
+                result.Add(f);
+            }
+            else parts[^1].Add(f);
+        }
+        End();
+        return result;
+
+        void End()
+        {
+            // A break that nothing follows does nothing.
+            while (parts.Count > 0 && parts[^1].Count == 0) parts.RemoveAt(parts.Count - 1);
+            if (parts.Count > 0) result.Add(new ColumnsFragment(columns, column, parts));
+            parts = [[]];
+        }
+    }
 
     /// <summary>
     /// The padding at the left and the right of a cell or a frame of this width: what it was given, or, where that
@@ -4017,7 +4089,7 @@ internal static partial class LayoutEngine
                 Lines = lines, Left = pens?.Left, Top = pens?.Top, Right = pens?.Right, Bottom = pens?.Bottom,
                 BoxX = boxLeft, BoxWidth = rightEdge + insetRight - boxLeft, TopInset = inset.Top, BottomInset = inset.Bottom,
                 SpaceAfter = format.SpaceAfter, WidowControl = format.WidowControl, TopSpace = format.SpaceBefore, KeepWithNext = format.KeepWithNext,
-                OnNoPaper = ctx.Setup?.Effective.Height < BorderedParagraphFragment.LowestPaper, KeepsWordsWhole = unlessCut != null && !ctx.InCell,
+                OnNoPaper = ctx.Setup?.Effective.Height < BorderedParagraphFragment.LowestPaper, KeepsWordsWhole = unlessCut != null && (!ctx.InCell || ctx.InColumns), InColumns = ctx.InColumns,
             }.Measure());
             return result;
         }
@@ -4031,9 +4103,9 @@ internal static partial class LayoutEngine
             lines[0].KeepWithNext = true;
             if (lines.Count >= 3) lines[^2].KeepWithNext = true;
         }
-        // No page ends in the middle of a word that the patterns divided: the line goes to the next page with the rest of the word. More such lines in a
+        // No page and no column of text ends in the middle of a word that the patterns divided: the line goes to the next one with the rest of the word. More such lines in a
         // row than that are there only in a column that is very narrow, and are divided anywhere.
-        if (unlessCut != null && !ctx.InCell)
+        if (unlessCut != null && (!ctx.InCell || ctx.InColumns))
             for (int n = 0, row = 0; n < lines.Count - 1; n++)
             {
                 row = lines[n].EndsHyphenated ? row + 1 : 0;
@@ -4073,11 +4145,11 @@ internal static partial class LayoutEngine
                 var (number, shown) = ctx.Footnotes[of];
                 var note = new LaidOutNote(of, number, p);
                 // A note can come to a page after that of its paragraph, so a page number in it is found as one in a cell is.
-                var (inCell, most) = (ctx.InCell, ctx.MaxLinesInCell);
+                var (inCell, inColumns, most) = (ctx.InCell, ctx.InColumns, ctx.MaxLinesInCell);
                 int cuts = ctx.CutWords?.Count ?? 0;
-                (ctx.InCell, ctx.MaxLinesInCell) = (true, null);
+                (ctx.InCell, ctx.InColumns, ctx.MaxLinesInCell) = (true, false, null);
                 foreach (var one in LayoutParagraph(shown, ctx.NoteWidth, ctx, ctx.NoteStyle, tag?.AddChild("Note"), tagIsParent: true)) note.Add((LineFragment)one);
-                (ctx.InCell, ctx.MaxLinesInCell) = (inCell, most);
+                (ctx.InCell, ctx.InColumns, ctx.MaxLinesInCell) = (inCell, inColumns, most);
                 ctx.CutWords?.RemoveRange(cuts, ctx.CutWords.Count - cuts);
                 if (!ctx.NotesOf.TryGetValue(line, out var notes)) ctx.NotesOf[line] = notes = new();
                 notes.Add(note);
@@ -4238,10 +4310,10 @@ internal static partial class LayoutEngine
                 {
                     var align = cell.AlignmentIn(columns[col]);
                     double room = ctx.ImageRoom;
-                    var (inCell, most, placed) = (ctx.InCell, ctx.MaxLinesInCell, ctx.Placed);
+                    var (inCell, inColumns, most, placed) = (ctx.InCell, ctx.InColumns, ctx.MaxLinesInCell, ctx.Placed);
                     if (t.Boxes is null) ctx.Placed = null;
                     int cuts = ctx.CutWords?.Count ?? 0;
-                    (ctx.InCell, ctx.MaxLinesInCell) = (true, columns[col].MaxLines);
+                    (ctx.InCell, ctx.InColumns, ctx.MaxLinesInCell) = (true, false, columns[col].MaxLines);
                     // What runs over beneath the image is blank: only the padding above it takes from its room. A box shows its end.
                     ctx.ImageRoom = room - padding - box.Padding;
                     ctx.ImageAbove += underHeaders;
@@ -4250,7 +4322,7 @@ internal static partial class LayoutEngine
                     ctx.ImageAbove -= underHeaders;
                     ctx.PaddingBeneath -= t.CellPadding;
                     ctx.ImageRoom = room;
-                    (ctx.InCell, ctx.MaxLinesInCell, ctx.Placed) = (inCell, most, placed);
+                    (ctx.InCell, ctx.InColumns, ctx.MaxLinesInCell, ctx.Placed) = (inCell, inColumns, most, placed);
                     if (ctx.CutWords is { } words && words.Count > cuts) TakeCuts(box, span, words, cuts);
                 }
                 box.ContentHeight = RowFragment.ContentHeightOf(box.Content);
@@ -4278,7 +4350,7 @@ internal static partial class LayoutEngine
                 {
                     CutColumn? column = null;
                     if (cutColumns != null) foreach (var known in cutColumns) if (known.Column == col + 1 && known.Span == span) column = known;
-                    if (column is null) (cutColumns ??= new()).Add(column = new CutColumn { Table = t, Column = col + 1, Span = span, Width = box.Width });
+                    if (column is null) (cutColumns ??= new()).Add(column = new CutColumn { Of = t, Column = col + 1, Span = span, Width = box.Width });
                     for (int k = from; k < words.Count; k++)
                     {
                         words[k].Column = column;

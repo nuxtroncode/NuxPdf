@@ -88,6 +88,12 @@ internal static class ContentNesting
                     throw NotDivided(carries, "blocks that are kept together");
                 if (depth == MaxDepth || TooDeep(kept.Content.BlockList, depth + 1, noNotesIn, ref notes, inside)) return true;
             }
+            else if (block is ColumnsBlock columns)
+            {
+                if (depth > 0 || noNotesIn != null)
+                    throw new InvalidOperationException($"Text in columns was put into something else than the text of a section. Make it with {nameof(Section)}.{nameof(Section.AddColumns)}, and not in a table, a box, a frame, a header, blocks that are kept together or other columns.");
+                if (TooDeep(columns.Content.BlockList, depth + 1, noNotesIn, ref notes, LayoutEngine.InColumns)) return true;
+            }
             else if (block is TextFrame { Background: null, BackgroundEnd: not null }) throw NoStart("text frame");
             else if (block is TextFrame frame && (depth == MaxDepth || TooDeep(frame.Content.BlockList, depth + 1, noNotesIn ?? "a text frame", ref notes))) return true;
         }
@@ -143,8 +149,9 @@ internal static class ContentNesting
         else if (what is TextFrame frame) yield return (frame.Content, "");
         else if (what is SideBySide side) for (int b = 0; b < side.BoxList.Count; b++) yield return (side.BoxList[b], PdfWarningLog.Say($"box {b + 1}"));
         else if (what is KeptBlocks kept) yield return (kept.Content, "");
+        else if (what is ColumnsBlock columns) yield return (columns.Content, "");
         else foreach (var block in ((BlockContainer)what).BlockList)
-            if (block is Table or TextFrame or SideBySide or KeptBlocks)
-                yield return (block, block switch { Table => "a table", TextFrame => "a text frame", SideBySide => "a row of boxes", _ => "blocks kept together" });
+            if (block is Table or TextFrame or SideBySide or KeptBlocks or ColumnsBlock)
+                yield return (block, block switch { Table => "a table", TextFrame => "a text frame", SideBySide => "a row of boxes", ColumnsBlock => "text in columns", _ => "blocks kept together" });
     }
 }

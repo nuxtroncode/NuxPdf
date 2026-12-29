@@ -25,7 +25,7 @@ public sealed class LayoutBox
     /// </summary>
     public string Kind { get; }
     /// <summary>
-    /// More about it, as text: for a table the rows that are on the page and the widths of the columns in points; for boxes side by side their widths; for text its size, where that is not
+    /// More about it, as text: for a table the rows that are on the page and the widths of the columns in points; for boxes side by side their widths; for text in columns how many there are and their width; for text its size, where that is not
     /// <see cref="Document.FontSize"/>, and whether its first line is bold. Empty where there is nothing to say.
     /// </summary>
     public string Details { get; internal set; } = "";
@@ -86,7 +86,7 @@ public sealed class LayoutReport
 
     /// <summary>
     /// The blocks, page by page: the header, the footer, then the text in its order, and the footnotes. What is in a text frame follows the frame, and
-    /// what is in boxes side by side follows these, box by box. Blocks that stay together are listed one by one. A block that is on several pages has a box on each. Page breaks and blank space have none, nor has what is in the cells of a table.
+    /// what is in boxes side by side or in columns follows these, box by box or column by column. Blocks that stay together are listed one by one. A block that is on several pages has a box on each. Page breaks and blank space have none, nor has what is in the cells of a table.
     /// </summary>
     public IReadOnlyList<LayoutBox> Boxes { get; }
     /// <summary>The warnings of this layout, the same that <see cref="Document.Warnings"/> has after it.</summary>
@@ -188,6 +188,17 @@ public sealed class LayoutReport
                 open.Details = "boxes " + string.Join('+', boxes.Cells.Where((_, i) => i % 2 == 0).Select(cell => Whole(cell.Width)));
                 PutWithin(boxes.Contents(x, y, double.PositiveInfinity).Select(at => (at.Piece, at.X, at.Y)));
             }
+            else if (f is ColumnsFragment columns)
+            {
+                // A block that goes on in the next column has a box in each.
+                var own = open;
+                own.Details = Say($"{columns.Count} {(columns.Count == 1 ? "column" : "columns")} of {Whole(columns.ColumnWidth)}");
+                foreach (var column in columns.Placed(x, y))
+                {
+                    open = own;
+                    PutWithin(column.Where(static at => !at.Repeated).Select(static at => (at.Piece, at.X, at.Y)));
+                }
+            }
             else if (of.Block is Table table && f is TableRowsFragment rows) AddRows(open, rows, table);
             else if (f is ChartFragment chart) open.Text = Shortened(OnOneLine(chart.Block.Title ?? ""), 40);
             else if (open.Text.Length < 40) 
@@ -226,6 +237,7 @@ public sealed class LayoutReport
         Paragraph p => document.Styles.HeadingOf(p).OutlineLevel is > 0 and var level ? Say($"Heading {level}") : p.ListMarker is { Length: > 0 } ? "List item" : "Paragraph",
         Table => nameof(Table),
         Chart => nameof(Chart),
+        ColumnsBlock => nameof(TextColumns),
         _ => block.GetType().Name,
     };
 
@@ -264,8 +276,8 @@ public sealed class LayoutReport
             var edges = columns.Append(columns.Min + box.Bounds.Width).ToList();
             box.Details = rows + ", columns " + string.Join('+', edges.Skip(1).Zip(edges, (to, start) => Whole(to - start)));
         }
-        // Of a frame with what is in it that is known already (OffPaper). Boxes show nothing themselves: what is in them may be off it.
-        if (InFrame(box) || box.Source is SideBySide || box.Bounds.Width <= 0) return;
+        // Of a frame with what is in it that is known already (OffPaper). Boxes and columns show nothing themselves: what is in them may be off it.
+        if (InFrame(box) || box.Source is SideBySide or ColumnsBlock || box.Bounds.Width <= 0) return;
         var b = box.Bounds;
         Off(-b.X, "left");
         Off(b.Right - paper.Width, "right");
@@ -359,6 +371,9 @@ public sealed class LayoutReport
             case FrameFragment frame:
                 foreach (var (piece, px, py) in frame.Placed()) foreach (var one in ShownBy(piece, px, py)) yield return one;
                 break;
+            case ColumnsFragment columns:
+                foreach (var column in columns.Placed(x, y)) foreach (var (piece, px, py, _) in column) foreach (var one in ShownBy(piece, px, py)) yield return one;
+                break;
             case SpanGroupFragment group:
                 foreach (var row in group.Rows)
                 {
@@ -418,6 +433,7 @@ public sealed class LayoutReport
             case FrameFragment frame: return new PdfRect(frame.X, frame.Y, frame.W, frame.H);
             case PictureFragment picture: Reach(picture.X, picture.W); break;
             case RuleFragment rule: Reach(0, rule.Width); break;
+            case ColumnsFragment columns: Reach(0, columns.Width); break;
             case TableRowsFragment:
                 foreach (var row in f is SpanGroupFragment group ? group.Rows : [(RowFragment)f]) foreach (var cell in row.Cells) Reach(cell.X, cell.Width);
                 break;

@@ -358,6 +358,7 @@ NuxPdf.Layout.RadioButton.IsChecked: bool { get; set; }
 NuxPdf.Layout.RadioButton.Value: string { get; }
 NuxPdf.Layout.RadioButton.new(string name, string value)
 NuxPdf.Layout.RadioButton: sealed class : FormField, in NuxPdf
+NuxPdf.Layout.Section.AddColumns(int count): TextColumns
 NuxPdf.Layout.Section.EvenPageFooter: BlockContainer { get; }
 NuxPdf.Layout.Section.EvenPageHeader: BlockContainer { get; }
 NuxPdf.Layout.Section.FirstPageFooter: BlockContainer { get; }
@@ -456,6 +457,10 @@ NuxPdf.Layout.TableRow.MinHeight: double { get; set; }
 NuxPdf.Layout.TableRow.TextStyle: TextStyle { get; set; }
 NuxPdf.Layout.TableRow.new()
 NuxPdf.Layout.TableRow: sealed class, in NuxPdf
+NuxPdf.Layout.TextColumns.AddColumnBreak(): void
+NuxPdf.Layout.TextColumns.Gap: double { get; set; }
+NuxPdf.Layout.TextColumns.Line: PdfPen? { get; set; }
+NuxPdf.Layout.TextColumns: sealed class : BlockContainer, in NuxPdf
 NuxPdf.Layout.TextField.Alignment: TextAlignment? { get; set; }
 NuxPdf.Layout.TextField.Lines: int { get; set; }
 NuxPdf.Layout.TextField.MaxLength: int? { get; set; }

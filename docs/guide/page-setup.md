@@ -273,7 +273,7 @@ doc.Save("hire-agreement.pdf");
 
 - `AddPageBreak()` always starts a new page. `AddPageBreak(unlessRoomFor: 200)` starts one only where less than 200 points are
   left for text, without the room that footnotes take. Put it above a heading, not between the heading and its text. More
-  than a page has room for counts as a whole page. It does nothing in a table cell, a text frame, a header or a footer.
+  than a page has room for counts as a whole page. It does nothing in text in columns, a table cell, a text frame, a header or a footer.
 - `AddKeepTogether()` returns a place to add blocks to, as a section is one: text, headings, tables, pictures, another
   `AddKeepTogether()`. They go to the next page together where they do not all fit on this one. A heading right above them goes along, and so
   do their footnotes. The space under the last of them needs no room.

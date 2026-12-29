@@ -117,7 +117,7 @@ Each page of the guide is about one task, with whole programs that the tests run
 | See what stands where on each page, as text or as frames on the page | [How NuxPdf works](https://www.nuxpdf.com/docs/how-nuxpdf-works#see-where-everything-stands) |
 | Save to a stream, use NuxPdf in a web application, share objects between threads | [Saving](https://www.nuxpdf.com/docs/saving), [How NuxPdf works](https://www.nuxpdf.com/docs/how-nuxpdf-works) |
 | Make a PDF in the browser with Blazor WebAssembly | [Blazor WebAssembly](https://www.nuxpdf.com/docs/blazor-webassembly) |
-| Write text, lists, links and styles, mark or shorten text | [Text and paragraphs](https://www.nuxpdf.com/docs/text-and-paragraphs) |
+| Write text, lists, links and styles, text in columns, mark or shorten text | [Text and paragraphs](https://www.nuxpdf.com/docs/text-and-paragraphs) |
 | Put a Markdown text into a document: the answer of an AI model, a customer's note | [Markdown](https://www.nuxpdf.com/docs/markdown) |
 | Make a table from a list of objects, or over many pages, or put boxes side by side | [Tables](https://www.nuxpdf.com/docs/tables) |
 | Set paper size, headers and footers, keep blocks on one page | [Page setup](https://www.nuxpdf.com/docs/page-setup) |
@@ -136,7 +136,7 @@ Each page of the guide is about one task, with whole programs that the tests run
 ## Known limits
 
 **Not in NuxPdf:** HTML to PDF, reading the text of a PDF, turning a page into a picture, checking digital signatures,
-charts other than bars, lines, areas, pies, rings, waterfalls, Gantt charts, heat maps and progress bars, barcodes other than QR code, Code 128, EAN-13 and UPC-A, and text in several columns.
+charts other than bars, lines, areas, pies, rings, waterfalls, Gantt charts, heat maps and progress bars, and barcodes other than QR code, Code 128, EAN-13 and UPC-A.
 
 **Text**
 
@@ -155,6 +155,7 @@ charts other than bars, lines, areas, pies, rings, waterfalls, Gantt charts, hea
 
 **Pages and tables**
 
+- [Columns of text](https://www.nuxpdf.com/docs/text-and-paragraphs#text-in-columns) are equally wide, and are in the text of a section only.
 - Text does not flow around a text frame. Content too tall for the `Height` of a frame runs past its bottom edge, and
   `doc.Warnings` gives the height it needs.
 - Rows joined by a cell that spans them are kept together on a page. When a picture makes them a few points taller than
