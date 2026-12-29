@@ -23,11 +23,13 @@
   <ItemGroup>
     <None Include="../../README.md" Pack="true" PackagePath="/" />
     <!-- The guide, for people and for AI assistants that read the files of an installed package: every
-         page of docs/guide, and AGENTS.md at the root, which says where to start. They lie in the
-         package's folder only. Nothing here is content or a build file, so nothing is copied into a
-         project that installs the package. tools/check-packages.sh holds the package to this. -->
+         page of docs/guide, AGENTS.md at the root, which says where to start, and a skill that leads an
+         assistant to both, once a developer has copied it into a project. They lie in the package's folder
+         only. Nothing here is content or a build file, so nothing is copied into a project that installs
+         the package. tools/check-packages.sh holds the package to this. -->
     <None Include="../../docs/guide/*.md" Pack="true" PackagePath="docs/guide/" />
     <None Include="../../docs/package/AGENTS.md" Pack="true" PackagePath="/" />
+    <None Include="../../docs/package/skills/nuxpdf/SKILL.md" Pack="true" PackagePath="skills/nuxpdf/" />
     <!-- The assembly holds character widths taken from Adobe's font metrics and tables made from Unicode's data.
          The terms of both ask that the copyright notice stays with them. -->
     <None Include="../../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="/" />

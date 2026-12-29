@@ -259,6 +259,18 @@ for name in docs/AGENTS.md docs/guide/AGENTS.md agents.md; do
   refused "AGENTS.md moved to $name" "$core holds '$name', which does not belong" "$broken" --version "$version"
 done
 
+# The skill for AI assistants. It is found under this name only: in a folder that has the name of the skill.
+broken=$(copy)
+change "$broken/$core" remove skills/nuxpdf/SKILL.md
+refused "a package without the skill" "$core has no skills/nuxpdf/SKILL.md" "$broken" --version "$version"
+
+for name in skills/SKILL.md skills/nuxpdf/skill.md content/skills/nuxpdf/SKILL.md; do
+  broken=$(copy)
+  unzip -p "$broken/$core" skills/nuxpdf/SKILL.md > "$work/same"
+  change "$broken/$core" replace skills/nuxpdf/SKILL.md "$work/same" "$name"
+  refused "the skill moved to $name" "$core holds '$name', which does not belong" "$broken" --version "$version"
+done
+
 # The notices of others whose data is in the assembly: Adobe's and Unicode's terms ask that theirs stays with it.
 broken=$(copy)
 change "$broken/$core" remove THIRD-PARTY-NOTICES.md
@@ -406,7 +418,7 @@ refused "AGENTS.md in the package and not where the repository keeps it" "AGENTS
 
 # With the repository the packages were built in: each file is the one the build made.
 for entry in "$core lib/net10.0/NuxPdf.dll" "$core lib/net11.0/NuxPdf.dll" "$core lib/net10.0/NuxPdf.xml" "$core lib/net11.0/NuxPdf.xml" "$core README.md" \
-  "$core AGENTS.md" "$core THIRD-PARTY-NOTICES.md" "$core LICENSE" "$core nux-pdf-icon-128.png" "$core docs/guide/index.md" "$core docs/guide/ai-assistants.md" \
+  "$core AGENTS.md" "$core skills/nuxpdf/SKILL.md" "$core THIRD-PARTY-NOTICES.md" "$core LICENSE" "$core nux-pdf-icon-128.png" "$core docs/guide/index.md" "$core docs/guide/ai-assistants.md" \
   "NuxPdf.$version.snupkg lib/net10.0/NuxPdf.pdb" "NuxPdf.$version.snupkg lib/net11.0/NuxPdf.pdb" "$fonts lib/net10.0/NuxPdf.Fonts.dll" \
   "$fonts licenses/OFL-Arimo.txt" "$fonts README.md" "$fonts LICENSE" "$fonts nux-pdf-icon-128.png" "NuxPdf.Fonts.$version.snupkg lib/net10.0/NuxPdf.Fonts.pdb" \
   "$signing lib/net10.0/NuxPdf.Signing.dll" "$signing lib/net10.0/NuxPdf.Signing.xml" "$signing README.md" "NuxPdf.Signing.$version.snupkg lib/net10.0/NuxPdf.Signing.pdb"; do

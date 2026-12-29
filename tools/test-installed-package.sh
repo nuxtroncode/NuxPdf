@@ -3,7 +3,7 @@
 # docs/guide/ai-assistants.md says of an installed package is true:
 #   - installing copies nothing into the project;
 #   - the command the page gives prints the folder, and under it the guide is where the page says,
-#     byte for byte the repository's, with AGENTS.md beside it and the documentation comments
+#     byte for byte the repository's, with AGENTS.md and the skill beside it and the documentation comments
 #     beside the assembly;
 #   - the project takes the build for its own .NET, net10.0 or net11.0, and installing gives no warning;
 #   - "dotnet list package" and obj/project.assets.json say what the page says they say;
@@ -116,6 +116,8 @@ for page in index.md ai-assistants.md; do
 done
 cmp -s "$repository/docs/package/AGENTS.md" "$installed/AGENTS.md" \
   || problem "AGENTS.md at the root of the installed package is not the repository's docs/package/AGENTS.md"
+cmp -s "$repository/docs/package/skills/nuxpdf/SKILL.md" "$installed/skills/nuxpdf/SKILL.md" \
+  || problem "skills/nuxpdf/SKILL.md of the installed package is not the repository's docs/package/skills/nuxpdf/SKILL.md"
 for build in net10.0 net11.0; do
   grep -q -F '<member name="M:NuxPdf.PdfDocument.Open(System.String,System.String)">' "$installed/lib/$build/NuxPdf.xml" 2> /dev/null \
     || problem "lib/$build/NuxPdf.xml of the installed package does not hold the documentation comments"
@@ -126,8 +128,8 @@ cmp -s "$installed/lib/$framework/NuxPdf.dll" "$work/out/NuxPdf.dll" \
 
 # Installing copied nothing into the project, and nothing of the guide into what was built.
 [ "$(own)" = "$before" ] || problem "installing the package changed the files of the project. Before: $(echo $before) After: $(own | tr '\n' ' ')"
-copied=$(find . "$work/out" -iname '*.md' -o -iname 'AGENTS*' -o -type d -name guide)
-[ -z "$copied" ] || problem "installing the package put part of the guide into the project or its output: $copied"
+copied=$(find . "$work/out" -iname '*.md' -o -iname 'AGENTS*' -o -type d \( -name guide -o -name skills \))
+[ -z "$copied" ] || problem "installing the package put part of the guide or the skill into the project or its output: $copied"
 # The one package the project names brought the fonts with it, as fonts.md says.
 [ -d "${installed%/nuxpdf/*}/nuxpdf.fonts/$version" ] || problem "installing NuxPdf did not install NuxPdf.Fonts $version with it"
 
