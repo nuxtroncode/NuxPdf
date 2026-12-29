@@ -94,7 +94,7 @@ public record Quarter(string Name, int North, int South);
   **For a line over months give the dates**, not their names: then every second or third month is shown where there is less room. Of names, some are left out too, with a warning.
 - `DateTimeOffset` values of one time zone are shown by their own clock. With several zones they stand where they were in time, on the clock of the first, unless all are at midnight:
   then they are days.
-- **Charts write numbers as tables do**: one value with one format is the same text in both, so take `decimal` for money in both: 535.55 with `"N1"` is 535.6, but as a `double`, which is a hair less, 535.5.
+- **Charts write numbers as tables do**: one value with one format is the same text in both, so take `decimal` for money in both: 535.55 with `"N1"` is 535.6, but as a `double`, which is a hair less, 535.5. A `double` that lies exactly half way goes to the even number, as .NET writes it: 90.5 with `"N0"` is 90 and 91.5 is 92. As a `decimal` they are 91 and 92.
 - A series has its name in the legend also when it is the only one added with `AddSeries`. A value given to `AddLineChart` itself has none: say in the title what it is.
 - **The axis of a line starts above 0** where all its values lie close together: where the highest and the lowest differ by less than a quarter of the one further from 0. From 0
   the line would look flat, and without it small changes look large. For an axis from 0 give `chart.ValueRange = (0, 500)`, with a number near your highest value, or set
