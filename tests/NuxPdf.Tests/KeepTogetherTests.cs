@@ -491,6 +491,31 @@ public static class KeepTogetherTests
         True(pages[1].Texts[0].Y > Top + 40, $"the text is at {pages[1].Texts[0].Y}");
     }
 
+    [Theory]
+    [InlineData(0, 18, 60, "K18 S1 T1")]
+    [InlineData(0, 18, 5, "K18 S1 T1")]
+    [InlineData(0, 12, 200, "K12 S1 T1")]
+    [InlineData(5, 18, 60, "A5 | K18 S1 T1")]
+    [InlineData(5, 13, 60, "A5 K13 S1 T1")]
+    public static void SpaceBeneathAHeadingAtTheVeryEndRunsOverTheFootOfThePage(int above, int lines, double space, string expected)
+    {
+        foreach (bool heading in (bool[])[true, false])
+        {
+            var doc = Doc(out var s);
+            if (above > 0) Text(s, "A", above);
+            var kept = s.AddKeepTogether();
+            Text(kept, "K", lines);
+            kept.AddParagraph("S00").AddPageNumber();
+            if (heading) kept.AddHeading("T001", 3);
+            else kept.AddParagraph("T001").KeepWithNext = true;
+            kept.AddSpacer(space);
+            Equal(expected, Where(doc));
+            var last = PageContent.OfAll(doc.ToArray())[^1];
+            Assert.Contains(above + lines > 18 ? "S002" : "S001", string.Concat(last.Texts.Select(text => text.Value)));
+            NothingSaid(doc);
+        }
+    }
+
     [Fact]
     public static void APageNumberIsRightWhereTheRestOfAFootnoteHasThePageAboveTheBlocks()
     {

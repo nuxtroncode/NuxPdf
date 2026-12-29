@@ -1587,6 +1587,9 @@ public sealed class Document
                     Fragment? last = f;
                     double run = f.Carried ? f.Height - f.TrailingSpace : Fragment.LeadingKeepHeight(fragments, i, out last);
                     bool keepsWithNextBlock = last is null && b + 1 < blocks.Count;
+                    // Blocks that stay together and end with space kept with the next, as the space under a heading is, where nothing comes next: it ends at the
+                    // foot of the page, as LayoutEngine.KeepTogether counts it.
+                    if (together && last is null && !keepsWithNextBlock) run -= fragments[^1].TrailingSpace;
                     // A chain of kept text that is longer than a page can be on no page together, however much of it
                     // was looked at: keeping gives up for each of its blocks but the last of the text, which stays
                     // with what follows the chain. So the chain fills its pages.

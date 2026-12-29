@@ -103,6 +103,8 @@ hold up the release.
 
 - **A pull request, a merge and a release each run on Linux and on Windows,** by themselves. These are
   clean machines that nobody set up by hand, and Linux is the place where the independent checkers run.
+- **A program is compiled with Native AOT and run,** on Linux, once for each .NET (`tools/AotCheck`): in every run but one
+  that is started by hand.
 - **The work of a run is divided over jobs that run side by side,** so that it takes minutes and not
   a quarter of an hour. Three parts of the tests, `random`, `files` and `rest`, run on each system,
   and the samples, the validators, the packages and the release tools in a fourth job, `packages`, on

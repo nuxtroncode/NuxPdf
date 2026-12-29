@@ -49,6 +49,7 @@ output are named where the checking is described.
     tools/TestParts           divides the tests over the jobs of CI
     tools/ValidatorBaseline   compares veraPDF's reports with the recorded ones
     tools/PackageCheck        what a package may hold and has to say
+    tools/AotCheck            a program that CI compiles with Native AOT and runs
     tools/PublicDescriptions  takes internal members out of the packed descriptions
     tools/gen_core_metrics.py generator for the standard-font width tables
 
