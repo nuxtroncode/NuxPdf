@@ -82,12 +82,13 @@ Page 2 of 2, 595 x 842. Room for text: 72 to 523 across, 72 to 770 down, the las
 - **The text is for reading.** Here it shows at once that the frame with the date is over the text, and that two rows of the table
   stand alone on page 2. Its form may change in any version, so no program should take it apart; `Boxes` is for programs.
 - **A line with `!`** names what is probably wrong: something off the paper, a text frame and other content drawn over each other, or a
-  warning of `doc.Warnings`. The first two are in this text only, and not in `doc.Warnings`. A frame beside a text, around it
+  warning of `doc.Warnings`. Of the first two only a text frame that runs off the paper is in `doc.Warnings` too. A frame beside a text, around it
   or behind it gives none. Behind a text is a background drawn before it, and a picture drawn before it on which each line of the text that touches
   the picture lies whole: a letterhead over the page gives none, and a logo that covers a part of a line gives one. No such line does not mean that the page is right: judge the numbers too.
 - **A long document** gives a long text. An empty line stands above each page, so this prints page 3 alone:
   `Console.WriteLine(doc.GetLayout().ToString().Split("\n\n")[3]);`
   A warning of `doc.Warnings` stands only on the first page it is about, so print `doc.Warnings` too.
+  A text frame that is off the paper on later pages as well, as in a header, has a short line with `!` there.
 - **`doc.ShowLayout = true`** draws a frame around each block with its name, over the finished pages. Nothing moves, and screen readers
   skip the frames. Take it out before the file is sent. It is only for the PDF, and changes nothing in RTF.
 

@@ -652,7 +652,8 @@ public static class KeepTogetherTests
         Text(s, "A", 25);
         var pages = PageContent.OfAll(doc.ToArray());
         Equal(2, pages.Count);
-        NothingSaid(doc);
+        // Only that the text of the frame runs off the paper.
+        Equal(LayoutWarningKind.ContentClipped, Assert.Single(doc.Warnings).Kind);
     }
 
     [Fact]

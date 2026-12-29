@@ -51,6 +51,8 @@ public sealed class LayoutBox
     internal SortedSet<double>? Columns;
     /// <summary>What is probably wrong with it, for the text of the report.</summary>
     internal List<string>? Faults;
+    /// <summary>Of a text frame, how far it is off the paper, where no warning on this page says it.</summary>
+    internal List<string>? OffPaper;
 }
 
 /// <summary>
@@ -114,7 +116,7 @@ public sealed class LayoutReport
                 if (box.LastPage > box.PageNumber) text.Append(CultureInfo.InvariantCulture, $", goes on to page {box.LastPage}");
                 if (box.Text.Length > 0) text.Append(" \"").Append(box.Text).Append('"');
                 text.Append('\n');
-                foreach (string fault in box.Faults ?? []) text.Append("! ").Append(fault).Append('\n');
+                foreach (string fault in (box.OffPaper ?? []).Concat(box.Faults ?? [])) text.Append("! ").Append(fault).Append('\n');
             }
             foreach (var warning in warnings[page.Number]) text.Append("! ").Append(warning.Message.ReplaceLineEndings(" ")).Append('\n');
         }
@@ -129,7 +131,7 @@ public sealed class LayoutReport
     }
 
     // Never "-0".
-    private static string Whole(double value) => (Math.Round(value) is not 0 and var whole ? whole : 0).ToString(CultureInfo.InvariantCulture);
+    internal static string Whole(double value) => (Math.Round(value) is not 0 and var whole ? whole : 0).ToString(CultureInfo.InvariantCulture);
     private static string Say(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
     private static bool IsFurniture(LayoutBox box) => box.Kind.StartsWith("Header: ", StringComparison.Ordinal) || box.Kind.StartsWith("Footer: ", StringComparison.Ordinal);
 
@@ -187,7 +189,11 @@ public sealed class LayoutReport
             else if (of.Block is Table table && f is TableRowsFragment rows) AddRows(open, rows, table);
             else if (f is ChartFragment chart) open.Text = Shortened(OnOneLine(chart.Block.Title ?? ""), 40);
             else if (open.Text.Length < 40) open.Text = Shortened(OnOneLine(open.Text + " " + WordsOf(f, 41)), 40);
-            if (f is FrameFragment frame) PutWithin(frame.Placed());
+            if (f is FrameFragment frame)
+            {
+                foreach (var (points, edge) in OffPaper.Of(frame, record.Size.Width, record.Size.Height, record.Floor).Named()) (open.OffPaper ??= []).Add(IsOff(points, edge));
+                PutWithin(frame.Placed());
+            }
 
             void PutWithin(IEnumerable<(Fragment Piece, double X, double Y)> pieces)
             {
@@ -251,8 +257,8 @@ public sealed class LayoutReport
             var edges = columns.Append(columns.Min + box.Bounds.Width).ToList();
             box.Details = rows + ", columns " + string.Join('+', edges.Skip(1).Zip(edges, (to, start) => Whole(to - start)));
         }
-        // What is in a frame that is off the paper is off it too. A frame that shows nothing itself is not: what is in it may be.
-        if (box.Within is { Faults: not null } || box.Source is SideBySide or TextFrame { Border: null, Background: null } || box.Bounds.Width <= 0) return;
+        // Of a frame with what is in it that is known already (OffPaper). Boxes show nothing themselves: what is in them may be off it.
+        if (InFrame(box) || box.Source is SideBySide || box.Bounds.Width <= 0) return;
         var b = box.Bounds;
         Off(-b.X, "left");
         Off(b.Right - paper.Width, "right");
@@ -261,15 +267,26 @@ public sealed class LayoutReport
 
         void Off(double points, string edge)
         {
-            if (points >= 1) (box.Faults ??= []).Add($"{Whole(points)} points of this are off the {edge} edge of the paper.");
+            if (points >= 1) (box.Faults ??= []).Add(IsOff(points, edge));
         }
     }
+
+    private static bool InFrame(LayoutBox? box) => box != null && (box.Source is TextFrame || InFrame(box.Within));
+
+    private static string IsOff(double points, string edge) => $"{Whole(points)} points of this are off the {edge} edge of the paper.";
 
     /// <summary>Ends the report. What only the layout needed is let go of.</summary>
     internal void End(IReadOnlyList<LayoutWarning> warnings)
     {
         Warnings = warnings;
         _notes.Clear();
+        // A warning about a frame says how far it is off the paper, and what helps. It is about the first place of the frame, and does not stand on later pages.
+        foreach (var warning in warnings)
+        {
+            if (warning is not { Source: TextFrame frame, Kind: LayoutWarningKind.ContentClipped or LayoutWarningKind.TextFrameTooSmall }) continue;
+            var page = _pages[warning.PageNumber - 1];
+            if (_boxes.FindIndex(page.From, page.To - page.From, box => box.Source == frame) is >= 0 and var first) _boxes[first].OffPaper = null;
+        }
     }
 
     // ---- frames over other content --------------------------------------------------------
@@ -385,7 +402,7 @@ public sealed class LayoutReport
     // ---- where a piece is, and what it says -----------------------------------------------
 
     /// <summary>Where a piece stands. A new kind of piece that is no line of text needs a case here, or it has no width.</summary>
-    private static PdfRect BoundsOf(Fragment f, double x, double y)
+    internal static PdfRect BoundsOf(Fragment f, double x, double y)
     {
         double height = f.Height - f.TrailingSpace, left = double.PositiveInfinity, right = double.NegativeInfinity;
         void Reach(double from, double width) => (left, right) = (Math.Min(left, from), Math.Max(right, from + width));

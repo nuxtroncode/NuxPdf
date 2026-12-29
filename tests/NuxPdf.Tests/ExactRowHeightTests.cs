@@ -1417,10 +1417,10 @@ public static class ExactRowHeightTests
 
             // The columns of these tables have widths of any size: that they were made narrower is said of the table.
             True(doc.Warnings.All(w => (w.Kind is LayoutWarningKind.TableMadeNarrower or LayoutWarningKind.ColumnWithoutRoom or LayoutWarningKind.ColumnTooNarrow) == w.Source is Table), $"a warning of document {i} about a width is about a table, and no other is");
-            // The frames have heights of any size too: that one is too small is said of the frame, once, and only of one with a height.
+            // The frames have heights of any size too: that one is too small is said of the frame, once, and only of one with a height. They have any place as well, also off the paper.
             var frames = doc.Warnings.Where(w => w.Kind == LayoutWarningKind.TextFrameTooSmall || w.Source is TextFrame).ToList();
-            True(frames.All(w => w is { Kind: LayoutWarningKind.TextFrameTooSmall, Source: TextFrame { Height: not null } } && w.PageNumber >= 1 && w.PageNumber <= pdf.Pages.Count && w.Message.Contains(" on page " + w.PageNumber)), $"the warnings of document {i} about a frame name one with a height and its page");
-            Equal(frames.Count, frames.Select(w => w.Source).Distinct().Count(), $"document {i}: one warning for a frame");
+            True(frames.All(w => w is { Kind: LayoutWarningKind.TextFrameTooSmall, Source: TextFrame { Height: not null } } or { Kind: LayoutWarningKind.ContentClipped, Source: TextFrame } && w.PageNumber >= 1 && w.PageNumber <= pdf.Pages.Count && w.Message.Contains(" on page " + w.PageNumber)), $"the warnings of document {i} about a frame name one with a height and its page");
+            Equal(frames.Count, frames.Select(w => (w.Source, w.Kind)).Distinct().Count(), $"document {i}: one warning for a frame and a kind");
             Equal(string.Join(",", frames.Select(w => w.PageNumber).Order()), string.Join(",", frames.Select(w => w.PageNumber)), $"document {i}: the warnings about frames are in the order of the pages");
             // A header that reaches so low that what starts a page beneath it is drawn over it is a matter of the section.
             var given = doc.Warnings.Where(w => w.Source is not (Table or Section or TextFrame)).ToList();

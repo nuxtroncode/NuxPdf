@@ -189,25 +189,64 @@ public static class LayoutReportTests
     // ---- what is probably wrong -----------------------------------------------------------
 
     [Fact]
-    public static void WhatIsOffThePaperIsNamedOnce()
+    public static void WhatIsOffThePaperIsNamedOnceOnAPage()
     {
         var (doc, section) = New();
         var frame = section.AddTextFrame(230, 130, 330);
         Prices(frame.Content, 3);
         // 72 + 230 + 330 - 595.28: the table, as nothing of the frame itself is seen.
-        Assert.Equal(["! 37 points of this are off the right edge of the paper."], Faults(doc));
+        Off("37 points", "right");
         frame.Border = PdfPen.Black();
-        Assert.Equal(["! 37 points of this are off the right edge of the paper."], Faults(doc));
+        Off("37 points", "right");
         frame.Left = -100;
-        Assert.Equal(["! 28 points of this are off the left edge of the paper."], Faults(doc));
+        Off("28 points", "left");
         // Less than a point is not named, and is no "-0".
         frame.Left = -72.2;
         Empty(Faults(doc));
         Assert.Contains(LinesOf(doc.GetLayout()), line => line.StartsWith("0 202 330 ", StringComparison.Ordinal));
+        // A picture without a description may be meant so.
         section.Blocks.Clear();
-        section.PageSetup.Margins = new Margins(0, 0, 0, 0);
-        section.AddTextFrame(0, 0, 700).Content.AddImage(Logo, 700);
-        Assert.Equal(["! 105 points of this are off the right edge of the paper."], Faults(doc));
+        var picture = section.AddTextFrame(400, 0, 300).AddImage(Logo, 300);
+        Empty(Faults(doc));
+        picture.AltText = "The logo";
+        Off("177 points", "right");
+
+        void Off(string points, string edge)
+        {
+            Assert.Contains($" runs {points} off the {edge} edge of the paper, ", Assert.Single(Faults(doc)));
+        }
+    }
+
+    [Fact]
+    public static void AFrameHasAMarkWhereNoWarningSaysThatItIsOffThePaper()
+    {
+        var (doc, section) = New();
+        var frame = section.Header.AddTextFrame(400, 0, 200);
+        frame.AddParagraph("On every page").Alignment = TextAlignment.Right;
+        section.AddParagraph("One");
+        section.AddPageBreak();
+        section.AddParagraph("Two");
+        const string mark = "! 77 points of this are off the right edge of the paper.";
+        string[] pages = doc.GetLayout().ToString().Split("\n\n");
+        Assert.DoesNotContain(mark, pages[1]);
+        Assert.Contains("! " + doc.Warnings.Single().Message, pages[1]);
+        Assert.Contains("TextFrame\n" + mark + "\n", pages[2]);
+        Equal(2, Faults(doc).Length);
+        // The warning is about the first place of a frame. Added twice to a page it is drawn over itself, and the second place has the mark.
+        section.Header.Blocks.Clear();
+        section.Blocks.RemoveAt(2);
+        section.Blocks.RemoveAt(1);
+        section.Blocks.Insert(0, frame);
+        section.Blocks.Add(frame);
+        string[] faults = Faults(doc);
+        Equal(3, faults.Length);
+        Equal(mark, faults[0]);
+        Assert.Contains("TextFrame\n" + mark, doc.GetLayout().ToString().Split("\"One\"")[1]);
+        // The warning about a frame that is too low says that its content is off the page.
+        section.Blocks.Clear();
+        section.Blocks.Add(frame);
+        (frame.Left, frame.Top, frame.Height) = (0, 760, 5);
+        Assert.Contains(" and off the page", Assert.Single(Faults(doc)));
     }
 
     private static void Empty(string[] faults) => True(faults.Length == 0, string.Join("\n", faults));

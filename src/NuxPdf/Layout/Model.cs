@@ -1638,7 +1638,8 @@ public enum FrameReference
 /// <summary>
 /// A box of content at a fixed position on the page. It takes no room in the text flow: the blocks before
 /// and after it are laid out as if it were not there, and it is drawn on the page where the flow has got to.
-/// Content that is taller than the frame is not carried to another page.
+/// Content that is taller than the frame is not carried to another page. What is off the paper cannot be seen, and
+/// <see cref="Document.Warnings"/> has a <see cref="LayoutWarningKind.ContentClipped"/> warning.
 /// </summary>
 public sealed class TextFrame : Block
 {

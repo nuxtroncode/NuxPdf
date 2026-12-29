@@ -663,6 +663,8 @@ internal abstract class PictureFragment : Fragment
 internal sealed class ImageFragment : PictureFragment
 {
     public required PdfImage Image;
+    /// <summary>It has a description, so it is no decoration.</summary>
+    public bool Described;
     protected override void Show(PdfGraphics g, double x, double y, RenderContext? rc) => g.DrawImage(Image, x, y, W, H);
 }
 
@@ -736,8 +738,8 @@ internal sealed class FrameFragment : Fragment
     public PdfColor? Background;
     public PdfPen? Border;
     public List<Fragment> Children = new();
-    /// <summary>The frame in the document, where it has a height of its own; else null.</summary>
-    public TextFrame? Sized;
+    /// <summary>The frame in the document.</summary>
+    public required TextFrame Source;
     // What it is in, kept where it is drawn later than the cell it was added to.
     private string? _within;
 
@@ -811,7 +813,9 @@ internal sealed class FrameFragment : Fragment
             cy += c.Height;
         }
         if (rc != null) (rc.Container, rc.ContentEnd, rc.TextOffPaper) = (around, end, off);
-        if (rc != null && Sized != null && ContentBottom is var bottom && bottom > Y + H + 0.01) Warn(rc, Sized, bottom, g.Page.Height);
+        if (rc is null) return;
+        if (Source.Height != null && ContentBottom is var bottom && bottom > Y + H + 0.01) Warn(rc, Source, bottom, g.Page.Height);
+        if (OffPaper.Of(this, g.Page.Width, g.Page.Height, rc.PageBottom) is { Any: true } lost) Warn(rc, lost);
     }
 
     /// <summary>Records that the content ends at <paramref name="bottom"/>, beneath the bottom edge of the frame.</summary>
@@ -819,6 +823,37 @@ internal sealed class FrameFragment : Fragment
     {
         // Rounded up, so that the height named is enough.
         double enough = Math.Ceiling((bottom - Y + Padding) * 100 - 0.0001) / 100;
+        bool off = bottom > paper + 0.01;
+        rc.Warn(LayoutWarningKind.TextFrameTooSmall, frame, page =>
+            $"{Named(rc, page)} has a height of {RowFragment.Points(H)} points and its content needs {RowFragment.Points(enough)}, " +
+            $"so the content runs past the bottom edge of the frame{(off ? " and off the page" : "")}: it is not cut off and not carried on to another page. " +
+            (off ? "Shorten the content or place the frame higher; what is in the text of a section, and not in a frame, goes on to the next page."
+                : $"Set {nameof(TextFrame)}.{nameof(TextFrame.Height)} to {RowFragment.Points(enough)} or more, or to null for a frame as tall as its content."));
+    }
+
+    /// <summary>Records that something in the frame is off the paper, and at which edges.</summary>
+    private void Warn(RenderContext rc, OffPaper.Edges off)
+    {
+        // The warning about a frame that is too low says that its content runs off the page.
+        if (rc.Warned(LayoutWarningKind.TextFrameTooSmall, Source)) off.Bottom = 0;
+        if (!off.Any) return;
+        rc.Warn(LayoutWarningKind.ContentClipped, Source, page =>
+            $"{Named(rc, page)} runs {string.Join(" and ", off.Named().Select(at => $"{LayoutReport.Whole(at.Points)} {(at.Points < 1.5 ? "point" : "points")} off the {at.Edge} edge"))} of the paper, so not all of its content can be seen. Give it {string.Join(" and ", Remedies())}.");
+
+        IEnumerable<string> Remedies()
+        {
+            if (off.Left > 0 && off.Right > 0) yield return $"a smaller {nameof(TextFrame.Width)}";
+            else if (off.Right > 0) yield return $"a smaller {nameof(TextFrame.Left)} or {nameof(TextFrame.Width)}";
+            else if (off.Left > 0) yield return $"a larger {nameof(TextFrame.Left)}";
+            if (off.Top > 0 && off.Bottom > 0) yield return "less content";
+            else if (off.Bottom > 0) yield return $"a smaller {nameof(TextFrame.Top)} or less content";
+            else if (off.Top > 0) yield return $"a larger {nameof(TextFrame.Top)}";
+        }
+    }
+
+    /// <summary>The start of a warning about this frame, enough to find it: what it is in, the page and how its text begins.</summary>
+    private string Named(RenderContext rc, int page)
+    {
         string where = _within switch
         {
             null => rc.Furniture switch { "Header" => "the header", "Footer" => "the footer", _ => "the text of a section" },
@@ -826,13 +861,8 @@ internal sealed class FrameFragment : Fragment
             LayoutEngine.InBox => LayoutEngine.InBox,
             _ => "a table cell",
         };
-        string text = frame.FirstText();
-        bool off = bottom > paper + 0.01;
-        rc.Warn(LayoutWarningKind.TextFrameTooSmall, frame, page =>
-            $"A text frame in {where} on page {page}{(text.Length == 0 ? "" : $", the frame that begins \"{text}\",")} has a height of {RowFragment.Points(H)} points and its content needs {RowFragment.Points(enough)}, " +
-            $"so the content runs past the bottom edge of the frame{(off ? " and off the page" : "")}: it is not cut off and not carried on to another page. " +
-            (off ? "Shorten the content or place the frame higher; what is in the text of a section, and not in a frame, goes on to the next page."
-                : $"Set {nameof(TextFrame)}.{nameof(TextFrame.Height)} to {RowFragment.Points(enough)} or more, or to null for a frame as tall as its content."));
+        string text = Source.FirstText();
+        return $"A text frame in {where} on page {page}" + (text.Length == 0 ? "" : $", the frame that begins \"{text}\",");
     }
 }
 
@@ -2619,7 +2649,7 @@ internal static partial class LayoutEngine
                 var (w, h) = im.SizeIn(width);
                 double fitting = FittingHeight(h, im.MakesRoom, out bool shrunk);
                 if (fitting != h) (w, h) = (im.Image.WidthAt(fitting), fitting);
-                return Picture(new ImageFragment { Image = im.Image, Unexplained = im.AltText is null, Shrunk = shrunk, W = w, H = h }, im.Alignment, im.SpaceBefore, im.SpaceAfter, string.IsNullOrWhiteSpace(im.AltText) ? null : im.AltText);
+                return Picture(new ImageFragment { Image = im.Image, Unexplained = im.AltText is null, Described = !string.IsNullOrWhiteSpace(im.AltText), Shrunk = shrunk, W = w, H = h }, im.Alignment, im.SpaceBefore, im.SpaceAfter, string.IsNullOrWhiteSpace(im.AltText) ? null : im.AltText);
             }
             case QrCodeBlock qr:
             {
@@ -2717,7 +2747,7 @@ internal static partial class LayoutEngine
         double content = 0;
         for (int i = 0; i < children.Count; i++) content += (i > 0 ? children[i].TopSpace : 0) + children[i].Height;
         if (children.Count > 0) content -= children[^1].TrailingSpace;
-        return new FrameFragment { X = x, Y = y, W = w, H = tf.Height ?? content + 2 * pad, Padding = pad, Background = tf.Background, Border = tf.Border, Children = children, Sized = tf.Height is null ? null : tf };
+        return new FrameFragment { X = x, Y = y, W = w, H = tf.Height ?? content + 2 * pad, Padding = pad, Background = tf.Background, Border = tf.Border, Children = children, Source = tf };
     }
 
     // ---- table of contents ----------------------------------------------------------------
