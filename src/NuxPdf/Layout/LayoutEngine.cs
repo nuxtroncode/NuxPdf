@@ -56,6 +56,8 @@ internal sealed class LayoutContext
     public readonly Dictionary<object, PdfFont> FontsInCells = new();
     /// <summary>The page whose number the page numbers in cells show, where a paragraph is laid out again for a page (<see cref="NumberedParagraph"/>).</summary>
     public PageNo? NumberInCells;
+    /// <summary>The paragraphs of this pass outside tables that show the number of their page; null while there is none.</summary>
+    public OwnPageNumbers? OwnNumbers;
     /// <summary>What the carried values show, while a row that has them is laid out (<see cref="CarriedRows"/>).</summary>
     public IReadOnlyList<string>? Carried;
     private LayoutContext? _again;
@@ -87,6 +89,48 @@ internal sealed class LayoutContext
     /// </summary>
     public List<Number> Numbers = new();
     public sealed record Number(Piece Piece, int? CountOf, object? Target, int From = 0, int? To = null);
+
+    /// <summary>
+    /// Of such a word, and of the number of its page in a paragraph (<see cref="OwnNumbers"/>), behind a tab whose stop the text ends at or has in its
+    /// middle: how much of what makes it wider goes to the left, 1 or 0.5, and the pieces of the line. Null while there is none.
+    /// </summary>
+    public Dictionary<Piece, (double Left, List<Piece> Line)>? AtStops;
+
+    /// <summary>
+    /// Writes the number that the last pass came to into a word of <see cref="Numbers"/>, where that pass put the one it guessed. Behind a tab that
+    /// puts text against its stop the word still ends there, or has it in its middle: a contents list has its numbers at the right edge, and a longer
+    /// one would run off the paper.
+    /// </summary>
+    public void Write(Piece piece, string text)
+    {
+        piece.Text = text;
+        if (AtStops != null && AtStops.TryGetValue(piece, out var at)) Widen(at.Line, piece, piece.Font.MeasureWidth(piece.Font.Face.Joined(text)) - piece.Width, at.Left);
+    }
+
+    /// <summary>
+    /// Makes a word of a line wider, or narrower by less than nothing. A part of that goes to the left, of which the tab before the word gives the room, as far
+    /// as it has any. What follows the word moves by the rest, up to a tab that has the room for it: the text behind that one stays at its stop.
+    /// </summary>
+    public static void Widen(List<Piece> line, Piece piece, double wider, double left)
+    {
+        int own = line.IndexOf(piece);
+        // Shortened text has left it out (Paragraph.MaxLines).
+        if (own < 0) return;
+        int tab = line.FindLastIndex(own, static pc => pc.IsTab);
+        double by = wider * left;
+        if (tab >= 0) line[tab].Width -= by = Math.Min(by, line[tab].Width);
+        for (int k = tab + 1; k <= own; k++) line[k].X -= by;
+        piece.Width += wider;
+        double on = wider - by;
+        for (int k = own + 1; k < line.Count; k++)
+        {
+            line[k].X += on;
+            if (!line[k].IsTab) continue;
+            double given = Math.Min(on, line[k].Width);
+            line[k].Width -= given;
+            on -= given;
+        }
+    }
 
     /// <summary>
     /// The words that were cut in two since a cell of a table took those of its content, each with the line it starts on and
@@ -1108,20 +1152,52 @@ internal sealed class NumberedParagraph
     /// </summary>
     public (List<Piece> Pieces, double SpaceExtra) LineOn(PageNo page, int index)
     {
+        var line = On(page, index);
+        // A number that is wider than its line is cut, and its rest is on the next line. Where a page ends between the two, the rest shows the
+        // number that its start shows, as the line above was drawn: it is one number, that of the page it starts on.
+        if (index > 0 && _drawnFor != null && _drawnFor[index - 1] is { } above && above != page && (StartsWithRest(line.Pieces) || StartsWithRest(_lines[index].Pieces)))
+        {
+            line = On(above, index);
+            // Another number that starts in this line is that of its own page. Not where it is cut too: its rest in the next line follows it.
+            if (line.Pieces.Exists(static piece => piece.Number is { DigitsBefore: 0 }) && line.Pieces.TrueForAll(static piece => piece.Number is not { DigitsBefore: 0 } || piece.Text == piece.Font.Face.Joined(piece.Number.Text)))
+                line = (line.Pieces.ConvertAll(piece => piece.Number is { DigitsBefore: 0 } ? piece.WithPageNumber(page) : piece), line.SpaceExtra);
+            else page = above;
+        }
+        if (_drawnFor != null || line.Pieces.Exists(static piece => piece.Number != null) && index + 1 < _lines.Count) (_drawnFor ??= new PageNo?[_lines.Count])[index] = page;
+        return line;
+    }
+
+    // The page that each line was drawn for last; null while no line that another follows has been drawn.
+    private PageNo?[]? _drawnFor;
+    // Whether what the lines were laid out to again has the same text beside the numbers in every line.
+    private bool _sameLines;
+
+    private static bool StartsWithRest(List<Piece> pieces) => pieces.Find(static piece => piece.Number != null) is { Number.DigitsBefore: > 0 };
+    private static bool HasRest(List<Piece> pieces) => pieces.Exists(static piece => piece.Number is { DigitsBefore: > 0 });
+
+    private (List<Piece> Pieces, double SpaceExtra) On(PageNo page, int index)
+    {
         var line = _lines[index];
         if (line.Pieces.TrueForAll(piece => piece.Number is null || piece.Number.Text == page.Text(piece.Number.InFile))) return line;
         if (_page != page && _left >= _lines.Count)
         {
             (_again, _page) = (_layOut(page), page);
             _left -= Math.Max(_again.Count, _lines.Count);
+            // The parts of a number that is cut are in two lines: both are taken from the same layout, or neither.
+            _sameLines = _again.Count == _lines.Count && (!_again.Exists(static again => HasRest(again.Pieces)) && !_lines.Exists(static before => HasRest(before.Pieces))
+                || Enumerable.Range(0, _lines.Count).All(k => TextBeside(_again[k].Pieces) == TextBeside(_lines[k].Pieces)));
         }
-        if (_page == page && _again.Count == _lines.Count && TextBeside(_again[index].Pieces) == TextBeside(line.Pieces)) return (_again[index].Pieces, _again[index].SpaceExtra);
+        if (_page == page && _sameLines && TextBeside(_again[index].Pieces) == TextBeside(line.Pieces)) return (_again[index].Pieces, _again[index].SpaceExtra);
         // The first piece of a number that was cut has all of it.
-        return (line.Pieces.Where(piece => piece.Number is null or { DigitsBefore: 0 }).Select(piece => piece.Number is null ? piece : piece.WithPageNumber(page)).ToList(), line.SpaceExtra);
+        return (WithNumber(line.Pieces, page), line.SpaceExtra);
     }
 
+    /// <summary>The pieces of a line with the number of a page in them, each where it was.</summary>
+    internal static List<Piece> WithNumber(List<Piece> pieces, PageNo page) =>
+        pieces.Where(piece => piece.Number is null or { DigitsBefore: 0 }).Select(piece => piece.Number is null ? piece : piece.WithPageNumber(page)).ToList();
+
     // The text of a line with one mark for each page number that starts on it.
-    private static string TextBeside(List<Piece> pieces) =>
+    internal static string TextBeside(List<Piece> pieces) =>
         string.Concat(pieces.Select(piece => piece.Number is null ? piece.Text : piece.Number.DigitsBefore == 0 ? "\0" : ""));
 }
 
@@ -3246,7 +3322,10 @@ internal static partial class LayoutEngine
     /// at the stop or has it in its middle, or, where that would pass the right edge, from which it ends there. A tab
     /// ends at the right edge at the latest, and never before it starts.
     /// </summary>
-    private static double TabEnd(IReadOnlyList<TabStop> tabStops, double x, double following, double rightEdge, out TabLeader leader)
+    private static double TabEnd(IReadOnlyList<TabStop> tabStops, double x, double following, double rightEdge, out TabLeader leader) =>
+        TabEnd(tabStops, x, following, rightEdge, out leader, out _);
+
+    private static double TabEnd(IReadOnlyList<TabStop> tabStops, double x, double following, double rightEdge, out TabLeader leader, out TabAlignment alignment)
     {
         TabStop? stop = null;
         for (int k = 0; k < tabStops.Count; k++)
@@ -3258,7 +3337,8 @@ internal static partial class LayoutEngine
         // After the last stop a tab goes to the next half inch.
         double position = Math.Min(stop?.Position ?? (Math.Floor((x + 0.01) / DefaultTabInterval) + 1) * DefaultTabInterval, rightEdge);
         leader = stop?.Leader ?? TabLeader.None;
-        double target = (stop?.Alignment ?? TabAlignment.Left) switch
+        alignment = stop?.Alignment ?? TabAlignment.Left;
+        double target = alignment switch
         {
             TabAlignment.Right => position - following,
             // Text in the middle of a stop near the right edge ends there at the latest, as long as the line has room for it.
@@ -3313,6 +3393,8 @@ internal static partial class LayoutEngine
         List<int>? places = null;
         (bool Known, bool? Is) address = default;    // not looked at
         bool numbered = false;  // a page number of a paragraph in a cell
+        bool ownNumber = false; // a page number of a paragraph in the text, which shows the page that the paragraph starts on
+        HashSet<Piece>? counted = null; // the page counts and page references, which the last pass may write again
         bool marked = false;    // the mark of a footnote
         // Where a word that is cut may be cut on the line that is being filled: after which piece and character, and the width up to there.
         List<(int Piece, int At, double Width)>? cutPlaces = null;
@@ -3399,8 +3481,12 @@ internal static partial class LayoutEngine
         {
             if (lastTab is null) return;
             double start = tabStart - spareBefore;
-            lastTab.Width = TabEnd(format.TabStops, start, usedWidth - spare - unseen, rightEdge, out var leader) - start;
+            lastTab.Width = TabEnd(format.TabStops, start, usedWidth - spare - unseen, rightEdge, out var leader, out var alignment) - start;
             lastTab.Leader = leader;
+            // For numbers that are written again in their places (LayoutContext.Write, OwnPageNumbers).
+            if ((counted != null || ownNumber) && alignment != TabAlignment.Left)
+                for (int k = current.Count - 1; k >= 0 && !ReferenceEquals(current[k], lastTab); k--)
+                    if (ownNumber && current[k].Number != null || counted?.Contains(current[k]) == true) (ctx.AtStops ??= new(ReferenceEqualityComparer.Instance))[current[k]] = (alignment == TabAlignment.Right ? 1 : 0.5, current);
         }
 
         // Ends the line. Where it is broken at a soft hyphen, the hyphen is drawn at its end, in the style of the
@@ -3979,14 +4065,17 @@ internal static partial class LayoutEngine
                 case TokenKind.Word:
                     bool ownPage = t.Field is InlineKind.PageNumber or InlineKind.DocumentPageNumber;
                     group.Add(MakePiece(t.Text, t.Style, false, t.LinkOf));
-                    if (ownPage && ctx.InCell && !ctx.InFurniture)
+                    if (ownPage && !ctx.InFurniture)
                     {
                         group[^1].Number = new(t.Text, t.Target!, t.Field == InlineKind.DocumentPageNumber);
-                        numbered = true;
-                        ctx.FontsInCells[t.Target!] = group[^1].Font;
+                        if (ctx.InCell) (numbered, ctx.FontsInCells[t.Target!]) = (true, group[^1].Font);
+                        else ownNumber = true;
                     }
                     if (t.Field is InlineKind.PageCount or InlineKind.PageReference or InlineKind.DocumentPageCount)
+                    {
+                        (counted ??= new(ReferenceEqualityComparer.Instance)).Add(group[^1]);
                         ctx.Numbers.Add(new(group[^1], t.Field switch { InlineKind.PageCount => ctx.Run, InlineKind.DocumentPageCount => ctx.PageCounts.Count - 1, _ => null }, t.Target));
+                    }
                     if (ctx.PassesBefore != null && t.Field is not (InlineKind.Text or InlineKind.Footnote or InlineKind.NoteNumber or InlineKind.CarriedValue))
                         (numbers ??= new(ReferenceEqualityComparer.Instance))[group[^1]] = Math.Max(0, WidestOf(t, group[^1].Font, ctx) - group[^1].Width);
                     group[^1].OfNumber = t.Field is InlineKind.PageNumber or InlineKind.PageCount or InlineKind.PageReference && !t.Text.All(char.IsAsciiDigit);
@@ -4072,6 +4161,7 @@ internal static partial class LayoutEngine
         if (besideMarker && lines.Count > 1 && lines[0].Pieces.Count == 0) lines[0].KeepWithNext = lines[0].MarkerAlone = true;
         if (marked && ctx.NumberInCells is null) LayoutNotes(lines, p, ctx, tag);
         if (numbered && ctx.NumberInCells is null) NumberLines(lines, p, width, ctx.Again, inherited, alignOverride, ctx.MaxLinesInCell);
+        if (ownNumber && ctx.NumberInCells is null) NoteOwnNumber(lines, align, p, width, ctx, inherited, previous, alignOverride);
 
         var result = new List<Fragment>();
         if (format.PageBreakBefore) result.Add(new GapFragment { IsPageBreak = true });
@@ -4163,8 +4253,7 @@ internal static partial class LayoutEngine
         var paragraph = new NumberedParagraph(lines, page =>
         {
             (again.NumberInCells, again.MaxLinesInCell) = (page, mostLines);
-            return LayoutParagraph(p, width, again, inherited, alignOverride: alignOverride)
-                .SelectMany(f => f is BorderedParagraphFragment box ? box.Lines : f is LineFragment line ? [line] : new List<LineFragment>()).ToList();
+            return LinesOf(LayoutParagraph(p, width, again, inherited, alignOverride: alignOverride));
         });
         for (int k = 0; k < lines.Count; k++)
             foreach (var pc in lines[k].Pieces)
@@ -4175,6 +4264,15 @@ internal static partial class LayoutEngine
                 if (pc.Number.DigitsBefore == 0) (lines[k].AnchorKeys ??= new()).Add(pc.Number.Place);
             }
     }
+
+    // Notes a paragraph in the text that shows the number of its page, so that it shows that of the page it starts on (OwnPageNumbers).
+    // A method of its own, as NumberLines is.
+    private static void NoteOwnNumber(List<LineFragment> lines, TextAlignment align, Paragraph p, double width, LayoutContext ctx, ResolvedStyle inherited, Block? previous, TextAlignment? alignOverride) =>
+        (ctx.OwnNumbers ??= new()).Note(lines, ctx.PageNumber, align, () => LinesOf(LayoutParagraph(p, width, ctx, inherited, null, previous, alignOverride)));
+
+    // The lines that a paragraph was laid out to, without the page break above it.
+    private static List<LineFragment> LinesOf(List<Fragment> made) =>
+        made.SelectMany(f => f is BorderedParagraphFragment box ? box.Lines : f is LineFragment line ? [line] : new List<LineFragment>()).ToList();
 
     // ---- tables ---------------------------------------------------------------------------
 

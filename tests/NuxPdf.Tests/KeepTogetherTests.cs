@@ -1013,5 +1013,29 @@ public static class KeepTogetherTests
         }
     }
 
+    /// <summary>
+    /// Blocks that begin and end with a heading, and blocks right beneath them that fit on a page, but not on one with all of the first (NUXPDF-268). The room
+    /// that the second need with the heading right above them was taken for that of all the first blocks, so they were divided though a page holds them.
+    /// </summary>
+    [Theory]
+    [InlineData(10, 9, true, "T1 A10 U1 | B9 C1")]
+    [InlineData(10, 9, false, "T1 A10 U1 | B9 C1")]
+    [InlineData(5, 9, true, "T1 A5 U1 B9 C1")]
+    [InlineData(10, 18, true, "T1 A10 U1 | B18 C1")]
+    public static void BlocksBeneathOthersThatBeginAndEndWithAHeadingStayTogether(int first, int second, bool endsWithHeading, string expected)
+    {
+        var doc = Doc(out var s);
+        var one = s.AddKeepTogether();
+        one.AddHeading("T001", 2);
+        Text(one, "A", first);
+        if (endsWithHeading) one.AddHeading("U001", 2);
+        else one.AddParagraph("U001").KeepWithNext = true;
+        var two = s.AddKeepTogether();
+        Text(two, "B", second);
+        Text(two, "C", 1);
+        Equal(expected, Where(doc));
+        NothingSaid(doc);
+    }
+
     private static void NothingDivided(Document doc) => Assert.DoesNotContain(doc.Warnings, warning => warning.Kind == LayoutWarningKind.KeepTogetherDivided);
 }

@@ -51,6 +51,24 @@ public static class LongTextCostTests
         True(many <= 5 * few, $"{where}: 120,000 lines allocated {many:N0} bytes and 30,000 allocated {few:N0}");
     }
 
+    /// <summary>Page references behind a tab whose stop they end at cost what they cost behind another one: each word beside them was looked for among all of the paragraph (NUXPDF-268).</summary>
+    [Fact]
+    public static void ReferencesAtTheirStopsAreNotLookedForAmongAll()
+    {
+        Document Of(TabAlignment alignment)
+        {
+            var doc = new Document { Font = PdfFontFamily.Helvetica, FontSize = 10 };
+            var p = doc.AddSection().AddParagraph();
+            p.TabStops.Add(new TabStop(300, alignment));
+            p.Bookmark = "here";
+            for (int i = 0; i < 16_000; i++) p.AddText("a\ton page ").AddPageReference("here").AddText("\n");
+            return doc;
+        }
+        Document right = Of(TabAlignment.Right), left = Of(TabAlignment.Left);
+        double ratio = ThreadCpu.Ratio(() => right.Render(), () => left.Render(), pairs: 5);
+        InTime(ratio < 2, $"references that end at a tab stop take {ratio:0.0} times what others take");
+    }
+
     private sealed class Block : Fragment
     {
         public override void Draw(PdfGraphics g, double x, double y, RenderContext? rc) { }

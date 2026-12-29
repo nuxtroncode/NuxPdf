@@ -72,7 +72,9 @@ doc.Save("header-footer.pdf");
 - `AddPageNumber()` in a table in the text writes the number of the page its line stands on, in a row that
   is divided between pages too. In a header row that is repeated it is the number of each page. The row has
   room for the widest of these, so its text is broken into lines at the same places on every page. On a page
-  with a shorter number a line may end a little short of its edge.
+  with a shorter number a line may end a little short of its edge. A number that is wider than its column is cut
+  and goes on in the next line. Where the page ends between the two lines, both show the number of the page
+  the number starts on.
 - `PageSetup.HeaderDistance` and `FooterDistance` say how far the header and the footer are from the
   edge of the paper. Both are half an inch (36 points) unless you set them.
 - A header that reaches past the top margin moves the text down, and a footer that reaches past the

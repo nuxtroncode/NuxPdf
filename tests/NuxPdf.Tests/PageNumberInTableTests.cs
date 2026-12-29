@@ -535,4 +535,53 @@ public static class PageNumberInTableTests
         }
         True(moved is > 0 and < 9, $"some documents have the row on page 9 and some on page 10: {moved}");
     }
+
+    /// <summary>
+    /// A number that is wider than its column is cut over two lines, and the page ends between them (NUXPDF-268). The rest shows the number its start
+    /// shows, that of the page before: it was the rest of the number of its own page, or nothing at all where that one fits on a line.
+    /// </summary>
+    [Theory]
+    [InlineData(88, "lxxx", "viii")]    // the next page is lxxxix, which is cut too
+    [InlineData(89, "lxxx", "ix")]      // the next page is xc, which is not
+    [InlineData(38, "xxx", "viii")]     // the next page is xxxix
+    public static void ANumberCutOverTwoLinesAtTheFootOfAPageShowsItsRestOnTheNextPage(int first, string start, string rest)
+    {
+        var doc = new Document { Font = PdfFontFamily.Helvetica, FontSize = 11, PageSetup = new PageSetup { Size = new PageSize(200, 280), Margins = new Margins(20) } };
+        (doc.Styles.Normal.LineHeight, doc.Styles.Normal.SpaceAfter) = (12, 0);
+        var s = doc.AddSection();
+        (s.PageNumberFormat, s.FirstPageNumber) = ("i", first);
+        s.AddParagraph(string.Join("\n", Enumerable.Repeat("above", 18)));
+        var table = s.AddTable();
+        (table.CellPadding, table.Border, table.AllowRowsToSplit, table.SpaceBefore) = (0, null, true, 0);
+        table.AddColumn(20);
+        var p = table.AddRow().AddCell().AddParagraph("in\n");
+        p.AddPageNumber().AddText("\nend");
+        p.WidowControl = false;
+        var pages = PageContent.OfAll(TestOutput.Record(doc.ToArray())).ConvertAll(page => string.Join(" ", page.Texts.OrderBy(t => t.Y).Select(t => t.Value.Trim()).Where(t => t != "above")));
+        Equal($"in {start} | {rest} end", string.Join(" | ", pages));
+    }
+
+    /// <summary>A number cut over three lines and more: every line of it shows a part of the number its start shows, wherever the page ends between them.</summary>
+    [Theory]
+    [InlineData(16)]
+    [InlineData(17)]
+    [InlineData(18)]
+    [InlineData(19)]
+    public static void ANumberCutOverManyLinesIsOneNumberOnBothPages(int above)
+    {
+        var doc = new Document { Font = PdfFontFamily.Helvetica, FontSize = 11, PageSetup = new PageSetup { Size = new PageSize(200, 280), Margins = new Margins(20) } };
+        (doc.Styles.Normal.LineHeight, doc.Styles.Normal.SpaceAfter) = (12, 0);
+        var s = doc.AddSection();
+        (s.PageNumberFormat, s.FirstPageNumber) = ("i", 87);
+        s.AddParagraph(string.Join("\n", Enumerable.Repeat("above", above)));
+        var table = s.AddTable();
+        (table.CellPadding, table.Border, table.AllowRowsToSplit, table.SpaceBefore) = (0, null, true, 0);
+        table.AddColumn(9);
+        var p = table.AddRow().AddCell().AddParagraph();
+        p.AddPageNumber();
+        p.WidowControl = false;
+        var pages = PageContent.OfAll(TestOutput.Record(doc.ToArray())).ConvertAll(page => string.Concat(page.Texts.OrderBy(t => t.Y).Select(t => t.Value.Trim()).Where(t => t != "above")));
+        Equal("lxxxvii", string.Concat(pages));
+        Equal(2, pages.Count(page => page.Length > 0));
+    }
 }
