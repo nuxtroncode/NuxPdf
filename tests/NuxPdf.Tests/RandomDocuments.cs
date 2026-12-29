@@ -182,6 +182,34 @@ internal static class RandomDocuments
         LeaveOutCellsWithoutAColumn(doc);
     }
 
+    /// <summary>
+    /// Adds blocks that stay together to each section (<see cref="BlockContainer.AddKeepTogether"/>), with any content, boxes side by side and others that stay
+    /// together in a box, with marked and shortened text, beneath a page break that looks for room. It takes numbers of its own, as <see cref="KeepRows"/> does.
+    /// </summary>
+    public static void AddKeptBlocks(Document doc, Random r, PdfImage image)
+    {
+        foreach (var section in doc.Sections)
+        {
+            if (r.Next(2) == 0) section.AddPageBreak(unlessRoomFor: r.Next(500));
+            var kept = section.AddKeepTogether();
+            Fill(kept);
+            var side = kept.AddSideBySide();
+            for (int k = 1 + r.Next(3); k > 0; k--) Fill(r.Next(2) == 0 ? side.AddBox().AddKeepTogether() : side.AddBox());
+            if (r.Next(3) == 0) Fill(kept);
+        }
+
+        void Fill(BlockContainer to)
+        {
+            var text = to.AddParagraph().AddText(RandomText(r, r.Next(30)), new TextStyle
+            {
+                Strikethrough = r.Next(2) == 0, Highlight = r.Next(2) == 0 ? PdfColor.LightGray : null, LetterSpacing = r.Next(3) == 0 ? r.Next(9) - 2 : null,
+            });
+            if (r.Next(2) == 0) text.MaxLines = 1 + r.Next(3);
+            for (int n = r.Next(4); n > 0; n--) RandomBlock(to, r, 1, image);
+            LeaveOutCellsWithoutAColumn(to);
+        }
+    }
+
     /// <summary>What a row of <see cref="AddObjectTables"/> is made from.</summary>
     internal sealed record Item(string Name, int Count, decimal? Price, DateOnly Date, string? Note);
 
@@ -305,19 +333,20 @@ internal static class RandomDocuments
     /// </summary>
     public static Document LeaveOutCellsWithoutAColumn(Document doc)
     {
-        static void In(BlockContainer container)
-        {
-            foreach (var block in container.Blocks)
-            {
-                if (block is TextFrame frame) In(frame.Content);
-                if (block is SideBySide side) foreach (var box in side.Boxes) In(box);
-                if (block is not Table table) continue;
-                LeaveOut(table);
-                foreach (var row in table.Rows) foreach (var cell in row.Cells) In(cell);
-            }
-        }
-        foreach (var section in doc.Sections) { In(section); In(section.Header); In(section.Footer); }
+        foreach (var section in doc.Sections) foreach (var container in new[] { section, section.Header, section.Footer }) LeaveOutCellsWithoutAColumn(container);
         return doc;
+    }
+
+    private static void LeaveOutCellsWithoutAColumn(BlockContainer container)
+    {
+        foreach (var block in container.Blocks)
+        {
+            if (block is TextFrame frame) LeaveOutCellsWithoutAColumn(frame.Content);
+            if (block is SideBySide side) foreach (var box in side.Boxes) LeaveOutCellsWithoutAColumn(box);
+            if (block is not Table table) continue;
+            LeaveOut(table);
+            foreach (var row in table.Rows) foreach (var cell in row.Cells) LeaveOutCellsWithoutAColumn(cell);
+        }
     }
 
     // The cells are placed on the grid as the layout places them: each in the first column that no cell from

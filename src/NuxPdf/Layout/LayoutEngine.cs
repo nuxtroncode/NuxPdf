@@ -2345,7 +2345,8 @@ internal static partial class LayoutEngine
         if (made.Count == first) return true;
         if (height - made[^1].TrailingSpace > room + 0.01) return false;
         made.RemoveAll(static f => f is RoomFragment);
-        if (made.Count == first) return true;
+        // Space alone ends at the foot of a page, as other space does.
+        if (made.TrueForAll(static f => f is GapFragment)) return true;
         for (int i = first; i < made.Count - 1; i++) made[i].KeepWithNext = true;
         // A last piece that could be divided stays whole when something is beneath it that it is kept with: the space under the text, or nothing.
         // A heading at the end, and what was given KeepWithNext, stays with what comes after the blocks.
