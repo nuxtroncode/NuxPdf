@@ -384,7 +384,7 @@ public sealed partial class PdfDocument
     {
         ArgumentException.ThrowIfNullOrEmpty(path, name);
         try { return Path.GetFullPath(path); }
-        catch (ArgumentException refused) when (refused.ParamName != name) { throw new ArgumentException("The path has a character that no path can have.", name, refused); }
+        catch (ArgumentException refused) when (refused.ParamName != name) { throw new ArgumentException("This cannot be a path: it is blank, or has a character that no path can have.", name, refused); }
     }
 
     /// <exception cref="ArgumentNullException">The stream is null.</exception>
