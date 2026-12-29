@@ -35,6 +35,10 @@ your assistant, or into both. On Windows, `~` is your user folder, such as `C:\U
 it is written. If your packages are in another folder, `dotnet nuget locals global-packages --list` prints which. You add the line
 yourself: NuxPdf writes nothing into your project.
 
+Or copy the skill that lies in the package, in place of the line: the folder `skills/nuxpdf` of the package folder, to
+`.claude/skills/nuxpdf` in your project for Claude Code, or to `.agents/skills/nuxpdf` for Codex. You copy it yourself: having the
+package does not load the skill.
+
 3. Say what you need. A short request is enough to begin, such as "I need our price list as a PDF": the assistant decides the
 paper and the look, and asks or marks what it does not know. Or describe the PDF:
 
@@ -122,7 +126,7 @@ Each page of the guide is about one task, with whole programs that the tests run
 | Take comments, attached files and hidden data out of a file | [Before you pass a file on](https://www.nuxpdf.com/docs/existing-pdfs#before-you-pass-a-file-on) |
 | Make a form that people fill in on screen | [Make forms](https://www.nuxpdf.com/docs/make-forms) |
 | Fill in a form, or protect a file | [Forms](https://www.nuxpdf.com/docs/forms), [Passwords](https://www.nuxpdf.com/docs/password-protection) |
-| Save as PDF/A, attach a file, make an electronic invoice | [PDF/A and electronic invoices](https://www.nuxpdf.com/docs/pdf-a) |
+| Save as PDF/A, attach a file, make an electronic invoice (Factur-X, ZUGFeRD, XRechnung) from its XML | [PDF/A and electronic invoices](https://www.nuxpdf.com/docs/pdf-a) |
 | Sign a PDF with a certificate: the package `NuxPdf.Signing` | [Sign PDFs](https://www.nuxpdf.com/docs/signing) |
 | Make a PDF that a screen reader can read | [Accessibility](https://www.nuxpdf.com/docs/accessibility) |
 

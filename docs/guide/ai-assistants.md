@@ -280,7 +280,7 @@ without a form (`pdf.Form` is `null`), and a `/` in a file name made from a name
 | Install NuxPdf, a first small program, what NuxPdf does not do | [Getting started](getting-started.md) |
 | Save to a stream or to bytes, return a PDF from a web request, what a save does to a file that is there | [Saving](saving.md) |
 | Share fonts, images and documents between threads or requests | [How NuxPdf works](how-nuxpdf-works.md) |
-| Headings, bold and italic, alignment, lists, links, footnotes (`AddFootnote`), tab stops, borders around a paragraph, named styles (`doc.Styles`) | [Text and paragraphs](text-and-paragraphs.md) |
+| Headings, bold and italic, a line through text (`Strikethrough`), a color behind words (`Highlight`), alignment, lists, links, footnotes (`AddFootnote`), tab stops, borders around a paragraph, named styles (`doc.Styles`) | [Text and paragraphs](text-and-paragraphs.md) |
 | A table from a list of objects, column widths, borders and colors, cells that span, rows of an exact height, long tables, a sum carried forward from page to page (`AddCarriedForwardRow`), rows kept together, boxes side by side (`AddSideBySide`) | [Tables](tables.md) |
 | Paper size, landscape, margins, headers, footers, page numbers, sections | [Page size, margins, headers and footers](page-setup.md) |
 | Pictures from a file, a stream or bytes | [Images](images.md) |
@@ -293,6 +293,6 @@ without a form (`pdf.Form` is `null`), and a `/` in a file name made from a name
 | A form to fill in on screen: text fields, check boxes, radio buttons, drop-downs | [Make PDF forms](make-forms.md) |
 | List, fill in and flatten the fields of a PDF form, where a field stands, its size of text | [Fill in PDF forms](forms.md) |
 | Protect a PDF with a password, open a protected PDF | [Password protection](password-protection.md) |
-| A file to be kept for years (PDF/A) and what stands in its way, a file attached to a PDF (`AttachFile`), an electronic invoice (Factur-X, ZUGFeRD) | [PDF/A and electronic invoices](pdf-a.md) |
+| A file to be kept for years (PDF/A) and what stands in its way, a file attached to a PDF (`AttachFile`), an electronic invoice (Factur-X, ZUGFeRD, XRechnung) from its XML: `pdf.AttachInvoice(xml)`, on what `doc.Render()` returns | [PDF/A and electronic invoices](pdf-a.md) |
 | Sign a PDF with a certificate (the package `NuxPdf.Signing`) | [Sign PDFs](signing.md) |
 | What makes a PDF readable with a screen reader, saving as PDF/UA, what only a person can check | [Accessibility](accessibility.md) |

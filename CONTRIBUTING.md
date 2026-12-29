@@ -141,6 +141,8 @@ Getting started in place of the page of that name here.
   tests fail when the two differ, so change the test with the row. `docs/package/AGENTS.md` is
   packed at the root of the package and only says where the guide is. It is not at the root of
   this repository, where it would be read as instructions for working on NuxPdf itself.
+- **`docs/package/skills/nuxpdf/SKILL.md` is the skill in the package,** which a developer copies into a project. A
+  copy is not renewed with the package, so it only leads to the guide: no version, no code, no names of classes.
 
 ## Descriptions of public classes and methods
 

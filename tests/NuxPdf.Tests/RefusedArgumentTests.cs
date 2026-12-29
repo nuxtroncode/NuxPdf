@@ -60,6 +60,7 @@ public static class RefusedArgumentTests
             if (first is not null) throw first;
         }),
         ["PdfDocument.AttachFile(relationship)"] = ("relationship", n => new PdfDocument().AttachFile("a", [], relationship: (PdfAttachmentRelationship)n)),
+        ["PdfDocument.AttachInvoice(profile)"] = ("profile", n => new PdfDocument().AttachInvoice(InvoiceTests.Xml("urn:example:own"), (InvoiceProfile)n)),
         ["PdfDocument.PdfA"] = ("value", n => new PdfDocument().PdfA = (PdfALevel)n),
         ["PdfDocument.PdfUA"] = ("value", n => new PdfDocument().PdfUA = (PdfUALevel)n),
         ["Document.PdfUA"] = ("value", n => new Document().PdfUA = (PdfUALevel)n),

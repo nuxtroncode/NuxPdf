@@ -590,6 +590,8 @@ public static class ImportCostTests
         "PdfDocument.get_PrintScaling", "PdfDocument.get_CompressObjects", "PdfDocument.set_CompressObjects", "PdfDocument.get_PdfA", "PdfDocument.set_PdfA", "PdfDocument.get_PdfUA", "PdfDocument.set_PdfUA",
         "PdfDocument.get_Reproducible", "PdfDocument.set_Reproducible",
         "PdfPage.get_Document", "PdfPage.get_Width", "PdfPage.get_Height", "PdfPage.get_Size", "PdfPage.get_Rotation",
+        // Refused for a document that was opened.
+        "PdfDocument.AttachInvoice",
         // Does nothing: a source that a using has disposed of is still read by the document it was imported into.
         "PdfDocument.Dispose",
         // As the source of an import: that is what the source is as it was opened for.

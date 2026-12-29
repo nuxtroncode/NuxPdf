@@ -418,7 +418,7 @@ internal sealed class RtfWriter
                     if (bar.ShowText)
                     {
                         sb.Append("\\line{");
-                        RunFormat(sb, style with { Size = Math.Max(1, size), Color = PdfColor.Black, Bold = false, Italic = false, Underline = false, Shift = 0 });
+                        RunFormat(sb, style with { Size = Math.Max(1, size), Color = PdfColor.Black, Bold = false, Italic = false, Underline = false, Shift = 0, Extras = null });
                         sb.Append(EscapeLine(CodeSize.Shown(bar.Value, bar.Value.Length))).Append('}');
                     }
                     sb.Append(end).Append('\n');
@@ -551,6 +551,10 @@ internal sealed class RtfWriter
         if (s.Bold) sb.Append("\\b");
         if (s.Italic) sb.Append("\\i");
         if (s.Underline) sb.Append("\\ul");
+        if (s.Extras is { Strikethrough: true }) sb.Append("\\strike");
+        // Any color: \highlight knows sixteen.
+        if (s.Extras?.Highlight is { } behind) sb.Append("\\chshdng0\\chcbpat").Append(Color(behind));
+        if (s.Extras is { LetterSpacing: not 0 and var apart }) sb.Append("\\expnd").Append((int)Math.Round(Math.Clamp(apart, -1000, 1000) * 4)).Append("\\expndtw").Append(Twips(apart));
         if (s.Shift > 0) sb.Append("\\super"); else if (s.Shift < 0) sb.Append("\\sub");
         sb.Append(' ');
     }

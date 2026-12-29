@@ -1,6 +1,6 @@
 ---
 title: PDF/A and electronic invoices
-description: Save a document as PDF/A for an archive, see everything that stands in the way at once, attach files, and make an electronic invoice (Factur-X, ZUGFeRD).
+description: Save a document as PDF/A for an archive, see all that stands in the way at once, attach files, and make an electronic invoice (Factur-X, ZUGFeRD, XRechnung).
 order: 125
 ---
 
@@ -135,7 +135,52 @@ file to the `PdfDocument` it returns.
 ## Electronic invoices
 
 An electronic invoice of the kind Factur-X or ZUGFeRD, which are the same, is a PDF/A-3 file that a person reads, with the same invoice as
-XML attached for a program. This one is whole. The people, the numbers and the bank account are made up:
+XML attached for a program. `AttachInvoice` takes the XML and does the rest: it sets `PdfA`, attaches the file under the name and with the
+relationship and the date that the standard asks for, and says so in the metadata.
+
+```csharp sample=AttachInvoiceDataFromAFile
+using NuxPdf;
+using NuxPdf.Layout;
+
+var doc = new Document { Title = "Invoice 2027-0042", Language = "en-GB" };
+doc.AddSection().AddHeading("Invoice 2027-0042");   // and the rest of the page, with what the XML says
+
+// The invoice as XML, which another program made. Its bytes go into the PDF as they are.
+const string file = "invoice-data.xml";
+PdfDocument pdf = doc.Render();
+pdf.AttachInvoice(File.ReadAllBytes(file), modified: File.GetLastWriteTime(file));
+pdf.Save("invoice-with-data.pdf");
+```
+
+- **NuxPdf does not make the XML, and does not check what the invoice says.** It looks whether the bytes are XML of the right kind, and which profile it names. The page has to say what the XML says, and NuxPdf does not compare the two.
+- **Give it the bytes of the file,** and not a text or XML that was read and written again: that can change it. `modified` is its date, and the time of the call without it.
+- **It is a method of `PdfDocument`.** For a `Document`, call `Render()` first, as above. A PDF that was opened is refused, as the pages have to be made with NuxPdf, and so is a second invoice.
+- **Leave `PdfA` out,** and use fonts that are in the file, as for every PDF/A: `Save` names what is in the way.
+
+The profile says how much of the invoice the XML has. `AttachInvoice` takes it from the XML:
+
+| `InvoiceProfile` | In the metadata | `Version` there | Attached as | Relationship |
+|---|---|---|---|---|
+| `Minimum` | MINIMUM | 1.0 | `factur-x.xml` | Data |
+| `BasicWL` | BASIC WL | 1.0 | `factur-x.xml` | Data |
+| `Basic` | BASIC | 1.0 | `factur-x.xml` | Alternative |
+| `EN16931` | EN 16931 | 1.0 | `factur-x.xml` | Alternative |
+| `Extended` | EXTENDED | 1.0 | `factur-x.xml` | Alternative |
+| `XRechnung` | XRECHNUNG | that of XRechnung, such as 3.0, from its name in the XML | `xrechnung.xml` | Alternative |
+
+In Germany MINIMUM and BASIC WL are no electronic invoices. In France MINIMUM does not meet the rules for them, BASIC WL does only until 1 September 2027, and
+XRECHNUNG is not for invoices from a French seller to a French buyer. NuxPdf does not look where an invoice goes.
+
+Where the XML names no profile, or one that NuxPdf does not know, the call throws `ArgumentException`. Say then which it is:
+`pdf.AttachInvoice(xml, InvoiceProfile.Extended)`. Where the two differ, it throws too, and for an XRechnung without a version in its name. Refused as well are UBL, the
+other form of XRechnung, which is sent without a PDF, XML that is in another encoding than UTF-8, UTF-16 or ISO-8859-1, two different profiles, a `<!DOCTYPE>`, elements nested more than 100 deep, and more than 20 MB.
+
+What the standard also asks for, and NuxPdf does not check: the invoice on the page is text and not a picture. Files attached beside the XML, with `AttachFile`, are
+PDF, TXT, GIF, TIFF, JPG, CSV, XML, JSON, XLS, XLSX or ODS. The same invoice in a second form is named `factur-xubl.xml` or `factur-xedifact.edi`.
+
+### The page and the XML from the same data
+
+This program is whole. The people, the numbers and the bank account are made up:
 
 ```csharp sample=ElectronicInvoice
 using System.Globalization;
@@ -157,10 +202,10 @@ decimal net = lines.Sum(line => line.Amount);
 decimal vat = Math.Round(net * rate / 100, 2, MidpointRounding.AwayFromZero);
 decimal total = net + vat;
 
-// 1. The page. An electronic invoice is PDF/A-3.
+// 1. The page.
 var culture = CultureInfo.GetCultureInfo("en-GB");
 string Money(decimal amount) => amount.ToString("N2", culture) + " €";
-var doc = new Document { Title = "Invoice " + number, Author = seller.Name, Language = "en-GB", PdfA = PdfALevel.A3u };
+var doc = new Document { Title = "Invoice " + number, Author = seller.Name, Language = "en-GB" };
 doc.PageSetup = new PageSetup { Size = PageSize.A4 };
 var section = doc.AddSection();
 section.AddHeading("Invoice " + number);
@@ -178,7 +223,7 @@ table.AddRow("Net", "", "", Money(net));
 table.AddRow($"VAT {rate} %", "", "", Money(vat));
 table.AddRow("Total", "", "", Money(total)).TextStyle = new TextStyle { Bold = true };
 
-// 2. The same invoice as XML, in the form that Factur-X and ZUGFeRD have in common. NuxPdf does not make or check it.
+// 2. The same invoice as XML, in the form that Factur-X and ZUGFeRD have in common. NuxPdf does not make it, or check what it says.
 XNamespace rsm = "urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100";
 XNamespace ram = "urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100";
 XNamespace udt = "urn:un:unece:uncefact:data:standard:UnqualifiedDataType:100";
@@ -219,14 +264,7 @@ byte[] data = Encoding.UTF8.GetBytes("<?xml version=\"1.0\" encoding=\"UTF-8\"?>
 
 // 3. The XML goes into the PDF, under the name that the standard gives it, and the metadata says so.
 PdfDocument pdf = doc.Render();
-pdf.AttachFile("factur-x.xml", data, "text/xml", PdfAttachmentRelationship.Alternative, "The invoice as data", modified: DateTimeOffset.Now);
-pdf.AddMetadata("urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#", "fx", new Dictionary<string, string>
-{
-    ["DocumentType"] = "INVOICE",
-    ["DocumentFileName"] = "factur-x.xml",
-    ["Version"] = "1.0",
-    ["ConformanceLevel"] = "EN 16931",
-});
+pdf.AttachInvoice(data);
 pdf.Save("electronic-invoice.pdf");
 
 public record Party(string Name, string Street, string Postcode, string City, string Country, string? VatNumber);
@@ -237,53 +275,22 @@ public record Line(string Item, int Quantity, decimal Price)
 }
 ```
 
-What the standard (Factur-X 1.07) asks for beside the XML itself:
+Have a validator for electronic invoices check a file of each kind you send: what is required differs with the country, the tax and the
+customer. This invoice was checked once, with veraPDF as PDF/A-3u and with such a validator against EN 16931, and passed both. Rules that a
+country or a customer has beside EN 16931 were not part of that. For what belongs to the PDF, NuxPdf follows Factur-X 1.10, the same as
+ZUGFeRD 2.6, which applies from 4 January 2027. Use a validator that knows this version.
 
-- **PDF/A-3:** `PdfALevel.A3u`.
-- **The attached file** is named `factur-x.xml`, with the media type `text/xml` and the date it was last changed.
-- **The relationship** is `Data` for the profiles MINIMUM and BASIC WL. For all others it is `Alternative` in Germany, and
-  `Alternative`, `Source` or `Data` in France.
-- **The four properties** of the namespace `fx`, spelled as above. `ConformanceLevel` is the profile: `MINIMUM`, `BASIC WL`, `BASIC`, `EN 16931`
-  or `EXTENDED`. The XML names its profile too, in `GuidelineSpecifiedDocumentContextParameter`, and the two have to agree.
+### Step by step, for special cases
 
-Factur-X 1.10, the same as ZUGFeRD 2.6, was published on 8 December 2026, to apply from 4 January 2027. Its publishers call it compatible
-with the version before, but for some code lists and rules for the XML. This page was written for 1.07: use a validator that knows the new version.
+France also allows the relationships Source and Data for BASIC, EN 16931 and EXTENDED. For that, or for a value in the metadata that
+`AttachInvoice` does not write, do in its place what it does, on what `Render()` returns:
 
-NuxPdf neither makes nor checks the XML. Make both from the same data, as above, and have a validator for electronic invoices check a file of
-each kind you send: what is required differs with the country, the tax and the customer. The invoice that the program above makes was
-checked once: with veraPDF as PDF/A-3u, and with a validator for electronic invoices against EN 16931. It passed both. Rules that a country or a
-customer has beside EN 16931 were not part of that.
-
-### The XML is there already
-
-Where another program makes the XML, read it as bytes and attach those. Do not read it as text or as XML and write it again: that can change it.
-
-```csharp sample=AttachInvoiceDataFromAFile
-using NuxPdf;
-using NuxPdf.Layout;
-
-// The invoice as XML, which another program made. Its bytes go into the PDF as they are.
-const string file = "invoice-data.xml";
-byte[] data = File.ReadAllBytes(file);
-DateTimeOffset changed = File.GetLastWriteTime(file);
-
-var doc = new Document { Title = "Invoice 2027-0042", Language = "en-GB", PdfA = PdfALevel.A3u };
-doc.AddSection().AddHeading("Invoice 2027-0042");   // and the rest of the page, with what the XML says
-
-PdfDocument pdf = doc.Render();
-// The name in the PDF is the one that the standard gives, whatever the file is called on your disk.
-pdf.AttachFile("factur-x.xml", data, "text/xml", PdfAttachmentRelationship.Alternative, "The invoice as data", modified: changed);
-pdf.AddMetadata("urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#", "fx", new Dictionary<string, string>
-{
-    ["DocumentType"] = "INVOICE",
-    ["DocumentFileName"] = "factur-x.xml",
-    ["Version"] = "1.0",
-    ["ConformanceLevel"] = "EN 16931",   // the profile that the XML names
-});
-pdf.Save("invoice-with-data.pdf");
-```
-
-The page has to say what the XML says. NuxPdf does not compare the two.
+1. Set `PdfA` to `PdfALevel.A3u`.
+2. Call `AttachFile` with the name in the table, the bytes, `"text/xml"`, the relationship, a description, and `modified`: the date is required.
+3. Call `AddMetadata` with the namespace `urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#`, the prefix `fx`, and four properties:
+   `DocumentType` is `INVOICE`, `DocumentFileName` the name of the file, `Version` and `ConformanceLevel` as in the table, for the profile that
+   the XML names. The file then differs from that of `AttachInvoice` in one text: the description of the four properties is named `fx`, and not
+   "Factur-X PDFA Extension Schema".
 
 ### Properties of your own in the metadata
 

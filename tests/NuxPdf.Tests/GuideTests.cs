@@ -90,7 +90,7 @@ public static class GuideTests
         ]
         """;
 
-    private static readonly byte[] InvoiceData = [0xEF, 0xBB, 0xBF, .. "<?xml version='1.0' encoding='UTF-8'?>\r\n<invoice  number = '2027-0042' >\t<total>339.15</total>\r\n</invoice >\r\n"u8];
+    private static readonly byte[] InvoiceData = [0xEF, 0xBB, 0xBF, .. InvoiceTests.Xml("urn:cen.eu:en16931:2017", "\r\n<own  number = '2027-0042' >\t</own >\r\n")];
     private static readonly DateTime InvoiceDataChanged = new(2027, 1, 13, 9, 30, 15, DateTimeKind.Utc);
 
     /// <summary>The white rectangles that codes are drawn on.</summary>
@@ -451,6 +451,13 @@ public static class GuideTests
             Equal($"1 page; the logo is {logo.PixelWidth} by {logo.PixelHeight} pixels.\n", run.Printed["NoSetup"]);
         },
         ["HeadingsAndParagraphs"] = run => Pages(run, "text.pdf", 1),
+        ["MarkedText"] = run =>
+        {
+            var page = PageContent.Of(run.Open("offer.pdf").Pages[0]);
+            Near(page.Texts.Single(text => text.Value == "£1,290.00").X, page.Lines.Single().X1, "the line starts with the old price");
+            Near(page.Texts.Single(text => text.Value.StartsWith("on 30")).Right, page.Fills.Single().Area.Right, "the color ends with the marked words");
+            Near(page.Texts[0].Starts[1] + 2, new PdfFont(PdfFontFamily.Arimo.Regular, 9).MeasureWidth("D") + page.Texts[0].X + 4, "space after the first letter");
+        },
         ["ParagraphFormatting"] = run =>
         {
             var pdf = run.Open("paragraphs.pdf");

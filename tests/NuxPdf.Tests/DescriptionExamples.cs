@@ -391,6 +391,18 @@ public static class DescriptionExamples
         #endregion
     }
 
+    public static void AttachInvoice()
+    {
+        #region Example
+        // using NuxPdf; using NuxPdf.Layout;
+        var doc = new Document { Title = "Invoice 2027-0042" };
+        doc.AddSection().AddHeading("Invoice 2027-0042");
+        PdfDocument pdf = doc.Render();
+        pdf.AttachInvoice(File.ReadAllBytes("invoice-data.xml"));
+        pdf.Save("invoice.pdf");
+        #endregion
+    }
+
     public static void AddMetadata()
     {
         #region Example

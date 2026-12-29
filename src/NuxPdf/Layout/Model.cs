@@ -35,6 +35,19 @@ public sealed class TextStyle
     /// True for a line beneath the text, false for none where what is around it has one; null inherits it.
     /// </summary>
     public bool? Underline { get; set; }
+    /// <summary>
+    /// True for a line through the text, as through an old price, false for none where what is around it has one; null inherits it.
+    /// </summary>
+    public bool? Strikethrough { get; set; }
+    /// <summary>The color behind the words, as of a marker pen; null inherits it.</summary>
+    public PdfColor? Highlight { get; set; }
+    /// <summary>
+    /// Space added after each letter, in points, as for a title in capitals; below 0 the letters are closer; null inherits it.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is beyond 2,147,483,647 either way, or not a number.</exception>
+    public double? LetterSpacing { get => _letterSpacing; set => _letterSpacing = CheckLetterSpacing(value); }
+    private double? _letterSpacing;
+    internal static double? CheckLetterSpacing(double? spacing) => spacing is { } given ? GivenNumber.Place(given, "The space between letters", "value") : null;
     /// <summary>Smaller text raised above the baseline, as in "1st" or "m2".</summary>
     public bool? Superscript { get; set; }
     /// <summary>Smaller text lowered below the baseline, as in "H2O".</summary>
@@ -42,9 +55,24 @@ public sealed class TextStyle
 
     internal ResolvedStyle ApplyTo(ResolvedStyle s)
     {
+        // Most cells, rows and tables say nothing of their text, and share the style of what they are in.
+        if (Font is null && Size is null && Color is null && Bold is null && Italic is null && Underline is null && Superscript is null && Subscript is null
+            && Strikethrough is null && Highlight is null && LetterSpacing is null) return s;
         // Setting either property decides the position; leaving both unset inherits it.
         sbyte shift = Superscript == true ? (sbyte)1 : Subscript == true ? (sbyte)-1 : Superscript.HasValue || Subscript.HasValue ? (sbyte)0 : s.Shift;
-        return new(Font ?? s.Font, Size ?? s.Size, Color ?? s.Color, Bold ?? s.Bold, Italic ?? s.Italic, Underline ?? s.Underline, shift);
+        return new(Font ?? s.Font, Size ?? s.Size, Color ?? s.Color, Bold ?? s.Bold, Italic ?? s.Italic, Underline ?? s.Underline, shift,
+            TextExtras.Over(s.Extras, Strikethrough, Highlight, LetterSpacing));
+    }
+}
+
+/// <summary>What few texts have. One reference in the style of every piece of text, null for nearly all of them.</summary>
+internal sealed record TextExtras(bool Strikethrough, PdfColor? Highlight, double LetterSpacing)
+{
+    public static TextExtras? Over(TextExtras? inherited, bool? strikethrough, PdfColor? highlight, double? letterSpacing)
+    {
+        if (strikethrough is null && highlight is null && letterSpacing is null) return inherited;
+        var made = new TextExtras(strikethrough ?? inherited?.Strikethrough ?? false, highlight ?? inherited?.Highlight, letterSpacing ?? inherited?.LetterSpacing ?? 0);
+        return made is { Strikethrough: false, Highlight: null, LetterSpacing: 0 } ? null : made;
     }
 }
 
@@ -56,14 +84,17 @@ public sealed class TextStyle
 /// <param name="Italic">Whether the italic face is used.</param>
 /// <param name="Underline">Whether the text is underlined.</param>
 /// <param name="Shift">1 for superscript, -1 for subscript, 0 for text on the baseline.</param>
-internal readonly record struct ResolvedStyle(PdfFontFamily Font, double Size, PdfColor Color, bool Bold, bool Italic, bool Underline, sbyte Shift = 0)
+/// <param name="Extras">Its line through the text, highlight and letter spacing, or null for none of them.</param>
+internal sealed record ResolvedStyle(PdfFontFamily Font, double Size, PdfColor Color, bool Bold, bool Italic, bool Underline, sbyte Shift = 0, TextExtras? Extras = null)
 {
     internal const double ShiftedScale = 0.62;
+    /// <summary>For where no text is laid out that asks for one, so that it is never null.</summary>
+    public static readonly ResolvedStyle None = new(PdfFontFamily.Helvetica, 0, PdfColor.Black, false, false, false);
 
     public PdfFont ToFont(bool divided = false)
     {
         var (face, fakeBold, fakeItalic) = Font.Resolve(Bold, Italic);
-        var font = new PdfFont(face, Shift == 0 ? Size : Size * ShiftedScale) { SyntheticBold = fakeBold, SyntheticItalic = fakeItalic };
+        var font = new PdfFont(face, Shift == 0 ? Size : Size * ShiftedScale) { SyntheticBold = fakeBold, SyntheticItalic = fakeItalic, LetterSpacing = Extras?.LetterSpacing ?? 0 };
         return !Font.IsDivided ? font : new PdfFont(font, (Font.Asked ?? Font).Get(Bold, Italic), Font.Fallback, Bold, Italic, divided);
     }
 
@@ -1047,7 +1078,7 @@ public sealed class Paragraph : Block
         // A line break and a tab have no style: after them it is the paragraph's.
         var before = at < 0 ? style : (Inlines[at].Target is FormField field ? field.TextStyle : Inlines[at].Style)?.ApplyTo(style) ?? style;
         bool link = at >= 0 && (Inlines[at].Link ?? Inlines[at].Target) is string;
-        return before with { Shift = 1, Underline = style.Underline, Color = link ? style.Color : before.Color };
+        return before with { Shift = 1, Underline = style.Underline, Extras = style.Extras, Color = link ? style.Color : before.Color };
     }
 
     /// <summary>

@@ -35,7 +35,7 @@ public sealed partial class PdfDocument
     /// <param name="modified">When the file was last changed, which an electronic invoice has to say. Null writes no date.</param>
     /// <remarks>
     /// An ordinary PDF and PDF/A-3 (<see cref="PdfALevel.A3u"/>) take files of any kind, and PDF/A-2 none.
-    /// What the file holds is not looked at. A file cannot be taken out again.
+    /// What the file holds is not looked at. A file cannot be taken out again. For the XML of an electronic invoice there is <see cref="AttachInvoice"/>.
     /// </remarks>
     /// <example>
     /// <code>

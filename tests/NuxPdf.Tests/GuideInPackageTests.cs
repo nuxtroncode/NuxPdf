@@ -175,6 +175,7 @@ public static class GuideInPackageTests
             .Select(item => (Kind: item.Name.LocalName, Files: (string?)item.Attribute("Include"), To: (string?)item.Attribute("PackagePath"))).ToList();
         True(packed.Contains(("None", "../../docs/guide/*.md", "docs/guide/")), "NuxPdf.csproj packs every page of docs/guide into docs/guide/");
         True(packed.Contains(("None", "../../docs/package/AGENTS.md", "/")), "NuxPdf.csproj packs docs/package/AGENTS.md at the root of the package");
+        True(packed.Contains(("None", "../../docs/package/skills/nuxpdf/SKILL.md", "skills/nuxpdf/")), "NuxPdf.csproj packs the skill into skills/nuxpdf/");
         // An item of the kind Content, or a file under one of these folders, is copied into the
         // project that installs the package, or runs in its build.
         foreach (var item in packed)

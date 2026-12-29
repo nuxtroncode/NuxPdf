@@ -75,7 +75,7 @@ public sealed class Document
     internal ResolvedStyle BaseTextStyle()
     {
         var normal = Styles.Normal;
-        return new ResolvedStyle(Font, FontSize, TextColor, normal.Bold ?? false, normal.Italic ?? false, normal.Underline ?? false);
+        return new ResolvedStyle(Font, FontSize, TextColor, normal.Bold ?? false, normal.Italic ?? false, normal.Underline ?? false, 0, TextExtras.Over(null, normal.Strikethrough, normal.Highlight, normal.LetterSpacing));
     }
     /// <summary>
     /// The title, written into the document information: a tagged document, as this one is unless

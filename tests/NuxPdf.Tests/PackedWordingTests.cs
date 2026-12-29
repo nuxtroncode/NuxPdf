@@ -96,7 +96,7 @@ public static class PackedWordingTests
     public static void TheListOfPackedFilesIsTheOneThePackUses()
     {
         var packed = PackedTextFiles().Select(file => file.InPackage).ToList();
-        foreach (string file in new[] { "README.md", "AGENTS.md", "THIRD-PARTY-NOTICES.md", "docs/guide/index.md", "docs/guide/ai-assistants.md", "licenses/OFL-Arimo.txt" })
+        foreach (string file in new[] { "README.md", "AGENTS.md", "skills/nuxpdf/SKILL.md", "THIRD-PARTY-NOTICES.md", "docs/guide/index.md", "docs/guide/ai-assistants.md", "licenses/OFL-Arimo.txt" })
             True(packed.Contains(file), $"the files the projects in src/ pack hold {file}. They hold: {string.Join(", ", packed)}");
         Equal(Directory.GetFiles(GuideSamples.PagesFolder).Length, packed.Count(file => file.StartsWith("docs/guide/", StringComparison.Ordinal)),
             "every page of docs/guide is packed;");

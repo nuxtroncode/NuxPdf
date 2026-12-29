@@ -445,9 +445,9 @@ public sealed partial class PdfForm
     }
 
     /// <summary>A name from the file as a message gives it: a long one is cut, so that no file makes a message without end.</summary>
-    internal static string Cut(string name)
+    internal static string Cut(string name, int most = 60)
     {
-        string cut = name.Length <= 60 ? name : name[..(char.IsHighSurrogate(name[59]) ? 59 : 60)] + "...";
+        string cut = name.Length <= most ? name : name[..(char.IsHighSurrogate(name[most - 1]) ? most - 1 : most)] + "...";
         // A file can put any character into a name. One that would break the line or steer what shows the message is
         // shown as '?', as PdfParser.Shown shows it; letters of every script stay as they are.
         if (cut.AsSpan().IndexOfAnyExceptInRange(' ', '~') < 0) return cut;

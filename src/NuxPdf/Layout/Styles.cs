@@ -45,7 +45,9 @@ public sealed class ParagraphStyle
     private PdfFontFamily? _font;
     private double? _size, _spaceBefore, _spaceAfter, _lineSpacing, _lineHeight, _leftIndent, _rightIndent, _firstLineIndent, _padding;
     private PdfColor? _color;
-    private bool? _bold, _italic, _underline, _keepWithNext, _pageBreakBefore, _widowControl;
+    private double? _letterSpacing;
+    private PdfColor? _highlight;
+    private bool? _strikethrough, _bold, _italic, _underline, _keepWithNext, _pageBreakBefore, _widowControl;
     private TextAlignment? _alignment;
     private Borders? _borders;
     private readonly List<TabStop> _tabStops = new();
@@ -186,6 +188,14 @@ public sealed class ParagraphStyle
     public bool? Italic { get => _italic; set => _italic = Changed(value); }
     /// <summary>Underlined text. False takes away the underline of the style this one is based on; null (the default) keeps it.</summary>
     public bool? Underline { get => _underline; set => _underline = Changed(value); }
+
+    /// <summary>A line through the text. False takes away that of the style this one is based on; null (the default) keeps it.</summary>
+    public bool? Strikethrough { get => _strikethrough; set => _strikethrough = Changed(value); }
+    /// <summary>The color behind the words, as of a marker pen. Null (the default) takes it from the style this one is based on.</summary>
+    public PdfColor? Highlight { get => _highlight; set => _highlight = Changed(value); }
+    /// <summary>Space added after each letter, in points; below 0 the letters are closer. Null (the default) takes it from the style this one is based on.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is beyond 2,147,483,647 either way, or not a number.</exception>
+    public double? LetterSpacing { get => _letterSpacing; set => _letterSpacing = TextStyle.CheckLetterSpacing(Changed(value)); }
 
     // ---- paragraph ----
 
@@ -716,7 +726,9 @@ public sealed class ParagraphStyleCollection : IReadOnlyCollection<ParagraphStyl
         public PdfFontFamily? Font;
         public double? Size;
         public PdfColor? Color;
-        public bool? Bold, Italic, Underline;
+        public bool? Bold, Italic, Underline, Strikethrough;
+        public PdfColor? Highlight;
+        public double? LetterSpacing;
 
         /// <summary>Takes from a style every value that nothing nearer to the paragraph has set.</summary>
         /// <param name="style">The style.</param>
@@ -745,10 +757,16 @@ public sealed class ParagraphStyleCollection : IReadOnlyCollection<ParagraphStyl
             Bold ??= style.Bold;
             Italic ??= style.Italic;
             Underline ??= style.Underline;
+            Strikethrough ??= style.Strikethrough;
+            Highlight ??= style.Highlight;
+            LetterSpacing ??= style.LetterSpacing;
         }
 
         public readonly ResolvedStyle TextOver(ResolvedStyle inherited) =>
-            new(Font ?? inherited.Font, Size ?? inherited.Size, Color ?? inherited.Color, Bold ?? inherited.Bold, Italic ?? inherited.Italic, Underline ?? inherited.Underline, inherited.Shift);
+            // Most paragraphs have the text of what they are in, and share its style.
+            Font is null && Size is null && Color is null && Bold is null && Italic is null && Underline is null && Strikethrough is null && Highlight is null && LetterSpacing is null ? inherited :
+            new(Font ?? inherited.Font, Size ?? inherited.Size, Color ?? inherited.Color, Bold ?? inherited.Bold, Italic ?? inherited.Italic, Underline ?? inherited.Underline, inherited.Shift,
+                TextExtras.Over(inherited.Extras, Strikethrough, Highlight, LetterSpacing));
 
         public readonly ParagraphFormat ToFormat(ParagraphStyle? style, ResolvedStyle text, TextAlignment alignment, int outlineLevel, string? structureType) => new()
         {
@@ -867,7 +885,7 @@ internal sealed class ParagraphFormat
     /// <summary>The style the paragraph was given, or null when it was given none.</summary>
     public ParagraphStyle? Style;
     /// <summary>The text formatting of the paragraph, which a run of text inside it can change for itself.</summary>
-    public ResolvedStyle Text;
+    public required ResolvedStyle Text;
     public TextAlignment Alignment;
     public double SpaceBefore, SpaceAfter, LineSpacing, LeftIndent, RightIndent, FirstLineIndent, Padding;
     public double? LineHeight;

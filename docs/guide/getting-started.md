@@ -29,6 +29,10 @@ your assistant, or into both. On Windows, `~` is your user folder, such as `C:\U
 it is written. If your packages are in another folder, `dotnet nuget locals global-packages --list` prints which. You add the line
 yourself: NuxPdf writes nothing into your project.
 
+Or copy the skill that lies in the package, in place of the line: the folder `skills/nuxpdf` of the package folder, to
+`.claude/skills/nuxpdf` in your project for Claude Code, or to `.agents/skills/nuxpdf` for Codex. You copy it yourself: having the
+package does not load the skill.
+
 If your assistant asks for permission to read the guide, allow it.
 
 ## 2. Say what you want

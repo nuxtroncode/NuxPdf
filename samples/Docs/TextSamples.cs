@@ -26,6 +26,31 @@ public static class TextSamples
         #endregion
     }
 
+    public static void MarkedText()
+    {
+        #region Sample: MarkedText
+        var doc = new Document { Title = "Offer" };
+        var kicker = doc.Styles.Add("Kicker");
+        kicker.Size = 9;
+        kicker.LetterSpacing = 2;           // points added after each letter
+        var section = doc.AddSection();
+
+        section.AddParagraph("DRAFT 3", kicker);
+
+        // An old price. Say it in words too: a screen reader does not say that text is struck through.
+        section.AddParagraph("Oak table, was ")
+            .AddText("£1,290.00", new TextStyle { Strikethrough = true })
+            .AddText(", now ").AddBold("£990.00");
+
+        // As with a marker pen: the color is behind these words alone.
+        var changed = new TextStyle { Highlight = PdfColor.FromHex("#FFF1A6") };
+        section.AddParagraph("The pieces are stored until they are collected, ")
+            .AddText("on 30 June 2027 at the latest", changed).AddText(".");
+
+        doc.Save("offer.pdf");
+        #endregion
+    }
+
     public static void ParagraphFormatting()
     {
         #region Sample: ParagraphFormatting

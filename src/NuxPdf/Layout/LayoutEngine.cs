@@ -46,7 +46,7 @@ internal sealed class LayoutContext
     public IReadOnlyList<string>? Carried;
     private LayoutContext? _again;
     /// <summary>What a paragraph with a page number needs to be laid out again when it is drawn. It does not hold what else this pass found.</summary>
-    public LayoutContext Again => _again is { } again && again.PageCount == PageCount && ReferenceEquals(again.Carried, Carried) ? again : _again = new LayoutContext { PageCount = PageCount, Carried = Carried, KnownPages = KnownPages, Document = Document, InCell = true };
+    public LayoutContext Again => _again is { } again && again.PageCount == PageCount && ReferenceEquals(again.Carried, Carried) ? again : _again = new LayoutContext { PageCount = PageCount, Carried = Carried, KnownPages = KnownPages, Document = Document, NoteStyle = NoteStyle, InCell = true };
     /// <summary>The sections whose header and footer leave no room for the text.</summary>
     public readonly HashSet<Section> WithoutRoom = new();
     /// <summary>The blocks of headers and footers that are the same on every page, laid out for a run and its page count; in a section of <see cref="WithoutRoom"/> as one piece, for all runs alike (0).</summary>
@@ -123,7 +123,7 @@ internal sealed class LayoutContext
     public bool HasNotes;
     /// <summary>The width that footnotes have in the section being laid out, and the formatting of their text.</summary>
     public double NoteWidth;
-    public ResolvedStyle NoteStyle;
+    public ResolvedStyle NoteStyle = ResolvedStyle.None;
     /// <summary>The notes whose marks are on each line that has any. Here and not in the line, as <see cref="CutLines"/>.</summary>
     public readonly Dictionary<LineFragment, List<LaidOutNote>> NotesOf = new(ReferenceEqualityComparer.Instance);
     private Dictionary<Footnote, (string Number, Paragraph Shown)>? _footnotes;
@@ -747,7 +747,7 @@ internal sealed class FrameFragment : Fragment
 internal class Piece
 {
     public string Text = "";
-    public ResolvedStyle Style;
+    public required ResolvedStyle Style;
     public PdfFont Font = null!;
     /// <summary>
     /// For a piece of a link: what all the pieces of that link have in common, so that the tags have one element for the
@@ -765,6 +765,8 @@ internal class Piece
     public double Width, X;
     /// <summary>The kerning between this piece and the one before it in its run, in points. It is not part of <see cref="Width"/>.</summary>
     public double Kern;
+    /// <summary>The letter spacing behind its last letter, which <see cref="Width"/> has in it. It is not seen where the piece ends a line, a line under text, or a band.</summary>
+    public double SpaceAfterLast => IsTab ? 0 : Font.LetterSpacing;
     public bool IsSpace, IsTab;
     /// <summary>
     /// The hyphen that is drawn where a line is broken at a soft hyphen. It is a run of its own, and a reader of
@@ -961,6 +963,8 @@ internal sealed class LineFragment : Fragment
             g.DrawString(Marker.Text, Marker.Font, Marker.Style.Color, x + Marker.X, y + Baseline - (allMoved ? Pieces[0].Style.Rise : 0));
         }
         bool tagged = rc?.Tagged == true;
+        bool struck = false;
+        int highlighted = 0;        // the pieces before this one have their highlight
         // The underline that is being drawn: one stroke under all that is underlined alike with no gap between,
         // text and tabs. It waits for the first text it is under and is drawn in the content of that text.
         (PdfPen Pen, double From, double To, double At, bool HasText)? under = null;
@@ -970,6 +974,8 @@ internal sealed class LineFragment : Fragment
         while (i < Pieces.Count)
         {
             var first = Pieces[i];
+            struck |= !first.IsTab && first.Style.Extras is { Strikethrough: true };
+            if (first.Style.Extras is { Highlight: not null } && i >= highlighted) highlighted = DrawHighlight(g, i, x, y, tagged);
             if (first.Style.Underline && i >= underlined)
             {
                 double length = 0, t = Math.Max(0.5, first.Style.Size / 18);
@@ -979,6 +985,7 @@ internal sealed class LineFragment : Fragment
                     length += Pieces[underlined].Kern + Pieces[underlined].Width;
                     hasText |= !Pieces[underlined].IsTab;
                 }
+                length -= Pieces[underlined - 1].SpaceAfterLast;
                 double at = y + Baseline - (allMoved ? first.Style.Rise : 0) + t * 1.5;
                 under = (new PdfPen(first.Style.Color, t), x + first.X, x + first.X + length, at, hasText);
             }
@@ -1089,6 +1096,50 @@ internal sealed class LineFragment : Fragment
             }
             i = j;
         }
+        if (struck) DrawStrikes(g, x, y, tagged);
+    }
+
+    // The color behind the pieces from this one on that have the same, as one band: as high as the lines of its fonts, and within this line, so
+    // that it hides nothing of the line above. It is decoration. Returns the piece after the last of them.
+    private int DrawHighlight(PdfGraphics g, int from, double x, double y, bool tagged)
+    {
+        var color = Pieces[from].Style.Extras!.Highlight;
+        double top = double.PositiveInfinity, bottom = double.NegativeInfinity;
+        int to = from;
+        for (; to < Pieces.Count && Pieces[to].Style.Extras is { } extras && extras.Highlight == color; to++)
+        {
+            var font = Pieces[to].Font;
+            double at = y + Baseline - Pieces[to].Style.Rise, gap = Math.Max(0, font.LineHeight - font.Ascent - font.Descent) / 2;
+            (top, bottom) = (Math.Min(top, at - font.Ascent - gap), Math.Max(bottom, at + font.Descent + gap));
+        }
+        (top, bottom) = (Math.Max(top, y), Math.Min(bottom, y + Height - TrailingSpace));
+        double width = Pieces[to - 1].X + Pieces[to - 1].Width - Pieces[to - 1].SpaceAfterLast - Pieces[from].X;
+        if (width <= 0 || bottom <= top) return to;
+        if (tagged) g.BeginArtifact();
+        g.DrawRectangle(null, color, x + Pieces[from].X, top, width, bottom - top);
+        if (tagged) g.EndMarkedContent();
+        return to;
+    }
+
+    // The lines through the text, each through the middle of its own letters: where the size, the color or the place of the letters changes, another starts.
+    private void DrawStrikes(PdfGraphics g, double x, double y, bool tagged)
+    {
+        if (tagged) g.BeginArtifact();
+        for (int i = 0; i < Pieces.Count;)
+        {
+            int from = i++;
+            var style = Pieces[from].Style;
+            if (style.Extras is not { Strikethrough: true }) continue;
+            while (i < Pieces.Count && Pieces[i].Style is var next && next.Extras is { Strikethrough: true } && next.Size == style.Size && next.Color == style.Color && next.Shift == style.Shift) i++;
+            // Not through tabs alone, and not past the text.
+            int last = i - 1;
+            while (from <= last && Pieces[from].IsTab) from++;
+            while (last >= from && Pieces[last].IsTab) last--;
+            if (last < from) continue;
+            double size = Pieces[from].Font.Size, at = y + Baseline - style.Rise - size * 0.3;
+            g.DrawLine(new PdfPen(style.Color, Math.Max(0.5, size / 18)), x + Pieces[from].X, at, x + Pieces[last].X + Pieces[last].Width - Pieces[last].SpaceAfterLast, at);
+        }
+        if (tagged) g.EndMarkedContent();
     }
 
     /// <summary>
@@ -2346,7 +2397,7 @@ internal static partial class LayoutEngine
                 // Lower bars are read as well as high ones, and narrower ones are not: only its height gives way.
                 var (w, h) = bar.SizeIn(width);
                 h = FittingCode(h, bar.MakesRoom, out bool shrunk, out bool noRoom);
-                return Picture(new BarcodeFragment { Block = bar, NoRoom = noRoom, Font = bar.ShowText ? (style with { Bold = false, Italic = false, Shift = 0 }).ToFont() : null, Shrunk = shrunk, W = w, H = h }, bar.Alignment, bar.SpaceBefore, bar.SpaceAfter, bar.Description);
+                return Picture(new BarcodeFragment { Block = bar, NoRoom = noRoom, Font = bar.ShowText ? (style with { Bold = false, Italic = false, Shift = 0, Extras = null }).ToFont() : null, Shrunk = shrunk, W = w, H = h }, bar.Alignment, bar.SpaceBefore, bar.SpaceAfter, bar.Description);
             }
             case Chart chart:
             {
@@ -2755,7 +2806,7 @@ internal static partial class LayoutEngine
         double Available() => NextHasMore() ? rightEdge - firstStart : Math.Max(1, rightEdge - Indent());
 
         // Most pieces of a paragraph share one style; reuse its font object.
-        ResolvedStyle cachedStyle = default;
+        ResolvedStyle? cachedStyle = null;
         PdfFont? cachedFont = null;
         // The width of the pieces in "current" after its last tab, the kerning between them included; of all of
         // them where it has no tab. A piece adds its width and one kerning value, and no line is measured twice.
@@ -2818,11 +2869,11 @@ internal static partial class LayoutEngine
         double EndWith(double more) =>
             lastTab is null ? Indent() + usedWidth + more : TabEnd(format.TabStops, tabStart, usedWidth + more, rightEdge, out _) + usedWidth + more;
 
-        // The last tab of the line has all the text that follows it: its width and its leader are known.
-        void SettleTab()
+        // The last tab of the line has all the text that follows it: its width and its leader are known. Unseen: how much of that width shows nothing.
+        void SettleTab(double unseen = 0)
         {
             if (lastTab is null) return;
-            lastTab.Width = TabEnd(format.TabStops, tabStart, usedWidth, rightEdge, out var leader) - tabStart;
+            lastTab.Width = TabEnd(format.TabStops, tabStart, usedWidth - unseen, rightEdge, out var leader) - tabStart;
             lastTab.Leader = leader;
         }
 
@@ -2843,7 +2894,8 @@ internal static partial class LayoutEngine
                 usedWidth -= box.Gap;
                 (box.Width, box.Gap) = (box.Width - box.Gap, 0);
             }
-            SettleTab();
+            double unseen = current.Count > 0 ? current[^1].SpaceAfterLast : 0;
+            SettleTab(unseen);
             var line = new LineFragment();
             double avail = Available(), indent = Indent();
             // The spaces that justifying makes wider: all but those the line starts with.
@@ -2856,7 +2908,7 @@ internal static partial class LayoutEngine
                 else if (started) stretched += pc.Text.Length;
                 used += pc.Kern + pc.Width;
             }
-            double extra = avail - used;
+            double extra = avail - (used - unseen);
             if (hasField && extra > 0) extra = Stretch(extra);
             // Tabs position text explicitly, so alignment and justification do not apply to such lines.
             var lineAlign = lastTab != null ? TextAlignment.Left : align;
@@ -3041,7 +3093,7 @@ internal static partial class LayoutEngine
                 for (int k = s; k < group.Count; k++)
                 {
                     w += group[k].Kern + group[k].Width;
-                    if (Reach(w) > room) break;
+                    if (Reach(w) - group[k].SpaceAfterLast > room) break;
                     if (k == group.Count - 1) fit = group.Count;
                     else if (group[k].BreakAfter && (!group[k].EndsWithSoftHyphen || Reach(w + HyphenWidth(group[k])) <= room)) fit = k + 1;
                 }
@@ -3113,7 +3165,7 @@ internal static partial class LayoutEngine
                             int cp = face.Printable(rune.Value);
                             if (cp >= 0)
                             {
-                                width += ((previous >= 0 ? face.GetKerning(previous, cp) : 0) + face.GetAdvance(cp)) * pc.Font.Size;
+                                width += ((previous >= 0 ? face.GetKerning(previous, cp) : 0) + face.GetAdvance(cp)) * pc.Font.Size + pc.Font.LetterSpacing;
                                 previous = cp;
                             }
                             if (end >= text.Length || Rune.DecodeFromUtf16(text.AsSpan(end), out rune, out length) != System.Buffers.OperationStatus.Done || !LineBreaks.IsMark(rune)) break;
@@ -3200,7 +3252,7 @@ internal static partial class LayoutEngine
             current.Add(new FieldPiece
             {
                 // A line under the text around it has nothing to do in a field, and neither has a place above or beneath that text.
-                Field = field, LinkOf = inline, Style = s with { Underline = false, Shift = 0 }, Font = FontOf(s with { Underline = false, Shift = 0, Size = inLine }),
+                Field = field, LinkOf = inline, Style = s with { Underline = false, Shift = 0, Extras = null }, Font = FontOf(s with { Underline = false, Shift = 0, Size = inLine, Extras = null }),
                 Width = wide + gap, Gap = gap, Height = high, Below = below, Says = says, OfButton = ofButton,
                 Alignment = field is TextField text ? text.Alignment ?? align : TextAlignment.Left,
             });

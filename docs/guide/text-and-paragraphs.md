@@ -1,6 +1,6 @@
 ---
 title: Text and paragraphs
-description: Headings, paragraphs, bold and italic text, alignment, indents, borders, lists, links, footnotes, tab stops and named styles in a NuxPdf document.
+description: Headings, paragraphs, bold and marked text, alignment, indents, borders, lists, links, footnotes, tab stops and named styles in a NuxPdf document.
 order: 20
 ---
 
@@ -37,8 +37,8 @@ doc.Save("text.pdf");
   of its level, `doc.Styles.Heading1` to `Heading6`, which you can change: see
   [Headings and their styles](#headings-and-their-styles).
 - `AddText`, `AddBold` and `AddItalic` return the paragraph, so they can be chained.
-- A `TextStyle` can set `Font`, `Size`, `Color`, `Bold`, `Italic`, `Underline`, `Superscript` and
-  `Subscript`. What it leaves unset comes from the paragraph's `TextStyle`, then from the named style of
+- A `TextStyle` can set `Font`, `Size`, `Color`, `Bold`, `Italic`, `Underline`, `Superscript`,
+  `Subscript`, and the three of [Text that is struck through, marked or spaced out](#text-that-is-struck-through-marked-or-spaced-out). What it leaves unset comes from the paragraph's `TextStyle`, then from the named style of
   the paragraph if it has one, then from the `TextStyle` of the table cell, the row and the table or of
   the text frame that the paragraph is in, and in the end from the document's `Font`, `FontSize` and
   `TextColor`.
@@ -55,6 +55,45 @@ doc.Save("text.pdf");
   edge. This suits a listing, and it shows every stray space in your data: trim text that should not
   start with spaces.
 - Formatting that many paragraphs share goes into a named style: see [Styles](#styles).
+
+## Text that is struck through, marked or spaced out
+
+```csharp sample=MarkedText
+using NuxPdf;
+using NuxPdf.Layout;
+
+var doc = new Document { Title = "Offer" };
+var kicker = doc.Styles.Add("Kicker");
+kicker.Size = 9;
+kicker.LetterSpacing = 2;           // points added after each letter
+var section = doc.AddSection();
+
+section.AddParagraph("DRAFT 3", kicker);
+
+// An old price. Say it in words too: a screen reader does not say that text is struck through.
+section.AddParagraph("Oak table, was ")
+    .AddText("£1,290.00", new TextStyle { Strikethrough = true })
+    .AddText(", now ").AddBold("£990.00");
+
+// As with a marker pen: the color is behind these words alone.
+var changed = new TextStyle { Highlight = PdfColor.FromHex("#FFF1A6") };
+section.AddParagraph("The pieces are stored until they are collected, ")
+    .AddText("on 30 June 2027 at the latest", changed).AddText(".");
+
+doc.Save("offer.pdf");
+```
+
+- `Strikethrough` draws a line through the middle of the letters, in their color. `Highlight` is a color behind the words, as high
+  as a line of the largest letters in it. Both go on over spaces, bold words and links. Between lines set far apart, white shows,
+  and with an exact `LineHeight` lower than the letters the band of a line covers the feet of the letters above it.
+- `LetterSpacing` is a number of points added after each letter; below 0 the letters are closer. It is not counted after the last
+  letter of a line, so right-aligned text ends where all other text ends. A number that is not finite throws
+  `ArgumentOutOfRangeException`. Where letters stand far apart, the file also has their words as text, so that programs that read
+  that text copy words and not single letters.
+- All three can be set wherever bold can: on some words, a paragraph, a cell, a row, a table and a named style. `false` and 0 take
+  them away again. `Highlight = null` means "as around it", so inside marked text use the color of the paper: `PdfColor.White`.
+- A line through text and a color behind it are drawn, and a screen reader does not say them. Where they mean something, say it in
+  words too: "was £1,290.00, now £990.00".
 
 ## Where a line breaks
 
@@ -620,7 +659,7 @@ doc.Save("styles.pdf");
 
 | Property of a style | What it sets |
 |---|---|
-| `Font`, `Size`, `Color`, `Bold`, `Italic`, `Underline` | The text of the paragraph |
+| `Font`, `Size`, `Color`, `Bold`, `Italic`, `Underline`, `Strikethrough`, `Highlight`, `LetterSpacing` | The text of the paragraph |
 | `Alignment`, `SpaceBefore`, `SpaceAfter`, `LineSpacing`, `LineHeight` | As on a paragraph |
 | `LeftIndent`, `RightIndent`, `FirstLineIndent` | As on a paragraph |
 | `KeepWithNext`, `PageBreakBefore`, `WidowControl` | As on a paragraph |
@@ -820,7 +859,7 @@ borders, tables with spans and borders, images, footnotes, links and bookmarks. 
 - Text in several columns.
 - Endnotes, footnotes that are numbered per page or section or with letters or symbols, and a mark of your own for a note.
 - A decimal tab stop, and a tab leader other than dots.
-- A background color behind a paragraph, a border with rounded corners or a double line, and a padding
+- A background color behind a whole paragraph (`Highlight` is behind the words alone), a border with rounded corners or a double line, and a padding
   that differs from side to side. For a box with a background, use a table with one cell, or a text
   frame where the box has a fixed place on the page.
 - A character that the font does not have is taken from another font only where you give one: see

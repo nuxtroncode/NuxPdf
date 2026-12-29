@@ -114,6 +114,10 @@ broken=$(copy)
 change "$broken/$core" remove AGENTS.md
 refused "a package without AGENTS.md" "$broken" "$version" "AGENTS.md at the root of the installed package is not the repository's"
 
+broken=$(copy)
+change "$broken/$core" remove skills/nuxpdf/SKILL.md
+refused "a package without the skill" "$broken" "$version" "skills/nuxpdf/SKILL.md of the installed package is not the repository's"
+
 # Without its build for .NET 11, the package still installs into a project for .NET 11, which then takes the other build.
 broken=$(copy)
 change "$broken/$core" remove lib/net11.0/NuxPdf.dll

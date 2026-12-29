@@ -6,6 +6,13 @@ NuxPdf.BarcodeType.Code128 = 0
 NuxPdf.BarcodeType.Ean13 = 1
 NuxPdf.BarcodeType.UpcA = 2
 NuxPdf.BarcodeType: enum of int, in NuxPdf
+NuxPdf.InvoiceProfile.Basic = 2
+NuxPdf.InvoiceProfile.BasicWL = 1
+NuxPdf.InvoiceProfile.EN16931 = 3
+NuxPdf.InvoiceProfile.Extended = 4
+NuxPdf.InvoiceProfile.Minimum = 0
+NuxPdf.InvoiceProfile.XRechnung = 5
+NuxPdf.InvoiceProfile: enum of int, in NuxPdf
 NuxPdf.Layout.BarcodeBlock.Alignment: TextAlignment { get; set; }
 NuxPdf.Layout.BarcodeBlock.AltText: string? { get; set; }
 NuxPdf.Layout.BarcodeBlock.Height: double? { get; set; }
@@ -260,9 +267,11 @@ NuxPdf.Layout.ParagraphStyle.ClearTabStops(): void
 NuxPdf.Layout.ParagraphStyle.Color: PdfColor? { get; set; }
 NuxPdf.Layout.ParagraphStyle.FirstLineIndent: double? { get; set; }
 NuxPdf.Layout.ParagraphStyle.Font: PdfFontFamily? { get; set; }
+NuxPdf.Layout.ParagraphStyle.Highlight: PdfColor? { get; set; }
 NuxPdf.Layout.ParagraphStyle.Italic: bool? { get; set; }
 NuxPdf.Layout.ParagraphStyle.KeepWithNext: bool? { get; set; }
 NuxPdf.Layout.ParagraphStyle.LeftIndent: double? { get; set; }
+NuxPdf.Layout.ParagraphStyle.LetterSpacing: double? { get; set; }
 NuxPdf.Layout.ParagraphStyle.LineHeight: double? { get; set; }
 NuxPdf.Layout.ParagraphStyle.LineSpacing: double? { get; set; }
 NuxPdf.Layout.ParagraphStyle.Name: string { get; }
@@ -273,6 +282,7 @@ NuxPdf.Layout.ParagraphStyle.RightIndent: double? { get; set; }
 NuxPdf.Layout.ParagraphStyle.Size: double? { get; set; }
 NuxPdf.Layout.ParagraphStyle.SpaceAfter: double? { get; set; }
 NuxPdf.Layout.ParagraphStyle.SpaceBefore: double? { get; set; }
+NuxPdf.Layout.ParagraphStyle.Strikethrough: bool? { get; set; }
 NuxPdf.Layout.ParagraphStyle.TabStops: Collection<TabStop> { get; }
 NuxPdf.Layout.ParagraphStyle.ToString(): override string
 NuxPdf.Layout.ParagraphStyle.Underline: bool? { get; set; }
@@ -427,8 +437,11 @@ NuxPdf.Layout.TextFrame: sealed class : Block, in NuxPdf
 NuxPdf.Layout.TextStyle.Bold: bool? { get; set; }
 NuxPdf.Layout.TextStyle.Color: PdfColor? { get; set; }
 NuxPdf.Layout.TextStyle.Font: PdfFontFamily? { get; set; }
+NuxPdf.Layout.TextStyle.Highlight: PdfColor? { get; set; }
 NuxPdf.Layout.TextStyle.Italic: bool? { get; set; }
+NuxPdf.Layout.TextStyle.LetterSpacing: double? { get; set; }
 NuxPdf.Layout.TextStyle.Size: double? { get; set; }
+NuxPdf.Layout.TextStyle.Strikethrough: bool? { get; set; }
 NuxPdf.Layout.TextStyle.Subscript: bool? { get; set; }
 NuxPdf.Layout.TextStyle.Superscript: bool? { get; set; }
 NuxPdf.Layout.TextStyle.Underline: bool? { get; set; }
@@ -564,6 +577,7 @@ NuxPdf.PdfDocument.AddMetadata(string namespaceUri, string prefix, IEnumerable<K
 NuxPdf.PdfDocument.AddPage(): PdfPage
 NuxPdf.PdfDocument.AddPage(PageSize size): PdfPage
 NuxPdf.PdfDocument.AttachFile(string name, byte[] data, string mediaType = "application/octet-stream", PdfAttachmentRelationship relationship = PdfAttachmentRelationship.Unspecified, string? description = null, DateTimeOffset? modified = null): void
+NuxPdf.PdfDocument.AttachInvoice(byte[] xml, InvoiceProfile? profile = null, DateTimeOffset? modified = null): void
 NuxPdf.PdfDocument.Catalog: PdfDictionary { get; } [Experimental NUXPDF001]
 NuxPdf.PdfDocument.CompressObjects: bool { get; set; }
 NuxPdf.PdfDocument.Dispose(): void

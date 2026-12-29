@@ -24,6 +24,8 @@ public static class MarkRoutesTests
     /// <summary>What leaves a file as it is, or changes nothing but the document information.</summary>
     private static readonly Dictionary<string, Action<PdfDocument>> Keeps = new()
     {
+        // Refused for a document that was opened.
+        ["PdfDocument.AttachInvoice"] = pdf => Throws<InvalidOperationException>(() => pdf.AttachInvoice([])),
         ["PdfDocument.CompressObjects"] = Get(pdf => pdf.CompressObjects),
         ["PdfDocument.CompressObjects set"] = pdf => pdf.CompressObjects = false,
         ["PdfDocument.Dispose"] = pdf => pdf.Dispose(),

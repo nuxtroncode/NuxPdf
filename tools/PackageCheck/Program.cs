@@ -67,6 +67,9 @@ static class Checker
     // that is added to docs/guide is added here.
     const string Start = "AGENTS.md";
 
+    // The skill that a developer can copy into a project, for an AI assistant that works there. The folder has the name of the skill.
+    const string Skill = "skills/nuxpdf/SKILL.md";
+
     // The notices of others whose data is in the assembly: the widths of the standard fonts, from Adobe, and
     // tables of characters, from Unicode.
     const string Notices = "THIRD-PARTY-NOTICES.md";
@@ -313,6 +316,7 @@ static class Checker
             {
                 names.AddRange(CoreFrameworks.Select(framework => $"lib/{framework}/{id}.xml"));
                 names.Add(Start);
+                names.Add(Skill);
                 names.Add(Notices);
                 names.AddRange(GuidePages.Select(page => $"{Guide}{page}.md"));
             }
@@ -572,8 +576,8 @@ static class Checker
                 source = Path.Combine(project, "fonts", "licenses", name["licenses/".Length..]);
             else if (name == "README.md")
                 source = package.Id == Core ? Path.Combine(repository, "README.md") : Path.Combine(project, "README.md");
-            else if (name == Start)
-                source = Path.Combine(repository, "docs", "package", Start);
+            else if (name is Start or Skill)
+                source = Path.Combine([repository, "docs", "package", .. name.Split('/')]);
             else if (name is Notices or Licence)
                 source = Path.Combine(repository, name);
             else if (name == Icon)
