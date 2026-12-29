@@ -279,10 +279,11 @@ public static class LineBreakTests
         Assert.All(texts, text => True(!text.Value.Contains('?') && !text.Value.Contains('\uFFFD'), $"\"{text.Value}\" has no stand-in character"));
         if (font == "Cousine") Equal("abcd|abcd|ab-cd|ab-cd|ab\u00A0cd|abcd", string.Join("|", texts.Select(text => text.Value)));
         if (font == "Arimo") Equal("abcd|abcd|ab\u2011cd|ab\u2010cd|ab\u202Fcd|abcd", string.Join("|", texts.Select(text => text.Value)));
-        // Each is as wide as the characters drawn for it, and those that are not drawn have no width.
+        // Each is as wide as the characters drawn for it, and those that are not drawn have no width. The file gives no widths for Helvetica.
         var size = new PdfFont(face, 10);
-        for (int i = 0; i < samples.Length; i++) Near(size.MeasureWidth(Drawn(face, samples[i])), texts[i].Width, $"\"{samples[i]}\" is as wide as what is drawn:");
-        Near(size.MeasureWidth("abcd"), texts[0].Width, "the zero-width space has no width:");
+        if (font == "Helvetica") Assert.All(texts, text => Equal(double.NaN, text.Width));
+        else for (int i = 0; i < samples.Length; i++) Near(size.MeasureWidth(Drawn(face, samples[i])), texts[i].Width, $"\"{samples[i]}\" is as wide as what is drawn:");
+        if (font != "Helvetica") Near(size.MeasureWidth("abcd"), texts[0].Width, "the zero-width space has no width:");
 
         // A line breaks at the zero-width space, and at no other of them.
         var style = new ResolvedStyle(family, 10, PdfColor.Black, false, false, false);

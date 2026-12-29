@@ -23,7 +23,7 @@ internal static class TestSupport
     /// stops work which never ends is far above what the work takes, and is checked with <see cref="True"/>.
     /// </summary>
     public static void InTime(bool condition, string what) { if (!condition) throw new TooSlowException(what); }
-    public static void Near(double expected, double actual, string what = "") { if (Math.Abs(expected - actual) > 0.01) throw new Exception($"{what} expected {expected} but was {actual}"); }
+    public static void Near(double expected, double actual, string what = "") { if (!(Math.Abs(expected - actual) <= 0.01)) throw new Exception($"{what} expected {expected} but was {actual}"); }
     public static void Throws<T>(Action a) where T : Exception
     {
         try { a(); } catch (T) { return; }

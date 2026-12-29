@@ -184,12 +184,24 @@ public static class MarkedTextTests
         var doc = new Document();
         (doc.Styles.Normal.Highlight, doc.Styles.Normal.LetterSpacing, doc.Styles.Normal.Strikethrough) = (Yellow, 3, true);
         var section = doc.AddSection();
-        section.AddCheckBox("agree", "Agreed");
         section.AddBarcode("12345");
         var plain = new Document();
         plain.AddSection().AddBarcode("12345");
         string Value(Document document) => PageContent.Of(RoundTrip(document.Render()).Pages[0]).Texts.Where(run => run.Value.Contains('5')).Select(run => $"{run.Value} {run.Width:F3}").Single();
         Equal(Value(plain), Value(doc), "the value beneath the bars");
+
+        // A field that is alone in its text looks as it does without any of it.
+        static string Field(TextStyle style)
+        {
+            var doc = new Document();
+            var text = doc.AddSection().AddParagraph();
+            text.TextStyle = style;
+            text.AddTextField("name").AddText("");
+            var pdf = RoundTrip(doc.Render());
+            var page = PageContent.Of(pdf.Pages[0]);
+            return $"{page.Fills.Count} bands, {page.Lines.Count} lines, {pdf.Form!["name"].Dictionary.GetText("DA")}";
+        }
+        Equal(Field(new TextStyle()), Field(new TextStyle { Highlight = Yellow, Strikethrough = true, LetterSpacing = 3 }), "the field");
     }
 
     /// <summary>

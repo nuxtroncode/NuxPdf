@@ -57,7 +57,7 @@ internal sealed class LayoutContext
     private LayoutContext? _again;
     /// <summary>What a paragraph with a page number needs to be laid out again when it is drawn. It does not hold what else this pass found.</summary>
     public LayoutContext Again => _again is { } again && again.PageCount == PageCount && again.FileCount == FileCount && again.Run == Run && ReferenceEquals(again.Carried, Carried) ? again
-        : _again = new LayoutContext { PageCount = PageCount, FileCount = FileCount, Run = Run, Format = Format, PassesBefore = PassesBefore, Carried = Carried, KnownPages = KnownPages, Document = Document, NoteStyle = NoteStyle, InCell = true };
+        : _again = new LayoutContext { PageCount = PageCount, FileCount = FileCount, Run = Run, Format = Format, PassesBefore = PassesBefore, Carried = Carried, KnownPages = KnownPages, Document = Document, InCell = true };
     /// <summary>The sections whose header and footer leave no room for the text.</summary>
     public readonly HashSet<Section> WithoutRoom = new();
     /// <summary>The blocks of headers and footers that are the same on every page, laid out for a run and its page count; in a section of <see cref="WithoutRoom"/> as one piece, for all runs alike (0).</summary>
