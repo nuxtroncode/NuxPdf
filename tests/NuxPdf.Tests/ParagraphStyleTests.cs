@@ -895,6 +895,7 @@ public static class ParagraphStyleTests
         new("KeepWithNext", s => s.KeepWithNext = true, p => p.KeepWithNext = true, p => p.KeepWithNext = false, f => f.KeepWithNext),
         new("PageBreakBefore", s => s.PageBreakBefore = true, p => p.PageBreakBefore = true, p => p.PageBreakBefore = false, f => f.PageBreakBefore),
         new("WidowControl", s => s.WidowControl = false, p => p.WidowControl = false, p => p.WidowControl = true, f => f.WidowControl),
+        new("MaxLines", s => s.MaxLines = 2, p => p.MaxLines = 2, p => p.MaxLines = int.MaxValue, f => f.MaxLines),
         new("Borders", s => s.Borders = Boxed, p => p.Borders = Boxed, p => p.Borders = null, f => f.Borders),
         new("Padding", s => { s.Borders = Underlined; s.Padding = 5; }, p => { p.Borders = Underlined; p.Padding = 5; }, p => p.Padding = 0, f => f.Padding),
         new("TabStops", s => s.TabStops.Add(new TabStop(200, TabAlignment.Right, TabLeader.Dots)), p => p.TabStops.Add(new TabStop(200, TabAlignment.Right, TabLeader.Dots)),
@@ -973,7 +974,8 @@ public static class ParagraphStyleTests
         static string WithoutNames(Document doc) => WithoutStyleNames(doc.ToRtf());
         Equal(WithoutNames(byHand), WithoutNames(byStyle), $"RTF with {name} from the style");
         Equal(WithoutNames(byHand), WithoutNames(byBase), $"RTF with {name} from the style it is based on");
-        True(WithoutNames(byStyle) != WithoutNames(plain), $"{name} changes the RTF of this document, so the comparison says something");
+        // RTF has no word for the most lines of a text.
+        True(name == "MaxLines" || WithoutNames(byStyle) != WithoutNames(plain), $"{name} changes the RTF of this document, so the comparison says something");
     }
 
     [Theory]
@@ -1152,13 +1154,13 @@ public static class ParagraphStyleTests
 
     /// <summary>What a paragraph reads for each value of its formatting.</summary>
     private static string Read(Paragraph p) => FormattableString.Invariant(
-        $"{p.Alignment} before {p.SpaceBefore} after {p.SpaceAfter} spacing {p.LineSpacing} height {p.LineHeight} indents {p.LeftIndent} {p.RightIndent} {p.FirstLineIndent} keep {p.KeepWithNext} break {p.PageBreakBefore} widows {p.WidowControl} borders {Sides(p.Borders)} padding {p.Padding} level {p.OutlineLevel} {p.StructureType ?? "P"}");
+        $"{p.Alignment} before {p.SpaceBefore} after {p.SpaceAfter} spacing {p.LineSpacing} height {p.LineHeight} indents {p.LeftIndent} {p.RightIndent} {p.FirstLineIndent} keep {p.KeepWithNext} break {p.PageBreakBefore} widows {p.WidowControl} borders {Sides(p.Borders)} padding {p.Padding} lines {p.MaxLines} level {p.OutlineLevel} {p.StructureType ?? "P"}");
 
     /// <summary>The same values as the layout and the RTF export have them for the paragraph.</summary>
     private static string LaidOut(ParagraphFormat f) => FormattableString.Invariant(
-        $"{f.Alignment} before {f.SpaceBefore} after {f.SpaceAfter} spacing {f.LineSpacing} height {f.LineHeight} indents {f.LeftIndent} {f.RightIndent} {f.FirstLineIndent} keep {f.KeepWithNext} break {f.PageBreakBefore} widows {f.WidowControl} borders {Sides(f.Borders)} padding {f.Padding} level {f.OutlineLevel} {f.StructureType ?? "P"}");
+        $"{f.Alignment} before {f.SpaceBefore} after {f.SpaceAfter} spacing {f.LineSpacing} height {f.LineHeight} indents {f.LeftIndent} {f.RightIndent} {f.FirstLineIndent} keep {f.KeepWithNext} break {f.PageBreakBefore} widows {f.WidowControl} borders {Sides(f.Borders)} padding {f.Padding} lines {f.MaxLines} level {f.OutlineLevel} {f.StructureType ?? "P"}");
 
-    private const string AsWithoutAStyle = "Left before 0 after 6 spacing 1 height  indents 0 0 0 keep False break False widows True borders null padding 0 level 0 P";
+    private const string AsWithoutAStyle = "Left before 0 after 6 spacing 1 height  indents 0 0 0 keep False break False widows True borders null padding 0 lines  level 0 P";
 
     /// <summary>The values of the paragraph formatting that a paragraph reads; its text and its tab stops it reads as its own.</summary>
     public static TheoryData<string> ValuesThatAreRead => new(Values.Select(value => value.Name).Where(name => name is not ("Font" or "Size" or "Color" or "Bold" or "Italic" or "Underline" or "Strikethrough" or "Highlight" or "LetterSpacing" or "TabStops")));
@@ -1299,7 +1301,7 @@ public static class ParagraphStyleTests
         var plain = new Paragraph("Text");
         Equal(AsWithoutAStyle, Read(plain));
         var heading = new Paragraph("Text") { Style = "Heading2" };
-        Equal("Left before 12 after 6 spacing 1 height  indents 0 0 0 keep True break False widows True borders null padding 0 level 2 H2", Read(heading));
+        Equal("Left before 12 after 6 spacing 1 height  indents 0 0 0 keep True break False widows True borders null padding 0 lines  level 2 H2", Read(heading));
         var named = new Paragraph("Text") { Style = "Label" };
         Equal(AsWithoutAStyle, Read(named));
         // A style that was given as an object is read wherever the paragraph is, with the styles it is based on.

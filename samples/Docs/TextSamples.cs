@@ -51,6 +51,37 @@ public static class TextSamples
         #endregion
     }
 
+    public static void ShortenedText()
+    {
+        #region Sample: ShortenedText
+        var products = new[]
+        {
+            (Name: "Solid oak table with rounded corners and turned legs", Text: "Oiled twice by hand. Seats eight people, or ten with the leaf that is stored beneath the top. The legs come apart, so that it goes through every door. Made in our own workshop in ten weeks, and delivered to the room you want it in."),
+            (Name: "Bench", Text: "Oak, as long as the table."),
+        };
+
+        var doc = new Document { Title = "Autumn list" };
+        var section = doc.AddSection();
+        foreach (var product in products)
+        {
+            section.AddHeading(product.Name, 2).MaxLines = 1;
+            // Two lines at most: a longer text ends with "…".
+            section.AddParagraph(product.Text).MaxLines = 2;
+        }
+
+        // In a table, for every cell of a column.
+        var table = section.AddTable();
+        table.AddColumn(150).MaxLines = 1;
+        table.AddColumn();
+        table.AddHeaderRow("Name", "Price");
+        foreach (var product in products) table.AddRow(product.Name, "on request");
+
+        doc.Save("shortened.pdf");
+        // A warning for each text that was shortened. The whole text is still in the file.
+        foreach (var warning in doc.Warnings.Where(one => one.Kind == LayoutWarningKind.TextShortened)) Console.WriteLine(warning.Message);
+        #endregion
+    }
+
     public static void ParagraphFormatting()
     {
         #region Sample: ParagraphFormatting

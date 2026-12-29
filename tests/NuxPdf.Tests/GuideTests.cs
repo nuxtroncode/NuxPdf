@@ -458,6 +458,12 @@ public static class GuideTests
             Near(page.Texts.Single(text => text.Value.StartsWith("on 30")).Right, page.Fills.Single().Area.Right, "the color ends with the marked words");
             Near(page.Texts[0].Starts[1] + 2, new PdfFont(PdfFontFamily.Arimo.Regular, 9).MeasureWidth("D") + page.Texts[0].X + 4, "space after the first letter");
         },
+        ["ShortenedText"] = run =>
+        {
+            var texts = PageContent.Of(run.Open("shortened.pdf").Pages[0]).Texts;
+            Equal(2, texts.Count(text => text.Value == "…"), "texts that were shortened, the description and the name in the table:");
+            True(texts.Exists(text => text.ActualText?.EndsWith("room you want it in.") == true), "all of the description is in the file");
+        },
         ["ParagraphFormatting"] = run =>
         {
             var pdf = run.Open("paragraphs.pdf");
@@ -711,6 +717,17 @@ public static class GuideTests
             var pdf = run.Open("delivery-notes.pdf");
             Assert.Equal(["Page 1 of 2", "Page 2 of 2", "Page 1 of 1"], pdf.Pages.Select(page => string.Concat(PageContent.Of(page).Texts.Where(text => text.Artifact == "Footer").Select(text => text.Value))));
             Equal(4, pdf.Catalog.GetDict("PageLabels")!.GetArray("Nums")!.Items.Count, "a range of page labels for each note, each with where it starts:");
+        },
+        ["RomanNumbersAndAPrefix"] = run =>
+        {
+            var pdf = run.Open("water-report.pdf");
+            var pages = pdf.Pages.Select(page => string.Concat(PageContent.Of(page).Texts.Select(text => text.Value))).ToList();
+            Equal(3, pages.Count);
+            Assert.Contains("Page i", pages[0]);
+            Assert.Matches(@"Results[ .]*1Appendix A: Measurements[ .]*A-1", pages[0]);
+            Assert.Contains("Page 1", pages[1]);
+            Assert.Contains("Page A-1", pages[2]);
+            Assert.Contains("This is page 3 of 3 in the file.", pages[2]);
         },
         ["BlocksThatStayTogether"] = run =>
         {

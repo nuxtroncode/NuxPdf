@@ -199,6 +199,18 @@ public static class KeepTogetherTests
     }
 
     [Fact]
+    public static void SpaceAloneInItEndsAtTheFootOfAPageAsOtherSpaceDoes()
+    {
+        var doc = Doc(out var s);
+        Text(s, "A", 19);
+        var kept = s.AddKeepTogether();
+        kept.AddSpacer(2 * LineHeight);
+        kept.AddSpacer(LineHeight);
+        Text(s, "B", 1).PageBreakBefore = true;
+        Equal("A19 | B1", Where(doc));
+    }
+
+    [Fact]
     public static void NothingInItIsNothing()
     {
         var doc = Doc(out var s);

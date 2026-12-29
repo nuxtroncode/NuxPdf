@@ -5,13 +5,13 @@ using static TestSupport;
 
 /// <summary>
 /// Random documents with blocks that stay together (NUXPDF-239), beside the same documents without: text with footnotes and borders, headings, tables with
-/// joined, repeated, kept and divided rows, tables in cells, frames, spaces and page breaks. Every line of text is a label of its own.
+/// joined, repeated, kept and divided rows, tables in cells, boxes side by side, frames, spaces and page breaks. Every line of text is a label of its own.
 /// </summary>
 public static class KeepTogetherRandomTests
 {
     private static readonly PdfImage Logo = PdfImage.FromFile(Asset("logo.png"));
 
-    /// <summary>Blocks that were to stay together: what was returned for them, and the labels in them. In: how many cells and other such blocks they are in.</summary>
+    /// <summary>Blocks that were to stay together: what was returned for them, and the labels in them. InCell: whether they are in a cell or a box.</summary>
     private sealed record Kept(BlockContainer Content, List<string> Labels, bool InCell, bool Asked, bool BeneathHeading);
 
     /// <summary>The document of a number. Asked says for each group of blocks, by its number, whether it is to stay together; it ends after a block of the section that has the group "last" in it.</summary>
@@ -22,14 +22,14 @@ public static class KeepTogetherRandomTests
         public readonly List<string> Labels = [];
         private readonly Random _r;
         private readonly Func<int, bool> _asked;
-        private readonly bool _notes;
+        private readonly bool _notes, _boxes;
         public readonly double Bottom;
 
-        public Made(int number, Func<int, bool> asked, int last = int.MaxValue)
+        public Made(int number, Func<int, bool> asked, int last = int.MaxValue, bool boxes = false)
         {
-            (_r, _asked) = (new Random(number), asked);
+            (_r, _asked, _boxes) = (new Random(number), asked, boxes);
             double height = 100 + _r.Next(400);
-            Doc.PageSetup = new PageSetup { Size = new PageSize(500 + _r.Next(100), height + 60), Margins = new Margins(30) };
+            Doc.PageSetup = new PageSetup { Size = new PageSize((boxes ? 1000 : 500) + _r.Next(100), height + 60), Margins = new Margins(30) };
             Bottom = height + 30;
             (Doc.FontSize, Doc.Styles.Normal.SpaceAfter, _notes) = (9, _r.Next(3) * 3, _r.Next(2) == 0);
             var section = Doc.AddSection();
@@ -70,6 +70,7 @@ public static class KeepTogetherRandomTests
                     else to.AddTextFrame(_r.Next(200), 0, 60).AddParagraph("frame");
                     break;
                 case 8: to.AddBullet(Label()); break;
+                case 9 or 11 when _boxes: Boxes(to, depth); break;
                 case 9: to.AddImage(Logo, width: 10 + _r.Next(60)); break;
                 case 10:
                     if (_r.Next(4) == 0) to.AddPageBreak(); else to.AddPageBreak(unlessRoomFor: _r.Next(300));
@@ -83,6 +84,19 @@ public static class KeepTogetherRandomTests
                     for (int b = 1 + _r.Next(5); b > 0; b--) Block(content, depth + 1, inCell);
                     Groups[number] = new Kept(content, Labels.GetRange(from, Labels.Count - from), inCell, _asked(number), beneath);
                     break;
+            }
+        }
+
+        private void Boxes(BlockContainer to, int depth)
+        {
+            var side = to.AddSideBySide();
+            (side.Gap, side.SpaceAfter) = (_r.Next(12), _r.Next(10));
+            for (int n = 1 + _r.Next(depth == 0 ? 3 : 2); n > 0; n--)
+            {
+                var box = side.AddBox();
+                (box.Padding, box.VerticalAlignment) = (_r.Next(5), (VerticalAlignment)_r.Next(3));
+                if (_r.Next(3) == 0) box.Border = PdfPen.Black(0.5);
+                for (int b = 1 + _r.Next(4); b > 0; b--) Block(box, depth + 1, true);
             }
         }
 
@@ -140,6 +154,7 @@ public static class KeepTogetherRandomTests
     {
         ImageBlock or HorizontalLine or TextFrame or Spacer or PageBreak => true,
         Table table => table.Rows.Any(row => row.Cells.Any(HasNoLabel)),
+        SideBySide side => side.Boxes.Any(HasNoLabel),
         _ => block.GetType().GetProperty("Content")?.GetValue(block) is BlockContainer inside && HasNoLabel(inside),
     });
 
@@ -151,17 +166,19 @@ public static class KeepTogetherRandomTests
     private const int Count = 600;
 
     [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    [InlineData(2)]
-    [InlineData(3)]
-    public static void NothingIsLostDoubledOrOverTheMarginAndTheBlocksAreOnOnePage(int part)
+    [InlineData(0, false)]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(3, false)]
+    [InlineData(4, true)]
+    [InlineData(5, true)]
+    public static void NothingIsLostDoubledOrOverTheMarginAndTheBlocksAreOnOnePage(int part, bool boxes)
     {
         int together = 0, divided = 0, inCells = 0;
         for (int number = part * Count / 4; number < (part + 1) * Count / 4; number++)
         {
             string what = $"document {number}: ";
-            Made asked = new(number, _ => true), plain = new(number, _ => false);
+            Made asked = new(number, _ => true, boxes: boxes), plain = new(number, _ => false, boxes: boxes);
             List<PageContent> pages = Pages(asked), without = Pages(plain);
             var on = PagesOf(pages);
             foreach (string label in asked.Labels) Equal(1, on[label].Count(), what + $"{label} is drawn this often");
@@ -186,18 +203,19 @@ public static class KeepTogetherRandomTests
     }
 
     [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    public static void BlocksThatFitAreLeftWhereTheyAreAndOnlyThoseThatNoPageHoldsAreDivided(int part)
+    [InlineData(0, false)]
+    [InlineData(1, false)]
+    [InlineData(5, true)]
+    public static void BlocksThatFitAreLeftWhereTheyAreAndOnlyThoseThatNoPageHoldsAreDivided(int part, bool boxes)
     {
         int same = 0, moved = 0, justified = 0;
         for (int number = part * Count / 4; number < (part + 1) * Count / 4; number++)
         {
             string what = $"document {number}: ";
-            int groups = new Made(number, _ => true).Groups.Count;
+            int groups = new Made(number, _ => true, boxes: boxes).Groups.Count;
             if (groups == 0) continue;
             int last = new Random(number).Next(groups);
-            Made asked = new(number, _ => true, last), plain = new(number, i => i != last, last);
+            Made asked = new(number, _ => true, last, boxes), plain = new(number, i => i != last, last, boxes);
             var kept = asked.Groups[last];
             // A picture, a rule, a frame and a space have no label to say where they are, and a page break unless there is room counts only without it.
             if (kept.Labels.Count == 0 || HasNoLabel(kept.Content)) continue;

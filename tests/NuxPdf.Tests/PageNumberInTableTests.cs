@@ -379,16 +379,16 @@ public static class PageNumberInTableTests
     {
         static List<LineFragment> Lines(int count, int page) => Enumerable.Range(0, count).Select(_ => new LineFragment
         {
-            Pieces = [new Piece { Text = page.ToString(), Style = ResolvedStyle.None, Font = new PdfFont(PdfFontFace.Helvetica, 10), Number = new(page, "place"), X = page }],
+            Pieces = [new Piece { Text = page.ToString(), Style = ResolvedStyle.None, Font = new PdfFont(PdfFontFace.Helvetica, 10), Number = new(page.ToString(), "place", false), X = page }],
         }).ToList();
         int laidOut = 0;
-        var paragraph = new NumberedParagraph(Lines(count, 1), page => { laidOut++; return Lines(count, page); });
-        Equal(1.0, paragraph.LineOn(1, 0).Pieces[0].X);
+        var paragraph = new NumberedParagraph(Lines(count, 1), page => { laidOut++; return Lines(count, page.Shown); });
+        Equal(1.0, paragraph.LineOn(new(1, null, 1), 0).Pieces[0].X);
         Equal(0, laidOut, "times laid out again for the page it was laid out for");
         for (int page = 2; page < pages + 12; page++)
             foreach (int line in new[] { 0, count - 1 })
             {
-                var piece = Assert.Single(paragraph.LineOn(page, line).Pieces);
+                var piece = Assert.Single(paragraph.LineOn(new(page, null, page), line).Pieces);
                 Equal(page.ToString(), piece.Text);
                 // Laid out again the piece is at the place of its page; otherwise at that of page 1.
                 Equal(page < pages + 2 ? page : 1.0, piece.X, $"the place on page {page}:");

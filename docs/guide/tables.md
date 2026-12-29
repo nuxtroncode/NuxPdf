@@ -262,6 +262,7 @@ doc.Save("table-styled.pdf");
 | a row | `MinHeight` | The least height of the row, in points |
 | a row | `KeepWithNext` | Keeps the row on the page of the next one; see "Keep rows together" |
 | a row | `Height` | The exact height of the row, in points; see "Rows of an exact height" |
+| a column | `MaxLines` | The most lines of each paragraph in its cells; longer text ends with "…": see [Text with no more than so many lines](text-and-paragraphs.md#text-with-no-more-than-so-many-lines) |
 | a cell | `Borders` | Its own lines: `Left`, `Top`, `Right`, `Bottom`, or `Borders.All(pen)` |
 | a cell | `Alignment`, `VerticalAlignment` | Where its content sits |
 

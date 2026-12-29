@@ -194,6 +194,7 @@ NuxPdf.Layout.LayoutWarningKind.RowTallerThanPage = 1
 NuxPdf.Layout.LayoutWarningKind.SpanTallerThanPage = 2
 NuxPdf.Layout.LayoutWarningKind.TableMadeNarrower = 4
 NuxPdf.Layout.LayoutWarningKind.TextFrameTooSmall = 10
+NuxPdf.Layout.LayoutWarningKind.TextShortened = 16
 NuxPdf.Layout.LayoutWarningKind: enum of int, in NuxPdf
 NuxPdf.Layout.Margins.Bottom: double { get; init; }
 NuxPdf.Layout.Margins.Deconstruct(out double Top, out double Right, out double Bottom, out double Left): void
@@ -223,6 +224,8 @@ NuxPdf.Layout.PageSetup: sealed class, in NuxPdf
 NuxPdf.Layout.Paragraph.AddBold(string text): Paragraph
 NuxPdf.Layout.Paragraph.AddCarriedValue(int index = 0, TextStyle? textStyle = null): Paragraph
 NuxPdf.Layout.Paragraph.AddCheckBox(string name, bool isChecked = false): Paragraph
+NuxPdf.Layout.Paragraph.AddDocumentPageCount(TextStyle? textStyle = null): Paragraph
+NuxPdf.Layout.Paragraph.AddDocumentPageNumber(TextStyle? textStyle = null): Paragraph
 NuxPdf.Layout.Paragraph.AddDropDown(string name, IEnumerable<string> options): Paragraph
 NuxPdf.Layout.Paragraph.AddField(FormField field): Paragraph
 NuxPdf.Layout.Paragraph.AddFootnote(Paragraph note): Paragraph
@@ -248,6 +251,7 @@ NuxPdf.Layout.Paragraph.LeftIndent: double { get; set; }
 NuxPdf.Layout.Paragraph.LineHeight: double? { get; set; }
 NuxPdf.Layout.Paragraph.LineSpacing: double { get; set; }
 NuxPdf.Layout.Paragraph.ListMarker: string? { get; set; }
+NuxPdf.Layout.Paragraph.MaxLines: int? { get; set; }
 NuxPdf.Layout.Paragraph.OutlineLevel: int { get; set; }
 NuxPdf.Layout.Paragraph.Padding: double { get; set; }
 NuxPdf.Layout.Paragraph.PageBreakBefore: bool { get; set; }
@@ -278,6 +282,7 @@ NuxPdf.Layout.ParagraphStyle.LeftIndent: double? { get; set; }
 NuxPdf.Layout.ParagraphStyle.LetterSpacing: double? { get; set; }
 NuxPdf.Layout.ParagraphStyle.LineHeight: double? { get; set; }
 NuxPdf.Layout.ParagraphStyle.LineSpacing: double? { get; set; }
+NuxPdf.Layout.ParagraphStyle.MaxLines: int? { get; set; }
 NuxPdf.Layout.ParagraphStyle.Name: string { get; }
 NuxPdf.Layout.ParagraphStyle.OutlineLevel: int? { get; set; }
 NuxPdf.Layout.ParagraphStyle.Padding: double? { get; set; }
@@ -324,6 +329,7 @@ NuxPdf.Layout.RadioButton: sealed class : FormField, in NuxPdf
 NuxPdf.Layout.Section.FirstPageNumber: int? { get; set; }
 NuxPdf.Layout.Section.Footer: BlockContainer { get; }
 NuxPdf.Layout.Section.Header: BlockContainer { get; }
+NuxPdf.Layout.Section.PageNumberFormat: string? { get; set; }
 NuxPdf.Layout.Section.PageSetup: PageSetup? { get; set; }
 NuxPdf.Layout.Section.new()
 NuxPdf.Layout.Section: sealed class : BlockContainer, in NuxPdf
@@ -393,6 +399,7 @@ NuxPdf.Layout.TableCell.VerticalAlignment: VerticalAlignment { get; set; }
 NuxPdf.Layout.TableCell.new()
 NuxPdf.Layout.TableCell: sealed class : BlockContainer, in NuxPdf
 NuxPdf.Layout.TableColumn.Alignment: TextAlignment { get; set; }
+NuxPdf.Layout.TableColumn.MaxLines: int? { get; set; }
 NuxPdf.Layout.TableColumn.Weight: double { get; set; }
 NuxPdf.Layout.TableColumn.Width: double? { get; set; }
 NuxPdf.Layout.TableColumn.new()

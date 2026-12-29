@@ -395,7 +395,8 @@ public static class GuideMistakeTests
     [Fact, Row("That a row has a property that makes it a header row, that a section has more than one kind of header, or that a page number is an object you make first",
         """`table.AddHeaderRow("No.", "Name")` adds a row that is repeated on every page of the table.""",
         "A section has one header and one footer: `section.Header`, `section.Footer`.", "In a paragraph, `AddPageNumber()` and `AddPageCount()` write the numbers.",
-        "They start again, with a count of their own, in a section with `section.FirstPageNumber = 1`: letters in one file need no merge for that")]
+        "They start again, with a count of their own, in a section with `section.FirstPageNumber = 1`: letters in one file need no merge for that.",
+        """`section.PageNumberFormat = "i"` gives i, ii, iii, and `"A-1"` gives A-1, A-2: there is no type for it""")]
     public static void HeaderRowsHeadersFootersAndPageNumbersHaveCallsOfTheirOwn()
     {
         Equal("Header, Footer", string.Join(", ", typeof(Section).GetProperties().Where(property => property.PropertyType == typeof(BlockContainer)).Select(property => property.Name)),
@@ -419,6 +420,12 @@ public static class GuideMistakeTests
         pdf = doc.Render();
         Equal("Page 1 of 1", TextOf(pdf.Pages[2]), "the page of a letter whose numbers start again");
         Assert.Contains("Page 2 of 2", TextOf(pdf.Pages[1]));
+        letter.PageNumberFormat = "i";
+        Equal("Page i of i", TextOf(doc.Render().Pages[2]), "in roman numbers");
+        letter.PageNumberFormat = "A-1";
+        Equal("Page A-1 of A-1", TextOf(doc.Render().Pages[2]), "with a prefix");
+        Equal("String, Int32", string.Join(", ", typeof(Section).GetProperties().Where(property => property.Name.Contains("PageNumber", StringComparison.Ordinal)).OrderByDescending(property => property.Name)
+            .Select(property => (Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType).Name)), "the types of what sets the page numbers;");
     }
 
     [Fact, Row("That `row.Height` is the least height of a row",
