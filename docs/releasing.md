@@ -559,8 +559,8 @@ not describe that for GitHub, so it would be ours to keep working.
 
 ## The actions the workflows use
 
-The three workflow files use five actions. Four are made by GitHub, in the `actions` organization,
-under the MIT licence; the fifth is NuGet's, described above. Each is named by the full hash of a
+The three workflow files use six actions. Five are made by GitHub, in the `actions` organization,
+under the MIT licence; the sixth is NuGet's, described above. Each is named by the full hash of a
 commit, with the version beside it as a comment. Everything else in the workflows is a program the
 runner already has: `gh`, `git`, `curl`, `perl`, `unzip` and `dotnet`.
 
@@ -570,6 +570,7 @@ runner already has: `gh`, `git`, `curl`, `perl`, `unzip` and `dotnet`.
 | `actions/setup-dotnet` | v6.1.0 | `0f4a354dd5547a28c70b7853dbd95d5b67886e73` | CI |
 | `actions/setup-java` | v6.3.0 | `d1374f8ac74474200d16ef8ecee22c7ae7a51880` | CI |
 | `actions/upload-artifact` | v7.0.2 | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` | CI; Publish: "Fetch and check the packages" |
+| `actions/cache` | v6.1.0 | `55cc8345863c7cc4c66a329aec7e433d2d1c52a9` | CI: keeps the test tools between the runs |
 | `NuGet/login` | v1.2.0 | `8d196754b4036150537f80ac539e15c2f1028841` | Publish: "Publish" |
 
 The Release workflow's "Build, test and pack" is CI itself. The Publish workflow's "Publishing
@@ -580,7 +581,7 @@ check is a small program in [tools/PackageCheck](../tools/PackageCheck), which
 `check-packages.sh` builds there when it runs. It uses no package, so nothing is fetched for it. It loads the build
 for .NET 11 and so needs .NET 11 or later: on a runner without it, it refuses every package and says why.
 
-The first four are the commits that the newest release of each action named on 13 December 2026.
+The first four in the table are the commits that the newest release of each action named on 13 December 2026.
 Until then the workflows used version 4 of each, which was written for Node.js 20 and warned in every
 run that GitHub had deprecated it. What the release notes between the two say that touches
 these workflows:

@@ -75,6 +75,13 @@ jobs:
     env:
       # Read by Directory.Build.props wherever dotnet builds or runs a project.
       TestFramework: ${{ matrix.framework }}
+      PDFBOX_VERSION: 3.0.8
+      # The checksum Apache publishes in pdfbox-app-3.0.8.jar.sha512, under https://downloads.apache.org/pdfbox/3.0.8/
+      # while 3.0.8 is the current release and https://archive.apache.org/dist/pdfbox/3.0.8/ afterwards.
+      PDFBOX_SHA512: 768847238f683568507bf73570a2b6fedcbe58b25c7b4f97fba536ba110b290fe96ba065aed58629d41fb94857d76bc1978c2f31d294b553c69f287f71ee9600
+      ZXING_VERSION: 3.5.4
+      # Of the file on Maven Central, which publishes only its MD5 and SHA-1 beside it. Both agreed with the file this was taken from.
+      ZXING_SHA256: 71de5d89341b5fcf5dd89da7f44e84d825d0e084cdf3ec77c9abe26b0f0ceb13
       # A release gets the version of its tag from the workflow that calls this one. Every other
       # build passes nothing and is 0.0.0-dev; src/Directory.Build.props says why.
       VERSION_PROPERTY: ${{ inputs.version && format('-p:Version={0}', inputs.version) }}
@@ -100,25 +107,22 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      # GitHub keeps these two files between the runs, so that their server is asked once and not in every job. A kept file
+      # counts for no more than a loaded one: tools/get-test-tool.sh checks its checksum before anything runs it.
+      - name: Keep Apache PDFBox between the runs
+        if: matrix.part != 'packages'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/pdfbox
+          key: pdfbox-${{ env.PDFBOX_VERSION }}-${{ runner.os }}
       - name: Get Apache PDFBox, the independent reader the tests use
         if: matrix.part != 'packages'
         shell: bash
-        env:
-          PDFBOX_VERSION: 3.0.8
-          # The checksum Apache publishes in pdfbox-app-3.0.8.jar.sha512, under https://downloads.apache.org/pdfbox/3.0.8/
-          # while 3.0.8 is the current release and https://archive.apache.org/dist/pdfbox/3.0.8/ afterwards.
-          PDFBOX_SHA512: 768847238f683568507bf73570a2b6fedcbe58b25c7b4f97fba536ba110b290fe96ba065aed58629d41fb94857d76bc1978c2f31d294b553c69f287f71ee9600
         run: |
-          # The file comes from Maven Central, which keeps every version at a fixed address, and has to
-          # match the checksum from Apache's own download site before anything runs it.
-          jar="$RUNNER_TEMP/pdfbox-app-$PDFBOX_VERSION.jar"
-          curl --fail --silent --show-error --location --retry 3 --output "$jar" \
+          # From Maven Central, which keeps every version at a fixed address.
+          jar="$RUNNER_TEMP/pdfbox/pdfbox-app-$PDFBOX_VERSION.jar"
+          tools/get-test-tool.sh "$jar" "$PDFBOX_SHA512" \
             "https://repo1.maven.org/maven2/org/apache/pdfbox/pdfbox-app/$PDFBOX_VERSION/pdfbox-app-$PDFBOX_VERSION.jar"
-          actual=$(sha512sum < "$jar" | cut -d' ' -f1)
-          if [ "$actual" != "$PDFBOX_SHA512" ]; then
-            echo "::error::pdfbox-app-$PDFBOX_VERSION.jar does not match the pinned SHA-512. Got $actual"
-            exit 1
-          fi
           java -version
           java -jar "$jar" export:text --version
           # NUXPDF_REQUIRE_INDEPENDENT_READER turns "no reader, test skipped" into a failure.
@@ -126,22 +130,19 @@ jobs:
             echo "NUXPDF_PDFBOX_JAR=$jar"
             echo "NUXPDF_REQUIRE_INDEPENDENT_READER=1"
           } >> "$GITHUB_ENV"
+      - name: Keep ZXing between the runs
+        if: matrix.part == 'rest'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/zxing
+          key: zxing-${{ env.ZXING_VERSION }}-${{ runner.os }}
       - name: Get ZXing, which reads the codes of the tests back
         if: matrix.part == 'rest'
         shell: bash
-        env:
-          ZXING_VERSION: 3.5.4
-          # Of the file on Maven Central, which publishes only its MD5 and SHA-1 beside it. Both agreed with the file this was taken from.
-          ZXING_SHA256: 71de5d89341b5fcf5dd89da7f44e84d825d0e084cdf3ec77c9abe26b0f0ceb13
         run: |
-          jar="$RUNNER_TEMP/zxing-core-$ZXING_VERSION.jar"
-          curl --fail --silent --show-error --location --retry 3 --output "$jar" \
+          jar="$RUNNER_TEMP/zxing/zxing-core-$ZXING_VERSION.jar"
+          tools/get-test-tool.sh "$jar" "$ZXING_SHA256" \
             "https://repo1.maven.org/maven2/com/google/zxing/core/$ZXING_VERSION/core-$ZXING_VERSION.jar"
-          actual=$(sha256sum < "$jar" | cut -d' ' -f1)
-          if [ "$actual" != "$ZXING_SHA256" ]; then
-            echo "::error::ZXing's core-$ZXING_VERSION.jar does not match the pinned SHA-256. Got $actual"
-            exit 1
-          fi
           echo "NUXPDF_ZXING_JAR=$jar" >> "$GITHUB_ENV"
       - run: dotnet build -c Release ${{ env.VERSION_PROPERTY }}
       - name: Install qpdf, the independent checker of the files
