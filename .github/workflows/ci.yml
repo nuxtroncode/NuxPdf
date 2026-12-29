@@ -252,10 +252,12 @@ jobs:
           dotnet pack src/NuxPdf -c Release --no-build -o artifacts ${{ env.VERSION_PROPERTY }}
           dotnet pack src/NuxPdf.Fonts -c Release --no-build -o artifacts ${{ env.VERSION_PROPERTY }}
           dotnet pack src/NuxPdf.Signing -c Release --no-build -o artifacts ${{ env.VERSION_PROPERTY }}
+          dotnet pack src/NuxPdf.Hyphenation -c Release --no-build -o artifacts ${{ env.VERSION_PROPERTY }}
       - name: Check the packages
         if: matrix.part == 'packages'
         # The code package stays MIT and brings the fonts; the fonts package carries its licence texts.
-        # NuxPdf.Signing asks for exactly that NuxPdf and for one package of Microsoft's.
+        # NuxPdf.Signing asks for exactly that NuxPdf and for one package of Microsoft's. NuxPdf.Hyphenation asks for
+        # exactly that NuxPdf, and has the licences of its patterns in one file.
         # All have the version this build was asked for and their symbols, and record this commit.
         # Each holds the files of its kind and no other, and every one of them is the file the
         # build above made.
@@ -275,6 +277,12 @@ jobs:
         run: |
           tools/test-installed-signing.sh artifacts "$PACKAGE_VERSION" net10.0
           tools/test-installed-signing.sh artifacts "$PACKAGE_VERSION" net11.0
+      - name: Install the package of hyphenation patterns into a new project
+        if: matrix.part == 'packages'
+        # It brings NuxPdf along and divides words, on each .NET. NuxPdf alone does not bring it.
+        run: |
+          tools/test-installed-hyphenation.sh artifacts "$PACKAGE_VERSION" net10.0
+          tools/test-installed-hyphenation.sh artifacts "$PACKAGE_VERSION" net11.0
       - name: Test the release tools
         if: matrix.part == 'packages'
         # The rule that turns a tag into a version, the rule that says what main itself was at, the
@@ -301,7 +309,7 @@ jobs:
           path: artifacts/*
 
   aot:
-    # A program with all three packages in it, compiled with Native AOT and run. The build looks for what would break there
+    # A program with all four packages in it, compiled with Native AOT and run. The build looks for what would break there
     # in every job (src/Directory.Build.props); this shows that the linked program works, once for each .NET.
     name: Native AOT (Linux, ${{ matrix.framework }})
     if: github.event_name != 'workflow_dispatch'

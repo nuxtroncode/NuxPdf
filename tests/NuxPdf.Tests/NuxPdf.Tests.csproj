@@ -18,6 +18,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/NuxPdf/NuxPdf.csproj" />
     <ProjectReference Include="../../src/NuxPdf.Signing/NuxPdf.Signing.csproj" />
+    <ProjectReference Include="../../src/NuxPdf.Hyphenation/NuxPdf.Hyphenation.csproj" />
     <ProjectReference Include="../../tools/TestParts/TestParts.csproj" />
     <ProjectReference Include="../../tools/ValidatorBaseline/ValidatorBaseline.csproj" />
     <ProjectReference Include="../../samples/Docs/Docs.csproj" />

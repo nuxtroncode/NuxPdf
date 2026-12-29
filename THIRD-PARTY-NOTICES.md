@@ -19,6 +19,28 @@ full licence text for each family, with the notice its project publishes, is in
 `src/NuxPdf.Fonts/fonts/licenses`, inside the `NuxPdf.Fonts` assembly, and in the `licenses`
 folder of the package. The licence is also available with a FAQ at https://openfontlicense.org.
 
+## Hyphenation patterns (shipped in NuxPdf.Hyphenation)
+
+`src/NuxPdf.Hyphenation/patterns` holds twelve files of hyphenation patterns from https://github.com/hyphenation/tex-hyphen, each compressed and otherwise
+unchanged. They are distributed inside the `NuxPdf.Hyphenation` package only, which is an addition: NuxPdf neither holds nor installs them.
+
+- hyph-da: Copyright (C) 1994 Frank Jensen. Licence: MIT (or LPPL 1.3 or later).
+- hyph-de-1996: Copyright (c) 2013-2024 Stephan Hennig, Werner Lemberg, Günter Milde, Sander van Geloven, Georg Pfeiffer, Gisbert W. Selke, Tobias Wendorf, Keno Wehr. Licence: MIT.
+- hyph-en-gb: Copyright (C) 1992, 1996, 2005, 2016 Dominik Wujastyk, Graham Toal. Licence: MIT.
+- hyph-en-us: Copyright (C) 1990, 2004, 2005 Gerard D.C. Kuiken. Licence: a short notice of its own.
+- hyph-es: Copyright (C) 1993, 1997 Javier Bezos, 2001-2019 Javier Bezos, CervanTeX. Licence: MIT.
+- hyph-fr: Copyright (C) 1994-2002 Daniel Flipo, Bernard Gaulle, 2016 Arthur Reutenauer. Licence: MIT.
+- hyph-it: Copyright (C) 2008-2011 Claudio Beccari. Licence: MIT (or LPPL 1.3 or later).
+- hyph-nb: Copyright (C) 2004–2005 Rune Kleveland, Ole Michael Selberg, 2007 Karl Ove Hufthammer. Licence: a short notice of its own.
+- hyph-nn: Copyright (C) 2007 Karl Ove Hufthammer. Licence: a short notice of its own.
+- hyph-no: Copyright (C) 2004, 2005 Rune Kleveland, Ole Michael Selberg. Licence: a short notice of its own.
+- hyph-pl: Copyright (C) 1987-1995 Hanna Kołodziejska, Bogusław Jackowski, Marek Ryćko. Licence: MIT (or an older text).
+- hyph-pt: Copyright (C) 1987, 1994, 1996, 2015 Pedro J. de Rezende, 1996, 2015 J. Joao Dias Almeida, 2024 Leonardo Araujo and Aline Benevides. Licence: BSD, 3 clauses.
+
+Where a file offers several licences, it is distributed under the MIT License. The notice of each file, with the whole text of its licence, is at the top
+of the file itself, in `src/NuxPdf.Hyphenation/patterns/licenses`, in the `licenses` folder of the package, and in the package's file `LICENSE`, which is
+inside its assembly too.
+
 ## Adobe Core 14 font metrics
 
 `src/NuxPdf/Fonts/CoreFontMetrics.g.cs` contains glyph widths, ascender, descender and cap-height

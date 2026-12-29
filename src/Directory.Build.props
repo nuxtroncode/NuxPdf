@@ -28,7 +28,7 @@
     <!-- Has the compiler find what .NET does not have in a browser too (CA1416, an error by the same file). -->
     <SupportedPlatform Include="browser" />
     <None Include="$(MSBuildThisFileDirectory)nux-pdf-icon-128.png" Pack="true" PackagePath="/" Visible="false" />
-    <!-- The text of the MIT licence, which has to stay with the code. -->
+    <!-- The text of the MIT licence, which has to stay with the code. NuxPdf.Hyphenation has a file with more licences in its place. -->
     <None Include="$(MSBuildThisFileDirectory)../LICENSE" Pack="true" PackagePath="/" Visible="false" />
   </ItemGroup>
 </Project>

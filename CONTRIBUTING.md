@@ -35,7 +35,8 @@ output are named where the checking is described.
       Forms                   AcroForm reading, filling and flattening
       Layout                  flow-document model, layout engine, RTF writer
     src/NuxPdf.Signing    signs files; a package of its own, with Microsoft's package for the signature itself
-    tests/NuxPdf.Tests    xUnit tests, of both
+    src/NuxPdf.Hyphenation  hyphenation patterns of others, with their notices; a package of its own
+    tests/NuxPdf.Tests    xUnit tests, of all
     tests/readers             the programs that read codes back and check signatures for the tests
     docs/guide                one page for each task; the website shows these pages
     docs/public-api.txt       every public name; a test fails when one changes unnoticed
@@ -70,7 +71,7 @@ names and the same behaviour. Which SDK you have decides what those commands do:
 `dotnet test -p:TestFramework=net11.0` tests the build for .NET 11, and the same property on `dotnet build` and
 `dotnet run --project samples/Demo` takes it there (`Directory.Build.props`). The two lie beside each other, in a folder each under `tests/NuxPdf.Tests/bin/Release`.
 
-`NuxPdf` has no dependencies outside this repository; keep it that way. `NuxPdf.Signing` has one, `System.Security.Cryptography.Pkcs` from Microsoft. Tests use xUnit. If generated PDFs change, also check them
+`NuxPdf` has no dependencies outside this repository; keep it that way. `NuxPdf.Signing` has one, `System.Security.Cryptography.Pkcs` from Microsoft, and `NuxPdf.Hyphenation` has none. Tests use xUnit. If generated PDFs change, also check them
 with an independent tool such as `qpdf --check` and by opening them in a viewer.
 
 CI divides the tests over several jobs; you do not have to. A new test class needs nothing for that.

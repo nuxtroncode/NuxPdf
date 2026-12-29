@@ -87,8 +87,9 @@ public static class TextSamples
         #region Sample: Hyphenation
         var doc = new Document { Title = "Maintenance agreement", Language = "en-GB" };
         doc.PageSetup.Margins = new Margins(72, 200, 72, 200);
-        // The text of a file with the patterns of the language. NuxPdf brings none along.
-        doc.Hyphenation.Add(new HyphenationPatterns("en", File.ReadAllText("hyphenation-en.txt")));
+        // From the package NuxPdf.Hyphenation, for each language of the document.
+        doc.Hyphenation.Add(LanguagePatterns.For("en-GB"));
+        doc.Hyphenation.Add(LanguagePatterns.For("de"));
         doc.Styles.Normal.Alignment = TextAlignment.Justify;
 
         var section = doc.AddSection();
@@ -96,7 +97,7 @@ public static class TextSamples
         section.AddParagraph("The workshop is responsible for the maintenance of the bicycles named in this agreement, and for the documentation of every replacement.");
         // A name that is to stay whole.
         section.AddParagraph("Sample Maintenance Limited").Hyphenate = false;
-        // A paragraph in another language: a screen reader says it in that one, and it is divided by patterns for German, if there are any.
+        // A paragraph in another language: a screen reader says it in that one, and it is divided by the patterns for German.
         section.AddParagraph("Verbindlich ist die englische Fassung.").Language = "de";
 
         doc.Save("hyphenation.pdf");

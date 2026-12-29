@@ -99,11 +99,17 @@ plan "both packages are there" 1 "there NuxPdf.Fonts
 there NuxPdf" 1.2.3 NuxPdf.Fonts NuxPdf
 says "Version 1.2.3 is on nuget.org in full. There is nothing to publish"
 
-# The three packages, in the order the publish workflow gives them.
+# Three packages, and then the four, in the order the publish workflow gives them.
 nuget; has nuxpdf.fonts '"1.2.3"'; has nuxpdf '"1.2.3"'; none nuxpdf.signing
 plan "two of three are there and the third has never been published" 0 "there NuxPdf.Fonts
 there NuxPdf
 push NuxPdf.Signing" 1.2.3 NuxPdf.Fonts NuxPdf NuxPdf.Signing
+
+nuget; has nuxpdf.fonts '"1.2.3"'; has nuxpdf '"1.2.3"'; has nuxpdf.signing '"1.2.3"'; none nuxpdf.hyphenation
+plan "the fourth has never been published" 0 "there NuxPdf.Fonts
+there NuxPdf
+there NuxPdf.Signing
+push NuxPdf.Hyphenation" 1.2.3 NuxPdf.Fonts NuxPdf NuxPdf.Signing NuxPdf.Hyphenation
 
 # nuget.org takes versions that differ in case only for one version, and lists them in lowercase.
 nuget; has nuxpdf.fonts '"1.2.3-preview.4"'; has nuxpdf '"1.2.3-preview.4"'

@@ -10,7 +10,7 @@
 #
 # One change the check cannot see when it has the packages only: a file in a package that was
 # replaced by another of the same name. With --repository it compares each with what the build
-# made, which is a case here; the publish workflow compares the six files with those of the run
+# made, which is a case here; the publish workflow compares the eight files with those of the run
 # that built them.
 set -uo pipefail
 
@@ -77,12 +77,14 @@ edit() {
   change "$folder/$file" replace "$id.nuspec" "$work/after"
 }
 
-files=("NuxPdf.$version.nupkg" "NuxPdf.$version.snupkg" "NuxPdf.Fonts.$version.nupkg" "NuxPdf.Fonts.$version.snupkg" "NuxPdf.Signing.$version.nupkg" "NuxPdf.Signing.$version.snupkg")
+files=("NuxPdf.$version.nupkg" "NuxPdf.$version.snupkg" "NuxPdf.Fonts.$version.nupkg" "NuxPdf.Fonts.$version.snupkg" "NuxPdf.Signing.$version.nupkg" "NuxPdf.Signing.$version.snupkg"
+  "NuxPdf.Hyphenation.$version.nupkg" "NuxPdf.Hyphenation.$version.snupkg")
 id_of() { echo "${1%".$version."*}"; }
 core="NuxPdf.$version.nupkg"
 fonts="NuxPdf.Fonts.$version.nupkg"
 signing="NuxPdf.Signing.$version.nupkg"
-frameworks=(net10.0 net11.0) # the builds NuxPdf holds; the two others hold the first
+hyphenation="NuxPdf.Hyphenation.$version.nupkg"
+frameworks=(net10.0 net11.0) # the builds NuxPdf holds; the others hold the first
 all=(--version "$version" --commit "$commit" --repository "$repository")
 : > "$work/empty"
 echo "not what the build made" > "$work/evil"
@@ -105,13 +107,13 @@ refused "an argument that does not exist" "unknown argument" "$good" --tag "v$ve
 refused "--version with nothing after it" "--version needs a version" "$good" --version
 refused "a repository that is not there" "there is no folder" "$good" --repository "$work/nowhere"
 
-for id in NuxPdf NuxPdf.Fonts NuxPdf.Signing; do
+for id in NuxPdf NuxPdf.Fonts NuxPdf.Signing NuxPdf.Hyphenation; do
   broken=$(copy)
   rm "${broken:?}/${id:?}.${version:?}.snupkg"
   refused "$id without its symbols package" "the $id package has no symbols package" "$broken" --version "$version"
 done
 
-# The folder is what gets published: nothing may lie beside the six files.
+# The folder is what gets published: nothing may lie beside the eight files.
 broken=$(copy)
 cp "$broken/$core" "$broken/NuxPdf.9.9.9.nupkg"
 refused "a package of another version left in the folder" "expected one NuxPdf package" "$broken"
@@ -119,6 +121,10 @@ refused "a package of another version left in the folder" "expected one NuxPdf p
 broken=$(copy)
 rm "${broken:?}/$signing"
 refused "a folder without the package that signs" "expected one NuxPdf.Signing package" "$broken"
+
+broken=$(copy)
+rm "${broken:?}/$hyphenation"
+refused "a folder without the package of patterns" "expected one NuxPdf.Hyphenation package" "$broken"
 
 broken=$(copy)
 cp "$broken/NuxPdf.Fonts.$version.snupkg" "$broken/NuxPdf.Fonts.9.9.9.snupkg"
@@ -304,8 +310,30 @@ broken=$(copy)
 change "$broken/$signing" replace LICENSE "$work/evil"
 refused "the package that signs with another licence text" "LICENSE in $signing is not the one in $core" "$broken" --version "$version"
 
+# The package of patterns: a notice for each file, and one licence file with the licence of the code and every notice.
+broken=$(copy)
+change "$broken/$hyphenation" remove licenses/hyph-pt.txt
+refused "the package of patterns without a notice" "$hyphenation has no licenses/hyph-pt.txt" "$broken" --version "$version"
+more_in_patterns() { broken=$(copy); change "$broken/$hyphenation" add "$1" "$work/evil"; refused "$1 in the package of patterns" "$hyphenation holds '$1', which does not belong" "$broken" --version "$version"; }
+more_in_patterns licenses/hyph-sv.txt
+more_in_patterns THIRD-PARTY-NOTICES.md
+broken=$(copy)
+unzip -p "$broken/$core" LICENSE > "$work/changed"
+change "$broken/$hyphenation" replace LICENSE "$work/changed"
+refused "the package of patterns with the licence of the code alone" "LICENSE in $hyphenation does not hold licenses/hyph-da.txt" "$broken" --version "$version"
+change "$broken/$hyphenation" replace LICENSE "$work/evil"
+refused "the package of patterns without the licence of the code" "LICENSE in $hyphenation does not hold the one in $core" "$broken" --version "$version"
+broken=$(copy)
+unzip -p "$broken/$hyphenation" LICENSE > "$work/changed"
+echo "one more line" >> "$work/changed"
+change "$broken/$hyphenation" replace LICENSE "$work/changed"
+refused "the package of patterns with another licence file than in its assembly" "NuxPdf.Hyphenation.dll does not hold LICENSE as it is in $hyphenation" "$broken" --version "$version"
+broken=$(copy)
+edit "$broken" "$hyphenation" NuxPdf.Hyphenation 's|<license type="file">[^<]*</license>|<license type="expression">MIT</license>|'
+refused "the package of patterns under MIT alone" "the NuxPdf.Hyphenation package must give its licences as the file LICENSE" "$broken"
+
 # Who made the packages, and whose they are.
-for id in NuxPdf NuxPdf.Fonts NuxPdf.Signing; do
+for id in NuxPdf NuxPdf.Fonts NuxPdf.Signing NuxPdf.Hyphenation; do
   broken=$(copy)
   edit "$broken" "$id.$version.nupkg" "$id" 's|<authors>[^<]*</authors>|<authors>Somebody</authors>|'
   refused "$id by another author" "the author is 'Somebody', expected 'Nuxtron'" "$broken" --version "$version"
@@ -382,7 +410,7 @@ refused "a page with the text of another page" "docs/guide/tables.md in $core is
 copy_of_repository() {
   rm -rf "${work:?}/repository"
   mkdir -p "$work/repository/docs" "$work/repository/src/NuxPdf/bin/Release" "$work/repository/src/NuxPdf.Fonts/bin/Release" "$work/repository/src/NuxPdf.Fonts/fonts" \
-    "$work/repository/src/NuxPdf.Signing/bin/Release"
+    "$work/repository/src/NuxPdf.Signing/bin/Release" "$work/repository/src/NuxPdf.Hyphenation/bin/Release" "$work/repository/src/NuxPdf.Hyphenation/patterns"
   cp "$repository/README.md" "$repository/THIRD-PARTY-NOTICES.md" "$repository/LICENSE" "$work/repository/"
   cp "$repository/src/nux-pdf-icon-128.png" "$work/repository/src/"
   cp -r "$repository/docs/guide" "$repository/docs/package" "$work/repository/docs/"
@@ -392,6 +420,9 @@ copy_of_repository() {
   cp "$repository/src/NuxPdf.Fonts/README.md" "$work/repository/src/NuxPdf.Fonts/"
   cp -r "$repository/src/NuxPdf.Signing/bin/Release/net10.0" "$work/repository/src/NuxPdf.Signing/bin/Release/"
   cp "$repository/src/NuxPdf.Signing/README.md" "$work/repository/src/NuxPdf.Signing/"
+  cp -r "$repository/src/NuxPdf.Hyphenation/bin/Release/net10.0" "$work/repository/src/NuxPdf.Hyphenation/bin/Release/"
+  cp -r "$repository/src/NuxPdf.Hyphenation/patterns/licenses" "$work/repository/src/NuxPdf.Hyphenation/patterns/"
+  cp "$repository/src/NuxPdf.Hyphenation/README.md" "$repository/src/NuxPdf.Hyphenation/LICENSE" "$work/repository/src/NuxPdf.Hyphenation/"
   echo "$work/repository"
 }
 elsewhere=$(copy_of_repository)
@@ -421,7 +452,9 @@ for entry in "$core lib/net10.0/NuxPdf.dll" "$core lib/net11.0/NuxPdf.dll" "$cor
   "$core AGENTS.md" "$core skills/nuxpdf/SKILL.md" "$core THIRD-PARTY-NOTICES.md" "$core LICENSE" "$core nux-pdf-icon-128.png" "$core docs/guide/index.md" "$core docs/guide/ai-assistants.md" \
   "NuxPdf.$version.snupkg lib/net10.0/NuxPdf.pdb" "NuxPdf.$version.snupkg lib/net11.0/NuxPdf.pdb" "$fonts lib/net10.0/NuxPdf.Fonts.dll" \
   "$fonts licenses/OFL-Arimo.txt" "$fonts README.md" "$fonts LICENSE" "$fonts nux-pdf-icon-128.png" "NuxPdf.Fonts.$version.snupkg lib/net10.0/NuxPdf.Fonts.pdb" \
-  "$signing lib/net10.0/NuxPdf.Signing.dll" "$signing lib/net10.0/NuxPdf.Signing.xml" "$signing README.md" "NuxPdf.Signing.$version.snupkg lib/net10.0/NuxPdf.Signing.pdb"; do
+  "$signing lib/net10.0/NuxPdf.Signing.dll" "$signing lib/net10.0/NuxPdf.Signing.xml" "$signing README.md" "NuxPdf.Signing.$version.snupkg lib/net10.0/NuxPdf.Signing.pdb" \
+  "$hyphenation lib/net10.0/NuxPdf.Hyphenation.dll" "$hyphenation lib/net10.0/NuxPdf.Hyphenation.xml" "$hyphenation README.md" "$hyphenation LICENSE" "$hyphenation licenses/hyph-de-1996.txt" \
+  "NuxPdf.Hyphenation.$version.snupkg lib/net10.0/NuxPdf.Hyphenation.pdb"; do
   file=${entry%% *}
   name=${entry#* }
   broken=$(copy)
@@ -677,6 +710,22 @@ unzip -p "$broken/$signing" lib/net10.0/NuxPdf.Signing.xml | sed 's|<member name
 change "$broken/$signing" replace lib/net10.0/NuxPdf.Signing.xml "$work/changed"
 refused "NuxPdf.Signing with descriptions of something else" "lib/net10.0/NuxPdf.Signing.xml in $signing" "$broken" --version "$version"
 
+# NuxPdf.Hyphenation asks for exactly its NuxPdf and for nothing else.
+for given in "$version" "[9.9.9]"; do
+  broken=$(copy)
+  edit "$broken" "$hyphenation" NuxPdf.Hyphenation "s|<dependency id=\"NuxPdf\" version=\"[^\"]*\"|<dependency id=\"NuxPdf\" version=\"$given\"|"
+  refused "NuxPdf.Hyphenation asking for NuxPdf $given" "must depend on exactly NuxPdf $version" "$broken" --version "$version"
+done
+broken=$(copy)
+edit "$broken" "$hyphenation" NuxPdf.Hyphenation 's|<dependency id="NuxPdf"|<dependency id="Other" version="1.0.0" exclude="Build,Analyzers" />&|'
+refused "NuxPdf.Hyphenation with a second dependency" "must have exactly one dependency, NuxPdf, found 2" "$broken" --version "$version"
+broken=$(copy)
+edit "$broken" "$core" NuxPdf "s|<dependency id=\"NuxPdf.Fonts\" version=\"[^\"]*\"|<dependency id=\"NuxPdf.Hyphenation\" version=\"[$version]\"|"
+refused "NuxPdf itself depending on the package of patterns" "must depend on exactly NuxPdf.Fonts $version" "$broken" --version "$version"
+broken=$(copy)
+edit "$broken" "$hyphenation" NuxPdf.Hyphenation 's|<version>[^<]*</version>|<version>9.9.9</version>|'
+refused "NuxPdf.Hyphenation in another version" "the packages have different versions" "$broken"
+
 # What else the description says that a project or a person goes by.
 broken=$(copy)
 edit "$broken" "$core" NuxPdf 's|<license type="expression">MIT</license>|<license type="expression">GPL-3.0-only</license>|'
@@ -702,7 +751,7 @@ broken=$(copy)
 edit "$broken" "NuxPdf.$version.snupkg" NuxPdf 's|<packageType name="SymbolsPackage"|<packageType name="Dependency"|'
 refused "a symbols package that says it is a package" "NuxPdf.$version.snupkg is not a symbols package" "$broken"
 
-# The versions inside the six files.
+# The versions inside the eight files.
 broken=$(copy)
 edit "$broken" "$fonts" NuxPdf.Fonts 's|<version>[^<]*</version>|<version>9.9.9</version>|'
 refused "the two packages with different versions" "the packages have different versions" "$broken"
@@ -711,7 +760,7 @@ broken=$(copy)
 edit "$broken" "NuxPdf.$version.snupkg" NuxPdf 's|<version>[^<]*</version>|<version>9.9.9</version>|'
 refused "a symbols package of another version under the right name" "NuxPdf.$version.snupkg holds version '9.9.9'" "$broken"
 
-# The commit the six files record, and where the source links lead.
+# The commit the eight files record, and where the source links lead.
 for file in "${files[@]}"; do
   broken=$(copy)
   edit "$broken" "$file" "$(id_of "$file")" "s|commit=\"[^\"]*\"|commit=\"$other_commit\"|"

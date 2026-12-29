@@ -147,8 +147,6 @@ public static class GuideTests
         body.AddHeading("Chapter 2");
         File.WriteAllBytes(Path.Combine(folder, "chapters.pdf"), chapters.Render().ToArray());
         File.WriteAllText(Path.Combine(folder, "members.json"), Members);
-        // Made up for the words of the sample, and for no others.
-        File.WriteAllText(Path.Combine(folder, "hyphenation-en.txt"), "main1te1nance respon1si bi1cy agree1ment docu1men1ta re1place1ment");
         File.WriteAllText(Path.Combine(folder, "upload.pdf"), "This is a text file that somebody named upload.pdf.");
         // A PNG file of a hundred bytes whose header claims 30,000 by 30,000 pixels, and a font with eleven
         // bytes of its kerning overwritten (a sample of the code review behind NUXPDF-28).

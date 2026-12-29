@@ -100,7 +100,7 @@ public sealed class Document
     /// <summary>
     /// The patterns that say where words can be divided at the end of a line, one entry for each language. While it is empty, which it is at the start,
     /// a word is divided only at a soft hyphen (U+00AD). Text is divided by the entry for its language: that of <see cref="Language"/>, or of
-    /// <see cref="Paragraph.Language"/>.
+    /// <see cref="Paragraph.Language"/>. The package NuxPdf.Hyphenation has patterns of some languages: <c>doc.Hyphenation.Add(LanguagePatterns.For("de"))</c>.
     /// </summary>
     public Collection<HyphenationPatterns> Hyphenation => _hyphenation ??= new();
     private Collection<HyphenationPatterns>? _hyphenation;
@@ -785,7 +785,7 @@ public sealed class Document
             kind == PdfWarningKind.RightToLeftText ? LayoutWarningKind.RightToLeftText : LayoutWarningKind.MissingCharacter, message, rc.PageNumber, null)));
         if (notInALanguage)
             rc.Warnings.Add(new LayoutWarning(LayoutWarningKind.NoHyphenation,
-                $"No text is in a language that {nameof(Hyphenation)} has patterns for, so no word was divided: the patterns are for {string.Join(" and ", Hyphenation.Where(patterns => patterns != null).Select(patterns => $"\"{patterns.Language}\"").Distinct())}, and the document has {(string.IsNullOrEmpty(Language) ? "no language" : $"the language \"{PdfForm.Cut(Language)}\"")}. Set {nameof(Language)}.", 1, null));
+                $"No text is in a language that {nameof(Hyphenation)} has patterns for, so no word was divided: the patterns are for {string.Join(" and ", Hyphenation.Where(patterns => patterns != null).Select(patterns => $"\"{patterns.Language}\"").Distinct())}, and the document has {(string.IsNullOrEmpty(Language) ? "no language" : $"the language \"{PdfForm.Cut(Language)}\"")}. Set {nameof(Language)}, or add the patterns of that language: the package NuxPdf.Hyphenation has those of some.", 1, null));
         var tooTall = new HashSet<object>();
         foreach (var record in pages)
         {

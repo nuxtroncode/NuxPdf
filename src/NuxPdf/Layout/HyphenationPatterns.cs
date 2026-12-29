@@ -30,7 +30,7 @@ public sealed class HyphenationPatterns
     /// <summary>The most characters of a text of patterns, and the most different letters in it: a text with more is not one.</summary>
     private const int MostText = 2_000_000, MostLetters = 2_000;
 
-    /// <summary>Reads the patterns of a language.</summary>
+    /// <summary>Reads the patterns of a language. For some languages the package NuxPdf.Hyphenation has them ready: <c>LanguagePatterns.For("de")</c>.</summary>
     /// <param name="language">
     /// The language they are for, such as "de" or "en-GB". They are used for text in that language and in those whose names go on from
     /// it: "de" for "de", "de-DE" and "de-AT", but "en-GB" not for "en-US".
@@ -57,6 +57,10 @@ public sealed class HyphenationPatterns
         _next.TrimExcess();
     }
 
+    /// <summary>The same patterns, with a <see cref="LettersBefore"/> and <see cref="LettersAfter"/> of their own. Nothing is read or copied: what was read never changes.</summary>
+    internal HyphenationPatterns(HyphenationPatterns same) =>
+        (Language, _next, _digitsAt, _digits, _exceptions) = (same.Language, same._next, same._digitsAt, same._digits, same._exceptions);
+
     /// <summary>The language the patterns are for, as it was given.</summary>
     public string Language { get; }
 
@@ -71,8 +75,11 @@ public sealed class HyphenationPatterns
     private static int AtLeastOne(int value) => value >= 1 ? value : throw new ArgumentOutOfRangeException(nameof(value), value, "At least one letter of a word is on each side of the hyphen.");
 
     /// <summary>How well the patterns fit a language: the length of their name where the language's starts with it, else 0.</summary>
-    internal int Fits(string? language) =>
-        language != null && language.StartsWith(Language, StringComparison.OrdinalIgnoreCase) && (language.Length == Language.Length || language[Language.Length] == '-') ? Language.Length : 0;
+    internal int Fits(string? language) => language != null && Fits(Language, language) ? Language.Length : 0;
+
+    /// <summary>Whether patterns of this name are for the language: "de" for "de" and "de-AT".</summary>
+    internal static bool Fits(string name, string language) =>
+        language.StartsWith(name, StringComparison.OrdinalIgnoreCase) && (language.Length == name.Length || language[name.Length] == '-');
 
     // ---- reading ------------------------------------------------------------------------------
 

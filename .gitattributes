@@ -12,6 +12,11 @@
 # The font licence texts are embedded in the fonts assembly; keep them identical to upstream.
 src/NuxPdf.Fonts/fonts/licenses/*.txt text eol=lf
 
+# The hyphenation patterns are compressed whole files. Their notices are compared with them, and the licence is embedded.
+*.gz binary
+src/NuxPdf.Hyphenation/patterns/licenses/*.txt text eol=lf
+src/NuxPdf.Hyphenation/LICENSE text eol=lf
+
 # These two are embedded in NuxPdf.dll; with the same line ends everywhere, every system builds the same assembly.
 LICENSE text eol=lf
 THIRD-PARTY-NOTICES.md text eol=lf

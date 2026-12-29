@@ -1,4 +1,4 @@
-// Shows that NuxPdf and NuxPdf.Signing work in a program that was compiled with Native AOT: makes a PDF with each of the parts that
+// Shows that NuxPdf, NuxPdf.Signing and NuxPdf.Hyphenation work in a program that was compiled with Native AOT: makes a PDF with each of the parts that
 // could need more of .NET than such a program has, and saves them for qpdf to check.
 //   dotnet publish tools/AotCheck -c Release -o <folder>
 //   <folder>/AotCheck tests/assets <folder for the PDFs>
@@ -31,6 +31,7 @@ table.AddRows(sales, "none");
 section.AddBarChart("Sales", sales, sale => sale.Month, sale => sale.Amount);
 section.AddMarkdown("# Notes\n\n- one &copy;\n  - `two` [three](https://www.nuxpdf.com)\n\n|a|\n|-|\n|b|", headingLevel: 2);
 section.AddQrCode("https://www.nuxpdf.com");
+doc.Hyphenation.Add(LanguagePatterns.For("en-GB"));
 section.AddBarcode("DN-2027-00410");
 var archive = doc.Render();
 archive.AttachFile("data.xml", "<a/>"u8.ToArray(), "text/xml", PdfAttachmentRelationship.Data, "The data", DateTimeOffset.UtcNow);

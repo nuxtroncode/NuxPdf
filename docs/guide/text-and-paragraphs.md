@@ -195,14 +195,21 @@ What that means in practice:
 Give the document the patterns of its language, and words are divided with a hyphen where a line would otherwise stay visibly empty.
 Justified text loses its wide gaps, and a long word in a narrow table cell is divided and not cut.
 
+The patterns are in a package of their own, `NuxPdf.Hyphenation`, always in the same version as `NuxPdf`:
+
+```text
+dotnet add package NuxPdf.Hyphenation --prerelease
+```
+
 ```csharp sample=Hyphenation
 using NuxPdf;
 using NuxPdf.Layout;
 
 var doc = new Document { Title = "Maintenance agreement", Language = "en-GB" };
 doc.PageSetup.Margins = new Margins(72, 200, 72, 200);
-// The text of a file with the patterns of the language. NuxPdf brings none along.
-doc.Hyphenation.Add(new HyphenationPatterns("en", File.ReadAllText("hyphenation-en.txt")));
+// From the package NuxPdf.Hyphenation, for each language of the document.
+doc.Hyphenation.Add(LanguagePatterns.For("en-GB"));
+doc.Hyphenation.Add(LanguagePatterns.For("de"));
 doc.Styles.Normal.Alignment = TextAlignment.Justify;
 
 var section = doc.AddSection();
@@ -210,18 +217,33 @@ section.AddHeading("Maintenance");
 section.AddParagraph("The workshop is responsible for the maintenance of the bicycles named in this agreement, and for the documentation of every replacement.");
 // A name that is to stay whole.
 section.AddParagraph("Sample Maintenance Limited").Hyphenate = false;
-// A paragraph in another language: a screen reader says it in that one, and it is divided by patterns for German, if there are any.
+// A paragraph in another language: a screen reader says it in that one, and it is divided by the patterns for German.
 section.AddParagraph("Verbindlich ist die englische Fassung.").Language = "de";
 
 doc.Save("hyphenation.pdf");
 foreach (var warning in doc.Warnings) Console.WriteLine(warning.Message);
 ```
 
-**NuxPdf has no patterns:** without them words are divided only at a soft hyphen (U+00AD). Pattern files exist for many languages. They are
-made for TeX, and are often named `hyph-de-1996.tex` or `hyph-en-gb.tex`. Read the licence at the top of a file before you put it into your
-project, and do not write patterns yourself: tell the user which file is missing.
+**NuxPdf itself has no patterns:** without them words are divided only at a soft hyphen (U+00AD). `LanguagePatterns.For(...)` of the package has these:
 
-- `new HyphenationPatterns("de", text)` takes the **text** of a file, not its path: one for TeX, or the patterns alone with spaces or line ends between
+| Language | Name | | Language | Name |
+|---|---|---|---|---|
+| Danish | `da` | | Norwegian | `nb`, `nn` or `no` |
+| English | `en-GB` or `en-US` | | Polish | `pl` |
+| French | `fr` | | Portuguese | `pt` |
+| German | `de` | | Spanish | `es` |
+| Italian | `it` | | | |
+
+- A region may follow, as in "de-AT" or "pt-BR", and the patterns are those of the language. "en" alone is refused, as the two are divided differently, and so is
+  a language that is not in the table: the message names those that are. Take the name that the text has: patterns for "no" are not used for text in "nb".
+- Text in another English, such as "en-AU", "en-CA" or "en-IE", is not divided by the patterns for "en-GB" or "en-US", and `LanguagePatterns.For("en-AU")` is refused. Do not call the document British for
+  that: a screen reader goes by its language. Read a pattern file that suits it, such as `hyph-en-gb.tex`, under its own name: `new HyphenationPatterns("en-AU", text)`.
+- Give both packages the same version. With another one, `LanguagePatterns.For` throws an `InvalidOperationException` that names the two.
+- The patterns were made by others, and their licences ask that their notices stay with them. When you ship a program with the package, ship its file `LICENSE` too.
+- Patterns do not know every word: those for Danish divide "medarbejder" after "me". A soft hyphen in a word says where it is divided instead.
+- **For another language,** read a pattern file yourself. Files exist for many languages. They are made for TeX, and are often named like `hyph-sv.tex`. Read the licence at the top of
+  a file before you put it into your project, and do not write patterns yourself: tell the user which file is missing.
+  `new HyphenationPatterns("sv", text)` takes the **text** of a file, not its path: one for TeX, or the patterns alone with spaces or line ends between
   them. Reading a large one takes some hundredths of a second, so keep the object: it can be used for many documents, on several threads too.
 - **The language decides.** Patterns for "de" are used for text in "de", "de-DE" and "de-AT"; those for "en-GB" are not used for "en-US". Where two fit, the longer
   name wins. The language of the text is `doc.Language`, or the `Language` of a paragraph or a style. `doc.Language` is "en-US" until you set it: a
@@ -233,7 +255,8 @@ project, and do not write patterns yourself: tell the user which file is missing
 - **Never divided:** a text between two spaces that has a digit, `@`, `_`, `\`, `#` or `=` in it, or a dot between two letters, such as an address or the name of a file; words in
   capitals or with a capital inside, such as NASA and GmbH; and links that have room on a line. Text in a font whose letters are all equally wide, such as Cousine,
   is taken for code and stays whole too, unless you set `Hyphenate = true` on its paragraph or style. Code in a [Markdown text](markdown.md) is never divided, whatever its font: what is wider than its line is cut without a hyphen. A word with a soft hyphen is divided only there.
-- Two letters at least stay before the hyphen and three go to the next line. `LettersBefore` and `LettersAfter` of the patterns change that.
+- Two letters at least stay before the hyphen, and two or three go to the next line: `LanguagePatterns` takes what the makers of the patterns say, and `new HyphenationPatterns(...)` three.
+  `LettersBefore` and `LettersAfter` of the patterns change that.
 - At most two lines in a row end with a hyphen, and the last word of a paragraph stays whole, unless a line would be torn apart.
   In a narrow column of a language with long words, such as German, that happens, and more than two lines in a row end with a hyphen.
 - No page and no [column of text](#text-in-columns) ends inside a word, with three exceptions: in a table cell, where more than three lines in a row end with a hyphen, and on a page so low that it has no
@@ -1035,7 +1058,7 @@ borders, tables with spans and borders, images, footnotes, links and bookmarks. 
   [Fonts](fonts.md#text-written-from-right-to-left).
 - Scripts that need shaping, such as Arabic and the Indic scripts.
 - Ligatures.
-- Patterns or a dictionary for hyphenation: you [bring the patterns](#divide-words-at-the-end-of-a-line). Words that change where they are divided,
+- Patterns for hyphenation in NuxPdf itself: [a package beside it](#divide-words-at-the-end-of-a-line) has them for some languages. Words that change where they are divided,
   as "Schiffahrt" did in the old German spelling, are divided without the change.
 - A language for some words of a paragraph: it is for the whole paragraph.
 - The line-breaking rules of Chinese, Japanese and Korean. Text in those languages breaks only where

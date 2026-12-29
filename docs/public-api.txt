@@ -1,4 +1,4 @@
-# Everything that a program can use of the packages NuxPdf, NuxPdf.Signing and NuxPdf.Fonts: one type, member or value a line, sorted.
+# Everything that a program can use of the packages NuxPdf, NuxPdf.Signing, NuxPdf.Hyphenation and NuxPdf.Fonts: one type, member or value a line, sorted.
 # NuxPdf.Fonts holds the built-in fonts for NuxPdf, and has nothing a program can use.
 # [Experimental] at the end of a line: the name can change in any version. [Obsolete]: it will go.
 # A test fails when this list and the code differ. To write the list anew: run the tests once with NUXPDF_UPDATE_API=1.
@@ -180,6 +180,8 @@ NuxPdf.Layout.ImageBlock.SpaceBefore: double { get; set; }
 NuxPdf.Layout.ImageBlock.Width: double? { get; set; }
 NuxPdf.Layout.ImageBlock.new(PdfImage image)
 NuxPdf.Layout.ImageBlock: sealed class : Block, in NuxPdf
+NuxPdf.Layout.LanguagePatterns.For(string language): static HyphenationPatterns
+NuxPdf.Layout.LanguagePatterns: static class, in NuxPdf.Hyphenation
 NuxPdf.Layout.LayoutBox.Bounds: PdfRect { get; }
 NuxPdf.Layout.LayoutBox.Details: string { get; }
 NuxPdf.Layout.LayoutBox.FirstPage: int { get; }

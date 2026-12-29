@@ -136,6 +136,7 @@ Each page of the guide is about one task, with whole programs that the tests run
 | Save to a stream, use NuxPdf in a web application, share objects between threads | [Saving](https://www.nuxpdf.com/docs/saving), [How NuxPdf works](https://www.nuxpdf.com/docs/how-nuxpdf-works) |
 | Make a PDF in the browser with Blazor WebAssembly | [Blazor WebAssembly](https://www.nuxpdf.com/docs/blazor-webassembly) |
 | Write text, lists, links and styles, text in columns, mark or shorten text | [Text and paragraphs](https://www.nuxpdf.com/docs/text-and-paragraphs) |
+| Divide words at the end of a line: the package `NuxPdf.Hyphenation` | [Divide words](https://www.nuxpdf.com/docs/text-and-paragraphs#divide-words-at-the-end-of-a-line) |
 | Put a Markdown text into a document: the answer of an AI model, a customer's note | [Markdown](https://www.nuxpdf.com/docs/markdown) |
 | Make a table from a list of objects, or over many pages, or put boxes side by side | [Tables](https://www.nuxpdf.com/docs/tables) |
 | Set paper size, headers and footers, keep blocks on one page | [Page setup](https://www.nuxpdf.com/docs/page-setup) |
@@ -169,7 +170,8 @@ charts other than bars, lines, areas, pies, rings, waterfalls, Gantt charts, hea
   missing. Footnotes and formulas are not read.
 - Text shortened with `MaxLines` is not seen, but it is still in the file: this hides no secret.
 - Words are divided at the end of a line only where you put a soft hyphen (U+00AD), or once you
-  [give the patterns of the language](https://www.nuxpdf.com/docs/text-and-paragraphs#divide-words-at-the-end-of-a-line): NuxPdf brings none along.
+  [give the patterns of the language](https://www.nuxpdf.com/docs/text-and-paragraphs#divide-words-at-the-end-of-a-line). The package `NuxPdf.Hyphenation` has
+  those of some languages: Danish, English, French, German, Italian, Norwegian, Polish, Portuguese and Spanish.
 - Tinos, Cousine and some other fonts have one glyph for the space and the no-break space. In a document that uses both
   in such a font, text copied from the PDF has the one that was drawn first in place of the other.
 
@@ -259,7 +261,7 @@ length.
 [MIT](https://github.com/nuxtroncode/NuxPdf/blob/main/LICENSE), for the library. The built-in fonts and other notices are in
 [THIRD-PARTY-NOTICES.md](https://github.com/nuxtroncode/NuxPdf/blob/main/THIRD-PARTY-NOTICES.md). Both texts are also inside
 `NuxPdf.dll`, and the licences of the fonts inside `NuxPdf.Fonts.dll`, so they go along with a program that is shipped with
-the two files. NuxPdf is written from scratch against the PDF, OpenType and RTF specifications and contains no code from
+the two files. The patterns in the package `NuxPdf.Hyphenation` keep the licences of their makers, which its file `LICENSE` holds. NuxPdf is written from scratch against the PDF, OpenType and RTF specifications and contains no code from
 any other PDF library. QR Code is a registered trademark of DENSO WAVE INCORPORATED.
 [CONTRIBUTING.md](https://github.com/nuxtroncode/NuxPdf/blob/main/CONTRIBUTING.md) says why the license cannot be changed later,
 how the repository is laid out, and how to build and test it.
