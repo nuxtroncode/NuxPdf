@@ -101,7 +101,8 @@ public enum LayoutWarningKind
     /// place where a line may break, after a hyphen or a slash that is not between the digits of a number or a date,
     /// anywhere in an address or a path (but not inside an amount such as 1,597,655.41 in what only looks like one), a code
     /// of letters and digits mixed that has 32 characters or more, or a text of more
-    /// than 60, and between the characters of a script without spaces, such as Chinese. It is given for a box of a <see cref="SideBySide"/> too.
+    /// than 60, and between the characters of a script without spaces, such as Chinese. It is given for a box of a <see cref="SideBySide"/> too,
+    /// and once for text in two or more columns (<see cref="TextColumns"/>).
     /// </summary>
     ColumnTooNarrow,
     /// <summary>
@@ -136,7 +137,7 @@ public enum LayoutWarningKind
     /// <summary>A text has more lines than its <see cref="Paragraph.MaxLines"/>, so it was shortened and ends with "…". <see cref="LayoutWarning.Source"/> is the <see cref="Paragraph"/>.</summary>
     TextShortened = 16,
     /// <summary>
-    /// Blocks that were to stay on one page (<see cref="BlockContainer.AddKeepTogether"/>) were divided between pages: no page has room for all of
+    /// Blocks that were to stay on one page (<see cref="BlockContainer.AddKeepTogether"/>) were divided between pages, or between columns (<see cref="TextColumns"/>): no page or column has room for all of
     /// them with their footnotes and the heading right above them, one of them starts a page, or they are in rows of a table that are divided there. Given once for the blocks, on the page they start on.
     /// <see cref="LayoutWarning.Source"/> is the <see cref="BlockContainer"/> that was returned for them.
     /// </summary>
@@ -201,7 +202,7 @@ public sealed class LayoutWarning : IEquatable<LayoutWarning>
     /// The part of the document the warning is about, or null. For a table row with an exact height it is the
     /// <see cref="TableRow"/>; for a cell that spans rows, the row the cell starts in. For
     /// <see cref="LayoutWarningKind.TableMadeNarrower"/>, <see cref="LayoutWarningKind.ColumnWithoutRoom"/> and
-    /// <see cref="LayoutWarningKind.ColumnTooNarrow"/> it is the <see cref="Table"/>, or the <see cref="SideBySide"/> where it is about boxes, for
+    /// <see cref="LayoutWarningKind.ColumnTooNarrow"/> it is the <see cref="Table"/>, or the <see cref="SideBySide"/> where it is about boxes, or the <see cref="TextColumns"/>, for
     /// <see cref="LayoutWarningKind.HeaderOrFooterTooTall"/> the <see cref="Section"/>, for
     /// <see cref="LayoutWarningKind.TextFrameTooSmall"/> the <see cref="TextFrame"/>, for
     /// <see cref="LayoutWarningKind.BarcodeTooSmall"/> the <see cref="QrCodeBlock"/> or the <see cref="BarcodeBlock"/>, for

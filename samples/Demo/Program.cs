@@ -518,4 +518,34 @@ foreach (var name in new[] { "form.pdf", "form-objstm.pdf" })
     doc.Save(Path.Combine(output, "19-markdown.pdf"));
     if (doc.Warnings.Count > 0) throw new InvalidOperationException(doc.Warnings[0].Message);
 }
+
+// 21. Text in columns, saved as PDF/UA -----------------------------------------------------------
+{
+    var doc = new Document { Title = "The Garden Letter", Language = "en-GB", PdfUA = PdfUALevel.UA1 };
+    var section = doc.AddSection();
+    section.Header.AddParagraph("The Garden Letter").Alignment = TextAlignment.Right;
+    section.Footer.AddParagraph("Page ").AddPageNumber().AddText(" of ").AddPageCount();
+    section.AddHeading("The Garden Letter");
+    section.AddTableOfContents();
+    var columns = section.AddColumns(2);
+    (columns.Gap, columns.Line) = (24, new PdfPen(PdfColor.LightGray, 0.75));
+    for (int i = 1; i <= 8; i++)
+    {
+        columns.AddHeading($"Bed {i}", 2);
+        var text = columns.AddParagraph("The bed along the wall has been dug over twice. Members water their own rows and leave the hose rolled up by the door. " +
+            "The compost needs turning every second week, so please write your name on the list in the shed. This is on page ").AddPageNumber().AddText(".");
+        if (i % 3 == 0) text.AddFootnote("Measured on the first of June.");
+    }
+    columns.AddImage(PdfImage.FromFile(Path.Combine(assets, "logo.png")), 120, "The logo of the garden");
+    columns.AddColumnBreak();
+    columns.AddBullet("Turn off the pump.");
+    columns.AddBullet("Lock the gate.");
+    section.AddHeading("Plants for sale");
+    var plants = section.AddColumns(3).AddTable();
+    plants.AddColumn();
+    plants.AddColumn(50);
+    plants.AddHeaderRow("Plant", "Euros");
+    for (int i = 1; i <= 100; i++) plants.AddRow($"Plant {i}", $"{1 + i % 7}.50");
+    doc.Save(Path.Combine(output, "21-text-in-columns.pdf"));
+}
 Console.WriteLine("done");

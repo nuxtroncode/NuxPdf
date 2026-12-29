@@ -116,6 +116,8 @@ public static class DescriptionExampleTests
         [nameof(DescriptionExamples.AddGanttChart)] = ("plan.pdf", "", pdf => string.Join("|", Texts(pdf).Select(text => text.Value).Order(StringComparer.Ordinal)) == "2027|Apr|Build|Design|Feb|Jan|Mar|Plan" && PageContent.Of(pdf.Pages.Single()).Fills.Count == 2),
         [nameof(DescriptionExamples.NewSideBySide)] = ("side-by-side.pdf", "", pdf => TagTree.Of(pdf) == "Document[Div[P[\"Ann Example 1 Mill Lane Springfield\"]] Div[P[\"Invoice 42 13 January 2027\"]]]"),
         [nameof(DescriptionExamples.AddHeatMap)] = ("visitors.pdf", "", pdf => Texts(pdf).Select(text => text.Value).SequenceEqual(["Visitors by hour", "9", "10", "Monday", "12", "31", "Tuesday", "8"])),
+        [nameof(DescriptionExamples.NewTextColumns)] = ("news.pdf", "", pdf => Texts(pdf) is [_, var first, var second] && first.Shown == "The new hall opens in May." && second.Shown == "The old one is for rent."
+            && Math.Abs(first.Y - second.Y) < 0.01 && Math.Abs(second.X - first.X - (468 - 18) / 2.0 - 18) < 0.01),
         [nameof(DescriptionExamples.AddKeepTogether)] = ("agreement.pdf", "", pdf => Texts(pdf).Select(text => text.Value).SequenceEqual(["Both sides have read this agreement.", "Place, date and signature"])),
         [nameof(DescriptionExamples.AddMarkdown)] = ("summary.pdf", "", pdf => TagTree.Of(pdf) == "Document[H1[\"Summary\"] P[\"Sales grew in all three regions:\"] "
             + "Table[TR[TH[\"Region\"] TH[\"Sales\"]] TR[TD[\"North\"] TD[\"1,200\"]] TR[TD[\"South\"] TD[\"950\"]]]]"),

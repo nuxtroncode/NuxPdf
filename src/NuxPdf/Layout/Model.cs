@@ -1246,6 +1246,7 @@ public partial class BlockContainer
                 Table t => t.FirstText(),
                 SideBySide side => side.AsTable().FirstText(),
                 KeptBlocks kept => kept.Content.FirstText(),
+                ColumnsBlock columns => columns.Content.FirstText(),
                 _ => "",
             };
             if (text.Length == 0) continue;
@@ -1642,7 +1643,7 @@ public partial class BlockContainer
     public PageBreak AddPageBreak() => Add(new PageBreak());
     /// <summary>
     /// Starts a new page only where less than a height is left on this one, so that what follows has at least that much room. Put it
-    /// above a heading, not between the heading and its text. It does nothing in a table cell, a text frame, a header or a footer.
+    /// above a heading, not between the heading and its text. It does nothing in text in columns, a table cell, a text frame, a header or a footer.
     /// </summary>
     /// <param name="unlessRoomFor">The height in points. More than a page has room for counts as all of its room.</param>
     /// <exception cref="ArgumentOutOfRangeException">The height is below 0, larger than 2,147,483,647 or not a number. Nothing is added.</exception>
@@ -2529,6 +2530,15 @@ public class Table : Block
 /// </example>
 public sealed class Section : BlockContainer
 {
+    /// <summary>
+    /// Returns text that runs through columns beside each other, as in a newspaper, to be filled as a section is. What is added to the section after it has
+    /// the full width again.
+    /// </summary>
+    /// <param name="count">How many columns, from 1 to 20. Two suit a letter, three only small print.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="count"/> is less than 1 or more than 20.</exception>
+    public TextColumns AddColumns(int count) => count is >= 1 and <= TextColumns.Most ? Add(new ColumnsBlock(count)).Content
+        : throw new ArgumentOutOfRangeException(nameof(count), count, $"The text of a section can have from 1 to {TextColumns.Most} columns.");
+
     /// <summary>
     /// Page settings for this section. A section that never reads or sets them follows the document's
     /// (<see cref="Document.PageSetup"/>), also when those are changed later. The first read gives the section a

@@ -91,6 +91,10 @@
         "5-1": 1
       }
     },
+    "21-text-in-columns.pdf": {
+      "status": "compliant",
+      "failedRules": {}
+    },
     "3-merged.pdf": {
       "status": "not-compliant",
       "failedRules": {

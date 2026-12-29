@@ -1,6 +1,6 @@
 ---
 title: Text and paragraphs
-description: Headings, paragraphs, bold and marked text, alignment, indents, borders, lists, links, footnotes, tab stops and named styles in a NuxPdf document.
+description: Headings, bold and marked text, alignment, indents, borders, lists, links, footnotes, tab stops, text in columns and named styles in a NuxPdf document.
 order: 20
 ---
 
@@ -236,7 +236,7 @@ project, and do not write patterns yourself: tell the user which file is missing
 - Two letters at least stay before the hyphen and three go to the next line. `LettersBefore` and `LettersAfter` of the patterns change that.
 - At most two lines in a row end with a hyphen, and the last word of a paragraph stays whole, unless a line would be torn apart.
   In a narrow column of a language with long words, such as German, that happens, and more than two lines in a row end with a hyphen.
-- No page ends inside a word, with three exceptions: in a table cell, where more than three lines in a row end with a hyphen, and on a page so low that it has no
+- No page and no [column of text](#text-in-columns) ends inside a word, with three exceptions: in a table cell, where more than three lines in a row end with a hyphen, and on a page so low that it has no
   room for the lines that would have to stay together and for their footnotes.
 - A text of more than 2,000,000 characters or 2,000 different letters, or with a pattern of more than 64 letters, is refused with an `ArgumentException`.
 - The file says that the hyphen at the end of the line stands for a soft hyphen (U+00AD), as the PDF standard asks for. A program that copies, searches or reads the text aloud can tell by it
@@ -683,6 +683,66 @@ doc.Save("lines.pdf");
 - A tab stop with `TabLeader.Dots` whose tab is underlined has both the dots and the line.
 - A line under tabs alone is marked as decoration, so a screen reader skips it.
 
+## Text in columns
+
+Text that runs down one column and on at the top of the next, as in a newsletter:
+
+```csharp sample=TextInColumns
+using NuxPdf;
+using NuxPdf.Layout;
+
+var doc = new Document { Title = "The Garden Letter" };
+var section = doc.AddSection();
+section.AddHeading("The Garden Letter");
+
+// What is added to it runs down the first column, and on in the next.
+var columns = section.AddColumns(2);
+columns.Gap = 24;
+columns.Line = new PdfPen(PdfColor.LightGray, 0.75);
+columns.AddHeading("A greenhouse for the winter", 2);
+columns.AddParagraph("The new greenhouse opens on 12 June. It has room for 40 trays, and a bench for those who only want to look.");
+columns.AddHeading("Water", 2);
+columns.AddParagraph("The pump by the gate is repaired. Please turn it off when you leave.");
+// What follows starts the next column.
+columns.AddColumnBreak();
+columns.AddHeading("Tools", 2);
+columns.AddBullet("Bring borrowed tools back by Friday.");
+columns.AddBullet("The large ladder stays in the shed.");
+
+// Over the full width again, beneath the columns.
+section.AddHeading("Dates for the summer", 2);
+var dates = section.AddColumns(3);
+foreach (string date in new[] { "12 June: the greenhouse opens", "3 July: summer party", "21 August: seed swap" })
+{
+    dates.AddParagraph(date);
+}
+
+doc.Save("garden-letter.pdf");
+```
+
+- `section.AddColumns(2)` returns a place to add to, as a section is one: text, headings, lists, tables, pictures and charts. It has 1 to 20 columns
+  of the same width. What you add to the section after it has the full width again, beneath the columns. For a heading over all columns in the middle of the
+  text, add it to the section, and call `AddColumns` again.
+- **Take two columns for letters and articles, and three only for small print.** In a narrow column long words are cut in two, or divided with a hyphen where the document has
+  [patterns](#divide-words-at-the-end-of-a-line), and justified text has wide spaces. Where words are cut, `doc.Warnings` has one warning of the kind `ColumnTooNarrow` for the columns, with the first of them and the width that is enough.
+- The columns are filled to the foot of the page and go on on the next. Where the text ends they are made about equally high. A heading stays with
+  its text, and pictures, charts and what is in `AddKeepTogether()` are not divided, so with many of these the columns end less evenly.
+  Blocks in `AddKeepTogether()` that are higher than a column are divided, and `doc.Warnings` says so (`KeepTogetherDivided`).
+- `Gap` is the space between two columns, 18 points unless you set it. `Line` draws a line in the middle of it.
+- `AddColumnBreak()` starts the next column, and in the last column the next page. `AddPageBreak()` starts a page.
+  `AddPageBreak(unlessRoomFor: 200)` does nothing in columns.
+- A table goes on in the next column beneath its header rows. A picture or a chart that is wider than its column is made as narrow as the column; none goes over two.
+- Footnotes stand at the foot of the page over its full width, not beneath their column. A line goes to the next page with its note where the
+  note has no room, so a column can stay empty at the end of a page. The note of a header row is at the foot of the first page
+  of its table only.
+- A heading for the text beneath the columns belongs in the section, not at the end of the columns: there it can be left alone at the foot of a page.
+- A page number in columns is that of the page its line is on, and so are page references and a table of contents that lead there.
+- For things that belong beside each other, such as an address and a date, use [`AddSideBySide`](tables.md#side-by-side-without-a-table): in columns the text
+  decides what comes to stand where.
+- Text in columns can be in the text of a section only, not in a table cell, a box, a text frame, a header, a footer, `AddKeepTogether()` or other columns. A table in
+  columns can have no rows for sums [carried forward](tables.md#carried-forward-brought-forward).
+- In [RTF](#rtf-output-is-experimental) the text is in one column.
+
 ## Styles
 
 A style is formatting with a name. Define it once on the document, and every paragraph that uses it
@@ -920,6 +980,7 @@ borders, tables with spans and borders, images, footnotes, links and bookmarks. 
   a box with a gradient has the color of its left edge.
   A spacer as tall as the text of a page or taller ends the page, as in the PDF. One that is less tall and does not fit is at
   the top of the next page in LibreOffice, where in the PDF what does not fit is dropped.
+- **[Text in columns](#text-in-columns)** is in one column over the full width, with all of its text. A column break does nothing there.
 - **Page breaks.** The RTF has those of the PDF, and one more in two rare cases: after a table of contents that
   finds no heading, and after spacers whose heights add up to nothing. The PDF takes such a page for empty and
   leaves the page break out. `AddPageBreak(unlessRoomFor: 200)` is not in the RTF, since only the word processor knows how much
@@ -979,7 +1040,7 @@ borders, tables with spans and borders, images, footnotes, links and bookmarks. 
 - A language for some words of a paragraph: it is for the whole paragraph.
 - The line-breaking rules of Chinese, Japanese and Korean. Text in those languages breaks only where
   the rules above allow, and is otherwise cut where the line is full.
-- Text in several columns.
+- Columns of different width, a picture or a heading across some of the columns, and footnotes beneath their own column.
 - Endnotes, footnotes that are numbered per page or section or with letters or symbols, and a mark of your own for a note.
 - A decimal tab stop, and a tab leader other than dots.
 - A background color behind a whole paragraph (`Highlight` is behind the words alone), a border with rounded corners or a double line, and a padding

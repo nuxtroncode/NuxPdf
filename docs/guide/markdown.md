@@ -61,7 +61,7 @@ foreach (var warning in doc.Warnings) Console.WriteLine(warning);
 - **The blocks that were added come back,** in their order. Change them as if you had added them yourself: `OfType<Table>()` gives the tables.
 - The text has the font, the size and the colors of the document. Its headings are in the styles `Heading1` to `Heading6`: see
   [Headings and their styles](text-and-paragraphs.md#headings-and-their-styles).
-- It works wherever a paragraph can be added: in a section, a cell, a box, a header or footer, the `Content` of a text frame, and in what `AddKeepTogether()` returns.
+- It works wherever a paragraph can be added: in a section, [text in columns](text-and-paragraphs.md#text-in-columns), a cell, a box, a header or footer, the `Content` of a text frame, and in what `AddKeepTogether()` returns.
 - A program that waits for the pieces of an answer has to have all of them first. Half a table is a paragraph.
 
 ## A text of somebody you do not know
@@ -115,7 +115,7 @@ MarkdownLeftOut: A link in a Markdown text leads to "file:///C:/plan.pdf". Its w
 - A link to a mailbox keeps the address, `subject`, `body`, `cc` and `bcc`. Anything else, such as a file to attach, is taken out of it.
 - A link can still say one thing and lead to another: `[www.mybank.example](https://elsewhere.example)`. NuxPdf cannot know. Show the reader which text is not yours, as this
   program does with a box.
-- In a table cell or a box, a long word is cut and a table can be too narrow. `doc.Warnings` says so, as for any other table.
+- In a table cell, a box or a narrow column of text, a long word is cut and a table can be too narrow. `doc.Warnings` says so, as for any other table.
 
 ## What becomes what
 

@@ -668,7 +668,8 @@ public sealed class Document
     /// The document cannot be laid out as it is: a table or a text frame holds itself, directly or through others, or
     /// they are nested more than 100 deep; a paragraph uses a style of another document; a table has more
     /// than 1,000 columns, or a cell without a column; a footnote is in a header, a footer, a text frame or another footnote; a carried value is outside the rows of
-    /// <see cref="Table.AddCarriedForwardRow"/> and <see cref="Table.AddBroughtForwardRow"/>, a table with these is not in the text of a section, or a cell of theirs spans rows; or a section, a block, a column, a row, a cell or a tab stop
+    /// <see cref="Table.AddCarriedForwardRow"/> and <see cref="Table.AddBroughtForwardRow"/>, a table with these is not in the text of a section, or a cell of theirs spans rows;
+    /// columns of text (<see cref="TextColumns"/>) are not in the text of a section or have no room beside each other; or a section, a block, a column, a row, a cell or a tab stop
     /// in one of its lists is null. The message says which and where. The Save methods,
     /// <see cref="ToArray"/> and <see cref="ToRtf"/> throw it too.
     /// </exception>
@@ -1128,9 +1129,9 @@ public sealed class Document
                     return known.Fragments;
                 }
                 if (blocks[b].MakesRoom) ctx.ImageAbove = keptAbove?.GetValueOrDefault(b) ?? 0;
-                // A table is laid out once for all its pages: its pictures have room on the one that has the least, and rows that are kept together on the one with the most.
+                // A table, or text in columns, is laid out once for all its pages: its pictures have room on the one that has the least, and rows that are kept together on the one with the most.
                 double most = bottom - top;
-                if (section.HasOwnPages && blocks[b] is Table or SideBySide && RoomAhead() is var (next, afterIt)) (ctx.ImageRoom, most) = (Math.Min(most, Math.Min(next, afterIt)), Math.Max(most, Math.Max(next, afterIt)));
+                if (section.HasOwnPages && blocks[b] is Table or SideBySide or ColumnsBlock && RoomAhead() is var (next, afterIt)) (ctx.ImageRoom, most) = (Math.Min(most, Math.Min(next, afterIt)), Math.Max(most, Math.Max(next, afterIt)));
                 var fragments = LayoutEngine.LayoutBlock(blocks[b], contentWidth, ctx, style, root, b > 0 ? blocks[b - 1] : null);
                 ctx.ImageRoom = bottom - top;
                 ctx.ImageAbove = 0;
@@ -1206,6 +1207,15 @@ public sealed class Document
                 {
                     if (f is SpanGroupFragment group) foreach (var row in group.Rows) Mark(row, inGroup: true);
                     else if (f is RowFragment row) Mark(row, inGroup: false);
+                    else if (f is ColumnsFragment columns)
+                    {
+                        foreach (var part in columns.Parts)
+                        {
+                            MarkTall(part, inCell: true, divided);
+                            MarkKept(part, inCell: true, room: bottom - top);
+                        }
+                        columns.Measure(section.HasOwnPages && RoomAhead() is var (next, afterIt) ? Math.Max(bottom - top, Math.Max(next, afterIt)) : bottom - top);
+                    }
                 }
 
                 void Mark(RowFragment row, bool inGroup)
@@ -1822,14 +1832,16 @@ public sealed class Document
                     bool endGoesOver = fits && gaveUp && divisible && keepsWithNextBlock && i == fragments.Count - 1
                         && nextStart!.Value is { Height: > 0 } next && !foot.Fits(y + f.Height + next.Height + MoreToStart(next.Last, foot.Floor - y - f.Height - next.Height), [.. its, .. next.Notes]);
                     // On a page whose margins leave no room for content nothing is divided: it is
-                    // placed as it is, and the page count does not grow with the number of its lines.
+                    // placed as it is, and the page count does not grow with the number of its lines. But text in
+                    // columns is all one piece here, and goes on as its lines would without columns.
                     // A row placed where it may run over the bottom of the page (at the top, or beneath the header rows
                     // it repeats) is divided so that a piece of a cell with no room beneath the space above it drops
                     // that space and is divided instead. That division differs from the other only where the row
                     // would run over the bottom with a line wholly beneath it, so the row is divided once.
                     bool placedHere = continues && (atTop || ReferenceEquals(openedFor, f));
                     (Fragment Head, Fragment? Tail)? Divided(double room) => placedHere && f is TableRowsFragment spaced ? spaced.SplitDroppingSpace(room) : f.Split(room);
-                    var part = (continues || endGoesOver) && bottom - top > 0.01 ? Divided(foot.Floor - y - carriedRoom) : null;
+                    (f as ColumnsFragment)?.FillAll();
+                    var part = (continues || endGoesOver) && (bottom - top > 0.01 || f is ColumnsFragment) ? Divided(foot.Floor - y - carriedRoom) : null;
                     if (continues && foot.InUse && bottom - top > 0.01) part = AboveItsNotes(part);
 
                     // The part that has room with its notes, as large as a search finds it; or else with the start of the last of them.
@@ -1839,7 +1851,9 @@ public sealed class Document
                         if (whole is null && y + end > foot.Floor + 0.01) return null;
                         bool Fits(Fragment head, bool goesOn) => foot.Fits(y + head.Height - head.TrailingSpace + carriedRoom, foot.NotesOf(head), goesOn);
                         if (Fits(whole?.Head ?? f, goesOn: false)) return whole;
-                        for (int goesOn = 0; goesOn < 2; goesOn++)
+                        var columns = f as ColumnsFragment;
+                        (Fragment Head, Fragment? Tail)? blank = null;
+                        for (int goesOn = 0; goesOn < 2 || columns?.FillLess(part: atTop || blank is null) == true && (goesOn = 0) == 0; goesOn++)
                         {
                             (Fragment Head, Fragment? Tail)? best = null;
                             double from = 0, to = Math.Min(foot.Floor - y, end) - carriedRoom, room = Math.Min(f.MinimumHeight, to);
@@ -1852,11 +1866,13 @@ public sealed class Document
                                     from = room;
                                     // A part that shows nothing, as the space at the top of a cell, would be alone on the page.
                                     if (one is { } shown && RowFragment.Reach(shown.Head, room) > 0) best = one;
+                                    else blank ??= one;
                                 }
                             }
                             if (best != null) return best;
                         }
-                        return whole;
+                        // Beneath other text columns that start with space can go on the next page, without the space.
+                        return columns != null && !atTop && blank != null ? blank : whole;
                     }
                     // Where the page has room for less than one line, a paragraph goes on a line to a page, kept
                     // or not, as its lines would one by one, and never runs whole over the bottom.

@@ -268,6 +268,39 @@ internal static class RandomDocuments
         return texts;
     }
 
+    /// <summary>
+    /// Adds text in columns to each section (<see cref="Section.AddColumns"/>), once or twice, with any content, kept blocks, footnotes, page numbers, and
+    /// column breaks and page breaks in any place. It takes numbers of its own, as <see cref="KeepRows"/> does.
+    /// </summary>
+    public static void AddColumns(Document doc, Random r, PdfImage image)
+    {
+        foreach (var section in doc.Sections)
+            for (int part = 1 + r.Next(2); part > 0; part--)
+            {
+                var columns = section.AddColumns(1 + r.Next(4));
+                columns.Gap = r.Next(12);
+                if (r.Next(3) == 0) columns.Line = PdfPen.Black(0.5);
+                for (int n = r.Next(12); n > 0; n--)
+                {
+                    int what = r.Next(12);
+                    if (what == 0) columns.AddColumnBreak();
+                    else if (what == 1) columns.AddPageBreak();
+                    else if (what == 2)
+                    {
+                        var kept = columns.AddKeepTogether();
+                        RandomBlock(kept, r, 1, image);
+                        LeaveOutCellsWithoutAColumn(kept);
+                    }
+                    else if (what == 3) columns.AddParagraph(RandomText(r, 1 + r.Next(40))).AddPageNumber().AddFootnote(RandomText(r, 1 + r.Next(30)));
+                    else if (what == 4) columns.AddTableOfContents();
+                    else RandomBlock(columns, r, 1, image);
+                }
+                LeaveOutCellsWithoutAColumn(columns);
+                if (r.Next(2) == 0) RandomBlock(section, r, 1, image);
+            }
+        LeaveOutCellsWithoutAColumn(doc);
+    }
+
     /// <summary>What a row of <see cref="AddObjectTables"/> is made from.</summary>
     internal sealed record Item(string Name, int Count, decimal? Price, DateOnly Date, string? Note);
 
