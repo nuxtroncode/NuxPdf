@@ -1966,7 +1966,10 @@ internal sealed class RowFragment : TableRowsFragment
         if (Source is null) return;
         if (WidthFault is { Column: 0 } narrowed) WarnOfWidth(rc, narrowed.Table, narrowed.Width, narrowed.Room);
         else if (WidthFault is { } without)
-            rc.Warn(LayoutWarningKind.ColumnWithoutRoom, without.Table.Reported, page => Boxes != null
+            rc.Warn(LayoutWarningKind.ColumnWithoutRoom, without.Table.Reported, page => Boxes?.BoxList[SideBySide.NumberOf(without.Column) - 1].Padding is > 0 and var padding && without.Width >= 1
+                ? $"Box {SideBySide.NumberOf(without.Column)} of a row in {Where(rc)} on page {page}{TableStart(without.Table)} is {Points(without.Width)} points wide, and its padding of {Points(padding)} points on each side " +
+                $"leaves its content no room: the content runs over the edge of the padding. Give the box a smaller {nameof(Box.Padding)}, or more width."
+                : Boxes != null
                 ? $"Box {SideBySide.NumberOf(without.Column)} of a row in {Where(rc)} on page {page}{TableStart(without.Table)} has no width, and the boxes that have one, with the gaps, leave it {Points(without.Width)} of the {Points(without.Room)} points " +
                 "there are, which is too little for its content: the content runs over the edge of the box."
                 : $"Column {without.Column} of a table in {Where(rc)} on page {page}{TableStart(without.Table)} has no width, and the columns that have one leave it {Points(without.Width)} of the {Points(without.Room)} points " +
@@ -3522,7 +3525,8 @@ internal static partial class LayoutEngine
                 box.ContentHeight = RowFragment.ContentHeightOf(box.Content);
                 // Content is laid out for a width of one point at least. Where a column that was given no width has less,
                 // what it shows runs over its edge. A table made narrower has a warning that says so.
-                if (cell != null && fixedTotal > 0 && columns[col].Width is null && box.Width - 2 * padding < 1 && fault is null && box.Content.Any(Shows))
+                // The padding of a box can take its room also where it was given a width.
+                if (cell != null && (fixedTotal > 0 && columns[col].Width is null || box.Padding > 0 && box.Width >= 1) && box.Width - 2 * padding < 1 && fault is null && box.Content.Any(Shows))
                     fault = new WidthFault(t, col + 1, box.Width, width);
                 if (rowSpan > 1)
                 {
@@ -3539,7 +3543,7 @@ internal static partial class LayoutEngine
             void TakeCuts(RowFragment.CellBox box, int span, List<CutWord> words, int from)
             {
                 double padding = t.CellPadding + box.Padding;
-                if (!(box.Width - 2 * padding < 1 && (columns[col].Width is null || fault is { Column: 0 })))
+                if (!(box.Width - 2 * padding < 1 && (columns[col].Width is null || box.Padding > 0 || fault is { Column: 0 })))
                 {
                     CutColumn? column = null;
                     if (cutColumns != null) foreach (var known in cutColumns) if (known.Column == col + 1 && known.Span == span) column = known;

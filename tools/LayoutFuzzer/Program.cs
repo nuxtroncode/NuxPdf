@@ -17,6 +17,7 @@ for (int i = 0; i < count; i++)
     if (i % 2 == 1) RandomDocuments.KeepRows(doc, new Random(i));
     if (i % 3 == 1) RandomDocuments.LinesBeneathRows(doc, new Random(i));
     if (i % 3 == 2) RandomDocuments.AddObjectTables(doc, new Random(i), byHand: false);
+    if (i % 5 == 1) RandomDocuments.AddBoxes(doc, new Random(i), image);
     byte[]? bytes = null;
     Exception? error = null;
     var clock = System.Diagnostics.Stopwatch.StartNew();

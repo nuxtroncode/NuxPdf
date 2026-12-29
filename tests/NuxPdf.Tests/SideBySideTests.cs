@@ -190,6 +190,40 @@ public static class SideBySideTests
         Assert.Empty(doc.Warnings);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData(60.0)]
+    public static void AWarningNamesThePaddingThatTakesTheRoom(double? width)
+    {
+        var doc = new Document();
+        var side = Page(doc, height: 200).AddSideBySide();
+        side.AddBox().AddParagraph("Words");
+        var second = side.AddBox();
+        (second.Width, second.Padding) = (width, 50);
+        second.AddParagraph("more");
+        TestOutput.Record(doc.Render().ToArray());
+        var warning = Assert.Single(doc.Warnings);
+        Equal(LayoutWarningKind.ColumnWithoutRoom, warning.Kind);
+        Assert.Same(side, warning.Source);
+        Assert.StartsWith($"Box 2 of a row in the text of a section on page 1, the one that begins \"Words\", is {width ?? 94:0} points wide, and its padding of 50 points on each side leaves its content no room", warning.Message);
+        Assert.EndsWith("Give the box a smaller Padding, or more width.", warning.Message);
+    }
+
+    [Fact]
+    public static void RandomBoxesCanBeLaidOut()
+    {
+        var image = PdfImage.FromFile(Asset("logo.png"));
+        for (int i = 0; i < 16; i++)
+        {
+            var doc = new Document { Tagged = i % 2 == 0 };
+            for (int k = 0; k < 4; k++) doc.AddSection();
+            RandomDocuments.AddBoxes(doc, new Random(i), image);
+            byte[] file = doc.Render().ToArray();
+            if (i % 5 == 0) TestOutput.Record(file);
+            Assert.NotEmpty(doc.ToRtf());
+        }
+    }
+
     /// <summary>A warning says "box", and names what the program has made: the table that lays the boxes out is not known to it.</summary>
     [Theory]
     [InlineData(LayoutWarningKind.TableMadeNarrower, "The boxes of a row in the text of a section on page 1, the one that begins \"Words\", are 412 points wide together, with the gaps between them, and there is room for 200, so each was made narrower, to 48.54 % of its width.")]

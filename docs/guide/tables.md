@@ -395,7 +395,8 @@ doc.Save("side-by-side.pdf");
 - Boxes that fit on a page stay together on one. Taller ones are divided: each goes on in its place on the next page, with its padding at the cut, and a box
   that has ended has no frame there. A screen reader still reads the first box to its end before the second.
 - Boxes that are too wide together, or too narrow for a word, give the same warnings as the columns of a table, `TableMadeNarrower`,
-  `ColumnWithoutRoom` and `ColumnTooNarrow`. The message says which box, and `Source` is the `SideBySide`.
+  `ColumnWithoutRoom` and `ColumnTooNarrow`. A box whose padding takes all of its width gives `ColumnWithoutRoom` too. The message says which
+  box, and `Source` is the `SideBySide`.
 - There are no rows of the same columns beneath each other, no header row, no cell over two columns, and at most 500 boxes. For these, and for data, use a table.
 - In [RTF output](text-and-paragraphs.md#rtf-output-is-experimental) it is a table without lines, and a word processor announces it as one.
 

@@ -239,6 +239,12 @@ public sealed class PdfStructureTree
             nums.Add(element);
         }
         var parentTree = new PdfDictionary { ["Nums"] = nums };
+        if (doc.PdfUA != PdfUALevel.None && key > 0)
+        {
+            // A signature adds a number of its own to such a file. In a tree of parts it writes that part, and not all numbers once more.
+            parentTree["Limits"] = new PdfArray(0, key - 1);
+            parentTree = new PdfDictionary { ["Kids"] = new PdfArray(new PdfObject[] { new PdfRef(parentTree) }) };
+        }
         treeRoot.Set("Type", "StructTreeRoot");
         treeRoot["K"] = new PdfArray(new PdfObject[] { Root.Ref });
         treeRoot["ParentTree"] = new PdfRef(parentTree);

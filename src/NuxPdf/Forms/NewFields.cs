@@ -136,7 +136,7 @@ internal sealed class NewFields(PdfDocument doc)
         // Also a further place of a field: what is known of the pages that each field is on is no longer all.
         doc.FieldTreeChanges++;
         page.HasNewFields = true;
-        if (says is null && ofButton is null) page.FieldWithoutWords ??= shown;
+        if ((field is RadioButton ? ofButton : says) is null) page.FieldWithoutWords ??= field;
 
         made.Sources.Add(field);
         made.InUnison |= field is RadioButton same && !made.States.Add(same.Value);

@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using NuxPdf.Objects;
 using static NuxPdf.PdfWarningLog;
 
@@ -63,26 +64,36 @@ public sealed partial class PdfDocument
         _ => false,
     };
 
+    /// <summary>Whether a text is the name of a language as a file can have it (RFC 3066): "en", "en-US". Whether there is such a language is not looked up.</summary>
+    [GeneratedRegex(@"\A[a-zA-Z]{1,8}(-[a-zA-Z0-9]{1,8})*\z")]
+    private static partial Regex LanguageTag();
+
     /// <summary>What keeps the document from being PDF/UA-1, as sentences, but for what <see cref="FindObstacles"/> looks for.</summary>
     private List<string> FindObstaclesToUA()
     {
+        const string NoLanguage = "is no name of a language that a file can have. Write it like \"en\" or \"en-US\": letters, and further parts after a hyphen, without spaces.";
         var found = new List<string>();
         // That is the whole answer for such a document, and the other list has it.
         if (_file is not null) return found;
+        // Nor is there anything to mend in one that is made of the pages of others.
+        const string TagsStayBehind = "imported, and the tags of a page do not come with it. ";
+        if (_pages.Count > 0 && _pages.TrueForAll(page => page.Imported))
+            return [$"Every page was {TagsStayBehind}Make one {nameof(Layout.Document)} of all, or save this one with {nameof(PdfUA)} set to {nameof(PdfUALevel)}.{nameof(PdfUALevel.None)}."];
         if (string.IsNullOrWhiteSpace(Info.Title)) found.Add("The document has no title, which a screen reader says first. Set Title.");
         if (string.IsNullOrWhiteSpace(Language)) found.Add("The document has no language, so a screen reader does not know how to say its words. Set Language, such as \"en-GB\".");
         else if (LanguageGuessed) found.Add($"Nobody named the language of the document, and a screen reader would read it as American English. Set Language, also where it is \"{Language}\".");
-        if (Security.ShutsOutAssistiveSoftware) found.Add($"The document is protected without {nameof(PdfPermissions)}.{nameof(PdfPermissions.ExtractForAccessibility)}, which screen readers go by. Add it to the permissions.");
+        else if (!LanguageTag().IsMatch(Language)) found.Add($"The language of the document, \"{PdfForm.Cut(Language)}\", {NoLanguage}");
+        // PDF/A allows no protection at all, and says so.
+        if (PdfA == PdfALevel.None && Security.ShutsOutAssistiveSoftware) found.Add($"The document is protected without {nameof(PdfPermissions)}.{nameof(PdfPermissions.ExtractForAccessibility)}, which screen readers go by. Add it to the permissions.");
 
-        First(page => page.Imported, "was imported, and the tags of a page do not come with it. Make its content in this document.");
-        if (_structure is null)
-        {
+        First(page => page.Imported, $"was {TagsStayBehind}Make its content in this document.");
+        if (_structure is null || TagsUnwanted)
             found.Add($"The document has no tags. Leave {nameof(Layout.Document)}.{nameof(Layout.Document.Tagged)} true, or tag what you draw with {nameof(Structure)} and {nameof(PdfGraphics.BeginMarkedContent)}.");
-            return found;
-        }
         First(page => page.PictureWithoutWords, $"has a picture without a description. Set its {nameof(Layout.ImageBlock.AltText)} to what the picture tells, or to \"\" where it is decoration.");
-        if (First(page => page.FieldWithoutWords is not null, "has the form field") is { FieldWithoutWords: var field })
-            found[^1] += $" \"{field}\", and nothing says what it is for. Give it a {nameof(Layout.FormField.Label)}, or a {nameof(Layout.FormField.Description)}.";
+        if (First(page => page.FieldWithoutWords is not null, "has the ") is { FieldWithoutWords: { } field })
+            found[^1] += (field is Layout.RadioButton { Value: var button } ? $"radio button \"{PdfForm.Cut(button)}\" of the " : "") + $"form field \"{PdfForm.Cut(field.Name)}\", and nothing says what it is for. "
+                + $"Give it a {nameof(Layout.FormField.Description)}, as in Add(new {field.GetType().Name}(...) {{ {nameof(Layout.FormField.Description)} = \"...\" }}), or AddField in a line of text. There the words right {(field.IsButton ? "after" : "before")} it do too.";
+        if (_structure is null) return found;
         First(page => page.DrawnWithoutTag, $"has something drawn that a screen reader is told nothing of. Draw it between {nameof(PdfGraphics.BeginMarkedContent)} and {nameof(PdfGraphics.EndMarkedContent)}, or, where it is decoration, after {nameof(PdfGraphics.BeginArtifact)}.");
         First(page => HasUntagged(page, "Link"), $"has a link without a tag, made with {nameof(PdfPage)}.{nameof(PdfPage.AddLink)}. Make it in a {nameof(Layout.Document)}.");
         First(page => HasUntagged(page, "Widget"), $"has a form field without a tag. Set {nameof(PdfUA)} before you add it.");
@@ -94,10 +105,12 @@ public sealed partial class PdfDocument
         while (open.TryPop(out var tag))
         {
             if (!Fits(tag.Type, tag.Parent?.Type)) Tell(tag.Type, $"has a tag of the type \"{PdfForm.Cut(tag.Type)}\" where PDF/UA has none{(tag.Parent is { } within ? $", in one of the type \"{PdfForm.Cut(within.Type)}\"" : "")}. Use another, such as P.");
+            if (tag.Language is { } language && !LanguageTag().IsMatch(language)) Tell("language", $"has a tag of the type {tag.Type} whose {nameof(PdfStructureElement.Language)}, \"{PdfForm.Cut(language)}\", {NoLanguage}");
+            if (tag.Type == "Form" && !(tag.Kids is [PdfStructureElement.Annotation { Annot.Value: PdfDictionary held }] && held.GetName("Subtype") == "Widget")) Tell("Form", "has a tag of the type Form that does not hold a form field and nothing else. Use another, such as P: a field gets its tag by itself.");
             if (tag.Type is ['H', >= '1' and <= '6' and var digit])
             {
                 int level = digit - '0';
-                if (level > last + 1) Tell("heading", Say($"has a heading of level {level} ") + (last == 0 ? "as the first of the document. Begin with level 1." : Say($"beneath one of level {last}. Leave out no level.")));
+                if (level > last + 1) Tell("heading", Say($"has a heading of level {level} ") + (last == 0 ? "as the first of the document. Begin with level 1" : Say($"beneath one of level {last}. Leave out no level")) + "; a heading without text is none.");
                 last = level;
             }
             if (tag.Type == "Note" && tag.Id is null) Tell("Note", $"has a tag of the type Note without a name of its own, which only NuxPdf gives. Make the note with {nameof(Layout.Paragraph)}.{nameof(Layout.Paragraph.AddFootnote)}.");

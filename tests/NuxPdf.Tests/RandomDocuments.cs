@@ -163,6 +163,25 @@ internal static class RandomDocuments
         }
     }
 
+    /// <summary>Adds boxes side by side (<see cref="SideBySide"/>) to each section, with any content. It takes numbers of its own, as <see cref="KeepRows"/> does.</summary>
+    public static void AddBoxes(Document doc, Random r, PdfImage image)
+    {
+        foreach (var section in doc.Sections)
+        {
+            var side = section.AddSideBySide();
+            side.Gap = r.Next(30);
+            for (int k = 1 + r.Next(4); k > 0; k--)
+            {
+                var box = side.AddBox(r.Next(3) == 0 ? 20 + r.Next(200) : null);
+                box.Padding = r.Next(3) == 0 ? r.Next(40) : 0;
+                if (r.Next(2) == 0) box.Border = new PdfPen(PdfColor.LightGray, 0.5);
+                box.VerticalAlignment = (VerticalAlignment)r.Next(3);
+                for (int n = r.Next(6); n > 0; n--) RandomBlock(box, r, 1, image);
+            }
+        }
+        LeaveOutCellsWithoutAColumn(doc);
+    }
+
     /// <summary>What a row of <see cref="AddObjectTables"/> is made from.</summary>
     internal sealed record Item(string Name, int Count, decimal? Price, DateOnly Date, string? Note);
 
@@ -291,6 +310,7 @@ internal static class RandomDocuments
             foreach (var block in container.Blocks)
             {
                 if (block is TextFrame frame) In(frame.Content);
+                if (block is SideBySide side) foreach (var box in side.Boxes) In(box);
                 if (block is not Table table) continue;
                 LeaveOut(table);
                 foreach (var row in table.Rows) foreach (var cell in row.Cells) In(cell);

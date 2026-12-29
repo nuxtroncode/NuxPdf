@@ -628,7 +628,10 @@ public sealed class Document
         pdf.PdfA = PdfA;
         pdf.PdfUA = PdfUA;
         pdf.LanguageGuessed = _languageGuessed;
-        var root = Tagged ? pdf.Structure.Root : null;
+        // Where PDF/UA is asked for without them it is refused, with all that is wrong with them.
+        bool tagged = Tagged || PdfUA != PdfUALevel.None;
+        pdf.TagsUnwanted = !Tagged && tagged;
+        var root = tagged ? pdf.Structure.Root : null;
         var style = BaseTextStyle();
 
         // Page counts and page references are only known after layout, so repeat until they settle. There is a count for
@@ -641,7 +644,7 @@ public sealed class Document
         Dictionary<LineFragment, CutWord>? cutLines;
         for (int attempt = 0; ; attempt++)
         {
-            var ctx = new LayoutContext { KnownPages = known, PageCounts = guess, Document = this, Tagged = Tagged, HasNotes = notes, NoteStyle = style with { Size = style.Size * Footnote.Scale } };
+            var ctx = new LayoutContext { KnownPages = known, PageCounts = guess, Document = this, Tagged = tagged, HasNotes = notes, NoteStyle = style with { Size = style.Size * Footnote.Scale } };
             // The pages of the pass before are let go of, and the lines of theirs with cut words, so that only one layout is in memory at a time.
             pages = null;
             cutLines = null;
@@ -667,7 +670,7 @@ public sealed class Document
         }
 
         // Warnings are gathered here, where each fragment is drawn once, and not in the layout passes above.
-        var rc = new RenderContext { Pdf = pdf, Tagged = Tagged, KnownPages = landed, CutLines = cutLines };
+        var rc = new RenderContext { Pdf = pdf, Tagged = tagged, KnownPages = landed, CutLines = cutLines };
         // Only for this render: what is drawn on the document afterwards is listed in its own warnings alone.
         using var listed = pdf.ListTextWarnings((kind, message) => rc.Warnings.Add(new LayoutWarning(
             kind == PdfWarningKind.RightToLeftText ? LayoutWarningKind.RightToLeftText : LayoutWarningKind.MissingCharacter, message, rc.PageNumber, null)));
@@ -690,7 +693,7 @@ public sealed class Document
                 if (artifact is null && !beneathRow && fragment is TableRowsFragment rows) rows.StartsPart();
                 beneathRow = fragment is TableRowsFragment && (artifact is null || fragment is RowFragment { RowNumber: CarriedRows.Brought });
                 rc.ContentEnd = string.IsNullOrEmpty(artifact) && record.Bottom - record.Top > 0.01 ? record.Floor : double.PositiveInfinity;
-                bool wrap = Tagged && artifact != null;
+                bool wrap = tagged && artifact != null;
                 if (wrap) g.BeginArtifact(artifact!.Length == 0 ? null : artifact);
                 rc.Artifact = wrap ? artifact : null;
                 rc.Furniture = string.IsNullOrEmpty(artifact) ? null : artifact;

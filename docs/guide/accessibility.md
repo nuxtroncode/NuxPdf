@@ -51,13 +51,14 @@ doc.Save("accessible.pdf");
 ```
 
 - A `Title`, and the `Language` of the text. It starts as `"en-US"`; for `PdfUA` you have to set it, also to that.
-- Real headings, made with `AddHeading`, in order: level 2 beneath level 1.
+- Real headings, made with `AddHeading`, in order: level 2 beneath level 1. One without text does not count.
 - An `altText` for every picture that tells the reader something. A picture without one counts as
   decoration: it gets no tag, a screen reader skips it, and nothing warns of it. With `PdfUA` it is refused, and
   `altText: ""` says that it is decoration. A document that holds nothing but such pictures is still saved with tags. A
   [barcode or a QR code](barcodes.md) without one is read as "Barcode: " or "QR code: " and what it holds, and a [chart](charts.md) as its title and its values.
 - A header row for every table of data, made with `AddHeaderRow`.
-- What each form field is for, where neither a `Label` nor the text beside the field in its line says it, as in a table: its `Description`.
+- What each form field is for, where neither a `Label` nor the text in its line says it, as in a table: its `Description`. The text that counts stands right before
+  a text field or a drop-down, and right after a check box or a radio button.
 - An embedded font. The built-in fonts and fonts from your own files are embedded. The standard
   `Helvetica`, `Times` and `Courier` are not.
 
@@ -69,11 +70,12 @@ message names everything at once, for both standards, each with the first page t
 
 | In the way | Does a validator see it? |
 |---|---|
-| No title, no language, no tags; a heading that leaves out a level, or a first one that is not of level 1 | Yes |
+| No title, no tags; no language, or one that is not written like `"en"` or `"en-US"`, of the document or of a tag; a heading that leaves out a level, or a first one that is not of level 1 | Yes |
 | **A language that nobody set.** A German text would pass as American English, and be read aloud so | **No** |
 | **A picture whose `AltText` is null** | **No** |
-| **A form field with no `Label`, no `Description` and no text beside it.** It would be read as its name, such as "f12" | **No** |
+| **A form field or a radio button with no `Label`, no `Description` and no text right before it in its line,** or right after it for a check box and a radio button. It would be read as its name or value, such as "f12" | **No** |
 | Something drawn that has no tag and is not marked as decoration | Yes; of a page placed with `DrawPage`, no |
+| A tag of the type `Form` that is not that of a form field | Yes |
 | A link made with `page.AddLink`; a tag the standard does not have, or a part of a table or list outside of one; a figure without a description | Yes |
 | Text in a standard font such as Helvetica; a character the font lacks | Yes |
 | Protection without `PdfPermissions.ExtractForAccessibility` | Yes |

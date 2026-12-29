@@ -370,7 +370,7 @@ internal sealed class PreparedSignature
     }
 
     /// <summary>
-    /// Gives a new field what PDF/UA asks for, in a file that says it is that: words for a screen reader, a tag (Form) at the end of the document, and its number in
+    /// Gives a new field what PDF/UA asks for, in a file that says it is that: words for a screen reader, a tag (Form) after those of the document, and its number in
     /// the tree that leads from what is on a page to the tags. A file whose tags cannot be followed is no PDF/UA, and is left as it is.
     /// </summary>
     private void Tag(PdfRef field, PdfDictionary catalog, SignatureWanted wanted, DateTimeOffset now)
@@ -387,14 +387,14 @@ internal sealed class PreparedSignature
         widget.Set("StructParent", key);
         ((PdfDictionary)page.Resolve()).Set("Tabs", "S");
 
-        var (parent, parentAt) = Held(root, "K") is [var only] && only.Resolve() is PdfDictionary document && document.GetName("S") == "Document" && Last(only) is { } at ? (document, at) : (root, rootAt);
         var place = new PdfDictionary { ["Obj"] = field, ["Pg"] = page };
         place.Set("Type", "OBJR");
-        var tag = new PdfDictionary { ["P"] = parentAt, ["Pg"] = page, ["K"] = place };
+        var tag = new PdfDictionary { ["P"] = rootAt, ["Pg"] = page, ["K"] = place };
         tag.Set("S", "Form");
-        tag.SetText("Lang", "en");   // of the words above
+        if (string.IsNullOrEmpty(wanted.Reason)) tag.SetText("Lang", "en");   // The words are English. The reason in them is the signer's, in a language that nobody told.
         var made = new PdfRef(tag);
-        Add(parent, parentAt, "K", made);
+        // Beside the tag that holds the others, and not in it: that would be written once more, with a number for each paragraph.
+        Add(root, rootAt, "K", made);
         if (numbers.ContainsKey("Kids")) Add(numbers, Last(root["ParentTree"]!) ?? rootAt, "Kids", new PdfRef(new PdfDictionary { ["Limits"] = new PdfArray(key, key), ["Nums"] = new PdfArray([new PdfNumber(key), made]) }));
         else Add(numbers, Last(root["ParentTree"]!) ?? rootAt, "Nums", new PdfNumber(key), made);
         root.Set("ParentTreeNextKey", key + 1);

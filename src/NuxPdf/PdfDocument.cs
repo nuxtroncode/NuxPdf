@@ -884,6 +884,8 @@ public sealed partial class PdfDocument : IDisposable
 
     /// <summary>For PDF/UA: the language is the one that a <see cref="Layout.Document"/> starts with, and nobody has named it.</summary>
     internal bool LanguageGuessed;
+    /// <summary>The tags are there only so that a refusal can name all that is in the way: the <see cref="Layout.Document"/> was to have none.</summary>
+    internal bool TagsUnwanted;
 
     /// <summary>
     /// Stores the document's objects in compressed form (PDF 1.5 object streams), which makes tagged

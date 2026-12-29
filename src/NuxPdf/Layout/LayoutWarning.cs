@@ -16,6 +16,7 @@ public enum LayoutWarningKind
     /// has for it. It is not divided and not made shorter, so it runs over the bottom margin. Or a row without an exact
     /// height has text beneath the bottom edge of the paper: the padding of its cells (<see cref="Table.CellPadding"/>)
     /// or the margins leave a line no room on so low a page. The message says what to change. Given once for a row.
+    /// It is given for boxes side by side too, and <see cref="LayoutWarning.Source"/> is the <see cref="SideBySide"/> then.
     /// </summary>
     RowTallerThanPage,
     /// <summary>
@@ -55,7 +56,7 @@ public enum LayoutWarningKind
     /// A column of a table that has no width (<see cref="TableColumn.Width"/>) has content and no room for it: the
     /// columns that have a width take all the room of the table, or all but a few points. The content runs over the
     /// edge of the column, off the page where it is the last one. Given once for a table, for the first such column.
-    /// It is given for a box without a width too (<see cref="SideBySide"/>).
+    /// It is given too for a box (<see cref="SideBySide"/>) without a width, and for one whose padding takes all of it.
     /// </summary>
     ColumnWithoutRoom,
     /// <summary>
