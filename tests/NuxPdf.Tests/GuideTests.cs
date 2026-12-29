@@ -442,6 +442,15 @@ public static class GuideTests
             Equal("Invoice", run.Open("invoice-copy.pdf").Info.Title);
             Pages(run, "invoice-copy.pdf", 1);
         },
+        ["PriceListFromBytes"] = run =>
+        {
+            var pdf = run.Open("juice-prices.pdf");
+            Pages(run, "juice-prices.pdf", 1);
+            Equal("Price list", pdf.Info.Title);
+            var texts = PageContent.Of(pdf.Pages[0]).Texts;
+            True(texts.Count > 4 && texts.All(text => text.Font.Contains("DejaVuSans", StringComparison.Ordinal)), "all text is in the font that was given as bytes: " + string.Join(", ", texts.Select(text => text.Font).Distinct()));
+            Equal(1, PageContent.Of(pdf.Pages[0]).Pictures.Count, "the picture that was given as bytes");
+        },
         ["NoSetup"] = run =>
         {
             var pdf = run.Open("no-setup.pdf");

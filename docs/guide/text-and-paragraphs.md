@@ -136,7 +136,8 @@ foreach (var warning in doc.Warnings.Where(one => one.Kind == LayoutWarningKind.
   `-`, `.`, `/`, `:` or a space between them, such as 2027-06-30. A font without "…" gets three dots.
 - **This hides no secret.** What is left out is not seen, but all of it stays in the file: a screen reader reads it, and anybody can copy
   it. Leave out of the text yourself what the reader may not know, such as the rest of an account number.
-- `doc.Warnings` has a warning of the kind `TextShortened` for every text that was shortened, with the paragraph as its `Source`.
+- `doc.Warnings` has a warning of the kind `TextShortened` for every text that was shortened, with the paragraph as its `Source`. It
+  tells you that readers do not see all of it: where that is what you want, leave this kind out when you print the warnings.
 - The numbers of footnotes in the part that is left out follow the "…", so no note is lost. Page numbers, links and form fields there are
   not on the page. A shortened heading is whole in the bookmarks and in the table of contents.
 - It counts lines, not height. In a table row with an exact `Height`, what is too tall is cut off as before: see
@@ -421,7 +422,8 @@ doc.Save("lists-and-links.pdf");
 - `section.AddTableOfContents()` lists the headings of the document, down to level 3, with their page
   numbers. Set `MaxLevel` on what it returns to list more levels or fewer. Headings in table cells and
   text frames are in it too, unless the list itself is in a column that leaves an entry less than half
-  an inch. Those in headers and footers are not. An entry is indented by its level, so in a very narrow
+  an inch. Those in headers and footers are not. To leave one out, such as
+  the title on a cover, set its `OutlineLevel` to 0: it has no bookmark then either. An entry is indented by its level, so in a very narrow
   column the list can name such headings of one level and leave out those of a deeper one, and no
   warning says so.
 
@@ -920,8 +922,8 @@ borders, tables with spans and borders, images, footnotes, links and bookmarks. 
 - Endnotes, footnotes that are numbered per page or section or with letters or symbols, and a mark of your own for a note.
 - A decimal tab stop, and a tab leader other than dots.
 - A background color behind a whole paragraph (`Highlight` is behind the words alone), a border with rounded corners or a double line, and a padding
-  that differs from side to side. For a box with a background, use a table with one cell, or a text
-  frame where the box has a fixed place on the page.
+  that differs from side to side. For a box with a background, use `AddSideBySide` with one box, which
+  has a [`Background` and a `Padding`](tables.md#side-by-side-without-a-table), or a text frame where the box has a fixed place on the page.
 - A character that the font does not have is taken from another font only where you give one: see
   [Fonts](fonts.md#characters-from-another-font). Without, it is drawn as the font's box for a missing character, or as `?` in the
   standard fonts, and `doc.Warnings` names it.

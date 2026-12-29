@@ -50,6 +50,9 @@ public sealed class PdfOpenOptions
     /// </remarks>
     public bool Strict { get; init; }
 
+    /// <summary>For the tests: a protected file is refused as it is in a browser, where .NET has no AES and no MD5.</summary>
+    internal bool AsInABrowser { get; init; }
+
     /// <summary>
     /// The most that compressed data of the file may unpack to, in bytes: 256 MB (268,435,456) unless set. A
     /// file of a few kilobytes can hold data that unpacks to gigabytes, made to use up the memory of whoever

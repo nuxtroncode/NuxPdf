@@ -1,4 +1,5 @@
 using System.Formats.Asn1;
+using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Security.Cryptography.Pkcs;
 using System.Security.Cryptography.X509Certificates;
@@ -6,6 +7,7 @@ using System.Security.Cryptography.X509Certificates;
 namespace NuxPdf.Signing;
 
 /// <summary>The signature itself: a CMS message as PAdES B-B asks for it (ETSI EN 319 142-1, 6.3), made by Microsoft's package.</summary>
+[UnsupportedOSPlatform("browser")]
 internal sealed class SignatureMessage
 {
     // The attribute that says which certificate signed (RFC 5035).

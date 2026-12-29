@@ -909,7 +909,7 @@ public sealed partial class PdfDocument : IDisposable
     /// that lost its end, and with it what is needed to decrypt it, is one of these, whatever password is given.
     /// </exception>
     /// <exception cref="PdfPasswordException">The file is protected and the password is missing or wrong.</exception>
-    /// <exception cref="PdfNotSupportedException">The file needs something NuxPdf does not have, such as another kind of encryption.</exception>
+    /// <exception cref="PdfNotSupportedException">The file needs something NuxPdf does not have, such as another kind of encryption. Or it is protected, and the program runs in a browser (Blazor WebAssembly).</exception>
     public static PdfDocument Open(string path, string? password = null)
     {
         ArgumentNullException.ThrowIfNull(path);
@@ -964,13 +964,13 @@ public sealed partial class PdfDocument : IDisposable
     /// it is damaged in a way that could be repaired. The message says what is wrong and where.
     /// </exception>
     /// <exception cref="PdfPasswordException">The file is protected and the password is missing or wrong.</exception>
-    /// <exception cref="PdfNotSupportedException">The file needs something NuxPdf does not have, such as another kind of encryption.</exception>
+    /// <exception cref="PdfNotSupportedException">The file needs something NuxPdf does not have, such as another kind of encryption. Or it is protected, and the program runs in a browser (Blazor WebAssembly).</exception>
     [OverloadResolutionPriority(1)]
     public static PdfDocument Open(string path, PdfOpenOptions options)
     {
         ArgumentNullException.ThrowIfNull(path);
         ArgumentNullException.ThrowIfNull(options);
-        return Read(File.ReadAllBytes(path), options.Password, options.Strict, options.MaxDecodedSize);
+        return Read(File.ReadAllBytes(path), options.Password, options.Strict, options.MaxDecodedSize, options.AsInABrowser);
     }
 
     /// <summary>Opens a PDF from a stream, which is read to its end and left open, with options. See <see cref="Open(string, PdfOpenOptions)"/>.</summary>
@@ -986,7 +986,7 @@ public sealed partial class PdfDocument : IDisposable
     {
         RequireReadable(stream);
         ArgumentNullException.ThrowIfNull(options);
-        return Read(ReadToEnd(stream), options.Password, options.Strict, options.MaxDecodedSize);
+        return Read(ReadToEnd(stream), options.Password, options.Strict, options.MaxDecodedSize, options.AsInABrowser);
     }
 
     /// <summary>Opens a PDF from its bytes, with options. The array is not copied: do not change it while the document is in use. See <see cref="Open(string, PdfOpenOptions)"/>.</summary>
@@ -1001,7 +1001,7 @@ public sealed partial class PdfDocument : IDisposable
     {
         ArgumentNullException.ThrowIfNull(data);
         ArgumentNullException.ThrowIfNull(options);
-        return Read(data, options.Password, options.Strict, options.MaxDecodedSize);
+        return Read(data, options.Password, options.Strict, options.MaxDecodedSize, options.AsInABrowser);
     }
 
     /// <summary>Says what to do where a stream gave nothing because it stands behind what it holds.</summary>
@@ -1030,8 +1030,8 @@ public sealed partial class PdfDocument : IDisposable
 
     // Nothing is caught here. The reader checks what the file says and throws PdfFormatException itself; any
     // other exception out of it is a defect of this library, and reaches the caller as what it is.
-    private static PdfDocument Read(byte[] data, string? password, bool strict, long maxDecodedSize = PdfOpenOptions.DefaultMaxDecodedSize) =>
-        new(new PdfReader(data, password ?? "", new PdfWarningLog(strict), maxDecodedSize));
+    private static PdfDocument Read(byte[] data, string? password, bool strict, long maxDecodedSize = PdfOpenOptions.DefaultMaxDecodedSize, bool asInABrowser = false) =>
+        new(new PdfReader(data, password ?? "", new PdfWarningLog(strict), maxDecodedSize, asInABrowser: asInABrowser));
 
     private static readonly string[] Inheritable = { "Resources", "MediaBox", "CropBox", "Rotate" };
 
@@ -1975,7 +1975,8 @@ public sealed partial class PdfDocument : IDisposable
     /// document keeps the protection of its file, and NuxPdf reads that protection and cannot write it back:
     /// the attachments go by another crypt filter than the other streams, a stream names a crypt filter of its
     /// own, or the encryption dictionary holds more than single values and the crypt filters. The message says
-    /// which; call <see cref="PdfSecurity.Encrypt"/> or <see cref="PdfSecurity.RemoveEncryption"/> first.
+    /// which; call <see cref="PdfSecurity.Encrypt"/> or <see cref="PdfSecurity.RemoveEncryption"/> first. Or the document
+    /// is to be saved with a password in a browser (Blazor WebAssembly), where .NET has no AES: nothing is written.
     /// </exception>
     public void Save(Stream stream)
     {

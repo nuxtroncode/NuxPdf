@@ -83,6 +83,7 @@ public static class GuideExceptionTests
         ("password-protection 304C1EF7", nameof(Password_OpeningWithoutThePasswordOrWithAWrongOneThrowsPdfPasswordException)),
         ("password-protection 5EAA029E", nameof(Password_AWrongPasswordForAFileWhoseEncryptionDictionaryWasDamagedSaysSo)),
         ("password-protection B7D0934F", nameof(Password_OpeningAFileWhoseEncryptionDictionaryIsMissingThrowsPdfFormatException)),
+        ("password-protection 4CC5A9C7", nameof(Password_InABrowserAProtectedFileIsNeitherOpenedNorSaved)),
         ("password-protection 26337BE5", nameof(Password_ProtectionThatNuxPdfCannotOpenThrowsNotSupported)),
         ("password-protection 2D9336AB", nameof(Password_SavingOrCopyingAFileWithAStreamNuxPdfCannotReadThrowsNotSupported)),
         ("password-protection 018CDC6E", nameof(Password_OpeningAFileWhoseEncryptionDictionaryHasAFaultInStrictModeThrowsPdfFormatException)),
@@ -410,6 +411,18 @@ public static class GuideExceptionTests
         Assert.Throws<DirectoryNotFoundException>(() => PdfDocument.Open(TestSupport.Asset("form.pdf")).Save(MissingFolder()));
 
     // ---- docs/guide/password-protection.md ------------------------------------------------------------------
+
+    [Fact]
+    public static void Password_InABrowserAProtectedFileIsNeitherOpenedNorSaved()
+    {
+        // Every way in and out is in InABrowserTests.
+        string opened = Assert.Throws<PdfNotSupportedException>(() => PdfDocument.Open(Protected(), new PdfOpenOptions { Password = "open-me", AsInABrowser = true })).Message;
+        var pdf = PdfDocument.Open(TestSupport.Asset("form.pdf"));
+        pdf.Security.AsInABrowser = true;
+        pdf.Security.Encrypt("open-me", "change-me");
+        string saved = Assert.Throws<PdfNotSupportedException>(() => pdf.ToArray()).Message;
+        foreach (string message in new[] { opened, saved }) Assert.Contains("in a browser", message, StringComparison.Ordinal);
+    }
 
     [Fact]
     public static void Password_EncryptWithoutAnOwnerPasswordThrowsArgumentException()

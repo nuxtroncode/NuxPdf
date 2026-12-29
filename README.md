@@ -116,6 +116,7 @@ Each page of the guide is about one task, with whole programs that the tests run
 | Install NuxPdf and make a first PDF | [Getting started](https://www.nuxpdf.com/docs/getting-started) |
 | See what stands where on each page, as text or as frames on the page | [How NuxPdf works](https://www.nuxpdf.com/docs/how-nuxpdf-works#see-where-everything-stands) |
 | Save to a stream, use NuxPdf in a web application, share objects between threads | [Saving](https://www.nuxpdf.com/docs/saving), [How NuxPdf works](https://www.nuxpdf.com/docs/how-nuxpdf-works) |
+| Make a PDF in the browser with Blazor WebAssembly | [Blazor WebAssembly](https://www.nuxpdf.com/docs/blazor-webassembly) |
 | Write text, lists, links and styles, mark or shorten text | [Text and paragraphs](https://www.nuxpdf.com/docs/text-and-paragraphs) |
 | Make a table from a list of objects, or over many pages, or put boxes side by side | [Tables](https://www.nuxpdf.com/docs/tables) |
 | Set paper size, headers and footers, keep blocks on one page | [Page setup](https://www.nuxpdf.com/docs/page-setup) |
@@ -169,6 +170,8 @@ charts other than bars, lines, areas, pies, rings, waterfalls, Gantt charts, hea
 - A protected file opened without its owner password can be read, and not saved or merged. One exception: a file that
   permits filling in its form is saved with its fields filled in and nothing else changed. For many people, one
   open document can be set and saved for each: a value stays until it is set again.
+- In a browser (Blazor WebAssembly) no file is opened or saved with a password, and none is signed: .NET lacks what that takes. The guide
+  [says what to do](https://www.nuxpdf.com/docs/blazor-webassembly#passwords-and-signing).
 - Files larger than 2 GB cannot be opened.
 - Text that is on a page cannot be changed or taken out. A box drawn over it only hides it: it is still in the file.
 - A form value that NuxPdf cannot draw, such as Chinese or Hebrew, is stored and not drawn, and `pdf.Warnings` names the

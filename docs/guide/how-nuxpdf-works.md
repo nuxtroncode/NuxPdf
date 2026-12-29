@@ -117,6 +117,8 @@ A block that goes over several pages has a box on each, and `FirstPage` and `Las
 What is in a text frame, and in boxes side by side (`AddSideBySide`), is listed beneath them, moved to the right. Blocks that stay together (`AddKeepTogether`) are listed
 one by one. Where they had to be divided, or a text was shortened (`MaxLines`), a line with `!` has the warning.
 
+Headers and footers are listed too, on every page they are on.
+
 **Not told:** what is inside the cells of a table, also a text frame there; whether a text frame in a box is over other content; colors and borders; single lines of text. Drawing on the pages after
 `doc.Render()`, and files you opened, have no layout. The box of a text is as wide as its longest line, and may be white elsewhere.
 
@@ -231,3 +233,9 @@ It prints:
 
 What every document of an application should have, such as one author or one language, goes in a
 method of the application that makes such a document, as `static Document NewLetter() => new() { Language = "en-GB" };`.
+
+## Native AOT
+
+NuxPdf, with `NuxPdf.Signing`, works in a program that is published with Native AOT (`PublishAot`). Tried on Linux (x64) with .NET 10 and .NET 11; Windows
+and macOS were not tried. Publishing needs a compiler beside the .NET SDK: on Linux for example `clang`,
+on Windows the workload "Desktop development with C++" of Visual Studio. There is nothing to set in NuxPdf.

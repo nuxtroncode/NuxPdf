@@ -926,6 +926,8 @@ internal sealed partial class PdfReader
     }
 
     private readonly string _password;
+    // For the tests: see PdfOpenOptions.AsInABrowser.
+    private readonly bool _asInABrowser;
     private Decryptor? _decryptor;
     // Whether the file is encrypted, and how, is decided once, while the reader is being made. A rebuild that
     // happens later, when an object turns out to be unreadable, must not decide it again.
@@ -957,7 +959,7 @@ internal sealed partial class PdfReader
             if (entry.Resolve() is not PdfDictionary enc)
                 throw new PdfFormatException("The file says it is encrypted (its trailer has /Encrypt), but its encryption dictionary, which says how, is missing or damaged. The file cannot be decrypted.");
             var id = (Trailer.GetArray("ID") is { Count: > 0 } ids ? ids[0] as PdfString : null)?.Bytes ?? Array.Empty<byte>();
-            try { _decryptor = new Decryptor(enc, id, _password); }
+            try { _decryptor = new Decryptor(enc, id, _password, _asInABrowser); }
             // Thrown by the constructor of Decryptor where the password fits neither of the entries it is
             // checked against. Where the parser had to repair the dictionary, a string with characters that are
             // no digits for one, those entries may be what was damaged, and then a right password does not fit
@@ -999,8 +1001,9 @@ internal sealed partial class PdfReader
     /// <summary>The SHA-256 of the bytes as they are now, which are the caller's where the file was opened from an array.</summary>
     internal byte[] HashOfTheBytes() => System.Security.Cryptography.SHA256.HashData(_d);
 
-    public PdfReader(byte[] data, string password = "", PdfWarningLog? log = null, long maxDecodedSize = PdfOpenOptions.DefaultMaxDecodedSize, bool noteKeysTwice = false)
+    public PdfReader(byte[] data, string password = "", PdfWarningLog? log = null, long maxDecodedSize = PdfOpenOptions.DefaultMaxDecodedSize, bool noteKeysTwice = false, bool asInABrowser = false)
     {
+        _asInABrowser = asInABrowser;
         if (noteKeysTwice) KeysTwice = new(ReferenceEqualityComparer.Instance);
         _d = data;
         _password = password;
