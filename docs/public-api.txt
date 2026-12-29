@@ -823,6 +823,7 @@ NuxPdf.PdfImage.FromStream(Stream stream, PdfImageOptions options): static PdfIm
 NuxPdf.PdfImage.PixelHeight: int { get; }
 NuxPdf.PdfImage.PixelWidth: int { get; }
 NuxPdf.PdfImage: sealed class, in NuxPdf
+NuxPdf.PdfImageOptions.AllowSvg: bool { get; init; }
 NuxPdf.PdfImageOptions.Default: static PdfImageOptions { get; }
 NuxPdf.PdfImageOptions.Fonts: PdfFontCollection? { get; init; }
 NuxPdf.PdfImageOptions.MaxDecodedSize: long { get; init; }

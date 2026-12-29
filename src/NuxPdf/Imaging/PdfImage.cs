@@ -192,7 +192,7 @@ public sealed class PdfImage
         if (start[0] != 0xFF || start[1] != 0xD8)
             // What begins as XML says only a little later whether it is an SVG picture. A picture that is longer than one may be is refused for that.
         {
-            if (start.Length > SvgFile.MostBytes) return true;
+            if (start.Length > SvgFile.MostBytes || !limits.AllowSvg) return true;
             // Looked at anew when there is twice as much, as a comment in front of it can be long and a stream can give few bytes at a time.
             if (start.Length < next) return false;
             bool isSvg = SvgFile.IsSvg(start);
@@ -247,7 +247,7 @@ public sealed class PdfImage
     private const string NothingToLoad = "There is no image to load: the data is empty.";
 
     /// <summary>Says what was given instead of an image, as far as its first bytes tell.</summary>
-    private static PdfNotSupportedException NotAnImage(byte[] data)
+    private static PdfNotSupportedException NotAnImage(byte[] data, bool allowsSvg)
     {
         if (data.Length == 0) return new PdfNotSupportedException(NothingToLoad);
         var start = data.AsSpan();
@@ -264,8 +264,8 @@ public sealed class PdfImage
             : start.StartsWith("%PDF-"u8) ? "a PDF file"
             : start.StartsWith((ReadOnlySpan<byte>)[0x1F, 0x8B]) ? "a file packed with gzip"
             : null;
-        return new PdfNotSupportedException("This is not a JPEG, PNG or SVG image, the only kinds NuxPdf loads"
-            + (kind is null ? ". If it is an image, convert it to PNG or JPEG." : $": it begins as {kind} does. {(start[0] == 0x1F ? "A packed SVG picture (.svgz) has to be unpacked first" : "Convert it to PNG or JPEG")}."));
+        return new PdfNotSupportedException((allowsSvg ? "This is not a JPEG, PNG or SVG image, the only kinds NuxPdf loads" : "This is not a JPEG or PNG image, the only kinds that this program takes")
+            + (kind is null ? ". If it is an image, convert it to PNG or JPEG." : $": it begins as {kind} does. {(start[0] == 0x1F && allowsSvg ? "A packed SVG picture (.svgz) has to be unpacked first" : "Convert it to PNG or JPEG")}."));
     }
 
     /// <summary>Makes an image from bytes that nothing else holds: the image keeps the array.</summary>
@@ -276,11 +276,13 @@ public sealed class PdfImage
     /// </remarks>
     private static PdfImage Load(byte[] data, PdfImageOptions limits)
     {
+        if (SvgFile.IsSvg(data) && !limits.AllowSvg)
+            throw new PdfNotSupportedException($"This is an SVG image, and this program takes only JPEG and PNG images. Convert it to PNG. To take SVG images too, the program sets {nameof(PdfImageOptions)}.{nameof(PdfImageOptions.AllowSvg)} to true.");
         if (SvgFile.IsSvg(data)) return new PdfImage { Vector = SvgReader.Read(data, limits) };
         var img = new PdfImage { IsJpeg = data.Length > 1 && data[0] == 0xFF };
         if (data.Length > 3 && data[0] == 0xFF && data[1] == 0xD8) img.LoadJpeg(data, limits);
         else if (data.Length > 8 && data[0] == 0x89 && data[1] == 'P' && data[2] == 'N' && data[3] == 'G') img.LoadPng(data, limits);
-        else throw NotAnImage(data);
+        else throw NotAnImage(data, limits.AllowSvg);
         return img;
     }
 

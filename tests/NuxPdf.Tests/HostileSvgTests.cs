@@ -184,6 +184,26 @@ public static class HostileSvgTests
     }
 
     [Fact]
+    public static void AProgramCanTakePhotosOnly()
+    {
+        const string says = "This is an SVG image, and this program takes only JPEG and PNG images. Convert it to PNG. To take SVG images too, the program sets PdfImageOptions.AllowSvg to true.";
+        var photos = new PdfImageOptions { AllowSvg = false };
+        True(PdfImageOptions.Default.AllowSvg && new PdfImageOptions().AllowSvg, "SVG images are taken where nothing else is said");
+        // Refused before it is read: this one is damaged too.
+        foreach (byte[] file in new[] { Svg(Rect), Svg("<g>"), [0xFF, 0xFE, .. Encoding.Unicode.GetBytes(Encoding.UTF8.GetString(Svg(Rect)))], [.. Encoding.UTF8.GetBytes("<!--" + Many("a license ", 1000) + "-->"), .. Svg(Rect)] })
+        {
+            Equal(says, Assert.Throws<PdfNotSupportedException>(() => PdfImage.FromBytes(file, photos)).Message);
+            Equal(says, Assert.Throws<PdfNotSupportedException>(() => PdfImage.FromStream(new MemoryStream(file), photos)).Message);
+        }
+        var endless = new MemoryStream([.. Svg("")[..^6], .. new byte[10_000_000]]);
+        Equal(says, Assert.Throws<PdfNotSupportedException>(() => PdfImage.FromStream(endless, photos)).Message);
+        True(endless.Position < 1_000_000, $"{endless.Position:N0} bytes were read of a picture that is not taken");
+        Assert.StartsWith("This is not a JPEG or PNG image, the only kinds that this program takes: it begins as a GIF image does.", Assert.Throws<PdfNotSupportedException>(() => PdfImage.FromBytes("GIF89a......"u8.ToArray(), photos)).Message);
+        Assert.NotNull(PdfImage.FromFile(Asset("logo.png"), photos));
+        Assert.NotNull(PdfImage.FromStream(File.OpenRead(Asset("logo.png")), photos));
+    }
+
+    [Fact]
     public static void AStreamThatIsNoPictureIsNotReadToItsEnd()
     {
         // What begins with < is looked at a little further, and no more.

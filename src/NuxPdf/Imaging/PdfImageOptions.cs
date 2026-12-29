@@ -122,6 +122,12 @@ public sealed class PdfImageOptions
     }
 
     /// <summary>
+    /// Whether an SVG image is taken. The default is true. A program that takes photos or scans from strangers can set it to false: what a file is shows in its first bytes and not in its name, so
+    /// an SVG image, which is drawn and can hold text, is otherwise loaded whatever the upload is called. It is then refused with <see cref="PdfNotSupportedException"/> before it is read, and only JPEG and PNG images are loaded.
+    /// </summary>
+    public bool AllowSvg { get; init; } = true;
+
+    /// <summary>
     /// The fonts for the text of an SVG image, found by the names that the image gives. Null, the default, or a name that is not among them, takes Arimo, Tinos or Cousine, which
     /// come with NuxPdf and are as wide as Arial, Times New Roman and Courier New; where the image names another font, a warning says so. An image whose text was turned into
     /// paths, as that of most logos is, needs none. They are read while the image is loaded.
