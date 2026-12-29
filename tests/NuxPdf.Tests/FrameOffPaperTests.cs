@@ -215,6 +215,17 @@ public static class FrameOffPaperTests
     }
 
     [Fact]
+    public static void ASuperscriptIsMeasuredAsItIsDrawn()
+    {
+        var (doc, section) = New();
+        var frame = Frame(section, 100, 0, 200);
+        frame.AddParagraph("E = mc").AddText("2", new TextStyle { Superscript = true });
+        Assert.Empty(Warnings(doc));
+        frame.Top = -9;
+        Only(doc, frame);
+    }
+
+    [Fact]
     public static void WhatAnotherWarningSaysIsNotSaidAgain()
     {
         var (doc, section) = New();

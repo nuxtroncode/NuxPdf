@@ -146,8 +146,8 @@ internal sealed class OffPaper
 
     private void Look(Piece piece, double x, double baseline, PdfRect? clip)
     {
-        // From the line the text stands on up to about the height of its capitals.
-        double size = piece.Style.Size, high = 0.7 * size;
+        // From the line the text stands on up to about the height of its capitals. A superscript is drawn in a smaller size than its style has.
+        double size = piece.Font.Size, high = 0.7 * size;
         Lose(new PdfRect(x + piece.X, baseline - piece.Style.Rise - high, piece.Width - piece.SpaceAfterLast, high), clip, Math.Max(Least, 0.1 * size));
     }
 
