@@ -28,6 +28,8 @@ public sealed class SideBySide : Block
     public Collection<Box> Boxes => _boxes ?? Interlocked.CompareExchange(ref _boxes, new(BoxList), null) ?? _boxes;
     private Collection<Box>? _boxes;
     internal readonly List<Box> BoxList = new();
+    /// <summary>Whether it is the light background of a block of code (<see cref="BlockContainer.AddMarkdown"/>), so that no warning speaks of boxes the program never made.</summary>
+    internal bool IsCode;
 
     /// <summary>The space between two boxes in points, 12 unless it is set.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is below 0, larger than 2,147,483,647 or not a number.</exception>

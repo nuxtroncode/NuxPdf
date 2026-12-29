@@ -112,7 +112,8 @@ of all, or save the merged file without it. A file that is saved as PDF/UA can b
 - Where a line wraps, or you break it, and where a tab stands between two texts, there is a space for software that reads
   the tags, so that the words on both sides stay apart. Where a word is divided there is none.
 - List items that follow each other, of every level, are tagged as one list. Anything between two items, such as
-  a paragraph without a marker, starts another.
+  a paragraph without a marker, starts another. The lists of a [Markdown text](markdown.md) are tagged as they are in one another: what is in a point,
+  also a second paragraph, a table or a list, is in the tag of that point.
 - Each cell of a header row is tagged as the header of its column (`Scope`). A cell cannot be marked as the
   header of its row.
 - A row that has no cell of its own, because cells joined from the rows above cover all of it, is no row for a screen

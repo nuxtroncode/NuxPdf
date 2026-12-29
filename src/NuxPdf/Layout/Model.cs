@@ -215,11 +215,23 @@ public abstract class Block
     /// </summary>
     internal BlockContainer? Container;
 
+    /// <summary>The item of a list or the quotation that a block of <see cref="BlockContainer.AddMarkdown"/> is in, for its tag. Null for every other block.</summary>
+    internal BlockGroup? Group;
+
     /// <summary>
     /// Whether it is a picture without a width of its own, or a barcode without a height. One that could not be on a page with the heading that is kept with it
     /// is made smaller, by a quarter at most, so that it can.
     /// </summary>
     internal virtual bool MakesRoom => false;
+}
+
+/// <summary>An item of a list, or a quotation, that blocks are in.</summary>
+internal sealed class BlockGroup(BlockGroup? outer, object? list)
+{
+    /// <summary>The item or the quotation that this one is in, or null for none.</summary>
+    public readonly BlockGroup? Outer = outer;
+    /// <summary>For an item, what stands for its list: the same object for all items of one. Null for a quotation.</summary>
+    public readonly object? List = list;
 }
 
 /// <summary>Forces the content that follows onto a new page.</summary>
@@ -356,7 +368,11 @@ internal enum InlineKind { Text, PageNumber, PageCount, DocumentPageNumber, Docu
 internal sealed class PageNumberPlace;
 
 // Target: for internal links and page references, a bookmark name or the target paragraph; for the mark of a footnote, the footnote.
-internal sealed record Inline(InlineKind Kind, string Text, TextStyle? Style, string? Link, object? Target = null);
+internal sealed record Inline(InlineKind Kind, string Text, TextStyle? Style, string? Link, object? Target = null)
+{
+    /// <summary>Whether the text is code (<see cref="BlockContainer.AddMarkdown"/>), such as the name of a file. No hyphen may be put into it.</summary>
+    public bool IsCode { get; init; }
+}
 
 /// <summary>Which part of the text after a tab is put at the tab stop.</summary>
 public enum TabAlignment
@@ -503,6 +519,8 @@ public sealed class Paragraph : Block
     internal List<Inline> Inlines { get; private set; } = new();
     /// <summary>Whether one of them is the mark of a footnote.</summary>
     internal bool HasFootnote;
+    /// <summary>What a Markdown text had at this place that is not in the document. Null for nearly every paragraph.</summary>
+    internal List<MarkdownLeftOut>? LeftOut;
     /// <summary>Whether <see cref="AddCarriedValue"/> was called on it.</summary>
     internal bool HasCarriedValue;
 
@@ -691,6 +709,9 @@ public sealed class Paragraph : Block
     /// in one column, give every item a <see cref="LeftIndent"/> that is wide enough for the widest marker.
     /// </remarks>
     public string? ListMarker { get; set; }
+    /// <summary>The markers of a point of <see cref="BlockContainer.AddMarkdown"/> with a checkbox, and whether the paragraph is one: then they are drawn, whatever the font has.</summary>
+    internal const string Unchecked = "\u2610", Checked = "\u2611";
+    internal bool IsCheckbox;
     /// <summary>
     /// The paragraph's own tab stops for tab characters in the text; beyond them, stops fall every half inch.
     /// While the list is empty, the stops of the paragraph's named style are used. Stops added here take the
@@ -842,7 +863,7 @@ public sealed class Paragraph : Block
     /// <summary>
     /// Whether words of the paragraph are divided at the end of a line. It does something only where <see cref="Document.Hyphenation"/> has patterns for the language
     /// of the text. True unless it is set, but false in a heading: a paragraph with an <see cref="OutlineLevel"/>. Set to true, it
-    /// divides text in a font whose letters are all equally wide too, which is taken for code otherwise. A soft hyphen (U+00AD) is a place to divide a
+    /// divides text in a font whose letters are all equally wide too, which is taken for code otherwise; code of a text in <see cref="BlockContainer.AddMarkdown"/> is never divided. A soft hyphen (U+00AD) is a place to divide a
     /// word either way, and so are the patterns where a word is wider than its line and would be cut. To keep one word whole, put a word joiner (U+2060) in it.
     /// </summary>
     public bool Hyphenate { get => OwnHyphenate ?? FromStyle(static style => style.Hyphenate) ?? OutlineLevel == 0; set => OwnHyphenate = value; }
@@ -930,6 +951,9 @@ public sealed class Paragraph : Block
     /// Adds italic text to the end of the paragraph and returns the paragraph, so that calls can be chained.
     /// </summary>
     public Paragraph AddItalic(string text) => AddText(text, new TextStyle { Italic = true });
+
+    /// <summary>Adds text that is code, and a link where "url" is not null.</summary>
+    internal void AddCode(string text, TextStyle? textStyle, string? url = null) => Inlines.Add(new Inline(InlineKind.Text, text, textStyle, url) { IsCode = true });
 
     /// <summary>Adds text that is a link to a web address, blue and underlined unless a style is given.</summary>
     /// <param name="text">The text that is shown.</param>

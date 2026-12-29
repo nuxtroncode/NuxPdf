@@ -472,6 +472,32 @@ public static class GuideTests
             var page = PageContent.Of(run.Open("layout.pdf").Pages[1]);
             True(page.Texts.Any(text => text.Value == "Table, rows 32 to 33 of 33"), "the name of the table");
         },
+        ["MarkdownAnswer"] = run =>
+        {
+            Equal("", run.Printed["MarkdownAnswer"], "warnings");
+            string tags = TagTree.Of(run.Open("monthly-report.pdf"));
+            Assert.StartsWith("Document[H1[\"Monthly report\"] H2[\"Bicycle hire in June\"] P[", tags);
+            Assert.Contains("] H3[\"What to do next\"] L[LI[Lbl[\"1.\"] LBody[P[\"Order ten more bicycles:\"] L[LI[Lbl[\"•\"] LBody[P[\"six for the old town\"]]] LI[", tags);
+            True(PageContent.Of(run.Open("monthly-report.pdf").Pages.Single()).Lines is { Count: > 2 } lines && lines.TrueForAll(line => line.Y1 == line.Y2), "lines beneath the rows alone");
+        },
+        ["MarkdownFromACustomer"] = run =>
+        {
+            Equal(2, run.Printed["MarkdownFromACustomer"].Split('\n', StringSplitOptions.RemoveEmptyEntries).Count(line => line.StartsWith("MarkdownLeftOut: ")), "warnings");
+            var pdf = run.Open("delivery-note.pdf");
+            string tags = TagTree.Of(pdf);
+            True(!tags.Contains("alert") && tags.Contains("P[\"Our plan of the site: plan\"]"), tags);
+            Equal(1, pdf.Pages.Single().Dictionary.GetArray("Annots")!.Count, "links");
+        },
+        ["MarkdownWithSigns"] = run => Equal("Document[L[LI[Lbl[\"•\"] LBody[P[\"✓ The invoice is paid\"]]] LI[Lbl[\"•\"] LBody[P[\"⚠ The address is new → ask the customer\"]]]]]",
+            TagTree.Of(run.Open("checked.pdf")), "the tags"),
+        ["MarkdownWithALook"] = run =>
+        {
+            string tags = TagTree.Of(run.Open("manual.pdf"));
+            True(tags.StartsWith("Document[Figure[") && tags.Contains("BlockQuote[P[\"Call us before"), tags);
+            var texts = PageContent.Of(run.Open("manual.pdf").Pages.Single()).Texts;
+            Near(72 + 24, texts.Single(text => text.Value.StartsWith("Call us")).X, "the indent of the style Quote");
+            Near(8, texts.Single(text => text.Value.StartsWith("retries")).Size, "the size of the style Code");
+        },
         ["LayoutBoxes"] = run => True(run.Printed["LayoutBoxes"].StartsWith("The table goes from page 1 to page 2, "), run.Printed["LayoutBoxes"]),
         ["HeadingsAndParagraphs"] = run => Pages(run, "text.pdf", 1),
         ["MarkedText"] = run =>

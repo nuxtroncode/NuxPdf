@@ -148,6 +148,12 @@ public enum LayoutWarningKind
     /// </summary>
     ImageIncomplete = 18,
     /// <summary>
+    /// A text given to <see cref="BlockContainer.AddMarkdown"/> has tags of HTML, a comment or a script, a picture that the program gave none for, a link that is not made one, an address that no link uses, or
+    /// lists and quotations too deep in one another. The message has the first of them, how many there are and what became of them. Given once for each of these kinds in a text, on the page where the
+    /// first of them would be. <see cref="LayoutWarning.Source"/> is the <see cref="BlockContainer"/> that the text was added to.
+    /// </summary>
+    MarkdownLeftOut = 19,
+    /// <summary>
     /// <see cref="Document.Hyphenation"/> has patterns, and no text of the document is in a language they are for, so no word was divided. Most often
     /// <see cref="Document.Language"/> was not set. Given once, on page 1.
     /// </summary>
@@ -199,6 +205,7 @@ public sealed class LayoutWarning : IEquatable<LayoutWarning>
     /// <see cref="LayoutWarningKind.BarcodeTooSmall"/> the <see cref="QrCodeBlock"/> or the <see cref="BarcodeBlock"/>, for
     /// <see cref="LayoutWarningKind.ChartIncomplete"/> the <see cref="Chart"/>, for
     /// <see cref="LayoutWarningKind.ImageIncomplete"/> the <see cref="ImageBlock"/>, for
+    /// <see cref="LayoutWarningKind.MarkdownLeftOut"/> the <see cref="BlockContainer"/> that the text was added to, for
     /// <see cref="LayoutWarningKind.FootnoteOnLaterPage"/> the <see cref="Paragraph"/> with the mark. For
     /// <see cref="LayoutWarningKind.MissingCharacter"/>, <see cref="LayoutWarningKind.RightToLeftText"/> and
     /// <see cref="LayoutWarningKind.MissingBookmark"/> it is null.

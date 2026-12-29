@@ -117,6 +117,8 @@ public static class DescriptionExampleTests
         [nameof(DescriptionExamples.NewSideBySide)] = ("side-by-side.pdf", "", pdf => TagTree.Of(pdf) == "Document[Div[P[\"Ann Example 1 Mill Lane Springfield\"]] Div[P[\"Invoice 42 13 January 2027\"]]]"),
         [nameof(DescriptionExamples.AddHeatMap)] = ("visitors.pdf", "", pdf => Texts(pdf).Select(text => text.Value).SequenceEqual(["Visitors by hour", "9", "10", "Monday", "12", "31", "Tuesday", "8"])),
         [nameof(DescriptionExamples.AddKeepTogether)] = ("agreement.pdf", "", pdf => Texts(pdf).Select(text => text.Value).SequenceEqual(["Both sides have read this agreement.", "Place, date and signature"])),
+        [nameof(DescriptionExamples.AddMarkdown)] = ("summary.pdf", "", pdf => TagTree.Of(pdf) == "Document[H1[\"Summary\"] P[\"Sales grew in all three regions:\"] "
+            + "Table[TR[TH[\"Region\"] TH[\"Sales\"]] TR[TD[\"North\"] TD[\"1,200\"]] TR[TD[\"South\"] TD[\"950\"]]]]"),
         [nameof(DescriptionExamples.AddWaterfallChart)] = ("cash.pdf", "", pdf => Texts(pdf).Select(text => text.Value).Order(StringComparer.Ordinal).SequenceEqual(["+31,500", "-6,200", "48,200", "73,500", "Cash in March, in dollars", "Opening balance", "Rent", "Sales", "Total"])),
     };
 

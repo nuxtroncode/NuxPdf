@@ -460,6 +460,31 @@ public static class HyphenationTests
         Assert.Contains("- | ", Seen(doc));
     }
 
+    /// <summary>Code of a Markdown text is known to be code, whatever its font: no hyphen is put into it, also where the program asks for words to be divided.</summary>
+    [Fact]
+    public static void CodeOfAMarkdownTextIsNeverDivided()
+    {
+        string With(string text, string fits = "sa ne talomi-")
+        {
+            var (doc, _) = Made("", fits);
+            doc.Styles.Add("Code").Font = PdfFontFamily.Arimo;
+            doc.Sections[0].Blocks.Clear();
+            foreach (var block in doc.Sections[0].AddMarkdown(text))
+            {
+                if (block is Paragraph p) p.Hyphenate = true;
+                else if (block is SideBySide code) (code.Boxes[0].Padding, ((Paragraph)code.Boxes[0].Blocks[0]).Hyphenate) = (0, true);
+            }
+            return Seen(doc);
+        }
+        Equal("sa ne talomi- | kerusa sa", With("sa ne talomikerusa sa"), "text");
+        Equal("sa ne | talomikerusa | sa", With("sa ne `talomikerusa` sa"), "code within a line");
+        Equal("sa ne | (talomikeru) | sa", With("sa ne (`talomi`keru) sa"), "a word that is code in a part");
+        Equal("sa ne | talomikerusa | sa", With("```\nsa ne talomikerusa sa\n```"), "a block of code");
+        // The word after it is divided again. One that has no room at all is cut, and shows no hyphen that is not in the code.
+        Equal("talomikerusa ne talomi- | kerusa sa", With("`talomikerusa` ne talomikerusa sa", "talomikerusa ne talomi-"), "text after code");
+        True(With("`talomikerusa`", "talomi-") is var cut && cut.Contains(" | ") && !cut.Contains('-') && cut.Replace(" | ", "") == "talomikerusa", cut);
+    }
+
     [Fact]
     public static void AWordThatWouldBeCutIsDividedWhereverItIs()
     {
@@ -718,6 +743,9 @@ public static class HyphenationTests
         doc.Sections[0].AddHeading("ne");
         doc.Sections[0].AddParagraph("lo").Language = "en-GB";
         string rtf = doc.ToRtf();
+        doc.Sections[0].AddMarkdown("```\ntalomikerusa\nsa\n```");
+        Equal(3, doc.ToRtf().Split("\\hyphpar0").Length - 1, "a block of code is not divided either;");
+        doc.Sections[0].Blocks.RemoveAt(doc.Sections[0].Blocks.Count - 1);
         Assert.Contains("\\deflang1031\n", rtf);
         Assert.Contains("\\hyphauto1", rtf);
         Assert.Contains("talomikerusa", rtf);

@@ -570,4 +570,23 @@ public static class DescriptionExamples
         doc.Save("agreement.pdf");
         #endregion
     }
+
+    public static void AddMarkdown()
+    {
+        #region Example
+        // using NuxPdf.Layout;
+        var doc = new Document();
+        var section = doc.AddSection();
+        section.AddHeading("Summary");
+        section.AddMarkdown("""
+            Sales grew in **all three** regions:
+
+            | Region | Sales |
+            |--------|------:|
+            | North  | 1,200 |
+            | South  |   950 |
+            """, headingLevel: 2);
+        doc.Save("summary.pdf");
+        #endregion
+    }
 }

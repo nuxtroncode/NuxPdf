@@ -14,6 +14,7 @@ One page for each task. Every program on these pages is whole, and the tests of 
 - [Good documents](good-documents.md): what an invoice, a report, a letter, a price list and other common kinds need and what is easily forgotten, and three designed looks to start from.
 - [Rebuild a PDF from an example](rebuild-from-an-example.md): give an assistant a PDF, a screenshot or a photo, and have it write the code for your own data. A side bar beneath a table that grows.
 - [Text and paragraphs](text-and-paragraphs.md): headings, bold and italic text, alignment, indents, spacing, borders around a paragraph, lists, links, tab stops and named styles, text struck through or marked with a color, and text that ends with "…" after a number of lines.
+- [Markdown](markdown.md): put a text written in Markdown into a document, such as the answer of an AI assistant or what a customer typed, and what is left out of it.
 - [Tables](tables.md): columns, a table from a list of objects, header rows that repeat on every page, borders and colors, cells that span, rows of an exact height, tables over many pages, sums carried forward, boxes side by side that are no table, and round corners.
 - [Page size, margins, headers and footers](page-setup.md): paper size, landscape pages, margins, headers and footers with page numbers, others on the first, the last or even pages, blocks that stay together on a page, and sections.
 - [Images](images.md): PNG and JPEG pictures from a file, a stream or bytes, with the description a screen reader needs. Photos made smaller for a small file.

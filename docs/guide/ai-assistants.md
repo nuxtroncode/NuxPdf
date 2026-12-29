@@ -30,8 +30,7 @@ beside the assembly. A few lines compile and do something you did not mean: see 
 3. **Ask only where the answer changes what the PDF says** and the project does not give it. At most three questions, in one
    message, each with the answer you suggest, so that "yes" is enough: "Are members who have left in the list? I suggest no."
 4. **Do not wait when the work can go on.** Make a first version, and ask beside it. What you do not know, such as the sender, a date or a total, stands
-   on the page as `[Company name]`, in square brackets, and rows you made up say "Sample". Keep them together in the code. Outside such
-   rows never invent a tax number, bank details, a price, a person or a condition: it looks real.
+   on the page as `[Company name]`, in square brackets, and rows you made up say "Sample". Keep them together in the code. Outside such rows never invent a tax number, bank details, a price, a person or a condition: it looks real.
 5. **Look at every page as a picture** before you show it, and correct what you see: see "Checking" below.
 6. **End with a few lines:** what you assumed, which placeholders are left, and two or three changes that would help. Offer once
    to write lasting choices (logo, colors, paper, company details) into the project's `AGENTS.md` or `CLAUDE.md`, if the user agrees.
@@ -282,6 +281,7 @@ without a form (`pdf.Form` is `null`), and a `/` in a file name made from a name
 | Make a PDF in the browser (Blazor WebAssembly), where passwords and signing do not work | [Blazor WebAssembly](blazor-webassembly.md) |
 | Share fonts, images and documents between threads or requests; see what stands where on each page (`doc.GetLayout()`, `doc.ShowLayout`) | [How NuxPdf works](how-nuxpdf-works.md) |
 | Headings, bold and italic, a line through text (`Strikethrough`), a color behind words (`Highlight`), text that ends with "…" after so many lines (`MaxLines`), words divided at the end of a line (`doc.Hyphenation`; the user has to bring the patterns), a paragraph in another language (`Language`), alignment, lists, links, footnotes (`AddFootnote`), tab stops, borders around a paragraph, named styles (`doc.Styles`) | [Text and paragraphs](text-and-paragraphs.md) |
+| Text that is Markdown already, such as the answer of a model or what a customer typed (`section.AddMarkdown(text, headingLevel: 2)`): write no reader of your own; look at its length first, and read `doc.Warnings` | [Markdown](markdown.md) |
 | A table from a list of objects, column widths, borders and colors, cells that span, rows of an exact height, long tables, a sum carried forward from page to page (`AddCarriedForwardRow`), rows kept together, boxes side by side (`AddSideBySide`), round corners (`CornerRadius`), a gradient (`BackgroundEnd`), badges, title bands | [Tables](tables.md) |
 | Paper size, landscape, margins, headers, footers, page numbers, also i, ii, iii and A-1, sections, a page break only where little room is left (`AddPageBreak(unlessRoomFor: 200)`), blocks that stay on one page such as signatures (`AddKeepTogether`) | [Page size, margins, headers and footers](page-setup.md) |
 | Pictures from a file, a stream or bytes, photos in reports and letters made smaller when saving (`doc.MaxImageResolution = 200`) | [Images](images.md) |

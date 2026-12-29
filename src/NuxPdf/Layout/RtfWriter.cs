@@ -636,7 +636,7 @@ internal sealed class RtfWriter
         sb.Append("\\pard\\plain").Append(Place(depth));
         // The language of the text, by which a word processor chooses its own dictionary, and whether it divides words.
         if (format.Language != null && RtfLanguage(format.Language) is { } language) sb.Append("\\lang").Append(language);
-        if (Hyphenates && !(format.Hyphenate && _doc.PatternsFor(format.Language) != null && RtfLanguage(format.Language ?? _doc.Language) != null)) sb.Append("\\hyphpar0");
+        if (Hyphenates && !(format.Hyphenate && !IsAllCode(p) && _doc.PatternsFor(format.Language) != null && RtfLanguage(format.Language ?? _doc.Language) != null)) sb.Append("\\hyphpar0");
         // The paragraph is written in the style it was given, by the number of that style, and with the
         // outline level it has, which makes it a heading for the word processor. A paragraph that was given
         // its level by hand, or has it from the base style, is written as it always was: in the heading style
@@ -800,6 +800,9 @@ internal sealed class RtfWriter
     /// </summary>
     private bool Hyphenates => _hyphenates ??= _doc.Hyphenates && _doc.Hyphenation.Any(static patterns => patterns != null && RtfLanguage(patterns.Language) != null);
     private bool? _hyphenates;
+
+    /// <summary>Whether a paragraph is a block of code of a Markdown text. RTF can keep only whole paragraphs from being divided, not a word in one.</summary>
+    private static bool IsAllCode(Paragraph p) => p.Inlines.Exists(static inline => inline.IsCode) && p.Inlines.TrueForAll(static inline => inline.IsCode || inline.Kind != InlineKind.Text);
 
     /// <summary>The number that RTF has for a language, or null where there is none, as in a program without cultures.</summary>
     private static int? RtfLanguage(string? language)

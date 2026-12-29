@@ -77,6 +77,8 @@ internal sealed class LayoutContext
     /// shares it. A table that is laid out again has new elements, and a program can add one paragraph in several places.
     /// </summary>
     public Dictionary<(PdfStructureElement Parent, Block Item), PdfStructureElement> Lists = new();
+    /// <summary>The tags of the items and quotations that a block was in when it was laid out last beneath that parent, for the block after it: see <see cref="LayoutEngine.TagsOf"/>.</summary>
+    public readonly Dictionary<(PdfStructureElement Parent, Block Block), GroupTags> Groups = new();
     /// <summary>
     /// The words of this pass that are the page count of a run (CountOf) or a page reference to Target. Where the passes
     /// do not settle, the last one writes into them the numbers it came to: of a number that was cut, the characters from From to To, or to its end.
@@ -95,6 +97,9 @@ internal sealed class LayoutContext
     /// there is none. Here and not in the cell or the line: one more field in either makes every table slower, by a twentieth.
     /// </summary>
     public Dictionary<LineFragment, CutWord>? CutLines;
+
+    /// <summary>What a Markdown text had that is not in the document, by the first line of the paragraph that says so. Null while there is none.</summary>
+    public Dictionary<LineFragment, List<MarkdownLeftOut>>? LeftOut;
 
     /// <summary>
     /// The pieces of blocks that are to stay on one page (<see cref="LayoutEngine.NoteKept"/>), with the group these are: where they are drawn on
@@ -416,6 +421,17 @@ internal sealed class RenderContext
         }
     }
 
+    /// <summary>See <see cref="LayoutContext.LeftOut"/>.</summary>
+    public Dictionary<LineFragment, List<MarkdownLeftOut>>? LeftOut;
+    private HashSet<MarkdownLeftOut>? _toldOf;
+    /// <summary>Gives the warnings of a line that is drawn, each once, also where the line is on every page.</summary>
+    public void WarnOfLeftOut(LineFragment line)
+    {
+        if (!LeftOut!.TryGetValue(line, out var left)) return;
+        foreach (var one in left)
+            if ((_toldOf ??= new(ReferenceEqualityComparer.Instance)).Add(one)) Warnings.Add(new LayoutWarning(LayoutWarningKind.MarkdownLeftOut, one.Message, PageNumber, one.Source));
+    }
+
     /// <summary>See <see cref="LayoutContext.CutLines"/>.</summary>
     public Dictionary<LineFragment, CutWord>? CutLines;
     private HashSet<(Table, int Column, int Span)>? _cut;
@@ -467,6 +483,9 @@ internal sealed class RenderContext
         _outlineStack.Add((level, item));
     }
 }
+
+/// <summary>The tags of an item of a list or of a quotation: the L of the list, the Lbl for the marker of the innermost item, and what the blocks go into.</summary>
+internal sealed record GroupTags(BlockGroup Group, PdfStructureElement? List, PdfStructureElement? Label, PdfStructureElement Content, GroupTags? Outer);
 
 /// <summary>An indivisible piece of laid-out content: a line of text, a table row, an image.</summary>
 internal abstract class Fragment
@@ -939,6 +958,8 @@ internal class Piece
     /// <summary>For the hyphen that is drawn inside a link, which is no part of the link's area: the link.</summary>
     public Inline? HyphenOf;
     public double Width, X;
+    /// <summary>For the marker of a list: whether it is drawn as a box, with a tick or without, as few fonts have these characters.</summary>
+    public bool IsCheckbox;
     /// <summary>The kerning between this piece and the one before it in its run, in points. It is not part of <see cref="Width"/>.</summary>
     public double Kern;
     /// <summary>The letter spacing behind its last letter, which <see cref="Width"/> has in it. It is not seen where the piece ends a line, a line under text, or a band.</summary>
@@ -1134,6 +1155,7 @@ internal sealed class LineFragment : Fragment
         if (rc != null)
         {
             if (OnPage != null) (Pieces, SpaceExtra) = OnPage(rc.ShownNumber);
+            if (rc.LeftOut != null) rc.WarnOfLeftOut(this);
             if (!rc.TextOffPaper && rc.Clip is null && y + Baseline > g.Page.Height + 0.01)
                 rc.TextOffPaper = Marker != null || Pieces.Exists(piece => !piece.IsBlank);
             if (AnchorKeys != null && !rc.Repeated) foreach (var key in AnchorKeys)
@@ -1151,8 +1173,13 @@ internal sealed class LineFragment : Fragment
         bool allMoved = MovedAsAWhole;
         if (Marker != null)
         {
-            g.Tag(MarkerTag ?? Tag);
-            g.DrawString(Marker.Text, Marker.Font, Marker.Style.Color, x + Marker.X, y + Baseline - (allMoved ? Pieces[0].Style.Rise : 0));
+            double markerX = x + Marker.X, markerY = y + Baseline - (allMoved ? Pieces[0].Style.Rise : 0);
+            if (Marker.IsCheckbox) g.DrawCheckbox(Marker.Text, Marker.Text == Paragraph.Checked, Marker.Font, Marker.Style.Color, markerX, markerY, Marker.Width, MarkerTag ?? Tag);
+            else
+            {
+                g.Tag(MarkerTag ?? Tag);
+                g.DrawString(Marker.Text, Marker.Font, Marker.Style.Color, markerX, markerY);
+            }
         }
         bool tagged = rc?.Tagged == true;
         bool struck = false;
@@ -2203,7 +2230,7 @@ internal sealed class RowFragment : TableRowsFragment
     private string Named(RenderContext rc, int page, bool first = false)
     {
         string text = TextStart();
-        if (Boxes != null) return $"{(first ? "The" : "the")} row of boxes in {Where(rc)} on page {page}" + (text.Length == 0 ? "" : $", the one that begins \"{text}\",");
+        if (Boxes != null) return $"{(first ? "The" : "the")} {(Boxes.IsCode ? "block of code" : "row of boxes")} in {Where(rc)} on page {page}" + (text.Length == 0 ? "" : $", the one that begins \"{text}\",");
         string row = RowNumber > 0 ? $"{(first ? "Row" : "row")} {RowNumber} (header rows counted)" : $"{(first ? "The" : "the")} {(RowNumber == CarriedRows.Forward ? "carried" : "brought")} forward row";
         return $"{row} of a table in {Where(rc)} on page {page}" + (text.Length == 0 ? "" : $", the row that begins \"{text}\",");
     }
@@ -2238,7 +2265,10 @@ internal sealed class RowFragment : TableRowsFragment
         var (table, column, span) = (cut.Column.Table, cut.Column.Column, cut.Column.Span);
         // Rounded up, so that the width named is enough.
         string enough = Points(Math.Ceiling(cut.Column.Needed * 100 - 0.0001) / 100);
-        rc.Warnings.Add(new LayoutWarning(LayoutWarningKind.ColumnTooNarrow, table.Boxes != null
+        rc.Warnings.Add(new LayoutWarning(LayoutWarningKind.ColumnTooNarrow, table.Boxes is { IsCode: true }
+            ? $"\"{cut.Text}\" in a block of code in {Where(rc)} on page {rc.PageNumber}{TableStart(table)} is wider than there is room for, " +
+            $"so it was cut in two after \"{cut.Start}\" and goes on in the next line. The block is {Points(cut.Column.Width)} points wide; {enough} points have room for each word and number that was cut there."
+            : table.Boxes != null
             ? $"\"{cut.Text}\" in box {SideBySide.NumberOf(column)} of a row in {Where(rc)} on page {rc.PageNumber}{TableStart(table)} is wider than the box has room for, " +
             $"so it was cut in two after \"{cut.Start}\" and goes on in the next line. The box is {Points(cut.Column.Width)} points wide; {enough} points have room for each word and number that was cut there."
             : $"\"{cut.Text}\" in {(span == 1 ? $"column {column}" : $"a cell across columns {column} to {column + span - 1}")} of a table in {Where(rc)} on page {rc.PageNumber}{TableStart(table)} is wider than its cell, " +
@@ -2261,7 +2291,9 @@ internal sealed class RowFragment : TableRowsFragment
         if (Source is null) return;
         if (WidthFault is { Column: 0 } narrowed) WarnOfWidth(rc, narrowed.Table, narrowed.Width, narrowed.Room);
         else if (WidthFault is { } without)
-            rc.Warn(LayoutWarningKind.ColumnWithoutRoom, without.Table.Reported, page => Boxes?.BoxList[SideBySide.NumberOf(without.Column) - 1].Padding is > 0 and var padding && without.Width >= 1
+            rc.Warn(LayoutWarningKind.ColumnWithoutRoom, without.Table.Reported, page => Boxes is { IsCode: true }
+                ? $"A block of code in {Where(rc)} on page {page}{TableStart(without.Table)} has {Points(without.Width)} points, which is too little for its content: the content runs over the edge."
+                : Boxes?.BoxList[SideBySide.NumberOf(without.Column) - 1].Padding is > 0 and var padding && without.Width >= 1
                 ? $"Box {SideBySide.NumberOf(without.Column)} of a row in {Where(rc)} on page {page}{TableStart(without.Table)} is {Points(without.Width)} points wide, and its padding of {Points(padding)} points on each side " +
                 $"leaves its content no room: the content runs over the edge of the padding. Give the box a smaller {nameof(Box.Padding)}, or more width."
                 : Boxes != null
@@ -2316,7 +2348,7 @@ internal sealed class RowFragment : TableRowsFragment
     private void WarnOfTextOffPaper(RenderContext rc, double room) =>
         rc.Warn(LayoutWarningKind.RowTallerThanPage, (object?)Boxes ?? Source!, page => Boxes != null
             ? $"{Named(rc, page, first: true)} has text beneath the bottom edge of the paper: the page has room for {Points(room)} points of the row, " +
-            $"which is too little for a line of text with the padding and the space above it. Give the boxes a smaller {nameof(Box.Padding)}, or give the page more room: a taller page, or smaller margins, header or footer."
+            $"which is too little for a line of text with the padding and the space above it. {(Boxes.IsCode ? "Give" : $"Give the boxes a smaller {nameof(Box.Padding)}, or give")} the page more room: a taller page, or smaller margins, header or footer."
             : $"{Named(rc, page, first: true)} has text beneath the bottom edge of the paper: the page has room for {Points(room)} points of the row, " +
             $"which is too little for a line of text with the padding and the space above it. The cells of the table have a padding of {Points(Padding)} points. " +
             $"Give the table, or a table inside its cells, a smaller {nameof(Table.CellPadding)}, or give the page more room: a taller page, or smaller margins, header or footer.");
@@ -2466,7 +2498,7 @@ internal static partial class LayoutEngine
     {
         // A table cell holding one plain paragraph carries its text directly; an extra P element per
         // cell would double the size of the structure tree of large tables for no benefit.
-        if (mergeSingleParagraph && blocks.Count == 1 && blocks[0] is Paragraph only && string.IsNullOrEmpty(only.ListMarker) && ctx.Styles.HeadingOf(only) is (0, null))
+        if (mergeSingleParagraph && blocks.Count == 1 && blocks[0] is Paragraph only && string.IsNullOrEmpty(only.ListMarker) && only.Group is null && ctx.Styles.HeadingOf(only) is (0, null))
             return LayoutParagraph(only, width, ctx, style, ctx.Tagged ? parent : null, null, alignOverride, tagIsParent: true);
         var result = new List<Fragment>();
         List<int>? ends = null;
@@ -2695,12 +2727,41 @@ internal static partial class LayoutEngine
         return made;
     }
 
+    /// <summary>
+    /// The tags that a block is put into which is in items of lists and in quotations. Those that the block before it is in too are the same ones, so that all blocks
+    /// of an item are in its LBody, and all items of a list, also of one in an item, in its L. Where something else was put between them, new ones begin.
+    /// </summary>
+    private static GroupTags TagsOf(BlockGroup group, GroupTags? before, PdfStructureElement parent)
+    {
+        PdfStructureElement? list = null;
+        for (var tags = before; tags != null; tags = tags.Outer)
+            if (tags.Group == group) return tags;
+            else if (group.List != null && tags.Group.List == group.List) list = tags.List;
+        var outer = group.Outer is null ? null : TagsOf(group.Outer, before, parent);
+        parent = outer?.Content ?? parent;
+        if (group.List is null) return new(group, null, outer?.Label, parent.AddChild("BlockQuote"), outer);
+        list ??= parent.AddChild("L");
+        var item = list.AddChild("LI");
+        return new(group, list, item.AddChild("Lbl"), item.AddChild("LBody"), outer);
+    }
+
+    /// <summary>How far from the left a block in an item or a quotation starts at most: a text from outside may have any number of them in one another, in a narrow cell too.</summary>
+    private static double MostIndent(double width) => Math.Max(width / 2, width - 72);
+
     private static List<Fragment> LayoutAny(Block block, double width, LayoutContext ctx, ResolvedStyle style, PdfStructureElement? parent, Block? previous, TextAlignment? alignOverride)
     {
         if (!ctx.Tagged) parent = null;
+        PdfStructureElement? markerTag = null;
+        if (parent != null && block.Group is { } group)
+        {
+            while (previous is KeptBlocks { Content.BlockList: [.., var inner] }) previous = inner;
+            var tags = TagsOf(group, previous is null ? null : ctx.Groups.GetValueOrDefault((parent, previous)), parent);
+            ctx.Groups[(parent, block)] = tags;
+            (parent, markerTag) = (tags.Content, tags.Label);
+        }
         switch (block)
         {
-            case Paragraph p: return LayoutParagraph(p, width, ctx, style, parent, previous, alignOverride);
+            case Paragraph p: return LayoutParagraph(p, width, ctx, style, parent, previous, alignOverride, label: markerTag);
             case FormField field:
             {
                 double size = field.TextStyle.ApplyTo(style).Size, before = ctx.FieldRoom;
@@ -2719,15 +2780,19 @@ internal static partial class LayoutEngine
                 return made;
             }
             case Table t: return LayoutTable(t, width, ctx, style, parent);
-            case SideBySide side: return LayoutTable(side.AsTable(), width, ctx, style, parent);
+            case SideBySide side:
+                var boxes = side.AsTable();
+                // The first box of indented code is its indent.
+                if (side.Group != null && boxes.ColumnList is [{ Width: { } indent } empty, ..]) empty.Width = Math.Min(indent, MostIndent(width));
+                return LayoutTable(boxes, width, ctx, style, parent);
             case TextFrame tf: return new List<Fragment> { LayoutFrame(tf, width, ctx, style, parent) };
             case TableOfContents toc: return LayoutToc(toc, width, ctx, style, parent);
             // Only the text of a section has pages to look for room on.
             case PageBreak { UnlessRoomFor: { } needed }: return ctx.InCell || ctx.InFurniture || double.IsPositiveInfinity(ctx.ImageRoom) ? [] : [new RoomFragment(needed)];
             case PageBreak: return new List<Fragment> { new GapFragment { IsPageBreak = true } };
             case KeptBlocks kept:
-                var group = new KeptGroup(kept.Content, ctx.KeptIn.GetValueOrDefault(kept));
-                foreach (var one in kept.Content.BlockList) ctx.KeptIn[one] = group;
+                var together = new KeptGroup(kept.Content, ctx.KeptIn.GetValueOrDefault(kept));
+                foreach (var one in kept.Content.BlockList) ctx.KeptIn[one] = together;
                 return LayoutBlocks(kept.Content.BlockList, width, ctx, style, parent, alignOverride, previous: previous);
             case Spacer s:
             {
@@ -3067,7 +3132,7 @@ internal static partial class LayoutEngine
                     string? marks = i == text.Length && inline.Kind == InlineKind.Text ? MarksAfter(p, ref n, ref taken, style, inline, baseStyle) : null;
                     // Only now, with its marks: how many of them were taken is counted in the text as it is.
                     word = divided ? word + marks : LineBreaks.WithoutHidden(word + marks);
-                    if (word.Length > 0) yield return new Token(TokenKind.Word, word, style, LinkOf(inline), target, inline.Kind);
+                    if (word.Length > 0) yield return new Token(TokenKind.Word, word, style, LinkOf(inline), target, inline.Kind, IsCode: inline.IsCode);
                     if (marks is not null) break;
                 }
             }
@@ -3137,9 +3202,10 @@ internal static partial class LayoutEngine
 
     // "besideMarker" is set by the method itself, where the marker of a list turned out to reach into the text of the
     // first line: that text starts after it.
-    public static List<Fragment> LayoutParagraph(Paragraph p, double width, LayoutContext ctx, ResolvedStyle inherited, PdfStructureElement? parent = null, Block? previous = null, TextAlignment? alignOverride = null, bool tagIsParent = false, bool besideMarker = false)
+    public static List<Fragment> LayoutParagraph(Paragraph p, double width, LayoutContext ctx, ResolvedStyle inherited, PdfStructureElement? parent = null, Block? previous = null, TextAlignment? alignOverride = null, bool tagIsParent = false, bool besideMarker = false, PdfStructureElement? label = null)
     {
         var format = ctx.Styles.FormatOf(p, inherited, alignOverride);
+        if (p.Group != null) format.LeftIndent = Math.Min(format.LeftIndent, MostIndent(width));
         var style = format.Text;
         var align = format.Alignment;
         // Border lines and their padding lie inside the indents and take their room from the text.
@@ -3209,7 +3275,8 @@ internal static partial class LayoutEngine
         if (p.ListMarker is { Length: > 0 } shown)
         {
             var font = style.Font.Fallback is null ? FontOf(style) : style.ToFont();
-            marker = new Piece { Text = shown, Style = style, Font = font, Width = font.MeasureWidth(shown) };
+            bool box = p.IsCheckbox && (shown == Paragraph.Checked || shown == Paragraph.Unchecked);
+            marker = new Piece { Text = shown, Style = style, Font = font, IsCheckbox = box, Width = box ? style.Size * 0.66 : font.MeasureWidth(shown) };
             // The marker stays in the indent, left of a border line on that side.
             marker.X = Math.Max(0, format.LeftIndent - marker.Width - style.Size * MarkerGap);
             // The spaces a marker ends with are not seen, and one that shows nothing is in nobody's way.
@@ -3886,7 +3953,7 @@ internal static partial class LayoutEngine
         if (!besideMarker && marker != null && lines[0].Pieces.Find(static pc => pc.Style.Underline || (pc.IsTab ? pc.Leader != TabLeader.None : !pc.IsSpace)) is { } first && first.X < clearOfMarker)
         {
             ctx.CutWords?.RemoveRange(cutsBefore, ctx.CutWords.Count - cutsBefore);
-            return LayoutParagraph(p, width, ctx, inherited, parent, previous, alignOverride, tagIsParent, besideMarker: true);
+            return LayoutParagraph(p, width, ctx, inherited, parent, previous, alignOverride, tagIsParent, besideMarker: true, label);
         }
 
         // Structure: list items become L > LI > (Lbl, LBody); everything else is a P or heading. A heading with a number is
@@ -3894,7 +3961,8 @@ internal static partial class LayoutEngine
         PdfStructureElement? tag = null, markerTag = null;
         if (parent != null)
         {
-            if (p.ListMarker is { Length: > 0 } && ParagraphStyleCollection.IsHeadingTag(format.StructureType))
+            if (label != null) (tag, markerTag) = (parent.AddChild(format.StructureType ?? "P"), label);
+            else if (p.ListMarker is { Length: > 0 } && ParagraphStyleCollection.IsHeadingTag(format.StructureType))
             {
                 tag = parent.AddChild(format.StructureType!);
                 markerTag = tag.AddChild("Lbl");
@@ -3915,6 +3983,7 @@ internal static partial class LayoutEngine
         }
 
         if (tag != null && format.Language != null) tag.Language = format.Language;
+        if (p.LeftOut != null) (ctx.LeftOut ??= new(ReferenceEqualityComparer.Instance))[lines[0]] = p.LeftOut;
         lines[0].Marker = marker;
         lines[0].MarkerTag = markerTag;
         foreach (var l in lines) l.Tag = tag;

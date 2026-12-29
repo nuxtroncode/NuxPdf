@@ -210,6 +210,64 @@ internal static class RandomDocuments
         }
     }
 
+    private static readonly string[] MarkdownParts =
+    [
+        "# ", "### ", "- ", "* ", "1. ", "7) ", "> ", ">", "    ", "  ", "\t", "\n", "\n", "\n\n", "\n\n", "```\n", "~~~\n", "---\n", "===\n", "**", "*", "_", "__", "`", "``", "[", "](", "](https://example.com/a)", "][a]", "]", ")", "![", "![logo](logo)", "\n\n![A picture](logo)\n\n",
+        "[a]: https://example.com 'x'\n", "<https://example.com>", "<b>", "</b>", "<br>", "<div>\n", "<!-- ", "-->", "<a href='", "&amp;", "&#x202E;", "&#0;", "\\", "\\\n", "  \n", "|", "| a | b |\n|---|:-:|\n", "|---|\n", "| c |\n", "\r\n", "\r", "\0", "\u00AD", "\uD83D\uDE00", "\uD83D", "\uDE00", "\u0301", "\u05D0",
+        "<p>", "</td><td>", "<name>", "</script>", "<script>", "~~", "- [ ] ", "- [x] ", "[Note]: ", "[a]: <", "|`a|b`|", "(javascript:alert(1))", "](file:///etc/passwd)", "a very long word" , "Wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww", "text ", "text ", "and more words ", "1", "a", " ",
+    ];
+
+    /// <summary>A text of signs that mean something in Markdown, in any order: some lines that are sound and many that are not.</summary>
+    public static string Markdown(Random r)
+    {
+        var text = new StringBuilder();
+        for (int parts = 1 + r.Next(80); parts > 0; parts--)
+        {
+            string part = MarkdownParts[r.Next(MarkdownParts.Length)];
+            for (int times = r.Next(20) == 0 ? 1 + r.Next(40) : 1; times > 0; times--) text.Append(part);
+        }
+        return text.ToString();
+    }
+
+    /// <summary>The same, where each word is another one: "w0w", "w1w" and so on. A plain text has nothing that takes words out of the document.</summary>
+    public static string MarkdownWithNumberedWords(Random r, bool plain, out int words)
+    {
+        string[] parts = plain ? [.. MarkdownParts.Where(part => !part.Contains("<!--") && !part.Contains("<a ") && !part.Contains("](") && !part.Contains("]:") && !part.Contains("cript"))] : MarkdownParts;
+        var text = new StringBuilder();
+        words = 0;
+        for (int count = 1 + r.Next(80); count > 0; count--)
+            if (r.Next(3) == 0) text.Append('w').Append(words++).Append(r.Next(2) == 0 ? "w " : "w"); else text.Append(parts[r.Next(parts.Length)]);
+        return text.ToString();
+    }
+
+    /// <summary>Adds texts of <see cref="Markdown"/> to each section, wherever blocks can be: in the text, the header, a cell, a box, a frame and blocks that stay together. Returns the texts.</summary>
+    public static List<string> AddMarkdown(Document doc, Random r, PdfImage image)
+    {
+        var texts = new List<string>();
+        if (r.Next(3) == 0) doc.Styles.Add("Quote").LeftIndent = r.Next(100);
+        if (r.Next(3) == 0) doc.Styles.Add("Code").Size = 7;
+        foreach (var section in doc.Sections)
+            for (int k = 1 + r.Next(4); k > 0; k--)
+            {
+                BlockContainer to = section;
+                switch (r.Next(7))
+                {
+                    case 0: to = section.Header; break;
+                    case 1:
+                        var table = section.AddTable();
+                        for (int c = 1 + r.Next(4); c > 0; c--) table.AddColumn(r.Next(3) == 0 ? 10 + r.Next(90) : null);
+                        to = table.AddRow().AddCell();
+                        break;
+                    case 2: to = section.AddSideBySide().AddBox(r.Next(2) == 0 ? 60 + r.Next(200) : null); break;
+                    case 3: to = section.AddTextFrame(r.Next(300), r.Next(300), r.Next(2) == 0 ? 80 + r.Next(200) : null).Content; break;
+                    case 4: to = section.AddKeepTogether(); break;
+                }
+                texts.Add(Markdown(r));
+                to.AddMarkdown(texts[^1], r.Next(8), r.Next(2) == 0 ? name => name == "logo" ? image : null : null);
+            }
+        return texts;
+    }
+
     /// <summary>What a row of <see cref="AddObjectTables"/> is made from.</summary>
     internal sealed record Item(string Name, int Count, decimal? Price, DateOnly Date, string? Note);
 

@@ -232,7 +232,7 @@ project, and do not write patterns yourself: tell the user which file is missing
   `Hyphenate = false` too.
 - **Never divided:** a text between two spaces that has a digit, `@`, `_`, `\`, `#` or `=` in it, or a dot between two letters, such as an address or the name of a file; words in
   capitals or with a capital inside, such as NASA and GmbH; and links that have room on a line. Text in a font whose letters are all equally wide, such as Cousine,
-  is taken for code and stays whole too, unless you set `Hyphenate = true` on its paragraph or style. A word with a soft hyphen is divided only there.
+  is taken for code and stays whole too, unless you set `Hyphenate = true` on its paragraph or style. Code in a [Markdown text](markdown.md) is never divided, whatever its font: what is wider than its line is cut without a hyphen. A word with a soft hyphen is divided only there.
 - Two letters at least stay before the hyphen and three go to the next line. `LettersBefore` and `LettersAfter` of the patterns change that.
 - At most two lines in a row end with a hyphen, and the last word of a paragraph stays whole, unless a line would be torn apart.
   In a narrow column of a language with long words, such as German, that happens, and more than two lines in a row end with a hyphen.
@@ -439,7 +439,7 @@ doc.Save("lists-and-links.pdf");
 ```
 
 - `AddBullet(text, level)` and `AddNumbered(number, text, level)` each add one item. You give the number
-  yourself. Level 0 is the outer list.
+  yourself. Level 0 is the outer list. For a text that has its lists in Markdown already, use [`AddMarkdown`](markdown.md).
 - The text of an item is indented by 18 points, and by 18 more for each level. The bullet or the number stands
   in that indent. At the usual size of 11 points, level 0 has room for numbers up to 99. A wider number
   pushes the first line of its text to the right; the lines beneath it stay at the indent. Larger
@@ -931,7 +931,7 @@ borders, tables with spans and borders, images, footnotes, links and bookmarks. 
 - **Shortened text.** `MaxLines` does nothing in RTF, which has no word for it: the whole text is shown.
 - **Divided words.** Where the document has patterns, the RTF asks the word processor to divide words itself, with its own dictionary for the language, so
   words can be divided elsewhere than in the PDF. It is not asked where RTF has no number for the language, nor in a program with `InvariantGlobalization`,
-  as .NET does not know those numbers then.
+  as .NET does not know those numbers then. It can divide a name in code that stands within a line of a Markdown text, but not a block of code.
 - **Warnings.** Writing RTF adds nothing to `doc.Warnings`: only laying out the PDF does. A bookmark that two
   paragraphs have is written once, where links lead in the PDF.
 - **Footnotes** are footnotes of the word processor, which numbers and places them. LibreOffice shows the numbers in

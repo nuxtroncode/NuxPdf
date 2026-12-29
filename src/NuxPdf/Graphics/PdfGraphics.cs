@@ -857,6 +857,27 @@ public sealed class PdfGraphics : IDisposable
         return 0;
     });
 
+    /// <summary>
+    /// Draws a box that stands on the baseline, with a tick or without. A reader of the file gets <paramref name="actual"/> in its place, by a space that is drawn
+    /// in the box: programs that take out the text look at text alone.
+    /// </summary>
+    internal void DrawCheckbox(string actual, bool ticked, PdfFont font, PdfColor color, double x, double y, double size, PdfStructureElement? element) => AsOne(() =>
+    {
+        // In a span of its own: some programs look for such a text in a span and nowhere else.
+        Tag(element);
+        AppendActualText(_sb.Append("/Span <<"), actual).Append(">> BDC\n");
+        DrawString(" ", font, color, x, y);
+        var pen = new PdfPen(color, Math.Max(0.5, size / 11));
+        DrawRectangle(pen, null, x, y - size, size, size);
+        if (ticked)
+        {
+            DrawLine(pen, x + size * 0.2, y - size * 0.5, x + size * 0.42, y - size * 0.25);
+            DrawLine(pen, x + size * 0.42, y - size * 0.25, x + size * 0.8, y - size * 0.77);
+        }
+        Op("EMC");
+        return 0;
+    });
+
     // A text string in UTF-16BE with its byte order mark, written in hexadecimal.
     private static StringBuilder AppendActualText(StringBuilder sb, string actual)
     {

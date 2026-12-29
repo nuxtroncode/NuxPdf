@@ -118,6 +118,7 @@ Each page of the guide is about one task, with whole programs that the tests run
 | Save to a stream, use NuxPdf in a web application, share objects between threads | [Saving](https://www.nuxpdf.com/docs/saving), [How NuxPdf works](https://www.nuxpdf.com/docs/how-nuxpdf-works) |
 | Make a PDF in the browser with Blazor WebAssembly | [Blazor WebAssembly](https://www.nuxpdf.com/docs/blazor-webassembly) |
 | Write text, lists, links and styles, mark or shorten text | [Text and paragraphs](https://www.nuxpdf.com/docs/text-and-paragraphs) |
+| Put a Markdown text into a document: the answer of an AI model, a customer's note | [Markdown](https://www.nuxpdf.com/docs/markdown) |
 | Make a table from a list of objects, or over many pages, or put boxes side by side | [Tables](https://www.nuxpdf.com/docs/tables) |
 | Set paper size, headers and footers, keep blocks on one page | [Page setup](https://www.nuxpdf.com/docs/page-setup) |
 | Use pictures, make photos smaller in the file, use your own fonts | [Images](https://www.nuxpdf.com/docs/images), [Fonts](https://www.nuxpdf.com/docs/fonts) |
@@ -144,6 +145,8 @@ charts other than bars, lines, areas, pies, rings, waterfalls, Gantt charts, hea
 - Chinese, Japanese and Korean need a font file of yours that has the characters.
 - A character the font does not have is drawn as a box or `?`, and `doc.Warnings` names it. Another font is tried only where you
   [give one](https://www.nuxpdf.com/docs/fonts#characters-from-another-font).
+- Of a [Markdown text](https://www.nuxpdf.com/docs/markdown), the tags of HTML are left out, and pictures come only from your program: `doc.Warnings` says what is
+  missing. Footnotes and formulas are not read.
 - Text shortened with `MaxLines` is not seen, but it is still in the file: this hides no secret.
 - Words are divided at the end of a line only where you put a soft hyphen (U+00AD), or once you
   [give the patterns of the language](https://www.nuxpdf.com/docs/text-and-paragraphs#divide-words-at-the-end-of-a-line): NuxPdf brings none along.

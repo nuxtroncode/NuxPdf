@@ -737,6 +737,7 @@ public sealed class Document
         Dictionary<LineFragment, CutWord>? cutLines;
         bool notInALanguage = false;
         Dictionary<object, KeptGroup>? kept;
+        Dictionary<LineFragment, List<MarkdownLeftOut>>? leftOut;
         Dictionary<object, PlacedBlock>? placed;
         for (int attempt = 0; ; attempt++)
         {
@@ -746,11 +747,13 @@ public sealed class Document
             // One by one: a tuple would hold them on in a place of its own.
             cutLines = null;
             kept = null;
+            leftOut = null;
             ctx.Placed = placed = report is null ? null : new(ReferenceEqualityComparer.Instance);
             pages = Paginate(ctx, guess, style, root, out landed, out counts);
             cutLines = ctx.CutLines;
             notInALanguage = ctx is { MissedPatterns: true, FoundPatterns: false };
             kept = ctx.KeptPieces;
+            leftOut = ctx.LeftOut;
             bool guessed = counts.SequenceEqual(guess);
             bool countStable = !ctx.UsedPageCount || guessed;
             // The usual case: only the footer shows the total. Redo just the footers instead of everything.
@@ -775,7 +778,7 @@ public sealed class Document
         }
 
         // Warnings are gathered here, where each fragment is drawn once, and not in the layout passes above.
-        var rc = new RenderContext { Pdf = pdf, Tagged = tagged, KnownPages = landed, CutLines = cutLines, KeptPieces = kept };
+        var rc = new RenderContext { Pdf = pdf, Tagged = tagged, KnownPages = landed, CutLines = cutLines, KeptPieces = kept, LeftOut = leftOut };
         // Only for this render: what is drawn on the document afterwards is listed in its own warnings alone.
         using var listed = pdf.ListTextWarnings((kind, message) => rc.Warnings.Add(new LayoutWarning(
             kind == PdfWarningKind.RightToLeftText ? LayoutWarningKind.RightToLeftText : LayoutWarningKind.MissingCharacter, message, rc.PageNumber, null)));
