@@ -240,8 +240,9 @@ public static class InvoiceTests
         ["elements in the name"] = (Xml("a<b>c</b>"), "The XML of the invoice has the element <b> where the name of its profile has to be "),
         ["too deep"] = (Xml(EN16931, string.Concat(Enumerable.Repeat("<a>", 101)) + string.Concat(Enumerable.Repeat("</a>", 101))), "elements nested more than 100 deep"),
         ["too large"] = (new byte[20_000_001], "has 20,000,001 bytes, and NuxPdf takes at most 20,000,000."),
-        ["windows-1252"] = (Encoding.Latin1.GetBytes(Text(EN16931, "<!-- Müller -->").Replace("UTF-8", "windows-1252", StringComparison.Ordinal)), "The XML of the invoice says that it is written in \"windows-1252\", an encoding that is not read here. Have the program that makes it write it as UTF-8."),
-        ["ISO-8859-15"] = (Encoding.Latin1.GetBytes(Text(EN16931).Replace("UTF-8", "ISO-8859-15", StringComparison.Ordinal)), "says that it is written in \"ISO-8859-15\", an encoding"),
+        // Encodings that do not exist: windows-1252 is read in a program that has registered it, as TextStringTests does for all tests of the run.
+        ["windows-1259"] = (Encoding.Latin1.GetBytes(Text(EN16931, "<!-- Müller -->").Replace("UTF-8", "windows-1259", StringComparison.Ordinal)), "The XML of the invoice says that it is written in \"windows-1259\", an encoding that is not read here. Have the program that makes it write it as UTF-8."),
+        ["ISO-8859-17"] = (Encoding.Latin1.GetBytes(Text(EN16931).Replace("UTF-8", "ISO-8859-17", StringComparison.Ordinal)), "says that it is written in \"ISO-8859-17\", an encoding"),
         ["the name in another part of the invoice"] = (Bytes(Text(EN16931).Replace("rsm:ExchangedDocumentContext", "rsm:ExchangedDocument", StringComparison.Ordinal)), "The XML of the invoice does not name its profile "),
         ["the context in another namespace"] = (Bytes(Text(EN16931).Replace("rsm:ExchangedDocumentContext", "ram:ExchangedDocumentContext", StringComparison.Ordinal)), "The XML of the invoice does not name its profile "),
         ["the parameter in another namespace"] = (Bytes(Text(EN16931).Replace("ram:GuidelineSpecified", "rsm:GuidelineSpecified", StringComparison.Ordinal)), "The XML of the invoice does not name its profile "),
