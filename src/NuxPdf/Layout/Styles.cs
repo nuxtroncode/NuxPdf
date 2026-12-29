@@ -46,6 +46,7 @@ public sealed class ParagraphStyle
     private double? _size, _spaceBefore, _spaceAfter, _lineSpacing, _lineHeight, _leftIndent, _rightIndent, _firstLineIndent, _padding;
     private PdfColor? _color;
     private double? _letterSpacing;
+    private int? _maxLines;
     private PdfColor? _highlight;
     private bool? _strikethrough, _bold, _italic, _underline, _keepWithNext, _pageBreakBefore, _widowControl;
     private TextAlignment? _alignment;
@@ -198,6 +199,10 @@ public sealed class ParagraphStyle
     public double? LetterSpacing { get => _letterSpacing; set => _letterSpacing = TextStyle.CheckLetterSpacing(Changed(value)); }
 
     // ---- paragraph ----
+
+    /// <summary>The most lines a paragraph of this style has, 1 or more: see <see cref="Paragraph.MaxLines"/>. Null (the default) takes it from the style this one is based on.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is below 1.</exception>
+    public int? MaxLines { get => _maxLines; set => _maxLines = Paragraph.CheckMaxLines(Changed(value)); }
 
     /// <summary>
     /// How the lines are aligned. A style that a paragraph in a table cell was given decides the alignment
@@ -722,7 +727,7 @@ public sealed class ParagraphStyleCollection : IReadOnlyCollection<ParagraphStyl
         public bool? KeepWithNext, PageBreakBefore, WidowControl;
         public Borders? Borders;
         public IReadOnlyList<TabStop>? TabStops;
-        public int? OutlineLevel;
+        public int? OutlineLevel, MaxLines;
         public PdfFontFamily? Font;
         public double? Size;
         public PdfColor? Color;
@@ -750,6 +755,7 @@ public sealed class ParagraphStyleCollection : IReadOnlyCollection<ParagraphStyl
             Borders ??= style.Borders;
             TabStops ??= style.TabStopsToRead.Count > 0 ? style.TabStopsToRead : style.TabStopsCleared ? NoTabStops : null;
             OutlineLevel ??= style.OutlineLevel;
+            MaxLines ??= style.MaxLines;
             if (!text) return;
             Font ??= style.Font;
             Size ??= style.Size;
@@ -787,6 +793,7 @@ public sealed class ParagraphStyleCollection : IReadOnlyCollection<ParagraphStyl
             Borders = ReferenceEquals(Borders, NoBorders) ? null : Borders,
             Padding = Padding ?? 0,
             TabStops = TabStops ?? NoTabStops,
+            MaxLines = MaxLines,
             OutlineLevel = outlineLevel,
             StyleOutlineLevel = OutlineLevel ?? 0,
             StructureType = structureType,
@@ -823,6 +830,7 @@ public sealed class ParagraphStyleCollection : IReadOnlyCollection<ParagraphStyl
             KeepWithNext = paragraph.OwnKeepWithNext,
             PageBreakBefore = paragraph.OwnPageBreakBefore,
             WidowControl = paragraph.OwnWidowControl,
+            MaxLines = paragraph.OwnMaxLines,
             Borders = paragraph.BordersSet ? paragraph.OwnBorders ?? NoBorders : null,
             TabStops = paragraph.TabStopList.Count > 0 ? paragraph.TabStopList : paragraph.TabStopsCleared ? NoTabStops : null,
         };
@@ -892,6 +900,7 @@ internal sealed class ParagraphFormat
     public bool KeepWithNext, PageBreakBefore, WidowControl;
     public Borders? Borders;
     public IReadOnlyList<TabStop> TabStops = Array.Empty<TabStop>();
+    public int? MaxLines;
     /// <summary>The level the paragraph has among the bookmarks and in a contents list; 0 when it is in neither.</summary>
     public int OutlineLevel;
     /// <summary>The outline level that the styles give, whatever the paragraph sets itself.</summary>

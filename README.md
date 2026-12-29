@@ -115,9 +115,9 @@ Each page of the guide is about one task, with whole programs that the tests run
 | Have an assistant write the program | [Describe your PDF](https://www.nuxpdf.com/docs/describe-your-pdf) |
 | Install NuxPdf and make a first PDF | [Getting started](https://www.nuxpdf.com/docs/getting-started) |
 | Save to a stream, use NuxPdf in a web application, share objects between threads | [Saving](https://www.nuxpdf.com/docs/saving), [How NuxPdf works](https://www.nuxpdf.com/docs/how-nuxpdf-works) |
-| Write text, lists, links and styles | [Text and paragraphs](https://www.nuxpdf.com/docs/text-and-paragraphs) |
+| Write text, lists, links and styles, mark or shorten text | [Text and paragraphs](https://www.nuxpdf.com/docs/text-and-paragraphs) |
 | Make a table from a list of objects, or over many pages, or put boxes side by side | [Tables](https://www.nuxpdf.com/docs/tables) |
-| Set paper size, headers and footers | [Page setup](https://www.nuxpdf.com/docs/page-setup) |
+| Set paper size, headers and footers, keep blocks on one page | [Page setup](https://www.nuxpdf.com/docs/page-setup) |
 | Use pictures, or your own fonts | [Images](https://www.nuxpdf.com/docs/images), [Fonts](https://www.nuxpdf.com/docs/fonts) |
 | Put a QR code or a barcode on an invoice, a ticket or a label | [Barcodes and QR codes](https://www.nuxpdf.com/docs/barcodes) |
 | Show numbers as bars, lines, areas, a pie, a ring, a waterfall, a Gantt chart, a heat map or progress | [Charts](https://www.nuxpdf.com/docs/charts) |
@@ -142,6 +142,7 @@ charts other than bars, lines, areas, pies, rings, waterfalls, Gantt charts, hea
 - Chinese, Japanese and Korean need a font file of yours that has the characters.
 - A character the font does not have is drawn as a box or `?`, and `doc.Warnings` names it. Another font is tried only where you
   [give one](https://www.nuxpdf.com/docs/fonts#characters-from-another-font).
+- Text shortened with `MaxLines` is not seen, but it is still in the file: this hides no secret.
 - Words are hyphenated only where you put a soft hyphen (U+00AD).
 - Tinos, Cousine and some other fonts have one glyph for the space and the no-break space. In a document that uses both
   in such a font, text copied from the PDF has the one that was drawn first in place of the other.

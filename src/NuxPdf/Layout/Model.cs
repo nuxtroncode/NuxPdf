@@ -481,7 +481,7 @@ public sealed class Paragraph : Block
     internal TextAlignment? OwnAlignment;
     internal double? OwnSpaceBefore, OwnSpaceAfter, OwnLineSpacing, OwnLeftIndent, OwnRightIndent, OwnFirstLineIndent, OwnPadding;
     internal bool? OwnKeepWithNext, OwnPageBreakBefore, OwnWidowControl;
-    internal int? OwnOutlineLevel;
+    internal int? OwnOutlineLevel, OwnMaxLines;
     // Null is a value that these three can be set to, so whether they were set is kept apart.
     internal bool LineHeightSet, BordersSet, StructureTypeSet;
     internal double? OwnLineHeight;
@@ -811,6 +811,14 @@ public sealed class Paragraph : Block
     /// <exception cref="ArgumentOutOfRangeException">The value is larger than 2,147,483,647, infinite or not a number.</exception>
     public double Padding { get => OwnPadding ?? FromStyle(static style => style.Padding) ?? 0; set => OwnPadding = CheckPadding(value); }
     internal static double CheckPadding(double padding) => GivenNumber.AtMost(GivenNumber.Finite(padding, "The padding of a paragraph", "value"), "The padding of a paragraph", "value");
+    /// <summary>
+    /// The most lines the paragraph has, 1 or more. A longer text ends with "…" in the last of them, and <see cref="Document.Warnings"/> says so.
+    /// The whole text stays in the file, where a screen reader reads it and others can too: this hides no secret. Null (the default) shows every line.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is below 1.</exception>
+    public int? MaxLines { get => OwnMaxLines ?? FromStyle(static style => style.MaxLines); set => OwnMaxLines = CheckMaxLines(value); }
+    internal static int? CheckMaxLines(int? lines) => lines is null or >= 1 ? lines
+        : throw new ArgumentOutOfRangeException("value", lines, "The most lines of a paragraph are 1 or more, or null for as many as its text needs.");
 
     /// <summary>The room the line of a pen takes: its width.</summary>
     internal static double BorderWidth(PdfPen pen) => pen.Width;
@@ -1783,6 +1791,14 @@ public sealed class TableColumn
     public TextAlignment Alignment { get => _alignment; set => _alignment = CheckAlignment(value, nameof(value)); }
     private TextAlignment _alignment = TextAlignment.Left;
     internal static TextAlignment CheckAlignment(TextAlignment alignment, string parameter) => GivenNumber.OneOf(alignment, "The alignment of a table column", parameter);
+
+    /// <summary>
+    /// The most lines that each paragraph in the cells of this column has, where the paragraph and its style do not say: see
+    /// <see cref="Paragraph.MaxLines"/>. Null (the default) shows every line.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is below 1.</exception>
+    public int? MaxLines { get => _maxLines; set => _maxLines = Paragraph.CheckMaxLines(value); }
+    private int? _maxLines;
 
     /// <summary>What the column shows of an object, where a <see cref="Table{T}"/> made it with a header.</summary>
     internal object? Shows;

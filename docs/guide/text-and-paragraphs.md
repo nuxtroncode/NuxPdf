@@ -95,6 +95,52 @@ doc.Save("offer.pdf");
 - A line through text and a color behind it are drawn, and a screen reader does not say them. Where they mean something, say it in
   words too: "was £1,290.00, now £990.00".
 
+## Text with no more than so many lines
+
+```csharp sample=ShortenedText
+using NuxPdf;
+using NuxPdf.Layout;
+
+var products = new[]
+{
+    (Name: "Solid oak table with rounded corners and turned legs", Text: "Oiled twice by hand. Seats eight people, or ten with the leaf that is stored beneath the top. The legs come apart, so that it goes through every door. Made in our own workshop in ten weeks, and delivered to the room you want it in."),
+    (Name: "Bench", Text: "Oak, as long as the table."),
+};
+
+var doc = new Document { Title = "Autumn list" };
+var section = doc.AddSection();
+foreach (var product in products)
+{
+    section.AddHeading(product.Name, 2).MaxLines = 1;
+    // Two lines at most: a longer text ends with "…".
+    section.AddParagraph(product.Text).MaxLines = 2;
+}
+
+// In a table, for every cell of a column.
+var table = section.AddTable();
+table.AddColumn(150).MaxLines = 1;
+table.AddColumn();
+table.AddHeaderRow("Name", "Price");
+foreach (var product in products) table.AddRow(product.Name, "on request");
+
+doc.Save("shortened.pdf");
+// A warning for each text that was shortened. The whole text is still in the file.
+foreach (var warning in doc.Warnings.Where(one => one.Kind == LayoutWarningKind.TextShortened)) Console.WriteLine(warning.Message);
+```
+
+- `MaxLines` is the most lines of a text, 1 or more. Longer text ends with "…" in the last of them. Set it on a paragraph, on a named style,
+  or on a table column for each paragraph in its cells. The paragraph comes before its style, and the style before the column;
+  `int.MaxValue` on a paragraph shows all of it again.
+- The "…" follows the last whole word that has room with it, and looks as that word does. Where a line has one long word alone, the word is
+  cut. A number is never cut: "1,250…" for 1,250,000 would be another number. A font without "…" gets three dots.
+- **This hides no secret.** What is left out is not seen, but all of it stays in the file: a screen reader reads it, and anybody can copy
+  it. Leave out of the text yourself what the reader may not know, such as the rest of an account number.
+- `doc.Warnings` has a warning of the kind `TextShortened` for every text that was shortened, with the paragraph as its `Source`.
+- The numbers of footnotes in the part that is left out follow the "…", so no note is lost. Page numbers, links and form fields there are
+  not on the page. A shortened heading is whole in the bookmarks and in the table of contents.
+- It counts lines, not height. In a table row with an exact `Height`, what is too tall is cut off as before: see
+  [Rows of an exact height](tables.md#rows-of-an-exact-height).
+
 ## Where a line breaks
 
 A line breaks at the last place where the text still fits. These are the places, and the rules that
@@ -187,6 +233,7 @@ doc.Save("paragraphs.pdf");
 | `KeepWithNext` | Keeps the paragraph on the page of the block after it | off |
 | `PageBreakBefore` | Starts the paragraph on a new page | off |
 | `WidowControl` | Never leaves one line of the paragraph alone on a page | on |
+| `MaxLines` | The most lines; longer text ends with "…": see [Text with no more than so many lines](#text-with-no-more-than-so-many-lines) | not set |
 | `TextStyle` | A `TextStyle` for the whole paragraph | the document's |
 | `ParagraphStyle`, `Style` | A named style for the paragraph, as an object or by its name: see [Styles](#styles) | none |
 
@@ -664,7 +711,7 @@ doc.Save("styles.pdf");
 | `Font`, `Size`, `Color`, `Bold`, `Italic`, `Underline`, `Strikethrough`, `Highlight`, `LetterSpacing` | The text of the paragraph |
 | `Alignment`, `SpaceBefore`, `SpaceAfter`, `LineSpacing`, `LineHeight` | As on a paragraph |
 | `LeftIndent`, `RightIndent`, `FirstLineIndent` | As on a paragraph |
-| `KeepWithNext`, `PageBreakBefore`, `WidowControl` | As on a paragraph |
+| `KeepWithNext`, `PageBreakBefore`, `WidowControl`, `MaxLines` | As on a paragraph |
 | `Borders`, `Padding` | As on a paragraph |
 | `TabStops` | Tab stops. A paragraph or a style with stops of its own uses those and none of its style's |
 | `ClearTabStops()` | Says that there are no tab stops, whatever the style has. A paragraph has the method too |
@@ -822,6 +869,7 @@ borders, tables with spans and borders, images, footnotes, links and bookmarks. 
 - **Fields.** Page numbers, page references and the table of contents are fields that the word
   processor has to fill in. Until it does, a page number or page count reads 1, a page reference 0,
   and the table of contents only says to update the field.
+- **Shortened text.** `MaxLines` does nothing in RTF, which has no word for it: the whole text is shown.
 - **Warnings.** Writing RTF adds nothing to `doc.Warnings`: only laying out the PDF does. A bookmark that two
   paragraphs have is written once, where links lead in the PDF.
 - **Footnotes** are footnotes of the word processor, which numbers and places them. LibreOffice shows the numbers in

@@ -227,7 +227,7 @@ doc.Save("welcome.pdf");
   Do not start Python or another program for a part of the work without telling the user.
 - No rows: a row that says so, not a table with nothing in it. An empty value: leave its line out. A letter to each, or a merge, with
   nobody in it: a message, or a page that says so, since `Save` throws for a document without pages.
-- A long value: a cell without `row.Height` grows. More rows than a page holds: a header row, page numbers in the footer, and `KeepWithNext = true` on the row above a total.
+- A long value: a cell without `row.Height` grows, and `column.MaxLines = 1` ends it with "…" (`paragraph.MaxLines` outside a table). That hides no secret: the whole text stays in the file. More rows than a page holds: a header row, page numbers in the footer, and `KeepWithNext = true` on the row above a total.
 
 **Mapping data.** For rows from a list of objects use `section.AddTable<T>(culture)`: each column is said once, with its header, a function for its
 value and a format; see "A table from a list of objects" in [Tables](tables.md). For anything else, loop over the data and call `table.AddRow` with text.
@@ -280,7 +280,7 @@ without a form (`pdf.Form` is `null`), and a `/` in a file name made from a name
 | Install NuxPdf, a first small program, what NuxPdf does not do | [Getting started](getting-started.md) |
 | Save to a stream or to bytes, return a PDF from a web request, what a save does to a file that is there | [Saving](saving.md) |
 | Share fonts, images and documents between threads or requests | [How NuxPdf works](how-nuxpdf-works.md) |
-| Headings, bold and italic, a line through text (`Strikethrough`), a color behind words (`Highlight`), alignment, lists, links, footnotes (`AddFootnote`), tab stops, borders around a paragraph, named styles (`doc.Styles`) | [Text and paragraphs](text-and-paragraphs.md) |
+| Headings, bold and italic, a line through text (`Strikethrough`), a color behind words (`Highlight`), text that ends with "…" after so many lines (`MaxLines`), alignment, lists, links, footnotes (`AddFootnote`), tab stops, borders around a paragraph, named styles (`doc.Styles`) | [Text and paragraphs](text-and-paragraphs.md) |
 | A table from a list of objects, column widths, borders and colors, cells that span, rows of an exact height, long tables, a sum carried forward from page to page (`AddCarriedForwardRow`), rows kept together, boxes side by side (`AddSideBySide`) | [Tables](tables.md) |
 | Paper size, landscape, margins, headers, footers, page numbers, sections, a page break only where little room is left (`AddPageBreak(unlessRoomFor: 200)`), blocks that stay on one page such as signatures (`AddKeepTogether`) | [Page size, margins, headers and footers](page-setup.md) |
 | Pictures from a file, a stream or bytes | [Images](images.md) |

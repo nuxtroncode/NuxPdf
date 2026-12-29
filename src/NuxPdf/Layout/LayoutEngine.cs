@@ -38,6 +38,8 @@ internal sealed class LayoutContext
     /// its line stands on, which the passes find as they find that of a bookmark.
     /// </summary>
     public bool InCell;
+    /// <summary>The most lines of a paragraph in the cell that is laid out, from its column (<see cref="TableColumn.MaxLines"/>).</summary>
+    public int? MaxLinesInCell;
     /// <summary>Set when a cell of this pass shows the number of its page.</summary>
     public bool NumbersInCells;
     /// <summary>The page whose number the page numbers in cells show, where a paragraph is laid out again for a page (<see cref="NumberedParagraph"/>).</summary>
@@ -881,6 +883,15 @@ internal class Piece
     }
 }
 
+/// <summary>The "…" at the end of a text that has more than its most lines. A reader of the file is given what was left out in its place.</summary>
+internal sealed class ShortenedPiece : Piece
+{
+    /// <summary>What was left out. It is asked for its text when it is drawn: a page count in it is known only then.</summary>
+    public required List<Piece> LeftOut;
+    public required Paragraph Of;
+    public string Actual => string.Concat(LeftOut.Where(static pc => !pc.IsHyphen).Select(static pc => pc.IsTab ? " " : pc.Text)).TrimEnd();
+}
+
 /// <summary>
 /// A form field in a line. It is a class of its own, as most pieces are text and there are very many. It is in no run with what is beside it:
 /// <see cref="Piece.LinkOf"/> is its own inline, which no other piece has.
@@ -1057,6 +1068,15 @@ internal sealed class LineFragment : Fragment
                 // The text after the field is read after it, so it is not in the marked content of the text before.
                 g.CloseTag();
                 rc?.PlaceField(g, new PdfRect(x + field.X, y + Baseline + field.Below - field.Height, field.Width - field.Gap, field.Height), field, Tag);
+                i++;
+                continue;
+            }
+            if (first is ShortenedPiece end)
+            {
+                g.Tag(Tag);
+                g.DrawReplacedString(end.Text, end.Actual, end.Font, end.Style.Color, x + end.X, y + Baseline);
+                rc?.Warn(LayoutWarningKind.TextShortened, end.Of, page =>
+                    $"The text on page {page} that begins \"{PdfForm.Cut(end.Of.PlainText)}\" has more lines than it may have, so it was shortened and ends with \"{end.Text}\". Give it more {nameof(Paragraph.MaxLines)}, more width or a smaller size to show all of it.");
                 i++;
                 continue;
             }
@@ -3398,6 +3418,112 @@ internal static partial class LayoutEngine
             hasField = true;
         }
 
+        // Leaves the first lines of the paragraph and ends the last of them with "…": after the last whole word that has room with it or, where
+        // the line has one word alone, inside that, but never inside a number. The marks of footnotes that are left out follow it, so that no note is lost.
+        void Shorten(int most)
+        {
+            // A marker alone on the first line is no line of text.
+            if (besideMarker && lines[0].Pieces.Count == 0 && ++most >= lines.Count) return;
+            var rest = lines.GetRange(most, lines.Count - most);
+            lines.RemoveRange(most, rest.Count);
+            if (rest.TrueForAll(static line => line.Pieces.TrueForAll(static pc => pc.IsBlank))) return;
+            var last = lines[^1];
+            lines.RemoveAt(lines.Count - 1);
+            var kept = last.Pieces;
+            var leftOut = new List<Piece>();
+            var marks = new List<Piece>();
+            void TakeOff(int from)
+            {
+                var off = kept.GetRange(from, kept.Count - from);
+                kept.RemoveRange(from, off.Count);
+                leftOut.InsertRange(0, off.Where(static pc => !IsMark(pc)));
+                marks.InsertRange(0, off.Where(IsMark));
+            }
+            // The line has none of its last piece but the first characters.
+            void CutLast(int to)
+            {
+                var pc = kept[^1];
+                TakeOff(kept.Count - 1);
+                if (to == 0) return;
+                leftOut[0] = Part(pc, to, pc.Text.Length);
+                kept.Add(Part(pc, 0, to));
+            }
+            static bool IsMark(Piece pc) => pc.Target is Footnote;
+
+            // The line as it was before it was finished: justifying did not make its spaces wider, nor did a field take what was left of it.
+            bool started = false;
+            foreach (var pc in kept)
+            {
+                if (!pc.IsSpace) started = true;
+                else if (started) pc.Width -= last.SpaceExtra * pc.Text.Length;
+                if (pc is FieldPiece { Stretches: true }) pc.Width = Math.Min(pc.Width, FormField.LeastWidth);
+            }
+            int size = kept.Count;
+            foreach (var line in rest.Prepend(last))
+            {
+                if (line != last) kept.AddRange(line.Pieces);
+                if (line.EndsWord) kept.Add(new Piece { Text = " ", Style = style, Font = FontOf(style), IsSpace = true });
+            }
+            TakeOff(size);
+
+            Piece end;
+            double after; // the width of the "…" and of what follows it
+            while (true)
+            {
+                // Nothing stands before the "…" that joins the text to what is left out: a space, a comma, a dash.
+                while (kept.Count > 0 && kept[^1] is not FieldPiece && !IsMark(kept[^1]))
+                {
+                    int to = kept[^1].IsHyphen ? 0 : kept[^1].Text.AsSpan().TrimEnd(" ,;:-\u2013\u2014/(\u00AD").Length;
+                    if (to > 0 && to == kept[^1].Text.Length) break;
+                    CutLast(to);
+                }
+                // It looks as the words before it do.
+                var look = (kept.FindLast(static pc => !IsMark(pc) && pc is not FieldPiece && !pc.IsTab)?.Style ?? style) with { Shift = 0 };
+                var font = FontOf(look);
+                string dots = font.Face.Has('\u2026') ? "\u2026" : "...";
+                end = new ShortenedPiece { Text = dots, Style = look, Font = font, Width = font.MeasureWidth(dots), IsHyphen = true, LeftOut = leftOut, Of = p };
+                after = end.Width + marks.Sum(static pc => pc.Width) + Math.Max(0, marks.Count - 1) * (marks.Count > 0 ? CommaOf(marks[0]).Width : 0);
+                (current, usedWidth, lastTab) = (kept, 0, null);
+                foreach (var pc in kept)
+                {
+                    usedWidth += pc.Kern + pc.Width;
+                    if (pc.IsTab) (lastTab, tabStart, usedWidth) = (pc, pc.X, 0);
+                }
+                if (kept.Count == 0 || Reach(after) <= Available() + 0.01 && !InsideNumber()) break;
+                // The last word goes, with all that it is made of; or, where the line has no other, its last character.
+                int word = kept.Count - 1;
+                while (word > 0 && kept[word - 1] is { IsSpace: false, IsTab: false }) word--;
+                if (word > 0 || IsMark(kept[^1]) || kept[^1] is FieldPiece) TakeOff(word > 0 ? word : kept.Count - 1);
+                else
+                {
+                    string text = kept[^1].Text;
+                    int to = text.Length;
+                    do to -= to > 1 && char.IsLowSurrogate(text[to - 1]) ? 2 : 1;
+                    while (to > 0 && Rune.DecodeFromUtf16(text.AsSpan(to), out var next, out _) == System.Buffers.OperationStatus.Done && LineBreaks.IsMark(next));
+                    CutLast(to);
+                }
+            }
+            current.Add(end);
+            for (int n = 0; n < marks.Count; n++)
+            {
+                if (n > 0) current.Add(CommaOf(marks[n]));
+                marks[n].Kern = 0;
+                current.Add(marks[n]);
+            }
+            usedWidth += after;
+            hasField = current.Exists(static pc => pc is FieldPiece);
+            FinishLine(true);
+
+            Piece CommaOf(Piece mark) => new() { Text = ",", Style = mark.Style, Font = mark.Font, Width = mark.Font.MeasureWidth(",") };
+            // "1,250…" for 1,250,000 would be another number.
+            bool InsideNumber()
+            {
+                string text = kept[^1].Text, next = string.Concat(leftOut.Take(3).Select(static pc => pc.Text));
+                return text.Length > 0 && char.IsAsciiDigit(text[^1])
+                    && next is [>= '0' and <= '9', ..] or ['.' or ',' or ' ' or '\'' or '\u2019' or '\u00A0' or '\u202F', >= '0' and <= '9', ..];
+            }
+        }
+
         foreach (var t in Tokenize(p, ctx, style))
         {
             switch (t.Kind)
@@ -3432,6 +3558,7 @@ internal static partial class LayoutEngine
         }
         PlaceGroup();
         if (current.Count > 0 || lines.Count == 0) FinishLine(true);
+        if ((format.MaxLines ?? ctx.MaxLinesInCell) is { } most && lines.Count > most) Shorten(most);
         // No word ends unseen at the end of the last line, nor where the text of the next line starts with a space of its own.
         // Where a line draws nothing, the word that ends with it has its last letter in the line above.
         bool spaced = true;
@@ -3487,7 +3614,7 @@ internal static partial class LayoutEngine
         // A marker whose text starts on the next line is not left alone at the end of a page.
         if (besideMarker && lines.Count > 1 && lines[0].Pieces.Count == 0) lines[0].KeepWithNext = lines[0].MarkerAlone = true;
         if (marked && ctx.NumberInCells is null) LayoutNotes(lines, p, ctx, tag);
-        if (numbered && ctx.NumberInCells is null) NumberLines(lines, p, width, ctx.Again, inherited, alignOverride);
+        if (numbered && ctx.NumberInCells is null) NumberLines(lines, p, width, ctx.Again, inherited, alignOverride, ctx.MaxLinesInCell);
 
         var result = new List<Fragment>();
         if (format.PageBreakBefore) result.Add(new GapFragment { IsPageBreak = true });
@@ -3535,11 +3662,11 @@ internal static partial class LayoutEngine
                 var (number, shown) = ctx.Footnotes[of];
                 var note = new LaidOutNote(of, number, p);
                 // A note can come to a page after that of its paragraph, so a page number in it is found as one in a cell is.
-                bool inCell = ctx.InCell;
+                var (inCell, most) = (ctx.InCell, ctx.MaxLinesInCell);
                 int cuts = ctx.CutWords?.Count ?? 0;
-                ctx.InCell = true;
+                (ctx.InCell, ctx.MaxLinesInCell) = (true, null);
                 foreach (var one in LayoutParagraph(shown, ctx.NoteWidth, ctx, ctx.NoteStyle, tag?.AddChild("Note"), tagIsParent: true)) note.Add((LineFragment)one);
-                ctx.InCell = inCell;
+                (ctx.InCell, ctx.MaxLinesInCell) = (inCell, most);
                 ctx.CutWords?.RemoveRange(cuts, ctx.CutWords.Count - cuts);
                 if (!ctx.NotesOf.TryGetValue(line, out var notes)) ctx.NotesOf[line] = notes = new();
                 notes.Add(note);
@@ -3548,11 +3675,11 @@ internal static partial class LayoutEngine
 
     // Lets each line of a paragraph in a cell that shows the number of its page be drawn with that of the page it is
     // drawn on, and be found by the next pass. A method of its own: what it keeps costs other paragraphs nothing.
-    private static void NumberLines(List<LineFragment> lines, Paragraph p, double width, LayoutContext again, ResolvedStyle inherited, TextAlignment? alignOverride)
+    private static void NumberLines(List<LineFragment> lines, Paragraph p, double width, LayoutContext again, ResolvedStyle inherited, TextAlignment? alignOverride, int? mostLines)
     {
         var paragraph = new NumberedParagraph(lines, page =>
         {
-            again.NumberInCells = page;
+            (again.NumberInCells, again.MaxLinesInCell) = (page, mostLines);
             return LayoutParagraph(p, width, again, inherited, alignOverride: alignOverride)
                 .SelectMany(f => f is BorderedParagraphFragment box ? box.Lines : f is LineFragment line ? [line] : new List<LineFragment>()).ToList();
         });
@@ -3698,9 +3825,9 @@ internal static partial class LayoutEngine
                 {
                     var align = cell.AlignmentIn(columns[col]);
                     double room = ctx.ImageRoom;
-                    bool inCell = ctx.InCell;
+                    var (inCell, most) = (ctx.InCell, ctx.MaxLinesInCell);
                     int cuts = ctx.CutWords?.Count ?? 0;
-                    ctx.InCell = true;
+                    (ctx.InCell, ctx.MaxLinesInCell) = (true, columns[col].MaxLines);
                     // What runs over beneath the image is blank: only the padding above it takes from its room. A box shows its end.
                     ctx.ImageRoom = room - padding - box.Padding;
                     ctx.ImageAbove += underHeaders;
@@ -3709,7 +3836,7 @@ internal static partial class LayoutEngine
                     ctx.ImageAbove -= underHeaders;
                     ctx.PaddingBeneath -= t.CellPadding;
                     ctx.ImageRoom = room;
-                    ctx.InCell = inCell;
+                    (ctx.InCell, ctx.MaxLinesInCell) = (inCell, most);
                     if (ctx.CutWords is { } words && words.Count > cuts) TakeCuts(box, span, words, cuts);
                 }
                 box.ContentHeight = RowFragment.ContentHeightOf(box.Content);
