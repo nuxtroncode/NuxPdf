@@ -17,7 +17,7 @@
     <PackageId>NuxPdf</PackageId>
     <Description>MIT-licensed PDF library for .NET 10 and .NET 11 without third-party dependencies: document layout, tables, charts, barcodes and QR codes, drawing, accessible PDFs (PDF/UA-1), merging, making and filling in forms, password protection, PDF/A, electronic invoices (Factur-X, ZUGFeRD, XRechnung) and RTF export (experimental).</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <PackageTags>pdf;pdfa;pdfua;charts;barcode;qrcode;gs1;e-invoice;layout;tagged-pdf;accessibility;forms;encryption;rtf</PackageTags>
+    <PackageTags>pdf;pdfa;pdfua;charts;barcode;qrcode;datamatrix;gs1;e-invoice;layout;tagged-pdf;accessibility;forms;encryption;rtf</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
   <ItemGroup>

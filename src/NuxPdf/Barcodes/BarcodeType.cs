@@ -1,6 +1,9 @@
 namespace NuxPdf;
 
-/// <summary>The kinds of barcode. A QR code has calls of its own, such as <see cref="Layout.BlockContainer.AddQrCode(string, double?, string?, QrErrorCorrection, bool)"/>.</summary>
+/// <summary>
+/// The kinds of barcode. A QR code and a Data Matrix have calls of their own, such as <see cref="Layout.BlockContainer.AddQrCode(string, double?, string?, QrErrorCorrection, bool)"/>
+/// and <see cref="Layout.BlockContainer.AddDataMatrix"/>.
+/// </summary>
 public enum BarcodeType
 {
     /// <summary>For numbers and codes of your own, such as orders, parcels and stock: any text of ASCII characters. The default.</summary>

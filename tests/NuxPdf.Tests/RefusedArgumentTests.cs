@@ -24,6 +24,7 @@ public static class RefusedArgumentTests
     private static readonly Dictionary<string, (string Parameter, Action<int> Give)> Enums = new()
     {
         ["ImageBlock.Alignment"] = ("value", n => new ImageBlock(PdfImage.FromFile(Asset("logo.png"))).Alignment = (TextAlignment)n),
+        ["DataMatrixBlock.Alignment"] = ("value", n => new DataMatrixBlock("a").Alignment = (TextAlignment)n),
         ["QrCodeBlock.Alignment"] = ("value", n => new QrCodeBlock("a").Alignment = (TextAlignment)n),
         ["QrCodeBlock.ErrorCorrection"] = ("value", n => new QrCodeBlock("a").ErrorCorrection = (QrErrorCorrection)n),
         ["QrCodeBlock(errorCorrection)"] = ("errorCorrection", n => _ = new QrCodeBlock("a", (QrErrorCorrection)n)),

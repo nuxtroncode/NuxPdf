@@ -933,6 +933,13 @@ public static class GuideTests
             Close(PdfUnit.Mm(88), codes[1].Width, PdfUnit.Mm(0.5), "88 mm");
             Equal("02095212340001291527123137" + "40|00395212340000004173", TextsOfCodes(run, "pallet-label.pdf", [.. codes]));
         },
+        ["AMedicineBoxAndAPart"] = run =>
+        {
+            Equal("", run.Printed["AMedicineBoxAndAPart"], "warnings;");
+            var codes = WhiteSquares(run.Open("small-labels.pdf").Pages.Single());
+            Equal(3, codes.Count, "codes;");
+            Equal("\u001D010952123400345821K7M2Q9X4T1\u001D1727123110B2217|BRG-6204-2RS/0815|BRG-6204-2RS/0815", TextsOfCodes(run, "small-labels.pdf", [.. codes]));
+        },
         ["MonthlySalesAsBars"] = run =>
         {
             Equal("", run.Printed["MonthlySalesAsBars"], "warnings;");

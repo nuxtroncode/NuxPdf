@@ -110,7 +110,7 @@ public static class WarningIsRepairTests
         [PdfWarningKind.FieldValueNotAllowed] = () => Set(Form("/FT /Ch /Opt [(a)]"), "b"),
         [PdfWarningKind.AnnotationsNotDrawn] = () => { var doc = new PdfDocument(); doc.AddPage().Graphics.DrawPage(Form("/FT /Tx /V (filled in)").Pages[0], 0, 0, 100); return doc; },
         [PdfWarningKind.ChartIncomplete] = () => { var doc = new PdfDocument(); doc.AddPage().Graphics.DrawChart(NuxPdf.Layout.Chart.Pie(null, new[] { -1, 2 }, i => i, i => i), 0, 0, 200, 200); return doc; },
-        [PdfWarningKind.Gs1ContentAsText] = () => { var doc = new PdfDocument(); doc.AddPage().Graphics.DrawQrCode("(10)A1234", 0, 0, 90); return doc; },
+        [PdfWarningKind.Gs1ContentAsText] = () => { var doc = new PdfDocument(); doc.AddPage().Graphics.DrawQrCode("(10)A1234(21)5", 0, 0, 90); return doc; },
         [PdfWarningKind.ImageIncomplete] = () =>
         {
             var doc = new PdfDocument { MaxImageResolution = 72 };

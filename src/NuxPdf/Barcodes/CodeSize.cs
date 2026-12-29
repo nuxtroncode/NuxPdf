@@ -26,6 +26,18 @@ internal static class CodeSize
     /// </summary>
     public static double ModuleOf(Bars bars) => bars.Type == BarcodeType.Gs1_128 ? Math.Min(4 * 72 / 203.0, PdfUnit.Mm(165.1) / bars.Width) : Module;
 
+    /// <summary>The width of a square of a Data Matrix that was given no size: 0.5 mm, four dots at 203 to the inch, as GS1 has it for shops and pharmacies.</summary>
+    public const double MatrixModule = 4 * 72 / 203.0;
+
+    /// <summary>What is wrong with a Data Matrix drawn at a width; null when it can be read.</summary>
+    public static string? TooSmall(DataMatrix code, double width)
+    {
+        int across = code.Columns + 2 * DataMatrix.QuietZone;
+        double least = PdfUnit.Mm(0.25);
+        return width / across >= least * (1 - Tolerance) ? null : string.Create(CultureInfo.InvariantCulture,
+            $"The Data Matrix \"{Shown(code.Text, 40)}\" is {Points(width)} wide, so each of its squares is {Math.Floor(width / across / PdfUnit.Mm(1) * 100) / 100:0.00} mm wide; below 0.25 mm many scanners cannot read it. It needs a width of {Up(least * across)} points, or less text.");
+    }
+
     /// <summary>The least height of bars in millimeters, for a scanner that is held in the hand (ISO/IEC 15417).</summary>
     private const double LeastBarHeight = 5;
 

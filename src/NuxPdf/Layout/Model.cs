@@ -1540,6 +1540,32 @@ public partial class BlockContainer
     [EditorBrowsable(EditorBrowsableState.Never)]
     public QrCodeBlock AddQrCode(string text, double? width, string? altText, QrErrorCorrection errorCorrection) => AddQrCode(text, width, altText, errorCorrection, gs1: false);
     /// <summary>
+    /// Adds a Data Matrix beneath what was added before and returns its block: the small code of squares on parts, medicine and labels, which takes less room than a QR code.
+    /// </summary>
+    /// <param name="text">What the code holds: a number, a name or any other text, up to 1,304 bytes, 1,954 letters and digits or 2,608 digits.</param>
+    /// <param name="width">How wide it is in points, with its light border, or null for a size that is easy to scan (<see cref="DataMatrixBlock.Width"/>). It is made smaller where there
+    /// is less room, and <see cref="Document.Warnings"/> says when its squares are then narrower than 0.25 mm (<see cref="LayoutWarningKind.BarcodeTooSmall"/>).</param>
+    /// <param name="altText">What screen readers say, in the language of the document, or null for "Data Matrix: " and the text.</param>
+    /// <param name="gs1">Whether the text is GS1 content, with each application identifier in brackets before its value, such as "(01)09521234000129(17)271231(10)A1234". It
+    /// is checked, the brackets are left out of the code, and the code is a GS1 DataMatrix, as medicine has it.</param>
+    /// <param name="rectangular">Whether the code is low and wide, for a narrow place, and not a square. It has room for much less: 98 digits or 72 letters.</param>
+    /// <example>
+    /// <code>
+    /// // using NuxPdf; using NuxPdf.Layout;
+    /// var doc = new Document();
+    /// var section = doc.AddSection();
+    /// section.AddParagraph("Bearing 6204");
+    /// section.AddDataMatrix("BRG-6204-2RS/0815", altText: "Code of the part");
+    /// doc.Save("part.pdf");
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is null. Nothing is added.</exception>
+    /// <exception cref="ArgumentException"><paramref name="text"/> is empty, too long, cut in the middle of a character such as an emoji, or, with <paramref name="gs1"/>, not GS1
+    /// content. The message says what is wrong with it. Nothing is added.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is below 0 or not a number. Nothing is added.</exception>
+    public DataMatrixBlock AddDataMatrix(string text, double? width = null, string? altText = null, bool gs1 = false, bool rectangular = false) =>
+        Add(new DataMatrixBlock(text, gs1, rectangular) { Width = DataMatrixBlock.CheckWidth(width, nameof(width)), AltText = altText });
+    /// <summary>
     /// Adds a barcode beneath what was added before, with its value beneath the bars, and returns its block.
     /// </summary>
     /// <param name="value">What the barcode holds: a number or a code of your own, or the number of a product with its check digit.</param>
@@ -1836,6 +1862,21 @@ public sealed class TextFrame : Block
     /// <param name="errorCorrection">How much of the code can be damaged and still be read.</param>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public QrCodeBlock AddQrCode(string text, double? width, string? altText, QrErrorCorrection errorCorrection) => AddQrCode(text, width, altText, errorCorrection, gs1: false);
+    /// <summary>
+    /// Adds a Data Matrix to the frame and returns its block, as <see cref="BlockContainer.AddDataMatrix"/> does.
+    /// </summary>
+    /// <param name="text">What the code holds: a number, a name or any other text, up to 1,304 bytes, 1,954 letters and digits or 2,608 digits.</param>
+    /// <param name="width">How wide it is in points, with its light border, or null for a size that is easy to scan. It is never wider than the frame.</param>
+    /// <param name="altText">What screen readers say, or null for "Data Matrix: " and the text.</param>
+    /// <param name="gs1">Whether the text is GS1 content, with each application identifier in brackets before its value, such as "(01)09521234000129(17)271231(10)A1234". It
+    /// is checked, the brackets are left out of the code, and the code is a GS1 DataMatrix, as medicine has it.</param>
+    /// <param name="rectangular">Whether the code is low and wide, for a narrow place, and not a square. It has room for much less: 98 digits or 72 letters.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="text"/> is empty, too long, cut in the middle of a character such as an emoji, or, with <paramref name="gs1"/>, not GS1
+    /// content. The message says what is wrong with it.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is below 0 or not a number.</exception>
+    public DataMatrixBlock AddDataMatrix(string text, double? width = null, string? altText = null, bool gs1 = false, bool rectangular = false) =>
+        Content.AddDataMatrix(text, width, altText, gs1, rectangular);
     /// <summary>
     /// Adds a barcode to the frame and returns its block, as <see cref="BlockContainer.AddBarcode"/> does.
     /// </summary>

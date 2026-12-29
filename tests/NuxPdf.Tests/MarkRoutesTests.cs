@@ -129,6 +129,7 @@ public static class MarkRoutesTests
         ["PdfGraphics.DrawPage(PdfPage page, double x, double y, double width, double height)"] = pdf => pdf.Pages[0].Graphics.DrawPage(Other().Pages[1], 0, 0, 100, 100),
         ["PdfGraphics.DrawPath"] = Path(p => p.MoveTo(0, 0).LineTo(9, 9)),
         ["PdfGraphics.DrawPolygon"] = Draw(g => g.DrawPolygon(Pen, null, (0, 0), (9, 9), (0, 9))),
+        ["PdfGraphics.DrawDataMatrix"] = Draw(g => g.DrawDataMatrix("a", 0, 0, 90)),
         ["PdfGraphics.DrawQrCode(string text, double x, double y, double width, QrErrorCorrection errorCorrection = QrErrorCorrection.Medium"] = Draw(g => g.DrawQrCode("a", 0, 0, 90)),
         ["PdfGraphics.DrawQrCode(string text, double x, double y, double width, QrErrorCorrection errorCorrection)"] = Draw(g => g.DrawQrCode("a", 0, 0, 90, QrErrorCorrection.High)),
         ["PdfGraphics.DrawChart"] = Draw(g => g.DrawChart(Chart.Bar(null, new[] { 1, 2 }, i => i, i => i), 0, 0, 200, 150)),

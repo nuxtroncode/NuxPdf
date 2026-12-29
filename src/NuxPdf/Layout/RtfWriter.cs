@@ -481,6 +481,15 @@ internal sealed class RtfWriter
                     sb.Append(end).Append('\n');
                     break;
                 }
+                case DataMatrixBlock dm:
+                {
+                    var (w, h) = dm.SizeIn(width);
+                    const int border = DataMatrix.QuietZone;
+                    var (file, across, down) = CodePicture.Png(dm.Code.Columns + 2 * border, dm.Code.Rows + 2 * border, (x, y) => dm.Code.IsDark(x - border, y - border));
+                    Picture(sb, depth, dm.Alignment, dm.SpaceBefore, dm.SpaceAfter, false, across, down, w, h, file);
+                    sb.Append(end).Append('\n');
+                    break;
+                }
                 case BarcodeBlock bar:
                 {
                     // The bars are a picture, all of one height, and the value is a line of text beneath them.

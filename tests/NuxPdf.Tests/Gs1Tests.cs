@@ -52,17 +52,52 @@ public static class Gs1Tests
                 if (each[0] == '?' && !longest) continue;
                 string part = each.TrimStart('?').TrimEnd('c');
                 if (part is "d" or "e") all += "280229";
-                else if (part is "t" or "h") all += part == "t" ? "2359" : "23";
+                else if (part == "D") all += "20280229";
+                else if (part is "t" or "m" or "h") all += part == "h" ? "23" : "2359";
+                else if (part is "l" or "u") all += part == "u" ? "5959" : longest ? "056276040250380" : "056";
+                else if (part is "b" or "z" or "/" or "-") all += part is "b" or "z" ? "0" : part;
                 else
                 {
-                    int count = !longest && char.IsAsciiLetterUpper(part[0]) ? 1 : int.Parse(part.AsSpan(1), System.Globalization.CultureInfo.InvariantCulture);
-                    string own = string.Concat(Enumerable.Range(0, count).Select(i => (char)((part[0] is 'x' or 'X' ? 'A' : '0') + i % 10)));
+                    int count = !longest && char.IsAsciiLetterUpper(part[0]) ? part[0] == 'Y' ? 5 : 1 : int.Parse(part.AsSpan(1), System.Globalization.CultureInfo.InvariantCulture);
+                    string own = string.Concat(Enumerable.Range(0, count).Select(i => (char)((part[0] is 'n' or 'N' ? '0' : 'A') + i % 10)));
                     if (each[^1] == 'c') own = own[..^1] + (10 - own[..^1].Reverse().Select((digit, i) => (digit - '0') * (i % 2 == 0 ? 3 : 1)).Sum() % 10) % 10;
                     all += own;
                 }
             }
             return all;
         }
+    }
+
+    /// <summary>What GS1's list of identifiers says of a value beyond its length (https://ref.gs1.org/ai/, General Specifications 26.0).</summary>
+    [Theory]
+    [InlineData("(423)056 056276 056276040250380", "(423)0562 (423)05627 (423)0562760402503")]
+    [InlineData("(425)056 056276040250", "(425)05 (425)0562760402")]
+    [InlineData("(4330)023020 000250-", "(4330)000250+ (4330)0002501 (4330)000250A (4330)-000250")]
+    [InlineData("(4333)001000-", "(4333)001000_")]
+    [InlineData("(4324)2712310930 2712000930 2712319999 2712009999", "(4324)2712319900 (4324)2712312400 (4324)2712310099")]
+    [InlineData("(4325)2702009999", "(4325)2702309999")]
+    [InlineData("(4326)271231", "(4326)271200")]
+    [InlineData("(7003)2712310930", "(7003)2712319999 (7003)2712000930")]
+    [InlineData("(4307)DE", "(4307)de (4307)D-")]
+    [InlineData("(4321)0 1", "(4321)2")]
+    [InlineData("(7250)19280229 20271231", "(7250)19270229 (7250)20271200 (7250)00001231")]
+    [InlineData("(7251)202712310930", "(7251)202713010930")]
+    [InlineData("(7258)1/2", "(7258)1-2 (7258)112")]
+    [InlineData("(8003)00952123400017 00952123400017A-1", "(8003)10952123400014")]
+    [InlineData("(8008)27123109 2712310959 271231095959", "(8008)27123109595 (8008)2712310960 (8008)271231095960")]
+    [InlineData("(8010)9521234A-1/#", "(8010)9521234a (8010)9521")]
+    [InlineData("(8030)aZ-_9", "(8030)a+b (8030)a/b")]
+    [InlineData("(7041)A 1X2-", "(7041)A1B2C")]
+    [InlineData("(717)A 12345678901234567890", "(717)123456789012345678901")]
+    [InlineData("(8040)123456789012345", "(8040)12345678901234 (8040)1234567890123456")]
+    [InlineData("(8041)123456789012345", "(8041)12345678901234X")]
+    [InlineData("(8042)12345678901234567890123456789012", "(8042)1234567890123456789012345678901")]
+    [InlineData("(8043)123456789012345678 1234567890123456789 12345678901234567890", "(8043)12345678901234567 (8043)123456789012345678901")]
+    public static void AValueIsWhatGs1HasForIt(string right, string wrong)
+    {
+        string start = right[..(right.IndexOf(')', StringComparison.Ordinal) + 1)];
+        foreach (string value in right[start.Length..].Split(' ')) Equal(start.Trim('(', ')') + value, Gs1Text.Read(start + value, "text"));
+        foreach (string text in wrong.Split(' ')) True(Assert.Throws<ArgumentException>(() => Gs1Text.Read(text, "text")).Message.StartsWith($"\"{text}\"", StringComparison.Ordinal), text);
     }
 
     [Theory]
@@ -82,6 +117,8 @@ public static class Gs1Tests
     [InlineData("(7006)271200", "\"(7006)271200\": 271200 is not a date. It is written as year, month and day, two digits each: 271231 is 31 December 2027.")]
     [InlineData("(8008)27123124", "\"(8008)27123124\": 24 is not a time of day.")]
     [InlineData("(7003)2712312360", "\"(7003)2712312360\": 2360 is not a time of day.")]
+    [InlineData("(4324)2712312400", "\"(4324)2712312400\": 2400 is not a time of day. Without a time it is 9999.")]
+    [InlineData("(423)0562", "\"(423)0562\": each country has three digits, so (423) takes 3, 6, 9, 12 or 15, and this has 4.")]
     [InlineData("(10)A B", "\"(10)A B\": a space (character 2 of the value) cannot be in GS1 content, which has only A to Z, a to z, 0 to 9 and ! \" % & ' * + , - . / : ; < = > ? _")]
     [InlineData("(10)Größe", "\"(10)Größe\": 'ö' (character 3 of the value) cannot be in GS1 content, which has only A to Z, a to z, 0 to 9 and ! \" % & ' * + , - . / : ; < = > ? _")]
     [InlineData("(10)A\u001D21B", "\"(10)A 21B\": U+001D (character 2 of the value) cannot be in GS1 content, which has only A to Z, a to z, 0 to 9 and ! \" % & ' * + , - . / : ; < = > ? _")]
@@ -144,7 +181,7 @@ public static class Gs1Tests
         // 48 characters with the separators, and one more.
         _ = new BarcodeBlock("(10)ABCDEFGHIJKLMNOPQRST(21)ABCDEFGHIJKLMNOPQR(20)11", BarcodeType.Gs1_128);
         var refused = Assert.Throws<ArgumentException>(() => new BarcodeBlock("(10)ABCDEFGHIJKLMNOPQRST(21)ABCDEFGHIJKLMNOPQRS(20)11", BarcodeType.Gs1_128));
-        Equal("\"(10)ABCDEFGHIJKLMNOPQRST(21)ABCDEFGHIJKLMNOPQRS(20)11\" is too long for a GS1-128 barcode: it takes 49 characters without the brackets, and GS1 allows 48. Divide it into two barcodes, or use a QR code with gs1: true. (Parameter 'value')", refused.Message);
+        Equal("\"(10)ABCDEFGHIJKLMNOPQRST(21)ABCDEFGHIJKLMNOPQRS(20)11\" is too long for a GS1-128 barcode: it takes 49 characters without the brackets, and GS1 allows 48. Divide it into two barcodes, or use a Data Matrix with gs1: true. (Parameter 'value')", refused.Message);
     }
 
     [Fact]
@@ -255,12 +292,48 @@ public static class Gs1Tests
         g.DrawQrCode(Product, 0, 0, 90);
         Equal(warning.Message.Replace("Page 1", "Page 2"), pdf.Warnings.Single().Message);
         Equal((PdfWarningKind.Gs1ContentAsText, false), (pdf.Warnings[0].Kind, pdf.Warnings[0].IsRepair));
-        for (int i = 0; i < 150; i++) g.DrawQrCode($"(10)LOT{i}", 0, 0, 90);
+        for (int i = 0; i < 150; i++) g.DrawQrCode($"(10)LOT{i}(21)5", 0, 0, 90);
         Equal(101, pdf.Warnings.Count);
         Equal("More than 100 codes of this document hold GS1 content as plain text. The first 100 are listed, and the others are not.", pdf.Warnings[^1].Message);
     }
 
+    /// <summary>The number of a product or a pallet is enough, or two others. What is wrong with the rest is said when the code is made as one of GS1.</summary>
     [Theory]
+    [InlineData("(01)09521234000129")]
+    [InlineData("(00)395212340000004173")]
+    [InlineData("(01)09521234000129(17)271231(10)A1234")]
+    [InlineData("(01)09521234000129(10)")]
+    [InlineData("(01)09521234000129(17)271399")]
+    [InlineData("(10)A1234(21)5(XX)5")]
+    [InlineData("(713)555-1234(10)A")]
+    public static void ACodeThatBeginsAsGs1ContentDoesIsListed(string text)
+    {
+        var doc = Sheet();
+        var section = doc.AddSection();
+        var plain = section.AddBarcode(text, showText: false);
+        var (qr, matrix) = (section.AddQrCode(text), section.AddDataMatrix(text));
+        section.AddBarcode(Product, BarcodeType.Gs1_128);
+        var pdf = doc.Render();
+        var all = doc.Warnings.Where(warning => warning.Kind != LayoutWarningKind.BarcodeTooSmall).ToList();
+        Assert.Equal<object?>([plain, qr, matrix], all.Select(warning => warning.Source));
+        var warning = all[0];
+        Equal((LayoutWarningKind.Gs1ContentAsText, 1, (object?)plain), (warning.Kind, warning.PageNumber, warning.Source));
+        Equal($"Page 1: The barcode \"{text}\" holds GS1 content as plain text, with its brackets, which scanners in shops, warehouses and pharmacies do not understand. Use BarcodeType.Gs1_128 for a GS1-128.", warning.Message);
+        pdf.Pages[0].Graphics.DrawBarcode(Product, BarcodeType.Gs1_128, 0, 0, 500, 100);
+        Equal(0, pdf.Warnings.Count);
+        pdf.Pages[0].Graphics.DrawBarcode(text, BarcodeType.Code128, 0, 0, 500, 100);
+        Equal((PdfWarningKind.Gs1ContentAsText, warning.Message), (pdf.Warnings.Single().Kind, pdf.Warnings[0].Message));
+    }
+
+    [Theory]
+    [InlineData("(A) 12")]
+    [InlineData("(713)555-1234")]                 // telephone numbers, each a right value for an identifier that GS1 has
+    [InlineData("(425)5551234")]
+    [InlineData("(240)5551234")]
+    [InlineData("(240)12-A")]
+    [InlineData("(10)A1234")]
+    [InlineData("(10)A(10)B")]
+    [InlineData("(10)A(XX)5")]
     [InlineData("(01) Bracket, steel")]
     [InlineData("(0800) 555 0100")]
     [InlineData("(20)2027")]
@@ -278,9 +351,14 @@ public static class Gs1Tests
     public static void OrdinaryTextWithBracketsGivesNoWarning(string text)
     {
         var doc = Sheet();
-        doc.AddSection().AddQrCode(text);
+        var section = doc.AddSection();
+        section.AddQrCode(text);
+        section.AddBarcode(text, showText: false);
+        section.AddDataMatrix(text);
         var pdf = doc.Render();
         pdf.Pages[0].Graphics.DrawQrCode(text, 0, 0, 100);
+        pdf.Pages[0].Graphics.DrawDataMatrix(text, 0, 0, 100);
+        pdf.Pages[0].Graphics.DrawBarcode(text, BarcodeType.Code128, 0, 0, 550, 100);
         Equal((0, 0), (doc.Warnings.Count, pdf.Warnings.Count), $"warnings of {text};");
     }
 

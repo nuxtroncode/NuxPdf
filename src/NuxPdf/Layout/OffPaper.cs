@@ -1,3 +1,5 @@
+using NuxPdf.Barcodes;
+
 namespace NuxPdf.Layout;
 
 /// <summary>
@@ -123,6 +125,10 @@ internal sealed class OffPaper
             case QrCodeFragment { NoRoom: false, Block: var qr }:
                 double white = at.Width * qr.Border / (qr.Code.Size + 2 * qr.Border);
                 Lose(new PdfRect(at.X + white, at.Y + white, at.Width - 2 * white, at.Height - 2 * white), clip, Least);
+                break;
+            case DataMatrixFragment { NoRoom: false, Block.Code: var matrix }:
+                double edge = at.Width / (matrix.Columns + 2 * DataMatrix.QuietZone);
+                Lose(new PdfRect(at.X + edge, at.Y + edge, at.Width - 2 * edge, at.Height - 2 * edge), clip, Least);
                 break;
             case BarcodeFragment { NoRoom: false, Block.Bars: var bars }:
                 double module = at.Width / bars.Width, first = bars.All[0].At * module;

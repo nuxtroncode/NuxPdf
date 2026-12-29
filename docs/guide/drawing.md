@@ -67,7 +67,7 @@ pdf.Save("drawing.pdf");
 | Lines and shapes | `DrawLine`, `DrawRectangle`, `DrawRoundedRectangle`, `DrawEllipse`, `DrawPolygon`, `DrawPath` |
 | Text | `DrawString`, `DrawText`, `MeasureString` |
 | Images | `DrawImage` |
-| [Barcodes and QR codes](barcodes.md) | `DrawBarcode`, `DrawQrCode` |
+| [Barcodes and QR codes](barcodes.md) | `DrawBarcode`, `DrawQrCode`, `DrawDataMatrix` |
 | [Charts](charts.md) | `DrawChart` |
 | See-through, turned or scaled | `SetOpacity`, `Rotate`, `Scale`, `Translate`, with `Save` before and `Restore` after |
 | Only inside an area | `ClipRectangle` |
@@ -281,7 +281,7 @@ are embedded with it, because another page may have been given the same ones in 
 | `DrawRoundedRectangle` | The radius is NaN or below 0. A radius of more than half the width or the height, an infinite one included, is drawn as that half |
 | `DrawString`, `DrawText` | The position, the place of the area or the font size is NaN, infinite or beyond the limit, the width or height of the area is NaN, or a line of the text would be drawn beyond the limit. An infinite or very large width or height is no limit to the text |
 | `DrawImage`, `DrawPage` | The position, the width or the height is NaN, infinite or beyond the limit |
-| `DrawQrCode` | The position or the width is NaN, infinite or beyond the limit, or the width is below 0 |
+| `DrawQrCode`, `DrawDataMatrix` | The position or the width is NaN, infinite or beyond the limit, or the width is below 0 |
 | `DrawBarcode`, `DrawChart` | The position, the width or the height is NaN, infinite or beyond the limit, or the width or the height is below 0 |
 | `Translate`, `Scale`, `Rotate`, `Transform` | A number is NaN, infinite or beyond the limit, or the turn or scale comes to one |
 | `ClipRectangle` | A coordinate or size is NaN, infinite or beyond the limit |
@@ -296,7 +296,7 @@ the most that a place in a PDF comes to.
 Colors and `SetOpacity` have limits of their own: from 0 to 1.
 
 A drawing call that is given `null` for what it needs throws `ArgumentNullException`: the pen of
-`DrawLine`, the text or the font of `DrawString` and `DrawText`, the image of `DrawImage`, the text of `DrawQrCode`, the value of `DrawBarcode`, the chart of `DrawChart`, the page of
+`DrawLine`, the text or the font of `DrawString` and `DrawText`, the image of `DrawImage`, the text of `DrawQrCode` and `DrawDataMatrix`, the value of `DrawBarcode`, the chart of `DrawChart`, the page of
 `DrawPage`, the points of `DrawPolygon`, the callback of `DrawPath` and the element of `BeginMarkedContent`.
 Nothing of that call is drawn. Where `null` means no outline or no fill, as in `DrawRectangle`, it is taken.
 

@@ -1,13 +1,13 @@
 ---
 title: Barcodes and QR codes
-description: Put QR codes, Code 128, GS1-128, EAN-13 and UPC-A barcodes into a document, a table or a label with NuxPdf, large enough to be scanned.
+description: Put QR codes, Data Matrix, Code 128, GS1-128, EAN-13 and UPC-A barcodes into a document, a table or a label with NuxPdf, large enough to be scanned.
 order: 55
 ---
 
 # Barcodes and QR codes
 
 `section.AddQrCode("https://example.com")` and `section.AddBarcode("DN-2027-00410")` are all it takes. The same calls work in a table
-cell, a header, a footer and a text frame, and `page.Graphics` has `DrawQrCode` and `DrawBarcode` for a fixed place. The size, the light
+cell, a header, a footer and a text frame, and `page.Graphics` has `DrawQrCode`, `DrawDataMatrix` and `DrawBarcode` for a fixed place. The size, the light
 border that a scanner needs, the error correction and the number beneath the bars come by themselves.
 
 | For | Use |
@@ -17,7 +17,8 @@ border that a scanner needs, the error correction and the number beneath the bar
 | The number of a product in shops | `AddBarcode(value, BarcodeType.Ean13)`, 13 digits |
 | The same in the USA and Canada | `AddBarcode(value, BarcodeType.UpcA)`, 12 digits |
 | Cartons and pallets, for a warehouse: GS1 content | [`AddBarcode(content, BarcodeType.Gs1_128)`](#gs1-content-for-shops-and-warehouses) |
-| GS1 content in a small square code | `AddQrCode(content, gs1: true)` |
+| Medicine and other goods with GS1 content in a small code | [`AddDataMatrix(content, gs1: true)`](#data-matrix-for-parts-and-medicine), or `AddQrCode(content, gs1: true)` |
+| Parts and tools, where there is little room; read by scanners with a camera | [`AddDataMatrix(text)`](#data-matrix-for-parts-and-medicine) |
 
 ## A payment code on an invoice
 
@@ -65,7 +66,7 @@ public record Part(string Name, string Ean, string Shelf);
 ## GS1 content for shops and warehouses
 
 GS1 is the organization behind the numbers of products and pallets. Its codes hold several values, each after a number that says what the
-value is: (01) a product, (10) a lot, (17) an expiry date. Write it as people read it, with those numbers in brackets:
+value is: (01) a product, (10) a lot, (17) an expiry date. Companies get the numbers of their products and pallets from GS1, usually for a fee; those in the examples below are made up. Write it as people read it, with those numbers in brackets:
 
 ```csharp sample=ALabelForAPallet
 using System.Globalization;
@@ -95,13 +96,17 @@ foreach (var warning in doc.Warnings) Console.WriteLine(warning);
 ```
 
 NuxPdf leaves the brackets out of the code, puts a separator where GS1 needs one, and marks the code as one of GS1. The barcode has the text with its brackets
-beneath. For a QR code, say `gs1: true`: `section.AddQrCode("(01)09521234000129(10)A1234", gs1: true)`.
+beneath. For a QR code and a Data Matrix, say `gs1: true`: `section.AddQrCode("(01)09521234000129(10)A1234", gs1: true)`.
 
-- **Do not forget `gs1: true`.** Without it the QR code holds the brackets as plain text, which a scanner in a shop does not understand. `doc.Warnings` then has a warning of the kind
-  `Gs1ContentAsText`, and for `DrawQrCode` it is in `pdf.Warnings`. `BarcodeType.Code128` gives no such warning: use `BarcodeType.Gs1_128`.
+- **Do not forget `gs1: true`.** Without it the code holds the brackets as plain text, which a scanner in a shop does not understand. `doc.Warnings` then has a warning of the kind
+  `Gs1ContentAsText`, and for `DrawQrCode`, `DrawDataMatrix` and `DrawBarcode` it is in `pdf.Warnings`. A barcode that is given
+  `(01)...` without `BarcodeType.Gs1_128` is an ordinary Code 128 with the brackets in it, and has the same warning.
+  It is for text that begins with (00), (01) or (02), or with two numbers in brackets, each with a value that is right for it. A telephone number such as `(713)555-1234` has none.
 - **What is checked:** that GS1 has the number in brackets (all 541 of January 2026), the length and the characters of each value, check digits, dates and times. A date is year, month and
-  day, two digits each. Letters, digits and the signs ``! " % & ' * + , - . / : ; < = > ? _`` are allowed, and no spaces. A value with a bracket in it is refused, though GS1 allows it.
-- **What is not checked:** which values belong together, codes of countries and currencies, and whether a number is yours.
+  day, two digits each. Letters, digits and the signs ``! " % & ' * + , - . / : ; < = > ? _`` are allowed, and no spaces.
+- **Refuse `(` in a value that comes from outside**, such as a lot number that somebody typed. GS1 allows brackets in a value, and NuxPdf does not: a `(` always begins the next number. So a lot of
+  `A7(17)301231` is no error. It puts an expiry date into the code that your program never gave.
+- **What is not checked:** which values belong together, codes of countries and currencies, places on the map, bank accounts, coupons, and whether a number is yours.
 - **A GS1-128 has room for 48 characters**, brackets not counted. The number of a pallet, (00), has a barcode of its own, as in the example.
 - To save room, put values that always have the same length first, such as (01) and (17), and those that do not, such as (10) and (21), last.
 
@@ -110,13 +115,61 @@ These are the widths that GS1 asks for, of the narrowest bar or of one square (G
 | Where it is scanned | Code | Width | What to do |
 |---|---|---|---|
 | The till of a shop | EAN-13 or UPC-A | 0.264 mm or more | Leave the `width` out |
-| The same, beside the EAN-13 | GS1 QR Code | 0.396 to 0.99 mm | Leave the `width` out. **The EAN-13 stays** until every till can read the other |
+| The same, beside the EAN-13 | GS1 DataMatrix, GS1 QR Code | 0.396 to 0.99 mm | Leave the `width` out. **The EAN-13 stays** until every till can read the other |
 | A warehouse: a pallet | GS1-128 | 0.495 to 0.94 mm, bars 31.75 mm high | Leave `width` and `height` out, and take a label of 148 mm or wider for the one in the example |
+| A pharmacy: medicine | GS1 DataMatrix | 0.396 to 0.99 mm | Leave the `width` out |
+| Medicine that is scanned in a warehouse too | GS1 DataMatrix | 0.75 mm | Give a `width`: one and a half times that of the table [below](#how-large-a-data-matrix-has-to-be) |
 
 **A label that is too narrow for a pallet gives no warning.** Without a `width` the narrowest bar is 0.5 mm wide where there is room. On a label of 105 mm the first barcode of the example is made
 narrower, to about 0.42 mm: scanners still read it, and it is below what GS1 asks for. NuxPdf warns below 0.25 mm. Ask your customer, or GS1 in your country, what a label has to have, and have a printed one tested.
 
 A QR code with an address that has the number in it, which GS1 calls a Digital Link, is an ordinary address: `AddQrCode("https://example.com/01/09521234000129")`.
+
+## Data Matrix for parts and medicine
+
+A Data Matrix holds the same as a QR code in less room, and is what medicine and spare parts have. It is for scanners with a camera. For people with a phone take a QR code.
+
+```csharp sample=AMedicineBoxAndAPart
+using System.Globalization;
+using NuxPdf;
+using NuxPdf.Layout;
+
+// Invented numbers. The last digit of the product number is its check digit.
+string product = "09521234003458", serial = "K7M2Q9X4T1", lot = "B2217";
+var expiry = new DateOnly(2027, 12, 31);
+var culture = CultureInfo.InvariantCulture;
+
+var doc = new Document { Title = "Labels", Language = "en-GB", PrintScaling = false };
+doc.PageSetup = new PageSetup { Size = new PageSize(PdfUnit.Mm(105), PdfUnit.Mm(100)), Margins = new Margins(PdfUnit.Mm(6)) };
+var section = doc.AddSection();
+section.AddHeading("Exampril 10 mm");
+
+// The code, and the same facts beside it for people.
+var row = section.AddTable();
+row.Border = null;
+row.AddColumn(PdfUnit.Mm(20));
+row.AddColumn();
+var cells = row.AddRow();
+cells[0].AddDataMatrix($"(01){product}(21){serial}(17){expiry.ToString("yyMMdd", culture)}(10){lot}", altText: "Code with the product, serial number, expiry date and lot", gs1: true);
+cells[1].AddParagraph($"PC {product}\nSN {serial}\nEXP {expiry.ToString("MM.yyyy", culture)}\nLOT {lot}");
+
+// A part: any text, without gs1. A low and wide code is for a narrow place.
+section.AddParagraph("Bearing 6204, order 0815");
+section.AddDataMatrix("BRG-6204-2RS/0815", altText: "Code of the bearing");
+section.AddDataMatrix("BRG-6204-2RS/0815", altText: "Code of the bearing", rectangular: true);
+
+doc.Save("small-labels.pdf");
+// Empty when every code is large enough to be scanned.
+foreach (var warning in doc.Warnings) Console.WriteLine(warning);
+```
+
+- Any text can be in it, up to 1,304 bytes: 2,608 digits, or 1,954 capitals and digits. Text beyond the letters of Western Europe is written in UTF-8, and the code says so. **Some readers do not
+  know that sign:** for parts, keep to ASCII.
+- `rectangular: true` makes a low and wide code for the edge of a part or a narrow label. It has room for 98 digits or 72 capitals.
+- Nothing stands beneath it. Put the text beside it, as in the example: for medicine GS1 wants the facts there for people too.
+- Its error correction is fixed, so there is no `errorCorrection` to set: about a quarter of a small code can be damaged, and 14% of the largest.
+- **For medicine, give the real last day of the month.** GS1 allows day 00 for "the end of the month" elsewhere, and since January 2025 no longer there. NuxPdf takes both, as it cannot know what the code is for.
+  Which facts have to be on a box is a matter of the law of each country, which NuxPdf does not know.
 
 ## Codes at a fixed place
 
@@ -140,11 +193,11 @@ g.DrawBarcode("PARCEL-4711", BarcodeType.Code128, 18, 200, 252, 90);
 pdf.Save("parcel.pdf");
 ```
 
-Both need a width here, as no text is around them that could give one. Take the width that a code has without one from the tables below,
-for [a QR code](#how-large-a-qr-code-has-to-be) and for [a barcode](#how-large-a-barcode-has-to-be), or more. Between two rows of
+They need a width here, as no text is around them that could give one. Take the width that a code has without one from the tables below,
+for [a QR code](#how-large-a-qr-code-has-to-be), [a Data Matrix](#how-large-a-data-matrix-has-to-be) and for [a barcode](#how-large-a-barcode-has-to-be), or more. Between two rows of
 a table take the larger, and with `QrErrorCorrection.High` a third more. For the height of a barcode, with the number beneath, take 50 points for Code 128 and 85 for the number of a product.
 
-`DrawQrCode` and `DrawBarcode` tag nothing by themselves, as `DrawImage` does not. In a file for a screen reader, draw it
+`DrawQrCode`, `DrawDataMatrix` and `DrawBarcode` tag nothing by themselves, as `DrawImage` does not. In a file for a screen reader, draw it
 [between `BeginMarkedContent` and `EndMarkedContent`](accessibility.md#tag-what-you-draw-yourself).
 
 ## How large a QR code has to be
@@ -178,6 +231,22 @@ The table is for small letters and the usual error correction. Digits alone, or 
 - Some rules give the size of a code without its light border. Set `QuietZone = false` on the block for them: `width` is then the code
   alone. Keep four squares around it free yourself, or a scanner may not find the code.
 - Print at exact size: `doc.PrintScaling = false` asks the viewer for it.
+
+## How large a Data Matrix has to be
+
+`width` includes the light border of one square. With `AddDataMatrix` leave it out where you can: each square is then 0.5 mm wide, four dots of a label printer with 203 dots to the inch.
+
+| What it holds | Without a `width` | Low and wide | The least width without a warning |
+|---|---|---|---|
+| 4 digits | 17 points (6 mm) | 28 by 14 points (10 by 5 mm) | 9 points |
+| 17 capitals, digits and signs | 28 points (10 mm) | 40 by 20 points (14 by 7 mm) | 15 points |
+| GS1: product, date, lot | 28 points (10 mm) | 54 by 20 points (19 by 7 mm) | 15 points |
+| GS1: product, serial number, date, lot | 34 points (12 mm) | 54 by 26 points (19 by 9 mm) | 18 points |
+
+- **For a label printer leave out the `width` of `AddDataMatrix`.** `DrawDataMatrix` has to have one: give it that of the table. Two programs, ZXing and dmtxread, read every size at the usual width in the black
+  and white dots of printers with 203, 300 and 600 dots to the inch. At the least width ZXing read 533 of 536 codes with 300 dots, and with 203 dots only 302.
+- In a cell, a frame or on a page with less room the code is made smaller. When its squares become narrower than 0.25 mm it is still drawn, with a `BarcodeTooSmall` warning that has the width it needs.
+- `AddDataMatrix` returns its block, with `Alignment`, `SpaceBefore`, `SpaceAfter` and `AltText`. Without an `altText` a screen reader says "Data Matrix: " and the first 100 characters of the text.
 
 ## How large a barcode has to be
 
@@ -213,6 +282,7 @@ The calls throw where they are called, and nothing is added or drawn, so a loop 
 `ArgumentException` says in its message what is wrong and, where it can be known, what to do:
 
 - **QR code:** an empty text, one that is too long, and one that was cut in the middle of a character such as an emoji.
+- **Data Matrix:** the same.
 - **Code 128:** an empty value, one with a character that is not ASCII, such as `ü`, and one of more than 1,000 characters.
 - **EAN-13 and UPC-A:** anything but digits, another number of them, and a wrong check digit. **The last digit is the check digit, and you
   give it:** NuxPdf does not add it, because 12 digits can be an EAN-13 without it or a whole UPC-A, and a guess could put a wrong number on
@@ -224,11 +294,12 @@ The calls throw where they are called, and nothing is added or drawn, so a loop 
 
 ## Not supported
 
-- Other kinds: EAN-8, UPC-E, ITF-14, Code 39, Data Matrix and PDF417.
+- Other kinds: EAN-8, UPC-E, ITF-14, Code 39, Aztec and PDF417. Of Data Matrix the largest square, 144 by 144, and the newer long rectangles.
 - Colors, round squares, and a logo in the middle. A code is black on white, also on a colored row.
 - A code inside a line of text. It stands between paragraphs, as an image does. To put text beside it, use a table of one row.
 - Reading codes.
 - An RTF file has the code as a picture, and nothing warns when it is too small. The number of a barcode is a line of text beneath it, which
   starts where the picture does, and the bars of a product are all of one height.
 
-QR Code is a registered trademark of DENSO WAVE INCORPORATED. GS1 is a registered trademark of GS1 AISBL, which has not tested or approved NuxPdf.
+QR Code is a registered trademark of DENSO WAVE INCORPORATED. GS1 is a registered trademark of GS1 AISBL, and GS1 DataMatrix and GS1 QR Code are names of its codes. GS1 has not
+tested or approved NuxPdf. The Data Matrix of NuxPdf was written from free descriptions of it and checked with the two programs above; the standard itself, ISO/IEC 16022, was not read, and conformity with it is not claimed.

@@ -57,6 +57,39 @@ public static class BarcodeSamples
         #endregion
     }
 
+    public static void AMedicineBoxAndAPart()
+    {
+        #region Sample: AMedicineBoxAndAPart
+        // Invented numbers. The last digit of the product number is its check digit.
+        string product = "09521234003458", serial = "K7M2Q9X4T1", lot = "B2217";
+        var expiry = new DateOnly(2027, 12, 31);
+        var culture = CultureInfo.InvariantCulture;
+
+        var doc = new Document { Title = "Labels", Language = "en-GB", PrintScaling = false };
+        doc.PageSetup = new PageSetup { Size = new PageSize(PdfUnit.Mm(105), PdfUnit.Mm(100)), Margins = new Margins(PdfUnit.Mm(6)) };
+        var section = doc.AddSection();
+        section.AddHeading("Exampril 10 mm");
+
+        // The code, and the same facts beside it for people.
+        var row = section.AddTable();
+        row.Border = null;
+        row.AddColumn(PdfUnit.Mm(20));
+        row.AddColumn();
+        var cells = row.AddRow();
+        cells[0].AddDataMatrix($"(01){product}(21){serial}(17){expiry.ToString("yyMMdd", culture)}(10){lot}", altText: "Code with the product, serial number, expiry date and lot", gs1: true);
+        cells[1].AddParagraph($"PC {product}\nSN {serial}\nEXP {expiry.ToString("MM.yyyy", culture)}\nLOT {lot}");
+
+        // A part: any text, without gs1. A low and wide code is for a narrow place.
+        section.AddParagraph("Bearing 6204, order 0815");
+        section.AddDataMatrix("BRG-6204-2RS/0815", altText: "Code of the bearing");
+        section.AddDataMatrix("BRG-6204-2RS/0815", altText: "Code of the bearing", rectangular: true);
+
+        doc.Save("small-labels.pdf");
+        // Empty when every code is large enough to be scanned.
+        foreach (var warning in doc.Warnings) Console.WriteLine(warning);
+        #endregion
+    }
+
     public static void CodesAtAFixedPlace()
     {
         #region Sample: CodesAtAFixedPlace

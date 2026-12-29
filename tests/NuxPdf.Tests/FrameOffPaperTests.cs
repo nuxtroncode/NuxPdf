@@ -206,6 +206,14 @@ public static class FrameOffPaperTests
         frame.Left = Width - 100 + white + 1.5;
         Only(doc, frame);
         frame.Content.Blocks.Clear();
+        var matrix = frame.AddDataMatrix("AB", 100);
+        white = 100.0 / (matrix.Code.Columns + 2);
+        True(white > 5, "the light space of a Data Matrix");
+        frame.Left = Width - 95;
+        Assert.Empty(Warnings(doc));
+        frame.Left = Width - 100 + white + 1.5;
+        Only(doc, frame);
+        frame.Content.Blocks.Clear();
         frame.Width = 200;
         frame.AddBarcode("DN-2027-00410", width: 200);
         frame.Left = Width - 200 + 5;

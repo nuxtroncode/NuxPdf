@@ -90,6 +90,16 @@ Choosing the version:
   package, and nuget.org shows it: a mistake found later stays there until the next version.
 - A fresh AI agent has done the set tasks with this version's package and its guide alone, and each
   failure became a fix or a ticket: [tools/AgentTrial](../tools/AgentTrial/README.md) says how.
+- The lists that others keep are still the ones we have. Compare them, and update ours where they changed:
+  - The numbers of GS1, which stand in brackets in its codes: [Gs1Text.cs](../src/NuxPdf/Barcodes/Gs1Text.cs) against https://ref.gs1.org/ai/ and
+    the current GS1 General Specifications. A new edition usually comes each January. `EveryIdentifierTakesWhatFitsAndNothingElse` in
+    [Gs1Tests.cs](../tests/NuxPdf.Tests/Gs1Tests.cs) counts them and tries each, but does not see
+    that GS1 changed something. The comment and the messages in `Gs1Text.cs`, `Gs1Tests.cs` and the page
+    [Barcodes and QR codes](guide/barcodes.md) name the edition we follow: change it there too. Copy no text of GS1's.
+  - The countries of SEPA, whose accounts a SEPA code takes, and how long an account number (IBAN) is in each: `SepaLengths` in
+    [PaymentCode.cs](../src/NuxPdf/Payments/PaymentCode.cs) against the list of the European Payments Council (EPC171) and the IBAN Registry of SWIFT.
+    `AnIbanHasTheLengthOfItsCountryAndTheCountryIsInSepa` in [PaymentCodeTests.cs](../tests/NuxPdf.Tests/PaymentCodeTests.cs) has the same
+    list and has to change with it. The comment in `PaymentCode.cs` and the page [Payment codes on invoices](guide/payment-codes.md) name the editions or the date.
 
 ## 1. Tag the commit
 

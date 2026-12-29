@@ -45,7 +45,7 @@ internal sealed class Bars
     {
         string data = Gs1Text.Read(Value, parameter);
         return data.Length <= MostGs1 ? data : throw new ArgumentException(string.Create(CultureInfo.InvariantCulture,
-            $"\"{CodeSize.Shown(Value, 60)}\" is too long for a GS1-128 barcode: it takes {data.Length:N0} characters without the brackets, and GS1 allows {MostGs1}. Divide it into two barcodes, or use a QR code with gs1: true."), parameter);
+            $"\"{CodeSize.Shown(Value, 60)}\" is too long for a GS1-128 barcode: it takes {data.Length:N0} characters without the brackets, and GS1 allows {MostGs1}. Divide it into two barcodes, or use a Data Matrix with gs1: true."), parameter);
     }
 
     // ---- what is refused ---------------------------------------------------------------------

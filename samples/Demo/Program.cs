@@ -572,6 +572,23 @@ foreach (var name in new[] { "form.pdf", "form-objstm.pdf" })
     pallet.AddBarcode("(02)09521234000129(15)271231(37)40", BarcodeType.Gs1_128, altText: "Barcode of the product, its date and the number of cartons");
     pallet.AddBarcode("(00)395212340000004173", BarcodeType.Gs1_128, altText: "Barcode of the number of the pallet");
     pallet.AddQrCode("(01)09521234000129(17)271231(10)A1234", altText: "QR code of the product, its date and its lot", gs1: true);
+
+    var medicine = doc.AddSection();
+    medicine.PageSetup = new PageSetup { Size = new PageSize(PdfUnit.Mm(105), PdfUnit.Mm(60)), Margins = new Margins(PdfUnit.Mm(6)) };
+    medicine.AddHeading("Exampril 10 mm");
+    var facts = medicine.AddTable();
+    facts.Border = null;
+    facts.AddColumn(PdfUnit.Mm(20));
+    facts.AddColumn();
+    var row = facts.AddRow();
+    row[0].AddDataMatrix("(01)09521234003458(21)K7M2Q9X4T1(17)271231(10)B2217", altText: "Code with the product, serial number, expiry date and lot", gs1: true);
+    row[1].AddParagraph("PC 09521234003458\nSN K7M2Q9X4T1\nEXP 12.2027\nLOT B2217");
+
+    var part = doc.AddSection();
+    part.PageSetup = new PageSetup { Size = new PageSize(PdfUnit.Mm(70), PdfUnit.Mm(45)), Margins = new Margins(PdfUnit.Mm(4)) };
+    part.AddHeading("Bearing 6204");
+    part.AddDataMatrix("BRG-6204-2RS/0815", altText: "Code of the bearing");
+    part.AddDataMatrix("BRG-6204-2RS/0815", altText: "Code of the bearing, low and wide", rectangular: true);
     byte[] labels = doc.ToArray();
     File.WriteAllBytes(Path.Combine(output, "23-trade-labels.pdf"), labels);
     File.WriteAllBytes(Path.Combine(output, "pdfa", "trade-labels-2u.pdf"), labels);

@@ -330,6 +330,17 @@ public static class DescriptionExamples
         doc.Save("parcel.pdf");
         #endregion
     }
+    public static void AddDataMatrix()
+    {
+        #region Example
+        // using NuxPdf; using NuxPdf.Layout;
+        var doc = new Document();
+        var section = doc.AddSection();
+        section.AddParagraph("Bearing 6204");
+        section.AddDataMatrix("BRG-6204-2RS/0815", altText: "Code of the part");
+        doc.Save("part.pdf");
+        #endregion
+    }
     public static void AddBarcode()
     {
         #region Example

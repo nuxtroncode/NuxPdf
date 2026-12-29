@@ -156,7 +156,7 @@ Each page of the guide is about one task, with whole programs that the tests run
 ## Known limits
 
 **Not in NuxPdf:** HTML to PDF, reading the text of a PDF, turning a page into a picture, checking digital signatures,
-charts other than bars, lines, areas, pies, rings, waterfalls, Gantt charts, heat maps and progress bars, and barcodes other than QR code, Code 128, GS1-128, EAN-13 and UPC-A.
+charts other than bars, lines, areas, pies, rings, waterfalls, Gantt charts, heat maps and progress bars, and barcodes other than QR code, Data Matrix, Code 128, GS1-128, EAN-13 and UPC-A.
 
 **Text**
 
@@ -243,10 +243,10 @@ been checked in LibreOffice Writer, and only briefly in Microsoft Word. The guid
 
 ## How it is checked
 
-Before a change is merged, the tests run on Linux and on Windows, and five tools that share no code with NuxPdf look at its
+Before a change is merged, the tests run on Linux and on Windows, and six tools that share no code with NuxPdf look at its
 output: qpdf checks the structure of files, veraPDF checks the samples against the PDF/UA-1 rules (those not saved as PDF/UA do not pass all
 of them, and a recorded baseline must not get worse) and those saved as PDF/A against the rules of PDF/A (they have to
-pass all), Apache PDFBox reads text back, and ZXing and ZBar read the barcodes and QR codes.
+pass all), Apache PDFBox reads text back, and ZXing, ZBar and dmtxread read the barcodes, QR codes and Data Matrix codes, each with two of them.
 
 NuxPdf can be given damaged and hostile files. `tools/PdfFuzzer` damages PDF files, and opens, changes and saves each;
 the tests do the same with a smaller number, and with fonts and pictures. That is evidence, not a guarantee: the guide
@@ -264,5 +264,6 @@ length.
 `NuxPdf.dll`, and the licences of the fonts inside `NuxPdf.Fonts.dll`, so they go along with a program that is shipped with
 the two files. The patterns in the package `NuxPdf.Hyphenation` keep the licences of their makers, which its file `LICENSE` holds. NuxPdf is written from scratch against the PDF, OpenType and RTF specifications and contains no code from
 any other PDF library. QR Code is a registered trademark of DENSO WAVE INCORPORATED, and GS1 of GS1 AISBL.
+GS1 DataMatrix is the name of a code of GS1.
 [CONTRIBUTING.md](https://github.com/nuxtroncode/NuxPdf/blob/main/CONTRIBUTING.md) says why the license cannot be changed later,
 how the repository is laid out, and how to build and test it.

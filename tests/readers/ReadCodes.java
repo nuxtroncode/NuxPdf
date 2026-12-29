@@ -27,7 +27,7 @@ import org.apache.pdfbox.rendering.ImageType;
 import org.apache.pdfbox.rendering.PDFRenderer;
 
 /**
- * Reads QR codes and barcodes for the tests: Apache PDFBox paints the pages, and ZXing reads what is on them. Neither shares code
+ * Reads QR codes, Data Matrix codes and barcodes for the tests: Apache PDFBox paints the pages, and ZXing reads what is on them. Neither shares code
  * with NuxPdf. Run from its source by tests/NuxPdf.Tests/CodeReader.cs, for many codes at once, as starting Java takes the longest.
  *
  * The first argument is a file with a line for each code: the file it is in, a PDF or a picture; the page, from 1; the

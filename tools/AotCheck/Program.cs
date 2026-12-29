@@ -36,6 +36,8 @@ section.AddQrCode(PaymentCode.Sepa("Example Cycles GmbH", "DE8937040044053201300
 section.AddBarcode("DN-2027-00410");
 section.AddBarcode("(00)395212340000004173", BarcodeType.Gs1_128);
 section.AddQrCode("(01)09521234000129(10)A1234", gs1: true);
+section.AddDataMatrix("(01)09521234000129(10)A1234", gs1: true);
+section.AddDataMatrix("Größe 42 部品", rectangular: true);
 var archive = doc.Render();
 archive.AttachFile("data.xml", "<a/>"u8.ToArray(), "text/xml", PdfAttachmentRelationship.Data, "The data", DateTimeOffset.UtcNow);
 Save("document", archive.ToArray());

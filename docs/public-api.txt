@@ -31,6 +31,7 @@ NuxPdf.Layout.BlockContainer.AddBarChart<T>(string? title, IEnumerable<T> items,
 NuxPdf.Layout.BlockContainer.AddBarcode(string value, BarcodeType type = BarcodeType.Code128, double? width = null, double? height = null, string? altText = null, bool showText = true): BarcodeBlock
 NuxPdf.Layout.BlockContainer.AddBullet(string text, int level = 0): Paragraph
 NuxPdf.Layout.BlockContainer.AddCheckBox(string name, string? label = null): CheckBox
+NuxPdf.Layout.BlockContainer.AddDataMatrix(string text, double? width = null, string? altText = null, bool gs1 = false, bool rectangular = false): DataMatrixBlock
 NuxPdf.Layout.BlockContainer.AddDropDown(string name, IEnumerable<string> options, string? label = null): DropDown
 NuxPdf.Layout.BlockContainer.AddGanttChart<T>(string? title, IEnumerable<T> items, Func<T, object?> label, Func<T, object?> start, Func<T, object?> end, Func<T, bool>? milestone = null, double? width = null, double? height = null): Chart
 NuxPdf.Layout.BlockContainer.AddHeading(string text, int level = 1): Paragraph
@@ -114,6 +115,16 @@ NuxPdf.Layout.Chart<T>: sealed class : Chart, in NuxPdf
 NuxPdf.Layout.CheckBox.IsChecked: bool { get; set; }
 NuxPdf.Layout.CheckBox.new(string name)
 NuxPdf.Layout.CheckBox: sealed class : FormField, in NuxPdf
+NuxPdf.Layout.DataMatrixBlock.Alignment: TextAlignment { get; set; }
+NuxPdf.Layout.DataMatrixBlock.AltText: string? { get; set; }
+NuxPdf.Layout.DataMatrixBlock.Gs1: bool { get; }
+NuxPdf.Layout.DataMatrixBlock.Rectangular: bool { get; }
+NuxPdf.Layout.DataMatrixBlock.SpaceAfter: double { get; set; }
+NuxPdf.Layout.DataMatrixBlock.SpaceBefore: double { get; set; }
+NuxPdf.Layout.DataMatrixBlock.Text: string { get; }
+NuxPdf.Layout.DataMatrixBlock.Width: double? { get; set; }
+NuxPdf.Layout.DataMatrixBlock.new(string text, bool gs1 = false, bool rectangular = false)
+NuxPdf.Layout.DataMatrixBlock: sealed class : Block, in NuxPdf
 NuxPdf.Layout.Document.AddSection(): Section
 NuxPdf.Layout.Document.Author: string? { get; set; }
 NuxPdf.Layout.Document.Font: PdfFontFamily { get; set; }
@@ -475,6 +486,7 @@ NuxPdf.Layout.TextField.Value: string? { get; set; }
 NuxPdf.Layout.TextField.new(string name)
 NuxPdf.Layout.TextField: sealed class : FormField, in NuxPdf
 NuxPdf.Layout.TextFrame.AddBarcode(string value, BarcodeType type = BarcodeType.Code128, double? width = null, double? height = null, string? altText = null, bool showText = true): BarcodeBlock
+NuxPdf.Layout.TextFrame.AddDataMatrix(string text, double? width = null, string? altText = null, bool gs1 = false, bool rectangular = false): DataMatrixBlock
 NuxPdf.Layout.TextFrame.AddImage(PdfImage image, double? width = null, string? altText = null): ImageBlock
 NuxPdf.Layout.TextFrame.AddParagraph(string text = ""): Paragraph
 NuxPdf.Layout.TextFrame.AddParagraph(string text, ParagraphStyle style): Paragraph
@@ -804,6 +816,7 @@ NuxPdf.PdfGraphics.ClipRectangle(double x, double y, double width, double height
 NuxPdf.PdfGraphics.Dispose(): void
 NuxPdf.PdfGraphics.DrawBarcode(string value, BarcodeType type, double x, double y, double width, double height, bool showText = true): void
 NuxPdf.PdfGraphics.DrawChart(Chart chart, double x, double y, double width, double height, PdfFontFamily? font = null): void
+NuxPdf.PdfGraphics.DrawDataMatrix(string text, double x, double y, double width, bool gs1 = false, bool rectangular = false): void
 NuxPdf.PdfGraphics.DrawEllipse(PdfPen? pen, PdfColor? fill, double x, double y, double width, double height): void
 NuxPdf.PdfGraphics.DrawImage(PdfImage image, double x, double y, double width): double
 NuxPdf.PdfGraphics.DrawImage(PdfImage image, double x, double y, double width, double height): void

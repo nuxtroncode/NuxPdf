@@ -1079,6 +1079,53 @@ public sealed class PdfGraphics : IDisposable
     }
 
     /// <summary>
+    /// Draws a Data Matrix in a rectangle, given by its top-left corner and its width in points: a square as high as it is wide, unless <paramref name="rectangular"/> is true.
+    /// The light border that a scanner needs is inside, and the rectangle is painted white first, so the code can lie on a color or a picture.
+    /// </summary>
+    /// <remarks>
+    /// <para>Its squares are black. When each of them is narrower than 0.25 mm, many scanners cannot read the code: it is drawn all the same, and
+    /// <see cref="PdfDocument.Warnings"/> has the width it needs (<see cref="PdfWarningKind.BarcodeTooSmall"/>).</para>
+    /// <para>Screen readers skip it, as they do an image, unless it is drawn between <see cref="BeginMarkedContent"/> and
+    /// <see cref="EndMarkedContent"/> with a description. <see cref="Layout.BlockContainer.AddDataMatrix"/> does that by itself.</para>
+    /// </remarks>
+    /// <param name="text">What the code holds: a number, a name or any other text, up to 1,304 bytes, 1,954 letters and digits or 2,608 digits.</param>
+    /// <param name="x">The left edge.</param>
+    /// <param name="y">The top edge.</param>
+    /// <param name="width">How wide it is, with the light border. 29 points, 10 mm, are enough for 17 letters and digits, on a label printer too.</param>
+    /// <param name="gs1">Whether the text is GS1 content, with each application identifier in brackets before its value, such as "(01)09521234000129(17)271231(10)A1234". It
+    /// is checked, the brackets are left out of the code, and the code is a GS1 DataMatrix, as medicine has it.</param>
+    /// <param name="rectangular">Whether the code is low and wide, for a narrow place, and not a square. It has room for much less: 98 digits or 72 letters.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is null. Nothing is drawn.</exception>
+    /// <exception cref="ArgumentException"><paramref name="text"/> is empty, too long, cut in the middle of a character such as an emoji, or, with <paramref name="gs1"/>, not GS1
+    /// content. The message says what is wrong with it. Nothing is drawn.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is below 0, or a number is not one that a page can hold. Nothing is drawn.</exception>
+    public void DrawDataMatrix(string text, double x, double y, double width, bool gs1 = false, bool rectangular = false)
+    {
+        using var turn = Begin();
+        GivenNumber.Place(x, "The left edge of a Data Matrix", nameof(x));
+        GivenNumber.Place(y, "The top edge of a Data Matrix", nameof(y));
+        GivenNumber.Size(width, "The width of a Data Matrix", nameof(width));
+        var code = new DataMatrix(text, gs1, rectangular, nameof(text));
+        DrawCode(code, x, y, width);
+        if (CodeSize.TooSmall(code, width) is { } message) _page.Document.CodeIsTooSmall(_page, message);
+        if (!gs1 && Gs1Text.Forgotten("Data Matrix", "GS1 DataMatrix", text) is { } forgotten) _page.Document.CodeHasGs1AsText(_page, forgotten);
+    }
+
+    /// <summary>Draws a Data Matrix with its light border, as wide as is said and as high as its rows need.</summary>
+    internal void DrawCode(DataMatrix code, double x, double y, double width)
+    {
+        const int border = DataMatrix.QuietZone;
+        double module = width / (code.Columns + 2 * border);
+        if (Math.Round(module, 4) == 0) return;   // too small for the numbers of a page
+        AsOne(() =>
+        {
+            OnWhitePaper(x, y, width, (code.Rows + 2 * border) * module, x + border * module, y + border * module, module, module);
+            code.Fill(_sb);
+            return Op("Q");
+        });
+    }
+
+    /// <summary>
     /// Draws a barcode in a rectangle, given by its top-left corner, its width and its height in points. The light space that a scanner
     /// needs at both sides and the value beneath the bars are inside the rectangle, and the rectangle is painted white first.
     /// </summary>
@@ -1114,6 +1161,7 @@ public sealed class PdfGraphics : IDisposable
         var bars = new Bars(value, type, nameof(value), nameof(type));
         DrawBars(bars, x, y, width, height, showText ? new PdfFont(PdfFontFamily.BuiltInForBarcode().Regular, 1) : null);
         if (CodeSize.TooSmall(bars, width, height, showText) is { } message) _page.Document.CodeIsTooSmall(_page, message);
+        if (Gs1Text.Forgotten(bars) is { } forgotten) _page.Document.CodeHasGs1AsText(_page, forgotten);
     }
 
     /// <summary>Draws a barcode, and its value beneath it when there is a font for that, all of it in the rectangle.</summary>

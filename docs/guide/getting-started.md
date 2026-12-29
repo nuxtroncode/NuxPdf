@@ -96,7 +96,7 @@ doc.Save("hello.pdf");
 ## What NuxPdf does not do
 
 It does not turn HTML into PDF, read the text of a PDF, or turn pages into pictures. Packages beside it [sign files](signing.md) and have the patterns to [divide words at the end of a line](text-and-paragraphs.md#divide-words-at-the-end-of-a-line).
-Of [barcodes](barcodes.md), it makes QR codes, Code 128, GS1-128, EAN-13 and UPC-A, and of [charts](charts.md) bars, lines, areas, pies, rings, waterfalls, Gantt charts, heat maps and progress bars. What it makes itself, it can save as [PDF/A](pdf-a.md) and as [PDF/UA](accessibility.md).
+Of [barcodes](barcodes.md), it makes QR codes, Data Matrix, Code 128, GS1-128, EAN-13 and UPC-A, and of [charts](charts.md) bars, lines, areas, pies, rings, waterfalls, Gantt charts, heat maps and progress bars. What it makes itself, it can save as [PDF/A](pdf-a.md) and as [PDF/UA](accessibility.md).
 
 Text written from right to left, such as Hebrew and Arabic, [comes out backwards](fonts.md#text-written-from-right-to-left),
 with a warning. Scripts whose letters change shape or place, such as Arabic and Hindi, come out wrong too.
