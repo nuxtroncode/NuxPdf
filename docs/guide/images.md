@@ -293,6 +293,8 @@ The image claims to be 30,000 by 30,000 pixels, 900,000,000 in all. Images of mo
   (100 MB), the grey scan of an A3 sheet (66 MB), or a colour picture of 44 million pixels. Larger
   pictures need a limit raised: the colour scan of an A3 sheet at 600 dots per inch is 199 MB when
   decoded, and a colour PNG photo of 48 million pixels is 137 MB.
+- **Only photos and scans:** `new PdfImageOptions { AllowSvg = false }` takes JPEG and PNG images and refuses an SVG image. What a file is shows in its first bytes and not in
+  its name, so without it an SVG image that is called `photo.jpg` is loaded and drawn too.
 - To allow more, or less, pass limits of your own:
   `PdfImage.FromFile(path, new PdfImageOptions { MaxPixels = 250_000_000, MaxDecodedSize = 1024 * 1024 * 1024 })`.
   A property you leave out keeps the value above. Limits cannot be changed once they are made, so one
