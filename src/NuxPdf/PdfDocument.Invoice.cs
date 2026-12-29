@@ -1,3 +1,4 @@
+using System.Text;
 using System.Xml;
 using static NuxPdf.PdfWarningLog;
 
@@ -42,6 +43,9 @@ public sealed partial class PdfDocument
     // An invoice can hold files, such as a list of hours, and is nested about ten deep. Hostile XML of this size takes seconds and not minutes.
     private const int LargestInvoice = 20_000_000, DeepestInvoice = 100;
 
+    // Whether the metadata of the invoice is that of AttachInvoice: its description then has the name that the standard gives it.
+    private bool _hasInvoice;
+
     /// <summary>
     /// Makes the document an electronic invoice of the kind Factur-X or ZUGFeRD, which are the same: attaches the invoice as XML under the name and with
     /// the relationship that the standard asks for, says so in the metadata, and sets <see cref="PdfA"/> to <see cref="PdfALevel.A3u"/>.
@@ -50,7 +54,8 @@ public sealed partial class PdfDocument
     /// <param name="profile">The profile. Null, the default, takes the one that the XML names. Needed only where NuxPdf does not know that name.</param>
     /// <param name="modified">When the XML was last changed. Null takes the time of the call: give a time where <see cref="Reproducible"/> is to make the same bytes every time.</param>
     /// <remarks>
-    /// <para>NuxPdf neither makes nor checks the XML, and does not compare it with the pages. It reads only which profile the XML names.</para>
+    /// <para>NuxPdf does not make the XML, and does not check what the invoice says, nor whether the pages say the same. It looks whether the data is XML of
+    /// the kind that goes into a PDF, and which profile it names.</para>
     /// <para>For a <see cref="Layout.Document"/>, call <see cref="Layout.Document.Render"/> first. A call that throws leaves the document as it was.
     /// What else PDF/A-3 asks for, such as fonts that are in the file, is checked when the document is saved.</para>
     /// </remarks>
@@ -101,6 +106,7 @@ public sealed partial class PdfDocument
         // Nothing is changed before this, and nothing below refuses.
         AttachFile(rules.File, xml, "text/xml", rules.Relationship, "The invoice as data", modified ?? DateTimeOffset.Now);
         AddMetadata(InvoiceNamespace, "fx", [new("DocumentType", "INVOICE"), new("DocumentFileName", rules.File), new("Version", version), new("ConformanceLevel", rules.Level)]);
+        _hasInvoice = true;
         PdfA = PdfALevel.A3u;
     }
 
@@ -110,7 +116,9 @@ public sealed partial class PdfDocument
         const string Before = "xrechnung_";
         if (name is null || name.IndexOf(Before, StringComparison.Ordinal) is var at && at < 0) return null;
         string version = name[(at + Before.Length)..].Split('#')[0];
-        return version.Length < 10 && version.Split('.') is [{ Length: > 0 } major, { Length: > 0 } minor] && (major + minor).All(char.IsAsciiDigit) ? version : null;
+        // Without a 0 in front, as in 03.00.
+        static bool IsNumber(string text) => text.Length > 0 && text.All(char.IsAsciiDigit) && (text == "0" || text[0] != '0');
+        return version.Length < 10 && version.Split('.') is [var major, var minor] && IsNumber(major) && IsNumber(minor) ? version : null;
     }
 
     /// <summary>The name that the XML of an invoice gives its profile, or null. All of the XML is read, so that one that was cut short is noticed.</summary>
@@ -124,24 +132,35 @@ public sealed partial class PdfDocument
             if (reader.NamespaceURI != InvoiceXml || reader.LocalName != "CrossIndustryInvoice")
                 throw new ArgumentException($"The XML begins with <{PdfForm.Cut(reader.LocalName)}> of \"{PdfForm.Cut(reader.NamespaceURI, 200)}\", and an invoice that goes into a PDF begins with <CrossIndustryInvoice> of \"{InvoiceXml}\"."
                     + (reader.NamespaceURI.StartsWith("urn:oasis:names:specification:ubl:", StringComparison.Ordinal) ? " This one is UBL, the other form of XRechnung, which is sent as it is, without a PDF around it." : ""), nameof(xml));
-            string? name = null;
-            bool inGuideline = false;
+            // The invoice, its ExchangedDocumentContext, the parameter, and its ID: each element says anew what the ones beneath it are in.
+            bool inContext = false, inGuideline = false, inId = false;
+            var names = new List<StringBuilder>();
+            bool Is(string name, string space) => reader.LocalName == name && reader.NamespaceURI == space;
             while (reader.Read())
             {
-                if (reader.Depth > DeepestInvoice) throw new ArgumentException($"The XML of the invoice has elements nested more than {DeepestInvoice} deep, as no invoice has.", nameof(xml));
+                if (inId && reader is { Depth: 4, NodeType: XmlNodeType.Text or XmlNodeType.CDATA }) names[^1].Append(reader.Value);
                 if (reader.NodeType != XmlNodeType.Element) continue;
-                // The invoice, its ExchangedDocumentContext, the parameter, and its ID.
-                if (reader.Depth == 2) inGuideline = reader.LocalName == "GuidelineSpecifiedDocumentContextParameter" && reader.NamespaceURI == InvoiceXmlParts;
-                else if (reader.Depth == 3 && inGuideline && name is null && reader.LocalName == "ID" && reader.NamespaceURI == InvoiceXmlParts)
-                    name = reader.ReadElementContentAsString().Trim() is { Length: > 0 } found ? found : null;
+                if (reader.Depth >= DeepestInvoice) throw new ArgumentException($"The XML of the invoice has elements nested more than {DeepestInvoice} deep, as no invoice has.", nameof(xml));
+                if (reader.Depth == 1) inContext = Is("ExchangedDocumentContext", InvoiceXml);
+                else if (reader.Depth == 2) inGuideline = inContext && Is("GuidelineSpecifiedDocumentContextParameter", InvoiceXmlParts);
+                else if (reader.Depth == 3 && (inId = inGuideline && Is("ID", InvoiceXmlParts))) names.Add(new());
+                else if (reader.Depth == 4 && inId) throw new ArgumentException($"The XML of the invoice has the element <{PdfForm.Cut(reader.LocalName)}> where the name of its profile has to be (GuidelineSpecifiedDocumentContextParameter). Have the program that makes it write the name there, as text.", nameof(xml));
             }
-            return name;
+            // What XML counts as white space, and nothing else.
+            var found = names.Select(name => name.ToString().Trim(' ', '\t', '\r', '\n')).Where(name => name.Length > 0).Distinct().Take(2).ToList();
+            return found.Count < 2 ? found.FirstOrDefault()
+                : throw new ArgumentException($"The XML of the invoice names two profiles, \"{PdfForm.Cut(found[0], 200)}\" and \"{PdfForm.Cut(found[1], 200)}\", and an invoice has one. Have the program that makes it write one name.", nameof(xml));
         }
         catch (XmlException e)
         {
-            // XmlReader throws it, and only for data that is no XML or that is refused above. The message of .NET for a DTD tells how to allow one. A message can repeat a name of any length.
-            throw new ArgumentException("The data of the invoice cannot be read as XML: " + (e.Message.Contains(nameof(DtdProcessing), StringComparison.Ordinal)
-                ? "it has a document type (<!DOCTYPE ...>), which an invoice does not have and which can be used for attacks." : PdfForm.Cut(e.Message, 300)), nameof(xml));
+            // XmlReader throws it, and only for data that is no XML, or none that is taken here. Two of its messages are for who writes the reader:
+            // that of a DTD tells how to allow one. The others say what is wrong and where, and can repeat a name of any length.
+            const string Encoding = "System does not support '";
+            throw new ArgumentException(e.Message.Contains(nameof(DtdProcessing), StringComparison.Ordinal)
+                    ? "The XML of the invoice has a document type (<!DOCTYPE ...>), which an invoice does not have and which can be used for attacks. Have the program that makes it leave that out."
+                : e.Message.StartsWith(Encoding, StringComparison.Ordinal)
+                    ? $"The XML of the invoice says that it is written in \"{PdfForm.Cut(e.Message[Encoding.Length..].Split('\'')[0])}\", an encoding that is not read here. Have the program that makes it write it as UTF-8."
+                : "The data of the invoice cannot be read as XML: " + PdfForm.Cut(e.Message, 300), nameof(xml));
         }
     }
 }

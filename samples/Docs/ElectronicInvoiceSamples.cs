@@ -43,7 +43,7 @@ public static class ElectronicInvoiceSamples
         table.AddRow($"VAT {rate} %", "", "", Money(vat));
         table.AddRow("Total", "", "", Money(total)).TextStyle = new TextStyle { Bold = true };
 
-        // 2. The same invoice as XML, in the form that Factur-X and ZUGFeRD have in common. NuxPdf does not make or check it.
+        // 2. The same invoice as XML, in the form that Factur-X and ZUGFeRD have in common. NuxPdf does not make it, or check what it says.
         XNamespace rsm = "urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100";
         XNamespace ram = "urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100";
         XNamespace udt = "urn:un:unece:uncefact:data:standard:UnqualifiedDataType:100";

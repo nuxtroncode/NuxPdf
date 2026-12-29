@@ -119,6 +119,8 @@ public static class InvoiceTests
     [InlineData(".0")]
     [InlineData("3.0.1")]
     [InlineData("3p0")]
+    [InlineData("03.00")]
+    [InlineData("3.00")]
     [InlineData("3.0 beta")]
     [InlineData("\u0663.0")]
     [InlineData("123456789.0")]
@@ -156,7 +158,7 @@ public static class InvoiceTests
 
     /// <summary>The steps of the guide page pdf-a.md, for who needs another relationship.</summary>
     [Fact]
-    public static void TheStepsOfTheGuideGiveTheSameFile()
+    public static void TheStepsOfTheGuideSayTheSame()
     {
         var (once, steps) = (Made(), Made(PdfALevel.A3u));
         once.AttachInvoice(Xml(EN16931), modified: Changed);
@@ -165,7 +167,13 @@ public static class InvoiceTests
         {
             ["DocumentType"] = "INVOICE", ["DocumentFileName"] = "factur-x.xml", ["Version"] = "1.0", ["ConformanceLevel"] = "EN 16931",
         });
-        Assert.Equal(steps.ToArray(), once.ToArray());
+        var (one, other) = (RoundTrip(once), RoundTrip(steps));
+        Equal(Says(other, Xml(EN16931)), Says(one, Xml(EN16931)));
+        // The name of the description is the one thing that differs.
+        static string Packet(PdfDocument pdf) => Encoding.UTF8.GetString(((PdfStream)pdf.Catalog.Get("Metadata")!).Decode());
+        const string Named = "<pdfaSchema:schema>Factur-X PDFA Extension Schema<", Plain = "<pdfaSchema:schema>fx<";
+        Assert.Contains(Named, Packet(one));
+        Equal(Packet(other), Packet(one).Replace(Named, Plain, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -176,6 +184,29 @@ public static class InvoiceTests
         pdf.AttachInvoice(Xml(EN16931));
         var date = PdfDocumentInfo.ParseDate(Says(RoundTrip(pdf), Xml(EN16931)).Split('|')[3])!.Value;
         True(date >= before && date <= DateTimeOffset.Now, $"{date}");
+    }
+
+    [Fact]
+    public static void AHundredElementsInOneAnotherAreTaken()
+    {
+        // Beneath the outermost one, and with a text in the last or without.
+        static byte[] Deep(int more, string text) => Xml(EN16931, string.Concat(Enumerable.Repeat("<a>", more)) + text + string.Concat(Enumerable.Repeat("</a>", more)));
+        foreach (string text in new[] { "", "text" })
+        {
+            Made().AttachInvoice(Deep(99, text));
+            Assert.Throws<ArgumentException>("xml", () => Made().AttachInvoice(Deep(100, text)));
+        }
+    }
+
+    [Fact]
+    public static void TheSameNameTwiceOrInPiecesIsOneName()
+    {
+        foreach (string name in new[] { EN16931 + "</ram:ID><ram:ID>" + EN16931, "urn:cen.eu:<!-- -->en16931<![CDATA[:2017]]>" })
+        {
+            var pdf = Made();
+            pdf.AttachInvoice(Xml(name));
+            Assert.Contains("ConformanceLevel=EN 16931", Says(RoundTrip(pdf), Xml(name)));
+        }
     }
 
     [Fact]
@@ -204,12 +235,19 @@ public static class InvoiceTests
         ["UBL"] = (Bytes("<Invoice xmlns=\"urn:oasis:names:specification:ubl:schema:xsd:Invoice-2\"/>"), "This one is UBL, the other form of XRechnung, which is sent as it is, without a PDF around it."),
         ["ZUGFeRD 1.0"] = (Bytes("<CrossIndustryDocument xmlns=\"urn:ferd:CrossIndustryDocument:invoice:1p0\"/>"), "The XML begins with <CrossIndustryDocument> of \"urn:ferd:CrossIndustryDocument:invoice:1p0\", and an invoice that goes into a PDF begins with <CrossIndustryInvoice> of "),
         ["the right name of another namespace"] = (Bytes("<CrossIndustryInvoice/>"), "The XML begins with <CrossIndustryInvoice> of \"\""),
-        ["a DTD"] = (Bytes("<!DOCTYPE a [<!ENTITY b 'c'>]>" + Text(EN16931)[Text(EN16931).IndexOf("<rsm:", StringComparison.Ordinal)..]), "it has a document type (<!DOCTYPE ...>), which an invoice does not have"),
+        ["a DTD"] = (Bytes("<!DOCTYPE a [<!ENTITY b 'c'>]>" + Text(EN16931)[Text(EN16931).IndexOf("<rsm:", StringComparison.Ordinal)..]), "The XML of the invoice has a document type (<!DOCTYPE ...>), which an invoice does not have"),
         ["an entity of its own"] = (Xml("&own;"), "The data of the invoice cannot be read as XML: Reference to undeclared entity 'own'."),
-        ["elements in the name"] = (Xml("<a>b</a>"), "The data of the invoice cannot be read as XML: "),
+        ["elements in the name"] = (Xml("a<b>c</b>"), "The XML of the invoice has the element <b> where the name of its profile has to be "),
         ["too deep"] = (Xml(EN16931, string.Concat(Enumerable.Repeat("<a>", 101)) + string.Concat(Enumerable.Repeat("</a>", 101))), "elements nested more than 100 deep"),
         ["too large"] = (new byte[20_000_001], "has 20,000,001 bytes, and NuxPdf takes at most 20,000,000."),
-        ["an unknown encoding"] = (Bytes("<?xml version=\"1.0\" encoding=\"own\"?><a/>"), "The data of the invoice cannot be read as XML: "),
+        ["windows-1252"] = (Encoding.Latin1.GetBytes(Text(EN16931, "<!-- Müller -->").Replace("UTF-8", "windows-1252", StringComparison.Ordinal)), "The XML of the invoice says that it is written in \"windows-1252\", an encoding that is not read here. Have the program that makes it write it as UTF-8."),
+        ["ISO-8859-15"] = (Encoding.Latin1.GetBytes(Text(EN16931).Replace("UTF-8", "ISO-8859-15", StringComparison.Ordinal)), "says that it is written in \"ISO-8859-15\", an encoding"),
+        ["the name in another part of the invoice"] = (Bytes(Text(EN16931).Replace("rsm:ExchangedDocumentContext", "rsm:ExchangedDocument", StringComparison.Ordinal)), "The XML of the invoice does not name its profile "),
+        ["the context in another namespace"] = (Bytes(Text(EN16931).Replace("rsm:ExchangedDocumentContext", "ram:ExchangedDocumentContext", StringComparison.Ordinal)), "The XML of the invoice does not name its profile "),
+        ["the parameter in another namespace"] = (Bytes(Text(EN16931).Replace("ram:GuidelineSpecified", "rsm:GuidelineSpecified", StringComparison.Ordinal)), "The XML of the invoice does not name its profile "),
+        ["the ID in another namespace"] = (Xml("</ram:ID><rsm:ID>" + EN16931 + "</rsm:ID><ram:ID>"), "The XML of the invoice does not name its profile "),
+        ["two names"] = (Xml(EN16931 + "</ram:ID><ram:ID>urn:factur-x.eu:1p0:minimum"), $"The XML of the invoice names two profiles, \"{EN16931}\" and \"urn:factur-x.eu:1p0:minimum\", and an invoice has one."),
+        ["white space that is none in XML"] = (Xml(EN16931 + "\u00A0"), "which NuxPdf does not know"),
         ["an endless name"] = (Bytes("<" + new string('a', 1_000_000) + "></b>"), "aaa...> of \"\""),
         ["an endless name of a profile"] = (Xml(new string('a', 1_000_000)), "aaa...\", which NuxPdf does not know"),
         ["an endless name in a message"] = (Xml(EN16931, "<" + new string('a', 1_000_000) + "></b>"), "aaa..."),
@@ -305,7 +343,7 @@ public static class InvoiceTests
             File.WriteAllText(secret, EN16931);
             string root = Text("&own;")[Text("&own;").IndexOf("<rsm:", StringComparison.Ordinal)..];
             foreach (string dtd in new[] { $"[<!ENTITY own SYSTEM \"{new Uri(secret)}\">]", $"SYSTEM \"{new Uri(secret)}\"" })
-                Assert.Contains("it has a document type", Assert.Throws<ArgumentException>("xml", () => Made().AttachInvoice(Bytes($"<!DOCTYPE a {dtd}>{root}"))).Message);
+                Assert.Contains("has a document type", Assert.Throws<ArgumentException>("xml", () => Made().AttachInvoice(Bytes($"<!DOCTYPE a {dtd}>{root}"))).Message);
         }
         finally { File.Delete(secret); }
     }

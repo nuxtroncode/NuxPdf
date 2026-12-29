@@ -93,7 +93,7 @@ public sealed partial class PdfDocument
         xml.Append("<rdf:Description rdf:about=\"\" xmlns:pdfaExtension=\"http://www.aiim.org/pdfa/ns/extension/\" xmlns:pdfaSchema=\"http://www.aiim.org/pdfa/ns/schema#\" xmlns:pdfaProperty=\"http://www.aiim.org/pdfa/ns/property#\">\n<pdfaExtension:schemas>\n<rdf:Bag>\n");
         foreach (var (uri, prefix, values) in added)
         {
-            xml.Append($"<rdf:li rdf:parseType=\"Resource\">\n<pdfaSchema:schema>{prefix}</pdfaSchema:schema>\n<pdfaSchema:namespaceURI>{XmpPacket.EscapeText(uri)}</pdfaSchema:namespaceURI>\n<pdfaSchema:prefix>{prefix}</pdfaSchema:prefix>\n<pdfaSchema:property>\n<rdf:Seq>\n");
+            xml.Append($"<rdf:li rdf:parseType=\"Resource\">\n<pdfaSchema:schema>{(_hasInvoice && uri == InvoiceNamespace ? "Factur-X PDFA Extension Schema" : prefix)}</pdfaSchema:schema>\n<pdfaSchema:namespaceURI>{XmpPacket.EscapeText(uri)}</pdfaSchema:namespaceURI>\n<pdfaSchema:prefix>{prefix}</pdfaSchema:prefix>\n<pdfaSchema:property>\n<rdf:Seq>\n");
             foreach (var (name, _) in values)
                 xml.Append($"<rdf:li rdf:parseType=\"Resource\">\n<pdfaProperty:name>{name}</pdfaProperty:name>\n<pdfaProperty:valueType>Text</pdfaProperty:valueType>\n<pdfaProperty:category>external</pdfaProperty:category>\n<pdfaProperty:description>{name}</pdfaProperty:description>\n</rdf:li>\n");
             xml.Append("</rdf:Seq>\n</pdfaSchema:property>\n</rdf:li>\n");
