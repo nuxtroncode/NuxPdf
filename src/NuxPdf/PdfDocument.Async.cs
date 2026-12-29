@@ -383,7 +383,8 @@ public sealed partial class PdfDocument
     internal static string FullPath(string path, [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(path))] string? name = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(path, name);
-        return Path.GetFullPath(path);
+        try { return Path.GetFullPath(path); }
+        catch (ArgumentException refused) when (refused.ParamName != name) { throw new ArgumentException("This cannot be a path: it is blank, or has a character that no path can have.", name, refused); }
     }
 
     /// <exception cref="ArgumentNullException">The stream is null.</exception>

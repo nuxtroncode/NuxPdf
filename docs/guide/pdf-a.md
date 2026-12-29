@@ -245,6 +245,9 @@ What the standard (Factur-X 1.07) asks for beside the XML itself:
 - **The four properties** of the namespace `fx`, spelled as above. `ConformanceLevel` is the profile: `MINIMUM`, `BASIC WL`, `BASIC`, `EN 16931`
   or `EXTENDED`. The XML names its profile too, in `GuidelineSpecifiedDocumentContextParameter`, and the two have to agree.
 
+Factur-X 1.10, the same as ZUGFeRD 2.6, was published on 8 December 2026, to apply from 4 January 2027. Its publishers call it compatible
+with the version before, but for some code lists and rules for the XML. This page was written for 1.07: use a validator that knows the new version.
+
 NuxPdf neither makes nor checks the XML. Make both from the same data, as above, and have a validator for electronic invoices check a file of
 each kind you send: what is required differs with the country, the tax and the customer. The invoice that the program above makes was
 checked once: with veraPDF as PDF/A-3u, and with a validator for electronic invoices against EN 16931. It passed both. Rules that a country or a

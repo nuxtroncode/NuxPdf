@@ -117,7 +117,8 @@ internal sealed class SignatureMessage
         catch (Asked) { }
         if (hash is null) throw new InvalidOperationException("No hash was asked for.");
         // The function gets a copy: what it does with the bytes changes nothing here.
-        byte[]? signature = await signHash((byte[])hash.Clone(), cancellationToken).ConfigureAwait(false);
+        Task<byte[]>? asking = signHash((byte[])hash.Clone(), cancellationToken);
+        byte[]? signature = asking is null ? null : await asking.ConfigureAwait(false);
         if (signature is null) throw new InvalidOperationException("The function that signs returned null.");
         signature = Checked(hash, signature);
         return Compute(content, StandIn(asked => asked.AsSpan().SequenceEqual(hash) ? signature : throw new InvalidOperationException("Another hash was asked for the second time.")));
