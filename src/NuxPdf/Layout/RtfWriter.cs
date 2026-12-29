@@ -114,6 +114,7 @@ internal sealed class RtfWriter
             if (block is Paragraph p)
             {
                 if (!inText) _repeated[p] = false; else if (_repeated.ContainsKey(p)) _repeated[p] = true;
+                if (inText && _prefix.Length > 0) _prefixes[p] = _prefix;
                 if (p.Bookmark is { } name && (inText || !_bookmarked.ContainsKey(name))) _bookmarked[name] = p;
                 if (p.HasFootnote)
                     foreach (var note in p.Inlines.Select(inline => inline.Target).OfType<Footnote>())
@@ -174,7 +175,14 @@ internal sealed class RtfWriter
             FindBookmarks(section.Header.BlockList, false);
             FindBookmarks(section.Footer.BlockList, false);
         }
-        foreach (var section in _doc.SectionList) FindBookmarks(section.BlockList, true);
+        PageNumberFormat? numbers = null;
+        foreach (var section in _doc.SectionList)
+        {
+            if (section.StartsAt != null) numbers = section.NumberFormat;
+            _prefix = numbers?.Prefix ?? "";
+            FindBookmarks(section.BlockList, true);
+        }
+        numbers = null;
         var body = new RtfText();
         bool anyHeader = false, anyFooter = false; // a section before this one wrote one
         for (int i = 0; i < _doc.SectionList.Count; i++)
@@ -186,7 +194,9 @@ internal sealed class RtfWriter
             _rightEdge = width;
             _textHeight = size.Height - setup.Margins.Top - setup.Margins.Bottom;
             if (_textHeight <= 0) _textHeight = double.PositiveInfinity;
-            _pageCount = PageCountOf(i);
+            if (section.StartsAt != null) numbers = section.NumberFormat;
+            _prefix = numbers?.Prefix ?? "";
+            _pageCount = PageCountOf(i) + numbers?.Kind switch { 'i' => " \\\\* roman", 'I' => " \\\\* ROMAN", 'a' => " \\\\* alphabetic", 'A' => " \\\\* ALPHABETIC", _ => "" };
             // In RTF a section that has no header takes over the one of the section before it. In the PDF it has none,
             // so an empty one is written there, which ends the one before. The same goes for the footer.
             RtfText header = HeaderOrFooter(section.Header, baseStyle, width), footer = HeaderOrFooter(section.Footer, baseStyle, width);
@@ -196,7 +206,8 @@ internal sealed class RtfWriter
             if (i > 0) body.Append("\\sect\n");
             body.Append("\\sectd\\sbkpage\\pgwsxn").Append(Twips(size.Width)).Append("\\pghsxn").Append(Twips(size.Height));
             if (setup.Landscape) body.Append("\\lndscpsxn");
-            if (section.FirstPageNumber is { } number) body.Append("\\pgnrestart\\pgnstarts").Append(number);
+            if (section.StartsAt is { } number) body.Append("\\pgnrestart\\pgnstarts").Append(number);
+            if (numbers != null) body.Append(numbers.Kind switch { 'i' => "\\pgnlcrm", 'I' => "\\pgnucrm", 'a' => "\\pgnlcltr", 'A' => "\\pgnucltr", _ => "\\pgndec" });
             body.Append("\\marglsxn").Append(Twips(setup.Margins.Left)).Append("\\margrsxn").Append(Twips(setup.Margins.Right))
                 .Append("\\margtsxn").Append(Twips(setup.Margins.Top)).Append("\\margbsxn").Append(Twips(setup.Margins.Bottom))
                 .Append("\\headery").Append(Twips(endsHeader ? DistanceOfNothing(setup.HeaderDistance, setup.Margins.Top) : setup.HeaderDistance))
@@ -274,6 +285,9 @@ internal sealed class RtfWriter
         return sb.ToString();
     }
 
+    // What stands before the page numbers of the section being written, and of the one each bookmark is in, where it has any.
+    private string _prefix = "";
+    private readonly Dictionary<Paragraph, string> _prefixes = new();
     private string _pageCount = "NUMPAGES"; // the field for the page count in the section that is being written
 
     /// <summary>
@@ -283,8 +297,8 @@ internal sealed class RtfWriter
     private string PageCountOf(int section)
     {
         var all = _doc.SectionList;
-        bool alone = all.Count > 1 && (section == 0 || all[section].FirstPageNumber != null) && (section == all.Count - 1 || all[section + 1].FirstPageNumber != null);
-        return alone && all[section].FirstPageNumber is null or 1 ? "SECTIONPAGES" : "NUMPAGES";
+        bool alone = all.Count > 1 && (section == 0 || all[section].StartsAt != null) && (section == all.Count - 1 || all[section + 1].StartsAt != null);
+        return alone && all[section].StartsAt is null or 1 ? "SECTIONPAGES" : "NUMPAGES";
     }
 
     private RtfText HeaderOrFooter(BlockContainer content, ResolvedStyle style, double width)
@@ -653,9 +667,13 @@ internal sealed class RtfWriter
                     RunFormat(sb, s);
                     sb.Append(p.Inlines[n + 1].Kind == InlineKind.Tab ? "\\chftn  }" : "\\chftn}");
                     break;
-                case InlineKind.PageNumber: Field(sb, "PAGE", "1", s); break;
-                case InlineKind.PageCount: Field(sb, _pageCount, "1", s); break;
-                case InlineKind.PageReference: Field(sb, "PAGEREF " + BookmarkFor(inline.Target!) + " \\\\h", "0", s); break;
+                case InlineKind.PageNumber: Before(_prefix, s); Field(sb, "PAGE", "1", s); break;
+                case InlineKind.DocumentPageNumber: Field(sb, "PAGE \\\\* Arabic", "1", s); break;
+                case InlineKind.DocumentPageCount: Field(sb, "NUMPAGES \\\\* Arabic", "1", s); break;
+                case InlineKind.PageCount: Before(_prefix, s); Field(sb, _pageCount, "1", s); break;
+                case InlineKind.PageReference:
+                    Before((inline.Target is string to ? _bookmarked.GetValueOrDefault(to) : inline.Target as Paragraph) is { } there ? _prefixes.GetValueOrDefault(there, "") : "", s);
+                    Field(sb, "PAGEREF " + BookmarkFor(inline.Target!) + " \\\\h", "0", s); break;
                 default:
                     // The address stands in quotes in the field instruction. Percent-encoded as a URI, it holds no
                     // quote, backslash or brace that could end the quotes, the instruction or the group.
@@ -666,6 +684,14 @@ internal sealed class RtfWriter
             }
         }
         sb.Append(terminator).Append('\n');
+
+        void Before(string prefix, ResolvedStyle s)
+        {
+            if (prefix.Length == 0) return;
+            sb.Append('{');
+            RunFormat(sb, s);
+            sb.Append(Escape(prefix)).Append('}');
+        }
     }
 
     /// <summary>

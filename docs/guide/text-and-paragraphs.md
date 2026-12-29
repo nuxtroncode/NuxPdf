@@ -896,6 +896,10 @@ borders, tables with spans and borders, images, footnotes, links and bookmarks. 
   of the section (`SECTIONPAGES`) where one section alone has numbers that start at 1. Where several sections count on
   together, or the first number is another one, it is the number of pages of the whole document. LibreOffice
   Writer 24.2 does not know the field and goes on showing 1, and it starts at 1 where another first number is set.
+- **[Page numbers of another kind](page-setup.md#roman-numbers-letters-and-a-prefix)** are those of the word processor, with the prefix as text in front of them. A table of contents that
+  the word processor builds shows no prefix: 1, not A-1. A reference to a page with a roman number or a letter shows digits in
+  LibreOffice Writer 24.2. There is no field for the place of a page in the whole document: where numbers start
+  again, `AddDocumentPageNumber()` shows the number in the section.
 - **Accessibility.** The alternative text of pictures and the document's language are not written, so
   the RTF is not the tagged output that the PDF is.
 

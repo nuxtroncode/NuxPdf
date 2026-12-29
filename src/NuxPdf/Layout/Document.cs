@@ -430,7 +430,8 @@ public sealed class Document
         public PageSetup Setup = null!;
         public int PageNumber;
         // The number the page shows, and its run (LayoutContext.Run).
-        public int Shown, Run;
+        public PageNo Shown;
+        public int Run;
         public double Top, Bottom;
         /// <summary>Where the room for the text ends: at the bottom, or above the footnotes.</summary>
         public double Floor;
@@ -543,7 +544,7 @@ public sealed class Document
         for (int i = 0; i < container.BlockList.Count; i++)
         {
             // The one piece is shared by all runs of a section that is listed twice: only where it is drawn first is all of it drawn.
-            var key = (container, i, stacked ? 0 : ctx.Run, ctx.PageCount, stacked);
+            var key = (container, i, stacked ? 0 : ctx.Run, ctx.PageCount, ctx.FileCount, stacked);
             if (!ctx.SameOnEveryPage.TryGetValue(key, out var pieces))
             {
                 ctx.UsedPageNumber = false;
@@ -572,7 +573,7 @@ public sealed class Document
     {
         foreach (var record in pages)
         {
-            (ctx.PageNumber, ctx.Run, ctx.PageCount) = (record.Shown, record.Run, counts[record.Run]);
+            (ctx.PageNumber, ctx.Run, ctx.PageCount, ctx.Format, ctx.FileCount) = (record.Shown, record.Run, counts[record.Run], record.Shown.Format, counts[^1]);
             var (furniture, top, bottom, squeezed) = LayoutFurniture(record.Section, record.Setup, ctx, style);
             if (Math.Abs(top - record.Top) > 0.01 || Math.Abs(bottom - record.Bottom) > 0.01) return false;
             record.Furniture = furniture;
@@ -636,16 +637,20 @@ public sealed class Document
 
         // Page counts and page references are only known after layout, so repeat until they settle. There is a count for
         // each run of sections that are numbered on: the number of its last page.
-        var guess = SectionList.Where((section, i) => i == 0 || section.FirstPageNumber != null).Select(section => section.FirstPageNumber ?? 1).DefaultIfEmpty(1).ToList();
-        var known = new Dictionary<object, int>();
-        Dictionary<object, int> landed;
+        var guess = SectionList.Where((section, i) => i == 0 || section.StartsAt != null).Select(section => section.StartsAt ?? 1).DefaultIfEmpty(1).ToList();
+        guess.Add(guess.Count); // and one for the whole file
+        var formats = SectionList.Where((section, i) => i == 0 || section.StartsAt != null).Select(section => section.NumberFormat).DefaultIfEmpty(null).Append(null).ToList();
+        // Other numbers than 1, 2, 3 differ much in width, so some documents would never settle: after three passes each number has room for all it was.
+        var before = formats.Exists(format => format != null) ? new List<(Dictionary<object, PageNo>, List<int>)>() : null;
+        var known = new Dictionary<object, PageNo>();
+        Dictionary<object, PageNo> landed;
         List<int> counts;
         List<PageRecord>? pages;
         Dictionary<LineFragment, CutWord>? cutLines;
         Dictionary<object, KeptGroup>? kept;
         for (int attempt = 0; ; attempt++)
         {
-            var ctx = new LayoutContext { KnownPages = known, PageCounts = guess, Document = this, Tagged = tagged, HasNotes = notes, NoteStyle = style with { Size = style.Size * Footnote.Scale } };
+            var ctx = new LayoutContext { KnownPages = known, PageCounts = guess, Formats = formats, PassesBefore = before, Document = this, Tagged = tagged, HasNotes = notes, NoteStyle = style with { Size = style.Size * Footnote.Scale } };
             // The pages of the pass before are let go of, and the lines of theirs with cut words, so that only one layout is in memory at a time.
             pages = null;
             (cutLines, kept) = (null, null);
@@ -655,18 +660,22 @@ public sealed class Document
             bool countStable = !ctx.UsedPageCount || guessed;
             // The usual case: only the footer shows the total. Redo just the footers instead of everything.
             if (countStable && ctx.FurnitureUsesPageCount && !guessed && !RefreshFurniture(pages, counts, ctx, style)) countStable = false;
-            bool refsStable = !ctx.UsedPageReferences || (landed.Count == known.Count && landed.All(kv => known.TryGetValue(kv.Key, out int pg) && pg == kv.Value));
+            bool refsStable = !ctx.UsedPageReferences || (landed.Count == known.Count && landed.All(kv => known.TryGetValue(kv.Key, out var pg) && pg == kv.Value));
             if (countStable && refsStable) break;
-            if (attempt == 5)
+            if (attempt == (before is null ? 5 : 9))
             {
-                // Six passes and still no rest: the numbers move the pages they are on, back and forth. The numbers
+                // Six passes, or ten, and still no rest: the numbers move the pages they are on, back and forth. The numbers
                 // this pass came to are written where it put the ones it guessed, so that what is saved says what it
                 // is. It guessed the larger of the last two page counts, so the true count has room enough.
-                foreach (var (piece, countOf, target) in ctx.Numbers)
-                    piece.Text = (countOf is { } run ? counts[run] : target != null && landed.TryGetValue(target, out int page) ? page : 0).ToString();
+                foreach (var (piece, countOf, target, from, to) in ctx.Numbers)
+                {
+                    string text = countOf is { } run ? new PageNo(counts[run], formats[run], 0).ToString() : target != null && landed.TryGetValue(target, out var page) ? page.ToString() : "0";
+                    piece.Text = text[Math.Min(from, text.Length)..Math.Min(to ?? text.Length, text.Length)];
+                }
                 break;
             }
-            guess = attempt == 4 ? counts.Zip(guess, Math.Max).ToList() : counts;
+            if (attempt >= 2) before?.Add((known, guess));
+            guess = attempt == 4 && before is null ? counts.Zip(guess, Math.Max).ToList() : counts;
             known = landed;
         }
 
@@ -679,7 +688,7 @@ public sealed class Document
         {
             var page = pdf.AddLaidOutPage(record.Size);
             using var g = page.CreateGraphics();
-            (rc.PageNumber, rc.ShownNumber, rc.PageCount) = (record.PageNumber, record.Shown, counts[record.Run]);
+            (rc.PageNumber, rc.ShownNumber, rc.PageCount, rc.FileCount) = (record.PageNumber, record.Shown, new PageNo(counts[record.Run], formats[record.Run], 0).ToString(), counts[^1]);
             rc.PageBottom = record.Floor;
             if (record.Squeezed is { } squeezed)
                 rc.Warn(LayoutWarningKind.HeaderOrFooterTooTall, record.Section, _ => squeezed.Message(SectionList.IndexOf(record.Section) + 1));
@@ -726,14 +735,15 @@ public sealed class Document
             foreach (var (page, widget) in rc.FurnitureFields) paragraph.AddChild("Form").AddAnnotation(page, widget);
         }
         // What a viewer shows as the number of a page: only where that is not its place in the file.
-        if (pages.Exists(page => page.Shown != page.PageNumber))
+        if (pages.Exists(page => page.Shown.Shown != page.PageNumber || page.Shown.Format is not null and not { Kind: '1', Prefix: "" }))
         {
             var ranges = new Objects.PdfArray();
-            foreach (var first in pages.DistinctBy(page => page.Run))
+            foreach (var first in pages.DistinctBy(page => (page.Run, page.Shown.Format?.Reaches(page.Shown.Shown))))
             {
                 var numbers = new Objects.PdfDictionary();
-                numbers.Set("S", "D");
-                if (first.Shown != 1) numbers.Set("St", (long)first.Shown);
+                numbers.Set("S", first.Shown.Format is { } format && format.Reaches(first.Shown.Shown) ? format.Kind switch { 'i' => "r", 'I' => "R", 'a' => "a", 'A' => "A", _ => "D" } : "D");
+                if (first.Shown.Format is { Prefix.Length: > 0 } with) numbers["P"] = Objects.PdfString.FromText(with.Prefix);
+                if (first.Shown.Shown != 1) numbers.Set("St", (long)first.Shown.Shown);
                 ranges.Add(new Objects.PdfNumber(first.PageNumber - 1));
                 ranges.Add(numbers);
             }
@@ -786,20 +796,22 @@ public sealed class Document
     }
 
     // Guess: the number of the last page of each run, as the numbers in the text take it. Counts: what it came to.
-    private List<PageRecord> Paginate(LayoutContext ctx, List<int> guess, ResolvedStyle style, PdfStructureElement? root, out Dictionary<object, int> landed, out List<int> counts)
+    private List<PageRecord> Paginate(LayoutContext ctx, List<int> guess, ResolvedStyle style, PdfStructureElement? root, out Dictionary<object, PageNo> landed, out List<int> counts)
     {
         var pages = new List<PageRecord>();
         PassStarts?.Invoke(pages);
         var shown = counts = new List<int>(guess.Count); // the number of the last page so far, for each run
-        var landedOn = new Dictionary<object, int>();
+        var landedOn = new Dictionary<object, PageNo>();
         landed = landedOn;
         // A PDF file has at least one page: a document without a section is an empty one of its page setup.
         IReadOnlyList<Section> sections = SectionList.Count > 0 ? SectionList : [new Section()];
+        ctx.FileCount = guess[^1];
         foreach (var section in sections)
         {
-            if (shown.Count == 0 || section.FirstPageNumber != null) shown.Add((section.FirstPageNumber ?? 1) - 1);
+            if (shown.Count == 0 || section.StartsAt != null) shown.Add((section.StartsAt ?? 1) - 1);
             ctx.Run = shown.Count - 1;
             ctx.PageCount = guess[ctx.Run];
+            ctx.Format = ctx.Formats[ctx.Run];
             var setup = section.OwnPageSetup ?? PageSetup;
             var size = setup.Effective;
             ctx.Setup = setup;
@@ -850,7 +862,7 @@ public sealed class Document
 
             // A page number that is in several places has room for the widest: a run after this one starts with lower ones.
             void Land(object key) => LandOn(key, page);
-            void LandOn(object key, PageRecord on) => landedOn[key] = key is PageNumberPlace && landedOn.TryGetValue(key, out int before) ? Math.Max(before, on.Shown) : on.Shown;
+            void LandOn(object key, PageRecord on) => landedOn[key] = key is PageNumberPlace && landedOn.TryGetValue(key, out var other) ? PageNo.Wider(other, on.Shown, ctx.FontsInCells[key]) : on.Shown;
 
             // Notes that wait come first on a new page. One that they fill is theirs alone.
             void NewPage()
@@ -865,7 +877,7 @@ public sealed class Document
 
             void OpenPage()
             {
-                page = new PageRecord { Size = size, Section = section, Setup = setup, PageNumber = pages.Count + 1, Shown = ++shown[^1], Run = ctx.Run };
+                page = new PageRecord { Size = size, Section = section, Setup = setup, PageNumber = pages.Count + 1, Shown = new(++shown[^1], ctx.Format, pages.Count + 1), Run = ctx.Run };
                 pages.Add(page);
                 ctx.PageNumber = page.Shown;
                 var (furniture, bodyTop, bodyBottom, squeezed) = LayoutFurniture(section, setup, ctx, style);
@@ -1664,6 +1676,7 @@ public sealed class Document
             while (foot.Waits) NewPage();
             foot.Finish(page, Land);
         }
+        counts.Add(pages.Count);
         return pages;
     }
 }

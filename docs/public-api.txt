@@ -224,6 +224,8 @@ NuxPdf.Layout.PageSetup: sealed class, in NuxPdf
 NuxPdf.Layout.Paragraph.AddBold(string text): Paragraph
 NuxPdf.Layout.Paragraph.AddCarriedValue(int index = 0, TextStyle? textStyle = null): Paragraph
 NuxPdf.Layout.Paragraph.AddCheckBox(string name, bool isChecked = false): Paragraph
+NuxPdf.Layout.Paragraph.AddDocumentPageCount(TextStyle? textStyle = null): Paragraph
+NuxPdf.Layout.Paragraph.AddDocumentPageNumber(TextStyle? textStyle = null): Paragraph
 NuxPdf.Layout.Paragraph.AddDropDown(string name, IEnumerable<string> options): Paragraph
 NuxPdf.Layout.Paragraph.AddField(FormField field): Paragraph
 NuxPdf.Layout.Paragraph.AddFootnote(Paragraph note): Paragraph
@@ -327,6 +329,7 @@ NuxPdf.Layout.RadioButton: sealed class : FormField, in NuxPdf
 NuxPdf.Layout.Section.FirstPageNumber: int? { get; set; }
 NuxPdf.Layout.Section.Footer: BlockContainer { get; }
 NuxPdf.Layout.Section.Header: BlockContainer { get; }
+NuxPdf.Layout.Section.PageNumberFormat: string? { get; set; }
 NuxPdf.Layout.Section.PageSetup: PageSetup? { get; set; }
 NuxPdf.Layout.Section.new()
 NuxPdf.Layout.Section: sealed class : BlockContainer, in NuxPdf

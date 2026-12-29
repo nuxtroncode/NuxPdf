@@ -69,6 +69,33 @@ public static class PageSetupSamples
         #endregion
     }
 
+    public static void RomanNumbersAndAPrefix()
+    {
+        #region Sample: RomanNumbersAndAPrefix
+        var doc = new Document { Title = "Water report" };
+
+        // i, ii, iii: give the first number as it is written.
+        var front = doc.AddSection();
+        front.PageNumberFormat = "i";
+        front.AddTableOfContents();
+
+        // 1, 2, 3. A section that sets a format starts its numbers again.
+        var report = doc.AddSection();
+        report.PageNumberFormat = "1";
+        report.AddHeading("Results");
+
+        // A-1, A-2, with the place in the whole document beside it.
+        var appendix = doc.AddSection();
+        appendix.PageNumberFormat = "A-1";
+        appendix.AddHeading("Appendix A: Measurements");
+        appendix.AddParagraph("This is page ").AddDocumentPageNumber().AddText(" of ").AddDocumentPageCount().AddText(" in the file.");
+
+        foreach (var section in doc.Sections) section.Footer.AddParagraph("Page ").AddPageNumber();
+
+        doc.Save("water-report.pdf");
+        #endregion
+    }
+
     public static void BlocksThatStayTogether()
     {
         #region Sample: BlocksThatStayTogether

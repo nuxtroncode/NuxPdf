@@ -68,7 +68,7 @@ doc.Save("header-footer.pdf");
   count stays the same, six times at most. Where a count in the text of a page moves pages, so that it
   never stays the same, the count of the last layout is written where that layout left room for it: the
   number is right, and it may have the space of one digit more beside it. Page references
-  (`AddPageReference`) are made the same way.
+  (`AddPageReference`) are made the same way. With [numbers of another kind](#roman-numbers-letters-and-a-prefix) it is laid out ten times at most.
 - `AddPageNumber()` in a table in the text writes the number of the page its line stands on, in a row that
   is divided between pages too. In a header row that is repeated it is the number of each page. The row has
   room for the widest of these, so its text is broken into lines at the same places on every page. On a page
@@ -125,6 +125,48 @@ doc.Save("delivery-notes.pdf");
   Pages that you remove from, insert into or import into the rendered file afterwards do not change these labels, so
   they no longer match the numbers on the pages: see [Remove and move pages](existing-pdfs.md#remove-and-move-pages).
 - Nothing is merged, so the file keeps its tags for screen readers, its bookmarks and its links.
+
+## Roman numbers, letters and a prefix
+
+```csharp sample=RomanNumbersAndAPrefix
+using NuxPdf;
+using NuxPdf.Layout;
+
+var doc = new Document { Title = "Water report" };
+
+// i, ii, iii: give the first number as it is written.
+var front = doc.AddSection();
+front.PageNumberFormat = "i";
+front.AddTableOfContents();
+
+// 1, 2, 3. A section that sets a format starts its numbers again.
+var report = doc.AddSection();
+report.PageNumberFormat = "1";
+report.AddHeading("Results");
+
+// A-1, A-2, with the place in the whole document beside it.
+var appendix = doc.AddSection();
+appendix.PageNumberFormat = "A-1";
+appendix.AddHeading("Appendix A: Measurements");
+appendix.AddParagraph("This is page ").AddDocumentPageNumber().AddText(" of ").AddDocumentPageCount().AddText(" in the file.");
+
+foreach (var section in doc.Sections) section.Footer.AddParagraph("Page ").AddPageNumber();
+
+doc.Save("water-report.pdf");
+```
+
+- `section.PageNumberFormat` is the first number as it is written: `"1"`, `"i"` or `"I"` for roman numbers, `"a"` or `"A"` for letters. What
+  stands in front of it stands in front of every number: `"A-1"` gives A-1, A-2, A-3, and `"B.i"` gives B.i, B.ii. A space, a letter
+  right before a letter or a digit before the 1 is refused with an `ArgumentException` that says what to write: `"vii"` is no format.
+- A section that sets it starts its numbers again at 1. For another start set `FirstPageNumber` too: with `"i"` and 5 the first page is v.
+  A section that sets neither goes on as the one before it. One that sets `FirstPageNumber` alone has 1, 2, 3 again.
+- `AddPageCount()` is the last number of that kind: "ii of iv", "A-1 of A-4". A table of contents, `AddPageReference`, a heading with a number in it and the
+  page box of a viewer have the numbers as the pages show them.
+- `AddDocumentPageNumber()` writes the place of the page in the whole document, and `AddDocumentPageCount()` the number of all its pages:
+  always 1, 2, 3, whatever the sections set.
+- After z comes aa, then bb, as viewers write it. Roman numbers over 3,999 and letters over 780 go on in digits.
+- A number is not divided at the end of a line, also where its prefix has a hyphen, unless it is wider than the line, as twenty letters in a narrow
+  column of a table are. The numbers in such a place are right too, but there can be too much or too little space beside them.
 
 ## Start a new page, and keep blocks on one page
 
@@ -218,7 +260,5 @@ without any section is saved as one empty page, so a report with nothing to say 
 
 - A section has one header and one footer. There is no different header for the first page or for odd
   and even pages.
-- Page numbers are 1, 2, 3: not i, ii, iii, and not A-1. Where they start again, there is no call for the number of the page in
-  the whole file or for the number of all its pages.
 - In a paragraph of the text itself, `AddPageNumber()` gives the page the paragraph starts on, also where
   the paragraph goes on to the next page.

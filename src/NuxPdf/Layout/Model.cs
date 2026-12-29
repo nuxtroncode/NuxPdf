@@ -347,7 +347,7 @@ public sealed class ImageBlock : Block
 }
 
 // NoteNumber: the number that a footnote starts with, in the paragraph it is laid out as (Paragraph.AsFootnote).
-internal enum InlineKind { Text, PageNumber, PageCount, LineBreak, Tab, PageReference, Field, Footnote, NoteNumber, CarriedValue }
+internal enum InlineKind { Text, PageNumber, PageCount, DocumentPageNumber, DocumentPageCount, LineBreak, Tab, PageReference, Field, Footnote, NoteNumber, CarriedValue }
 
 /// <summary>
 /// The target of a page number: itself, so that in a cell of a table each finds the page it stands on as a reference
@@ -830,9 +830,9 @@ public sealed class Paragraph : Block
     internal string PlainText => TextOnOneLine(null);
 
     // The numbers are what the page numbers, page counts and page references in it show. Without them they are left out.
-    private string TextOnOneLine(Func<Inline, int>? numbers)
+    private string TextOnOneLine(Func<Inline, string>? numbers)
     {
-        string text = string.Concat(Inlines.Select(i => i.Kind switch { InlineKind.Text => i.Text, InlineKind.LineBreak => "\n", InlineKind.Tab => "\t", InlineKind.Field or InlineKind.Footnote or InlineKind.CarriedValue => "", _ => numbers?.Invoke(i).ToString() ?? "" }));
+        string text = string.Concat(Inlines.Select(i => i.Kind switch { InlineKind.Text => i.Text, InlineKind.LineBreak => "\n", InlineKind.Tab => "\t", InlineKind.Field or InlineKind.Footnote or InlineKind.CarriedValue => "", _ => numbers?.Invoke(i) ?? "" }));
         int at = text.AsSpan().IndexOfAny(Breaks);
         if (at < 0) return text;
         var line = new System.Text.StringBuilder(text.Length);
@@ -853,14 +853,17 @@ public sealed class Paragraph : Block
     /// </summary>
     /// <param name="page">The number of the page the heading is on.</param>
     /// <param name="pageCount">The number of the last page, as the heading shows it.</param>
+    /// <param name="fileCount">The number of pages in the file.</param>
     /// <param name="pages">The pages the bookmarks are on, for the page references in it.</param>
-    internal string TitleText(int page, int pageCount, IReadOnlyDictionary<object, int> pages)
+    internal string TitleText(PageNo page, string pageCount, int fileCount, IReadOnlyDictionary<object, PageNo> pages)
     {
         string marker = ListMarker?.Trim() ?? "", text = TextOnOneLine(inline => inline.Kind switch
         {
-            InlineKind.PageNumber => page,
+            InlineKind.PageNumber => page.ToString(),
+            InlineKind.DocumentPageNumber => page.InFile.ToString(),
+            InlineKind.DocumentPageCount => fileCount.ToString(),
             InlineKind.PageCount => pageCount,
-            _ => pages.GetValueOrDefault(inline.Target!),
+            _ => pages.GetValueOrDefault(inline.Target!).ToString(),
         });
         if (!marker.EnumerateRunes().Any(rune => System.Text.Rune.IsLetter(rune) || System.Text.Rune.IsNumber(rune))) return text;
         return string.IsNullOrWhiteSpace(text) ? marker : marker + " " + text;
@@ -978,15 +981,22 @@ public sealed class Paragraph : Block
     /// Inserts the number of the page. In a header or a footer, and in a table in the text, that is the page the number
     /// stands on: a header row that is repeated shows the number of each page. In a paragraph of the text itself it is the
     /// page the paragraph starts on. The pages are counted from 1 through the document, and anew from each section that sets
-    /// <see cref="Section.FirstPageNumber"/>.
+    /// <see cref="Section.FirstPageNumber"/> or <see cref="Section.PageNumberFormat"/>, which says how the number is written.
     /// </summary>
     public Paragraph AddPageNumber(TextStyle? textStyle = null) { Inlines.Add(new Inline(InlineKind.PageNumber, "", textStyle, null, new PageNumberPlace())); return this; }
     /// <summary>
     /// Inserts the number of the last page: the number of pages in the document. Where sections set
-    /// <see cref="Section.FirstPageNumber"/>, it is the last page before the numbers start again: "Page 1 of 2" for each letter
-    /// of several in one file.
+    /// <see cref="Section.FirstPageNumber"/> or <see cref="Section.PageNumberFormat"/>, it is the last page before the numbers start
+    /// again: "Page 1 of 2" for each letter of several in one file. It is written in the format of the page numbers: "Page i of iv".
     /// </summary>
     public Paragraph AddPageCount(TextStyle? textStyle = null) { Inlines.Add(new Inline(InlineKind.PageCount, "", textStyle, null)); return this; }
+    /// <summary>
+    /// Inserts the place of the page in the whole document, counted 1, 2, 3 from its first page whatever the sections set. Where no section sets
+    /// <see cref="Section.FirstPageNumber"/> or <see cref="Section.PageNumberFormat"/>, <see cref="AddPageNumber"/> is the same.
+    /// </summary>
+    public Paragraph AddDocumentPageNumber(TextStyle? textStyle = null) { Inlines.Add(new Inline(InlineKind.DocumentPageNumber, "", textStyle, null, new PageNumberPlace())); return this; }
+    /// <summary>Inserts the number of all pages of the document, whatever the sections set.</summary>
+    public Paragraph AddDocumentPageCount(TextStyle? textStyle = null) { Inlines.Add(new Inline(InlineKind.DocumentPageCount, "", textStyle, null)); return this; }
     /// <summary>
     /// Inserts, in a <see cref="Table.AddCarriedForwardRow"/> or a <see cref="Table.AddBroughtForwardRow"/>, the value the table has come to where
     /// the page ends: that of the last row above with <see cref="TableRow.CarriedValues"/>, as the program wrote it there. Before the
@@ -2480,7 +2490,7 @@ public sealed class Section : BlockContainer
     /// The number of the first page of the section, 1 or more, or null, as it is unless it is set: then the section counts
     /// on from the one before it. With 1 in the first section of each letter, every letter in a file has its own
     /// "Page 1 of 2": <see cref="Paragraph.AddPageCount"/> gives the last number before the next section that sets
-    /// this. A table of contents and <see cref="Paragraph.AddPageReference"/> give the number that is on the page they
+    /// this or <see cref="PageNumberFormat"/>, which starts the numbers again too. A table of contents and <see cref="Paragraph.AddPageReference"/> give the number that is on the page they
     /// lead to, and a viewer shows these numbers too (page labels).
     /// <see cref="LayoutWarning.PageNumber"/> goes on counting through the whole file.
     /// </summary>
@@ -2495,6 +2505,29 @@ public sealed class Section : BlockContainer
         }
     }
     private int? _firstPageNumber;
+
+    /// <summary>
+    /// How the page numbers of the section are written, given as the number 1 of that kind: <c>"i"</c> for i, ii, iii, <c>"I"</c> for I, II, III,
+    /// <c>"a"</c> or <c>"A"</c> for letters, and <c>"1"</c>. What stands before it stands before every number: <c>"A-1"</c> gives A-1, A-2, A-3.
+    /// The numbers start again at 1 in a section that sets this, or at its <see cref="FirstPageNumber"/>. Null, as it is unless it is
+    /// set, goes on as the section before it, and with a <see cref="FirstPageNumber"/> it is 1, 2, 3.
+    /// </summary>
+    /// <exception cref="ArgumentException">The value does not end with 1, i, I, a or A, or has a space, a letter right before a letter, or a digit before the 1.</exception>
+    public string? PageNumberFormat
+    {
+        get => _pageNumberFormat;
+        set
+        {
+            NumberFormat = value is null ? null : Layout.PageNumberFormat.Read(value)
+                ?? throw new ArgumentException($"\"{value}\" is no format of page numbers. Give the first number as it is written: \"1\", \"i\", \"I\", \"a\" or \"A\", with what stands before every number in front of it, as in \"A-1\", and no spaces.", nameof(value));
+            _pageNumberFormat = value;
+        }
+    }
+    private string? _pageNumberFormat;
+    internal PageNumberFormat? NumberFormat;
+
+    /// <summary>The number the section starts with, where its numbers start again; else null.</summary>
+    internal int? StartsAt => _firstPageNumber ?? (NumberFormat is null ? null : 1);
 
     /// <summary>The section's own page settings, or null while it follows those of the document. The layout reads this, which copies nothing.</summary>
     internal PageSetup? OwnPageSetup => Volatile.Read(ref _pageSetup);

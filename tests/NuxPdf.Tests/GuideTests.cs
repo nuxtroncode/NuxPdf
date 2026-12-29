@@ -718,6 +718,17 @@ public static class GuideTests
             Assert.Equal(["Page 1 of 2", "Page 2 of 2", "Page 1 of 1"], pdf.Pages.Select(page => string.Concat(PageContent.Of(page).Texts.Where(text => text.Artifact == "Footer").Select(text => text.Value))));
             Equal(4, pdf.Catalog.GetDict("PageLabels")!.GetArray("Nums")!.Items.Count, "a range of page labels for each note, each with where it starts:");
         },
+        ["RomanNumbersAndAPrefix"] = run =>
+        {
+            var pdf = run.Open("water-report.pdf");
+            var pages = pdf.Pages.Select(page => string.Concat(PageContent.Of(page).Texts.Select(text => text.Value))).ToList();
+            Equal(3, pages.Count);
+            Assert.Contains("Page i", pages[0]);
+            Assert.Matches(@"Results[ .]*1Appendix A: Measurements[ .]*A-1", pages[0]);
+            Assert.Contains("Page 1", pages[1]);
+            Assert.Contains("Page A-1", pages[2]);
+            Assert.Contains("This is page 3 of 3 in the file.", pages[2]);
+        },
         ["BlocksThatStayTogether"] = run =>
         {
             var pages = PageContent.OfAll(run.Bytes("hire-agreement.pdf"));
