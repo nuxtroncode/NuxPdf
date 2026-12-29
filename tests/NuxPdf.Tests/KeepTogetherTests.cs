@@ -984,4 +984,34 @@ public static class KeepTogetherTests
         Assert.DoesNotContain("\\page", rtf.Replace("\\pagebb", "").Replace("\\pageb", ""));
         Assert.Contains("bkmkstart bm_here", rtf);
     }
+
+    /// <summary>
+    /// The page has room for the blocks, but not for all lines of their footnote beneath them, which go on on the next page. The space under a heading
+    /// in the middle of them is looked at without the note: the blocks were divided beneath it, and the page number was that of the page they began on.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public static void SpaceUnderAHeadingDoesNotDivideBlocksWhoseFootnoteGoesOn(bool heading)
+    {
+        for (int lines = 1; lines <= 11; lines++)
+        {
+            var doc = Doc(out var s);
+            s.LastPageFooter.AddParagraph(Lines("L", 6));
+            var kept = s.AddKeepTogether();
+            Text(kept, "K", 2);
+            if (heading) kept.AddHeading("T001", 3);
+            else kept.AddParagraph("T001").KeepWithNext = true;
+            kept.AddSpacer(12);
+            kept.AddParagraph("P00").AddPageNumber();
+            Text(kept, "M", lines).AddFootnote("one\ntwo\nthree");
+            var pages = PageContent.OfAll(TestOutput.Record(doc.ToArray()));
+            int on = pages.FindIndex(page => page.Texts.Exists(t => t.Shown == "T001"));
+            Assert.Contains($"P00{on + 1}", string.Concat(pages[on].Texts.OrderBy(t => t.Y).ThenBy(t => t.X).Select(t => t.Value)));
+            Assert.StartsWith($"K2 T1 P1 M{lines}", Where(pages));
+            NothingDivided(doc);
+        }
+    }
+
+    private static void NothingDivided(Document doc) => Assert.DoesNotContain(doc.Warnings, warning => warning.Kind == LayoutWarningKind.KeepTogetherDivided);
 }
