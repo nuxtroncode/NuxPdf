@@ -12,6 +12,8 @@
   <ItemGroup>
     <ProjectReference Include="../../src/NuxPdf/NuxPdf.csproj" />
     <Compile Include="../../tests/NuxPdf.Tests/DamagedPdfs.cs" Link="DamagedPdfs.cs" />
+    <Compile Include="../../tests/NuxPdf.Tests/DamagedSvgs.cs" Link="DamagedSvgs.cs" />
+    <None Include="../../tests/assets/svg/*.svg" CopyToOutputDirectory="PreserveNewest" Link="assets/svg/%(Filename)%(Extension)" />
     <None Include="../../tests/assets/*.pdf" CopyToOutputDirectory="PreserveNewest" Link="assets/%(Filename)%(Extension)" />
     <None Include="../../tests/assets/logo.png" CopyToOutputDirectory="PreserveNewest" Link="assets/logo.png" />
   </ItemGroup>

@@ -316,10 +316,12 @@ public static class ErrorMessageTests
     [InlineData("MM\0*rest", "it begins as a TIFF image does")]
     [InlineData("RIFF1234WEBP", "it begins as a WebP image does")]
     [InlineData("%PDF-1.7", "it begins as a PDF file does")]
+    [InlineData("\u001F\u008B\b\0", "it begins as a file packed with gzip does. A packed SVG picture (.svgz) has to be unpacked first.")]
+    [InlineData("<html><p>a</p></html>", "If it is an image, convert it to PNG or JPEG.")]
     [InlineData("hello", "If it is an image, convert it to PNG or JPEG.")]
     public static void WhatIsNoImageSaysWhatItLooksLike(string start, string says)
     {
-        Refused<PdfNotSupportedException>(null, () => PdfImage.FromBytes(Encoding.Latin1.GetBytes(start)), "not a JPEG or PNG image", says);
+        Refused<PdfNotSupportedException>(null, () => PdfImage.FromBytes(Encoding.Latin1.GetBytes(start)), "not a JPEG, PNG or SVG image", says);
     }
 
     [Fact]

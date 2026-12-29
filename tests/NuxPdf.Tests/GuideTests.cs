@@ -125,6 +125,8 @@ public static class GuideTests
         Copy("form.pdf");
         Copy("logo.png");
         Copy("logo.png", "chart.png");
+        Copy(Path.Combine("svg", "logo.svg"), "logo.svg");
+        Copy(Path.Combine("svg", "plan.svg"), "plan.svg");
         File.WriteAllBytes(Path.Combine(folder, "contract.pdf"), Numbered("Contract", 2));
         Copy("photo.jpg");
         // The folder of fonts an application brings along.
@@ -849,6 +851,14 @@ public static class GuideTests
             var pictures = run.Open("site-visit.pdf").Pages.Single().Dictionary.GetDict("Resources")!.GetDict("XObject")!;
             // 220 points at 200 to the inch are 611 pixels.
             Equal(611.0, ((NuxPdf.Objects.PdfStream)pictures.Entries.Values.Single().Resolve()).Dictionary.GetNumber("Width"));
+        },
+        ["AnSvgImage"] = run =>
+        {
+            var page = run.Open("office.pdf").Pages.Single();
+            Equal(2, Count(page, "XObject"), "the logo and the plan");
+            var plan = page.Dictionary.GetDict("Resources")!.GetDict("XObject")!.Entries.Values.Select(entry => (PdfStream)entry.Resolve()).Single(form => form.Dictionary.GetDict("Resources")!.GetDict("Font") is not null);
+            Assert.All(plan.Dictionary.GetDict("Resources")!.GetDict("Font")!.Entries.Values, font => Assert.EndsWith("DejaVuSans", ((PdfDictionary)font.Resolve()).GetName("BaseFont")));
+            Equal("", run.Printed["AnSvgImage"], "nothing is left out;");
         },
         ["AnImageYouDoNotTrust"] = run =>
         {

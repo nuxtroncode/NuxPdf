@@ -188,7 +188,9 @@ charts other than bars, lines, areas, pies, rings, waterfalls, Gantt charts, hea
 
 - A font installed on the computer is not found by its name. Register its file: the guide
   [says how](https://www.nuxpdf.com/docs/fonts#a-font-of-your-own).
-- Pictures are JPEG or PNG. Save others as one of these first.
+- Pictures are JPEG, PNG or SVG. Save others as one of these first.
+- Of an SVG picture, shadows, patterns, arrowheads and some other things are left out, and a warning names them: the guide
+  [lists them](https://www.nuxpdf.com/docs/images#svg-images).
 - Photos are in the file as large as they were given, unless you set `MaxImageResolution`: the guide
   [says how](https://www.nuxpdf.com/docs/images#make-photos-smaller). It leaves pictures in CMYK, PNG pictures with transparency and pictures of a PDF that you opened as they are.
 - A photo in a PNG file with transparency or 16 bits a channel takes up to twice the room it needs when the file is

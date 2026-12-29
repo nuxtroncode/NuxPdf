@@ -387,6 +387,10 @@ internal sealed class RtfWriter
         if (blocks.Any(static block => block is Chart))
             blocks = [.. blocks.Select(block => block is Chart chart
                 ? new Paragraph(chart.DescriptionIn(chart.AreaIn(width, style, _doc.Language))) { SpaceBefore = chart.SpaceBefore, SpaceAfter = chart.SpaceAfter } : block)];
+        // Neither has it one for the shapes of an SVG picture. One without a description is decoration, and says nothing.
+        if (blocks.Any(static block => block is ImageBlock { Image.Vector: not null }))
+            blocks = [.. blocks.Select(block => block is ImageBlock { Image.Vector: not null } picture
+                ? new Paragraph(picture.AltText ?? "") { Alignment = picture.Alignment, SpaceBefore = picture.SpaceBefore, SpaceAfter = picture.SpaceAfter } : block)];
         // A form field is the paragraphs that it is in the PDF.
         if (blocks.Any(static block => block is FormField))
             blocks = blocks.SelectMany(block =>

@@ -1,7 +1,7 @@
 namespace NuxPdf;
 
 /// <summary>
-/// How large an image may be for <see cref="PdfImage"/> to load it. An image beyond a limit is refused with
+/// How large an image may be for <see cref="PdfImage"/> to load it, and the fonts for the text of an SVG image. An image beyond a limit is refused with
 /// <see cref="PdfNotSupportedException"/> before any of its pixels are read; the message gives the size that was
 /// found, the limit, and the property to raise.
 /// </summary>
@@ -39,6 +39,11 @@ namespace NuxPdf;
 /// <c>new PdfImageOptions { MaxPixels = 8_000_000, MaxDecodedSize = 32 * 1024 * 1024 }</c>
 /// a picture of noise loaded in about 0.5 to 1 second and 40 MB on the same PC, and the slowest picture found
 /// so far in about 1.5 seconds.
+/// </para>
+/// <para>
+/// An SVG image has limits of its own, which are fixed: 16 MB, 200,000 elements, 100 of them inside one another, and 200,000 shapes and 500,000 lines and curves that are drawn, those that are
+/// used again included. The limits here are for the JPEG and PNG images inside it, all of them together. The slowest SVG file found so far, made for the purpose, took about 2 seconds of processor time to load, draw and save on a server.
+/// The memory goes with what the file holds: files of 15 MB, made for the purpose, took a program up to 800 MB while they were loaded.
 /// </para>
 /// <para>
 /// An object of this class does not change after it is made, so one can be kept and used by any number of
@@ -115,4 +120,11 @@ public sealed class PdfImageOptions
             _maxDecodedSize = value;
         }
     }
+
+    /// <summary>
+    /// The fonts for the text of an SVG image, found by the names that the image gives. Null, the default, or a name that is not among them, takes Arimo, Tinos or Cousine, which
+    /// come with NuxPdf and are as wide as Arial, Times New Roman and Courier New; where the image names another font, a warning says so. An image whose text was turned into
+    /// paths, as that of most logos is, needs none. They are read while the image is loaded.
+    /// </summary>
+    public PdfFontCollection? Fonts { get; init; }
 }

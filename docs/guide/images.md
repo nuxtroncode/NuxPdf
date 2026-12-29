@@ -1,6 +1,6 @@
 ---
 title: Images
-description: Put PNG and JPEG images in a document, from a file, a stream or bytes, with the description a screen reader needs.
+description: Put PNG, JPEG and SVG images in a document, from a file, a stream or bytes, with the description a screen reader needs.
 order: 50
 ---
 
@@ -15,7 +15,7 @@ using NuxPdf.Layout;
 var doc = new Document { Title = "Images" };
 var section = doc.AddSection();
 
-// PNG or JPEG. The height follows from the width.
+// PNG, JPEG or SVG. The height follows from the width.
 var logo = PdfImage.FromFile("logo.png");
 section.AddImage(logo, width: 150, altText: "Northwind Traders logo");
 
@@ -27,7 +27,7 @@ photo.SpaceBefore = 12;
 doc.Save("images.pdf");
 ```
 
-- PNG and JPEG are read. PNG transparency is kept, and a photo is turned upright when the camera
+- PNG, JPEG and [SVG](#svg-images) are read. PNG transparency is kept, and a photo is turned upright when the camera
   recorded that it was held sideways.
 - `width` is in points and the height follows from it. A `width` wider than the space there is is made
   to fit, and the height follows.
@@ -90,6 +90,62 @@ Load an image once and keep the `PdfImage`. It can be used on any number of page
 of documents, and by several requests at the same time. Documents that you make with it and then
 [merge](existing-pdfs.md#merge-documents-you-just-made) store it once.
 
+## SVG images
+
+A logo, an icon or a diagram in an SVG file goes wherever a photo goes, with the same calls. It is drawn as shapes, so it is
+sharp at every size and on paper, and its text can be searched and copied.
+
+```csharp sample=AnSvgImage
+using NuxPdf;
+using NuxPdf.Layout;
+
+// The fonts for the text in the drawing, by the names that the drawing gives.
+var fonts = new PdfFontCollection().AddFolder("fonts");
+var plan = PdfImage.FromFile("plan.svg", new PdfImageOptions { Fonts = fonts });
+var logo = PdfImage.FromFile("logo.svg");
+
+var doc = new Document { Title = "Our new office" };
+var section = doc.AddSection();
+section.Header.AddImage(logo, width: 80, altText: "Northwind Traders logo");
+section.AddImage(plan, width: 400, altText: "Plan: the archive on the left, the office with three desks on the right");
+
+doc.Save("office.pdf");
+// Says it when a drawing has something in it that NuxPdf leaves out.
+foreach (var warning in doc.Warnings) Console.WriteLine(warning.Message);
+```
+
+- **What is drawn:** shapes and paths, colors, a color behind the image, opacity, outlines with dashes, measured with `pathLength` too, as in ring charts, linear and radial gradients, groups, symbols and
+  parts that are used again, areas that are cut out (`clipPath`), masks, text with `tspan`, JPEG and PNG images that are inside the file,
+  transformations in an attribute or a style, around a `transform-origin` too, and style sheets inside the file whose rules ask for an element, a class or an id, in `@layer` and in
+  `@media` for a screen with light colors as well: the image looks as in a browser, and not as it says for `print`.
+- **What is left out:** shadows, blur and other effects (`filter`), patterns, arrowheads and other markers, blend modes, gradients that repeat, animation, parts of a web page (`foreignObject`),
+  such as the labels of some diagram programs, for which the plain text that the file has for other programs is drawn, often cut off with "...",
+  anything but a color behind the image (`background`), outlines that do not grow with the image (`vector-effect`), transformations in space, dashes too small to be seen, colors mixed in `linearRGB`,
+  values that are variables or have to be worked out (`var`, `calc`), colors given in another way than by a name, `#`, `rgb` or `hsl`, other rules of a style sheet, and everything in another file.
+- **Left out in text:** a line under or through it, small capitals, shadows of letters, letters that are narrowed or stretched, moved up or down, or turned one by one, and text along a line, from top to bottom, or
+  with `direction`. A gradient in letters becomes one color. An outline of letters is left out too; letters that have only an outline are filled with its color.
+- **One language:** where parts are for different languages (`systemLanguage`), the one for all languages is drawn, or else the English one.
+- The rest of the image is drawn, and one warning for it names all that is left out, a setting that NuxPdf does not know included: `ImageIncomplete` in `doc.Warnings`, or in
+  `pdf.Warnings` for `page.Graphics.DrawImage`. Look at the page then. Where something is missing, save the image without it, or as PNG at the size
+  you need.
+- **Without a `width` it has the size of its file**: `width` and `height`, or else the `viewBox`, at 96 pixels to the inch. A file with neither is refused.
+- **Text needs its font.** Give the fonts as above; they are found by the name that the file gives. Without it, Arimo, Tinos or Cousine is used, which are as wide as
+  Arial, Times New Roman and Courier New, and the warning names a font that was replaced by another. Text that names no font is in Tinos, which has serifs, as in browsers. A drawing program can turn text into paths: then no font is needed, and the text cannot be searched.
+- `MaxImageResolution`, which makes [photos smaller](#make-photos-smaller), leaves the photos inside an SVG file as they are. Make them smaller before they are put into it.
+- **Load an image once** and use it as often as you like: it is in the PDF once, and each loading takes time and memory anew. [Merging](existing-pdfs.md#merge-documents-you-just-made) keeps an image with text in it once for each document.
+- PDF/A and PDF/UA take it, with an `altText`. A title inside the file is not used for that.
+- An RTF file has the `altText` in place of the image.
+- Programs differ in small ways: how much a colored mask lets through, how thin lines are smoothed, and what they make of rare files, such as an `svg` in the image that has a `clip-path` of its own.
+
+An SVG file from a stranger can be made to do harm. Nothing outside the file is opened, neither a file nor an address on the network, and
+no script runs. Entities (`&name;`) are not read, and a file that uses them is refused: some older drawing programs write such files, so save it as plain SVG. Fixed limits
+bound the work: a file of 16 MB, 200,000 elements, 100 of them inside one another, 16 groups inside one another that are cut out, faded or masked,
+50 images inside the file, and 200,000 shapes and 500,000 lines and curves on the page, where a part that is used ten times counts ten times. A fade, a mask or a gradient counts for several shapes.
+Beyond a limit, `PdfNotSupportedException` says which; only of images inside the file, the first 50 are drawn and the warning names the others. The same exception tells of a thread whose stack is too small for a file. The slowest file found so far, made for the purpose, took about 2 seconds of processor time on a server
+to load, draw and save. That is a measurement, not a promise. On a server, reckon with memory too: files of 15 MB, made for the purpose, took a program up to 800 MB while they
+were loaded, and a small file can take more than a hundred times its size, so a service that takes files from strangers should limit their size and how many it loads at once. `MaxPixels` and `MaxDecodedSize`, which [the section about images you do not trust](#an-image-you-do-not-trust)
+explains, are for the images inside the file, all of them together.
+
 ## Make photos smaller
 
 A photo of a phone has 12 to 48 million pixels and takes several megabytes. Shown a few inches wide, most of that cannot be seen, on a screen or on
@@ -130,10 +186,11 @@ foreach (var warning in doc.Warnings) Console.WriteLine(warning.Message);
 | A picture of fewer than 100,000 bytes, or with less than a quarter too many dots each way | Stays as it is: there is little to gain, and compressing a photo again costs it a little each time |
 | A picture that would not take fewer bytes | Stays as it is |
 | A damaged photo | Stays as it is, with a warning of the kind `ImageIncomplete` |
+| An SVG image | Stays as it is: shapes have no dots, and photos that are inside the file are not made smaller |
 | A picture of a PDF that you opened | Stays as it is |
 | A picture in an RTF file (`SaveRtf`) | Stays as it is, whatever is set |
 
-The warning is in `doc.Warnings` after `doc.Save` and `doc.ToArray`, with the picture's block as its `Source`. After `doc.Render()`, and for a document that you draw, it is in `pdf.Warnings`
+The warning of a damaged photo is in `doc.Warnings` after `doc.Save` and `doc.ToArray`, with the picture's block as its `Source`. After `doc.Render()`, and for a document that you draw, it is in `pdf.Warnings`
 once that is saved.
 
 It takes time when the document is saved, for each picture. On a server that is moments for a large photo, and a few seconds for the first one after the program starts or for a very large one
@@ -203,7 +260,7 @@ try
 }
 catch (PdfNotSupportedException e)
 {
-    // Not a PNG or JPEG image, damaged, or beyond a limit. The message says which.
+    // Not a PNG, JPEG or SVG image, damaged, or beyond a limit. The message says which.
     Console.WriteLine(e.Message);
 }
 ```
@@ -214,7 +271,7 @@ For a file of a hundred bytes whose header claims 30,000 by 30,000 pixels, it pr
 The image claims to be 30,000 by 30,000 pixels, 900,000,000 in all. Images of more than 8,000,000 pixels are not loaded. Raise PdfImageOptions.MaxPixels if this image is one you trust.
 ```
 
-- A file that is not a PNG or JPEG image, that is damaged, or that is beyond a limit throws a
+- A file that is not a PNG, JPEG or SVG image, that is damaged, or that is beyond a limit throws a
   `PdfNotSupportedException` when it is loaded. The message says what was found and, for a limit, which
   property to raise. An image that loads does not fail later, when it is drawn or the document is saved.
 - The limits, and what they are when you give none (`PdfImageOptions.Default`):
@@ -226,7 +283,7 @@ The image claims to be 30,000 by 30,000 pixels, 900,000,000 in all. Images of mo
 
   Both are checked against the header of the file, before anything is decoded. A megabyte is
   1,048,576 bytes, here and in the messages. `FromStream` stops reading as soon as the header is beyond a limit, or the
-  first bytes are not those of a PNG or JPEG image.
+  first bytes are not those of an image that NuxPdf reads.
 
   No limit is on the length of the file itself: behind a sound header, `FromStream` reads up to 2 GB, and holds them.
   A service that takes files from strangers should bound the size of an upload, as web servers do.
@@ -341,6 +398,7 @@ The image claims to be 30,000 by 30,000 pixels, 900,000,000 in all. Images of mo
 ## Not supported
 
 - Keeping the hidden data of a picture's file, such as its Exif data. There is no option for it.
-- Other formats, such as GIF, TIFF, WebP, BMP and SVG.
+- Other formats, such as GIF, TIFF, WebP and BMP, and packed SVG files (`.svgz`).
+- What an SVG file has and is [left out](#svg-images).
 - Making the pictures of a PDF that exists smaller, and another quality than 85 for photos that are made smaller.
 - Text does not flow around an image.

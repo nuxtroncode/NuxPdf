@@ -475,15 +475,19 @@ public static class GuideMistakeTests
     }
 
     [Fact, Row("That a picture is added by the path of its file, or that any kind of picture file is read",
-        """`section.AddImage(PdfImage.FromFile("logo.png"), width: 120, altText: "...")`.""", "A file that is not PNG or JPEG throws `PdfNotSupportedException`")]
-    public static void APictureIsLoadedFirstAndOnlyPngAndJpegAreRead()
+        """`section.AddImage(PdfImage.FromFile("logo.png"), width: 120, altText: "...")`.""", "PNG, JPEG and SVG are read, and any other file throws `PdfNotSupportedException`.", "What an SVG file has that is not drawn is in `doc.Warnings`")]
+    public static void APictureIsLoadedFirstAndOnlyThreeKindsAreRead()
     {
         var logo = PdfImage.FromFile(Asset("logo.png"));
         var doc = new Document();
         doc.AddSection().AddImage(logo, width: 120, altText: "A logo");
         Equal(1, doc.Render().Pages.Count, "pages;");
         var refused = Assert.Throws<PdfNotSupportedException>(() => PdfImage.FromBytes("GIF89a\u0001\0\u0001\0\0\0\0;"u8.ToArray()));
-        Equal("This is not a JPEG or PNG image, the only kinds NuxPdf loads: it begins as a GIF image does. Convert it to PNG or JPEG.", refused.Message);
+        Equal("This is not a JPEG, PNG or SVG image, the only kinds NuxPdf loads: it begins as a GIF image does. Convert it to PNG or JPEG.", refused.Message);
+        var drawing = new Document();
+        drawing.AddSection().AddImage(PdfImage.FromFile(Asset(Path.Combine("svg", "left-out.svg"))), altText: "A drawing");
+        drawing.Render();
+        Equal(LayoutWarningKind.ImageIncomplete, Assert.Single(drawing.Warnings).Kind);
     }
 
     [Fact, Row("That a PDF is made accessible in a step at the end, or that something warns when a title or a description is missing",

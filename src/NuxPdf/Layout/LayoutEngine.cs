@@ -388,10 +388,14 @@ internal sealed class RenderContext
     /// Records a warning about a part of the document, once for each kind: what is drawn again on later pages,
     /// as a header row is, is reported for the first of them. The message is given the number of the page.
     /// </summary>
-    public void Warn(LayoutWarningKind kind, object source, Func<int, string> message)
+    /// <param name="kind">What went wrong.</param>
+    /// <param name="source">The part of the document.</param>
+    /// <param name="message">Gives the message for a page.</param>
+    /// <param name="once">What the warning is given once for, where that is not the part: a picture that several blocks show.</param>
+    public void Warn(LayoutWarningKind kind, object source, Func<int, string> message, object? once = null)
     {
         if (!_warned.TryGetValue(kind, out var sources)) _warned[kind] = sources = new HashSet<object>(ReferenceEqualityComparer.Instance);
-        if (sources.Add(source)) Warnings.Add(new LayoutWarning(kind, message(PageNumber), PageNumber, source));
+        if (sources.Add(once ?? source)) Warnings.Add(new LayoutWarning(kind, message(PageNumber), PageNumber, source));
     }
 
     /// <summary>Whether a warning of the kind was recorded about the part of the document.</summary>
@@ -720,8 +724,9 @@ internal sealed class ImageFragment : PictureFragment
     public required ImageBlock Block;
     protected override void Show(PdfGraphics g, double x, double y, RenderContext? rc)
     {
-        RenderContext.CutAtCorners(g, rc, () => g.DrawImage(Image, x, y, W, H));
+        RenderContext.CutAtCorners(g, rc, () => g.Show(Image, x, y, W, H));
         rc?.Images.TryAdd(Image, Block);
+        if (Image.Vector?.Warning is { } message) rc?.Warn(LayoutWarningKind.ImageIncomplete, Block, page => $"Page {page}: {message}", once: Image);
     }
 }
 
