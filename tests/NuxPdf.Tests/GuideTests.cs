@@ -642,6 +642,15 @@ public static class GuideTests
             Equal(1, pdf.Pages.Count);
             Equal(1, Count(pdf.Pages[0], "XObject"), "the logo");
         },
+        ["SideBySide"] = run =>
+        {
+            var pdf = run.Open("side-by-side.pdf");
+            var page = PageContent.Of(Assert.Single(pdf.Pages));
+            True(!TagTree.Of(pdf).Contains("Table"), "no table to a screen reader");
+            Equal(5, System.Text.RegularExpressions.Regex.Count(TagTree.Of(pdf), "Div"), "boxes");
+            Near(190, Assert.Single(page.Fills).Area.Width, "the shaded box");
+            Equal(1, page.Texts.Where(text => text.Shown is "Payment" or "Delivery" or "Questions").Select(text => text.Y).Distinct().Count(), "the cards are beside each other");
+        },
         ["LongTable"] = run => True(run.Open("long-table.pdf").Pages.Count > 3, "200 rows take several pages"),
         ["TableGroups"] = run =>
         {
@@ -1207,6 +1216,7 @@ public static class GuideTests
             Equal("Enrollment report", pdf.Info.Title);
             Equal("en-US", pdf.Language);
             True(pdf.Catalog.GetDict("StructTreeRoot") is not null, "the file is tagged");
+            Assert.Contains("<pdfuaid:part>1</pdfuaid:part>", Encoding.UTF8.GetString(((PdfStream)pdf.Catalog.Get("Metadata")!).Decode()));
         },
         ["TagWhatYouDraw"] = run =>
         {
@@ -1278,12 +1288,12 @@ public static class GuideTests
         ["SayThatItIsPdfUa"] = run =>
         {
             static string Xmp(PdfDocument pdf) => Encoding.UTF8.GetString(((PdfStream)pdf.Catalog.Get("Metadata")!).Decode());
-            True(!Xmp(run.Open("accessible.pdf")).Contains("pdfuaid", StringComparison.Ordinal), "the page says that NuxPdf writes no identifier");
-            var pdf = run.Open("accessible-ua.pdf");
+            True(!Xmp(run.Open("certificate.pdf")).Contains("pdfuaid", StringComparison.Ordinal), "the file did not say it before");
+            var pdf = run.Open("certificate-ua.pdf");
             var xmp = System.Xml.Linq.XDocument.Parse(Xmp(pdf));
             Equal("1", xmp.Descendants(System.Xml.Linq.XName.Get("part", "http://www.aiim.org/pdfua/ns/id/")).Single().Value);
-            Equal("Enrollment report", pdf.Info.Title);
-            True(xmp.ToString().Contains("Enrollment report", StringComparison.Ordinal), "the metadata keeps the rest");
+            Equal("Certificate", pdf.Info.Title);
+            True(xmp.ToString().Contains("Certificate", StringComparison.Ordinal), "the metadata keeps the rest");
             True(pdf.Catalog.GetDict("StructTreeRoot") is not null, "the file is still tagged");
         },
         ["ASideBarUnderATable"] = run =>

@@ -39,6 +39,7 @@ NuxPdf.Layout.BlockContainer.AddPieChart<T>(string? title, IEnumerable<T> items,
 NuxPdf.Layout.BlockContainer.AddProgressBar(object? value, object? goal, double? width = null, double? height = null): Chart
 NuxPdf.Layout.BlockContainer.AddQrCode(string text, double? width = null, string? altText = null, QrErrorCorrection errorCorrection = QrErrorCorrection.Medium): QrCodeBlock
 NuxPdf.Layout.BlockContainer.AddRadioButton(string name, string value, string? label = null): RadioButton
+NuxPdf.Layout.BlockContainer.AddSideBySide(): SideBySide
 NuxPdf.Layout.BlockContainer.AddSpacer(double height): Spacer
 NuxPdf.Layout.BlockContainer.AddTable(): Table
 NuxPdf.Layout.BlockContainer.AddTable<T>(CultureInfo culture): Table<T>
@@ -57,6 +58,12 @@ NuxPdf.Layout.Borders.Right: PdfPen? { get; set; }
 NuxPdf.Layout.Borders.Top: PdfPen? { get; set; }
 NuxPdf.Layout.Borders.new()
 NuxPdf.Layout.Borders: sealed class, in NuxPdf
+NuxPdf.Layout.Box.Background: PdfColor? { get; set; }
+NuxPdf.Layout.Box.Border: PdfPen? { get; set; }
+NuxPdf.Layout.Box.Padding: double { get; set; }
+NuxPdf.Layout.Box.VerticalAlignment: VerticalAlignment { get; set; }
+NuxPdf.Layout.Box.Width: double? { get; set; }
+NuxPdf.Layout.Box: sealed class : BlockContainer, in NuxPdf
 NuxPdf.Layout.Chart.Alignment: TextAlignment { get; set; }
 NuxPdf.Layout.Chart.AltText: string? { get; set; }
 NuxPdf.Layout.Chart.Bar<T>(string? title, IEnumerable<T> items, Func<T, object?> label, Func<T, object?>? value = null): static Chart<T>
@@ -100,6 +107,7 @@ NuxPdf.Layout.Document.FontSize: double { get; set; }
 NuxPdf.Layout.Document.Language: string? { get; set; }
 NuxPdf.Layout.Document.PageSetup: PageSetup { get; set; }
 NuxPdf.Layout.Document.PdfA: PdfALevel { get; set; }
+NuxPdf.Layout.Document.PdfUA: PdfUALevel { get; set; }
 NuxPdf.Layout.Document.PrintScaling: bool { get; set; }
 NuxPdf.Layout.Document.Render(): PdfDocument
 NuxPdf.Layout.Document.Save(Stream stream): void
@@ -305,6 +313,13 @@ NuxPdf.Layout.Section.Header: BlockContainer { get; }
 NuxPdf.Layout.Section.PageSetup: PageSetup? { get; set; }
 NuxPdf.Layout.Section.new()
 NuxPdf.Layout.Section: sealed class : BlockContainer, in NuxPdf
+NuxPdf.Layout.SideBySide.AddBox(double? width = null): Box
+NuxPdf.Layout.SideBySide.Boxes: Collection<Box> { get; }
+NuxPdf.Layout.SideBySide.Gap: double { get; set; }
+NuxPdf.Layout.SideBySide.SpaceAfter: double { get; set; }
+NuxPdf.Layout.SideBySide.SpaceBefore: double { get; set; }
+NuxPdf.Layout.SideBySide.new()
+NuxPdf.Layout.SideBySide: sealed class : Block, in NuxPdf
 NuxPdf.Layout.Spacer.Height: double { get; set; }
 NuxPdf.Layout.Spacer.new(double height)
 NuxPdf.Layout.Spacer: sealed class : Block, in NuxPdf
@@ -574,6 +589,7 @@ NuxPdf.PdfDocument.OpenAsync(string path, string? password = null, CancellationT
 NuxPdf.PdfDocument.Outline: PdfOutline { get; }
 NuxPdf.PdfDocument.Pages: IReadOnlyList<PdfPage> { get; }
 NuxPdf.PdfDocument.PdfA: PdfALevel { get; set; }
+NuxPdf.PdfDocument.PdfUA: PdfUALevel { get; set; }
 NuxPdf.PdfDocument.PrintScaling: bool { get; set; }
 NuxPdf.PdfDocument.RemovePage(int index): void
 NuxPdf.PdfDocument.Reproducible: bool { get; set; }
@@ -867,6 +883,9 @@ NuxPdf.PdfStructureElement.Type: string { get; }
 NuxPdf.PdfStructureElement: sealed class, in NuxPdf
 NuxPdf.PdfStructureTree.Root: PdfStructureElement { get; }
 NuxPdf.PdfStructureTree: sealed class, in NuxPdf
+NuxPdf.PdfUALevel.None = 0
+NuxPdf.PdfUALevel.UA1 = 1
+NuxPdf.PdfUALevel: enum of int, in NuxPdf
 NuxPdf.PdfUnit.Cm(double value): static double
 NuxPdf.PdfUnit.Inch(double value): static double
 NuxPdf.PdfUnit.Mm(double value): static double

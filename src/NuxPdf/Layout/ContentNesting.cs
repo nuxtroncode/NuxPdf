@@ -32,7 +32,7 @@ internal static class ContentNesting
     }
 
     // What holds itself is without end, so it is always too deep. In: what the blocks are in, where that can have no footnotes.
-    private static bool TooDeep(List<Block> blocks, int depth, string? noNotesIn, ref bool notes)
+    private static bool TooDeep(List<Block> blocks, int depth, string? noNotesIn, ref bool notes, string inside = "a cell of another table")
     {
         for (int i = 0; i < blocks.Count; i++)
         {
@@ -49,7 +49,7 @@ internal static class ContentNesting
                         if (TooDeep((cells[c] ?? throw Missing("Cell", c, $"row {r + 1} of a table")).BlockList, depth + 1, noNotesIn, ref notes)) return true;
                 }
                 if (table.CarriedForwardRow is null && table.BroughtForwardRow is null) continue;
-                if (depth > 0 || noNotesIn != null) throw NotDivided(table, noNotesIn ?? "a cell of another table");
+                if (depth > 0 || noNotesIn != null) throw NotDivided(table, noNotesIn ?? inside);
                 foreach (var (row, name) in new[] { (table.CarriedForwardRow, Forward), (table.BroughtForwardRow, Brought) })
                     for (int c = 0; c < (row?.CellList.Count ?? 0); c++)
                     {
@@ -57,6 +57,12 @@ internal static class ContentNesting
                         if (cell.RowSpan > 1) throw new InvalidOperationException(FormattableString.Invariant($"Cell {c + 1} of {name} spans {cell.RowSpan} rows. That row stands alone at the end or the start of a page, so its cells can span columns only."));
                         if (TooDeep(cell.BlockList, depth + 1, name, ref notes)) return true;
                     }
+            }
+            else if (block is SideBySide side)
+            {
+                if (depth == MaxDepth) return true;
+                for (int b = 0; b < side.BoxList.Count; b++)
+                    if (TooDeep((side.BoxList[b] ?? throw Missing("Box", b, $"a row of boxes")).BlockList, depth + 1, noNotesIn, ref notes, LayoutEngine.InBox)) return true;
             }
             else if (block is Paragraph paragraph)
             {
@@ -104,7 +110,7 @@ internal static class ContentNesting
         // Every ring has a table or a frame in it: a cell can hold itself only through one.
         int first = ring.FindIndex(one => one.What is Block);
         var table = ring[first].What as Table;
-        string kind = table is null ? "text frame" : "table", text = table?.FirstText() ?? "";
+        string kind = ring[first].What is SideBySide ? "row of boxes" : table is null ? "text frame" : "table", text = table?.FirstText() ?? "";
         var way = Enumerable.Range(1, ring.Count - 1).Select(k => ring[(first + k) % ring.Count].Step).Append($"the {kind} again");
         return new InvalidOperationException(PdfWarningLog.Say(
             $"A {kind}{(text.Length > 0 ? $" that begins \"{text}\"" : "")} in the {part} of section {section} holds itself: {HoldsItself.Way(way, " > ")}. That has no end, so it cannot be laid out. Take it out of there, or make a new {kind} for that place."));
@@ -122,7 +128,8 @@ internal static class ContentNesting
                     if (row!.CellList[c] is { } cell) yield return (cell, PdfWarningLog.Say($"{name}, cell {c + 1}"));
         }
         else if (what is TextFrame frame) yield return (frame.Content, "");
+        else if (what is SideBySide side) for (int b = 0; b < side.BoxList.Count; b++) yield return (side.BoxList[b], PdfWarningLog.Say($"box {b + 1}"));
         else foreach (var block in ((BlockContainer)what).BlockList)
-            if (block is Table or TextFrame) yield return (block, block is Table ? "a table" : "a text frame");
+            if (block is Table or TextFrame or SideBySide) yield return (block, block is Table ? "a table" : block is SideBySide ? "a row of boxes" : "a text frame");
     }
 }

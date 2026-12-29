@@ -438,11 +438,18 @@ public static class GuideMistakeTests
         Equal(0, With(row => row.MinHeight = 20).Warnings.Count, "warnings with a least height;");
     }
 
-    [Fact, Row("That a new table has no lines, or that paragraphs follow each other without a gap",
+    [Fact, Row("That a new table has no lines, that things beside each other need one, or that paragraphs follow each other without a gap",
         "A new table has thin grey lines and 4 points of padding: `table.Border = null`, `table.CellPadding = 0`.",
+        """For an address beside the data, or cards: `var row = section.AddSideBySide();`, then `row.AddBox(width: 190).AddParagraph("...")` for each part, which is no table to a screen reader.""",
         """A paragraph has 6 points after it: `paragraph.SpaceAfter = 0`, or one paragraph with `"\n"` between its lines""")]
     public static void ANewTableHasLinesAndPaddingAndAParagraphHasSpaceAfterIt()
     {
+        var beside = new Document();
+        var boxes = beside.AddSection().AddSideBySide();
+        boxes.AddBox(width: 190).AddParagraph("...");
+        boxes.AddBox().AddParagraph("beside");
+        Equal("Document[Div[P[\"...\"]] Div[P[\"beside\"]]]", TagTree.Of(beside.ToArray()), "the tags of boxes;");
+
         var doc = new Document();
         var section = doc.AddSection();
         var table = section.AddTable();
@@ -468,10 +475,12 @@ public static class GuideMistakeTests
     }
 
     [Fact, Row("That a PDF is made accessible in a step at the end, or that something warns when a title or a description is missing",
+        "Asked for an accessible PDF, set `PdfUA = PdfUALevel.UA1`, `Title` and `Language`: saving then throws and names all that is missing.",
+        "Report the file as saved as PDF/UA-1, never as \"accessible\": a person has to read it through.",
         "A `Document` is tagged as it is built, unless you set `Tagged = false`.",
         "A picture is tagged only when it has an `altText`: without one it counts as decoration, and a document that holds nothing but such pictures is tagged all the same.",
         """Give the document a `Title`, and a `Language` when the text is not American English (it starts as `"en-US"`).""",
-        "Use `AddHeading` and `AddHeaderRow`.", "Nothing warns when one is missing")]
+        "Use `AddHeading` and `AddHeaderRow`.", "Without `PdfUA` nothing warns when one is missing")]
     public static void ADocumentIsTaggedAsItIsBuiltAndNothingWarnsOfWhatIsMissing()
     {
         var logo = PdfImage.FromFile(Asset("logo.png"));
@@ -484,6 +493,9 @@ public static class GuideMistakeTests
             Equal(0, made.Warnings.Count, "warnings for a document with no title;");
             return tree is null ? null : string.Join(", ", GuideTests.Elements(tree).Select(element => element.GetName("S")).Where(kind => kind is not (null or "Document")));
         }
+        var refused = Assert.Throws<InvalidOperationException>(() => new Document { PdfUA = PdfUALevel.UA1 }.ToArray());
+        Assert.Contains("Set Title", refused.Message);
+        Assert.Contains("Set Language", refused.Message);
         Equal("H1, P", Tags(section => { section.AddHeading("Heading"); section.AddParagraph("Text"); }), "the tags of a heading and a paragraph;");
         Equal(null, Tags(section => section.AddParagraph("Text"), tagged: false), "the tags of a document with Tagged = false;");
         Equal("Figure", Tags(section => section.AddImage(logo, width: 120, altText: "A logo")), "the tags of a picture with an altText;");

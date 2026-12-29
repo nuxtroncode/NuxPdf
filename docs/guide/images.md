@@ -62,7 +62,7 @@ doc.Save("images.pdf");
   has the size that is drawn.
 - Not kept with a picture: a caption beneath it, since an image has no `KeepWithNext`, and a heading
   above a table whose first row holds the picture. Give such a picture a `width` that leaves the room.
-- `altText` is what a screen reader says in place of the picture. Leave it out only for decoration.
+- `altText` is what a screen reader says in place of the picture. Leave it out only for decoration, and give `""` for that in a document saved as [PDF/UA](accessibility.md#save-as-pdf-ua).
 - `AddImage` returns the image block, which has `Alignment`, `SpaceBefore` and `SpaceAfter`.
 
 ## From bytes or a stream
@@ -120,7 +120,7 @@ document: only the picture does, in a PDF and in an RTF file.
   [Before you pass a file on](existing-pdfs.md#before-you-pass-a-file-on).
 
 To place an image at an exact position on a page, see [Drawing on a page](drawing.md). To put an image
-beside text, use a table without lines: see [Tables](tables.md).
+beside text, use [`AddSideBySide`](tables.md#side-by-side-without-a-table).
 
 ## An image you do not trust
 

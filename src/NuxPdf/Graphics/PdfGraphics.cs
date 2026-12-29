@@ -470,8 +470,15 @@ public sealed class PdfGraphics : IDisposable
         _changed = _changed with { Fill = true };
     }
 
+    /// <summary>Called by all that leaves a mark on the page.</summary>
+    private void Drawn()
+    {
+        if (_openTag is null && _artifactDepth == 0) _page.DrawnWithoutTag = true;
+    }
+
     private void Paint(PdfPen? pen, PdfColor? fill)
     {
+        Drawn();
         if (pen != null && fill != null) Op("B");
         else if (fill != null) Op("f");
         else if (pen != null) Op("S");
@@ -496,6 +503,7 @@ public sealed class PdfGraphics : IDisposable
         ArgumentNullException.ThrowIfNull(pen);
         Setup(pen, null);
         Num(x1); Num(y1); _sb.Append("m "); Num(x2); Num(y2); Op("l S");
+        Drawn();
     }
 
     /// <summary>
@@ -714,6 +722,7 @@ public sealed class PdfGraphics : IDisposable
             _sb.Append("] TJ");
         }
         Op(font.SyntheticBold ? " 0 Tr ET" : " ET");
+        Drawn();
     }
 
     /// <summary>
@@ -751,6 +760,7 @@ public sealed class PdfGraphics : IDisposable
         _sb.Append(one, one.Length - 4, 4);
         // Tc is part of the graphics state, which BT and ET leave as it is: what is drawn after this has none.
         Op(font.SyntheticBold ? " 0 Tc 0 Tr ET" : " 0 Tc ET");
+        Drawn();
     }
 
     /// <summary>
@@ -894,6 +904,7 @@ public sealed class PdfGraphics : IDisposable
         string name = _page.Document.BindImage(_page, image);
         _sb.Append("q ");
         Num(width); _sb.Append("0 0 "); Num(-height); Num(x); Num(y + height);
+        Drawn();
         _sb.Append("cm ");
         if (image.OrientationMatrix is { } turn) { foreach (double v in turn) Num(v); _sb.Append("cm "); }
         _sb.Append(PdfName.Token(name)).Append(" Do Q\n");
@@ -1057,6 +1068,7 @@ public sealed class PdfGraphics : IDisposable
     /// <summary>Paints a rectangle white and begins to draw in black, in units of the size of a part of a code. Ends with the next Q.</summary>
     private void OnWhitePaper(double x, double y, double width, double height, double left, double top, double across, double down)
     {
+        Drawn();
         _sb.Append("q 1 g "); Num(x); Num(y); Num(width); Num(height); _sb.Append("re f 0 g ");
         Num(across); _sb.Append("0 0 "); Num(down); Num(left); Num(top); _sb.Append("cm\n");
     }
@@ -1132,6 +1144,7 @@ public sealed class PdfGraphics : IDisposable
             string name = PdfDocument.Register(_page, "XObject", "UbP", form);
             _page.HasWhatIsOn(page, _depth);
             bool skipped = _openTag is null && _artifactDepth == 0 && !_foreignArtifact;
+            Drawn();
             if (skipped) _sb.Append("/Artifact BMC\n");
             _sb.Append("q ");
             Num(width); _sb.Append("0 0 "); Num(-height); Num(x); Num(y + height);

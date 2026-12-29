@@ -2,6 +2,9 @@
 // Usage: dotnet run --project samples/Demo -- <assets dir> <output dir>
 using NuxPdf;
 using NuxPdf.Layout;
+using NuxPdf.Signing;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 
 string assets = args.Length > 0 ? args[0] : "tests/assets";
 string output = args.Length > 1 ? args[1] : "out";
@@ -351,6 +354,54 @@ foreach (var name in new[] { "form.pdf", "form-objstm.pdf" })
     doc.Save(Path.Combine(output, "16-form-to-fill-in.pdf"));
     doc.SaveRtf(Path.Combine(output, "16-form-to-fill-in.rtf"));
     foreach (var warning in doc.Warnings) Console.WriteLine("16-form-to-fill-in.pdf: " + warning.Message);
+}
+
+// 17 and 18. PDF/UA ---------------------------------------------------------------------------
+// Saved as PDF/UA-1 and PDF/A-2u at once: CI has veraPDF hold it to both, here and in the folder for PDF/A. And signed, with a box and without.
+{
+    var doc = new Document { Title = "Annual report", Language = "en-GB", PdfUA = PdfUALevel.UA1, PdfA = PdfALevel.A2u };
+    var section = doc.AddSection();
+    section.Header.AddParagraph("Annual report, ").AddLink("example.org", "https://example.org/");
+    section.Footer.AddParagraph("Page ").AddPageNumber().AddText(" of ").AddPageCount();
+    section.AddHeading("Annual report");
+    section.AddTableOfContents();
+    section.AddHeading("Members", level: 2);
+    section.AddParagraph("The club has ").AddBold("412 members").AddText(".").AddFootnote("On the last day of the year.")
+        .AddText(" More is on ").AddLink("the website", "https://example.org/").AddText(".");
+    section.AddBullet("Adults");
+    section.AddBullet("Children and young people");
+    section.AddImage(PdfImage.FromFile(Path.Combine(assets, "photo.jpg")), 120, altText: "Colors that run from green to red and purple");
+    section.AddImage(PdfImage.FromFile(Path.Combine(assets, "logo.png")), 60, altText: "");   // decoration
+    section.AddBarChart("Members by year", new[] { (Year: 2025, Count: 390), (Year: 2026, Count: 412) }, one => one.Year, one => one.Count);
+    section.AddQrCode("https://example.org/", 80);
+    var side = section.AddSideBySide();
+    foreach (string who in new[] { "Office", "Workshop" })
+    {
+        var box = side.AddBox();
+        (box.Padding, box.Border, box.Background) = (8, PdfPen.Black(0.5), PdfColor.FromGray(0.95));
+        box.AddHeading(who, level: 3);
+        for (int i = 1; i <= (who == "Office" ? 45 : 4); i++) box.AddParagraph($"{who}, line {i}, from the first box to the next");
+    }
+    var table = section.AddTable();
+    table.AddColumn();
+    table.AddColumn(80, TextAlignment.Right);
+    table.AddHeaderRow("Month", "Income");
+    for (int i = 1; i <= 60; i++) table.AddRow($"Month {i}", $"{i * 10}.00");
+    table.AddRow().AddCell("Joined over both columns").ColumnSpan = 2;
+    section.AddHeading("Order the printed report", level: 2);
+    section.AddTextField("name", "Name");
+    section.AddCheckBox("post", "By post");
+    section.AddDropDown("country", ["France", "Ireland"], "Country");
+    section.AddParagraph("Copies:  ").AddRadioButton("copies", "one").AddText("One   ").AddRadioButton("copies", "two").AddText("Two");
+    byte[] file = doc.ToArray();
+    File.WriteAllBytes(Path.Combine(output, "17-accessible.pdf"), file);
+    Directory.CreateDirectory(Path.Combine(output, "pdfa"));
+    File.WriteAllBytes(Path.Combine(output, "pdfa", "accessible-2u.pdf"), file);
+
+    using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+    using var certificate = new CertificateRequest("CN=Anna Example", key, HashAlgorithmName.SHA256).CreateSelfSigned(DateTimeOffset.Now.AddDays(-1), DateTimeOffset.Now.AddDays(30));
+    byte[] once = new PdfSigner(certificate) { Box = new PdfSignatureBox(0, new PdfRect(330, 738, 210, 40)) }.Sign(file);
+    File.WriteAllBytes(Path.Combine(output, "18-accessible-signed.pdf"), new PdfSigner(certificate).Sign(once));
 }
 
 // PDF/A ---------------------------------------------------------------------------------------

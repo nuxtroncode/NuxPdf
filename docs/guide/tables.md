@@ -1,6 +1,6 @@
 ---
 title: Tables
-description: Columns, a table from a list of objects, repeated header rows, borders and colors, cells that span, exact row heights, long tables, and rows kept together.
+description: Columns, a table from a list of objects, repeated header rows, borders and colors, cells that span, exact row heights, long tables, and boxes side by side.
 order: 30
 ---
 
@@ -332,7 +332,7 @@ using NuxPdf.Layout;
 var doc = new Document { Title = "Letterhead" };
 var section = doc.AddSection();
 
-// A table without lines is the way to put things side by side.
+// A table without lines, to be filled row by row. For one row, AddSideBySide is simpler, and is no table to a screen reader.
 var table = section.AddTable();
 table.Border = null;
 table.AddColumn(80);
@@ -351,6 +351,54 @@ doc.Save("table-cells.pdf");
 
 A cell can hold whatever a section can: paragraphs, images, lists and other tables. `row[index]` gives
 the cell at that place and makes it if the row does not have it yet.
+
+## Side by side, without a table
+
+An address beside the data of an invoice, a picture beside text, cards: that is no data in rows and columns. `AddSideBySide` puts boxes beside
+each other, and a screen reader reads one after the other without a word of rows and cells.
+
+```csharp sample=SideBySide
+using NuxPdf;
+using NuxPdf.Layout;
+
+var doc = new Document { Title = "Invoice 42" };
+var section = doc.AddSection();
+
+// The address at the left, and the data in a shaded box of 190 points at the right.
+var top = section.AddSideBySide();
+top.AddBox().AddParagraph("Sample Bikes Ltd\n2 Example Street\nSpringfield");
+var data = top.AddBox(width: 190);
+data.Background = PdfColor.FromHex("#EEF3F6");
+data.Padding = 10;
+data.AddParagraph("Invoice: ").AddBold("42");
+data.AddParagraph("Date: ").AddBold("13 January 2027");
+
+// Cards. Boxes without a width share it, and all are as high as the highest.
+var cards = section.AddSideBySide();
+foreach (var (title, text) in new[] { ("Payment", "Within 30 days, without deductions."), ("Delivery", "By our own van, on a day that suits you. Please be there."), ("Questions", "Call us.") })
+{
+    var card = cards.AddBox();
+    card.Border = new PdfPen(PdfColor.Gray, 0.75);
+    card.Padding = 10;
+    card.AddParagraph().AddBold(title);
+    card.AddParagraph(text);
+}
+
+doc.Save("side-by-side.pdf");
+```
+
+- `AddBox(width)` adds a box at the right of the others. It holds whatever a section can: headings, paragraphs, pictures, tables, form fields, and boxes
+  side by side again. The boxes without a width share what is left in equal parts.
+- `Gap` is the space between two boxes, 12 points unless you set it, `SpaceBefore` (4) and `SpaceAfter` (10) are the space above and beneath them all.
+- A box has no lines, no color and no padding until you set its `Border`, `Background` or `Padding`. These go down to the end of the highest box;
+  `VerticalAlignment` says where the content of a lower one is.
+- Boxes that fit on a page stay together on one. Taller ones are divided: each goes on in its place on the next page, with its padding at the cut, and a box
+  that has ended has no frame there. A screen reader still reads the first box to its end before the second.
+- Boxes that are too wide together, or too narrow for a word, give the same warnings as the columns of a table, `TableMadeNarrower`,
+  `ColumnWithoutRoom` and `ColumnTooNarrow`. A box whose padding takes all of its width gives `ColumnWithoutRoom` too. The message says which
+  box, and `Source` is the `SideBySide`.
+- There are no rows of the same columns beneath each other, no header row, no cell over two columns, and at most 500 boxes. For these, and for data, use a table.
+- In [RTF output](text-and-paragraphs.md#rtf-output-is-experimental) it is a table without lines, and a word processor announces it as one.
 
 ## Tables that run over many pages
 
@@ -718,7 +766,7 @@ Row 3 (header rows counted) of a table in the text of a section on page 1, the r
   cell such a picture is [made smaller](images.md).
 - The header rows of a table inside a cell are not repeated where the cell continues on the next
   page.
-- A table cannot be inside itself, in one of its own cells or further in, and tables and text frames can
-  be in one another 100 deep. What breaks this makes `Render`, `Save` and `ToRtf` throw
+- A table cannot be inside itself, in one of its own cells or further in, and tables, boxes side by side and text
+  frames can be in one another 100 deep. What breaks this makes `Render`, `Save` and `ToRtf` throw
   `InvalidOperationException`, which says where it is. The same table may be added in several places.
 - There are no named table styles.

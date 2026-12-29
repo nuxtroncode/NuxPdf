@@ -52,6 +52,8 @@ public static class DescriptionExampleTests
             && Texts(pdf) is [{ Value: "Hello", X: 72, Y: 72 }]),
         // The pages of a.pdf are 100, 200 and 300 points wide, the one of b.pdf 400.
         [nameof(DescriptionExamples.PdfA)] = ("report.pdf", "", pdf => pdf.Catalog.GetArray("OutputIntents") is { Count: 1 }),
+        [nameof(DescriptionExamples.PdfUA)] = ("report.pdf", "", pdf =>
+            Encoding.UTF8.GetString(((NuxPdf.Objects.PdfStream)pdf.Catalog.Get("Metadata")!).Decode()).Contains("<pdfuaid:part>1</pdfuaid:part>")),
         [nameof(DescriptionExamples.AttachFile)] = ("sales.pdf", "", pdf => pdf.Catalog.GetArray("AF") is { Count: 1 }),
         [nameof(DescriptionExamples.AddMetadata)] = ("letter-for-the-archive.pdf", "", pdf =>
             Encoding.UTF8.GetString(((NuxPdf.Objects.PdfStream)pdf.Catalog.Get("Metadata")!).Decode()).Contains(">2037-12-31</archive:KeepUntil>")),
@@ -107,6 +109,7 @@ public static class DescriptionExampleTests
         [nameof(DescriptionExamples.AddBarcode)] = ("delivery-note.pdf", "", pdf => Texts(pdf).Skip(1).Select(text => text.Value).SequenceEqual(["DN-2027-00410", "4", "006381", "333931"])),
         [nameof(DescriptionExamples.AddBarChart)] = ("sales.pdf", "", pdf => Texts(pdf).Select(text => text.Value).SequenceEqual(["Sales in 2027, in euros", "41,200", "38,900", "45,100", "January", "February", "March"])),
         [nameof(DescriptionExamples.AddGanttChart)] = ("plan.pdf", "", pdf => string.Join("|", Texts(pdf).Select(text => text.Value).Order(StringComparer.Ordinal)) == "2027|Apr|Build|Design|Feb|Jan|Mar|Plan" && PageContent.Of(pdf.Pages.Single()).Fills.Count == 2),
+        [nameof(DescriptionExamples.NewSideBySide)] = ("side-by-side.pdf", "", pdf => TagTree.Of(pdf) == "Document[Div[P[\"Ann Example 1 Mill Lane Springfield\"]] Div[P[\"Invoice 42 13 January 2027\"]]]"),
         [nameof(DescriptionExamples.AddHeatMap)] = ("visitors.pdf", "", pdf => Texts(pdf).Select(text => text.Value).SequenceEqual(["Visitors by hour", "9", "10", "Monday", "12", "31", "Tuesday", "8"])),
         [nameof(DescriptionExamples.AddWaterfallChart)] = ("cash.pdf", "", pdf => Texts(pdf).Select(text => text.Value).Order(StringComparer.Ordinal).SequenceEqual(["+31,500", "-6,200", "48,200", "73,500", "Cash in March, in dollars", "Opening balance", "Rent", "Sales", "Total"])),
     };

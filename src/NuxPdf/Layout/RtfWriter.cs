@@ -123,6 +123,7 @@ internal sealed class RtfWriter
                     }
             }
             else if (block is TextFrame frame) FindBookmarks(frame.Content.BlockList, inText);
+            else if (block is SideBySide side) foreach (var box in side.BoxList) FindBookmarks(box.BlockList, inText);
             else if (block is Table table)
                 foreach (var row in table.RowList)
                     foreach (var cell in row.CellList) FindBookmarks(cell.BlockList, inText);
@@ -362,6 +363,7 @@ internal sealed class RtfWriter
                     _carried = false;
                     break;
                 case Table t: Table(sb, t, style, width, depth, end); break;
+                case SideBySide side: Table(sb, side.AsTable(), style, width, depth, end); break;
                 case TextFrame tf:
                     // RTF output keeps the frame's content in the text flow at the point where it was added.
                     bool pagesBreak = _pagesBreak;
@@ -526,7 +528,7 @@ internal sealed class RtfWriter
 
     /// <summary>Whether the PDF has anything for this block, be it empty: it has not for a table without a cell.</summary>
     private static bool IsLaidOut(Block block) =>
-        block is Table table ? table.RowList.Count > 0 && (table.ColumnList.Count > 0 || table.RowList.Exists(row => row.CellList.Count > 0)) : block != null;
+        block is SideBySide side ? side.BoxList.Count > 0 : block is Table table ? table.RowList.Count > 0 && (table.ColumnList.Count > 0 || table.RowList.Exists(row => row.CellList.Count > 0)) : block != null;
 
     /// <summary>Whether a block writes no character: a blank paragraph, a spacer, a line or a table without a cell, or a text frame of these.</summary>
     private static bool IsBlank(Block block) => block switch
@@ -534,7 +536,7 @@ internal sealed class RtfWriter
         PageBreak or Spacer or HorizontalLine => true,
         Paragraph p => string.IsNullOrEmpty(p.ListMarker) && p.Inlines.TrueForAll(inline => inline.Kind == InlineKind.Text && string.IsNullOrWhiteSpace(inline.Text)),
         TextFrame frame => frame.Content.BlockList.TrueForAll(IsBlank),
-        Layout.Table => !IsLaidOut(block),
+        Layout.Table or SideBySide => !IsLaidOut(block),
         _ => false,
     };
 
@@ -839,6 +841,8 @@ internal sealed class RtfWriter
                 var borders = cell?.Borders ?? defaultBorders[Layout.Table.BordersOf(r, headerRows)];
                 if (borders != null) { if (!lineAbove || cell?.Borders != null) Border(definition, "t", borders.Top); Border(definition, "l", borders.Left); Border(definition, "b", borders.Bottom); Border(definition, "r", borders.Right); }
                 if ((cell?.Background ?? row.Background) is { } bg) definition.Append("\\clcbpat").Append(Color(bg));
+                if (cell is { OwnPadding: > 0 and var own })
+                    foreach (string edge in new[] { "l", "t", "r", "b" }) definition.Append("\\clpad").Append(edge).Append(Twips(own)).Append("\\clpadf").Append(edge).Append("3");
                 definition.Append("\\cellx").Append(Twips(offsets[slot.Col + slot.Span])).Append('\n');
             }
             if (outside == 0) { WriteBreak(sb); sb.Append(definition); _nested = false; }
@@ -846,7 +850,7 @@ internal sealed class RtfWriter
             {
                 if (slot.Cell is null || slot.Continues) { sb.Append("\\pard").Append(Place(depth)).Append(CellEnd(depth)).Append('\n'); continue; }
                 double cellWidth = offsets[slot.Col + slot.Span] - offsets[slot.Col];
-                cellWidth -= 2 * LayoutEngine.SidePadding(t.CellPadding, cellWidth);
+                cellWidth -= 2 * LayoutEngine.SidePadding(t.CellPadding + slot.Cell.OwnPadding, cellWidth);
                 _rightEdge = cellWidth;
                 Blocks(sb, slot.Cell.BlockList, slot.Cell.TextStyle.ApplyTo(rowStyle), cellWidth, depth, slot.Cell.AlignmentIn(columns[slot.Col]), cellEnd: true);
             }

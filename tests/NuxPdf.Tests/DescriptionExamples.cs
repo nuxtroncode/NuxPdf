@@ -369,6 +369,16 @@ public static class DescriptionExamples
         #endregion
     }
 
+    public static void PdfUA()
+    {
+        #region Example
+        // using NuxPdf; using NuxPdf.Layout;
+        var doc = new Document { Title = "Annual report", Language = "en-GB", PdfUA = PdfUALevel.UA1 };
+        doc.AddSection().AddHeading("Annual report");
+        doc.Save("report.pdf");
+        #endregion
+    }
+
     public static void AttachFile()
     {
         #region Example
@@ -488,6 +498,18 @@ public static class DescriptionExamples
         var section = doc.AddSection();
         section.AddGanttChart("Plan", tasks, t => t.Name, t => t.From, t => t.To);
         doc.Save("plan.pdf");
+        #endregion
+    }
+
+    public static void NewSideBySide()
+    {
+        #region Example
+        // using NuxPdf.Layout;
+        var doc = new Document { Title = "Invoice 42" };
+        var top = doc.AddSection().AddSideBySide();
+        top.AddBox().AddParagraph("Ann Example\n1 Mill Lane\nSpringfield");
+        top.AddBox(width: 160).AddParagraph("Invoice 42\n13 January 2027");
+        doc.Save("side-by-side.pdf");
         #endregion
     }
 

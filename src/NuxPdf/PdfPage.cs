@@ -729,6 +729,10 @@ public sealed class PdfPage
     internal int DeepestSave, LongestText;
     /// <summary>For PDF/A: the first font a character was drawn with that it lacks, or null.</summary>
     internal string? LacksCharacterOf;
+    /// <summary>For PDF/UA: something was drawn that belongs to no tag and is not marked as decoration, or a picture of a flowing document whose description is null.</summary>
+    internal bool DrawnWithoutTag, PictureWithoutWords;
+    /// <summary>For PDF/UA: the first form field that nothing says the purpose of, or null.</summary>
+    internal Layout.FormField? FieldWithoutWords;
 
     /// <summary>Takes over what PDF/A asks of a page.</summary>
     /// <param name="other">The page this one is a copy of, or that is drawn on this one.</param>

@@ -105,7 +105,8 @@ stay as they are.
 - Metadata that NuxPdf cannot read stays as it is, with a `MetadataNotUpdated`. That warning says so when the statement is still in it
   after a change.
 - The statement that a file is PDF/UA goes in the same way, with a warning of its own: see
-  [Say that a file is PDF/UA](accessibility.md#say-that-a-file-is-pdf-ua).
+  [Say that a file is PDF/UA](accessibility.md#say-that-a-file-is-pdf-ua). To make a file that is both, set `PdfUA` beside `PdfA`:
+  [Save as PDF/UA](accessibility.md#save-as-pdf-ua).
 
 ## Attach a file
 

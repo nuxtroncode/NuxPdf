@@ -53,22 +53,26 @@ public sealed partial class PdfDocument
         || _importers.Keys.Concat(_placedPages.Keys).Any(source => (seen ??= [this]).Add(source) && source.HasPartsFromElsewhere(seen));
 
     /// <summary>
-    /// Gives the document what PDF/A asks for and other files do without, when it is otherwise ready to be written. The
-    /// statement that it is PDF/A is in the metadata: <see cref="WriteMetadata"/>.
+    /// Refuses a document that is to be PDF/A or PDF/UA and is not, and gives it what PDF/A asks for and other files do without, when it is
+    /// otherwise ready to be written. The statement of what it is is in the metadata: <see cref="WriteMetadata"/>.
     /// </summary>
     /// <returns>What takes it out again.</returns>
     /// <exception cref="InvalidOperationException">Something is in the way. The document is as it was.</exception>
-    private Action MakePdfA()
+    private Action MeetStandards()
     {
-        if (PdfA == PdfALevel.None) return () => { };
+        bool archive = PdfA != PdfALevel.None, accessible = PdfUA != PdfUALevel.None;
+        if (!archive && !accessible) return () => { };
+        string standard = (archive ? Say($"PDF/A-{PartOfPdfA}u") : "") + (archive && accessible ? " and " : "") + (accessible ? "PDF/UA-1" : "");
         var links = new List<PdfDictionary>();
         var found = FindObstacles(links);
+        if (accessible) found.InsertRange(0, FindObstaclesToUA());
         if (found.Count > 0)
-            throw new InvalidOperationException(Say($"The document cannot be saved as PDF/A-{PartOfPdfA}u, and nothing was saved. ")
+            throw new InvalidOperationException(Say($"The document cannot be saved as {standard}, and nothing was saved. ")
                 + (found.Count == 1 ? "This is in the way:" : Say($"{found.Count} things are in the way, each named with the first page that has it:"))
                 + string.Concat(found.Take(MostObstacles).Select((what, i) => Say($"\n{i + 1}. {what}")))
                 + (found.Count > MostObstacles ? Say($"\nThe other {found.Count - MostObstacles} are not listed.") : ""));
 
+        if (!archive) return () => { };
         // The flag for printing, which every annotation has to have. A link draws nothing.
         foreach (var link in links) link.Set("F", 4L);
         var profile = new PdfDictionary();
@@ -148,16 +152,21 @@ public sealed partial class PdfDocument
             : "NuxPdf does not write this part of PDF/A";
     }
 
-    /// <summary>Everything that keeps the document from being PDF/A, as sentences.</summary>
+    /// <summary>
+    /// Everything that keeps the document from being PDF/A, as sentences. Without <see cref="PdfA"/>, what of it keeps it from being PDF/UA too; <see cref="FindObstaclesToUA"/> has the rest of that.
+    /// </summary>
     /// <param name="links">Gets the links that lack the flag for printing.</param>
     private List<string> FindObstacles(List<PdfDictionary> links)
     {
         var found = new List<string>();
-        if (Security.WillEncrypt) found.Add($"The document is protected with a password, which PDF/A does not allow. Leave out {nameof(Security)}.{nameof(PdfSecurity.Encrypt)}.");
+        // What both standards ask for is looked for once, and what only PDF/A asks for where the document is to be that.
+        bool archive = PdfA != PdfALevel.None;
+        string standard = archive ? "PDF/A" : "PDF/UA", setting = archive ? nameof(PdfA) : nameof(PdfUA);
+        if (archive && Security.WillEncrypt) found.Add($"The document is protected with a password, which PDF/A does not allow. Leave out {nameof(Security)}.{nameof(PdfSecurity.Encrypt)}.");
         if (PdfA == PdfALevel.A2u && _attached is { Count: var entries })
             found.Add(Say($"The document has {entries / 2} attached file{(entries == 2 ? "" : "s")}, and PDF/A-2 takes only files that are PDF/A themselves, which NuxPdf does not check. Use {nameof(PdfALevel)}.{nameof(PdfALevel.A3u)}, which takes any."));
         if (_file is not null)
-            found.Add($"The document was opened from a file. NuxPdf saves as PDF/A only what it made itself, as it does not check what is in a file. Save it with {nameof(PdfA)} left at {nameof(PdfALevel)}.{nameof(PdfALevel.None)}.");
+            found.Add($"The document was opened from a file. NuxPdf saves as {standard} only what it made itself, as it does not check what is in a file. Save it with {setting} left at {(archive ? nameof(PdfALevel) : nameof(PdfUALevel))}.None.");
         else if (HandedOut)
             found.Add($"A low-level object of the document was asked for, with {nameof(Catalog)}, {nameof(Trailer)}, a {nameof(PdfPage.Dictionary)} or the {nameof(PdfStructureElement.Attributes)} of a tag for one, and NuxPdf does not check what a program changes there. Make the document without them.");
         else
@@ -183,14 +192,15 @@ public sealed partial class PdfDocument
         {
             var page = _pages[i];
             string where = Say($"Page {i + 1}");
+            if (page.LacksCharacterOf is { } lacking) Tell(where, $" has a character that its font lacks ({lacking}). Use a font that has it. {InWarnings} names the character.");
+            Look(page.Dict["Resources"], where, inPage: true);
+            Look(page.Dict["Annots"], where, inPage: true);
+            if (!archive) continue;
             var (width, height) = (page.Size.Width, page.Size.Height);
             if (Math.Min(width, height) < SmallestPage || Math.Max(width, height) > LargestPage)
                 Tell(where, Say($" is {width:0.##} by {height:0.##} points. Give it a size of {SmallestPage} to {LargestPage:N0} points each way."));
             if (page.DeepestSave > MostSaves) Tell(where, Say($" has {page.DeepestSave} calls of Graphics.Save() in one another. Call Restore() before the next: at most {MostSaves} are possible."));
             if (page.LongestText > LongestText) Tell(where, Say($" has a line of text of {page.LongestText:N0} characters. Divide it: at most {LongestText:N0} are possible in one line."));
-            if (page.LacksCharacterOf is { } font) Tell(where, $" has a character that its font lacks ({font}). Use a font that has it. {InWarnings} names the character.");
-            Look(page.Dict["Resources"], where, inPage: true);
-            Look(page.Dict["Annots"], where, inPage: true);
         }
         Look(CatalogAsItIs, "The document", inPage: false);
         Look(TrailerAsItIs, "The document", inPage: false);
@@ -205,9 +215,9 @@ public sealed partial class PdfDocument
             while (open.TryPop(out var next))
             {
                 var o = next.What.Resolve();
-                if (o is PdfString text && text.Bytes.Length > LongestString && tooLong.Add(text.ToText()))
+                if (archive && o is PdfString text && text.Bytes.Length > LongestString && tooLong.Add(text.ToText()))
                     Tell(where, Say($" has a text of {text.Bytes.Length:N0} bytes (/{next.Key}), such as a title, a description, the address of a link or the value of a field. Make it shorter: at most {LongestString:N0} are possible."));
-                else if (o is PdfName name) CheckName(name.Value, where);
+                else if (archive && o is PdfName name) CheckName(name.Value, where);
                 if (o is not (PdfArray or PdfDictionary or PdfStream) || !seen.Add(o)) continue;
                 if (o is PdfArray array) { foreach (var item in array.Items) open.Push((item, next.Key)); continue; }
                 var dict = (o as PdfStream)?.Dictionary ?? (PdfDictionary)o;
@@ -222,7 +232,7 @@ public sealed partial class PdfDocument
                 }
                 foreach (var (key, value) in dict.Entries)
                 {
-                    CheckName(key, where);
+                    if (archive) CheckName(key, where);
                     // From an annotation to its page, and from there to all others.
                     if (!inPage || key is not ("P" or "Parent" or "Dest" or "A") || key == "A" && dict.GetDict("A")?.GetName("S") == "URI") open.Push((value, key));
                 }
@@ -242,7 +252,7 @@ public sealed partial class PdfDocument
             if (kind == "Link" && !dict.ContainsKey("F")) links.Add(dict);
             if (dict.Get("NeedAppearances") is PdfBool { Value: true })
                 Tell(where, $" has a form field with a value that could not be drawn, and leaves that to the viewer. {InWarnings} names the field and says why.");
-            if (kind == "Image" && dict.GetName("ColorSpace") == "DeviceCMYK")
+            if (archive && kind == "Image" && dict.GetName("ColorSpace") == "DeviceCMYK")
                 Tell(where, " has a JPEG picture in CMYK, the colors of a printing press. NuxPdf writes PDF/A with the colors of a screen. Save the picture as RGB.");
             // The fonts that a form offers for typing are not drawn with.
             if (!inPage || dict.GetName("Type") != "Font" || kind is not ("Type1" or "TrueType" or "Type0")) return;

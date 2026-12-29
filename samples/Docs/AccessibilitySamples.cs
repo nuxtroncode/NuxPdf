@@ -12,6 +12,8 @@ public static class AccessibilitySamples
             Title = "Enrollment report",
             // So the text is read in the right language.
             Language = "en-US",
+            // Saving then names what is missing, and the file says that it is PDF/UA.
+            PdfUA = PdfUALevel.UA1,
         };
         var section = doc.AddSection();
 

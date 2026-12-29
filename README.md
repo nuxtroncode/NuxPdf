@@ -112,7 +112,7 @@ Each page of the guide is about one task, with whole programs that the tests run
 | Install NuxPdf and make a first PDF | [Getting started](https://www.nuxpdf.com/docs/getting-started) |
 | Save to a stream, use NuxPdf in a web application, share objects between threads | [Saving](https://www.nuxpdf.com/docs/saving), [How NuxPdf works](https://www.nuxpdf.com/docs/how-nuxpdf-works) |
 | Write text, lists, links and styles | [Text and paragraphs](https://www.nuxpdf.com/docs/text-and-paragraphs) |
-| Make a table from a list of objects, or over many pages | [Tables](https://www.nuxpdf.com/docs/tables) |
+| Make a table from a list of objects, or over many pages, or put boxes side by side | [Tables](https://www.nuxpdf.com/docs/tables) |
 | Set paper size, headers and footers | [Page setup](https://www.nuxpdf.com/docs/page-setup) |
 | Use pictures, or your own fonts | [Images](https://www.nuxpdf.com/docs/images), [Fonts](https://www.nuxpdf.com/docs/fonts) |
 | Put a QR code or a barcode on an invoice, a ticket or a label | [Barcodes and QR codes](https://www.nuxpdf.com/docs/barcodes) |
@@ -189,7 +189,8 @@ charts other than bars, lines, areas, pies, rings, waterfalls, Gantt charts, hea
 - `Save(stream)` does not shorten a file that is there already. Open it with `File.Create`, not `File.OpenWrite`, or
   call `Save(path)`.
 
-**Accessibility:** NuxPdf does not claim conformance to PDF/UA. The guide says what
+**Accessibility:** A document made with NuxPdf can be saved as PDF/UA-1, checked with veraPDF: what is missing stops the save. Whether descriptions,
+headings and order make sense, only a person can check. A file that was opened cannot be saved as PDF/UA. The guide says what
 [you have to supply](https://www.nuxpdf.com/docs/accessibility).
 
 Most pages of the guide end with the limits of their subject.
@@ -203,7 +204,7 @@ been checked in LibreOffice Writer, and only briefly in Microsoft Word. The guid
 ## How it is checked
 
 Before a change is merged, the tests run on Linux and on Windows, and five tools that share no code with NuxPdf look at its
-output: qpdf checks the structure of files, veraPDF checks the samples against the PDF/UA-1 rules (they do not pass all
+output: qpdf checks the structure of files, veraPDF checks the samples against the PDF/UA-1 rules (those not saved as PDF/UA do not pass all
 of them, and a recorded baseline must not get worse) and those saved as PDF/A against the rules of PDF/A (they have to
 pass all), Apache PDFBox reads text back, and ZXing and ZBar read the barcodes and QR codes.
 

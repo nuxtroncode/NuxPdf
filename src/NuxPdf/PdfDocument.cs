@@ -879,8 +879,13 @@ public sealed partial class PdfDocument : IDisposable
     public string? Language
     {
         get => CatalogAsItIs.GetText("Lang");
-        set => OwnCatalog.SetText("Lang", value);
+        set { OwnCatalog.SetText("Lang", value); LanguageGuessed = false; }
     }
+
+    /// <summary>For PDF/UA: the language is the one that a <see cref="Layout.Document"/> starts with, and nobody has named it.</summary>
+    internal bool LanguageGuessed;
+    /// <summary>The tags are there only so that a refusal can name all that is in the way: the <see cref="Layout.Document"/> was to have none.</summary>
+    internal bool TagsUnwanted;
 
     /// <summary>
     /// Stores the document's objects in compressed form (PDF 1.5 object streams), which makes tagged
@@ -1601,6 +1606,7 @@ public sealed partial class PdfDocument : IDisposable
         var result = new PdfDocument();
         foreach (var d in documents) result.ImportPages(d);
         if (documents.Length > 0 && documents.All(d => d.PdfA == documents[0].PdfA)) result.PdfA = documents[0].PdfA;
+        if (documents.Length > 0 && documents.All(d => d.PdfUA == documents[0].PdfUA)) result.PdfUA = documents[0].PdfUA;
         return result;
     }
 
@@ -2145,7 +2151,7 @@ public sealed partial class PdfDocument : IDisposable
             // What a page of a file names as its content is looked at before the page is written, if nothing
             // has looked yet. Last of all, so that what else is wrong with the file is found in the order it was.
             foreach (var p in _pages) p.CheckContent();
-            putBack += MakePdfA();
+            putBack += MeetStandards();
             ready = true;
         }
         finally

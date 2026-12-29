@@ -5,7 +5,7 @@ namespace NuxPdf.Signing;
 /// or what <see cref="Draw"/> draws. The signature is as good without a box: the box is a picture, and what counts is what
 /// a viewer says of the signature.
 /// </summary>
-/// <remarks>In a document that is tagged for accessibility a box has no tag, so a checker for PDF/UA reports it. A signature without a box changes nothing there.</remarks>
+/// <remarks>In a file that says it is PDF/UA (<see cref="PdfDocument.PdfUA"/>) the signature gets a tag and words for a screen reader. In another a box has no tag.</remarks>
 public sealed class PdfSignatureBox
 {
     /// <summary>A place on a page.</summary>

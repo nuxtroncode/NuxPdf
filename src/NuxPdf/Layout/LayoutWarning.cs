@@ -16,6 +16,7 @@ public enum LayoutWarningKind
     /// has for it. It is not divided and not made shorter, so it runs over the bottom margin. Or a row without an exact
     /// height has text beneath the bottom edge of the paper: the padding of its cells (<see cref="Table.CellPadding"/>)
     /// or the margins leave a line no room on so low a page. The message says what to change. Given once for a row.
+    /// It is given for boxes side by side too, and <see cref="LayoutWarning.Source"/> is the <see cref="SideBySide"/> then.
     /// </summary>
     RowTallerThanPage,
     /// <summary>
@@ -40,7 +41,7 @@ public enum LayoutWarningKind
     /// <summary>
     /// The columns of a table are wider together (<see cref="TableColumn.Width"/>) than the room the table has, so
     /// each of them was made narrower in proportion. The message has both widths. Given once for a table, on the
-    /// first page it is on.
+    /// first page it is on. It is given for boxes side by side too (<see cref="SideBySide"/>), and names them.
     /// </summary>
     TableMadeNarrower,
     /// <summary>
@@ -55,6 +56,7 @@ public enum LayoutWarningKind
     /// A column of a table that has no width (<see cref="TableColumn.Width"/>) has content and no room for it: the
     /// columns that have a width take all the room of the table, or all but a few points. The content runs over the
     /// edge of the column, off the page where it is the last one. Given once for a table, for the first such column.
+    /// It is given too for a box (<see cref="SideBySide"/>) without a width, and for one whose padding takes all of it.
     /// </summary>
     ColumnWithoutRoom,
     /// <summary>
@@ -96,7 +98,7 @@ public enum LayoutWarningKind
     /// place where a line may break, after a hyphen or a slash that is not between the digits of a number or a date,
     /// anywhere in an address or a path (but not inside an amount such as 1,597,655.41 in what only looks like one), a code
     /// of letters and digits mixed that has 32 characters or more, or a text of more
-    /// than 60, and between the characters of a script without spaces, such as Chinese.
+    /// than 60, and between the characters of a script without spaces, such as Chinese. It is given for a box of a <see cref="SideBySide"/> too.
     /// </summary>
     ColumnTooNarrow,
     /// <summary>
@@ -169,7 +171,7 @@ public sealed class LayoutWarning : IEquatable<LayoutWarning>
     /// The part of the document the warning is about, or null. For a table row with an exact height it is the
     /// <see cref="TableRow"/>; for a cell that spans rows, the row the cell starts in. For
     /// <see cref="LayoutWarningKind.TableMadeNarrower"/>, <see cref="LayoutWarningKind.ColumnWithoutRoom"/> and
-    /// <see cref="LayoutWarningKind.ColumnTooNarrow"/> it is the <see cref="Table"/>, for
+    /// <see cref="LayoutWarningKind.ColumnTooNarrow"/> it is the <see cref="Table"/>, or the <see cref="SideBySide"/> where it is about boxes, for
     /// <see cref="LayoutWarningKind.HeaderOrFooterTooTall"/> the <see cref="Section"/>, for
     /// <see cref="LayoutWarningKind.TextFrameTooSmall"/> the <see cref="TextFrame"/>, for
     /// <see cref="LayoutWarningKind.BarcodeTooSmall"/> the <see cref="QrCodeBlock"/> or the <see cref="BarcodeBlock"/>, for

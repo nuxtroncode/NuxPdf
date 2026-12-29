@@ -178,8 +178,8 @@ CI checks NuxPdf's output with five tools that share no code with NuxPdf. The fi
 every sample the demo produces, the others inside the unit tests:
 
 - **qpdf** (`qpdf --check`): the file structure. Any error or warning fails the build. On Linux it also checks the PDFs the unit tests save (`NUXPDF_TEST_OUTPUT`, see `tests/NuxPdf.Tests/TestOutput.cs`), by the same rule: a test whose file is faulty on purpose does not save it there.
-- **veraPDF** (PDF/UA-1 profile): the accessibility rules a machine can check. NuxPdf does not pass
-  all of them yet, so the failures that exist today are recorded in
+- **veraPDF** (PDF/UA-1 profile): the accessibility rules a machine can check. The samples that are saved with
+  `PdfUA` pass all of them. Those saved without it do not, so the failures that exist today are recorded in
   `tests/validation/verapdf-ua1-baseline.json` and the build fails only when a file gets worse: a
   rule that passed now fails, a file that was compliant no longer is, veraPDF can no longer check a
   file, or a sample disappears or is left out of the reports. A report the tool cannot fully trust

@@ -80,16 +80,18 @@ public sealed partial class PdfDocument
     private string MoreMetadata()
     {
         var xml = new StringBuilder(PdfAIdentification());
-        foreach (var (uri, prefix, values) in _moreMetadata)
+        var added = _moreMetadata;
+        if (PdfUA != PdfUALevel.None && !added.Exists(one => one.Namespace == XmpPacket.PdfUaNamespace)) added = [(XmpPacket.PdfUaNamespace, "pdfuaid", [new("part", "1")]), .. added];
+        foreach (var (uri, prefix, values) in added)
         {
             xml.Append($"<rdf:Description rdf:about=\"\" xmlns:{prefix}=\"{XmpPacket.EscapeAttribute(uri, '"')}\">\n");
             foreach (var (name, value) in values) xml.Append($"<{prefix}:{name}>{XmpPacket.EscapeText(value)}</{prefix}:{name}>\n");
             xml.Append("</rdf:Description>\n");
         }
-        if (PdfA == PdfALevel.None || _moreMetadata.Count == 0) return xml.ToString();
+        if (PdfA == PdfALevel.None || added.Count == 0) return xml.ToString();
 
         xml.Append("<rdf:Description rdf:about=\"\" xmlns:pdfaExtension=\"http://www.aiim.org/pdfa/ns/extension/\" xmlns:pdfaSchema=\"http://www.aiim.org/pdfa/ns/schema#\" xmlns:pdfaProperty=\"http://www.aiim.org/pdfa/ns/property#\">\n<pdfaExtension:schemas>\n<rdf:Bag>\n");
-        foreach (var (uri, prefix, values) in _moreMetadata)
+        foreach (var (uri, prefix, values) in added)
         {
             xml.Append($"<rdf:li rdf:parseType=\"Resource\">\n<pdfaSchema:schema>{prefix}</pdfaSchema:schema>\n<pdfaSchema:namespaceURI>{XmpPacket.EscapeText(uri)}</pdfaSchema:namespaceURI>\n<pdfaSchema:prefix>{prefix}</pdfaSchema:prefix>\n<pdfaSchema:property>\n<rdf:Seq>\n");
             foreach (var (name, _) in values)
