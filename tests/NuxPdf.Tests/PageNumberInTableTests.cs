@@ -379,7 +379,7 @@ public static class PageNumberInTableTests
     {
         static List<LineFragment> Lines(int count, int page) => Enumerable.Range(0, count).Select(_ => new LineFragment
         {
-            Pieces = [new Piece { Text = page.ToString(), Font = new PdfFont(PdfFontFace.Helvetica, 10), Number = new(page, "place"), X = page }],
+            Pieces = [new Piece { Text = page.ToString(), Style = ResolvedStyle.None, Font = new PdfFont(PdfFontFace.Helvetica, 10), Number = new(page, "place"), X = page }],
         }).ToList();
         int laidOut = 0;
         var paragraph = new NumberedParagraph(Lines(count, 1), page => { laidOut++; return Lines(count, page); });

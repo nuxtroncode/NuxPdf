@@ -881,6 +881,9 @@ public static class ParagraphStyleTests
         new("Bold", s => s.Bold = true, p => p.TextStyle.Bold = true, p => p.TextStyle.Bold = false, f => f.Text.Bold),
         new("Italic", s => s.Italic = true, p => p.TextStyle.Italic = true, p => p.TextStyle.Italic = false, f => f.Text.Italic),
         new("Underline", s => s.Underline = true, p => p.TextStyle.Underline = true, p => p.TextStyle.Underline = false, f => f.Text.Underline),
+        new("Strikethrough", s => s.Strikethrough = true, p => p.TextStyle.Strikethrough = true, p => p.TextStyle.Strikethrough = false, f => f.Text.Extras?.Strikethrough ?? false),
+        new("Highlight", s => s.Highlight = PdfColor.Red, p => p.TextStyle.Highlight = PdfColor.Red, p => p.TextStyle.Highlight = PdfColor.White, f => f.Text.Extras?.Highlight),
+        new("LetterSpacing", s => s.LetterSpacing = 2, p => p.TextStyle.LetterSpacing = 2, p => p.TextStyle.LetterSpacing = 0, f => f.Text.Extras?.LetterSpacing ?? 0),
         new("Alignment", s => s.Alignment = TextAlignment.Justify, p => p.Alignment = TextAlignment.Justify, p => p.Alignment = TextAlignment.Left, f => f.Alignment),
         new("SpaceBefore", s => s.SpaceBefore = 17, p => p.SpaceBefore = 17, p => p.SpaceBefore = 0, f => f.SpaceBefore),
         new("SpaceAfter", s => s.SpaceAfter = 13, p => p.SpaceAfter = 13, p => p.SpaceAfter = 6, f => f.SpaceAfter),
@@ -1158,7 +1161,7 @@ public static class ParagraphStyleTests
     private const string AsWithoutAStyle = "Left before 0 after 6 spacing 1 height  indents 0 0 0 keep False break False widows True borders null padding 0 level 0 P";
 
     /// <summary>The values of the paragraph formatting that a paragraph reads; its text and its tab stops it reads as its own.</summary>
-    public static TheoryData<string> ValuesThatAreRead => new(Values.Select(value => value.Name).Where(name => name is not ("Font" or "Size" or "Color" or "Bold" or "Italic" or "Underline" or "TabStops")));
+    public static TheoryData<string> ValuesThatAreRead => new(Values.Select(value => value.Name).Where(name => name is not ("Font" or "Size" or "Color" or "Bold" or "Italic" or "Underline" or "Strikethrough" or "Highlight" or "LetterSpacing" or "TabStops")));
 
     [Theory]
     [MemberData(nameof(ValuesThatAreRead))]

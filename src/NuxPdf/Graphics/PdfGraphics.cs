@@ -686,12 +686,16 @@ public sealed class PdfGraphics : IDisposable
         _page.LongestText = Math.Max(_page.LongestText, text.Length);
         var (binding, name) = _page.Document.BindFont(_page, font.Face);
         Fill(color);
+        // Letters far apart look like words of one letter to a program that takes the text out of the file, so it is told the text.
+        bool apart = font.LetterSpacing > font.Size * 0.05 && text.Length > 1;
+        if (apart) AppendActualText(_sb.Append("/Span <<"), text).Append(">> BDC\n");
         _sb.Append("BT ").Append(PdfName.Token(name)).Append(' ');
         Num(font.Size);
         // A missing italic face is imitated by slanting, a missing bold face by outlining the glyphs.
         _sb.Append(font.SyntheticItalic ? "Tf 1 0 0.2126 -1 " : "Tf 1 0 0 -1 ");
         Num(x); Num(y); _sb.Append("Tm ");
         if (font.SyntheticBold) Bolder(font, color);
+        if (font.LetterSpacing != 0) { Num(font.LetterSpacing); _sb.Append("Tc "); }
         if (spaceExtra == 0 || text.IndexOf(' ', from) < 0) binding.Encode(text, _sb, font.Face.Kerning);
         else
         {
@@ -721,7 +725,9 @@ public sealed class PdfGraphics : IDisposable
             }
             _sb.Append("] TJ");
         }
+        if (font.LetterSpacing != 0) _sb.Append(" 0 Tc");
         Op(font.SyntheticBold ? " 0 Tr ET" : " ET");
+        if (apart) Op("EMC");
         Drawn();
     }
 

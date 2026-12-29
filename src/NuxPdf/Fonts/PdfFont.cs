@@ -421,7 +421,7 @@ public sealed class PdfFont
     /// <param name="divided">Its texts are divided among the fonts already: each is measured in this face, as it is drawn. The others are then only named.</param>
     internal PdfFont(PdfFont like, PdfFontFace line, PdfFontFamily[]? fallback, bool bold, bool italic, bool divided = false)
     {
-        (Face, Size, SyntheticBold, SyntheticItalic) = (like.Face, like.Size, like.SyntheticBold, like.SyntheticItalic);
+        (Face, Size, SyntheticBold, SyntheticItalic, LetterSpacing) = (like.Face, like.Size, like.SyntheticBold, like.SyntheticItalic, like.LetterSpacing);
         _with = new With(line, fallback, bold, italic, divided);
     }
 
@@ -468,7 +468,7 @@ public sealed class PdfFont
     /// <summary>The same font at another size.</summary>
     internal PdfFont At(double size)
     {
-        var font = new PdfFont(Face, size) { SyntheticBold = SyntheticBold, SyntheticItalic = SyntheticItalic };
+        var font = new PdfFont(Face, size) { SyntheticBold = SyntheticBold, SyntheticItalic = SyntheticItalic, LetterSpacing = LetterSpacing };
         return _with is null ? font : new PdfFont(font, _with.Line, _with.Fallback, _with.Bold, _with.Italic, _with.Divided);
     }
 
@@ -486,7 +486,7 @@ public sealed class PdfFont
             if (fonts[k] is { } known) return known;
             if (k == 0) return fonts[0] = new PdfFont(this, Line, Fallback, _with!.Bold, _with.Italic, divided: true);
             var (face, thicker, slanted) = Fallback[k - 1].Resolve(_with!.Bold, _with.Italic);
-            return fonts[k] = new PdfFont(new PdfFont(face, Size) { SyntheticBold = thicker, SyntheticItalic = slanted }, Line, null, false, false);
+            return fonts[k] = new PdfFont(new PdfFont(face, Size) { SyntheticBold = thicker, SyntheticItalic = slanted, LetterSpacing = LetterSpacing }, Line, null, false, false);
         }
         var taken = Fonts.FontRuns.Divide(text, fonts.Length, (_, k) => Of(k).Face);
         for (int from = 0, to; from < text.Length; from = to)
@@ -500,6 +500,8 @@ public sealed class PdfFont
     public bool SyntheticBold { get; init; }
     /// <summary>Slants the glyphs to imitate italic when no italic font file is available.</summary>
     public bool SyntheticItalic { get; init; }
+    /// <summary>Space after each character that is drawn, in points (<see cref="Layout.TextStyle.LetterSpacing"/>).</summary>
+    internal double LetterSpacing { get; init; }
 
     /// <summary>
     /// How far the font reaches above the baseline, in points. Text whose top is to be at y has its baseline at y +
@@ -538,7 +540,15 @@ public sealed class PdfFont
             w += Face.GetAdvance(cp);
             previous = cp;
         }
-        return w * Size;
+        return LetterSpacing == 0 ? w * Size : w * Size + LetterSpacing * Drawn(text);
+    }
+
+    // How many characters of a text are drawn, each of which has the letter spacing after it.
+    private int Drawn(string text)
+    {
+        int count = 0;
+        foreach (var rune in PdfFontFace.LineEndsAsOne(Face.Joined(text)).EnumerateRunes()) if (Face.Printable(rune.Value) >= 0) count++;
+        return count;
     }
 
     // The width of a text that is drawn in several fonts; null where all of it is in the one face. (A method of its own, so that text

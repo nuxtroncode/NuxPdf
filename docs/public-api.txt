@@ -267,9 +267,11 @@ NuxPdf.Layout.ParagraphStyle.ClearTabStops(): void
 NuxPdf.Layout.ParagraphStyle.Color: PdfColor? { get; set; }
 NuxPdf.Layout.ParagraphStyle.FirstLineIndent: double? { get; set; }
 NuxPdf.Layout.ParagraphStyle.Font: PdfFontFamily? { get; set; }
+NuxPdf.Layout.ParagraphStyle.Highlight: PdfColor? { get; set; }
 NuxPdf.Layout.ParagraphStyle.Italic: bool? { get; set; }
 NuxPdf.Layout.ParagraphStyle.KeepWithNext: bool? { get; set; }
 NuxPdf.Layout.ParagraphStyle.LeftIndent: double? { get; set; }
+NuxPdf.Layout.ParagraphStyle.LetterSpacing: double? { get; set; }
 NuxPdf.Layout.ParagraphStyle.LineHeight: double? { get; set; }
 NuxPdf.Layout.ParagraphStyle.LineSpacing: double? { get; set; }
 NuxPdf.Layout.ParagraphStyle.Name: string { get; }
@@ -280,6 +282,7 @@ NuxPdf.Layout.ParagraphStyle.RightIndent: double? { get; set; }
 NuxPdf.Layout.ParagraphStyle.Size: double? { get; set; }
 NuxPdf.Layout.ParagraphStyle.SpaceAfter: double? { get; set; }
 NuxPdf.Layout.ParagraphStyle.SpaceBefore: double? { get; set; }
+NuxPdf.Layout.ParagraphStyle.Strikethrough: bool? { get; set; }
 NuxPdf.Layout.ParagraphStyle.TabStops: Collection<TabStop> { get; }
 NuxPdf.Layout.ParagraphStyle.ToString(): override string
 NuxPdf.Layout.ParagraphStyle.Underline: bool? { get; set; }
@@ -434,8 +437,11 @@ NuxPdf.Layout.TextFrame: sealed class : Block, in NuxPdf
 NuxPdf.Layout.TextStyle.Bold: bool? { get; set; }
 NuxPdf.Layout.TextStyle.Color: PdfColor? { get; set; }
 NuxPdf.Layout.TextStyle.Font: PdfFontFamily? { get; set; }
+NuxPdf.Layout.TextStyle.Highlight: PdfColor? { get; set; }
 NuxPdf.Layout.TextStyle.Italic: bool? { get; set; }
+NuxPdf.Layout.TextStyle.LetterSpacing: double? { get; set; }
 NuxPdf.Layout.TextStyle.Size: double? { get; set; }
+NuxPdf.Layout.TextStyle.Strikethrough: bool? { get; set; }
 NuxPdf.Layout.TextStyle.Subscript: bool? { get; set; }
 NuxPdf.Layout.TextStyle.Superscript: bool? { get; set; }
 NuxPdf.Layout.TextStyle.Underline: bool? { get; set; }
