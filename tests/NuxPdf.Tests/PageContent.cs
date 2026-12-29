@@ -38,6 +38,8 @@ internal sealed class PageContent
         public string? ActualText { get; init; }
         /// <summary>The number of the marked content the run is in (/MCID), by which a tag names it as its content; null where it has none.</summary>
         public int? Mcid { get; init; }
+        /// <summary>The space added after each character (Tc), which is in <see cref="Width"/> after the last one too.</summary>
+        public double Spacing { get; init; }
         /// <summary>
         /// Where each character of the run starts, from the left edge of the paper. A font of the fourteen standard
         /// ones that the file gives no widths for is measured by the widths every reader has for it.
@@ -323,7 +325,7 @@ internal sealed class PageContent
             if (Math.Abs(endY - y) > 0.0001) throw new NotSupportedException("Text that is not level is not read.");
             double size = state.FontSize * Math.Abs(matrix.D);
             Texts.Add(new Text(text.ToString(), x, y, widthKnown ? endX - x : double.NaN, size, font.Ascent / 1000 * size, font.Descent / 1000 * size,
-                state.FillColor, font.Name, state.Clip, Tag(), Artifact()) { ActualText = marked.FirstOrDefault(entry => entry.Actual != null).Actual, Mcid = marked.FirstOrDefault(entry => entry.Mcid != null).Mcid, Starts = starts, EndBeforeLast = OnPaper(matrix, beforeLast, 0).X });
+                state.FillColor, font.Name, state.Clip, Tag(), Artifact()) { ActualText = marked.FirstOrDefault(entry => entry.Actual != null).Actual, Mcid = marked.FirstOrDefault(entry => entry.Mcid != null).Mcid, Spacing = state.CharacterSpacing, Starts = starts, EndBeforeLast = OnPaper(matrix, beforeLast, 0).X });
             InOrder.Add(Texts[^1]);
             textMatrix = new Matrix(1, 0, 0, 1, advance, 0).Then(textMatrix);
         }

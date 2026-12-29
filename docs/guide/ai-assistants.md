@@ -243,8 +243,8 @@ value and a format; see "A table from a list of objects" in [Tables](tables.md).
 or `doc.PageSetup` changes the whole document: compare the PDF from before and after.
 
 **Checking.** Run the program. Print `doc.Warnings` after the save, and then `pdf.Warnings` for a file you opened. An empty list does not
-prove the page right: turn the pages into pictures with a tool that is there, such as `pdftoppm`, and look at every kind of page. Say
-what you could not look at. A word, a date or an amount too wide for its table column is broken
+prove the page right: turn the pages into pictures with a tool that is there, such as `pdftoppm`, and look at every kind of page. **Where you cannot look at pictures, print `doc.GetLayout()`**: what stands where on each page, with a `!` where
+something is off the paper or over other text. Of a long document print the pages in question: see "See where everything stands" in [How NuxPdf works](how-nuxpdf-works.md). Its form may change: no program should read it. Say what you could not look at. A word, a date or an amount too wide for its table column is broken
 in the middle, and a warning names the width it needs: make the column wider.
 Try the program with data it was not given: nobody in it, more rows than a page holds, a very long name, a missing optional value, a file
 without a form (`pdf.Form` is `null`), and a `/` in a file name made from a name: replace `Path.GetInvalidFileNameChars()`, `/` and `\`.
@@ -279,7 +279,7 @@ without a form (`pdf.Form` is `null`), and a `/` in a file name made from a name
 | Code for a page like an example: a PDF, a screenshot, a photo | [Rebuild a PDF from an example](rebuild-from-an-example.md) |
 | Install NuxPdf, a first small program, what NuxPdf does not do | [Getting started](getting-started.md) |
 | Save to a stream or to bytes, return a PDF from a web request, what a save does to a file that is there | [Saving](saving.md) |
-| Share fonts, images and documents between threads or requests | [How NuxPdf works](how-nuxpdf-works.md) |
+| Share fonts, images and documents between threads or requests; see what stands where on each page (`doc.GetLayout()`, `doc.ShowLayout`) | [How NuxPdf works](how-nuxpdf-works.md) |
 | Headings, bold and italic, a line through text (`Strikethrough`), a color behind words (`Highlight`), text that ends with "…" after so many lines (`MaxLines`), alignment, lists, links, footnotes (`AddFootnote`), tab stops, borders around a paragraph, named styles (`doc.Styles`) | [Text and paragraphs](text-and-paragraphs.md) |
 | A table from a list of objects, column widths, borders and colors, cells that span, rows of an exact height, long tables, a sum carried forward from page to page (`AddCarriedForwardRow`), rows kept together, boxes side by side (`AddSideBySide`) | [Tables](tables.md) |
 | Paper size, landscape, margins, headers, footers, page numbers, also i, ii, iii and A-1, sections, a page break only where little room is left (`AddPageBreak(unlessRoomFor: 200)`), blocks that stay on one page such as signatures (`AddKeepTogether`) | [Page size, margins, headers and footers](page-setup.md) |

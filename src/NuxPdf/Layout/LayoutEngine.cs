@@ -102,6 +102,12 @@ internal sealed class LayoutContext
     /// <summary>The group that each block of one is in.</summary>
     public readonly Dictionary<Block, KeptGroup> KeptIn = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>
+    /// The block that each piece is of, where the layout is told or shown (<see cref="LayoutReport"/>); else null. Not in the piece, for the same reason.
+    /// Beside the piece itself what stays the same of it when it is divided is noted (<see cref="LayoutEngine.PiecesOf"/>). What is in the cells of a table is left out.
+    /// </summary>
+    public Dictionary<object, PlacedBlock>? Placed;
+
     private List<(Paragraph Heading, int Level, bool Inside, int Run)>? _headings;
     /// <summary>The number of the last page of each run of sections that are numbered on, as this pass guesses it.</summary>
     public IReadOnlyList<int> PageCounts = [];
@@ -578,6 +584,9 @@ internal sealed class StackFragment : Fragment
 
     public override IEnumerable<object> Anchors => _pieces.SelectMany(piece => piece.Anchors);
 
+    /// <summary>The pieces, each with its place.</summary>
+    public IEnumerable<(Fragment Piece, double X, double Y)> Placed(double x, double y) => TableRowsFragment.From(_pieces, 0, x, y);
+
     // The first time all of it is drawn, so that every warning about it is given. After that a line of text that is
     // wholly off the paper is left out: a header can be many times longer than its page. Only a line is: a table
     // row can hold a cell that reaches over the rows beneath it, or a frame, which has a place of its own on the page.
@@ -751,6 +760,19 @@ internal sealed class FrameFragment : Fragment
                     bottom = Math.Max(bottom, cy - c.TrailingSpace);
             }
             return bottom;
+        }
+    }
+
+    /// <summary>What is in it, each with its place on the page.</summary>
+    public IEnumerable<(Fragment Piece, double X, double Y)> Placed()
+    {
+        double y = Y + Padding;
+        for (int i = 0; i < Children.Count; i++)
+        {
+            if (Children[i].IsPageBreak) continue;
+            if (i > 0) y += Children[i].TopSpace;
+            yield return (Children[i], X + LayoutEngine.SidePadding(Padding, W), y);
+            y += Children[i].Height;
         }
     }
 
@@ -1332,6 +1354,10 @@ internal sealed class BorderedParagraphFragment : Fragment
 
     private PdfPen? TopPen => StartsParagraph ? Top : null;
     private PdfPen? BottomPen => EndsParagraph ? Bottom : null;
+    /// <summary>Whether this part has a border line.</summary>
+    public bool HasBorder => (Left ?? Right ?? TopPen ?? BottomPen) != null;
+    /// <summary>The border lines this part has.</summary>
+    public Borders Shown => new() { Left = Left, Top = TopPen, Right = Right, Bottom = BottomPen };
     private double TopRoom => StartsParagraph ? TopInset : 0;
     private double BottomRoom => EndsParagraph ? BottomInset : 0;
 
@@ -1344,6 +1370,17 @@ internal sealed class BorderedParagraphFragment : Fragment
 
     /// <summary>How far beneath the top of the part its last line starts.</summary>
     public double LastLineTop => Lines.Count == 0 ? 0 : TopRoom + HeightOfLines(0) - Lines[^1].Height;
+
+    /// <summary>The lines, each with its top.</summary>
+    public IEnumerable<(LineFragment Line, double Top)> Placed(double y)
+    {
+        y += TopRoom;
+        foreach (var line in Lines)
+        {
+            yield return (line, y);
+            y += line.Height;
+        }
+    }
 
     private double HeightOfLines(double sum)
     {
@@ -2243,6 +2280,14 @@ internal sealed class RowFragment : TableRowsFragment
     private double ContentTop(CellBox c, double y, RenderContext? rc) =>
         y + Padding + c.Padding + StartOf(c, ((InGroup ? rc?.PageBottom : rc?.ContentEnd) ?? double.PositiveInfinity) - y);
 
+    /// <summary>What is in the cells, each with its place, where the room for joined rows ends at <paramref name="end"/>.</summary>
+    internal IEnumerable<(CellBox Cell, Fragment Piece, double X, double Y)> Contents(double x, double y, double end)
+    {
+        foreach (var c in Cells)
+            foreach (var (piece, px, py) in From(c.Content, 0, x + c.X + LayoutEngine.SidePadding(Padding + c.Padding, c.Width), y + Padding + c.Padding + StartOf(c, end - y)))
+                yield return (c, piece, px, py);
+    }
+
     public override void Draw(PdfGraphics g, double x, double y, RenderContext? rc)
     {
         bool tagged = rc?.Tagged == true;
@@ -2520,6 +2565,14 @@ internal static partial class LayoutEngine
     }
 
     public static List<Fragment> LayoutBlock(Block block, double width, LayoutContext ctx, ResolvedStyle style, PdfStructureElement? parent, Block? previous, TextAlignment? alignOverride = null)
+    {
+        var made = LayoutAny(block, width, ctx, style, parent, previous, alignOverride);
+        if (ctx.Placed is { } placed && block is not KeptBlocks && new PlacedBlock(block) is var of)
+            foreach (var piece in made) foreach (object part in PiecesOf(piece).Prepend(piece)) placed[part] = of;
+        return made;
+    }
+
+    private static List<Fragment> LayoutAny(Block block, double width, LayoutContext ctx, ResolvedStyle style, PdfStructureElement? parent, Block? previous, TextAlignment? alignOverride)
     {
         if (!ctx.Tagged) parent = null;
         switch (block)
@@ -3903,7 +3956,8 @@ internal static partial class LayoutEngine
                 {
                     var align = cell.AlignmentIn(columns[col]);
                     double room = ctx.ImageRoom;
-                    var (inCell, most) = (ctx.InCell, ctx.MaxLinesInCell);
+                    var (inCell, most, placed) = (ctx.InCell, ctx.MaxLinesInCell, ctx.Placed);
+                    if (t.Boxes is null) ctx.Placed = null;
                     int cuts = ctx.CutWords?.Count ?? 0;
                     (ctx.InCell, ctx.MaxLinesInCell) = (true, columns[col].MaxLines);
                     // What runs over beneath the image is blank: only the padding above it takes from its room. A box shows its end.
@@ -3914,7 +3968,7 @@ internal static partial class LayoutEngine
                     ctx.ImageAbove -= underHeaders;
                     ctx.PaddingBeneath -= t.CellPadding;
                     ctx.ImageRoom = room;
-                    (ctx.InCell, ctx.MaxLinesInCell) = (inCell, most);
+                    (ctx.InCell, ctx.MaxLinesInCell, ctx.Placed) = (inCell, most, placed);
                     if (ctx.CutWords is { } words && words.Count > cuts) TakeCuts(box, span, words, cuts);
                 }
                 box.ContentHeight = RowFragment.ContentHeightOf(box.Content);

@@ -114,6 +114,7 @@ Each page of the guide is about one task, with whole programs that the tests run
 |---|---|
 | Have an assistant write the program | [Describe your PDF](https://www.nuxpdf.com/docs/describe-your-pdf) |
 | Install NuxPdf and make a first PDF | [Getting started](https://www.nuxpdf.com/docs/getting-started) |
+| See what stands where on each page, as text or as frames on the page | [How NuxPdf works](https://www.nuxpdf.com/docs/how-nuxpdf-works#see-where-everything-stands) |
 | Save to a stream, use NuxPdf in a web application, share objects between threads | [Saving](https://www.nuxpdf.com/docs/saving), [How NuxPdf works](https://www.nuxpdf.com/docs/how-nuxpdf-works) |
 | Write text, lists, links and styles, mark or shorten text | [Text and paragraphs](https://www.nuxpdf.com/docs/text-and-paragraphs) |
 | Make a table from a list of objects, or over many pages, or put boxes side by side | [Tables](https://www.nuxpdf.com/docs/tables) |

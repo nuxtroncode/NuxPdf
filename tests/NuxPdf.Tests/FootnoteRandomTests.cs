@@ -89,7 +89,7 @@ public static class FootnoteRandomTests
     private static string Words(Random r, int count) => string.Join(" ", Enumerable.Range(0, count).Select(_ => "word" + r.Next(1000)));
 
     /// <summary>A document as people make them: text, headings, lists, pictures and tables with rows of a few lines.</summary>
-    private static Document Ordinary(Random r)
+    internal static Document Ordinary(Random r)
     {
         var doc = new Document { Tagged = r.Next(2) == 0 };
         for (int s = 1 + r.Next(2); s > 0; s--)

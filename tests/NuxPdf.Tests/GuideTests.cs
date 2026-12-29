@@ -450,6 +450,17 @@ public static class GuideTests
             var logo = PdfImage.FromFile(run.Path("logo.png"));
             Equal($"1 page; the logo is {logo.PixelWidth} by {logo.PixelHeight} pixels.\n", run.Printed["NoSetup"]);
         },
+        ["LayoutAsText"] = run =>
+        {
+            string[] pages = run.Printed["LayoutAsText"].Split("\n\n");
+            Equal(4, pages.Length); // how to read it, two pages, and the end
+            True(pages[1].Contains("\n! This text frame and the Paragraph at 72 103 are drawn over each other.\n"), pages[1]);
+            True(pages[2].StartsWith("Page 2 of 2, ") && pages[2].Contains(" rows 32 to 33 of 33, "), pages[2]);
+            // The frames are there, and what they show is where the text says.
+            var page = PageContent.Of(run.Open("layout.pdf").Pages[1]);
+            True(page.Texts.Any(text => text.Value == "Table, rows 32 to 33 of 33"), "the name of the table");
+        },
+        ["LayoutBoxes"] = run => True(run.Printed["LayoutBoxes"].StartsWith("The table goes from page 1 to page 2, "), run.Printed["LayoutBoxes"]),
         ["HeadingsAndParagraphs"] = run => Pages(run, "text.pdf", 1),
         ["MarkedText"] = run =>
         {

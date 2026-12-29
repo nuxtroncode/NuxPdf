@@ -1,6 +1,6 @@
 ---
 title: How NuxPdf works
-description: The two ways to make a PDF, sizes and defaults, what threads and requests can share, and why there is nothing to set up.
+description: The two ways to make a PDF, sizes and defaults, what stands where on each page, what threads and requests can share, and why there is nothing to set up.
 order: 140
 ---
 
@@ -29,6 +29,95 @@ report, then merge it with other files, draw on its pages or protect it with a p
 - Unless you say otherwise, the paper is Letter with margins of one inch, the text is 11-point Arimo, and
   the file is tagged for screen readers.
 - A program that uses NuxPdf can be published trimmed, and as a single file.
+
+## See where everything stands
+
+When a page does not look as you meant it, or when nobody can look at it, such as a test or an AI assistant that sees no
+pictures, `doc.GetLayout()` tells what is on each page and where. It writes no file.
+
+```csharp sample=LayoutAsText
+using NuxPdf;
+using NuxPdf.Layout;
+
+var doc = new Document { Title = "Offer 46", FontSize = 10, PageSetup = { Size = PageSize.A4 } };
+var section = doc.AddSection();
+section.AddHeading("Offer 46");
+section.AddParagraph("The work is done in the weeks agreed with you, between eight and five, " +
+    "and the rooms are left clean each evening.");
+
+// Too low: the frame reaches into the text.
+var frame = section.AddTextFrame(left: 300, top: 25, width: 150);
+frame.AddParagraph("Date: 13 January 2027");
+
+var table = section.AddTable();
+table.AddColumn();
+table.AddColumn(80, TextAlignment.Right);
+table.AddHeaderRow("Item", "Price");
+for (int i = 1; i <= 33; i++) table.AddRow($"Shelf no. {i}", $"{120 + i}.00");
+
+Console.WriteLine(doc.GetLayout());
+
+// The same to look at: a frame and a name around every block.
+doc.ShowLayout = true;
+doc.Save("layout.pdf");
+```
+
+It prints:
+
+```text output=LayoutAsText
+Layout in points from the top left corner of each page: left top width height, what it is, "its first words". A line with ! names something that is probably wrong: content off the paper, a text frame and other content drawn over each other, and the warnings of the layout. Judge the rest by the numbers. What is in the cells of a table is not listed.
+
+Page 1 of 2, 595 x 842. Room for text: 72 to 523 across, 72 to 770 down, the last 10 empty.
+72 72 75 23 Heading 1, 20 point bold "Offer 46"
+72 103 443 23 Paragraph "The work is done in the weeks agreed wit..."
+372 97 150 11 TextFrame
+! This text frame and the Paragraph at 72 103 are drawn over each other.
+  372 97 101 11 Paragraph "Date: 13 January 2027"
+72 136 451 624 Table, rows 1 to 31 of 33, columns 371+80, goes on to page 2 "Shelf no. 1 | 121.00"
+
+Page 2 of 2, 595 x 842. Room for text: 72 to 523 across, 72 to 770 down, the last 639 empty.
+72 72 451 58 Table, rows 32 to 33 of 33, columns 371+80, from page 1 "Shelf no. 32 | 152.00"
+```
+
+- **The text is for reading.** Here it shows at once that the frame with the date is over the text, and that two rows of the table
+  stand alone on page 2. Its form may change in any version, so no program should take it apart; `Boxes` is for programs.
+- **A line with `!`** names what is probably wrong: something off the paper, a text frame and other content drawn over each other, or a
+  warning of `doc.Warnings`. The first two are in this text only, and not in `doc.Warnings`. A frame beside a text, around it
+  or behind it gives none. Behind a text is a background drawn before it, and a picture drawn before it on which each line of the text that touches
+  the picture lies whole: a letterhead over the page gives none, and a logo that covers a part of a line gives one. No such line does not mean that the page is right: judge the numbers too.
+- **A long document** gives a long text. An empty line stands above each page, so this prints page 3 alone:
+  `Console.WriteLine(doc.GetLayout().ToString().Split("\n\n")[3]);`
+  A warning of `doc.Warnings` stands only on the first page it is about, so print `doc.Warnings` too.
+- **`doc.ShowLayout = true`** draws a frame around each block with its name, over the finished pages. Nothing moves, and screen readers
+  skip the frames. Take it out before the file is sent. It is only for the PDF, and changes nothing in RTF.
+
+For a test there are the same blocks as objects. `Source` is the block you added, so you can ask where your table is:
+
+```csharp sample=LayoutBoxes
+using NuxPdf;
+using NuxPdf.Layout;
+
+var doc = new Document { Title = "Offer 47" };
+var section = doc.AddSection();
+var table = section.AddTable();
+table.AddColumn();
+for (int i = 1; i <= 60; i++) table.AddRow($"Shelf no. {i}");
+var total = section.AddParagraph("Total: 8,070.00");
+
+var boxes = doc.GetLayout().Boxes;
+var end = boxes.Last(box => box.Source == table);
+var sum = boxes.Single(box => box.Source == total);
+if (sum.PageNumber != end.LastPage) throw new Exception("The total is not on the page where the table ends.");
+Console.WriteLine($"The table goes from page {end.FirstPage} to page {end.LastPage}, and ends {end.Bounds.Bottom:0} points beneath the top.");
+```
+
+A block that goes over several pages has a box on each, and `FirstPage` and `LastPage` say which. `Kind` and `Details` are text for people.
+
+What is in a text frame, and in boxes side by side (`AddSideBySide`), is listed beneath them, moved to the right. Blocks that stay together (`AddKeepTogether`) are listed
+one by one. Where they had to be divided, or a text was shortened (`MaxLines`), a line with `!` has the warning.
+
+**Not told:** what is inside the cells of a table, also a text frame there; whether a text frame in a box is over other content; colors and borders; single lines of text. Drawing on the pages after
+`doc.Render()`, and files you opened, have no layout. The box of a text is as wide as its longest line, and may be white elsewhere.
 
 ## Threads
 
@@ -72,6 +161,7 @@ Many documents can be made at the same time. Each public class is of one of thre
   one. For the same styles in every document, write a method that adds them and call it for each.
 - **Shared while nothing changes it.** A finished `Document` can be rendered, saved and exported to
   RTF by several threads at once; each `Render()` returns a `PdfDocument` that belongs to its caller.
+  `GetLayout()` is a render too, and gives each caller a report of its own.
   `Document.Warnings` can be read meanwhile: every render of an unchanged document gives an equal
   list and puts it in place whole when it ends, so the list is that of the document whichever render
   ended last. Laying a document out reads its named styles and writes nothing to them or to its
