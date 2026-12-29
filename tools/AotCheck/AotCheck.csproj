@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A program that is published with Native AOT and then run: Program.cs says what for. It is not in NuxPdf.slnx, so an ordinary
+       build does not fetch the AOT compiler. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>$(TestFramework)</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <PublishAot>true</PublishAot>
+    <!-- The compiler's warnings fail the build, each with its place. -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/NuxPdf/NuxPdf.csproj" />
+    <ProjectReference Include="../../src/NuxPdf.Signing/NuxPdf.Signing.csproj" />
+    <!-- All of the libraries is compiled and checked, not only what the program uses. -->
+    <TrimmerRootAssembly Include="NuxPdf;NuxPdf.Signing;NuxPdf.Fonts" />
+  </ItemGroup>
+</Project>

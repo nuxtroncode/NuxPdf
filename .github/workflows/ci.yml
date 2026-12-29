@@ -10,6 +10,7 @@ name: CI
 #   - random, files, rest: each runs its part of the tests. tools/TestParts/Parts.cs has the parts, and every
 #     job first checks that each test is in exactly one of them;
 #   - packages, on Linux: the samples, the validators, the packages and the release tools.
+#   - aot, on Linux: a program that is compiled with Native AOT and run (tools/AotCheck).
 # NuxPdf has a build for .NET 10 and one for .NET 11. Every run tests the first in all its parts. A pull request tests
 # the second with the largest part, rest, on Linux; every other run with all parts, on each of its systems.
 # "All checks" ("All checks on Windows" for a run started by hand) is green only when every one of them is. It is
@@ -299,13 +300,48 @@ jobs:
           name: nuget-package
           path: artifacts/*
 
+  aot:
+    # A program with all three packages in it, compiled with Native AOT and run. The build looks for what would break there
+    # in every job (src/Directory.Build.props); this shows that the linked program works, once for each .NET.
+    name: Native AOT (Linux, ${{ matrix.framework }})
+    if: github.event_name != 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        framework: [net10.0, net11.0]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TestFramework: ${{ matrix.framework }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - name: Install qpdf and what .NET links a native program with
+        run: sudo apt-get update && sudo apt-get install -y qpdf clang zlib1g-dev
+      - name: Publish with Native AOT
+        run: dotnet publish tools/AotCheck -c Release -r linux-x64 -o "$RUNNER_TEMP/aot"
+      - name: Run it
+        run: '"$RUNNER_TEMP/aot/AotCheck" tests/assets "$RUNNER_TEMP/aot-pdfs"'
+      - name: Check its PDFs with qpdf
+        # Eight files. A warning fails the step as an error does.
+        run: |
+          cd "$RUNNER_TEMP/aot-pdfs"
+          [ "$(ls *.pdf | wc -l)" -eq 8 ]
+          for f in *.pdf; do qpdf --check "$f"; done
+
   all:
     # A run started by hand is on Windows alone, and can be of the same commit as a pull request's run. It has
     # another name, so that neither can be taken for the other: the rule for main asks for "All checks".
     name: All checks${{ github.event_name == 'workflow_dispatch' && ' on Windows' || '' }}
     # Always, or GitHub would skip this job when a part failed, and a skipped job looks like a passed one.
     if: always()
-    needs: build
+    needs: [build, aot]
     runs-on: ubuntu-latest
     steps:
       - name: Every part has to have passed
@@ -313,9 +349,11 @@ jobs:
         # "cancelled" and "skipped" are not green.
         env:
           RESULT: ${{ needs.build.result }}
+          # A run started by hand is on Windows alone and leaves it out.
+          AOT: ${{ github.event_name == 'workflow_dispatch' && 'success' || needs.aot.result }}
         run: |
-          echo "The parts together: $RESULT"
-          if [ "$RESULT" != "success" ]; then
-            echo "::error title=Not every part passed::The parts together are '$RESULT'. The jobs above say which one it was."
+          echo "The parts together: $RESULT; Native AOT: $AOT"
+          if [ "$RESULT" != "success" ] || [ "$AOT" != "success" ]; then
+            echo "::error title=Not every part passed::The parts together are '$RESULT', and Native AOT is '$AOT'. The jobs above say which one it was."
             exit 1
           fi
