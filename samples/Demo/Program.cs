@@ -548,4 +548,16 @@ foreach (var name in new[] { "form.pdf", "form-objstm.pdf" })
     for (int i = 1; i <= 100; i++) plants.AddRow($"Plant {i}", $"{1 + i % 7}.50");
     doc.Save(Path.Combine(output, "21-text-in-columns.pdf"));
 }
+
+// 22. An invoice that a banking app can pay, saved as PDF/UA --------------------------------------
+{
+    var doc = new Document { Title = "Invoice 2027-0042", Language = "en-GB", PdfUA = PdfUALevel.UA1, PageSetup = new PageSetup { Size = PageSize.A4 } };
+    var section = doc.AddSection();
+    section.AddHeading("Invoice 2027-0042");
+    var pay = section.AddSideBySide();
+    pay.AddBox(120).AddQrCode(PaymentCode.Sepa("Example Räder GmbH", "DE89370400440532013000", 1249.50m, reference: PaymentCode.CreditorReference("20270042")), altText: "QR code for the bank transfer");
+    pay.AddBox().AddParagraph("To: Example Räder GmbH\nIBAN: DE89 3704 0044 0532 0130 00\nAmount: EUR 1,249.50\nReference: RF39 2027 0042");
+    doc.Save(Path.Combine(output, "22-payment-code.pdf"));
+    if (doc.Warnings.Count > 0) throw new InvalidOperationException(doc.Warnings[0].Message);
+}
 Console.WriteLine("done");

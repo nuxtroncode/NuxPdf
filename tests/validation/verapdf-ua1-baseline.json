@@ -95,6 +95,10 @@
       "status": "compliant",
       "failedRules": {}
     },
+    "22-payment-code.pdf": {
+      "status": "compliant",
+      "failedRules": {}
+    },
     "3-merged.pdf": {
       "status": "not-compliant",
       "failedRules": {

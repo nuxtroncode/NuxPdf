@@ -32,6 +32,7 @@ section.AddBarChart("Sales", sales, sale => sale.Month, sale => sale.Amount);
 section.AddMarkdown("# Notes\n\n- one &copy;\n  - `two` [three](https://www.nuxpdf.com)\n\n|a|\n|-|\n|b|", headingLevel: 2);
 section.AddQrCode("https://www.nuxpdf.com");
 doc.Hyphenation.Add(LanguagePatterns.For("en-GB"));
+section.AddQrCode(PaymentCode.Sepa("Example Cycles GmbH", "DE89370400440532013000", 1249.50m, "Invoice 2027-0042"));
 section.AddBarcode("DN-2027-00410");
 var archive = doc.Render();
 archive.AttachFile("data.xml", "<a/>"u8.ToArray(), "text/xml", PdfAttachmentRelationship.Data, "The data", DateTimeOffset.UtcNow);

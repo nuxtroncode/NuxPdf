@@ -183,7 +183,7 @@ public static class MarkRoutesTests
     /// <summary>Types that no opened document gives, and that take none: values, fonts, pictures and what is thrown.</summary>
     private static readonly HashSet<string> NotOfADocument =
     [
-        "PageSize", "PdfColor", "PdfException", "PdfFont", "PdfFontCollection", "PdfFontFace", "PdfFontFamily", "PdfFontNotFoundException", "PdfFormatException", "PdfImage",
+        "PageSize", "PaymentCode", "PdfColor", "PdfException", "PdfFont", "PdfFontCollection", "PdfFontFace", "PdfFontFamily", "PdfFontNotFoundException", "PdfFormatException", "PdfImage",
         "PdfImageOptions", "PdfNotSupportedException", "PdfOpenOptions", "PdfPasswordException", "PdfPen", "PdfRect", "PdfSize", "PdfSkippedFontFile", "PdfUnit", "PdfWarning",
         // A file that has tags of its own gives no tree to change: asking for it is refused, or it is one of PdfDocument.Structure, which counts.
         "PdfStructureTree", "PdfStructureElement",

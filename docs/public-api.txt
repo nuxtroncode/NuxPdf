@@ -588,6 +588,9 @@ NuxPdf.PageSize.new(double Width, double Height)
 NuxPdf.PageSize.op_Equality(PageSize left, PageSize right): static bool
 NuxPdf.PageSize.op_Inequality(PageSize left, PageSize right): static bool
 NuxPdf.PageSize: readonly struct : IEquatable<PageSize>, in NuxPdf
+NuxPdf.PaymentCode.CreditorReference(string number): static string
+NuxPdf.PaymentCode.Sepa(string name, string iban, decimal? amount, string? message = null, string? reference = null, string? bic = null): static string
+NuxPdf.PaymentCode: static class, in NuxPdf
 NuxPdf.PdfALevel.A2u = 1
 NuxPdf.PdfALevel.A3u = 2
 NuxPdf.PdfALevel.None = 0

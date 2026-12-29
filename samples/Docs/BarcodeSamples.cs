@@ -4,42 +4,6 @@ using NuxPdf.Layout;
 
 public static class BarcodeSamples
 {
-    public static void QrCodeForAPayment()
-    {
-        #region Sample: QrCodeForAPayment
-        decimal total = 1249.50m;
-
-        // What a European bank transfer needs, a line for each part (EPC069-12). NuxPdf does not check it.
-        string payment = string.Join("\n",
-            "BCD", "002", "1", "SCT",
-            "",                                      // the BIC, which is not needed in Europe
-            "Example Cycles GmbH", "DE89370400440532013000",
-            "EUR" + total.ToString("0.00", CultureInfo.InvariantCulture),
-            "", "",                                  // a purpose, and a reference in place of the next line
-            "Invoice 2027-0042");
-
-        var doc = new Document { Title = "Invoice 2027-0042", Language = "en-GB" };
-        doc.PageSetup = new PageSetup { Size = PageSize.A4 };
-        var section = doc.AddSection();
-        section.AddHeading("Invoice 2027-0042");
-
-        // The code and the text beside it: a table of one row, without lines.
-        var pay = section.AddTable();
-        pay.Border = null;
-        pay.AddColumn(PdfUnit.Mm(42));
-        pay.AddColumn();
-        var row = pay.AddRow();
-        // Say what the code is for, not what it holds.
-        row[0].AddQrCode(payment, width: PdfUnit.Mm(38), altText: "QR code for the bank transfer");
-        row[1].VerticalAlignment = VerticalAlignment.Center;
-        row[1].AddParagraph("Pay with your banking app: scan the code.");
-
-        doc.Save("invoice-with-code.pdf");
-        // Empty when every code is large enough to be scanned.
-        foreach (var warning in doc.Warnings) Console.WriteLine(warning);
-        #endregion
-    }
-
     public static void BarcodesInATable()
     {
         #region Sample: BarcodesInATable

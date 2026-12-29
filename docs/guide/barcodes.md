@@ -19,45 +19,13 @@ border that a scanner needs, the error correction and the number beneath the bar
 
 ## A payment code on an invoice
 
-```csharp sample=QrCodeForAPayment
-using System.Globalization;
-using NuxPdf;
-using NuxPdf.Layout;
+`section.AddQrCode(PaymentCode.Sepa("Example Cycles GmbH", "DE89370400440532013000", 1249.50m, "Invoice 2027-0042"))`: a banking app fills in the transfer. See
+[Payment codes on invoices](payment-codes.md).
 
-decimal total = 1249.50m;
+## What a QR code holds
 
-// What a European bank transfer needs, a line for each part (EPC069-12). NuxPdf does not check it.
-string payment = string.Join("\n",
-    "BCD", "002", "1", "SCT",
-    "",                                      // the BIC, which is not needed in Europe
-    "Example Cycles GmbH", "DE89370400440532013000",
-    "EUR" + total.ToString("0.00", CultureInfo.InvariantCulture),
-    "", "",                                  // a purpose, and a reference in place of the next line
-    "Invoice 2027-0042");
-
-var doc = new Document { Title = "Invoice 2027-0042", Language = "en-GB" };
-doc.PageSetup = new PageSetup { Size = PageSize.A4 };
-var section = doc.AddSection();
-section.AddHeading("Invoice 2027-0042");
-
-// The code and the text beside it: a table of one row, without lines.
-var pay = section.AddTable();
-pay.Border = null;
-pay.AddColumn(PdfUnit.Mm(42));
-pay.AddColumn();
-var row = pay.AddRow();
-// Say what the code is for, not what it holds.
-row[0].AddQrCode(payment, width: PdfUnit.Mm(38), altText: "QR code for the bank transfer");
-row[1].VerticalAlignment = VerticalAlignment.Center;
-row[1].AddParagraph("Pay with your banking app: scan the code.");
-
-doc.Save("invoice-with-code.pdf");
-// Empty when every code is large enough to be scanned.
-foreach (var warning in doc.Warnings) Console.WriteLine(warning);
-```
-
-- The code holds the text exactly as you give it. What a bank, a ticket gate or a customs form expects in it is a matter of their
-  rules: build that text yourself, and try the printed code with the app it is for. NuxPdf knows no payment rules and checks none.
+- The code holds the text exactly as you give it. What a ticket gate or a customs form expects in it is a matter of their
+  rules: build that text yourself, and try the printed code with the program it is for.
 - Any text can be in it: digits, letters, line breaks, Chinese, emoji. The largest code has room for 2,331 bytes with the usual error
   correction, or for 5,596 digits. For more, put an address where the content is into the code.
 - Text beyond ASCII is written in UTF-8, and the code says so, as its standard asks.

@@ -905,13 +905,15 @@ public static class GuideTests
             True(ContentOf(page).Contains("0.2126"), "italic is the regular face, slanted");
         },
         ["AFontFromItsFiles"] = run => Equal(2, Count(run.Open("font-files.pdf").Pages.Single(), "Font"), "the regular and the bold file"),
-        ["QrCodeForAPayment"] = run =>
+        ["SepaCode"] = run =>
         {
-            Equal("", run.Printed["QrCodeForAPayment"], "warnings;");
+            Equal("", run.Printed["SepaCode"], "warnings;");
             var code = WhiteSquares(run.Open("invoice-with-code.pdf").Pages.Single()).Single();
             Close(PdfUnit.Mm(38), code.Width, 0.01, "the width of the code");
             Equal("BCD\n002\n1\nSCT\n\nExample Cycles GmbH\nDE89370400440532013000\nEUR1249.50\n\n\nInvoice 2027-0042", TextsOfCodes(run, "invoice-with-code.pdf", code));
         },
+        ["PaymentReference"] = run => Equal("RF3920270042\nThe check digits of the IBAN \"DE89370400440532013001\" do not match the rest, so a letter or a digit in it is wrong. Copy it again from the bank. (Parameter 'iban')\n",
+            run.Printed["PaymentReference"]),
         ["BarcodesInATable"] = run =>
         {
             Equal("", run.Printed["BarcodesInATable"], "warnings;");
