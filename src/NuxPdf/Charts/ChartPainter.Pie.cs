@@ -4,7 +4,7 @@ namespace NuxPdf.Charts;
 internal sealed partial class ChartPainter
 {
     private bool PieBeside => W >= 230;
-    private sealed record Slice(string Name, double Value, double Share, PdfColor Color);
+    private sealed record Slice(string Name, double Value, object Given, double Share, PdfColor Color);
 
     /// <summary>The part of the whole that a value of the pie is; 0 for one that is not above 0.</summary>
     private double Share(double value)
@@ -32,11 +32,12 @@ internal sealed partial class ChartPainter
         // A value without a slice uses up no color, unless there is one of the chart's own for each value.
         bool each = _chart.Colors?.Count >= (stay ?? [.. kept]).Count;
         int color = 0;
-        foreach (int i in kept) if (stay?.Contains(i) != false) slices.Add(new(FullName(names[i]), values[i], Share(values[i]), Color(each || values[i] > 0 ? color++ : 0)));
+        foreach (int i in kept) if (stay?.Contains(i) != false) slices.Add(new(FullName(names[i]), values[i], _series[0].At(i), Share(values[i]), Color(each || values[i] > 0 ? color++ : 0)));
         if (stay != null)
         {
             var others = kept.Where(i => values[i] > 0 && !stay.Contains(i)).ToList();
-            slices.Add(new($"{_chart.OtherText} ({others.Count})", Math.Min(double.MaxValue, others.Sum(i => values[i])), others.Sum(i => Share(values[i])), Rest));
+            var sum = ChartSum.Of(others.Select(_series[0].At));
+            slices.Add(new($"{_chart.OtherText} ({others.Count})", Math.Min(double.MaxValue, sum.Value), double.IsFinite(sum.Value) ? sum.Number : double.MaxValue, others.Sum(i => Share(values[i])), Rest));
         }
         return _slices = slices;
     }
@@ -45,9 +46,9 @@ internal sealed partial class ChartPainter
     /// <summary>Whole percents where they add up to 100, and one decimal where they would not.</summary>
     private string Percent(double share)
     {
-        _percent ??= Slices().Sum(s => Math.Round(s.Share * 100, MidpointRounding.AwayFromZero)) == 100 ? "P0" : "P1";
+        _percent ??= Slices().Sum(s => Math.Round(ChartNumbers.Plain(s.Share) * 100, MidpointRounding.AwayFromZero)) == 100 ? "P0" : "P1";
         double least = _percent == "P0" ? 0.01 : 0.001;
-        return share <= 0 ? "\u2013" : share < least ? "<" + least.ToString(_percent, _culture) : share < 1 && share > 1 - least ? ">" + (1 - least).ToString(_percent, _culture) : share.ToString(_percent, _culture);
+        return share <= 0 ? "\u2013" : share < least ? "<" + ChartNumbers.Made(least, _percent, _culture) : share < 1 && share > 1 - least ? ">" + ChartNumbers.Made(1 - least, _percent, _culture) : ChartNumbers.Made(share, _percent, _culture);
     }
     private string? _percent;
 
@@ -95,7 +96,7 @@ internal sealed partial class ChartPainter
         // Without an axis there is no line that could say "x 1,000,000": the values are written in full up to 10^15.
         double most = slices.Max(s => Math.Abs(s.Value));
         var plain = new ChartScale();
-        var texts = slices.ConvertAll(s => _chart.Format is null && most is >= 1e15 or (< 0.001 and > 0) ? s.Value.ToString("G3", _culture) : ValueText(s.Value, plain));
+        var texts = slices.ConvertAll(s => _chart.Format is null && most is >= 1e15 or (< 0.001 and > 0) ? ChartNumbers.Given(s.Given, "G3", _culture) : ValueText(s.Given, plain));
         double left = beside ? across + 18 : 0, y = beside ? top + Math.Max(0, (room - slices.Count * row) / 2) : top + across + 8;
         double shares = slices.Max(s => Wide(Percent(s.Share))), values = texts.Max(Wide);
         if (W - left - 14 - shares - values - 20 < 60) (values, texts) = (0, texts.ConvertAll(_ => "")); // the share is what a pie is for

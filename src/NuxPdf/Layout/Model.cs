@@ -1085,7 +1085,7 @@ public sealed class Paragraph : Block
 /// A container comes with what it belongs to: <see cref="Section"/>, <see cref="TableCell"/>, <see cref="Section.Header"/>,
 /// <see cref="Section.Footer"/> and <see cref="TextFrame.Content"/>. A program does not make one or derive from it.
 /// </remarks>
-public class BlockContainer
+public partial class BlockContainer
 {
     internal BlockContainer() { }
 

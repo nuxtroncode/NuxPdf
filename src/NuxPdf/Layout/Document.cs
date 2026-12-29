@@ -1129,13 +1129,13 @@ public sealed class Document
                         }
                     }
                     // An image or a code without a width that could never be on a page with what is kept above it is made smaller,
-                    // by a quarter at most, so that it can: the heading is not alone on the page before it.
+                    // by a quarter at most, so that it can: the heading is not alone on the page before it. So is a chart that is then divided.
                     if (reach > room + 0.01 && blocks[n].MakesRoom && keptAbove?.ContainsKey(n) != true)
                     {
                         (keptAbove ??= new())[n] = above + total + next[0].TopSpace;
                         ahead.Remove(n);
                         var smaller = Layout(n, keep: true);
-                        if (smaller[0].Height < next[0].Height - 0.001) (next, start) = (smaller, smaller[0].TopSpace + Fragment.LeadingKeepHeight(smaller, 0, out end));
+                        if (smaller[0].Height < next[0].Height - 0.001 || smaller[0].MinimumHeight < next[0].MinimumHeight - 0.001) (next, start) = (smaller, smaller[0].TopSpace + Fragment.LeadingKeepHeight(smaller, 0, out end));
                     }
                     bool text = !carried && end is null;
                     if (n > b + 1 && total + start > room + 0.01)

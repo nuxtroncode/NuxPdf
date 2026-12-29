@@ -37,12 +37,12 @@ internal sealed partial class ChartPainter
     }
 
     /// <summary>The sum of the slices, or null where it would not be the total: a value below 0 is no slice.</summary>
-    private double? Total() => _series[0].Values.Any(v => v < 0) || _series[0].Values.Where(v => v > 0).Sum() is var sum && !double.IsFinite(sum) ? null : sum;
+    private object? Total() => _series[0].Values.Any(v => v < 0) || ChartSum.Of(Enumerable.Range(0, _count).Where(i => _series[0].Values[i] > 0).Select(_series[0].At)) is var sum && !double.IsFinite(sum.Value) ? null : sum.Number;
 
     private void TotalInside(double cx, double cy, double r)
     {
         if (Total() is not { } total) { _said.Add("the total is not in the middle of the ring, as it would not be that of all values"); return; }
-        string text = _chart.Format is null && total is >= 1e15 or (< 0.001 and > 0) ? total.ToString("G3", _culture) : ValueText(total, new ChartScale());
+        string text = _chart.Format is null && ChartLabels.Number(total) is >= 1e15 or (< 0.001 and > 0) ? ChartNumbers.Given(total, "G3", _culture) : ValueText(total, new ChartScale());
         for (double size = Math.Min(_bold.Size * 1.5, r * Hole * 0.6); ; size -= 0.5)
         {
             size = Math.Max(size, _text.Size);

@@ -37,7 +37,8 @@ internal sealed partial class ChartPainter
         _line = _text.Size * 1.25;
         (_series, _count) = (chart.Series, chart.Labels.Count);
         _labels = ChartLabels.OnOneClock(chart.Labels);
-        _dateCulture = ChartLabels.CultureFor(_labels, _culture);
+        _dateCulture = area.Rows?.DateCulture ?? ChartLabels.CultureFor(InRows ? RowDates() : _labels, _culture);
+        if (chart.Kind == ChartKind.Waterfall) (_series, _count) = ([Steps()], _names!.Length);
     }
 
     /// <summary>
@@ -148,6 +149,7 @@ internal sealed partial class ChartPainter
 
     public double NaturalHeight()
     {
+        if (IsOwn) return OwnHeight();
         if (Bare(double.PositiveInfinity)) return W * 0.5;
         double top = Legend(Title(false), false), plot = Math.Clamp(W * 0.42, 100, 240);
         if (Empty) return Title(false) + 60;
@@ -165,13 +167,10 @@ internal sealed partial class ChartPainter
     {
         double H = _area.Height;
         if (_g is null || !(W > 0) || !(H > 0)) return null;
+        if (IsOwn) { DrawOwn(H); return Message(); }
         bool bare = Bare(H);
         double y = bare ? 0 : Title(true);
-        if (Empty)
-        {
-            _g.DrawRectangle(new PdfPen(Grid, 0.75), null, 0.5, y, W - 1, Math.Max(1, H - y - 1));
-            if (!bare) Put(Wrap(_chart.EmptyText, _text, W - 8, 1).FirstOrDefault() ?? "", W / 2, y + (H - y) / 2, Muted, 0.5);
-        }
+        if (Empty) NoData(y, H, bare);
         else if (_chart.Kind == ChartKind.Pie) Pie(y, H, bare);
         else
         {
@@ -186,6 +185,18 @@ internal sealed partial class ChartPainter
             _said.Add(_chart.Colors is null ? $"it has {need} series, and more than {colours} cannot be told apart by their colors. Make two charts of it"
                 : $"it has {need} {(_chart.Kind == ChartKind.Pie ? "slices" : "series")} and {colours} color{(colours == 1 ? "" : "s")}, so some look the same. Give {nameof(Chart.Colors)} more of them");
         if (Targets.Count > 3 && !Empty) _said.Add($"it has {Targets.Count} targets, and more than 3 cannot be told apart by their dashes");
+        return Message();
+    }
+
+    private void NoData(double y, double H, bool bare)
+    {
+        _g!.DrawRectangle(new PdfPen(Grid, 0.75), null, 0.5, y, W - 1, Math.Max(1, H - y - 1));
+        if (!bare) Put(Wrap(_chart.EmptyText, _text, W - 8, 1).FirstOrDefault() ?? "", W / 2, y + (H - y) / 2, Muted, 0.5);
+    }
+
+    /// <summary>What is not shown in the chart, or null when all is.</summary>
+    private string? Message()
+    {
         if (_cut.Count > 0) _said.Add($"{(_cut.Count == 1 ? "a text was" : _cut.Count + " texts were")} cut for want of room, the first \"{Shown(_cut.First())}\". Make the chart wider or higher, or the names shorter");
         return _said.Count == 0 ? null : $"{(string.IsNullOrWhiteSpace(_chart.Title) ? "A chart without a title" : $"The chart \"{Shown(_chart.Title)}\"")}: {string.Join("; ", _said)}.";
     }

@@ -444,7 +444,7 @@ public static class ChartTests
     // ---- the same axis for several charts ----------------------------------------------------------------------------
 
     [Fact]
-    public static void ChartsWithTheSameRangeHaveTheSameAxis()
+    public static void ChartsWithTheSameRangeHaveTheSameScale()
     {
         Row[][] products = [Months(10, 20.5, 15), Months(180, 90, 120), Months(1, 2, 3)];
         foreach (bool line in new[] { false, true })
@@ -456,8 +456,8 @@ public static class ChartTests
                 chart.ValueRange = (0, 200);
             }
             var pages = RoundTrip(doc.Render()).Pages.Select(PageContent.Of).ToList();
-            Equal("0|100|200|Jan|2027|Feb|Mar", Texts(pages[0]), "the axis is there, and no value on a bar;");
-            foreach (var page in pages)
+            Equal(line ? "0|100|200|Jan|2027|Feb|Mar" : "10.0|20.5|15.0|Jan|2027|Feb|Mar", Texts(pages[0]), "an axis for a line, and values on the bars;");
+            if (line) foreach (var page in pages)
             {
                 Equal(Texts(pages[0]), Texts(page));
                 True(page.Texts.Select(text => (text.X, text.Y)).SequenceEqual(pages[0].Texts.Select(text => (text.X, text.Y))), "in the same places");
@@ -522,8 +522,17 @@ public static class ChartTests
     [Fact]
     public static void ALongListIsDescribedByItsEnds()
     {
-        var rows = Months([.. Enumerable.Range(0, 40).Select(i => i == 7 ? -3.0 : i == 9 ? 99 : i)]);
-        Equal("Line chart: Visitors. 40 values from Jan 2027: 0 to Apr 2030: 39; lowest Aug 2027: -3; highest Oct 2027: 99.", Says(Show(section => section.AddLineChart("Visitors", rows, r => r.Label, r => r.A)).Pdf));
+        var rows = Months([.. Enumerable.Range(0, 41).Select(i => i == 7 ? -3.0 : i == 9 ? 99 : i)]);
+        Equal("Line chart: Visitors. 41 values from Jan 2027: 0 to May 2030: 40; lowest Aug 2027: -3; highest Oct 2027: 99.", Says(Show(section => section.AddLineChart("Visitors", rows, r => r.Label, r => r.A)).Pdf));
+        // Seven years of five departments are read out, each value with its name.
+        var years = Enumerable.Range(2021, 7).ToList();
+        string all = Says(Show(section =>
+        {
+            var chart = section.AddLineChart(null, years, year => year);
+            for (int i = 1; i <= 5; i++) { int by = i; chart.AddSeries($"Department {i}", year => (year - 2020) * by); }
+            return chart;
+        }).Pdf);
+        True(all.Contains("Department 4: 2021: 4; 2022: 8; 2023: 12; 2024: 16; 2025: 20; 2026: 24; 2027: 28.", StringComparison.Ordinal), all);
         Equal("Line chart: Two. North: Jan 2027: 1; Feb 2027: 2. South: Jan 2027: \u2013; Feb 2027: \u2013.",
             Says(Show(section => section.AddLineChart("Two", Months(1, 2), r => r.Label).AddSeries("North", r => r.A).AddSeries("South", r => r.B)).Pdf));
     }

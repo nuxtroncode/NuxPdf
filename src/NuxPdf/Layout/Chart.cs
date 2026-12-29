@@ -4,16 +4,17 @@ using NuxPdf.Charts;
 namespace NuxPdf.Layout;
 
 /// <summary>
-/// A bar chart, a line chart or a pie, made from the objects of a program. <see cref="BlockContainer.AddBarChart{T}"/>,
-/// <see cref="BlockContainer.AddLineChart{T}"/> and <see cref="BlockContainer.AddPieChart{T}"/> make one and add it. The axis, the numbers, the names,
-/// the colors and the legend need no settings; the properties change what is not wanted as it is.
+/// A bar chart, a line chart, a pie, a waterfall, a Gantt chart, a heat map or a progress bar, made from the objects of a program. <see cref="BlockContainer.AddBarChart{T}"/>,
+/// <see cref="BlockContainer.AddLineChart{T}"/>, <see cref="BlockContainer.AddPieChart{T}"/>, <see cref="BlockContainer.AddWaterfallChart{T}"/>,
+/// <see cref="BlockContainer.AddGanttChart{T}"/>, <see cref="BlockContainer.AddHeatMap{T}"/> and <see cref="BlockContainer.AddProgressBar"/> make one and add it. The axis, the numbers, the names, the colors and the legend need no settings; the properties
+/// change what is not wanted as it is. One that means nothing for a kind of chart makes no difference there.
 /// </summary>
 /// <remarks>
 /// A chart is drawn as shapes and text, not as a picture, on the paper as it is: its colors are made for a white or very light one. What had no room
 /// in it, such as a long name, is in <see cref="Document.Warnings"/> (<see cref="LayoutWarningKind.ChartIncomplete"/>). Lower than 56 points
-/// or narrower than 100 it is the bars, the line or the pie alone, without a text.
+/// or narrower than 100 it is the bars, the line, the pie or the cells alone, without a text. A progress bar is made for one line and has its percent there.
 /// </remarks>
-public abstract class Chart : Block
+public abstract partial class Chart : Block
 {
     private protected Chart(ChartKind kind, string? title) => (Kind, Title) = (kind, title);
 
@@ -24,7 +25,7 @@ public abstract class Chart : Block
     /// <summary>
     /// How the values are written, as a format of .NET: "C0" for money, "P0" for shares, "0.0" for one decimal. Null, as it is unless it is
     /// set, for as many decimals as the values need to have three digits, so 12.5 stays and 1,234.5 is written 1,235. From ten million on, and
-    /// below a thousandth, the axis is then written in millions or thousandths, for example, and says so.
+    /// below a thousandth, the axis is then written in millions or thousandths, for example, and says so. In a progress bar it is the format of the share, "P0" there.
     /// </summary>
     /// <exception cref="ArgumentException">The value is no format for a number, has more than the format in it, as "{0:N0}" has, or more than 99 decimals.</exception>
     public string? Format
@@ -36,7 +37,8 @@ public abstract class Chart : Block
     private string? _format;
     /// <summary>
     /// How the dates or numbers that the values belong to are written, such as "MMM yyyy". Null, as it is unless it is set, lets the chart
-    /// choose: "Jan" with the year beneath it, for example. A label that is a text stays as it is.
+    /// choose: "Jan" with the year beneath it, for example. A label that is a text stays as it is. In a Gantt chart it is for the dates, and in a heat map for the dates of its
+    /// columns and rows, or where it has none for their numbers.
     /// </summary>
     /// <exception cref="ArgumentException">The labels of the chart cannot be written in this format, or it has more than the format in it, as "{0:MMM yyyy}" has.</exception>
     public string? LabelFormat
@@ -44,13 +46,15 @@ public abstract class Chart : Block
         get => _labelFormat;
         set
         {
-            object? label = Labels.Find(static one => one is IFormattable);
+            object? label = FormattedLabel;
             if (value != null && (!IsAlone(value) || label != null && !Fits(value, label) || ChartLabels.Number(label) != null && !HasDigit(value)))
                 throw new ArgumentException($"\"{value}\" is not a format for the labels of this chart{(label is null ? "" : $", which are of the type {label.GetType().Name}")}. Give the format alone, such as \"MMM yyyy\" for dates or \"N0\" for numbers: for \"{{0:N0}}\" that is \"N0\".", nameof(value));
             _labelFormat = value;
         }
     }
     private string? _labelFormat;
+    /// <summary>One of the labels that <see cref="LabelFormat"/> is for, or null where there is none.</summary>
+    internal virtual object? FormattedLabel => Labels.Find(static one => one is IFormattable);
     /// <summary>
     /// How numbers and dates are written: <c>CultureInfo.GetCultureInfo("de-DE")</c>. Null, as it is unless it is set, for the language of the
     /// document (<see cref="Document.Language"/>). The culture of the computer makes no difference.
@@ -59,7 +63,8 @@ public abstract class Chart : Block
     public CultureInfo? Culture { get; set; }
     /// <summary>
     /// The colors of the series, or of the slices of a pie, in their order. Null, as it is unless it is set, for six that people with color
-    /// blindness can tell apart too. With fewer colors than series they begin again.
+    /// blindness can tell apart too. With fewer colors than series they begin again. Those of a waterfall are for up, down and totals, and that of a progress bar or
+    /// a Gantt chart is the first; what the list leaves out stays as it is. Of a heat map the last is that of the highest value, and with values below 0 the first that of the lowest.
     /// </summary>
     /// <exception cref="ArgumentException">The list is empty.</exception>
     public IReadOnlyList<PdfColor>? Colors
@@ -91,9 +96,11 @@ public abstract class Chart : Block
     /// <summary>Whether a pie is a ring, with the total of its values in the middle. It is false unless it is set. Bars and lines pass over it.</summary>
     public bool Ring { get; set; }
     /// <summary>
-    /// The values that the axis reaches at least, from the lower to the higher, so that several charts can be compared: give those in the rows of a table the
-    /// same, <c>chart.ValueRange = (0, 200)</c>. Null, as it is unless it is set, for an axis that suits the values. Where a value is beyond the range, the axis goes on to
-    /// it. Bars and areas always start at 0. With a range the axis is always shown, and no value on its bar. A pie passes over it.
+    /// The values that the axis, or the longest bar, reaches at least, from the lower to the higher, so that several charts can be compared: give those in the rows of a table the
+    /// same, <c>chart.ValueRange = (0, 200)</c>. Null, as it is unless it is set, for a scale that suits the values. Where a value is beyond the range, the scale goes on to
+    /// it. Bars and areas always start at 0. Bars of one value have the same length in all charts of one size with the same names and the same range,
+    /// whether the values stand on the bars or beside an axis. Waterfalls go by the same rules. Of a heat map it is the range of the colors: a value beyond it has the last one.
+    /// A pie passes over it.
     /// </summary>
     /// <exception cref="ArgumentException">The first number is not below the second, or one of them is not a number that is finite.</exception>
     public (double From, double To)? ValueRange
@@ -123,7 +130,8 @@ public abstract class Chart : Block
     internal static double? CheckWidth(double? width, string parameter) => width is { } given ? GivenNumber.SizeOrEndless(given, "The width of a chart", parameter) : null;
     /// <summary>
     /// How high the chart is in points, with its title, legend and names. When null, a height that suits its width, and for bars that run to the right one with room for every
-    /// name. It is made lower where a page has less room, and when it is null also, by a quarter at most, where the chart could otherwise
+    /// name. A progress bar is as high as a line of its text. A Gantt chart and a heat map have room for
+    /// each row, and go on over the next pages in the text of a section. Any other is made lower where a page has less room, and when it is null also, by a quarter at most, where the chart could otherwise
     /// not be on a page with the heading that is kept with it.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is below 0, above 2,147,483,647 or not a number.</exception>
@@ -133,8 +141,9 @@ public abstract class Chart : Block
     internal override bool MakesRoom => Height is null;
     /// <summary>
     /// What screen readers read aloud, and what an RTF file has in place of the chart. When null or blank, that is the kind of chart, its title and
-    /// its values, or of more than 30 values the first, the last, the lowest and the highest. Its first words are English, "Bar chart": set it, in the
-    /// language of the document, in one that is not.
+    /// its values, or of more than 40 values the first, the last, the lowest and the highest. Its first words are English, "Bar chart": set it, in the
+    /// language of the document, in one that is not. A progress bar has no words: "86% (172 / 200)". Each part of a chart that goes over
+    /// several pages says which rows it has, also after a text that was set.
     /// </summary>
     public string? AltText { get; set; }
     /// <summary>
@@ -207,7 +216,9 @@ public abstract class Chart : Block
     internal ChartArea AreaIn(double available, ResolvedStyle style, string? language) =>
         new(Math.Max(0, Math.Min(Width ?? available, available)), double.PositiveInfinity, style.Font, style.Size, style.Color, language);
     internal double HeightIn(ChartArea area) => Height ?? new ChartPainter(this, area, null).NaturalHeight();
-    internal string DescriptionIn(ChartArea area) => string.IsNullOrWhiteSpace(AltText) ? new ChartPainter(this, area, null).Describe() : AltText;
+    /// <summary>What screen readers are told of the chart, or of the part of it that the area is for.</summary>
+    internal string DescriptionIn(ChartArea area) => string.IsNullOrWhiteSpace(AltText) ? new ChartPainter(this, area, null).Describe()
+        : area.IsPart ? $"{AltText} ({new ChartPainter(this, area, null).PartNames})" : AltText;
     /// <summary>Draws the chart with its top-left corner at 0, 0, and says what is not shown in it, or null when all is.</summary>
     internal string? Draw(PdfGraphics g, ChartArea area) => new ChartPainter(this, area, g).Draw();
 }
@@ -224,7 +235,7 @@ public sealed class Chart<T> : Chart
         ArgumentNullException.ThrowIfNull(label);
         _items = [.. items];
         foreach (var item in _items) Labels.Add(label(item));
-        if (value != null) Series.Add(new(null, ValuesOf(value)));
+        if (value != null) Series.Add(ValuesOf(null, value));
     }
 
     /// <summary>
@@ -242,7 +253,7 @@ public sealed class Chart<T> : Chart
         ArgumentNullException.ThrowIfNull(value);
         if (Kind == ChartKind.Pie) throw new InvalidOperationException("A pie shows one value of each object. Use a bar chart for several.");
         if (Series is [{ Name: null }]) throw new InvalidOperationException("The chart was made with a value, which has no name for a legend. For several, leave the value out where the chart is made, and add each with AddSeries.");
-        Series.Add(new(name, ValuesOf(value)));
+        Series.Add(ValuesOf(name, value));
         return this;
     }
 
@@ -261,7 +272,7 @@ public sealed class Chart<T> : Chart
         ArgumentNullException.ThrowIfNull(value);
         if (Kind != ChartKind.Bar) throw new InvalidOperationException(Kind == ChartKind.Line ? "AddLine adds a line over bars. In a line chart, add another line with AddSeries." : "A pie has no lines. Use a bar chart.");
         if (Horizontal == true) throw new InvalidOperationException(LineNeedsUpright);
-        Lines.Add(new(name, ValuesOf(value)));
+        Lines.Add(ValuesOf(name, value));
         return this;
     }
 
@@ -283,9 +294,10 @@ public sealed class Chart<T> : Chart
         return this;
     }
 
-    private double[] ValuesOf(Func<T, object?> value)
+    private ChartSeries ValuesOf(string? name, Func<T, object?> value)
     {
         var values = new double[_items.Length];
+        object?[]? own = null;
         for (int i = 0; i < values.Length; i++)
         {
             object? given = value(_items[i]);
@@ -293,7 +305,8 @@ public sealed class Chart<T> : Chart
             values[i] = ChartLabels.Number(given) ?? throw new ArgumentException($"The value of object {i + 1} of this chart is of the type {given.GetType().Name}. Give a number, or null where there is none.", nameof(value));
             if (!double.IsFinite(values[i]))
                 throw new ArgumentException(string.Create(CultureInfo.InvariantCulture, $"The value of object {i + 1} of this chart is {(given.ToString() is { Length: > 40 } digits ? digits[..40] + "..." : given)}. Give a finite number, or null where there is none."), nameof(value));
+            if (ChartNumbers.IsMoreThan(values[i], given)) (own ??= new object?[values.Length])[i] = given;
         }
-        return values;
+        return new(name, values) { Given = own };
     }
 }

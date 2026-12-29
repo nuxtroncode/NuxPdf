@@ -20,7 +20,7 @@ internal sealed partial class ChartPainter
         // The values given where the chart is made have no name: the title says what they are.
         for (int i = 0; i < _series.Count; i++) if (_series[i].Name is { } name) keys.Add((name, i, null));
         for (int i = 0; i < Over.Count; i++) keys.Add((Over[i].Name!, _series.Count + i, null));
-        foreach (var target in Targets) keys.Add(($"{target.Name}: {Said(target.Value)}", Targets.IndexOf(target), target));
+        foreach (var target in Targets) keys.Add(($"{target.Name}: {Said(TargetNumber(target))}", Targets.IndexOf(target), target));
         return keys;
     }
 

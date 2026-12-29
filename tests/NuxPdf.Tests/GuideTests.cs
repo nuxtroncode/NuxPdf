@@ -791,12 +791,51 @@ public static class GuideTests
             Equal(1, pages.Sum(page => page.Lines.Count(line => line.Dashed && line.Length > 100)), "the target");
             Equal(2, pages.Sum(page => page.Shapes.Count(shape => shape.Area.Width > 200)), "the areas");
         },
+        ["StepsAndTotals"] = run =>
+        {
+            Equal("", run.Printed["StepsAndTotals"], "warnings;");
+            var page = PageContent.Of(run.Open("cash-and-profit.pdf").Pages.Single());
+            foreach (string text in new[] { "+31,500", "59,000", "Total", "Gross profit", "343", "-74", "281" }) True(page.Texts.Exists(one => one.Value == text), $"{text} in {string.Join("|", page.Texts.Select(one => one.Value))}");
+            Equal(6 + 7, page.Fills.Count, "the bars");
+        },
+        ["APlanAndItsMilestones"] = run =>
+        {
+            Equal("", run.Printed["APlanAndItsMilestones"], "warnings;");
+            var page = PageContent.Of(run.Open("plan-for-the-shop.pdf").Pages.Single());
+            foreach (string text in new[] { "Design approved", "Jan", "Jun", "Mar 15", "Jun 28", "Apr 14" }) True(page.Texts.Exists(one => one.Value == text), $"{text} in {string.Join("|", page.Texts.Select(one => one.Value))}");
+            Equal(3, page.Shapes.Count, "two milestones and an open end");
+        },
+        ["APatternInManyValues"] = run =>
+        {
+            Equal("", run.Printed["APatternInManyValues"], "warnings;");
+            var page = PageContent.Of(run.Open("visitors-by-hour.pdf").Pages.Single());
+            Equal(55, page.Fills.Count, "the cells");
+            Equal(1 + 11 + 5 + 55, page.Texts.Count, "a number in each, as all have room");
+        },
+        ["GoalsWithProgress"] = run =>
+        {
+            Equal("", run.Printed["GoalsWithProgress"], "warnings;");
+            var page = PageContent.Of(run.Open("goals.pdf").Pages.Single());
+            foreach (string text in new[] { "86%", "131%", "0%", "\u2013" }) True(page.Texts.Exists(one => one.Shown == text), $"{text} in {string.Join("|", page.Texts.Select(one => one.Value))}");
+            Equal(1, page.Shapes.Count, "one is beyond its goal");
+        },
         ["AChartInEachRow"] = run =>
         {
             Equal("", run.Printed["AChartInEachRow"], "warnings;");
             var bars = PageContent.Of(run.Open("products-with-charts.pdf").Pages.Single()).Fills.Where(fill => fill.Color.B > 0.7 && fill.Color.R < 0.2).ToList();
             Equal(18, bars.Count);
             True(Math.Abs(bars[11].Area.Height / bars[0].Area.Height - 134.0 / 42) < 0.02, "a bar of one row can be compared with that of another");
+        },
+        ["ChartsInBlackAndWhite"] = run =>
+        {
+            Equal("", run.Printed["ChartsInBlackAndWhite"], "warnings;");
+            var page = PageContent.Of(run.Open("new-members.pdf").Pages.Single());
+            True(page.Fills.Concat(page.Shapes.Select(shape => new PageContent.Fill(shape.Area, shape.Color, null))).All(one => one.Color.R == one.Color.G && one.Color.G == one.Color.B), "all gray");
+            Equal(5, page.Shapes.Select(shape => shape.Color).Distinct().Count(), "a gray of its own for each slice;");
+            var bars = page.Fills.Where(fill => fill.Area.Width > 20).ToList();
+            Equal(20, bars.Count, "bars");
+            True(Math.Abs(bars[16].Area.Height / bars[0].Area.Height - 5.0 / 18) < 0.01, "Gymnastics and Football are on one scale");
+            True(page.Texts.Count(text => text.Value == "18") == 3, "the values stand on the bars, and one in the legend");
         },
         ["APieInADocumentAndOnAPage"] = run =>
         {

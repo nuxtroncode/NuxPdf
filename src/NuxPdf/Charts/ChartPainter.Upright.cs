@@ -34,7 +34,7 @@ internal sealed partial class ChartPainter
     private ChartScale ScaleFor(int most)
     {
         var (low, high, whole) = _ends ??= Ends();
-        bool? fromZero = _chart.Kind == ChartKind.Bar || _chart.Filled;
+        bool? fromZero = _chart.Kind is ChartKind.Bar or ChartKind.Waterfall || _chart.Filled;
         if (_chart.ValueRange is { } range)
         {
             // What the axis looks like is left to the range alone, so that charts with the same one get the same axis.
@@ -46,17 +46,20 @@ internal sealed partial class ChartPainter
     }
 
     /// <summary>How the value beside a bar is written: all its decimals where they are few, and three digits or more in any case.</summary>
-    private string ValueText(double value, ChartScale scale)
+    private string ValueText(object value, ChartScale scale)
     {
-        if (_chart.Format is { } given) return ChartScale.Text(scale.Divided(value), given, _culture);
+        if (_chart.Format is { } given) return ChartNumbers.Given(ChartNumbers.Divided(value, scale), given, _culture);
         if (_decimals < 0)
         {
             var all = _series.SelectMany(s => s.Values).Where(v => !double.IsNaN(v)).Select(scale.Divided).ToList();
             double largest = all.Max(Math.Abs);
             int most = largest == 0 ? 0 : Math.Clamp(2 - (int)Math.Floor(Math.Log10(largest)), 0, 6);
             for (_decimals = 0; _decimals < most && all.Exists(v => Math.Abs(Math.Round(v, _decimals) - v) > 1e-9 * largest); _decimals++) { }
+            if (_chart.Kind == ChartKind.Waterfall) _decimals = StepDecimals(_decimals, scale);
         }
-        return ChartScale.Text(Math.Round(scale.Divided(value), _decimals, MidpointRounding.AwayFromZero), "N" + _decimals, _culture);
+        object divided = ChartNumbers.Divided(value, scale);
+        // -0.2 is 0 and not "-0".
+        return ChartNumbers.Given(Math.Abs(ChartLabels.Number(divided)!.Value) < 1 && ChartNumbers.Rounded(divided, _decimals) == 0 ? 0.0 : divided, "N" + _decimals, _culture);
     }
     private int _decimals = -1;
 
@@ -108,19 +111,36 @@ internal sealed partial class ChartPainter
 
     // ---- upright bars and lines ----------------------------------------------------------------------------------------
 
+    /// <summary>The names beneath bars or points from there to the right edge, side by side: every how many, from which on, and the lines of each.</summary>
+    private (int Every, int Skip, List<string>[] Wrapped) Beside((string Text, string Above)[] names, double left, bool note = true)
+    {
+        double band = Math.Max(1, W - left) / _count;
+        // Bars that have to stand upright all the same: cut names, and not all of them where the bars are narrower than a few letters.
+        int every = Math.Max(1, (int)Math.Ceiling((_text.Size * 2.5 + Apart) / band)), skip = 0;
+        if (every > 1 && names.All(n => Wide(n.Text) <= band - Apart)) every = 1;
+        double Room(int i, int by) => left + band * (i + 0.5) is var middle ? Math.Min(band * by - Apart, 2 * Math.Min(middle, W - middle) + 0.01) : 0;
+        // Beneath a line, fewer names that are whole say more than all of them cut. One that has no room at all is cut.
+        if (_chart.Kind == ChartKind.Line) (every, skip) = Fewer(every, (i, by) => Whole(names[i].Text, Room(i, by), 3));
+        return (every, skip, [.. names.Select((n, i) => i % every == skip ? Wrap(n.Text, _text, Room(i, every), 3, note) : [])]);
+    }
+
     private void Upright(double top, double H, bool bare)
     {
         var g = _g!;
         var names = Names();
         bool proportional = _chart.Kind == ChartKind.Line && (AllDates || AllNumbers), ordered = AllDates || AllNumbers;
         bool above = !bare && AllDates && _chart.LabelFormat is null && names.Any(n => n.Above != "");
-        var scale = ScaleFor(Math.Clamp((int)((H - top - 2 * _line) / 28), 2, 8));
-        bool valued = false;
+        int most = Math.Clamp((int)((H - top - 2 * _line) / 28), 2, 8);
+        var scale = Ranged ? RangedScale(most) : ScaleFor(most);
+        // Room for values above and beneath the bars, with a range also where they are not shown. Where that leaves too little for the bars there are none.
+        bool valued = false, room = Ranged && !bare && H - top - (Noted(scale) ? _line + 2 : 0) - 5 * _line - 4 >= 12;
         // Where every bar has room for its value, the values take the place of the axis and its lines, which would run through them.
         int side = Stacks ? 1 : _series.Count;
-        double left = bare || (valued = Valued(W / _count, scale)) ? 0 : scale.Texts.Max(Wide) + 6;
+        double left = bare || (valued = (room || !Ranged) && Valued(W / _count, scale)) ? 0 : scale.Texts.Max(Wide) + 6;
+        // Without an axis the bars need not end at one of its numbers.
+        if (_chart.Kind == ChartKind.Bar && (bare || valued)) Filled(scale);
         double noteAt = top;
-        if (!bare) top += (Noted(scale) ? _line + 2 : 0) + (valued ? 0 : _text.Size / 2);
+        if (!bare) top += (Noted(scale) ? _line + 2 : 0) + (valued || room ? 0 : _text.Size / 2);
         double plot = Math.Max(1, W - left), band = plot / _count;
 
         double Middle(int i) => left + band * (i + 0.5);
@@ -145,14 +165,10 @@ internal sealed partial class ChartPainter
             if (ordered) while (every < _count && !Beneath(every)) every++;
             else
             {
-                // Bars that have to stand upright all the same: cut names, and not all of them where the bars are narrower than a few letters.
-                every = Math.Max(1, (int)Math.Ceiling((_text.Size * 2.5 + Apart) / band));
-                if (every > 1 && names.All(n => Wide(n.Text) <= band - Apart)) every = 1;
-                double Room(int i, int by) => Math.Min(band * by - Apart, 2 * Math.Min(Middle(i), W - Middle(i)) + 0.01);
-                // Beneath a line, fewer names that are whole say more than all of them cut. One that has no room at all is cut.
-                if (_chart.Kind == ChartKind.Line) (every, skip) = Fewer(every, (i, by) => Whole(names[i].Text, Room(i, by), 3));
-                wrapped = [.. names.Select((n, i) => i % every == skip ? Wrap(n.Text, _text, Room(i, every), 3) : [])];
+                (every, skip, wrapped) = Beside(names, left);
                 lines = Math.Max(1, wrapped.Max(w => w.Count));
+                // With a range the names have the same height with an axis and without it.
+                if (Ranged) lines = Math.Max(lines, Beside(names, valued ? scale.Texts.Max(Wide) + 6 : 0, note: false).Wrapped.Max(w => w.Count));
                 if (every > 1) _said.Add($"{_count - ((_count - 1 - skip) / every + 1)} of its {_count} names are not shown. Make it wider, or {(Over.Count > 0 || _chart.Kind == ChartKind.Line ? "the names shorter" : "leave Horizontal out")}");
             }
         }
@@ -162,7 +178,7 @@ internal sealed partial class ChartPainter
         double bottom = bare ? H - Math.Max(0.5, edge) : H - lines * _line - (above ? _line : 0) - 4;
 
         double thick = Thick(band);
-        double over = valued && scale.To > 0 ? _line : 0, under = valued && scale.From < 0 ? _line : 0;
+        double over = (valued || room) && scale.To > 0 ? _line : 0, under = (valued || room) && scale.From < 0 ? _line : 0;
         if (!bare && bottom - under - top - over < 12) { TooLow(H); WithoutText(noteAt, H); return; }
         if (!bare) Note(scale, noteAt);
         double Place(double divided) => bottom - under - (divided - scale.From) / (scale.To - scale.From) * (bottom - under - top - over);
@@ -195,13 +211,13 @@ internal sealed partial class ChartPainter
                         if (v < 0) down += height; else up -= height;
                         double gap = Math.Min(0.75, height / 3);
                         g.DrawRectangle(null, Color(s), x, y + (v < 0 ? gap : 0), thick, height - gap);
-                        string text = ValueText(v, scale);
+                        string text = ValueText(_series[s].At(i), scale);
                         if (!bare && height > _line + 1 && Wide(text) <= thick - 3 && !Crossed(i, y + height / 2, Wide(text) / 2 + 1, Middle, Y)) Put(text, x + thick / 2, y + height / 2, On(Color(s)), 0.5);
                         continue;
                     }
                     double gapped = side > 1 && thick > 3 ? 0.75 : 0;
                     if (v != 0) g.DrawRectangle(null, Color(s), x + s * thick + gapped / 2, Math.Min(far, zeroY), thick - gapped, Math.Max(0.4, height));
-                    if (valued) Put(ValueText(v, scale), x + (s + 0.5) * thick, far + (Below(v, scale) ? 1 : -1) * _line / 2, _area.TextColor, 0.5);
+                    if (valued) Put(ValueText(_series[s].At(i), scale), x + (s + 0.5) * thick, far + (Below(v, scale) ? 1 : -1) * _line / 2, _area.TextColor, 0.5);
                 }
             }
             g.DrawLine(new PdfPen(Axis, 0.75), left, zeroY, W, zeroY);
@@ -256,6 +272,6 @@ internal sealed partial class ChartPainter
     // The value of a bar stands beyond its end; that of 0 on the side where the other bars are.
     private static bool Below(double value, ChartScale scale) => value < 0 || value == 0 && scale.To <= 0;
     private double Thick(double band) => Math.Min(MostThick, band * 0.72 / (Stacks ? 1 : _series.Count));
-    private bool Valued(double band, ChartScale scale) => _chart.ValueRange is null && _chart.Kind == ChartKind.Bar && !Stacks && !Overdrawn
-        && _series.All(s => s.Values.All(v => double.IsNaN(v) || Wide(ValueText(v, scale)) <= (_series.Count == 1 ? band - 4 : Thick(band) - 1)));
+    private bool Valued(double band, ChartScale scale) => _chart.Kind == ChartKind.Bar && !Stacks && !Overdrawn
+        && _series.All(s => Enumerable.Range(0, _count).All(i => double.IsNaN(s.Values[i]) || Wide(ValueText(s.At(i), scale)) <= (_series.Count == 1 ? band - 4 : Thick(band) - 1)));
 }

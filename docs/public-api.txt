@@ -24,7 +24,9 @@ NuxPdf.Layout.BlockContainer.AddBarcode(string value, BarcodeType type = Barcode
 NuxPdf.Layout.BlockContainer.AddBullet(string text, int level = 0): Paragraph
 NuxPdf.Layout.BlockContainer.AddCheckBox(string name, string? label = null): CheckBox
 NuxPdf.Layout.BlockContainer.AddDropDown(string name, IEnumerable<string> options, string? label = null): DropDown
+NuxPdf.Layout.BlockContainer.AddGanttChart<T>(string? title, IEnumerable<T> items, Func<T, object?> label, Func<T, object?> start, Func<T, object?> end, Func<T, bool>? milestone = null, double? width = null, double? height = null): Chart
 NuxPdf.Layout.BlockContainer.AddHeading(string text, int level = 1): Paragraph
+NuxPdf.Layout.BlockContainer.AddHeatMap<T>(string? title, IEnumerable<T> items, Func<T, object?> column, Func<T, object?> row, Func<T, object?> value, double? width = null, double? height = null): Chart
 NuxPdf.Layout.BlockContainer.AddHorizontalLine(): HorizontalLine
 NuxPdf.Layout.BlockContainer.AddImage(PdfImage image, double? width = null, string? altText = null): ImageBlock
 NuxPdf.Layout.BlockContainer.AddLineChart<T>(string? title, IEnumerable<T> items, Func<T, object?> label, Func<T, object?>? value = null, double? width = null, double? height = null): Chart<T>
@@ -34,6 +36,7 @@ NuxPdf.Layout.BlockContainer.AddParagraph(string text = ""): Paragraph
 NuxPdf.Layout.BlockContainer.AddParagraph(string text, ParagraphStyle style): Paragraph
 NuxPdf.Layout.BlockContainer.AddParagraph(string text, string style): Paragraph
 NuxPdf.Layout.BlockContainer.AddPieChart<T>(string? title, IEnumerable<T> items, Func<T, object?> label, Func<T, object?> value, double? width = null, double? height = null): Chart<T>
+NuxPdf.Layout.BlockContainer.AddProgressBar(object? value, object? goal, double? width = null, double? height = null): Chart
 NuxPdf.Layout.BlockContainer.AddQrCode(string text, double? width = null, string? altText = null, QrErrorCorrection errorCorrection = QrErrorCorrection.Medium): QrCodeBlock
 NuxPdf.Layout.BlockContainer.AddRadioButton(string name, string value, string? label = null): RadioButton
 NuxPdf.Layout.BlockContainer.AddSpacer(double height): Spacer
@@ -42,6 +45,7 @@ NuxPdf.Layout.BlockContainer.AddTable<T>(CultureInfo culture): Table<T>
 NuxPdf.Layout.BlockContainer.AddTableOfContents(): TableOfContents
 NuxPdf.Layout.BlockContainer.AddTextField(string name, string? label = null): TextField
 NuxPdf.Layout.BlockContainer.AddTextFrame(double left, double top, double? width = null): TextFrame
+NuxPdf.Layout.BlockContainer.AddWaterfallChart<T>(string? title, IEnumerable<T> items, Func<T, object?> label, Func<T, object?> value, Func<T, bool>? total = null, double? width = null, double? height = null): Chart
 NuxPdf.Layout.BlockContainer.Blocks: Collection<Block> { get; }
 NuxPdf.Layout.BlockContainer: class, in NuxPdf
 NuxPdf.Layout.Borders.All(PdfPen? pen): static Borders
@@ -61,19 +65,25 @@ NuxPdf.Layout.Chart.Culture: CultureInfo? { get; set; }
 NuxPdf.Layout.Chart.EmptyText: string { get; set; }
 NuxPdf.Layout.Chart.Filled: bool { get; set; }
 NuxPdf.Layout.Chart.Format: string? { get; set; }
+NuxPdf.Layout.Chart.Gantt<T>(string? title, IEnumerable<T> items, Func<T, object?> label, Func<T, object?> start, Func<T, object?> end, Func<T, bool>? milestone = null): static Chart
+NuxPdf.Layout.Chart.HeatMap<T>(string? title, IEnumerable<T> items, Func<T, object?> column, Func<T, object?> row, Func<T, object?> value): static Chart
 NuxPdf.Layout.Chart.Height: double? { get; set; }
 NuxPdf.Layout.Chart.Horizontal: bool? { get; set; }
 NuxPdf.Layout.Chart.LabelFormat: string? { get; set; }
 NuxPdf.Layout.Chart.Line<T>(string? title, IEnumerable<T> items, Func<T, object?> label, Func<T, object?>? value = null): static Chart<T>
 NuxPdf.Layout.Chart.OtherText: string { get; set; }
 NuxPdf.Layout.Chart.Pie<T>(string? title, IEnumerable<T> items, Func<T, object?> label, Func<T, object?> value): static Chart<T>
+NuxPdf.Layout.Chart.ProgressBar(object? value, object? goal): static Chart
 NuxPdf.Layout.Chart.Ring: bool { get; set; }
 NuxPdf.Layout.Chart.SpaceAfter: double { get; set; }
 NuxPdf.Layout.Chart.SpaceBefore: double { get; set; }
 NuxPdf.Layout.Chart.Stacked: bool { get; set; }
 NuxPdf.Layout.Chart.Title: string? { get; set; }
+NuxPdf.Layout.Chart.Today: DateTime? { get; set; }
+NuxPdf.Layout.Chart.TotalText: string? { get; set; }
 NuxPdf.Layout.Chart.ValueRange: ValueTuple<double, double>? { get; set; }
 NuxPdf.Layout.Chart.ValueTitle: string? { get; set; }
+NuxPdf.Layout.Chart.Waterfall<T>(string? title, IEnumerable<T> items, Func<T, object?> label, Func<T, object?> value, Func<T, bool>? total = null): static Chart
 NuxPdf.Layout.Chart.Width: double? { get; set; }
 NuxPdf.Layout.Chart: abstract class : Block, in NuxPdf
 NuxPdf.Layout.Chart<T>.AddLine(string name, Func<T, object?> value): Chart<T>
