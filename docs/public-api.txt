@@ -36,9 +36,11 @@ NuxPdf.Layout.BlockContainer.AddHeading(string text, int level = 1): Paragraph
 NuxPdf.Layout.BlockContainer.AddHeatMap<T>(string? title, IEnumerable<T> items, Func<T, object?> column, Func<T, object?> row, Func<T, object?> value, double? width = null, double? height = null): Chart
 NuxPdf.Layout.BlockContainer.AddHorizontalLine(): HorizontalLine
 NuxPdf.Layout.BlockContainer.AddImage(PdfImage image, double? width = null, string? altText = null): ImageBlock
+NuxPdf.Layout.BlockContainer.AddKeepTogether(): BlockContainer
 NuxPdf.Layout.BlockContainer.AddLineChart<T>(string? title, IEnumerable<T> items, Func<T, object?> label, Func<T, object?>? value = null, double? width = null, double? height = null): Chart<T>
 NuxPdf.Layout.BlockContainer.AddNumbered(int number, string text, int level = 0): Paragraph
 NuxPdf.Layout.BlockContainer.AddPageBreak(): PageBreak
+NuxPdf.Layout.BlockContainer.AddPageBreak(double unlessRoomFor): PageBreak
 NuxPdf.Layout.BlockContainer.AddParagraph(string text = ""): Paragraph
 NuxPdf.Layout.BlockContainer.AddParagraph(string text, ParagraphStyle style): Paragraph
 NuxPdf.Layout.BlockContainer.AddParagraph(string text, string style): Paragraph
@@ -184,6 +186,7 @@ NuxPdf.Layout.LayoutWarningKind.DuplicateBookmark = 7
 NuxPdf.Layout.LayoutWarningKind.DuplicateFieldName = 13
 NuxPdf.Layout.LayoutWarningKind.FootnoteOnLaterPage = 14
 NuxPdf.Layout.LayoutWarningKind.HeaderOrFooterTooTall = 5
+NuxPdf.Layout.LayoutWarningKind.KeepTogetherDivided = 17
 NuxPdf.Layout.LayoutWarningKind.MissingBookmark = 8
 NuxPdf.Layout.LayoutWarningKind.MissingCharacter = 3
 NuxPdf.Layout.LayoutWarningKind.RightToLeftText = 9
@@ -206,6 +209,7 @@ NuxPdf.Layout.Margins.new(double all)
 NuxPdf.Layout.Margins.op_Equality(Margins left, Margins right): static bool
 NuxPdf.Layout.Margins.op_Inequality(Margins left, Margins right): static bool
 NuxPdf.Layout.Margins: readonly struct : IEquatable<Margins>, in NuxPdf
+NuxPdf.Layout.PageBreak.UnlessRoomFor: double? { get; set; }
 NuxPdf.Layout.PageBreak.new()
 NuxPdf.Layout.PageBreak: sealed class : Block, in NuxPdf
 NuxPdf.Layout.PageSetup.Clone(): PageSetup

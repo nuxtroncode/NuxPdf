@@ -536,4 +536,18 @@ public static class DescriptionExamples
         doc.Save("visitors.pdf");
         #endregion
     }
+
+    public static void AddKeepTogether()
+    {
+        #region Example
+        // using NuxPdf; using NuxPdf.Layout;
+        var doc = new Document();
+        var section = doc.AddSection();
+        var signature = section.AddKeepTogether();
+        signature.AddParagraph("Both sides have read this agreement.");
+        signature.AddSpacer(40);
+        signature.AddParagraph("Place, date and signature");
+        doc.Save("agreement.pdf");
+        #endregion
+    }
 }

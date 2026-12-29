@@ -82,6 +82,14 @@ internal sealed class LayoutContext
     /// </summary>
     public Dictionary<LineFragment, CutWord>? CutLines;
 
+    /// <summary>
+    /// The pieces of blocks that are to stay on one page (<see cref="LayoutEngine.NoteKept"/>), with the group these are: where they are drawn on
+    /// more than one, a warning is due. Null while there is none.
+    /// </summary>
+    public Dictionary<object, KeptGroup>? KeptPieces;
+    /// <summary>The group that each block of one is in.</summary>
+    public readonly Dictionary<Block, KeptGroup> KeptIn = new(ReferenceEqualityComparer.Instance);
+
     private List<(Paragraph Heading, int Level, bool Inside, int Run)>? _headings;
     /// <summary>The number of the last page of each run of sections that are numbered on, as this pass guesses it.</summary>
     public IReadOnlyList<int> PageCounts = [];
@@ -113,6 +121,7 @@ internal sealed class LayoutContext
                         case Paragraph p: if (Styles.HeadingOf(p).OutlineLevel is > 0 and var level) _headings.Add((p, level, inside, run)); break;
                         case TextFrame frame: FindIn(frame.Content, inside: true); break;
                         case SideBySide side: foreach (var box in side.BoxList) FindIn(box, inside: true); break;
+                        case KeptBlocks kept: FindIn(kept.Content, inside); break;
                         case Table table: foreach (var row in table.RowList) foreach (var cell in row.CellList) FindIn(cell, inside: true); break;
                     }
             }
@@ -147,6 +156,7 @@ internal sealed class LayoutContext
             {
                 foreach (var block in container.BlockList)
                     if (block is Paragraph { HasFootnote: true } p) all.AddRange(p.Inlines.Select(inline => inline.Target).OfType<Footnote>());
+                    else if (block is KeptBlocks kept) FindIn(kept.Content);
                     else if (block is Table table) foreach (var row in table.RowList) foreach (var cell in row.CellList) FindIn(cell);
                     else if (block is SideBySide side) foreach (var box in side.BoxList) FindIn(box);
             }
@@ -320,6 +330,30 @@ internal sealed class RenderContext
     /// <summary>Whether a warning of the kind was recorded about the part of the document.</summary>
     public bool Warned(LayoutWarningKind kind, object source) => _warned.TryGetValue(kind, out var sources) && sources.Contains(source);
 
+    /// <summary>See <see cref="LayoutContext.KeptPieces"/>.</summary>
+    public Dictionary<object, KeptGroup>? KeptPieces;
+    private readonly Dictionary<BlockContainer, int> _keptOn = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Records a warning where a piece is drawn on another page than the first one of the blocks that it was to stay on one page with.</summary>
+    public void SeeKept(Fragment piece)
+    {
+        // Repeated header rows and what is in a header or a footer are on many pages.
+        if (KeptPieces is null || Repeated || Furniture != null) return;
+        foreach (object part in LayoutEngine.PiecesOf(piece))
+        {
+            for (var group = KeptPieces.GetValueOrDefault(part); group != null; group = group.Around)
+            {
+                var kept = group.Content;
+                if (_keptOn.TryAdd(kept, PageNumber) || _keptOn[kept] is var page && page == PageNumber || Warned(LayoutWarningKind.KeepTogetherDivided, kept)) continue;
+                // The warnings are in the order of the pages, and this one is about where the blocks start.
+                _warned.TryAdd(LayoutWarningKind.KeepTogetherDivided, new(ReferenceEqualityComparer.Instance));
+                _warned[LayoutWarningKind.KeepTogetherDivided].Add(kept);
+                Warnings.Insert(Warnings.FindLastIndex(before => before.PageNumber <= page) + 1, new LayoutWarning(LayoutWarningKind.KeepTogetherDivided, PdfWarningLog.Say(
+                    $"The blocks that were to stay together{(kept.FirstText() is { Length: > 0 } text ? $", which begin \"{text}\"," : "")} and start on page {page} were divided between pages: no page has room for all of them with their footnotes and the heading above them, one of them starts a page, or they are in rows of a table that are divided there. Keep fewer blocks together, or give the page more room."), page, kept));
+            }
+        }
+    }
+
     /// <summary>See <see cref="LayoutContext.CutLines"/>.</summary>
     public Dictionary<LineFragment, CutWord>? CutLines;
     private HashSet<(Table, int Column, int Span)>? _cut;
@@ -480,6 +514,19 @@ internal abstract class Fragment
     public virtual double AddTo(double sum, double lead = 0) => sum + (lead + Height);
 
     public abstract void Draw(PdfGraphics g, double x, double y, RenderContext? rc);
+}
+
+/// <summary>Blocks that are to stay on one page, and the group that they are a part of; null where there is none.</summary>
+internal sealed record KeptGroup(BlockContainer Content, KeptGroup? Around);
+
+/// <summary>
+/// A page break that is there only where less than a height is left (<see cref="PageBreak.UnlessRoomFor"/>). It needs that much to start, so
+/// that a heading above it goes along, and is never placed itself.
+/// </summary>
+internal sealed class RoomFragment(double needed) : Fragment
+{
+    public override double MinimumHeight => needed;
+    public override void Draw(PdfGraphics g, double x, double y, RenderContext? rc) { }
 }
 
 internal sealed class GapFragment : Fragment
@@ -2122,6 +2169,7 @@ internal sealed class RowFragment : TableRowsFragment
             else if (f is TableRowsFragment rows) rows.StartsPart();
             double left = x + c.X + LayoutEngine.SidePadding(Padding + c.Padding, c.Width);
             if (f is TableRowsFragment { Seen: false }) DrawBackgrounds(From(c.Content, i, left, cy), g, rc);
+            rc?.SeeKept(f);
             f.Draw(g, left, cy, rc);
             cy = f.AddTo(cy);
         }
@@ -2203,7 +2251,7 @@ internal sealed class RowFragment : TableRowsFragment
 
 internal static partial class LayoutEngine
 {
-    public static List<Fragment> LayoutBlocks(IReadOnlyList<Block> blocks, double width, LayoutContext ctx, ResolvedStyle style, PdfStructureElement? parent, TextAlignment? alignOverride = null, bool mergeSingleParagraph = false)
+    public static List<Fragment> LayoutBlocks(IReadOnlyList<Block> blocks, double width, LayoutContext ctx, ResolvedStyle style, PdfStructureElement? parent, TextAlignment? alignOverride = null, bool mergeSingleParagraph = false, Block? previous = null)
     {
         // A table cell holding one plain paragraph carries its text directly; an extra P element per
         // cell would double the size of the structure tree of large tables for no benefit.
@@ -2211,6 +2259,7 @@ internal static partial class LayoutEngine
             return LayoutParagraph(only, width, ctx, style, ctx.Tagged ? parent : null, null, alignOverride, tagIsParent: true);
         var result = new List<Fragment>();
         List<int>? ends = null;
+        int groupEnd = -2; // the last piece of blocks that stay together
         for (int i = 0; i < blocks.Count; i++)
         {
             // An image or a code without a width leaves room for what is kept with it above it, in a cell as in the text of a section.
@@ -2218,20 +2267,102 @@ internal static partial class LayoutEngine
             if (blocks[i].MakesRoom && result.Count > 0 && result[^1].KeepWithNext && !double.IsPositiveInfinity(ctx.ImageRoom))
             {
                 above = blocks[i] switch { ImageBlock image => image.SpaceBefore, QrCodeBlock code => code.SpaceBefore, BarcodeBlock code => code.SpaceBefore, Chart chart => chart.SpaceBefore, _ => 0 };
-                for (int k = result.Count - 1; k >= 0 && result[k].KeepWithNext && !result[k].IsPageBreak; k--) above += (k > 0 ? result[k].TopSpace : 0) + result[k].Height;
+                above += KeptAbove();
             }
             ctx.ImageAbove += above;
-            var made = LayoutBlock(blocks[i], width, ctx, style, parent, i > 0 ? blocks[i - 1] : null, alignOverride);
+            var made = LayoutBlock(blocks[i], width, ctx, style, parent, i > 0 ? blocks[i - 1] : previous, alignOverride);
             ctx.ImageAbove -= above;
+            // Of the text of a section the page breaker keeps the blocks together.
+            bool together = false;
+            if (blocks[i] is KeptBlocks && ctx.InCell && !ctx.InFurniture)
+            {
+                double room = ctx.ImageRoom - ctx.ImageAbove - ctx.PaddingBeneath - NotesOf(made);
+                together = KeepTogether(made, room - KeptAbove());
+                // Beneath others that end with a heading they part from these where the cell has no room for both.
+                if (!together && groupEnd == result.Count - 1 && KeepTogether(made, room)) (together, result[^1].KeepWithNext) = (true, false);
+            }
+            NoteKept(blocks[i], made, ctx);
             if (result.Count > 0 && result[^1].KeepWithNext) Carry(made, ctx.ImageRoom);
             result.AddRange(made);
             if (made.Count == 0) continue;
+            if (together) groupEnd = result.Count - 1;
             if (result[^1].KeepWithNext) (ends ??= new(blocks.Count - i)).Add(result.Count - 1);
             else if (ends is { Count: > 0 }) EndChain(result, ends, ctx.ImageRoom);
         }
         if (ends is { Count: > 0 }) EndChain(result, ends, ctx.ImageRoom);
         return result;
+
+        // The height of what the next block is kept with.
+        double KeptAbove()
+        {
+            double height = 0;
+            for (int k = result.Count - 1; k >= 0 && result[k].KeepWithNext && !result[k].IsPageBreak; k--) height += (k > 0 ? result[k].TopSpace : 0) + result[k].Height;
+            return height;
+        }
+
+        // The height of its notes. A row is divided above the place where they would have to go on on the next page.
+        double NotesOf(List<Fragment> made)
+        {
+            if (!ctx.HasNotes) return 0;
+            var foot = new PageFoot(ctx, 0, 0);
+            return foot.Alone(foot.NotesOf(made, 0, made.Count - 1));
+        }
     }
+
+    /// <summary>
+    /// Keeps the pieces of blocks on one page (<see cref="BlockContainer.AddKeepTogether"/>): each stays with the next, as a heading does. False, and
+    /// nothing is changed, where they are taller together than the room or one of them starts a page. A page break above all of them is none of theirs.
+    /// </summary>
+    internal static bool KeepTogether(List<Fragment> made, double room)
+    {
+        int first = made is [{ IsPageBreak: true }, ..] ? 1 : 0;
+        double height = 0;
+        for (int i = first; i < made.Count; i++)
+        {
+            if (made[i].IsPageBreak) return false;
+            height += (i == first ? 0 : made[i].TopSpace) + made[i].Height;
+        }
+        if (made.Count == first) return true;
+        if (height - made[^1].TrailingSpace > room + 0.01) return false;
+        made.RemoveAll(static f => f is RoomFragment);
+        if (made.Count == first) return true;
+        for (int i = first; i < made.Count - 1; i++) made[i].KeepWithNext = true;
+        // A last piece that could be divided stays whole when something is beneath it that it is kept with: the space under the text, or nothing.
+        // A heading at the end, and what was given KeepWithNext, stays with what comes after the blocks.
+        var last = made[^1];
+        if (last is TableRowsFragment or BorderedParagraphFragment && !last.StartsHeading)
+        {
+            bool goesOn = last.KeepWithNext;
+            double beneath = last.TrailingSpace;
+            if (last is BorderedParagraphFragment text)
+            {
+                text.SpaceAfter = 0;
+                text.Measure();
+            }
+            else beneath = 0;
+            last.KeepWithNext = true;
+            made.Add(new GapFragment { Height = beneath, TrailingSpace = beneath, KeepWithNext = goesOn });
+        }
+        return true;
+    }
+
+    /// <summary>Notes the pieces of a block that is one of those that are to stay on one page.</summary>
+    internal static void NoteKept(Block block, List<Fragment> made, LayoutContext ctx)
+    {
+        if (block is KeptBlocks || !ctx.KeptIn.TryGetValue(block, out var kept)) return;
+        foreach (var f in made) foreach (object part in PiecesOf(f)) (ctx.KeptPieces ??= new(ReferenceEqualityComparer.Instance))[part] = kept;
+    }
+
+    /// <summary>What stays the same of a piece when it is divided between pages: its lines, its rows, its chart, or else itself. Space shows nothing.</summary>
+    internal static IEnumerable<object> PiecesOf(Fragment f) => f switch
+    {
+        GapFragment => [],
+        BorderedParagraphFragment text => text.Lines,
+        RowFragment { Source: { } row } => [row],
+        SpanGroupFragment group => group.Rows.SelectMany(PiecesOf),
+        ChartFragment chart => [chart.Block],
+        _ => [f],
+    };
 
     /// <summary>
     /// Ends a chain of blocks that are each kept with the next, when the block that ends it has been added, or
@@ -2371,7 +2502,13 @@ internal static partial class LayoutEngine
             case SideBySide side: return LayoutTable(side.AsTable(), width, ctx, style, parent);
             case TextFrame tf: return new List<Fragment> { LayoutFrame(tf, width, ctx, style, parent) };
             case TableOfContents toc: return LayoutToc(toc, width, ctx, style, parent);
+            // Only the text of a section has pages to look for room on.
+            case PageBreak { UnlessRoomFor: { } needed }: return ctx.InCell || ctx.InFurniture || double.IsPositiveInfinity(ctx.ImageRoom) ? [] : [new RoomFragment(needed)];
             case PageBreak: return new List<Fragment> { new GapFragment { IsPageBreak = true } };
+            case KeptBlocks kept:
+                var group = new KeptGroup(kept.Content, ctx.KeptIn.GetValueOrDefault(kept));
+                foreach (var one in kept.Content.BlockList) ctx.KeptIn[one] = group;
+                return LayoutBlocks(kept.Content.BlockList, width, ctx, style, parent, alignOverride, previous: previous);
             case Spacer s:
             {
                 // In a cell endless space is as tall as the paper: the row has a height that can be divided and drawn.
@@ -3327,6 +3464,7 @@ internal static partial class LayoutEngine
             }
             else if (p.ListMarker is { Length: > 0 })
             {
+                while (previous is KeptBlocks { Content.BlockList: [.., var inner] }) previous = inner;
                 // The list of the item before it, or a new one: never the one this item had where it was laid out before.
                 if (previous is not Paragraph { ListMarker.Length: > 0 } || !ctx.Lists.TryGetValue((parent, previous), out var list)) list = parent.AddChild("L");
                 ctx.Lists[(parent, p)] = list;

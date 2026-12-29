@@ -60,8 +60,9 @@ doc.Save("images.pdf");
   image with a `width` is never made smaller for this, nor is one that fits on a page with its heading:
   that moves to the next page with the heading. This too is in the PDF only, and the tag of the image
   has the size that is drawn.
-- Not kept with a picture: a caption beneath it, since an image has no `KeepWithNext`, and a heading
-  above a table whose first row holds the picture. Give such a picture a `width` that leaves the room.
+- An image has no `KeepWithNext`. To keep a caption beneath a picture on its page, add both to `section.AddKeepTogether()`
+  and give the picture a `width` that leaves the room: see [Keep blocks on one page](page-setup.md#start-a-new-page-and-keep-blocks-on-one-page).
+- Not kept with a picture: a heading above a table whose first row holds it. Give such a picture a `width` that leaves the room.
 - `altText` is what a screen reader says in place of the picture. Leave it out only for decoration, and give `""` for that in a document saved as [PDF/UA](accessibility.md#save-as-pdf-ua).
 - `AddImage` returns the image block, which has `Alignment`, `SpaceBefore` and `SpaceAfter`.
 

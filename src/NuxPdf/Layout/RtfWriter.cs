@@ -124,6 +124,7 @@ internal sealed class RtfWriter
             }
             else if (block is TextFrame frame) FindBookmarks(frame.Content.BlockList, inText);
             else if (block is SideBySide side) foreach (var box in side.BoxList) FindBookmarks(box.BlockList, inText);
+            else if (block is KeptBlocks kept) FindBookmarks(kept.Content.BlockList, inText);
             else if (block is Table table)
                 foreach (var row in table.RowList)
                     foreach (var cell in row.CellList) FindBookmarks(cell.BlockList, inText);
@@ -313,16 +314,17 @@ internal sealed class RtfWriter
 
     /// <summary>
     /// What follows \pard and says where a paragraph is: in the text, in a cell, in a table inside a cell, and so on. The
-    /// first paragraph of the text after a page break starts the new page itself.
+    /// first paragraph of the text after a page break starts the new page itself. What is to stay on one page says so too.
     /// </summary>
     private string Place(int depth)
     {
+        string keep = (_keepLines ? "\\keep" : "") + (_keepAll ? "\\keepn" : "");
         if (depth == 0 && _breakIsDue)
         {
             _breakIsDue = false;
-            return "\\pagebb";
+            return "\\pagebb" + keep;
         }
-        return depth switch { 0 => "", 1 => "\\intbl", _ => "\\intbl\\itap" + depth.ToString(CultureInfo.InvariantCulture) };
+        return depth switch { 0 => "", 1 => "\\intbl", _ => "\\intbl\\itap" + depth.ToString(CultureInfo.InvariantCulture) } + keep;
     }
 
     /// <summary>
@@ -374,6 +376,24 @@ internal sealed class RtfWriter
                 case TableOfContents toc:
                     sb.Append("\\pard").Append(Place(depth)).Append("{\\field\\flddirty{\\*\\fldinst TOC \\\\o \"1-").Append(toc.MaxLevel)
                       .Append("\" \\\\h \\\\u}{\\fldrslt Update this field to build the table of contents.}}").Append(end).Append('\n');
+                    break;
+                case KeptBlocks keeps:
+                {
+                    // All lines of its paragraphs stay together, and each block but the last with the next.
+                    var (lines, all) = (_keepLines, _keepAll);
+                    var inside = keeps.Content.BlockList;
+                    for (int k = 0; k < inside.Count; k++)
+                    {
+                        (_keepLines, _keepAll) = (true, all || k < inside.Count - 1);
+                        Blocks(sb, inside.GetRange(k, 1), style, width, depth, align, last && k == inside.Count - 1);
+                    }
+                    (_keepLines, _keepAll) = (lines, all);
+                    if (last && inside.Count == 0) sb.Append("\\pard").Append(Place(depth)).Append(end).Append('\n');
+                    break;
+                }
+                // RTF has no word for a page break that depends on the room.
+                case PageBreak { UnlessRoomFor: not null }:
+                    if (last) sb.Append("\\pard").Append(Place(depth)).Append(end).Append('\n');
                     break;
                 case PageBreak:
                     BreakPage(sb, depth);
@@ -450,6 +470,7 @@ internal sealed class RtfWriter
         sb.Append('}');
     }
 
+    private bool _keepLines, _keepAll; // the block being written is to stay on one page, and with the block after it
     private bool _carried;     // the paragraph being written has no text and follows one that is kept with the next
     private bool _pageIsEmpty; // nothing that takes room was written since the section or the page began
     private bool _firstPageIsBlank; // nothing but blank paragraphs, spacers and lines was written since a section began, for each but the first
@@ -521,6 +542,7 @@ internal sealed class RtfWriter
     private static bool TakesRoom(Block block) => block switch
     {
         PageBreak => false,
+        KeptBlocks kept => kept.Content.BlockList.Exists(TakesRoom),
         Spacer spacer => spacer.Height > 0.01,
         TextFrame frame => frame.Content.BlockList.Exists(IsLaidOut) || frame.Background != null || frame.Border != null,
         _ => IsLaidOut(block),
@@ -536,6 +558,7 @@ internal sealed class RtfWriter
         PageBreak or Spacer or HorizontalLine => true,
         Paragraph p => string.IsNullOrEmpty(p.ListMarker) && p.Inlines.TrueForAll(inline => inline.Kind == InlineKind.Text && string.IsNullOrWhiteSpace(inline.Text)),
         TextFrame frame => frame.Content.BlockList.TrueForAll(IsBlank),
+        KeptBlocks kept => kept.Content.BlockList.TrueForAll(IsBlank),
         Layout.Table or SideBySide => !IsLaidOut(block),
         _ => false,
     };
@@ -827,8 +850,8 @@ internal sealed class RtfWriter
             definition.Append("\\trowd\\trgaph").Append(Twips(t.CellPadding)).Append("\\trpaddl").Append(Twips(t.CellPadding)).Append("\\trpaddr").Append(Twips(t.CellPadding))
               .Append("\\trpaddt").Append(Twips(t.CellPadding)).Append("\\trpaddb").Append(Twips(t.CellPadding)).Append("\\trpaddfl3\\trpaddfr3\\trpaddft3\\trpaddfb3");
             if (r < headerRows) definition.Append("\\trhdr");
-            if (!t.AllowRowsToSplit) definition.Append("\\trkeep");
-            if (row.KeepWithNext && r + 1 < t.RowList.Count) definition.Append("\\trkeepfollow");
+            if (!t.AllowRowsToSplit || _keepLines) definition.Append("\\trkeep");
+            if ((row.KeepWithNext || _keepLines) && r + 1 < t.RowList.Count || _keepAll) definition.Append("\\trkeepfollow");
             // A negative row height is an exact one: the word processor keeps it whatever the content needs.
             if (row.ExactHeight is { } exact) definition.Append("\\trrh").Append(-Math.Max(1, Twips(exact)));
             else if (row.MinHeight > 0) definition.Append("\\trrh").Append(Twips(row.MinHeight));

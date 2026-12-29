@@ -69,6 +69,41 @@ public static class PageSetupSamples
         #endregion
     }
 
+    public static void BlocksThatStayTogether()
+    {
+        #region Sample: BlocksThatStayTogether
+        var doc = new Document { Title = "Hire agreement" };
+        var section = doc.AddSection();
+        section.AddHeading("Hire agreement");
+        for (int i = 1; i <= 24; i++) section.AddParagraph($"{i}. A term that both sides agree to.");
+
+        // A new page, unless this one has room for 200 points: the heading, the table and some text.
+        section.AddPageBreak(unlessRoomFor: 200);
+        section.AddHeading("What is hired", 2);
+        // A table with its title above and its note beneath, on one page.
+        var hired = section.AddKeepTogether();
+        hired.AddParagraph().AddBold("Table 1: The rooms");
+        var table = hired.AddTable();
+        table.AddHeaderRow("Room", "Seats");
+        table.AddRow("Hall", "120");
+        table.AddRow("Kitchen", "8");
+        hired.AddParagraph("Seats as the fire officer allows them.");
+        for (int i = 25; i <= 36; i++) section.AddParagraph($"{i}. Another term that both sides agree to.");
+
+        // The signatures are never on two pages.
+        var signatures = section.AddKeepTogether();
+        signatures.AddParagraph("Both sides have read this agreement.");
+        foreach (string who in new[] { "The owner", "The hirer" })
+        {
+            signatures.AddSpacer(30);
+            signatures.AddHorizontalLine();
+            signatures.AddParagraph($"{who}: place, date and signature");
+        }
+
+        doc.Save("hire-agreement.pdf");
+        #endregion
+    }
+
     public static void SectionsWithTheirOwnPageSetup()
     {
         #region Sample: SectionsWithTheirOwnPageSetup

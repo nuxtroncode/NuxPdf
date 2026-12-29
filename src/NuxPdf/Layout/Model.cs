@@ -223,7 +223,23 @@ public abstract class Block
 }
 
 /// <summary>Forces the content that follows onto a new page.</summary>
-public sealed class PageBreak : Block { }
+public sealed class PageBreak : Block
+{
+    /// <summary>
+    /// Null (the default) starts a new page in any case. A height in points starts one only where less than that is left on
+    /// the page for text. More than a page has room for counts as all of its room.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is below 0, larger than 2,147,483,647 or not a number.</exception>
+    public double? UnlessRoomFor { get => _unlessRoomFor; set => _unlessRoomFor = GivenNumber.Size(value, "The room that a page break looks for", nameof(value)); }
+    private double? _unlessRoomFor;
+}
+
+/// <summary>Blocks that stay on one page together, where a page has room for all of them (<see cref="BlockContainer.AddKeepTogether"/>).</summary>
+internal sealed class KeptBlocks : Block
+{
+    public BlockContainer Content { get; }
+    public KeptBlocks() => Content = new BlockContainer { ContentOf = this };
+}
 
 /// <summary>Empty vertical space.</summary>
 public sealed class Spacer : Block
@@ -1143,6 +1159,32 @@ public partial class BlockContainer
     internal BlockContainer? PartOf;
     internal Block? ContentOf;
 
+    /// <summary>Whether blocks that stay together are in it, or in a table or a box in it.</summary>
+    internal bool HoldsKeptBlocks => BlockList.Exists(static block => block is KeptBlocks || block is Table table && table.RowList.Exists(static row => row.HoldsKeptBlocks)
+        || block is SideBySide side && side.BoxList.Exists(static box => box.HoldsKeptBlocks));
+
+    /// <summary>How the text of the blocks begins, for a message: about 30 characters of the first paragraph with text, or of the first table's.</summary>
+    internal string FirstText()
+    {
+        const int length = 30;
+        foreach (var block in BlockList)
+        {
+            string text = block switch
+            {
+                Paragraph p => string.Join(' ', p.PlainText.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)),
+                Table t => t.FirstText(),
+                SideBySide side => side.AsTable().FirstText(),
+                KeptBlocks kept => kept.Content.FirstText(),
+                _ => "",
+            };
+            if (text.Length == 0) continue;
+            if (text.Length <= length || block is not Paragraph) return text;
+            int cut = char.IsHighSurrogate(text[length - 1]) ? length - 1 : length;
+            return text[..cut].TrimEnd() + "...";
+        }
+        return "";
+    }
+
     /// <summary>
     /// Adds a block that was made with its constructor and returns it, so that it can still be changed: <c>var line =
     /// section.Add(new HorizontalLine { SpaceAfter = 12 });</c>.
@@ -1525,8 +1567,34 @@ public partial class BlockContainer
     /// text frame alone is not empty where the frame has content, a background or a border: the text goes on after it
     /// on a new page. In a table cell, a text frame, a header or a footer it has no effect.
     /// </summary>
-    /// <returns>The page break. It has nothing to set.</returns>
+    /// <returns>The page break.</returns>
     public PageBreak AddPageBreak() => Add(new PageBreak());
+    /// <summary>
+    /// Starts a new page only where less than a height is left on this one, so that what follows has at least that much room. Put it
+    /// above a heading, not between the heading and its text. It does nothing in a table cell, a text frame, a header or a footer.
+    /// </summary>
+    /// <param name="unlessRoomFor">The height in points. More than a page has room for counts as all of its room.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The height is below 0, larger than 2,147,483,647 or not a number. Nothing is added.</exception>
+    public PageBreak AddPageBreak(double unlessRoomFor) => Add(new PageBreak { UnlessRoomFor = GivenNumber.Size(unlessRoomFor, "The room that a page break looks for", nameof(unlessRoomFor)) });
+    /// <summary>
+    /// Returns a place for blocks that stay on one page: what is added to it goes to the next page as a whole where it does not fit
+    /// on this one, with its footnotes and with a heading right above it. Where no page has room for all of it, it is laid out as if it
+    /// had been added without this, and <see cref="Document.Warnings"/> says so (<see cref="LayoutWarningKind.KeepTogetherDivided"/>).
+    /// In a table cell the same holds for the room of the cell. A text frame, a header and a footer are on one page in any case.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// // using NuxPdf; using NuxPdf.Layout;
+    /// var doc = new Document();
+    /// var section = doc.AddSection();
+    /// var signature = section.AddKeepTogether();
+    /// signature.AddParagraph("Both sides have read this agreement.");
+    /// signature.AddSpacer(40);
+    /// signature.AddParagraph("Place, date and signature");
+    /// doc.Save("agreement.pdf");
+    /// </code>
+    /// </example>
+    public BlockContainer AddKeepTogether() => Add(new KeptBlocks()).Content;
     /// <summary>
     /// Adds empty space of a height in points and returns it, to change its height. What does not fit at the bottom
     /// of a page is dropped.
@@ -1623,25 +1691,7 @@ public sealed class TextFrame : Block
     public TextFrame() => Content = new BlockContainer { ContentOf = this };
 
     /// <summary>How the text of the frame begins, for a message: about 30 characters of its first paragraph with text, or of its first table's.</summary>
-    internal string FirstText()
-    {
-        const int length = 30;
-        foreach (var block in Content.BlockList)
-        {
-            string text = block switch
-            {
-                Paragraph p => string.Join(' ', p.PlainText.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)),
-                Table t => t.FirstText(),
-                SideBySide side => side.AsTable().FirstText(),
-                _ => "",
-            };
-            if (text.Length == 0) continue;
-            if (text.Length <= length || block is Table or SideBySide) return text;
-            int cut = char.IsHighSurrogate(text[length - 1]) ? length - 1 : length;
-            return text[..cut].TrimEnd() + "...";
-        }
-        return "";
-    }
+    internal string FirstText() => Content.FirstText();
 
     /// <summary>
     /// Adds a paragraph to the frame and returns it. In the text "\n" starts a new line; "" makes a paragraph that
@@ -1848,6 +1898,8 @@ public sealed class TableRow
     public Collection<TableCell> Cells => _cells ?? Interlocked.CompareExchange(ref _cells, new(CellList), null) ?? _cells;
     private Collection<TableCell>? _cells;
     internal readonly List<TableCell> CellList = new();
+    /// <summary>Whether blocks that stay together are in a cell of it, or in a table or a box there.</summary>
+    internal bool HoldsKeptBlocks => CellList.Exists(static cell => cell.HoldsKeptBlocks);
     /// <summary>
     /// The color the cells of the row are filled with, apart from those with a <see cref="TableCell.Background"/> of
     /// their own; null, the default, for none.

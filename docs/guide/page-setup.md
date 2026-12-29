@@ -1,6 +1,6 @@
 ---
 title: Page size, margins, headers and footers
-description: Paper size, landscape pages, margins, headers and footers with page numbers, and sections with page numbers or a page setup of their own.
+description: Paper size, landscape, margins, headers and footers with page numbers, blocks kept on one page, sections with a page setup of their own.
 order: 40
 ---
 
@@ -125,6 +125,58 @@ doc.Save("delivery-notes.pdf");
   Pages that you remove from, insert into or import into the rendered file afterwards do not change these labels, so
   they no longer match the numbers on the pages: see [Remove and move pages](existing-pdfs.md#remove-and-move-pages).
 - Nothing is merged, so the file keeps its tags for screen readers, its bookmarks and its links.
+
+## Start a new page, and keep blocks on one page
+
+```csharp sample=BlocksThatStayTogether
+using NuxPdf;
+using NuxPdf.Layout;
+
+var doc = new Document { Title = "Hire agreement" };
+var section = doc.AddSection();
+section.AddHeading("Hire agreement");
+for (int i = 1; i <= 24; i++) section.AddParagraph($"{i}. A term that both sides agree to.");
+
+// A new page, unless this one has room for 200 points: the heading, the table and some text.
+section.AddPageBreak(unlessRoomFor: 200);
+section.AddHeading("What is hired", 2);
+// A table with its title above and its note beneath, on one page.
+var hired = section.AddKeepTogether();
+hired.AddParagraph().AddBold("Table 1: The rooms");
+var table = hired.AddTable();
+table.AddHeaderRow("Room", "Seats");
+table.AddRow("Hall", "120");
+table.AddRow("Kitchen", "8");
+hired.AddParagraph("Seats as the fire officer allows them.");
+for (int i = 25; i <= 36; i++) section.AddParagraph($"{i}. Another term that both sides agree to.");
+
+// The signatures are never on two pages.
+var signatures = section.AddKeepTogether();
+signatures.AddParagraph("Both sides have read this agreement.");
+foreach (string who in new[] { "The owner", "The hirer" })
+{
+    signatures.AddSpacer(30);
+    signatures.AddHorizontalLine();
+    signatures.AddParagraph($"{who}: place, date and signature");
+}
+
+doc.Save("hire-agreement.pdf");
+```
+
+- `AddPageBreak()` always starts a new page. `AddPageBreak(unlessRoomFor: 200)` starts one only where less than 200 points are
+  left for text, without the room that footnotes take. Put it above a heading, not between the heading and its text. More
+  than a page has room for counts as a whole page. It does nothing in a table cell, a text frame, a header or a footer.
+- `AddKeepTogether()` returns a place to add blocks to, as a section is one: text, headings, tables, pictures, another
+  `AddKeepTogether()`. They go to the next page together where they do not all fit on this one. A heading right above them goes along, and so
+  do their footnotes. The space under the last of them needs no room.
+- **Blocks that no page has room for** are laid out as if you had added them without it, and `doc.Warnings` has a warning of
+  the kind `KeepTogetherDivided` with the page they start on. So are blocks with a page break in the middle of them. Keep a table with its title and
+  its note together where the table is short; a table that can grow longer than a page has `KeepWithNext` on its rows for the same
+  purpose: see [Keep rows together](tables.md#keep-rows-together).
+- In a table cell, blocks stay together in a row that is divided between pages (`AllowRowsToSplit`), as far as the cell has
+  room for them on one page. In a header, a footer and a text frame, which are never divided, it changes nothing.
+- A table with rows for sums [carried forward](tables.md#carried-forward-brought-forward) cannot be in it: saving throws
+  `InvalidOperationException`.
 
 ## Sections with a page setup of their own
 
