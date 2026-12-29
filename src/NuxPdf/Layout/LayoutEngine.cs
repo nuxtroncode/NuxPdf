@@ -57,7 +57,7 @@ internal sealed class LayoutContext
     private LayoutContext? _again;
     /// <summary>What a paragraph with a page number needs to be laid out again when it is drawn. It does not hold what else this pass found.</summary>
     public LayoutContext Again => _again is { } again && again.PageCount == PageCount && again.FileCount == FileCount && again.Run == Run && ReferenceEquals(again.Carried, Carried) ? again
-        : _again = new LayoutContext { PageCount = PageCount, FileCount = FileCount, Run = Run, Format = Format, PassesBefore = PassesBefore, Carried = Carried, KnownPages = KnownPages, Document = Document, NoteStyle = NoteStyle, InCell = true };
+        : _again = new LayoutContext { PageCount = PageCount, FileCount = FileCount, Run = Run, Format = Format, PassesBefore = PassesBefore, Carried = Carried, KnownPages = KnownPages, Document = Document, InCell = true };
     /// <summary>The sections whose header and footer leave no room for the text.</summary>
     public readonly HashSet<Section> WithoutRoom = new();
     /// <summary>The blocks of headers and footers that are the same on every page, laid out for a run and its page count; in a section of <see cref="WithoutRoom"/> as one piece, for all runs alike (0).</summary>
@@ -101,6 +101,12 @@ internal sealed class LayoutContext
     public Dictionary<object, KeptGroup>? KeptPieces;
     /// <summary>The group that each block of one is in.</summary>
     public readonly Dictionary<Block, KeptGroup> KeptIn = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    /// The block that each piece is of, where the layout is told or shown (<see cref="LayoutReport"/>); else null. Not in the piece, for the same reason.
+    /// Beside the piece itself what stays the same of it when it is divided is noted (<see cref="LayoutEngine.PiecesOf"/>). What is in the cells of a table is left out.
+    /// </summary>
+    public Dictionary<object, PlacedBlock>? Placed;
 
     private List<(Paragraph Heading, int Level, bool Inside, int Run)>? _headings;
     /// <summary>The number of the last page of each run of sections that are numbered on, as this pass guesses it.</summary>
@@ -230,7 +236,8 @@ internal sealed class RenderContext
     public required PdfDocument Pdf;
     public bool Tagged;
     public readonly Dictionary<object, (PdfPage Page, double Top)> Targets = new();
-    public readonly List<(PdfPage.PendingLink Link, object Target, int PageNumber)> PendingLinks = new();
+    /// <summary>The links and page references to what is in the document. Of a reference that a shortened text leaves out there is no link.</summary>
+    public readonly List<(PdfPage.PendingLink? Link, object Target, int PageNumber)> PendingLinks = new();
     /// <summary>
     /// The links in the headers and footers of a tagged document, page by page, with the words each begins with as the program
     /// gave them: the same on every line and every page of the link.
@@ -578,6 +585,9 @@ internal sealed class StackFragment : Fragment
 
     public override IEnumerable<object> Anchors => _pieces.SelectMany(piece => piece.Anchors);
 
+    /// <summary>The pieces, each with its place.</summary>
+    public IEnumerable<(Fragment Piece, double X, double Y)> Placed(double x, double y) => TableRowsFragment.From(_pieces, 0, x, y);
+
     // The first time all of it is drawn, so that every warning about it is given. After that a line of text that is
     // wholly off the paper is left out: a header can be many times longer than its page. Only a line is: a table
     // row can hold a cell that reaches over the rows beneath it, or a frame, which has a place of its own on the page.
@@ -654,6 +664,8 @@ internal abstract class PictureFragment : Fragment
 internal sealed class ImageFragment : PictureFragment
 {
     public required PdfImage Image;
+    /// <summary>It has a description, so it is no decoration.</summary>
+    public bool Described;
     protected override void Show(PdfGraphics g, double x, double y, RenderContext? rc) => g.DrawImage(Image, x, y, W, H);
 }
 
@@ -727,8 +739,8 @@ internal sealed class FrameFragment : Fragment
     public PdfColor? Background;
     public PdfPen? Border;
     public List<Fragment> Children = new();
-    /// <summary>The frame in the document, where it has a height of its own; else null.</summary>
-    public TextFrame? Sized;
+    /// <summary>The frame in the document.</summary>
+    public required TextFrame Source;
     // What it is in, kept where it is drawn later than the cell it was added to.
     private string? _within;
 
@@ -751,6 +763,19 @@ internal sealed class FrameFragment : Fragment
                     bottom = Math.Max(bottom, cy - c.TrailingSpace);
             }
             return bottom;
+        }
+    }
+
+    /// <summary>What is in it, each with its place on the page.</summary>
+    public IEnumerable<(Fragment Piece, double X, double Y)> Placed()
+    {
+        double y = Y + Padding;
+        for (int i = 0; i < Children.Count; i++)
+        {
+            if (Children[i].IsPageBreak) continue;
+            if (i > 0) y += Children[i].TopSpace;
+            yield return (Children[i], X + LayoutEngine.SidePadding(Padding, W), y);
+            y += Children[i].Height;
         }
     }
 
@@ -789,7 +814,9 @@ internal sealed class FrameFragment : Fragment
             cy += c.Height;
         }
         if (rc != null) (rc.Container, rc.ContentEnd, rc.TextOffPaper) = (around, end, off);
-        if (rc != null && Sized != null && ContentBottom is var bottom && bottom > Y + H + 0.01) Warn(rc, Sized, bottom, g.Page.Height);
+        if (rc is null) return;
+        if (Source.Height != null && ContentBottom is var bottom && bottom > Y + H + 0.01) Warn(rc, Source, bottom, g.Page.Height);
+        if (OffPaper.Of(this, g.Page.Width, g.Page.Height, rc.PageBottom) is { Any: true } lost) Warn(rc, lost);
     }
 
     /// <summary>Records that the content ends at <paramref name="bottom"/>, beneath the bottom edge of the frame.</summary>
@@ -797,6 +824,37 @@ internal sealed class FrameFragment : Fragment
     {
         // Rounded up, so that the height named is enough.
         double enough = Math.Ceiling((bottom - Y + Padding) * 100 - 0.0001) / 100;
+        bool off = bottom > paper + 0.01;
+        rc.Warn(LayoutWarningKind.TextFrameTooSmall, frame, page =>
+            $"{Named(rc, page)} has a height of {RowFragment.Points(H)} points and its content needs {RowFragment.Points(enough)}, " +
+            $"so the content runs past the bottom edge of the frame{(off ? " and off the page" : "")}: it is not cut off and not carried on to another page. " +
+            (off ? "Shorten the content or place the frame higher; what is in the text of a section, and not in a frame, goes on to the next page."
+                : $"Set {nameof(TextFrame)}.{nameof(TextFrame.Height)} to {RowFragment.Points(enough)} or more, or to null for a frame as tall as its content."));
+    }
+
+    /// <summary>Records that something in the frame is off the paper, and at which edges.</summary>
+    private void Warn(RenderContext rc, OffPaper.Edges off)
+    {
+        // The warning about a frame that is too low says that its content runs off the page.
+        if (rc.Warned(LayoutWarningKind.TextFrameTooSmall, Source)) off.Bottom = 0;
+        if (!off.Any) return;
+        rc.Warn(LayoutWarningKind.ContentClipped, Source, page =>
+            $"{Named(rc, page)} runs {string.Join(" and ", off.Named().Select(at => $"{LayoutReport.Whole(at.Points)} {(at.Points < 1.5 ? "point" : "points")} off the {at.Edge} edge"))} of the paper, so not all of its content can be seen. Give it {string.Join(" and ", Remedies())}.");
+
+        IEnumerable<string> Remedies()
+        {
+            if (off.Left > 0 && off.Right > 0) yield return $"a smaller {nameof(TextFrame.Width)}";
+            else if (off.Right > 0) yield return $"a smaller {nameof(TextFrame.Left)} or {nameof(TextFrame.Width)}";
+            else if (off.Left > 0) yield return $"a larger {nameof(TextFrame.Left)}";
+            if (off.Top > 0 && off.Bottom > 0) yield return "less content";
+            else if (off.Bottom > 0) yield return $"a smaller {nameof(TextFrame.Top)} or less content";
+            else if (off.Top > 0) yield return $"a larger {nameof(TextFrame.Top)}";
+        }
+    }
+
+    /// <summary>The start of a warning about this frame, enough to find it: what it is in, the page and how its text begins.</summary>
+    private string Named(RenderContext rc, int page)
+    {
         string where = _within switch
         {
             null => rc.Furniture switch { "Header" => "the header", "Footer" => "the footer", _ => "the text of a section" },
@@ -804,13 +862,8 @@ internal sealed class FrameFragment : Fragment
             LayoutEngine.InBox => LayoutEngine.InBox,
             _ => "a table cell",
         };
-        string text = frame.FirstText();
-        bool off = bottom > paper + 0.01;
-        rc.Warn(LayoutWarningKind.TextFrameTooSmall, frame, page =>
-            $"A text frame in {where} on page {page}{(text.Length == 0 ? "" : $", the frame that begins \"{text}\",")} has a height of {RowFragment.Points(H)} points and its content needs {RowFragment.Points(enough)}, " +
-            $"so the content runs past the bottom edge of the frame{(off ? " and off the page" : "")}: it is not cut off and not carried on to another page. " +
-            (off ? "Shorten the content or place the frame higher; what is in the text of a section, and not in a frame, goes on to the next page."
-                : $"Set {nameof(TextFrame)}.{nameof(TextFrame.Height)} to {RowFragment.Points(enough)} or more, or to null for a frame as tall as its content."));
+        string text = Source.FirstText();
+        return $"A text frame in {where} on page {page}" + (text.Length == 0 ? "" : $", the frame that begins \"{text}\",");
     }
 }
 
@@ -1097,9 +1150,10 @@ internal sealed class LineFragment : Fragment
             if (first is ShortenedPiece end)
             {
                 g.Tag(Tag);
+                if (rc != null) foreach (var pc in end.LeftOut) if (pc.Target != null) rc.PendingLinks.Add((null, pc.Target, rc.PageNumber));
                 g.DrawReplacedString(end.Text, end.Actual, end.Font, end.Style.Color, x + end.X, y + Baseline);
                 rc?.Warn(LayoutWarningKind.TextShortened, end.Of, page =>
-                    $"The text on page {page} that begins \"{PdfForm.Cut(end.Of.PlainText)}\" has more lines than it may have, so it was shortened and ends with \"{end.Text}\". Give it more {nameof(Paragraph.MaxLines)}, more width or a smaller size to show all of it.");
+                    $"The text on page {page} that begins \"{PdfForm.Cut(end.Of.PlainText)}\" has more lines than it may have, so it was shortened and ends with \"{end.Text}\", though all of it is still in the file. Give it more {nameof(Paragraph.MaxLines)}, more width or a smaller size to show all of it.");
                 i++;
                 continue;
             }
@@ -1332,6 +1386,10 @@ internal sealed class BorderedParagraphFragment : Fragment
 
     private PdfPen? TopPen => StartsParagraph ? Top : null;
     private PdfPen? BottomPen => EndsParagraph ? Bottom : null;
+    /// <summary>Whether this part has a border line.</summary>
+    public bool HasBorder => (Left ?? Right ?? TopPen ?? BottomPen) != null;
+    /// <summary>The border lines this part has.</summary>
+    public Borders Shown => new() { Left = Left, Top = TopPen, Right = Right, Bottom = BottomPen };
     private double TopRoom => StartsParagraph ? TopInset : 0;
     private double BottomRoom => EndsParagraph ? BottomInset : 0;
 
@@ -1344,6 +1402,17 @@ internal sealed class BorderedParagraphFragment : Fragment
 
     /// <summary>How far beneath the top of the part its last line starts.</summary>
     public double LastLineTop => Lines.Count == 0 ? 0 : TopRoom + HeightOfLines(0) - Lines[^1].Height;
+
+    /// <summary>The lines, each with its top.</summary>
+    public IEnumerable<(LineFragment Line, double Top)> Placed(double y)
+    {
+        y += TopRoom;
+        foreach (var line in Lines)
+        {
+            yield return (line, y);
+            y += line.Height;
+        }
+    }
 
     private double HeightOfLines(double sum)
     {
@@ -2243,6 +2312,14 @@ internal sealed class RowFragment : TableRowsFragment
     private double ContentTop(CellBox c, double y, RenderContext? rc) =>
         y + Padding + c.Padding + StartOf(c, ((InGroup ? rc?.PageBottom : rc?.ContentEnd) ?? double.PositiveInfinity) - y);
 
+    /// <summary>What is in the cells, each with its place, where the room for joined rows ends at <paramref name="end"/>.</summary>
+    internal IEnumerable<(CellBox Cell, Fragment Piece, double X, double Y)> Contents(double x, double y, double end)
+    {
+        foreach (var c in Cells)
+            foreach (var (piece, px, py) in From(c.Content, 0, x + c.X + LayoutEngine.SidePadding(Padding + c.Padding, c.Width), y + Padding + c.Padding + StartOf(c, end - y)))
+                yield return (c, piece, px, py);
+    }
+
     public override void Draw(PdfGraphics g, double x, double y, RenderContext? rc)
     {
         bool tagged = rc?.Tagged == true;
@@ -2319,10 +2396,10 @@ internal static partial class LayoutEngine
             bool together = false;
             if (blocks[i] is KeptBlocks && ctx.InCell && !ctx.InFurniture)
             {
-                double room = ctx.ImageRoom - ctx.ImageAbove - ctx.PaddingBeneath - NotesOf(made);
-                together = KeepTogether(made, room - KeptAbove());
+                double room = ctx.ImageRoom - ctx.ImageAbove - ctx.PaddingBeneath;
+                together = KeepTogether(made, room - KeptAbove() - NotesOf([.. result.Skip(result.FindLastIndex(static f => !f.KeepWithNext || f.IsPageBreak) + 1), .. made]));
                 // Beneath others that end with a heading they part from these where the cell has no room for both.
-                if (!together && groupEnd == result.Count - 1 && KeepTogether(made, room)) (together, result[^1].KeepWithNext) = (true, false);
+                if (!together && groupEnd == result.Count - 1 && KeepTogether(made, room - NotesOf(made))) (together, result[^1].KeepWithNext) = (true, false);
             }
             NoteKept(blocks[i], made, ctx);
             if (result.Count > 0 && result[^1].KeepWithNext) Carry(made, ctx.ImageRoom);
@@ -2521,6 +2598,14 @@ internal static partial class LayoutEngine
 
     public static List<Fragment> LayoutBlock(Block block, double width, LayoutContext ctx, ResolvedStyle style, PdfStructureElement? parent, Block? previous, TextAlignment? alignOverride = null)
     {
+        var made = LayoutAny(block, width, ctx, style, parent, previous, alignOverride);
+        if (ctx.Placed is { } placed && block is not KeptBlocks && new PlacedBlock(block) is var of)
+            foreach (var piece in made) foreach (object part in PiecesOf(piece).Prepend(piece)) placed[part] = of;
+        return made;
+    }
+
+    private static List<Fragment> LayoutAny(Block block, double width, LayoutContext ctx, ResolvedStyle style, PdfStructureElement? parent, Block? previous, TextAlignment? alignOverride)
+    {
         if (!ctx.Tagged) parent = null;
         switch (block)
         {
@@ -2566,7 +2651,7 @@ internal static partial class LayoutEngine
                 var (w, h) = im.SizeIn(width);
                 double fitting = FittingHeight(h, im.MakesRoom, out bool shrunk);
                 if (fitting != h) (w, h) = (im.Image.WidthAt(fitting), fitting);
-                return Picture(new ImageFragment { Image = im.Image, Unexplained = im.AltText is null, Shrunk = shrunk, W = w, H = h }, im.Alignment, im.SpaceBefore, im.SpaceAfter, string.IsNullOrWhiteSpace(im.AltText) ? null : im.AltText);
+                return Picture(new ImageFragment { Image = im.Image, Unexplained = im.AltText is null, Described = !string.IsNullOrWhiteSpace(im.AltText), Shrunk = shrunk, W = w, H = h }, im.Alignment, im.SpaceBefore, im.SpaceAfter, string.IsNullOrWhiteSpace(im.AltText) ? null : im.AltText);
             }
             case QrCodeBlock qr:
             {
@@ -2664,7 +2749,7 @@ internal static partial class LayoutEngine
         double content = 0;
         for (int i = 0; i < children.Count; i++) content += (i > 0 ? children[i].TopSpace : 0) + children[i].Height;
         if (children.Count > 0) content -= children[^1].TrailingSpace;
-        return new FrameFragment { X = x, Y = y, W = w, H = tf.Height ?? content + 2 * pad, Padding = pad, Background = tf.Background, Border = tf.Border, Children = children, Sized = tf.Height is null ? null : tf };
+        return new FrameFragment { X = x, Y = y, W = w, H = tf.Height ?? content + 2 * pad, Padding = pad, Background = tf.Background, Border = tf.Border, Children = children, Source = tf };
     }
 
     // ---- table of contents ----------------------------------------------------------------
@@ -3568,13 +3653,14 @@ internal static partial class LayoutEngine
             FinishLine(true);
 
             Piece CommaOf(Piece mark) => new() { Text = ",", Style = mark.Style, Font = mark.Font, Width = mark.Font.MeasureWidth(",") };
-            // "1,250…" for 1,250,000 would be another number, and so would "xv…" for page xviii.
+            // "1,250…" for 1,250,000 would be another number, "2027…" for 2027-06-30 another date, and "xv…" for xviii another page.
             bool InsideNumber()
             {
                 if (kept[^1].OfNumber && leftOut is [{ OfNumber: true }, ..]) return true;
-                string text = kept[^1].Text, next = string.Concat(leftOut.Take(3).Select(static pc => pc.Text));
-                return text.Length > 0 && char.IsAsciiDigit(text[^1])
-                    && next is [>= '0' and <= '9', ..] or ['.' or ',' or ' ' or '\'' or '\u2019' or '\u00A0' or '\u202F', >= '0' and <= '9', ..];
+                const string joins = " .,:/'-\u2019\u00A0\u202F\u2010\u2011\u2012\u2013\u2212";
+                string text = string.Concat(kept.TakeLast(3).Select(static pc => pc.Text)), next = string.Concat(leftOut.Take(3).Select(static pc => pc.Text));
+                ReadOnlySpan<char> before = text.AsSpan().TrimEnd(joins), after = next.AsSpan().TrimStart(joins);
+                return text.Length - before.Length + next.Length - after.Length <= 1 && before is [.., >= '0' and <= '9'] && after is [>= '0' and <= '9', ..];
             }
         }
 
@@ -3903,7 +3989,8 @@ internal static partial class LayoutEngine
                 {
                     var align = cell.AlignmentIn(columns[col]);
                     double room = ctx.ImageRoom;
-                    var (inCell, most) = (ctx.InCell, ctx.MaxLinesInCell);
+                    var (inCell, most, placed) = (ctx.InCell, ctx.MaxLinesInCell, ctx.Placed);
+                    if (t.Boxes is null) ctx.Placed = null;
                     int cuts = ctx.CutWords?.Count ?? 0;
                     (ctx.InCell, ctx.MaxLinesInCell) = (true, columns[col].MaxLines);
                     // What runs over beneath the image is blank: only the padding above it takes from its room. A box shows its end.
@@ -3914,7 +4001,7 @@ internal static partial class LayoutEngine
                     ctx.ImageAbove -= underHeaders;
                     ctx.PaddingBeneath -= t.CellPadding;
                     ctx.ImageRoom = room;
-                    (ctx.InCell, ctx.MaxLinesInCell) = (inCell, most);
+                    (ctx.InCell, ctx.MaxLinesInCell, ctx.Placed) = (inCell, most, placed);
                     if (ctx.CutWords is { } words && words.Count > cuts) TakeCuts(box, span, words, cuts);
                 }
                 box.ContentHeight = RowFragment.ContentHeightOf(box.Content);

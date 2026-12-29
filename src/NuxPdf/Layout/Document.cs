@@ -125,7 +125,25 @@ public sealed class Document
     private PdfUALevel _pdfUA;
 
     /// <summary>
-    /// What went wrong, without stopping it, the last time the document was laid out by <see cref="Render"/> or
+    /// Draws a frame around every block with its name, and one around the room for the text, over the finished pages of the PDF: to see why a page looks as it
+    /// does. The default is false. The blocks stand where they stand without it. Set it while you work on a document, not for a file that is sent.
+    /// </summary>
+    public bool ShowLayout { get; set; }
+
+    /// <summary>
+    /// Lays the document out and tells what stands on which page and where, without writing a file: as objects, and as short text
+    /// (<see cref="LayoutReport.ToString"/>) for whoever cannot look at the pages, such as an AI assistant. <see cref="Warnings"/> is set as by
+    /// <see cref="Render"/>, and the same exceptions are thrown.
+    /// </summary>
+    public LayoutReport GetLayout()
+    {
+        var report = new LayoutReport();
+        RenderFor(report);
+        return report;
+    }
+
+    /// <summary>
+    /// What went wrong, without stopping it, the last time the document was laid out by <see cref="Render"/>, <see cref="GetLayout"/> or
     /// one of the Save methods: content that was cut off, for one. The list is empty when nothing did, and before
     /// the document has been laid out. The warnings are in the order of the pages. A warning is given once, also
     /// for something that is drawn again on later pages, as a header row is. <see cref="ToRtf"/> does no layout
@@ -463,7 +481,7 @@ public sealed class Document
     }
 
     // The header of a first page and the footer of a last one, a letterhead and terms, are there once: they are tagged and read as the text is.
-    private const string ReadHeader = "+Header", ReadFooter = "+Footer";
+    internal const string ReadHeader = "+Header", ReadFooter = "+Footer";
 
     /// <summary>
     /// The height the text of a section gets on a page with this much room between its margins, where the header and
@@ -619,22 +637,25 @@ public sealed class Document
     /// <exception cref="PdfNotSupportedException">
     /// A font file that was registered in a <see cref="PdfFontCollection"/> is damaged by the time its font is first used.
     /// </exception>
-    public PdfDocument Render()
+    public PdfDocument Render() => RenderFor(ShowLayout ? new LayoutReport() : null);
+
+    private PdfDocument RenderFor(LayoutReport? report)
     {
         // The warnings of this run. They take the place of those of the run before when this one ends, and not
         // before, so that another thread never reads an empty list while this one works.
         IReadOnlyList<LayoutWarning> warnings = Array.Empty<LayoutWarning>();
         try
         {
-            return RenderAndCollect(out warnings);
+            return RenderAndCollect(report, out warnings);
         }
         finally
         {
             _warnings = warnings;
+            report?.End(warnings);
         }
     }
 
-    private PdfDocument RenderAndCollect(out IReadOnlyList<LayoutWarning> warnings)
+    private PdfDocument RenderAndCollect(LayoutReport? report, out IReadOnlyList<LayoutWarning> warnings)
     {
         warnings = Array.Empty<LayoutWarning>();
         bool notes = ContentNesting.Check(this);
@@ -666,6 +687,7 @@ public sealed class Document
         List<PageRecord>? pages;
         Dictionary<LineFragment, CutWord>? cutLines;
         Dictionary<object, KeptGroup>? kept;
+        Dictionary<object, PlacedBlock>? placed;
         for (int attempt = 0; ; attempt++)
         {
             var ctx = new LayoutContext { KnownPages = known, PageCounts = guess, Formats = formats, PassesBefore = before, Document = this, Tagged = tagged, HasNotes = notes, NoteStyle = style with { Size = style.Size * Footnote.Scale } };
@@ -674,6 +696,7 @@ public sealed class Document
             // One by one: a tuple would hold them on in a place of its own.
             cutLines = null;
             kept = null;
+            ctx.Placed = placed = report is null ? null : new(ReferenceEqualityComparer.Instance);
             pages = Paginate(ctx, guess, style, root, out landed, out counts);
             cutLines = ctx.CutLines;
             kept = ctx.KeptPieces;
@@ -746,6 +769,7 @@ public sealed class Document
                 fragment.Draw(g, x, y, rc);
                 if (wrap) g.EndMarkedContent();
             }
+            if (report?.Add(record, placed!, this) is { } shown && ShowLayout) report.Draw(g, shown, tagged);
         }
         // Headers and footers are decoration, and their text has no tag. A link must have one all the same (ISO 14289-1, 7.18.5),
         // so the links follow the content of the document, each once for all the pages it is on: nobody hears them on every page.
@@ -794,7 +818,7 @@ public sealed class Document
         }
         foreach (var (link, target, onPage) in rc.PendingLinks)
         {
-            if (rc.Targets.TryGetValue(target, out var where)) link.SetTarget(where.Page, Math.Max(0, where.Top - 4));
+            if (rc.Targets.TryGetValue(target, out var where)) link?.SetTarget(where.Page, Math.Max(0, where.Top - 4));
             else if (target is string name && missing.Add(name))
                 unknown.Add(new LayoutWarning(LayoutWarningKind.MissingBookmark,
                     $"Text on page {onPage} refers to the bookmark \"{name}\", and no paragraph of the document that is shown has that bookmark, so a link to it leads nowhere and a page reference shows 0.", onPage, null));
@@ -866,6 +890,7 @@ public sealed class Document
             ctx.NoteWidth = contentWidth;
             double runEnd = 0; // where what the fragment being placed is kept with ends
             double carriedRoom = 0; // what the row being placed leaves beneath it for a carried forward row
+            PlacedBlock? placing = null; // the block being placed, where ctx.Placed asks for it
 
             // Whether a fragment fills a page because an image in it was made smaller to do so. It is treated as
             // what is taller than a page, which it was: blank space that stands alone above it is dropped, and blank
@@ -883,6 +908,7 @@ public sealed class Document
                     if (page.Over == 0) page.Over = over;
                 }
                 page.Items.Add((f, left, y, artifact));
+                if (placing != null) ctx.Placed![f] = placing;
                 if (artifact is null && foot.InUse) foot.Add(foot.NotesOf(f), Math.Max(end, runEnd), page.PageNumber);
                 if (artifact is null) foreach (var key in f.Anchors) Land(key);
                 // A page number in a header row is laid out with room for that of the last page the row is repeated on, the widest.
@@ -1044,7 +1070,7 @@ public sealed class Document
                 var fragments = LayoutEngine.LayoutBlock(blocks[b], contentWidth, ctx, style, root, b > 0 ? blocks[b - 1] : null);
                 ctx.ImageRoom = bottom - top;
                 ctx.ImageAbove = 0;
-                if (blocks[b] is KeptBlocks && !LayoutEngine.KeepTogether(fragments, RoomForGroup() - (foot.InUse ? foot.Alone(foot.NotesOf(fragments, 0, fragments.Count - 1), goesOn: true) : 0)))
+                if (blocks[b] is KeptBlocks && !LayoutEngine.KeepTogether(fragments, RoomForGroup() - (foot.InUse ? foot.Alone(foot.NotesOf(fragments, 0, fragments.Count - 1)) : 0)))
                 {
                     TakeApart(b);
                     return Layout(b, keep);
@@ -1518,6 +1544,7 @@ public sealed class Document
             for (int b = 0; b < blocks.Count; b++)
             {
                 var fragments = Layout(b, keep: false);
+                if (ctx.Placed != null) placing = blocks[b] is KeptBlocks ? null : new PlacedBlock(blocks[b]); // of kept blocks each has its own already
                 if (fragments.Count > 0 && !fragments[^1].StartsHeading && !fragments[^1].Carried) headingsApart = false;
                 (double Height, Fragment? Last, bool Links, bool Long, List<LaidOutNote> Notes)? nextStart = null;
                 bool laidOutAgain = false, placedAny = false, wentOn = false;
@@ -1572,8 +1599,9 @@ public sealed class Document
                         run += nextStart.Value.Height;
                         last = nextStart.Value.Last;
                         inLong = nextStart.Value.Long || inLongChain && nextStart.Value.Links;
-                        // A heading at the end of blocks that stay together stays with what follows them only where a page has room for all of that.
-                        if (together && (inLong || run + foot.Alone([.. foot.NotesOfKept(fragments, i), .. nextStart.Value.Notes], goesOn: true) > RoomForGroup() + 0.01))
+                        // A heading at the end of blocks that stay together stays with what follows them only where a page has room for all of that,
+                        // and for what a row needs beyond its least height to start.
+                        if (together && (inLong || run + MoreToStart(last, RoomForGroup() - run) + foot.Alone([.. foot.NotesOfKept(fragments, i), .. nextStart.Value.Notes]) > RoomForGroup() + 0.01))
                         {
                             fragments[^1].KeepWithNext = endsKept[b] = false;
                             i--;
@@ -1682,7 +1710,7 @@ public sealed class Document
                     else if (atTop ? HasRoomAhead(withNotes) : moves)
                     {
                         // Page-number fields inside the block must reflect the page it actually lands on.
-                        if (!placedAny && (atTop ? !wentOn : i == 0 && !laidOutAgain))
+                        if (!placedAny && (atTop ? !wentOn : !laidOutAgain))
                         {
                             NewPageWith(withNotes);
                             wentOn |= atTop;
@@ -1701,7 +1729,7 @@ public sealed class Document
                     else if (atTop && (foot.PutsOff(f, y + needed) || i == 0 && foot.PutsOff(f, double.PositiveInfinity) && RowBeneathHeader(fragments) > 0))
                     {
                         NewPage();
-                        if (i == 0 && !placedAny) fragments = Layout(b, keep: false);
+                        if (!placedAny && (i == 0 || together)) fragments = Layout(b, keep: false);
                         i--;
                         continue;
                     }

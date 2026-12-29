@@ -137,6 +137,11 @@ doc.Save("frames.pdf");
   warning of the kind `TextFrameTooSmall`, with the page, how the text of the frame begins, the height it has
   and the height it needs. Content that reaches into the padding at the bottom,
   but not past the edge, gives none.
+- What is off the paper cannot be seen. `doc.Warnings` then has a warning of the kind `ContentClipped`, with the page, how the
+  text of the frame begins, and how far it runs off which edge. It is given for words, charts, codes and form
+  fields. A background, a border or a line may run over the edge without one, and so may a picture that has no
+  `altText`, goes over by no more than a quarter of an inch, or reaches across the whole page: they are often meant so. A picture that is off
+  the paper altogether always gives one.
 - A frame in a header or footer is repeated on every page.
 
 ## One page with its text in the middle
@@ -183,5 +188,4 @@ doc.Save("attendance.pdf");
 ## Not supported
 
 - Text does not flow around a frame, and content that is taller than a frame is not carried on to the
-  next page. A frame without a `Height` whose content runs off the paper is not warned about, and nor is a frame
-  that is placed off the paper.
+  next page.

@@ -763,10 +763,10 @@ Row 3 (header rows counted) of a table in the text of a section on page 1, the r
   the start fits, tables that are too wide, columns without room, references to a bookmark that does not
   exist, [footnotes](text-and-paragraphs.md#footnotes) without room on the page of their number, characters a font cannot show, [text written from right to
   left](fonts.md#text-written-from-right-to-left), text frames that are [too low for their
-  content](labels-and-fixed-positions.md#boxes-at-fixed-positions), and a [header or footer that is too
-  tall](page-setup.md#headers-footers-and-page-numbers). Other content that does not fit, such as a picture
-  too tall for the page in a text frame without a height, a header or a footer, is not reported. In the text and in a table
-  cell such a picture is [made smaller](images.md).
+  content](labels-and-fixed-positions.md#boxes-at-fixed-positions) or run off the paper, a [header or footer that is too
+  tall](page-setup.md#headers-footers-and-page-numbers), text that was shortened, and blocks that were to stay together and
+  did not. A picture that is too tall for the page is reported in a text frame only where it is lost for a reader, and not in a
+  header or a footer. In the text and in a table cell such a picture is [made smaller](images.md).
 - The header rows of a table inside a cell are not repeated where the cell continues on the next
   page.
 - A table cannot be inside itself, in one of its own cells or further in, and tables, boxes side by side and text

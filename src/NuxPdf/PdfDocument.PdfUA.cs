@@ -92,7 +92,7 @@ public sealed partial class PdfDocument
         First(page => page.PictureWithoutWords, $"has a picture without a description. Set its {nameof(Layout.ImageBlock.AltText)} to what the picture tells, or to \"\" where it is decoration.");
         if (First(page => page.FieldWithoutWords is not null, "has the ") is { FieldWithoutWords: { } field })
             found[^1] += (field is Layout.RadioButton { Value: var button } ? $"radio button \"{PdfForm.Cut(button)}\" of the " : "") + $"form field \"{PdfForm.Cut(field.Name)}\", and nothing says what it is for. "
-                + $"Give it a {nameof(Layout.FormField.Description)}, as in Add(new {field.GetType().Name}(...) {{ {nameof(Layout.FormField.Description)} = \"...\" }}), or AddField in a line of text. There the words right {(field.IsButton ? "after" : "before")} it do too.";
+                + $"Give it a {nameof(Layout.FormField.Description)}, as in Add(new {field.GetType().Name}(...) {{ {nameof(Layout.FormField.Description)} = \"...\" }}), or put it into a line of text with AddField, right {(field.IsButton ? "before" : "after")} the words that say it.";
         if (_structure is null) return found;
         First(page => page.DrawnWithoutTag, $"has something drawn that a screen reader is told nothing of. Draw it between {nameof(PdfGraphics.BeginMarkedContent)} and {nameof(PdfGraphics.EndMarkedContent)}, or, where it is decoration, after {nameof(PdfGraphics.BeginArtifact)}.");
         First(page => HasUntagged(page, "Link"), $"has a link without a tag, made with {nameof(PdfPage)}.{nameof(PdfPage.AddLink)}. Make it in a {nameof(Layout.Document)}.");

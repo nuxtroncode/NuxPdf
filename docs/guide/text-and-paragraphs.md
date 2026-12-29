@@ -132,7 +132,8 @@ foreach (var warning in doc.Warnings.Where(one => one.Kind == LayoutWarningKind.
   or on a table column for each paragraph in its cells. The paragraph comes before its style, and the style before the column;
   `int.MaxValue` on a paragraph shows all of it again.
 - The "…" follows the last whole word that has room with it, and looks as that word does. Where a line has one long word alone, the word is
-  cut. A number is never cut: "1,250…" for 1,250,000 would be another number. A font without "…" gets three dots.
+  cut. A number is never cut: "1,250…" for 1,250,000 would be another number. Nor is a date or a telephone number of digits with
+  `-`, `.`, `/`, `:` or a space between them, such as 2027-06-30. A font without "…" gets three dots.
 - **This hides no secret.** What is left out is not seen, but all of it stays in the file: a screen reader reads it, and anybody can copy
   it. Leave out of the text yourself what the reader may not know, such as the rest of an account number.
 - `doc.Warnings` has a warning of the kind `TextShortened` for every text that was shortened, with the paragraph as its `Source`.

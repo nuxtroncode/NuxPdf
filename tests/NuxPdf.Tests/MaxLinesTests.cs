@@ -83,6 +83,7 @@ public static class MaxLinesTests
     [InlineData("In 2027\n30 pieces", 1, "In…")] // "2027 30" could be one number
     [InlineData("Up to 12\npieces", 1, "Up to 12…")]
     [InlineData("a 1,250\n00 b", 1, "a…")]
+    [InlineData("Up to 12 -\nor more", 1, "Up to 12…")]
     [InlineData("a\tb\nc", 1, "a b…")]
     [InlineData("a\t\nc", 1, "a…")]
     public static void NothingThatJoinsStandsBeforeItAndANumberIsWhole(string text, int most, string expected)
@@ -118,6 +119,25 @@ public static class MaxLinesTests
             }
         // No room for anything: it still ends, with the "…" alone.
         Equal("…", Seen(Made("Oak table", 1, room: 1).Doc));
+    }
+
+    [Theory]
+    [InlineData("2027-06-30")]
+    [InlineData("30.06.2027")]
+    [InlineData("30/06/2027")]
+    [InlineData("10:30:15")]
+    [InlineData("1.250.000,00")]
+    [InlineData("555-1234-5678")]
+    [InlineData("555\u20111234\u20115678")]
+    [InlineData("0664 123 45 67")]
+    public static void ADateOrATelephoneNumberIsNotCutEither(string number)
+    {
+        foreach (string before in new[] { "", "Reply by " })
+            for (int room = 20; room < 160; room += 2)
+            {
+                string seen = Seen(Made(before + number + " to all of us", 1, room).Doc);
+                True(!seen.Any(char.IsAsciiDigit) || seen.StartsWith(before + number), $"in {room} points: {seen}");
+            }
     }
 
     [Fact]
@@ -259,6 +279,20 @@ public static class MaxLinesTests
         string count = pdf.Pages.Count.ToString();
         True(pdf.Pages.Count > 9, "pages of two digits");
         Assert.EndsWith(" " + count, Lines(PageContent.Of(RoundTrip(pdf).Pages[0]), told: true)[0]);
+    }
+
+    [Theory, InlineData(1), InlineData(null)]
+    public static void AReferenceToNoBookmarkIsSaidAlsoWhereItIsLeftOut(int? most)
+    {
+        var (doc, p) = Made("The terms of delivery are at the end:\npage ", most);
+        p.AddPageReference("terms").AddText(", and ").AddPageReference("prices");
+        doc.Sections[0].AddParagraph("The prices").Bookmark = "prices";
+        Page(doc);
+        var warning = Assert.Single(doc.Warnings, one => one.Kind == LayoutWarningKind.MissingBookmark);
+        Assert.Contains("\"terms\"", warning.Message);
+        Equal(1, warning.PageNumber);
+        Equal(most is null ? 1 : 2, doc.Warnings.Count, "warnings:");
+        if (most != null) Assert.Contains("ends with \"…\", though all of it is still in the file.", Shortened(doc).Message);
     }
 
     [Fact]

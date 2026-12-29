@@ -9,6 +9,9 @@ public enum LayoutWarningKind
     /// one that has no room at all and was left out, or that runs over the bottom edge of the paper; <see cref="LayoutWarning.Source"/> is the field then.
     /// And it is given for a table that goes on from a page without its <see cref="Table.AddCarriedForwardRow"/> and
     /// <see cref="Table.AddBroughtForwardRow"/>, as there is no room for them; the table is the source then.
+    /// A <see cref="TextFrame"/> gives it, and is the source, where words, a chart, a code or a form field in it are off an edge of the paper, or a picture:
+    /// one with a description that goes over the edge by more than a quarter of an inch and not across the whole page, or any that is off the paper altogether.
+    /// A background, a border or a line over the edge gives none. Given once for a frame, on the first page this happens on.
     /// </summary>
     ContentClipped,
     /// <summary>
@@ -166,7 +169,7 @@ public sealed class LayoutWarning : IEquatable<LayoutWarning>
     /// What happened and where, in one sentence, with the sizes needed to put it right. Sizes are in points.
     /// For a table row it says where the table is, which row it is and how the text of the row begins. For a table
     /// that was made narrower, or has a column without room, it says where the table is and how its text begins. For a
-    /// text frame that is too small it says where the frame is and how its text begins.
+    /// text frame that is too small, or runs off the paper, it says where the frame is and how its text begins.
     /// </summary>
     public string Message { get; }
     /// <summary>

@@ -39,6 +39,7 @@ internal sealed class NoteLine : Fragment
     }
 
     public LaidOutNote Note => _note;
+    public LineFragment Line => _line;
     public bool IsFirst => ReferenceEquals(_note.Lines[0], this);
     public override IEnumerable<object> Anchors => _line.Anchors;
 

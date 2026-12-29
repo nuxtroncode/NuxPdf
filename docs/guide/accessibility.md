@@ -91,7 +91,7 @@ And this is left to you. No program tells you of it:
 | Tables have header cells | `AddHeaderRow` | Tables without one: they are not refused |
 | Each part names its language | One for a `Document`; one for each tag when you draw | Quotations in another language |
 | Meaning not by color alone, enough contrast | Nothing | All colors |
-| Decoration is decoration | Headers, footers and lines are | A notice that is only in the header is not read |
+| Decoration is decoration | Headers, footers and lines are | A notice that is only in a header is not read, but in that of the first page it is |
 | Links say where they lead | The address is the description | Texts such as "click here" |
 
 `PdfDocument.Merge` keeps the setting where all documents have it, and the result is refused, as the tags of the pages do not come along: make one `Document`

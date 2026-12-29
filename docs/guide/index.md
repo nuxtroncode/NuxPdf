@@ -13,9 +13,9 @@ One page for each task. Every program on these pages is whole, and the tests of 
 - [Describe your PDF](describe-your-pdf.md): have an AI assistant write the program. What to tell it, and three descriptions with their programs: an invoice from your classes, letters from JSON, a form from an object.
 - [Good documents](good-documents.md): what an invoice, a report, a letter, a price list and other common kinds need and what is easily forgotten, and three designed looks to start from.
 - [Rebuild a PDF from an example](rebuild-from-an-example.md): give an assistant a PDF, a screenshot or a photo, and have it write the code for your own data. A side bar beneath a table that grows.
-- [Text and paragraphs](text-and-paragraphs.md): headings, bold and italic text, alignment, indents, spacing, borders around a paragraph, lists, links, tab stops and named styles.
+- [Text and paragraphs](text-and-paragraphs.md): headings, bold and italic text, alignment, indents, spacing, borders around a paragraph, lists, links, tab stops and named styles, text struck through or marked with a color, and text that ends with "…" after a number of lines.
 - [Tables](tables.md): columns, a table from a list of objects, header rows that repeat on every page, borders and colors, cells that span, rows of an exact height, tables over many pages, sums carried forward, and boxes side by side that are no table.
-- [Page size, margins, headers and footers](page-setup.md): paper size, landscape pages, margins, headers and footers with page numbers, and sections.
+- [Page size, margins, headers and footers](page-setup.md): paper size, landscape pages, margins, headers and footers with page numbers, others on the first, the last or even pages, blocks that stay together on a page, and sections.
 - [Images](images.md): PNG and JPEG pictures from a file, a stream or bytes, with the description a screen reader needs.
 - [Barcodes and QR codes](barcodes.md): in a document, a table or at a fixed place, how large they have to be, and a payment code on an invoice.
 - [Charts](charts.md): bar charts, line charts, areas, pies, rings, waterfalls, Gantt charts, heat maps and progress bars from a list of your own objects, also in the rows of a table.
@@ -30,4 +30,4 @@ One page for each task. Every program on these pages is whole, and the tests of 
 - [Sign PDFs](signing.md): with a certificate, visibly or not, with a key in the program or in a key service, a second signature, and what a signature does not show.
 - [Accessibility](accessibility.md): what NuxPdf does to make a PDF readable with a screen reader, how to save as PDF/UA, and what only a person can check.
 - [Saving](saving.md): save to a file, a stream or bytes, return a PDF from a web application, get the same bytes every time, and what happens to a file that is there already.
-- [How NuxPdf works](how-nuxpdf-works.md): the two ways to make a PDF, sizes and defaults, what threads and requests can share, and why there is nothing to set up.
+- [How NuxPdf works](how-nuxpdf-works.md): the two ways to make a PDF, sizes and defaults, what stands where on each page, what threads and requests can share, and why there is nothing to set up.

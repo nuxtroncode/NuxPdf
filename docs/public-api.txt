@@ -113,6 +113,7 @@ NuxPdf.Layout.Document.AddSection(): Section
 NuxPdf.Layout.Document.Author: string? { get; set; }
 NuxPdf.Layout.Document.Font: PdfFontFamily { get; set; }
 NuxPdf.Layout.Document.FontSize: double { get; set; }
+NuxPdf.Layout.Document.GetLayout(): LayoutReport
 NuxPdf.Layout.Document.Language: string? { get; set; }
 NuxPdf.Layout.Document.PageSetup: PageSetup { get; set; }
 NuxPdf.Layout.Document.PdfA: PdfALevel { get; set; }
@@ -126,6 +127,7 @@ NuxPdf.Layout.Document.SaveAsync(string path, CancellationToken cancellationToke
 NuxPdf.Layout.Document.SaveRtf(string path): void
 NuxPdf.Layout.Document.SaveRtfAsync(string path, CancellationToken cancellationToken = default): Task
 NuxPdf.Layout.Document.Sections: Collection<Section> { get; }
+NuxPdf.Layout.Document.ShowLayout: bool { get; set; }
 NuxPdf.Layout.Document.Styles: ParagraphStyleCollection { get; }
 NuxPdf.Layout.Document.Subject: string? { get; set; }
 NuxPdf.Layout.Document.Tagged: bool { get; set; }
@@ -168,6 +170,19 @@ NuxPdf.Layout.ImageBlock.SpaceBefore: double { get; set; }
 NuxPdf.Layout.ImageBlock.Width: double? { get; set; }
 NuxPdf.Layout.ImageBlock.new(PdfImage image)
 NuxPdf.Layout.ImageBlock: sealed class : Block, in NuxPdf
+NuxPdf.Layout.LayoutBox.Bounds: PdfRect { get; }
+NuxPdf.Layout.LayoutBox.Details: string { get; }
+NuxPdf.Layout.LayoutBox.FirstPage: int { get; }
+NuxPdf.Layout.LayoutBox.Kind: string { get; }
+NuxPdf.Layout.LayoutBox.LastPage: int { get; }
+NuxPdf.Layout.LayoutBox.PageNumber: int { get; }
+NuxPdf.Layout.LayoutBox.Source: Block? { get; }
+NuxPdf.Layout.LayoutBox.Text: string { get; }
+NuxPdf.Layout.LayoutBox: sealed class, in NuxPdf
+NuxPdf.Layout.LayoutReport.Boxes: IReadOnlyList<LayoutBox> { get; }
+NuxPdf.Layout.LayoutReport.ToString(): override string
+NuxPdf.Layout.LayoutReport.Warnings: IReadOnlyList<LayoutWarning> { get; }
+NuxPdf.Layout.LayoutReport: sealed class, in NuxPdf
 NuxPdf.Layout.LayoutWarning.Equals(LayoutWarning? other): bool
 NuxPdf.Layout.LayoutWarning.Equals(object? obj): override bool
 NuxPdf.Layout.LayoutWarning.GetHashCode(): override int

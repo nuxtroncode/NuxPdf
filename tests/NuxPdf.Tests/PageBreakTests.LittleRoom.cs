@@ -194,7 +194,7 @@ public static partial class PageBreakTests
     [InlineData("exact height", 0, 1)]              // that warning says it already
     [InlineData("exact height in the cell", 0, 1)]
     [InlineData("joined rows", 0, 2)]
-    [InlineData("frame", 0, 0)]                     // is where the program put it
+    [InlineData("frame", 0, 1)]                     // has a warning of its own
     [InlineData("frame on the paper", 1, 1)]        // and the row is not
     [InlineData("footer", 0, 0)]
     [InlineData("no text", 0, 0)]
