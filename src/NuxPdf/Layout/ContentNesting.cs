@@ -114,8 +114,8 @@ internal static class ContentNesting
     {
         if (HoldsItself.Find(root, Held) is not var (_, ring))
             return new InvalidOperationException(PdfWarningLog.Say(
-                $"The {part} of section {section} has tables or text frames nested more than {MaxDepth} deep, which no sound document has. Laying them out could end the program, so it is refused. Put the inner ones after one another instead."));
-        // Every ring has a table or a frame in it: a cell can hold itself only through one.
+                $"The {part} of section {section} has tables, text frames, boxes or groups of blocks that are kept together nested more than {MaxDepth} deep, which no sound document has. Laying them out could end the program, so it is refused. Put the inner ones after one another instead."));
+        // Every ring has a block in it: a cell can hold itself only through one.
         int first = ring.FindIndex(one => one.What is Block);
         var table = ring[first].What as Table;
         string kind = ring[first].What switch { Table => "table", TextFrame => "text frame", SideBySide => "row of boxes", _ => "group of blocks that are kept together" }, text = table?.FirstText() ?? "";

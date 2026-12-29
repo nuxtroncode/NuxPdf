@@ -1070,7 +1070,7 @@ public sealed class Document
                 var fragments = LayoutEngine.LayoutBlock(blocks[b], contentWidth, ctx, style, root, b > 0 ? blocks[b - 1] : null);
                 ctx.ImageRoom = bottom - top;
                 ctx.ImageAbove = 0;
-                if (blocks[b] is KeptBlocks && !LayoutEngine.KeepTogether(fragments, RoomForGroup() - (foot.InUse ? foot.Alone(foot.NotesOf(fragments, 0, fragments.Count - 1), goesOn: true) : 0)))
+                if (blocks[b] is KeptBlocks && !LayoutEngine.KeepTogether(fragments, RoomForGroup() - (foot.InUse ? foot.Alone(foot.NotesOf(fragments, 0, fragments.Count - 1)) : 0)))
                 {
                     TakeApart(b);
                     return Layout(b, keep);
@@ -1600,7 +1600,7 @@ public sealed class Document
                         last = nextStart.Value.Last;
                         inLong = nextStart.Value.Long || inLongChain && nextStart.Value.Links;
                         // A heading at the end of blocks that stay together stays with what follows them only where a page has room for all of that.
-                        if (together && (inLong || run + foot.Alone([.. foot.NotesOfKept(fragments, i), .. nextStart.Value.Notes], goesOn: true) > RoomForGroup() + 0.01))
+                        if (together && (inLong || run + foot.Alone([.. foot.NotesOfKept(fragments, i), .. nextStart.Value.Notes]) > RoomForGroup() + 0.01))
                         {
                             fragments[^1].KeepWithNext = endsKept[b] = false;
                             i--;
@@ -1709,7 +1709,7 @@ public sealed class Document
                     else if (atTop ? HasRoomAhead(withNotes) : moves)
                     {
                         // Page-number fields inside the block must reflect the page it actually lands on.
-                        if (!placedAny && (atTop ? !wentOn : i == 0 && !laidOutAgain))
+                        if (!placedAny && (atTop ? !wentOn : !laidOutAgain))
                         {
                             NewPageWith(withNotes);
                             wentOn |= atTop;
@@ -1728,7 +1728,7 @@ public sealed class Document
                     else if (atTop && (foot.PutsOff(f, y + needed) || i == 0 && foot.PutsOff(f, double.PositiveInfinity) && RowBeneathHeader(fragments) > 0))
                     {
                         NewPage();
-                        if (i == 0 && !placedAny) fragments = Layout(b, keep: false);
+                        if (!placedAny && (i == 0 || together)) fragments = Layout(b, keep: false);
                         i--;
                         continue;
                     }

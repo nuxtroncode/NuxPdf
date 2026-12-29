@@ -470,6 +470,77 @@ public static class KeepTogetherTests
         Assert.Contains("in a cell 2", second);
     }
 
+    [Theory]
+    [InlineData(17, 20)]  // the space above them ends at the foot of the page
+    [InlineData(17, 60)]
+    [InlineData(19, 20)]
+    [InlineData(20, 20)]
+    public static void APageNumberIsRightWhereTheBlocksBeginWithSpace(int above, double space)
+    {
+        var doc = Doc(out var s);
+        Text(s, "A", above);
+        s.AddSpacer(space);
+        var kept = s.AddKeepTogether();
+        kept.AddSpacer(40);
+        kept.AddHorizontalLine();
+        kept.AddParagraph("Signed on page ").AddPageNumber().AddText(" of ").AddPageCount();
+        var pages = PageContent.OfAll(doc.ToArray());
+        Equal(2, pages.Count, "pages:");
+        Equal("Signed on page 2 of 2", string.Concat(pages[1].Texts.Select(text => text.Value)));
+        // The space to sign in is there, as where they start a page without space above them.
+        True(pages[1].Texts[0].Y > Top + 40, $"the text is at {pages[1].Texts[0].Y}");
+    }
+
+    [Fact]
+    public static void APageNumberIsRightWhereTheRestOfAFootnoteHasThePageAboveTheBlocks()
+    {
+        var doc = Doc(out var s);
+        Text(s, "A", 1).AddFootnote(new Paragraph(Lines("N", 32)) { LineHeight = LineHeight });
+        var kept = s.AddKeepTogether();
+        kept.AddPageBreak();
+        kept.AddParagraph("page ").AddPageNumber();
+        Text(kept, "B", 9);
+        var pages = PageContent.OfAll(doc.ToArray());
+        Equal("A1 N18 | N14 | B9", Where(pages));
+        Assert.StartsWith("page 3", string.Concat(pages[2].Texts.Select(text => text.Value)));
+    }
+
+    [Theory]
+    [InlineData(3, 3, 6, 3, "A3 | B8 C3 N6 | D3")]  // a page has room for the blocks with all of their note, but not with what follows as well
+    [InlineData(0, 2, 12, 1, "B8 | C2 D1 N12")]     // and here for the blocks only without the end of it: as if nothing had been asked
+    public static void BlocksThatEndWithTextKeptWithTheNextHaveRoomForAllOfTheirFootnote(int above, int lines, int note, int beneath, string expected)
+    {
+        var doc = Doc(out var s);
+        if (above > 0) Text(s, "A", above);
+        var kept = s.AddKeepTogether();
+        Text(kept, "B", 8);
+        var last = Text(kept, "C", lines);
+        last.KeepWithNext = true;
+        last.AddFootnote(new Paragraph(Lines("N", note)) { LineHeight = LineHeight });
+        Text(s, "D", beneath);
+        Equal(expected, Where(doc));
+        if (above > 0) NothingSaid(doc);
+        else Divided(doc);
+    }
+
+    [Fact]
+    public static void BlocksThatAreDividedForAWiderPageNumberKeepTheirLastLinesWithWhatFollows()
+    {
+        var doc = Doc(out var s);
+        for (int i = 1; i < 9; i++) { Text(s, "Z", 1); s.AddPageBreak(); }
+        Text(s, "A", 1);
+        var kept = s.AddKeepTogether();
+        // "page 9" has room on a line and "page 10" has not, so on page 10 the blocks have a line more than the page.
+        var first = kept.AddParagraph("page ").AddPageNumber().AddText("\n" + Lines("B", 18));
+        first.KeepWithNext = true;
+        first.RightIndent = 260 - new PdfFont(doc.Font.Regular, doc.FontSize).MeasureWidth("page 9") - 1;
+        Text(kept, "C", 1).KeepWithNext = true;
+        s.AddPageBreak();
+        Text(s, "D", 1);
+        Assert.EndsWith("Z1 | A1 | B16 | B2 C1 | D1", Where(doc));
+        Equal(10, Divided(doc).PageNumber);
+    }
+
     [Fact]
     public static void SpaceAndTextFramesAmongTheBlocks()
     {
@@ -550,6 +621,28 @@ public static class KeepTogetherTests
         string expected = heading ? "A5 H1 B14 | B6" : "A5 B13 N1 | B7";
         Equal(expected, Where(doc));
         Divided(doc);
+    }
+
+    [Fact]
+    public static void InACellTheFootnotesOfWhatIsKeptAboveTakeOfTheRoomToo()
+    {
+        // The note takes 32 points, so 17 lines have room above it: the 4 lines that are kept with the blocks, and 13 more.
+        foreach (var (lines, expected) in new[] { (13, "A6 | K4 B13 N2"), (14, "A6 K4 B7 N2 | B7") })
+        {
+            var doc = Doc(out var s);
+            var table = Rows(s, "x", 0);
+            table.AllowRowsToSplit = true;
+            var cell = table.AddRow().AddCell();
+            Text(cell, "A", 6);
+            var above = Text(cell, "K", 4);
+            above.KeepWithNext = true;
+            above.AddFootnote(new Paragraph("N001\nN002") { LineHeight = 12, SpaceAfter = 0 });
+            var kept = cell.AddKeepTogether();
+            for (int i = 0; i < lines; i++) Text(kept, "B", 1);
+            Equal(expected, Where(doc));
+            if (lines == 13) NothingSaid(doc);
+            else Equal(LayoutWarningKind.KeepTogetherDivided, Assert.Single(doc.Warnings).Kind);
+        }
     }
 
     [Fact]

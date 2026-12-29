@@ -123,7 +123,22 @@ public static class HoldsItselfTests
         Assert.Contains("INNERMOST", string.Concat(PageContent.Of(RoundTrip(doc.Render()).Pages[0]).Texts.Select(text => text.Value)));
         Assert.Contains("INNERMOST", doc.ToRtf());
         foreach (int levels in new[] { 101, 100_000 })
-            Assert.StartsWith("The text of section 1 has tables or text frames nested more than 100 deep", RefusedByLayout(Nested(levels, frames)));
+            Assert.StartsWith("The text of section 1 has tables, text frames, boxes or groups of blocks that are kept together nested more than 100 deep", RefusedByLayout(Nested(levels, frames)));
+    });
+
+    [Fact]
+    public static void SoAreBlocksThatAreKeptTogether() => WithOneMegabyte(() =>
+    {
+        static Document Groups(int levels)
+        {
+            var doc = new Document { Font = PdfFontFamily.Helvetica };
+            BlockContainer into = doc.AddSection();
+            for (int i = 0; i < levels; i++) into = into.AddKeepTogether();
+            into.AddParagraph("INNERMOST");
+            return doc;
+        }
+        Assert.Equal("INNERMOST", Assert.Single(PageContent.Of(RoundTrip(Groups(100).Render()).Pages[0]).Texts).Value);
+        Assert.Contains("groups of blocks that are kept together nested more than 100 deep", RefusedByLayout(Groups(101)));
     });
 
     [Fact]

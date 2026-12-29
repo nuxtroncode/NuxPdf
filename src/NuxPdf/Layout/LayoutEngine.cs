@@ -2394,10 +2394,10 @@ internal static partial class LayoutEngine
             bool together = false;
             if (blocks[i] is KeptBlocks && ctx.InCell && !ctx.InFurniture)
             {
-                double room = ctx.ImageRoom - ctx.ImageAbove - ctx.PaddingBeneath - NotesOf(made);
-                together = KeepTogether(made, room - KeptAbove());
+                double room = ctx.ImageRoom - ctx.ImageAbove - ctx.PaddingBeneath;
+                together = KeepTogether(made, room - KeptAbove() - NotesOf([.. result.Skip(result.FindLastIndex(static f => !f.KeepWithNext || f.IsPageBreak) + 1), .. made]));
                 // Beneath others that end with a heading they part from these where the cell has no room for both.
-                if (!together && groupEnd == result.Count - 1 && KeepTogether(made, room)) (together, result[^1].KeepWithNext) = (true, false);
+                if (!together && groupEnd == result.Count - 1 && KeepTogether(made, room - NotesOf(made))) (together, result[^1].KeepWithNext) = (true, false);
             }
             NoteKept(blocks[i], made, ctx);
             if (result.Count > 0 && result[^1].KeepWithNext) Carry(made, ctx.ImageRoom);
