@@ -19,8 +19,14 @@
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
     <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
+
+    <!-- Says that a program can be trimmed and compiled ahead of time with the packages in it, and has the compiler look
+         for what would break then, such as reflection. What it finds is an error: .globalconfig beside this file. -->
+    <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Has the compiler find what .NET does not have in a browser too (CA1416, an error by the same file). -->
+    <SupportedPlatform Include="browser" />
     <None Include="$(MSBuildThisFileDirectory)nux-pdf-icon-128.png" Pack="true" PackagePath="/" Visible="false" />
     <!-- The text of the MIT licence, which has to stay with the code. -->
     <None Include="$(MSBuildThisFileDirectory)../LICENSE" Pack="true" PackagePath="/" Visible="false" />

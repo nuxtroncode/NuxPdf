@@ -117,6 +117,9 @@ public sealed class PdfSecurity
     // A document makes its own, which is PdfDocument.Security.
     internal PdfSecurity() { }
 
+    /// <summary>For the tests: saving does as it does in a browser, where .NET has no AES.</summary>
+    internal bool AsInABrowser { get; set; }
+
     internal string? UserPassword, OwnerPassword;
     internal PdfPermissions NewPermissions;
 
@@ -189,7 +192,10 @@ public sealed class PdfSecurity
     /// for the user password to open it (leave it empty to let anyone open it) and apply the permissions; the owner
     /// password lifts them.
     /// </summary>
-    /// <remarks>A document that was opened without its owner password is not saved after this call: its protection cannot be replaced.</remarks>
+    /// <remarks>
+    /// <para>A document that was opened without its owner password is not saved after this call: its protection cannot be replaced.</para>
+    /// <para>In a browser (Blazor WebAssembly) saving throws <see cref="PdfNotSupportedException"/> after this call: .NET has no AES there. Protect the document on a server.</para>
+    /// </remarks>
     /// <param name="userPassword">The password that opens the file; empty, or null, lets anyone open it. At most 127 bytes
     /// in UTF-8, which is 127 letters of English and fewer of other languages.</param>
     /// <param name="ownerPassword">The password that gives full access. Required. At most 127 bytes in UTF-8 too.</param>
@@ -331,9 +337,11 @@ public sealed class PdfSecurity
     /// Refuses a save that would have to write back a protection that cannot be written back. Called before
     /// anything is written, and once more when everything was read.
     /// </summary>
-    /// <exception cref="PdfNotSupportedException">The protection of the file cannot be written back.</exception>
+    /// <exception cref="PdfNotSupportedException">The protection of the file cannot be written back, or the program runs in a browser.</exception>
     internal void RequireWritable()
     {
+        if (WillEncrypt && (AsInABrowser || OperatingSystem.IsBrowser()))
+            throw new PdfNotSupportedException($"This document is to be saved with a password, and NuxPdf cannot do that in a browser (Blazor WebAssembly): .NET has no AES there, and encrypting takes it. Nothing was saved. Protect the document {Crypto.OnAServer}. Or call {nameof(PdfDocument.Security)}.{nameof(RemoveEncryption)}() to save it without protection.");
         if (_plan != Plan.Keep) return;
         string? what = _opened!.CannotWriteBack
             ?? (_opened.NamedFilterIn is int number ? FormattableString.Invariant($"the stream of object {number} names a crypt filter of its own (/Crypt), and NuxPdf writes every stream with the filter the file names for its streams (/StmF)") : null);
@@ -408,8 +416,22 @@ internal static class Crypto
         return output;
     }
 
+    // .NET has neither AES nor MD5 in a browser. A file that needs one of them is refused there before it comes to these
+    // three, with more to the point: Decryptor and PdfSecurity.RequireWritable.
+    private static PdfNotSupportedException NotInABrowser() => new($"Passwords do not work in a browser (Blazor WebAssembly): .NET has no AES and no MD5 there. Do this {OnAServer}.");
+
+    /// <summary>Where a program does what cannot be done in a browser, as a message goes on after "do it".</summary>
+    public const string OnAServer = "in a program on a server, for example in a web API that the page calls";
+
+    public static byte[] Md5(ReadOnlySpan<byte> data)
+    {
+        if (OperatingSystem.IsBrowser()) throw NotInABrowser();
+        return MD5.HashData(data);
+    }
+
     public static byte[] AesCbc(byte[] key, byte[] iv, ReadOnlySpan<byte> data, bool encrypt, PaddingMode padding)
     {
+        if (OperatingSystem.IsBrowser()) throw NotInABrowser();
         using var aes = Aes.Create();
         aes.Key = key;
         return encrypt ? aes.EncryptCbc(data, iv, padding) : aes.DecryptCbc(data, iv, padding);
@@ -417,6 +439,7 @@ internal static class Crypto
 
     public static byte[] AesEcb(byte[] key, ReadOnlySpan<byte> data, bool encrypt)
     {
+        if (OperatingSystem.IsBrowser()) throw NotInABrowser();
         using var aes = Aes.Create();
         aes.Key = key;
         return encrypt ? aes.EncryptEcb(data, PaddingMode.None) : aes.DecryptEcb(data, PaddingMode.None);
@@ -558,7 +581,7 @@ internal sealed class Decryptor
             _ => PdfEncryptionAlgorithm.None,
         };
 
-    public Decryptor(PdfDictionary enc, byte[] id, string password)
+    public Decryptor(PdfDictionary enc, byte[] id, string password, bool asInABrowser = false)
     {
         if (enc.GetName("Filter") is { } filter && filter != "Standard")
             throw new PdfNotSupportedException($"The file is encrypted by the security handler '{IO.PdfParser.Shown(filter)}', which is not supported: NuxPdf opens files that are protected with a password by the standard handler. {SaveACopy}");
@@ -579,6 +602,8 @@ internal sealed class Decryptor
         // version, would give a wrong key and unreadable text, not an error.
         if (r is < 2 or > 6 || (v == 5) != (r >= 5))
             throw new PdfNotSupportedException(FormattableString.Invariant($"The file is encrypted in a way that is not supported: its encryption dictionary gives revision {r} (/R) with version {v} (/V), which do not go together or are not known to NuxPdf. {SaveACopy}"));
+        if (asInABrowser || OperatingSystem.IsBrowser())
+            throw new PdfNotSupportedException($"This PDF is protected with a password, and NuxPdf cannot open such a file in a browser (Blazor WebAssembly): .NET has no AES and no MD5 there, and decrypting takes them. Open the file {Crypto.OnAServer}.");
 
         var o = (enc.Get("O") as PdfString)?.Bytes ?? throw new PdfFormatException("The file is encrypted, but its encryption dictionary is damaged: the entry that the owner password is checked against (/O) is missing. The file cannot be decrypted.");
         var u = (enc.Get("U") as PdfString)?.Bytes ?? throw new PdfFormatException("The file is encrypted, but its encryption dictionary is damaged: the entry that the user password is checked against (/U) is missing. The file cannot be decrypted.");
@@ -858,8 +883,8 @@ internal sealed class Decryptor
 
     private static byte[] UserPasswordFromOwner(byte[] paddedOwner, byte[] o, int r, int keyLength)
     {
-        var hash = MD5.HashData(paddedOwner);
-        if (r >= 3) for (int i = 0; i < 50; i++) hash = MD5.HashData(hash.AsSpan(0, keyLength));
+        var hash = Crypto.Md5(paddedOwner);
+        if (r >= 3) for (int i = 0; i < 50; i++) hash = Crypto.Md5(hash.AsSpan(0, keyLength));
         var key = hash[..keyLength];
         var data = o.Length >= 32 ? o[..32] : o;
         if (r == 2) return Crypto.Rc4(key, data);
@@ -883,8 +908,8 @@ internal sealed class Decryptor
     public static byte[] FileKey(byte[] paddedUser, byte[] o, int p, byte[] id, int r, int keyLength, bool encryptMetadata)
     {
         var input = Crypto.Concat(paddedUser, o.Length >= 32 ? o[..32] : o, BitConverter.GetBytes(p), id, r >= 4 && !encryptMetadata ? new byte[] { 255, 255, 255, 255 } : null);
-        var hash = MD5.HashData(input);
-        if (r >= 3) for (int i = 0; i < 50; i++) hash = MD5.HashData(hash.AsSpan(0, keyLength));
+        var hash = Crypto.Md5(input);
+        if (r >= 3) for (int i = 0; i < 50; i++) hash = Crypto.Md5(hash.AsSpan(0, keyLength));
         return hash[..keyLength];
     }
 
@@ -895,7 +920,7 @@ internal sealed class Decryptor
     public static byte[] UserEntry(byte[] key, byte[] id, int r)
     {
         if (r == 2) return Crypto.Rc4(key, Crypto.Padding);
-        var check = MD5.HashData(Crypto.Concat(Crypto.Padding, id));
+        var check = Crypto.Md5(Crypto.Concat(Crypto.Padding, id));
         for (int i = 0; i < 20; i++)
         {
             var k = new byte[key.Length];
@@ -910,7 +935,7 @@ internal sealed class Decryptor
     {
         var seed = new List<byte>(key) { (byte)num, (byte)(num >> 8), (byte)(num >> 16), (byte)gen, (byte)(gen >> 8) };
         if (method == CryptMethod.Aes) seed.AddRange("sAlT"u8.ToArray());
-        return MD5.HashData(seed.ToArray())[..Math.Min(key.Length + 5, 16)];
+        return Crypto.Md5(seed.ToArray())[..Math.Min(key.Length + 5, 16)];
     }
 
     private byte[] Decrypt(ReadOnlySpan<byte> data, int num, int gen, CryptMethod method, IO.PdfReader? file, string what)

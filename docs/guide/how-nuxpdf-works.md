@@ -233,3 +233,8 @@ It prints:
 
 What every document of an application should have, such as one author or one language, goes in a
 method of the application that makes such a document, as `static Document NewLetter() => new() { Language = "en-GB" };`.
+
+## Native AOT
+
+NuxPdf, with `NuxPdf.Signing`, works in a program that is published with Native AOT (`PublishAot`). Tried on Linux (x64) with .NET 10 and .NET 11; Windows
+and macOS were not tried. Publishing needs the compiler that .NET asks for on your system. There is nothing to set in NuxPdf.

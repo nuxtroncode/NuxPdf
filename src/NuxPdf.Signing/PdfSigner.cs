@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using System.Security.Cryptography.X509Certificates;
 using NuxPdf.Forms;
 
@@ -25,17 +26,30 @@ namespace NuxPdf.Signing;
 /// <para>
 /// Every signed file is read back and checked before it is given out. A signer can be used for many files, by one thread at a time. It does not dispose of the certificate.
 /// </para>
+/// <para>
+/// It does not work in a browser (Blazor WebAssembly), where .NET has neither certificates nor signatures. Sign on a server.
+/// </para>
 /// </remarks>
+[UnsupportedOSPlatform("browser")]
 public sealed class PdfSigner
 {
     private readonly X509Certificate2 _certificate;
     private readonly Func<ReadOnlyMemory<byte>, CancellationToken, Task<byte[]>>? _signHash;
 
+    /// <summary>What both of the others do first. The tests call it to see what it says in a browser.</summary>
+    internal PdfSigner(bool inABrowser)
+    {
+        if (inABrowser)
+            throw new PdfNotSupportedException($"NuxPdf cannot sign in a browser (Blazor WebAssembly), also not with a key that is elsewhere: .NET has neither certificates nor signatures there. The PDF can be made in the browser. Sign it {Crypto.OnAServer}.");
+        _certificate = null!;
+    }
+
     /// <summary>Signs with a certificate that has its private key, from a file with both (PFX) or from the store of the system.</summary>
     /// <param name="certificate">The certificate. Its key is RSA with 2,048 bits or more, or ECDSA on the curve P-256, P-384 or P-521.</param>
     /// <exception cref="ArgumentException">The certificate has no private key with it, or a key of another kind.</exception>
     /// <exception cref="InvalidOperationException">The program has NuxPdf in another version than NuxPdf.Signing.</exception>
-    public PdfSigner(X509Certificate2 certificate)
+    /// <exception cref="PdfNotSupportedException">The program runs in a browser (Blazor WebAssembly).</exception>
+    public PdfSigner(X509Certificate2 certificate) : this(OperatingSystem.IsBrowser())
     {
         ArgumentNullException.ThrowIfNull(certificate);
         SameVersion.Require();
@@ -53,7 +67,8 @@ public sealed class PdfSigner
     /// </param>
     /// <exception cref="ArgumentException">The certificate has a key of another kind than RSA with 2,048 bits or more, or ECDSA on P-256, P-384 or P-521.</exception>
     /// <exception cref="InvalidOperationException">The program has NuxPdf in another version than NuxPdf.Signing.</exception>
-    public PdfSigner(X509Certificate2 certificate, Func<ReadOnlyMemory<byte>, CancellationToken, Task<byte[]>> signHash)
+    /// <exception cref="PdfNotSupportedException">The program runs in a browser (Blazor WebAssembly).</exception>
+    public PdfSigner(X509Certificate2 certificate, Func<ReadOnlyMemory<byte>, CancellationToken, Task<byte[]>> signHash) : this(OperatingSystem.IsBrowser())
     {
         ArgumentNullException.ThrowIfNull(certificate);
         ArgumentNullException.ThrowIfNull(signHash);

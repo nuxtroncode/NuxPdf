@@ -221,6 +221,7 @@ Every signed file is read back and checked before you get it. If something does 
 
 ## Not supported
 
+- Signing in a browser: see [Blazor WebAssembly](blazor-webassembly.md#passwords-and-signing).
 - Time stamps, and what makes a signature last for many years (the levels B-T, B-LT and B-LTA).
 - Checking signatures that are in a file.
 - Certifying a document, and making a signature field for somebody else to sign.

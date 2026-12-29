@@ -1,0 +1,8 @@
+is_global = true
+
+# For the packages in this folder. What would break when a program is trimmed, compiled ahead of time or published as a
+# single file fails the build, and so does a call of something that .NET does not have on a system the packages are for.
+dotnet_analyzer_diagnostic.category-Trimming.severity = error
+dotnet_analyzer_diagnostic.category-AOT.severity = error
+dotnet_analyzer_diagnostic.category-SingleFile.severity = error
+dotnet_diagnostic.CA1416.severity = error

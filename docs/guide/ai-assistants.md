@@ -279,6 +279,7 @@ without a form (`pdf.Form` is `null`), and a `/` in a file name made from a name
 | Code for a page like an example: a PDF, a screenshot, a photo | [Rebuild a PDF from an example](rebuild-from-an-example.md) |
 | Install NuxPdf, a first small program, what NuxPdf does not do | [Getting started](getting-started.md) |
 | Save to a stream or to bytes, return a PDF from a web request, what a save does to a file that is there | [Saving](saving.md) |
+| Make a PDF in the browser (Blazor WebAssembly), where passwords and signing do not work | [Blazor WebAssembly](blazor-webassembly.md) |
 | Share fonts, images and documents between threads or requests; see what stands where on each page (`doc.GetLayout()`, `doc.ShowLayout`) | [How NuxPdf works](how-nuxpdf-works.md) |
 | Headings, bold and italic, a line through text (`Strikethrough`), a color behind words (`Highlight`), text that ends with "…" after so many lines (`MaxLines`), alignment, lists, links, footnotes (`AddFootnote`), tab stops, borders around a paragraph, named styles (`doc.Styles`) | [Text and paragraphs](text-and-paragraphs.md) |
 | A table from a list of objects, column widths, borders and colors, cells that span, rows of an exact height, long tables, a sum carried forward from page to page (`AddCarriedForwardRow`), rows kept together, boxes side by side (`AddSideBySide`) | [Tables](tables.md) |

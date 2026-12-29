@@ -23,7 +23,7 @@ new PdfSigner(certificate) { Reason = "I agree" }.Sign("contract.pdf", "contract
 the clock of the signing computer said. Once the certificate has run out, a viewer may stop calling the signature valid.
 NuxPdf promises nothing about its effect in law.
 
-It does not check signatures that are in a file.
+It does not check signatures that are in a file, and does not work in a browser (Blazor WebAssembly): sign on a server.
 
 The guide has whole programs, all limits and what to do when a file is refused: [Sign PDFs](https://www.nuxpdf.com/docs/signing), or
 `docs/guide/signing.md` in the folder of the `NuxPdf` package.
