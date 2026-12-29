@@ -671,9 +671,12 @@ public sealed class Document
             var ctx = new LayoutContext { KnownPages = known, PageCounts = guess, Formats = formats, PassesBefore = before, Document = this, Tagged = tagged, HasNotes = notes, NoteStyle = style with { Size = style.Size * Footnote.Scale } };
             // The pages of the pass before are let go of, and the lines of theirs with cut words, so that only one layout is in memory at a time.
             pages = null;
-            (cutLines, kept) = (null, null);
+            // One by one: a tuple would hold them on in a place of its own.
+            cutLines = null;
+            kept = null;
             pages = Paginate(ctx, guess, style, root, out landed, out counts);
-            (cutLines, kept) = (ctx.CutLines, ctx.KeptPieces);
+            cutLines = ctx.CutLines;
+            kept = ctx.KeptPieces;
             bool guessed = counts.SequenceEqual(guess);
             bool countStable = !ctx.UsedPageCount || guessed;
             // The usual case: only the footer shows the total. Redo just the footers instead of everything.
