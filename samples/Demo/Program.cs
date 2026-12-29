@@ -455,5 +455,16 @@ foreach (var name in new[] { "form.pdf", "form-objstm.pdf" })
     pdf.AttachFile("Übersicht.bin", [1, 2, 3]);
     pdf.AddMetadata("urn:example:demo#", "demo", new Dictionary<string, string> { ["Kind"] = "Demo", ["Files"] = "2" });
     pdf.Save(Path.Combine(kept, "drawn-3u.pdf"));
+
+    // An electronic invoice. Its XML is only as much as names the profile, which is all that PDF/A and NuxPdf look at.
+    var invoice = new Document { Title = "Invoice 2027-0042", Author = "NuxPdf demo" };
+    invoice.AddSection().AddHeading("Invoice 2027-0042");
+    var withXml = invoice.Render();
+    withXml.AttachInvoice("""
+        <rsm:CrossIndustryInvoice xmlns:rsm="urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100" xmlns:ram="urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100">
+          <rsm:ExchangedDocumentContext><ram:GuidelineSpecifiedDocumentContextParameter><ram:ID>urn:cen.eu:en16931:2017</ram:ID></ram:GuidelineSpecifiedDocumentContextParameter></rsm:ExchangedDocumentContext>
+        </rsm:CrossIndustryInvoice>
+        """u8.ToArray(), modified: new DateTimeOffset(2027, 1, 13, 9, 30, 0, TimeSpan.Zero));
+    withXml.Save(Path.Combine(kept, "invoice-3u.pdf"));
 }
 Console.WriteLine("done");

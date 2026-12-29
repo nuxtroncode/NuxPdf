@@ -22,10 +22,10 @@ public static class ElectronicInvoiceSamples
         decimal vat = Math.Round(net * rate / 100, 2, MidpointRounding.AwayFromZero);
         decimal total = net + vat;
 
-        // 1. The page. An electronic invoice is PDF/A-3.
+        // 1. The page.
         var culture = CultureInfo.GetCultureInfo("en-GB");
         string Money(decimal amount) => amount.ToString("N2", culture) + " €";
-        var doc = new Document { Title = "Invoice " + number, Author = seller.Name, Language = "en-GB", PdfA = PdfALevel.A3u };
+        var doc = new Document { Title = "Invoice " + number, Author = seller.Name, Language = "en-GB" };
         doc.PageSetup = new PageSetup { Size = PageSize.A4 };
         var section = doc.AddSection();
         section.AddHeading("Invoice " + number);
@@ -84,14 +84,7 @@ public static class ElectronicInvoiceSamples
 
         // 3. The XML goes into the PDF, under the name that the standard gives it, and the metadata says so.
         PdfDocument pdf = doc.Render();
-        pdf.AttachFile("factur-x.xml", data, "text/xml", PdfAttachmentRelationship.Alternative, "The invoice as data", modified: DateTimeOffset.Now);
-        pdf.AddMetadata("urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#", "fx", new Dictionary<string, string>
-        {
-            ["DocumentType"] = "INVOICE",
-            ["DocumentFileName"] = "factur-x.xml",
-            ["Version"] = "1.0",
-            ["ConformanceLevel"] = "EN 16931",
-        });
+        pdf.AttachInvoice(data);
         pdf.Save("electronic-invoice.pdf");
         #endregion
     }

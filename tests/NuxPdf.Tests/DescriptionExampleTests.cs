@@ -55,6 +55,8 @@ public static class DescriptionExampleTests
         [nameof(DescriptionExamples.PdfUA)] = ("report.pdf", "", pdf =>
             Encoding.UTF8.GetString(((NuxPdf.Objects.PdfStream)pdf.Catalog.Get("Metadata")!).Decode()).Contains("<pdfuaid:part>1</pdfuaid:part>")),
         [nameof(DescriptionExamples.AttachFile)] = ("sales.pdf", "", pdf => pdf.Catalog.GetArray("AF") is { Count: 1 }),
+        [nameof(DescriptionExamples.AttachInvoice)] = ("invoice.pdf", "", pdf => pdf.PdfA == PdfALevel.None && pdf.Catalog.GetArray("AF")!.Items.Single().Resolve() is NuxPdf.Objects.PdfDictionary file
+            && file.GetText("UF") == "factur-x.xml"),
         [nameof(DescriptionExamples.AddMetadata)] = ("letter-for-the-archive.pdf", "", pdf =>
             Encoding.UTF8.GetString(((NuxPdf.Objects.PdfStream)pdf.Catalog.Get("Metadata")!).Decode()).Contains(">2037-12-31</archive:KeepUntil>")),
         [nameof(DescriptionExamples.CatchPdfException)] = ("copy.pdf", "", pdf => Widths(pdf) is [100, 200, 300]),
@@ -138,6 +140,7 @@ public static class DescriptionExampleTests
             var letter = new PdfDocument();
             letter.AddPage(PageSize.A4);
             letter.Save("letter.pdf");
+            File.WriteAllBytes("invoice-data.xml", InvoiceTests.Xml("urn:cen.eu:en16931:2017"));
             foreach (var example in typeof(DescriptionExamples).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly))
             {
                 True(Made.TryGetValue(example.Name, out var made), $"The example {example.Name} has no check.");

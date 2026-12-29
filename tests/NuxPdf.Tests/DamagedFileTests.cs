@@ -951,6 +951,8 @@ public static partial class DamagedFileTests
             // The refusal of a missing password in words for somebody who signs. And a finished file that NuxPdf's own reader does not
             // take, or whose signature does not fit: it is not given out (NUXPDF-192). None of them is told as damage of the file.
             ["Forms/PreparedSignature.cs"] = "catch (PdfPasswordException) when (_password.Length == 0)|catch (PdfException e) { throw Wrong(e.Message, e); }|catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or System.Formats.Asn1.AsnContentException) { throw Wrong(",
+            // Reads no PDF: the XML of an invoice that the program gives, which is no XML (NUXPDF-249).
+            ["PdfDocument.Invoice.cs"] = "catch (XmlException e)",
             ["PdfDocument.Import.cs"] = "catch (Exception refusal) when (IsRefusal(refusal)",
             // Reads no file's data: a C library without statx or fchown, or a mode that cannot be set, makes a save
             // narrow the access of the group and of everyone else (NUXPDF-37).

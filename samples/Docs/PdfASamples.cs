@@ -18,24 +18,13 @@ public static class PdfASamples
     public static void AttachInvoiceDataFromAFile()
     {
         #region Sample: AttachInvoiceDataFromAFile
-        // The invoice as XML, which another program made. Its bytes go into the PDF as they are.
-        const string file = "invoice-data.xml";
-        byte[] data = File.ReadAllBytes(file);
-        DateTimeOffset changed = File.GetLastWriteTime(file);
-
-        var doc = new Document { Title = "Invoice 2027-0042", Language = "en-GB", PdfA = PdfALevel.A3u };
+        var doc = new Document { Title = "Invoice 2027-0042", Language = "en-GB" };
         doc.AddSection().AddHeading("Invoice 2027-0042");   // and the rest of the page, with what the XML says
 
+        // The invoice as XML, which another program made. Its bytes go into the PDF as they are.
+        const string file = "invoice-data.xml";
         PdfDocument pdf = doc.Render();
-        // The name in the PDF is the one that the standard gives, whatever the file is called on your disk.
-        pdf.AttachFile("factur-x.xml", data, "text/xml", PdfAttachmentRelationship.Alternative, "The invoice as data", modified: changed);
-        pdf.AddMetadata("urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#", "fx", new Dictionary<string, string>
-        {
-            ["DocumentType"] = "INVOICE",
-            ["DocumentFileName"] = "factur-x.xml",
-            ["Version"] = "1.0",
-            ["ConformanceLevel"] = "EN 16931",   // the profile that the XML names
-        });
+        pdf.AttachInvoice(File.ReadAllBytes(file), modified: File.GetLastWriteTime(file));
         pdf.Save("invoice-with-data.pdf");
         #endregion
     }

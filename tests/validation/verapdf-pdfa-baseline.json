@@ -12,6 +12,11 @@
       "failedRules": {},
       "profile": "PDF/A-3u validation profile"
     },
+    "invoice-3u.pdf": {
+      "status": "compliant",
+      "failedRules": {},
+      "profile": "PDF/A-3u validation profile"
+    },
     "report-2u.pdf": {
       "status": "compliant",
       "failedRules": {},

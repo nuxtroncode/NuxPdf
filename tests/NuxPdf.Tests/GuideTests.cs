@@ -90,7 +90,7 @@ public static class GuideTests
         ]
         """;
 
-    private static readonly byte[] InvoiceData = [0xEF, 0xBB, 0xBF, .. "<?xml version='1.0' encoding='UTF-8'?>\r\n<invoice  number = '2027-0042' >\t<total>339.15</total>\r\n</invoice >\r\n"u8];
+    private static readonly byte[] InvoiceData = [0xEF, 0xBB, 0xBF, .. InvoiceTests.Xml("urn:cen.eu:en16931:2017", "\r\n<own  number = '2027-0042' >\t</own >\r\n")];
     private static readonly DateTime InvoiceDataChanged = new(2027, 1, 13, 9, 30, 15, DateTimeKind.Utc);
 
     /// <summary>The white rectangles that codes are drawn on.</summary>
