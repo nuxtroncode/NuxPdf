@@ -48,7 +48,8 @@ public sealed class ParagraphStyle
     private double? _letterSpacing;
     private int? _maxLines;
     private PdfColor? _highlight;
-    private bool? _strikethrough, _bold, _italic, _underline, _keepWithNext, _pageBreakBefore, _widowControl;
+    private string? _language;
+    private bool? _hyphenate, _strikethrough, _bold, _italic, _underline, _keepWithNext, _pageBreakBefore, _widowControl;
     private TextAlignment? _alignment;
     private Borders? _borders;
     private readonly List<TabStop> _tabStops = new();
@@ -284,6 +285,14 @@ public sealed class ParagraphStyle
         TabStopsCleared = true;
     }
 
+    // ---- language ----
+
+    /// <summary>The language of the text, such as "de" or "en-GB": see <see cref="Paragraph.Language"/>. Null (the default) takes it from the style this one is based on.</summary>
+    /// <exception cref="ArgumentException">The value is no name of a language.</exception>
+    public string? Language { get => _language; set => _language = Paragraph.CheckLanguage(Changed(value)); }
+    /// <summary>Whether words are divided at the end of a line: see <see cref="Paragraph.Hyphenate"/>. The heading styles have false; null (the default) takes it from the style this one is based on.</summary>
+    public bool? Hyphenate { get => _hyphenate; set => _hyphenate = Changed(value); }
+
     // ---- structure ----
 
     /// <summary>
@@ -391,6 +400,7 @@ public sealed class ParagraphStyleCollection : IReadOnlyCollection<ParagraphStyl
             heading.OutlineLevel = level;
             heading.Bold = true;
             heading.KeepWithNext = true;
+            heading.Hyphenate = false;
             (heading.Size, heading.SpaceBefore, heading.SpaceAfter) = level switch { 1 => (20, 14, 8), 2 => (15, 12, 6), 3 => (12, 10, 4), _ => (11, 8, 4) };
         }
     }
@@ -724,7 +734,8 @@ public sealed class ParagraphStyleCollection : IReadOnlyCollection<ParagraphStyl
     {
         public TextAlignment? Alignment;
         public double? SpaceBefore, SpaceAfter, LineSpacing, LineHeight, LeftIndent, RightIndent, FirstLineIndent, Padding;
-        public bool? KeepWithNext, PageBreakBefore, WidowControl;
+        public bool? KeepWithNext, PageBreakBefore, WidowControl, Hyphenate;
+        public string? Language;
         public Borders? Borders;
         public IReadOnlyList<TabStop>? TabStops;
         public int? OutlineLevel, MaxLines;
@@ -756,6 +767,8 @@ public sealed class ParagraphStyleCollection : IReadOnlyCollection<ParagraphStyl
             TabStops ??= style.TabStopsToRead.Count > 0 ? style.TabStopsToRead : style.TabStopsCleared ? NoTabStops : null;
             OutlineLevel ??= style.OutlineLevel;
             MaxLines ??= style.MaxLines;
+            Hyphenate ??= style.Hyphenate;
+            Language ??= style.Language;
             if (!text) return;
             Font ??= style.Font;
             Size ??= style.Size;
@@ -794,6 +807,9 @@ public sealed class ParagraphStyleCollection : IReadOnlyCollection<ParagraphStyl
             Padding = Padding ?? 0,
             TabStops = TabStops ?? NoTabStops,
             MaxLines = MaxLines,
+            Hyphenate = Hyphenate ?? outlineLevel == 0,
+            HyphenateAsked = Hyphenate == true,
+            Language = Language,
             OutlineLevel = outlineLevel,
             StyleOutlineLevel = OutlineLevel ?? 0,
             StructureType = structureType,
@@ -831,6 +847,8 @@ public sealed class ParagraphStyleCollection : IReadOnlyCollection<ParagraphStyl
             PageBreakBefore = paragraph.OwnPageBreakBefore,
             WidowControl = paragraph.OwnWidowControl,
             MaxLines = paragraph.OwnMaxLines,
+            Hyphenate = paragraph.OwnHyphenate,
+            Language = paragraph.OwnLanguage,
             Borders = paragraph.BordersSet ? paragraph.OwnBorders ?? NoBorders : null,
             TabStops = paragraph.TabStopList.Count > 0 ? paragraph.TabStopList : paragraph.TabStopsCleared ? NoTabStops : null,
         };
@@ -869,6 +887,17 @@ public sealed class ParagraphStyleCollection : IReadOnlyCollection<ParagraphStyl
         return values.ToFormat(style, values.TextOver(baseText), values.Alignment ?? Paragraph.DefaultAlignment, level, HeadingTag(level));
     }
 
+    /// <summary>The language of a paragraph, null for that of the document, and whether its words may be divided, null where nothing says so and they may: as <see cref="FormatOf(Paragraph, ResolvedStyle, TextAlignment?)"/> gives them, found without the rest.</summary>
+    /// <param name="paragraph">The paragraph.</param>
+    /// <param name="marked">For the text of a footnote, the paragraph with its mark, which stands in place of the base style.</param>
+    internal (string? Language, bool? Hyphenate) LanguageOf(Paragraph paragraph, Paragraph? marked = null)
+    {
+        var (language, hyphenate) = (paragraph.OwnLanguage, paragraph.OwnHyphenate);
+        for (var style = StyleOf(paragraph); style is { IsBase: false }; style = style.Parent) (language, hyphenate) = (language ?? style.Language, hyphenate ?? style.Hyphenate);
+        (string? Language, bool? Hyphenate) around = marked != null ? LanguageOf(marked) : (Normal.Language, Normal.Hyphenate ?? (HeadingOf(paragraph).OutlineLevel == 0 ? null : false));
+        return (language ?? around.Language, hyphenate ?? around.Hyphenate);
+    }
+
     /// <summary>
     /// What makes a paragraph a heading: its outline level, 0 for none, and the structure type it is tagged
     /// with, null for an ordinary paragraph. They are the values <see cref="FormatOf(Paragraph, ResolvedStyle, TextAlignment?)"/>
@@ -901,6 +930,12 @@ internal sealed class ParagraphFormat
     public Borders? Borders;
     public IReadOnlyList<TabStop> TabStops = Array.Empty<TabStop>();
     public int? MaxLines;
+    /// <summary>Whether its words may be divided where the document has patterns for its language.</summary>
+    public bool Hyphenate;
+    /// <summary>Whether that was set, on the paragraph or a style: text whose letters are all equally wide is divided then too.</summary>
+    public bool HyphenateAsked;
+    /// <summary>Its language, or null for that of the document.</summary>
+    public string? Language;
     /// <summary>The level the paragraph has among the bookmarks and in a contents list; 0 when it is in neither.</summary>
     public int OutlineLevel;
     /// <summary>The outline level that the styles give, whatever the paragraph sets itself.</summary>

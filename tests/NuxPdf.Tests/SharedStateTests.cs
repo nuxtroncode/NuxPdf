@@ -27,6 +27,7 @@ public static class SharedStateTests
         : type == typeof(PdfColor?) ? PdfColor.Red
         : type == typeof(TextAlignment?) ? TextAlignment.Center
         : type == typeof(Borders) ? Borders.None
+        : type == typeof(string) ? "fr"
         : type == typeof(ParagraphStyle) ? null
         : throw new InvalidOperationException($"The test has no value for a property of type {type}: add one.");
 

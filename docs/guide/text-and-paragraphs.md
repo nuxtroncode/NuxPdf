@@ -190,6 +190,58 @@ What that means in practice:
 - A soft hyphen, a zero-width space and a word joiner are left out of bookmark titles and of the
   labels of links. The lines of a form field of several lines break by the same rules.
 
+## Divide words at the end of a line
+
+Give the document the patterns of its language, and words are divided with a hyphen where a line would otherwise stay visibly empty.
+Justified text loses its wide gaps, and a long word in a narrow table cell is divided and not cut.
+
+```csharp sample=Hyphenation
+using NuxPdf;
+using NuxPdf.Layout;
+
+var doc = new Document { Title = "Maintenance agreement", Language = "en-GB" };
+doc.PageSetup.Margins = new Margins(72, 200, 72, 200);
+// The text of a file with the patterns of the language. NuxPdf brings none along.
+doc.Hyphenation.Add(new HyphenationPatterns("en", File.ReadAllText("hyphenation-en.txt")));
+doc.Styles.Normal.Alignment = TextAlignment.Justify;
+
+var section = doc.AddSection();
+section.AddHeading("Maintenance");
+section.AddParagraph("The workshop is responsible for the maintenance of the bicycles named in this agreement, and for the documentation of every replacement.");
+// A name that is to stay whole.
+section.AddParagraph("Sample Maintenance Limited").Hyphenate = false;
+// A paragraph in another language: a screen reader says it in that one, and it is divided by patterns for German, if there are any.
+section.AddParagraph("Verbindlich ist die englische Fassung.").Language = "de";
+
+doc.Save("hyphenation.pdf");
+foreach (var warning in doc.Warnings) Console.WriteLine(warning.Message);
+```
+
+**NuxPdf has no patterns:** without them words are divided only at a soft hyphen (U+00AD). Pattern files exist for many languages. They are
+made for TeX, and are often named `hyph-de-1996.tex` or `hyph-en-gb.tex`. Read the licence at the top of a file before you put it into your
+project, and do not write patterns yourself: tell the user which file is missing.
+
+- `new HyphenationPatterns("de", text)` takes the **text** of a file, not its path: one for TeX, or the patterns alone with spaces or line ends between
+  them. Reading a large one takes some hundredths of a second, so keep the object: it can be used for many documents, on several threads too.
+- **The language decides.** Patterns for "de" are used for text in "de", "de-DE" and "de-AT"; those for "en-GB" are not used for "en-US". Where two fit, the longer
+  name wins. The language of the text is `doc.Language`, or the `Language` of a paragraph or a style. `doc.Language` is "en-US" until you set it: a
+  warning of the kind `NoHyphenation` says that no text was in a language with patterns.
+- With patterns, all text is divided, but not headings and their titles in a table of contents. `Hyphenate = false` on a paragraph or a style keeps its words whole there too, and
+  `doc.Styles.Heading1.Hyphenate = true` divides headings. To keep one word whole, such as a name, put a word joiner (U+2060) in it.
+- A word that is wider than its line would be cut after any letter. The patterns divide it instead, in headings, tables of contents, links and paragraphs with
+  `Hyphenate = false` too.
+- **Never divided:** a text between two spaces that has a digit, `@`, `_`, `\`, `#` or `=` in it, or a dot between two letters, such as an address or the name of a file; words in
+  capitals or with a capital inside, such as NASA and GmbH; and links that have room on a line. Text in a font whose letters are all equally wide, such as Cousine,
+  is taken for code and stays whole too, unless you set `Hyphenate = true` on its paragraph or style. A word with a soft hyphen is divided only there.
+- Two letters at least stay before the hyphen and three go to the next line. `LettersBefore` and `LettersAfter` of the patterns change that.
+- At most two lines in a row end with a hyphen, and the last word of a paragraph stays whole, unless a line would be torn apart.
+  In a narrow column of a language with long words, such as German, that happens, and more than two lines in a row end with a hyphen.
+- No page ends inside a word, with three exceptions: in a table cell, where more than three lines in a row end with a hyphen, and on a page so low that it has no
+  room for the lines that would have to stay together and for their footnotes.
+- A text of more than 2,000,000 characters or 2,000 different letters, or with a pattern of more than 64 letters, is refused with an `ArgumentException`.
+- The file says that the hyphen at the end of the line stands for a soft hyphen (U+00AD), as the PDF standard asks for. A program that copies, searches or reads the text aloud can tell by it
+  that both parts are one word.
+
 ## Alignment, indents and spacing
 
 ```csharp sample=ParagraphFormatting
@@ -236,6 +288,8 @@ doc.Save("paragraphs.pdf");
 | `PageBreakBefore` | Starts the paragraph on a new page | off |
 | `WidowControl` | Never leaves one line of the paragraph alone on a page | on |
 | `MaxLines` | The most lines; longer text ends with "…": see [Text with no more than so many lines](#text-with-no-more-than-so-many-lines) | not set |
+| `Language` | The language of the text, such as "de", where it is not that of the document. A screen reader says it in that language | the document's |
+| `Hyphenate` | Lets words be divided, where the document has [patterns](#divide-words-at-the-end-of-a-line) | on, but off in headings |
 | `TextStyle` | A `TextStyle` for the whole paragraph | the document's |
 | `ParagraphStyle`, `Style` | A named style for the paragraph, as an object or by its name: see [Styles](#styles) | none |
 
@@ -714,7 +768,7 @@ doc.Save("styles.pdf");
 | `Font`, `Size`, `Color`, `Bold`, `Italic`, `Underline`, `Strikethrough`, `Highlight`, `LetterSpacing` | The text of the paragraph |
 | `Alignment`, `SpaceBefore`, `SpaceAfter`, `LineSpacing`, `LineHeight` | As on a paragraph |
 | `LeftIndent`, `RightIndent`, `FirstLineIndent` | As on a paragraph |
-| `KeepWithNext`, `PageBreakBefore`, `WidowControl`, `MaxLines` | As on a paragraph |
+| `KeepWithNext`, `PageBreakBefore`, `WidowControl`, `MaxLines`, `Language`, `Hyphenate` | As on a paragraph |
 | `Borders`, `Padding` | As on a paragraph |
 | `TabStops` | Tab stops. A paragraph or a style with stops of its own uses those and none of its style's |
 | `ClearTabStops()` | Says that there are no tab stops, whatever the style has. A paragraph has the method too |
@@ -875,6 +929,9 @@ borders, tables with spans and borders, images, footnotes, links and bookmarks. 
   processor has to fill in. Until it does, a page number or page count reads 1, a page reference 0,
   and the table of contents only says to update the field.
 - **Shortened text.** `MaxLines` does nothing in RTF, which has no word for it: the whole text is shown.
+- **Divided words.** Where the document has patterns, the RTF asks the word processor to divide words itself, with its own dictionary for the language, so
+  words can be divided elsewhere than in the PDF. It is not asked where RTF has no number for the language, nor in a program with `InvariantGlobalization`,
+  as .NET does not know those numbers then.
 - **Warnings.** Writing RTF adds nothing to `doc.Warnings`: only laying out the PDF does. A bookmark that two
   paragraphs have is written once, where links lead in the PDF.
 - **Footnotes** are footnotes of the word processor, which numbers and places them. LibreOffice shows the numbers in
@@ -907,7 +964,7 @@ borders, tables with spans and borders, images, footnotes, links and bookmarks. 
   again, `AddDocumentPageNumber()` shows the number in the section.
 - **[Headers and footers of their own](page-setup.md#another-header-or-footer-on-the-first-page-on-even-pages-or-on-the-last-page).** Those of the first page and of even pages are those of the word processor.
   RTF knows no last page: the footer of the last page is written as text beneath the end of the section, and the header of the last page is left out.
-- **Accessibility.** The alternative text of pictures and the document's language are not written, so
+- **Accessibility.** The alternative text of pictures is not written, nor the document's language where it has no hyphenation patterns, so
   the RTF is not the tagged output that the PDF is.
 
 ## Not supported
@@ -916,7 +973,10 @@ borders, tables with spans and borders, images, footnotes, links and bookmarks. 
   backwards, and `doc.Warnings` has a warning of the kind `RightToLeftText`: see
   [Fonts](fonts.md#text-written-from-right-to-left).
 - Scripts that need shaping, such as Arabic and the Indic scripts.
-- Ligatures, and hyphenation by dictionary: a word is hyphenated only at a soft hyphen you put in it.
+- Ligatures.
+- Patterns or a dictionary for hyphenation: you [bring the patterns](#divide-words-at-the-end-of-a-line). Words that change where they are divided,
+  as "Schiffahrt" did in the old German spelling, are divided without the change.
+- A language for some words of a paragraph: it is for the whole paragraph.
 - The line-breaking rules of Chinese, Japanese and Korean. Text in those languages breaks only where
   the rules above allow, and is otherwise cut where the line is full.
 - Text in several columns.

@@ -147,6 +147,11 @@ public enum LayoutWarningKind
     /// page it is on. <see cref="LayoutWarning.Source"/> is the first <see cref="ImageBlock"/> that shows it.
     /// </summary>
     ImageIncomplete = 18,
+    /// <summary>
+    /// <see cref="Document.Hyphenation"/> has patterns, and no text of the document is in a language they are for, so no word was divided. Most often
+    /// <see cref="Document.Language"/> was not set. Given once, on page 1.
+    /// </summary>
+    NoHyphenation = 20,
 }
 
 /// <summary>

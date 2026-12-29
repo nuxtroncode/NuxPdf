@@ -89,7 +89,7 @@ And this is left to you. No program tells you of it:
 | Headings are headings | `AddHeading` | Bold paragraphs that ought to be headings |
 | Descriptions help | Charts and codes get one, pictures must have one | Whether it says what the picture tells |
 | Tables have header cells | `AddHeaderRow` | Tables without one: they are not refused |
-| Each part names its language | One for a `Document`; one for each tag when you draw | Quotations in another language |
+| Each part names its language | One for a `Document`, and one for a paragraph that you give its own; one for each tag when you draw | Quotations in another language |
 | Meaning not by color alone, enough contrast | Nothing | All colors |
 | Decoration is decoration | Headers, footers and lines are | A notice that is only in a header is not read, but in that of the first page it is |
 | Links say where they lead | The address is the description | Texts such as "click here" |
@@ -189,8 +189,8 @@ pdf.Save("certificate.pdf");
 - With `pdf.PdfUA = PdfUALevel.UA1` a save is refused where something was drawn outside of a tag and not marked as decoration. Set it before you add
   form fields with `page.AddField`, so that they get their tags. A table cannot have header cells here, which only the tables of a `Document` have.
 - For text in another language than that of the document, set the `Language` of its element:
-  `element.Language = "es"`. A flowing `Document` has one `Language` for all of its text and no way to give a
-  paragraph another.
+  `element.Language = "es"`. In a flowing `Document`, set the `Language` of the paragraph: `paragraph.Language = "es"`. Some words
+  of a paragraph cannot have another language than the rest.
 
 ## Say that a file is PDF/UA
 

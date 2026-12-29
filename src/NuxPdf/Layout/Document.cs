@@ -98,6 +98,30 @@ public sealed class Document
     private string? _language = "en-US";
     private bool _languageGuessed = true;
     /// <summary>
+    /// The patterns that say where words can be divided at the end of a line, one entry for each language. While it is empty, which it is at the start,
+    /// a word is divided only at a soft hyphen (U+00AD). Text is divided by the entry for its language: that of <see cref="Language"/>, or of
+    /// <see cref="Paragraph.Language"/>.
+    /// </summary>
+    public Collection<HyphenationPatterns> Hyphenation => _hyphenation ??= new();
+    private Collection<HyphenationPatterns>? _hyphenation;
+
+    /// <summary>Whether there are patterns at all.</summary>
+    internal bool Hyphenates => _hyphenation is { Count: > 0 };
+
+    /// <summary>
+    /// The patterns for the text of a paragraph with this <see cref="Paragraph.Language"/>, or null where there are none: those whose name says most of the
+    /// language, and of two that say the same the first.
+    /// </summary>
+    internal HyphenationPatterns? PatternsFor(string? language)
+    {
+        language ??= Language;
+        HyphenationPatterns? best = null;
+        foreach (var patterns in _hyphenation!)
+            if (patterns != null && patterns.Fits(language) > (best?.Fits(language) ?? 0)) best = patterns;
+        return best;
+    }
+
+    /// <summary>
     /// Writes the logical structure (headings, paragraphs, lists, tables, figures) that assistive
     /// technology relies on. On by default.
     /// </summary>
@@ -711,6 +735,7 @@ public sealed class Document
         List<int> counts;
         List<PageRecord>? pages;
         Dictionary<LineFragment, CutWord>? cutLines;
+        bool notInALanguage = false;
         Dictionary<object, KeptGroup>? kept;
         Dictionary<object, PlacedBlock>? placed;
         for (int attempt = 0; ; attempt++)
@@ -724,6 +749,7 @@ public sealed class Document
             ctx.Placed = placed = report is null ? null : new(ReferenceEqualityComparer.Instance);
             pages = Paginate(ctx, guess, style, root, out landed, out counts);
             cutLines = ctx.CutLines;
+            notInALanguage = ctx is { MissedPatterns: true, FoundPatterns: false };
             kept = ctx.KeptPieces;
             bool guessed = counts.SequenceEqual(guess);
             bool countStable = !ctx.UsedPageCount || guessed;
@@ -753,6 +779,9 @@ public sealed class Document
         // Only for this render: what is drawn on the document afterwards is listed in its own warnings alone.
         using var listed = pdf.ListTextWarnings((kind, message) => rc.Warnings.Add(new LayoutWarning(
             kind == PdfWarningKind.RightToLeftText ? LayoutWarningKind.RightToLeftText : LayoutWarningKind.MissingCharacter, message, rc.PageNumber, null)));
+        if (notInALanguage)
+            rc.Warnings.Add(new LayoutWarning(LayoutWarningKind.NoHyphenation,
+                $"No text is in a language that {nameof(Hyphenation)} has patterns for, so no word was divided: the patterns are for {string.Join(" and ", Hyphenation.Where(patterns => patterns != null).Select(patterns => $"\"{patterns.Language}\"").Distinct())}, and the document has {(string.IsNullOrEmpty(Language) ? "no language" : $"the language \"{PdfForm.Cut(Language)}\"")}. Set {nameof(Language)}.", 1, null));
         var tooTall = new HashSet<object>();
         foreach (var record in pages)
         {

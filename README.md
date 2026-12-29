@@ -145,7 +145,8 @@ charts other than bars, lines, areas, pies, rings, waterfalls, Gantt charts, hea
 - A character the font does not have is drawn as a box or `?`, and `doc.Warnings` names it. Another font is tried only where you
   [give one](https://www.nuxpdf.com/docs/fonts#characters-from-another-font).
 - Text shortened with `MaxLines` is not seen, but it is still in the file: this hides no secret.
-- Words are hyphenated only where you put a soft hyphen (U+00AD).
+- Words are divided at the end of a line only where you put a soft hyphen (U+00AD), or once you
+  [give the patterns of the language](https://www.nuxpdf.com/docs/text-and-paragraphs#divide-words-at-the-end-of-a-line): NuxPdf brings none along.
 - Tinos, Cousine and some other fonts have one glyph for the space and the no-break space. In a document that uses both
   in such a font, text copied from the PDF has the one that was drawn first in place of the other.
 

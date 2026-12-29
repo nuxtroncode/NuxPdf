@@ -480,7 +480,8 @@ public sealed class Paragraph : Block
     // What was set on the paragraph itself. Null where nothing was, so that its style decides.
     internal TextAlignment? OwnAlignment;
     internal double? OwnSpaceBefore, OwnSpaceAfter, OwnLineSpacing, OwnLeftIndent, OwnRightIndent, OwnFirstLineIndent, OwnPadding;
-    internal bool? OwnKeepWithNext, OwnPageBreakBefore, OwnWidowControl;
+    internal bool? OwnKeepWithNext, OwnPageBreakBefore, OwnWidowControl, OwnHyphenate;
+    internal string? OwnLanguage;
     internal int? OwnOutlineLevel, OwnMaxLines;
     // Null is a value that these three can be set to, so whether they were set is kept apart.
     internal bool LineHeightSet, BordersSet, StructureTypeSet;
@@ -820,6 +821,32 @@ public sealed class Paragraph : Block
     internal static int? CheckMaxLines(int? lines) => lines is null or >= 1 ? lines
         : throw new ArgumentOutOfRangeException("value", lines, "The most lines of a paragraph are 1 or more, or null for as many as its text needs.");
 
+    /// <summary>
+    /// The language of the text where it is not that of the document (<see cref="Document.Language"/>), such as "de" or "en-GB". A screen reader
+    /// says the text in it, and its words are divided by the patterns of that language. Null (the default) is the language of the document.
+    /// </summary>
+    /// <exception cref="ArgumentException">The value is no name of a language.</exception>
+    public string? Language
+    {
+        get
+        {
+            if (OwnLanguage != null) return OwnLanguage;
+            for (var style = StyleToRead(); style != null; style = style.Parent)
+                if (style.Language != null) return style.Language;
+            return null;
+        }
+        set => OwnLanguage = CheckLanguage(value);
+    }
+    internal static string? CheckLanguage(string? language, string parameter = "value") => language is null || PdfDocument.IsLanguage(language) ? language
+        : throw new ArgumentException($"\"{PdfForm.Cut(language)}\" is no name of a language. Write it like \"de\" or \"en-GB\": letters, and further parts after a hyphen, without spaces.", parameter);
+    /// <summary>
+    /// Whether words of the paragraph are divided at the end of a line. It does something only where <see cref="Document.Hyphenation"/> has patterns for the language
+    /// of the text. True unless it is set, but false in a heading: a paragraph with an <see cref="OutlineLevel"/>. Set to true, it
+    /// divides text in a font whose letters are all equally wide too, which is taken for code otherwise. A soft hyphen (U+00AD) is a place to divide a
+    /// word either way, and so are the patterns where a word is wider than its line and would be cut. To keep one word whole, put a word joiner (U+2060) in it.
+    /// </summary>
+    public bool Hyphenate { get => OwnHyphenate ?? FromStyle(static style => style.Hyphenate) ?? OutlineLevel == 0; set => OwnHyphenate = value; }
+
     /// <summary>The room the line of a pen takes: its width.</summary>
     internal static double BorderWidth(PdfPen pen) => pen.Width;
 
@@ -1122,12 +1149,14 @@ public sealed class Paragraph : Block
     /// <param name="number">The number.</param>
     /// <param name="size">The size of its text where it sets none.</param>
     /// <param name="digits">How many digits there has to be room for beside the text, in a note that sets no indents.</param>
-    internal Paragraph AsFootnote(string number, double size, int digits)
+    /// <param name="language">Its language, and whether its words may be divided (<see cref="ParagraphStyleCollection.LanguageOf"/>).</param>
+    internal Paragraph AsFootnote(string number, double size, int digits, (string? Language, bool? Hyphenate) language)
     {
         double indent = (TextStyle.Size ?? size) * (0.6 + 0.4 * digits);
         var shown = (Paragraph)MemberwiseClone();
         (shown.OwnKeepWithNext, shown.OwnPageBreakBefore, shown.OwnOutlineLevel, shown.BordersSet, shown.OwnBorders, shown.ListMarker) = (false, false, 0, true, null, null);
         bool plain = OwnStyle is null && OwnStyleName is null, hangs = plain && OwnLeftIndent is null && OwnFirstLineIndent is null && OwnAlignment is null or TextAlignment.Left or TextAlignment.Justify;
+        (shown.OwnLanguage, shown.OwnHyphenate) = language;
         if (plain)
         {
             shown.OwnFormatOnly = true;

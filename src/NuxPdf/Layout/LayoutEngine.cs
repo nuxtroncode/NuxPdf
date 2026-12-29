@@ -46,6 +46,8 @@ internal sealed class LayoutContext
     public bool InCell;
     /// <summary>The most lines of a paragraph in the cell that is laid out, from its column (<see cref="TableColumn.MaxLines"/>).</summary>
     public int? MaxLinesInCell;
+    /// <summary>For a document with hyphenation patterns: set when a paragraph of this pass is in a language that these are for, and when one is not.</summary>
+    public bool FoundPatterns, MissedPatterns;
     /// <summary>Set when a cell of this pass shows the number of its page.</summary>
     public bool NumbersInCells;
     /// <summary>The fonts of these numbers, by which it is seen which page has the widest.</summary>
@@ -169,20 +171,20 @@ internal sealed class LayoutContext
         get
         {
             if (_footnotes != null) return _footnotes;
-            var all = new List<Footnote>();
+            var all = new List<(Footnote Note, Paragraph Marked)>();
             foreach (var section in Document!.SectionList) FindIn(section);
             var numbers = System.Globalization.CultureInfo.InvariantCulture;
             int digits = all.Count.ToString(numbers).Length;
             _footnotes = new(all.Count);
             // A paragraph that is in the document twice has the number of its first place.
-            foreach (var note in all)
-                if (!_footnotes.ContainsKey(note)) _footnotes[note] = ((_footnotes.Count + 1).ToString(numbers), note.Text.AsFootnote((_footnotes.Count + 1).ToString(numbers), NoteStyle.Size, digits));
+            foreach (var (note, marked) in all)
+                if (!_footnotes.ContainsKey(note)) _footnotes[note] = ((_footnotes.Count + 1).ToString(numbers), note.Text.AsFootnote((_footnotes.Count + 1).ToString(numbers), NoteStyle.Size, digits, Styles.LanguageOf(note.Text, marked)));
             return _footnotes;
 
             void FindIn(BlockContainer container)
             {
                 foreach (var block in container.BlockList)
-                    if (block is Paragraph { HasFootnote: true } p) all.AddRange(p.Inlines.Select(inline => inline.Target).OfType<Footnote>());
+                    if (block is Paragraph { HasFootnote: true } p) all.AddRange(p.Inlines.Select(inline => inline.Target).OfType<Footnote>().Select(note => (note, p)));
                     else if (block is KeptBlocks kept) FindIn(kept.Content);
                     else if (block is Table table) foreach (var row in table.RowList) foreach (var cell in row.CellList) FindIn(cell);
                     else if (block is SideBySide side) foreach (var box in side.BoxList) FindIn(box);
@@ -957,10 +959,12 @@ internal class Piece
     public bool OfNumber;
     /// <summary>A line may break after this piece, at a place inside a word (rules 2 to 5 of the guide).</summary>
     public bool BreakAfter;
+    /// <summary>The place after it was found by hyphenation patterns: it counts as one after a soft hyphen that is not in the text.</summary>
+    public bool Hyphenated;
     public TabLeader Leader;
 
     /// <summary>Whether the line breaks after this piece at a soft hyphen, if it breaks there: a hyphen is drawn then.</summary>
-    public bool EndsWithSoftHyphen => BreakAfter && Text.Length > 0 && Text[^1] == LineBreaks.SoftHyphen;
+    public bool EndsWithSoftHyphen => BreakAfter && (Hyphenated || Text.Length > 0 && Text[^1] == LineBreaks.SoftHyphen);
 
     /// <summary>
     /// Whether this piece is in one run with the piece before it on its line: the two have the same formatting,
@@ -1096,6 +1100,9 @@ internal sealed class LineFragment : Fragment
     /// </summary>
     public double SpaceExtra;
     public bool Justified => SpaceExtra != 0;
+    /// <summary>Whether the line ends with a hyphen that is drawn where a word is divided, and whether hyphenation patterns divided it there.</summary>
+    public bool EndsWithHyphen => Pieces is [.., { IsHyphen: true }] and not [.., ShortenedPiece];
+    public bool EndsHyphenated => Pieces is [.., { Hyphenated: true }, { IsHyphen: true }] and not [.., ShortenedPiece];
     /// <summary>
     /// Whether the text goes on in the next line with another word: the line is broken at spaces, at a tab or by the
     /// program. It is not where it is broken inside a word, nor is the last line. The tags say so with a space.
@@ -1430,6 +1437,10 @@ internal sealed class BorderedParagraphFragment : Fragment
     public bool StartsParagraph = true, EndsParagraph = true;
     /// <summary>Keeps two lines together at either end of a paragraph that is divided between pages.</summary>
     public bool WidowControl;
+    /// <summary>Whether no page is to end inside a word that hyphenation patterns divided. In a cell it can.</summary>
+    public bool KeepsWordsWhole;
+    /// <summary>How many lines in a row are kept with the next one for that.</summary>
+    public const int MostKeptWhole = 3;
 
     public BorderedParagraphFragment() => SplitEagerly = true;
 
@@ -1446,7 +1457,15 @@ internal sealed class BorderedParagraphFragment : Fragment
 
     /// <summary>The fewest lines that may be left on the page where this part starts, and on the one after it.</summary>
     // A marker whose text starts on the next line is kept with that line, which its line says.
-    private int LeastBefore => StartsParagraph && (WidowControl || Lines.Count > 1 && Lines[0].KeepWithNext) ? 2 : 1;
+    private int LeastBefore
+    {
+        get
+        {
+            int least = StartsParagraph && (WidowControl || Lines.Count > 1 && Lines[0].KeepWithNext) ? 2 : 1;
+            if (KeepsWordsWhole) for (int n = 0; n < MostKeptWhole && least < Lines.Count && Lines[least - 1].EndsHyphenated; n++) least++;
+            return least;
+        }
+    }
     private int LeastAfter => WidowControl && EndsParagraph ? 2 : 1;
 
     public override IEnumerable<object> Anchors => Lines.SelectMany(line => line.Anchors);
@@ -1510,6 +1529,12 @@ internal sealed class BorderedParagraphFragment : Fragment
         int count = Math.Min(fit, Lines.Count - LeastAfter);
         // Where two lines cannot stay together, a line alone is better than text below the end of the page.
         if (count < LeastBefore) count = Math.Min(fit, Lines.Count - 1);
+        else if (KeepsWordsWhole)
+        {
+            int whole = count;
+            while (whole > LeastBefore && count - whole < MostKeptWhole && Lines[whole - 1].EndsHyphenated) whole--;
+            if (!Lines[whole - 1].EndsHyphenated) count = whole;
+        }
         return count < 1 ? null : Divide(count);
     }
 
@@ -1536,7 +1561,7 @@ internal sealed class BorderedParagraphFragment : Fragment
     private BorderedParagraphFragment Part(IReadOnlyList<LineFragment> lines, bool starts, bool ends) => new BorderedParagraphFragment
     {
         Lines = lines, Left = Left, Top = Top, Right = Right, Bottom = Bottom, BoxX = BoxX, BoxWidth = BoxWidth,
-        TopInset = TopInset, BottomInset = BottomInset, SpaceAfter = SpaceAfter, StartsParagraph = starts, EndsParagraph = ends, WidowControl = WidowControl, OnNoPaper = OnNoPaper,
+        TopInset = TopInset, BottomInset = BottomInset, SpaceAfter = SpaceAfter, StartsParagraph = starts, EndsParagraph = ends, WidowControl = WidowControl, OnNoPaper = OnNoPaper, KeepsWordsWhole = KeepsWordsWhole,
     }.Measure();
 
     public override void Draw(PdfGraphics g, double x, double y, RenderContext? rc)
@@ -2843,7 +2868,7 @@ internal static partial class LayoutEngine
         {
             if (level > toc.MaxLevel || inside && width - EntryIndent(level) < RoomForInsideEntries) continue;
             // An entry has the look of the contents list, whatever the base style says of paragraphs.
-            var entry = new Paragraph { LeftIndent = EntryIndent(level), SpaceAfter = 3, WidowControl = false, OwnFormatOnly = true };
+            var entry = new Paragraph { LeftIndent = EntryIndent(level), SpaceAfter = 3, WidowControl = false, OwnFormatOnly = true, OwnLanguage = ctx.Styles.LanguageOf(heading).Language };
             entry.TabStopList.Add(TabStop.RightEdge(TabLeader.Dots));
             entry.Inlines.Add(new Inline(InlineKind.Text, heading.TitleText(ctx.KnownPages.GetValueOrDefault(heading), ctx.PageCountOf(run), ctx.FileCount, ctx.KnownPages), null, null, heading));
             entry.Inlines.Add(new Inline(InlineKind.Tab, "", null, null));
@@ -2906,7 +2931,7 @@ internal static partial class LayoutEngine
 
     private enum TokenKind { Word, Space, Break, Tab, Field }
     /// <summary>A word of the text, or what stands between words. <paramref name="Field"/> says whether it is the page count or a page reference, which the last pass may write again.</summary>
-    private readonly record struct Token(TokenKind Kind, string Text, ResolvedStyle Style, Inline? LinkOf, object? Target, InlineKind Field = InlineKind.Text);
+    private readonly record struct Token(TokenKind Kind, string Text, ResolvedStyle Style, Inline? LinkOf, object? Target, InlineKind Field = InlineKind.Text, bool IsCode = false);
 
     /// <summary>
     /// What a screen reader says of a form field, and of a radio button beside that of its group: the description or the label it was given, or the text beside it
@@ -3124,6 +3149,14 @@ internal static partial class LayoutEngine
         double rightEdge = left + lineWidth;
         int cutsBefore = ctx.CutWords?.Count ?? 0;
 
+        // The patterns that its words are divided by, and those that divide a word which would be cut after any letter otherwise, in a heading too. Null leaves everything as it is without them.
+        HyphenationPatterns? hyphenation = null, unlessCut = null;
+        if (ctx.Document is { Hyphenates: true } document)
+        {
+            hyphenation = unlessCut = document.PatternsFor(format.Language);
+            if (hyphenation is null) ctx.MissedPatterns = true; else ctx.FoundPatterns = true;
+            if (!format.Hyphenate) hyphenation = null;
+        }
         var lines = new List<LineFragment>();
         var current = new List<Piece>();
         // Spaces are kept wherever they are. Those that follow the last word wait here: where the line is broken
@@ -3133,7 +3166,7 @@ internal static partial class LayoutEngine
         // may break inside it depends on the text on both sides of a place, in other runs too, so the pieces are
         // divided at those places when all of it is known. Most words have no character that makes one.
         var group = new List<Piece>();
-        bool groupMayBreak = false;
+        bool groupMayBreak = false, groupIsCode = false; // a token that is marked as code keeps its word whole, in any font
         List<int>? places = null;
         (bool Known, bool? Is) address = default;    // not looked at
         bool numbered = false;  // a page number of a paragraph in a cell
@@ -3387,21 +3420,25 @@ internal static partial class LayoutEngine
 
         // Divides the pieces of the group at the places where a line may break, so that each place is the end of a
         // piece. A part of a piece is kerned with the part before it as the run is drawn: as one string.
-        void DivideGroup()
+        // Without patterns only where a character makes a place.
+        // Returns the piece that starts where piece "s" did.
+        int DivideGroup(HyphenationPatterns? patterns = null, int s = 0)
         {
-            if (!groupMayBreak) return;
+            if (!groupMayBreak && patterns is null) return s;
             groupMayBreak = false;
-            // A number of any kind stays whole, and what is beside it breaks as beside digits: "A-ii" is no word with a hyphen.
-            string text = numbers != null ? string.Concat(group.Select(piece => numbers.ContainsKey(piece) ? new string('0', piece.Text.Length) : piece.Text))
+            // The mark of a footnote is no part of the word before it. A number of any kind stays whole, and what is beside it breaks as beside digits: "A-ii" is no word with a hyphen.
+            string text = patterns != null ? string.Concat(group.Select(static piece => piece.Target is Footnote ? new string(' ', piece.Text.Length) : piece.Text))
+                : numbers != null ? string.Concat(group.Select(piece => numbers.ContainsKey(piece) ? new string('0', piece.Text.Length) : piece.Text))
                 : group.Count == 1 ? group[0].Text : string.Concat(group.Select(piece => piece.Text));
             (places ??= new List<int>()).Clear();
-            LineBreaks.Find(text, places);
-            if (places.Count == 0) return;
+            if (patterns != null) patterns.Find(text, places); else LineBreaks.Find(text, places);
+            if (places.Count == 0) return s;
             var divided = new List<Piece>(group.Count + places.Count);
-            int at = 0, next = 0, drawnBefore = -1;
+            int at = 0, next = 0, drawnBefore = -1, start = s;
             Piece? previousPiece = null;
             foreach (var pc in group)
             {
+                if (s-- == 0) start = divided.Count;
                 int end = at + pc.Text.Length, from = 0;
                 var face = pc.Font.Face;
                 // The last character drawn before the piece in its run, as MakePiece found it.
@@ -3422,7 +3459,10 @@ internal static partial class LayoutEngine
                         if (first >= 0) drawnBefore = Piece.Drawn(face, sub, last: true);
                     }
                     else if (Piece.Drawn(face, pc.Text, last: true) is int last && last >= 0) drawnBefore = last;
-                    part.BreakAfter = place;
+                    // What the group was divided at before stays a place.
+                    if (patterns is null) part.BreakAfter = place;
+                    else if (to >= pc.Text.Length && pc.BreakAfter) (part.BreakAfter, part.Hyphenated) = (true, pc.Hyphenated);
+                    else (part.BreakAfter, part.Hyphenated) = (place, place);
                     divided.Add(part);
                     from = to;
                     if (to >= pc.Text.Length) break;
@@ -3431,12 +3471,51 @@ internal static partial class LayoutEngine
             }
             group.Clear();
             group.AddRange(divided);
+            return start;
         }
 
-        void PlaceGroup()
+        // Whether the patterns may divide the word: not a link, unless it would be cut otherwise, nor a number of a page or code. A font without "-" could not show it.
+        bool IsWord(bool orCut)
+        {
+            if (groupIsCode) return false;
+            foreach (var pc in group)
+                if (!orCut && pc.LinkOf != null && pc.Target is not Footnote || pc.Number != null || pc.OfNumber || !pc.Font.Face.Has('-') || IsCode(pc)) return false;
+            return true;
+        }
+
+        // A text whose letters are all equally wide counts as code, unless the program asked for its words to be divided.
+        bool IsCode(Piece pc) => !format.HyphenateAsked && pc.Font.Face is var face && face.Has('i') && face.Has('W') && face.GetAdvance('i') == face.GetAdvance('W');
+
+        // Whether a word may be divided by patterns after what its line holds, though it could go to the next line whole. Not where that leaves little room
+        // empty. Not at the end of a third line in a row either, nor the last word of a paragraph, which would leave a part of a word alone on a line,
+        // unless the line would be torn apart or left empty by a third.
+        bool MayDivide(int s, double room, bool last)
+        {
+            double empty = room - Reach(0), word = 0;
+            int spaces = 0;
+            foreach (var pc in current) if (pc.IsSpace) spaces += pc.Text.Length;
+            // Wider spaces are seen sooner than a ragged edge.
+            bool justified = align == TextAlignment.Justify && lastTab is null;
+            if (justified ? empty <= spaces * style.Size * 0.08 : empty <= Math.Min(style.Size * 2, lineWidth / 8)) return false;
+            if (justified ? empty > spaces * style.Size * 0.4 : empty > lineWidth / 3) return true;
+            if (lines.Count > 1 && lines[^1].EndsWithHyphen && lines[^2].EndsWithHyphen) return false;
+            for (int k = s; k < group.Count; k++) word += group[k].Kern + group[k].Width;
+            return !last || word > lineWidth;
+        }
+
+        void PlaceGroup(bool last = false)
         {
             if (group.Count == 0) return;
             DivideGroup();
+            bool looked = false;
+            if (hyphenation != null)
+            {
+                // Only a word that has no room is looked up: one or none in a line.
+                double all = Spaces();
+                foreach (var pc in group) all += pc.Kern + pc.Width + SpareOf(pc);
+                looked = Reach(all) - group[^1].SpaceAfterLast > Available() + 0.01 && IsWord(orCut: false);
+                if (looked) DivideGroup(hyphenation);
+            }
             int s = 0;
             while (s < group.Count)
             {
@@ -3444,6 +3523,7 @@ internal static partial class LayoutEngine
                 bool behind = current.Count > 0 || pendingSpaces.Count > 0;
                 if (!behind) StartsLine(s);
                 double room = Available() + 0.01, w = Spaces();
+                bool divide = !looked || !behind || MayDivide(s, room - 0.01, last);
                 // The furthest place to break at which the line fits, with the hyphen where it is a soft hyphen; or the end of the group.
                 int fit = s;
                 for (int k = s; k < group.Count; k++)
@@ -3451,7 +3531,7 @@ internal static partial class LayoutEngine
                     w += group[k].Kern + group[k].Width + SpareOf(group[k]);
                     if (Reach(w) - group[k].SpaceAfterLast > room) break;
                     if (k == group.Count - 1) fit = group.Count;
-                    else if (group[k].BreakAfter && (!group[k].EndsWithSoftHyphen || Reach(w + HyphenWidth(group[k])) <= room)) fit = k + 1;
+                    else if (group[k].BreakAfter && (divide || !group[k].Hyphenated) && (!group[k].EndsWithSoftHyphen || Reach(w + HyphenWidth(group[k])) <= room)) fit = k + 1;
                 }
                 if (fit == group.Count) { Place(s, fit); break; }
                 if (fit > s)
@@ -3470,10 +3550,13 @@ internal static partial class LayoutEngine
                 }
                 // Nor does it fit after the marker of a list, which then has the first line to itself.
                 else if (NextHasMore()) FinishLine(false);
+                // Before a word is cut after any letter, the patterns say where else it can be divided.
+                else if (!looked && unlessCut != null && IsWord(orCut: true)) (s, looked) = (DivideGroup(unlessCut, s), true);
                 else s = Cut(s);
             }
             pendingSpaces.Clear();
             group.Clear();
+            groupIsCode = false;
             address = default;
         }
 
@@ -3484,7 +3567,7 @@ internal static partial class LayoutEngine
             {
                 Text = pc.Text[from..to], Style = pc.Style, Font = pc.Font, LinkOf = pc.LinkOf, IsSpace = pc.IsSpace,
                 Number = pc.Number is { } own ? own with { DigitsBefore = own.DigitsBefore + from } : null,
-                Width = pc.Font.MeasureWidth(pc.Text[from..to]), Kern = from == 0 ? pc.Kern : 0, BreakAfter = to == pc.Text.Length && pc.BreakAfter, OfNumber = pc.OfNumber,
+                Width = pc.Font.MeasureWidth(pc.Text[from..to]), Kern = from == 0 ? pc.Kern : 0, BreakAfter = to == pc.Text.Length && pc.BreakAfter, Hyphenated = to == pc.Text.Length && pc.Hyphenated, OfNumber = pc.OfNumber,
             };
             // The last pass may write the number again: each part its own share of it.
             if (numbers?.ContainsKey(pc) == true && ctx.Numbers.FindLastIndex(number => ReferenceEquals(number.Piece, pc)) is >= 0 and var at)
@@ -3675,6 +3758,13 @@ internal static partial class LayoutEngine
                 if (line.EndsWord) kept.Add(new Piece { Text = " ", Style = style, Font = FontOf(style), IsSpace = true });
             }
             TakeOff(size);
+            // The part of a word that the patterns divided is left out with the rest of it, where the line has another word.
+            if (last.EndsHyphenated)
+            {
+                int word = kept.Count - 2;
+                while (word > 0 && kept[word - 1] is { IsSpace: false, IsTab: false }) word--;
+                if (word > 0) TakeOff(word);
+            }
 
             Piece end;
             double after; // the width of the "…" and of what follows it
@@ -3758,9 +3848,10 @@ internal static partial class LayoutEngine
                     group[^1].OfNumber = t.Field is InlineKind.PageNumber or InlineKind.PageCount or InlineKind.PageReference && !t.Text.All(char.IsAsciiDigit);
                     marked |= t.Field == InlineKind.Footnote;
                     groupMayBreak |= LineBreaks.MayBreak(t.Text);
+                    groupIsCode |= t.IsCode;
                     break;
                 case TokenKind.Field: PlaceGroup(); PlaceField(t.LinkOf!, (int)t.Target!, t.Style); break;
-                case TokenKind.Break: PlaceGroup(); FinishLine(true); lines[^1].EndsWord = true; before = null; break;
+                case TokenKind.Break: PlaceGroup(last: true); FinishLine(true); lines[^1].EndsWord = true; before = null; break;
                 case TokenKind.Tab:
                     PlaceGroup();
                     // The spaces before a tab stay on its line.
@@ -3775,7 +3866,7 @@ internal static partial class LayoutEngine
                     break;
             }
         }
-        PlaceGroup();
+        PlaceGroup(last: true);
         if (current.Count > 0 || lines.Count == 0) FinishLine(true);
         if ((format.MaxLines ?? ctx.MaxLinesInCell) is { } most && lines.Count > most) Shorten(most);
         // No word ends unseen at the end of the last line, nor where the text of the next line starts with a space of its own.
@@ -3823,6 +3914,7 @@ internal static partial class LayoutEngine
             else tag = tagIsParent ? parent : parent.AddChild(format.StructureType ?? "P");
         }
 
+        if (tag != null && format.Language != null) tag.Language = format.Language;
         lines[0].Marker = marker;
         lines[0].MarkerTag = markerTag;
         foreach (var l in lines) l.Tag = tag;
@@ -3851,7 +3943,7 @@ internal static partial class LayoutEngine
                 Lines = lines, Left = pens?.Left, Top = pens?.Top, Right = pens?.Right, Bottom = pens?.Bottom,
                 BoxX = boxLeft, BoxWidth = rightEdge + insetRight - boxLeft, TopInset = inset.Top, BottomInset = inset.Bottom,
                 SpaceAfter = format.SpaceAfter, WidowControl = format.WidowControl, TopSpace = format.SpaceBefore, KeepWithNext = format.KeepWithNext,
-                OnNoPaper = ctx.Setup?.Effective.Height < BorderedParagraphFragment.LowestPaper,
+                OnNoPaper = ctx.Setup?.Effective.Height < BorderedParagraphFragment.LowestPaper, KeepsWordsWhole = unlessCut != null && !ctx.InCell,
             }.Measure());
             return result;
         }
@@ -3865,6 +3957,14 @@ internal static partial class LayoutEngine
             lines[0].KeepWithNext = true;
             if (lines.Count >= 3) lines[^2].KeepWithNext = true;
         }
+        // No page ends in the middle of a word that the patterns divided: the line goes to the next page with the rest of the word. More such lines in a
+        // row than that are there only in a column that is very narrow, and are divided anywhere.
+        if (unlessCut != null && !ctx.InCell)
+            for (int n = 0, row = 0; n < lines.Count - 1; n++)
+            {
+                row = lines[n].EndsHyphenated ? row + 1 : 0;
+                if (row is > 0 and <= BorderedParagraphFragment.MostKeptWhole) lines[n].KeepWithNext = true;
+            }
         result.AddRange(lines);
         return result;
     }

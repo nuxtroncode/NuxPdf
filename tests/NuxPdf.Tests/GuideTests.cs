@@ -145,6 +145,8 @@ public static class GuideTests
         body.AddHeading("Chapter 2");
         File.WriteAllBytes(Path.Combine(folder, "chapters.pdf"), chapters.Render().ToArray());
         File.WriteAllText(Path.Combine(folder, "members.json"), Members);
+        // Made up for the words of the sample, and for no others.
+        File.WriteAllText(Path.Combine(folder, "hyphenation-en.txt"), "main1te1nance respon1si bi1cy agree1ment docu1men1ta re1place1ment");
         File.WriteAllText(Path.Combine(folder, "upload.pdf"), "This is a text file that somebody named upload.pdf.");
         // A PNG file of a hundred bytes whose header claims 30,000 by 30,000 pixels, and a font with eleven
         // bytes of its kerning overwritten (a sample of the code review behind NUXPDF-28).
@@ -484,6 +486,15 @@ public static class GuideTests
             var texts = PageContent.Of(run.Open("shortened.pdf").Pages[0]).Texts;
             Equal(2, texts.Count(text => text.Value == "…"), "texts that were shortened, the description and the name in the table:");
             True(texts.Exists(text => text.ActualText?.EndsWith("room you want it in.") == true), "all of the description is in the file");
+        },
+        ["Hyphenation"] = run =>
+        {
+            var pdf = run.Open("hyphenation.pdf");
+            var lines = PageContent.Of(pdf.Pages[0]).Texts.GroupBy(text => Math.Round(text.Y, 1)).Select(line => string.Concat(line.Select(text => text.Value)).TrimEnd()).ToList();
+            True(lines.Contains("The workshop is responsible for the main-"), "a word is divided: " + string.Join(" | ", lines));
+            True(lines.Contains("Sample Maintenance Limited"), "the name is whole");
+            Equal("de", string.Join(",", ((PdfDictionary)pdf.Catalog.GetDict("StructTreeRoot")!.GetArray("K")![0].Resolve()).GetArray("K")!.Items
+                .Select(kid => ((PdfDictionary)kid.Resolve()).Get("Lang")?.Resolve()).OfType<PdfString>().Select(language => language.ToText())), "the paragraphs with a language of their own;");
         },
         ["ParagraphFormatting"] = run =>
         {
