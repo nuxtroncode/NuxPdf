@@ -324,6 +324,8 @@ without any section is saved as one empty page, so a report with nothing to say 
 
 ## Not supported
 
+- For a report printed on both sides, nothing starts a section on a right-hand page by itself. Where one has to, add a section with an empty
+  paragraph in front of it for the blank page, and look again when the text before it grows or shrinks by a page.
 - The left and the right margin are the same on all pages of a section: there is no wider inner margin for binding.
 - In a paragraph of the text itself, `AddPageNumber()` gives the page the paragraph starts on, also where
   the paragraph goes on to the next page.
