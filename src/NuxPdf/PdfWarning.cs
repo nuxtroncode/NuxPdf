@@ -312,7 +312,7 @@ public enum PdfWarningKind
     /// </summary>
     EntryLost,
     /// <summary>
-    /// <see cref="PdfGraphics.DrawQrCode"/> or <see cref="PdfGraphics.DrawBarcode"/> drew a code so small that many scanners and phones
+    /// <see cref="PdfGraphics.DrawQrCode(string, double, double, double, QrErrorCorrection, bool)"/> or <see cref="PdfGraphics.DrawBarcode"/> drew a code so small that many scanners and phones
     /// cannot read it: the squares of a QR code are narrower than 0.34 mm, the narrowest bar of a barcode narrower than 0.25 mm (0.264 mm
     /// for the number of a product), or its bars lower than 5 mm. The message has the page, the size it was given and the size it needs. Listed for the first
     /// 100 such codes of a document; one more warning of this kind then says there are more. A code of a layout document has
@@ -362,6 +362,13 @@ public enum PdfWarningKind
     /// <see cref="PdfOpenOptions.Strict"/> lists it too.
     /// </summary>
     ImageIncomplete,
+    /// <summary>
+    /// <see cref="PdfGraphics.DrawQrCode(string, double, double, double, QrErrorCorrection, bool)"/> was given GS1 content, such as "(01)09521234000129(10)A1234", without <c>gs1: true</c>.
+    /// So the code holds that as plain text, with the brackets, and scanners in shops, warehouses and pharmacies do not understand it. Only a text that is valid GS1 content from its first
+    /// character to its last is listed. The message has the page. Listed for the first 100 such codes of a document; one more warning of this kind then says there are more. A code of a layout
+    /// document has a <see cref="Layout.LayoutWarningKind.Gs1ContentAsText"/> warning there instead. It is no damage of a file, so a document opened with <see cref="PdfOpenOptions.Strict"/> lists it too.
+    /// </summary>
+    Gs1ContentAsText,
 }
 
 /// <summary>

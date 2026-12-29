@@ -11,7 +11,8 @@ public static class PaymentCode
 {
     /// <summary>
     /// The text of a code for a bank transfer in euro (SEPA), by the guideline EPC069-12 of the European Payments Council. Give it to
-    /// <see cref="Layout.BlockContainer.AddQrCode"/> or <see cref="PdfGraphics.DrawQrCode"/> without another error correction.
+    /// <see cref="Layout.BlockContainer.AddQrCode(string, double?, string?, QrErrorCorrection, bool)"/> or
+    /// <see cref="PdfGraphics.DrawQrCode(string, double, double, double, QrErrorCorrection, bool)"/> without another error correction.
     /// </summary>
     /// <param name="name">Who gets the money, 70 characters at most.</param>
     /// <param name="iban">The account, with or without spaces.</param>

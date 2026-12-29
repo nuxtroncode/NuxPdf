@@ -161,6 +161,12 @@ public enum LayoutWarningKind
     /// <see cref="Document.Language"/> was not set. Given once, on page 1.
     /// </summary>
     NoHyphenation = 20,
+    /// <summary>
+    /// A QR code was given GS1 content, such as "(01)09521234000129(10)A1234", without <c>gs1: true</c>. So it holds that as plain text, with the brackets, and scanners in shops,
+    /// warehouses and pharmacies do not understand it. Only a text that is valid GS1 content from its first character to its last is listed. Given once for a code, on the first page it is on.
+    /// <see cref="LayoutWarning.Source"/> is the <see cref="QrCodeBlock"/>.
+    /// </summary>
+    Gs1ContentAsText = 21,
 }
 
 /// <summary>
@@ -206,6 +212,7 @@ public sealed class LayoutWarning : IEquatable<LayoutWarning>
     /// <see cref="LayoutWarningKind.HeaderOrFooterTooTall"/> the <see cref="Section"/>, for
     /// <see cref="LayoutWarningKind.TextFrameTooSmall"/> the <see cref="TextFrame"/>, for
     /// <see cref="LayoutWarningKind.BarcodeTooSmall"/> the <see cref="QrCodeBlock"/> or the <see cref="BarcodeBlock"/>, for
+    /// <see cref="LayoutWarningKind.Gs1ContentAsText"/> the <see cref="QrCodeBlock"/>, for
     /// <see cref="LayoutWarningKind.ChartIncomplete"/> the <see cref="Chart"/>, for
     /// <see cref="LayoutWarningKind.ImageIncomplete"/> the <see cref="ImageBlock"/>, for
     /// <see cref="LayoutWarningKind.MarkdownLeftOut"/> the <see cref="BlockContainer"/> that the text was added to, for

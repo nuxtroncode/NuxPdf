@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using NuxPdf.Barcodes;
 
 namespace NuxPdf.Layout;
@@ -8,7 +9,9 @@ namespace NuxPdf.Layout;
 /// </summary>
 public sealed class QrCodeBlock : Block
 {
-    /// <summary>What the code holds. A scanner gives back this text as it is.</summary>
+    /// <summary>
+    /// What the code holds. A scanner gives back this text as it is. For GS1 content (<see cref="Gs1"/>) it has the brackets, and the code does not.
+    /// </summary>
     public string Text { get; }
     /// <summary>
     /// How wide and high the code is in points, with its light border (<see cref="QuietZone"/>). When null, each of its squares is
@@ -29,9 +32,11 @@ public sealed class QrCodeBlock : Block
     public QrErrorCorrection ErrorCorrection
     {
         get => _errorCorrection;
-        set => (Code, _errorCorrection) = (new QrCode(Text, value, nameof(value), nameof(value)), value);
+        set => (Code, _errorCorrection) = (new QrCode(Text, value, nameof(value), nameof(value), Gs1), value);
     }
     private QrErrorCorrection _errorCorrection;
+    /// <summary>Whether the code was given GS1 content and is a GS1 QR Code, for scanners in shops and warehouses. False for any other text.</summary>
+    public bool Gs1 { get; }
     /// <summary>
     /// Whether the light border that a scanner needs, four squares wide, is a part of the code and of its <see cref="Width"/>. It is
     /// true unless it is set. Set it to false where a rule gives the size of the code without its border, and keep that much
@@ -62,17 +67,25 @@ public sealed class QrCodeBlock : Block
     public double SpaceAfter { get => _spaceAfter; set => _spaceAfter = GivenNumber.Space(value, "The space beneath a QR code", nameof(value)); }
     private double _spaceAfter = 6;
 
-    /// <summary>Makes a block that shows a QR code. <see cref="BlockContainer.AddQrCode"/> makes one and adds it.</summary>
+    /// <summary>Makes a block that shows a QR code. <see cref="BlockContainer.AddQrCode(string, double?, string?, QrErrorCorrection, bool)"/> makes one and adds it.</summary>
     /// <param name="text">What the code holds: an address, a number or any other text.</param>
     /// <param name="errorCorrection">How much of the code can be damaged and still be read.</param>
+    /// <param name="gs1">Whether the text is GS1 content, with each application identifier in brackets before its value, such as "(01)09521234000129(10)A1234". It is
+    /// checked, the brackets are left out of the code, and the code is a GS1 QR Code.</param>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="text"/> is empty, too long for a QR code, or cut in the middle of a character such as an emoji.</exception>
+    /// <exception cref="ArgumentException"><paramref name="text"/> is empty, too long for a QR code, or cut in the middle of a character such as an emoji, or, with <paramref name="gs1"/>, not GS1 content. The message says what is wrong with it.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="errorCorrection"/> is not one of <see cref="QrErrorCorrection"/>.</exception>
-    public QrCodeBlock(string text, QrErrorCorrection errorCorrection = QrErrorCorrection.Medium)
+    public QrCodeBlock(string text, QrErrorCorrection errorCorrection = QrErrorCorrection.Medium, bool gs1 = false)
     {
-        Code = new QrCode(text, errorCorrection, nameof(text), nameof(errorCorrection));
-        (Text, _errorCorrection) = (text, errorCorrection);
+        Code = new QrCode(text, errorCorrection, nameof(text), nameof(errorCorrection), gs1);
+        (Text, _errorCorrection, Gs1) = (text, errorCorrection, gs1);
     }
+
+    /// <summary>Makes a block that shows a QR code. This is the constructor without the choice of GS1 content, for programs that were built with Preview 5 or earlier.</summary>
+    /// <param name="text">What the code holds.</param>
+    /// <param name="errorCorrection">How much of the code can be damaged and still be read.</param>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public QrCodeBlock(string text, QrErrorCorrection errorCorrection) : this(text, errorCorrection, gs1: false) { }
 
     internal QrCode Code { get; private set; }
     /// <summary>The light border, in squares of the code.</summary>

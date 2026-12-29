@@ -32,7 +32,20 @@ internal sealed class Bars
         ArgumentNullException.ThrowIfNull(value, valueParameter);
         (Value, Type) = (value, GivenNumber.OneOf(type, "The kind of a barcode", typeParameter));
         if (Refusal(value, type) is { } refusal) throw new ArgumentException(refusal, valueParameter);
-        (Width, Texts) = type == BarcodeType.Code128 ? Code128() : Product();
+        (Width, Texts) = IsProduct ? Product() : Code128(type == BarcodeType.Gs1_128 ? Gs1Data(valueParameter) : null);
+    }
+
+    /// <summary>Whether it is the number of a product in shops, and no Code 128.</summary>
+    public bool IsProduct => Type is BarcodeType.Ean13 or BarcodeType.UpcA;
+
+    /// <summary>The most characters of a GS1-128, separators among them (GS1 General Specifications, 5.4.4.3).</summary>
+    private const int MostGs1 = 48;
+
+    private string Gs1Data(string parameter)
+    {
+        string data = Gs1Text.Read(Value, parameter);
+        return data.Length <= MostGs1 ? data : throw new ArgumentException(string.Create(CultureInfo.InvariantCulture,
+            $"\"{CodeSize.Shown(Value, 60)}\" is too long for a GS1-128 barcode: it takes {data.Length:N0} characters without the brackets, and GS1 allows {MostGs1}. Divide it into two barcodes, or use a QR code with gs1: true."), parameter);
     }
 
     // ---- what is refused ---------------------------------------------------------------------
@@ -40,6 +53,7 @@ internal sealed class Bars
     private static string? Refusal(string value, BarcodeType type)
     {
         if (value.Length == 0) return "The value of a barcode is empty.";
+        if (type == BarcodeType.Gs1_128) return null;   // Gs1Text says what is wrong with it
         if (type != BarcodeType.Code128) return RefusalOfProduct(value, type == BarcodeType.Ean13);
         if (value.Length > MostCharacters)
             return string.Create(CultureInfo.InvariantCulture, $"The value is too long for a barcode: it has {value.Length:N0} characters, and more than {MostCharacters:N0} are wider than any scanner reads. A QR code has room for more.");
@@ -71,7 +85,7 @@ internal sealed class Bars
     }
 
     /// <summary>The digit that makes the sum a multiple of ten, in which every other digit from the right counts three times.</summary>
-    private static int CheckDigit(ReadOnlySpan<char> digits)
+    internal static int CheckDigit(ReadOnlySpan<char> digits)
     {
         int sum = 0;
         for (int i = 0; i < digits.Length; i++) sum += (digits[^(i + 1)] - '0') * (i % 2 == 0 ? 3 : 1);
@@ -89,12 +103,13 @@ internal sealed class Bars
         "111242121142121241114212124112124211411212421112421211212141214121412121111143111341131141114113114311411113411311113141" +
         "114131311141411131211412211214211232";
     private const string Stop = "2331112";
-    private const int ShiftOnce = 98, ToC = 99, ToB = 100, ToA = 101, StartA = 103;
+    private const int ShiftOnce = 98, ToC = 99, ToB = 100, ToA = 101, StartA = 103, Fnc1 = 102;
 
-    private (int Width, Text[] Texts) Code128()
+    /// <param name="gs1">For a GS1-128 what goes into it, which begins with FNC1 there; null for another.</param>
+    private (int Width, Text[] Texts) Code128(string? gs1)
     {
         const int quiet = 10;
-        var symbols = SymbolsOf(Value);
+        var symbols = SymbolsOf(gs1 ?? Value, gs1 != null);
         int sum = symbols[0];
         for (int i = 1; i < symbols.Count; i++) sum = (sum + symbols[i] * i) % 103;
         symbols.Add(sum % 103);
@@ -108,10 +123,12 @@ internal sealed class Bars
     /// The value in as few symbols as there can be, with the one that starts it. Set A has capitals and control characters, set B capitals and
     /// small letters, and set C two digits in one symbol. A symbol changes the set, or, between A and B, only for the next character.
     /// </summary>
-    internal static List<int> SymbolsOf(string value)
+    internal static List<int> SymbolsOf(string value, bool gs1 = false)
     {
         const int a = 0, b = 1, c = 2, never = int.MaxValue / 2;
-        static int In(int set, char ch) => set == a ? (ch < 32 ? ch + 64 : ch < 96 ? ch - 32 : -1) : ch >= 32 ? ch - 32 : -1;
+        // In GS1 content the separator is FNC1, which every set has.
+        bool Ends(char ch) => gs1 && ch == Gs1Text.Separator;
+        int In(int set, char ch) => Ends(ch) ? Fnc1 : set == a ? (ch < 32 ? ch + 64 : ch < 96 ? ch - 32 : -1) : ch >= 32 ? ch - 32 : -1;
         // From each character to the end: the fewest symbols when the code is in a set there, and the set that the character is written in.
         var fewest = new int[value.Length + 1, 3];
         var how = new (int Set, bool Once)[value.Length, 3];
@@ -121,7 +138,7 @@ internal sealed class Bars
             bool pair = i + 1 < value.Length && char.IsAsciiDigit(value[i]) && char.IsAsciiDigit(value[i + 1]);
             written[a] = In(a, value[i]) >= 0 ? 1 + fewest[i + 1, a] : never;
             written[b] = In(b, value[i]) >= 0 ? 1 + fewest[i + 1, b] : never;
-            written[c] = pair ? 1 + fewest[i + 2, c] : never;
+            written[c] = pair ? 1 + fewest[i + 2, c] : Ends(value[i]) ? 1 + fewest[i + 1, c] : never;
             for (int set = a; set <= c; set++)
             {
                 (fewest[i, set], how[i, set]) = (written[set], (set, false));
@@ -134,6 +151,7 @@ internal sealed class Bars
         int now = b;
         foreach (int set in new[] { a, c }) if (fewest[0, set] < fewest[0, now]) now = set;
         var symbols = new List<int> { StartA + now };
+        if (gs1) symbols.Add(Fnc1);
         for (int i = 0; i < value.Length;)
         {
             var (set, once) = how[i, now];
@@ -145,7 +163,7 @@ internal sealed class Bars
             }
             if (set != now) symbols.Add(set switch { a => ToA, b => ToB, _ => ToC });
             now = set;
-            if (now != c) symbols.Add(In(now, value[i++]));
+            if (now != c || Ends(value[i])) symbols.Add(In(now, value[i++]));
             else
             {
                 symbols.Add((value[i] - '0') * 10 + value[i + 1] - '0');
@@ -199,17 +217,17 @@ internal sealed class Bars
 
     /// <summary>The size of the text beneath bars with modules of a width, in a barcode of a height: its bars have at least half of that.</summary>
     public double TextSize(double module, double height = double.PositiveInfinity) =>
-        Math.Min(Type == BarcodeType.Code128 ? Math.Min(9, 9.4 * module) : 10.4 * module, height / 2 / LineHeight);
+        Math.Min(IsProduct ? 10.4 * module : Math.Min(Type == BarcodeType.Gs1_128 ? 12 : 9, 9.4 * module), height / 2 / LineHeight);
 
     /// <summary>The height that text of a size takes beneath the bars.</summary>
     public double TextRoom(double size) => size * LineHeight;
-    private double LineHeight => Type == BarcodeType.Code128 ? 1.18 : 0.96;   // digits have nothing below their line
+    private double LineHeight => IsProduct ? 0.96 : 1.18;   // digits have nothing below their line
 
     /// <summary>The height of a barcode that was given none: bars of half an inch, or 15% of the width where that is more, and for a product as GS1 has them.</summary>
     public double HeightAt(double width, bool text)
     {
         double module = width / Width;
-        return (Type == BarcodeType.Code128 ? Math.Max(36, 0.15 * width) : 69 * module) + (text ? TextRoom(TextSize(module)) : 0);
+        return (Type == BarcodeType.Gs1_128 ? PdfUnit.Mm(31.75) : IsProduct ? 69 * module : Math.Max(36, 0.15 * width)) + (text ? TextRoom(TextSize(module)) : 0);
     }
 
     /// <summary>Writes the bars as one path and fills it, in modules across; down, 1 is a bar and <paramref name="reach"/> one that reaches further.</summary>

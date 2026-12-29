@@ -17,7 +17,7 @@ internal static class QrText
 
     /// <summary>The data for a text and the smallest version, 1 to 40, that has room for it.</summary>
     /// <exception cref="ArgumentException">The text is empty, too long, or has half a character.</exception>
-    public static (byte[] Data, int Version) Encode(string text, QrErrorCorrection level, string parameter)
+    public static (byte[] Data, int Version) Encode(string text, QrErrorCorrection level, string parameter, bool gs1 = false)
     {
         if (text.Length == 0) throw new ArgumentException("The text of a QR code is empty.", parameter);
         // No text of so many characters fits. Refused before anything goes through them one by one.
@@ -37,11 +37,11 @@ internal static class QrText
         // How many bits the length of a part takes depends on the version, and so where it is best to change from one way to another.
         foreach (var (from, to) in new[] { (1, 9), (10, 26), (27, 40) })
         {
-            var parts = Parts(text, from);
-            bits = marked ? 12 : 0;
+            var parts = Parts(text, from, gs1);
+            bits = marked ? 12 : gs1 ? 4 : 0;
             foreach (var part in parts) bits += 4 + LengthBits(part.Way, from) + BodyBits(text.AsSpan(part.Start, part.Length), part.Way);
             for (int version = from; version <= to; version++)
-                if (bits <= QrCode.DataBytes(version, level) * 8) return (Write(text, parts, marked, version, level), version);
+                if (bits <= QrCode.DataBytes(version, level) * 8) return (Write(text, parts, marked, version, level, gs1), version);
         }
         // What it takes is counted as in the largest code, so the numbers are true for digits and capitals too, which take less than a byte each.
         string Room(QrErrorCorrection one) => string.Create(CultureInfo.InvariantCulture, $"{QrCode.DataBytes(40, one):#,0} with {nameof(QrErrorCorrection)}.{one}");
@@ -49,6 +49,11 @@ internal static class QrText
         throw new ArgumentException(string.Create(CultureInfo.InvariantCulture,
             $"The text is too long for a QR code: it takes {(bits + 7) / 8:#,0} bytes in a code, and the largest has room for {Room(level)}{less}. {Instead}"), parameter);
     }
+
+    /// <summary>
+    /// The number of a character among <see cref="Letters"/>, or -1. In GS1 content "%" stands for the separator there, and so a real "%" is written as a byte.
+    /// </summary>
+    private static int Letter(char c, bool gs1) => !gs1 ? Letters.IndexOf(c) : c == '%' ? -1 : Letters.IndexOf(c == Gs1Text.Separator ? '%' : c);
 
     private const string Instead = "Put an address where the content is into the code instead.";
 
@@ -71,7 +76,7 @@ internal static class QrText
     /// each way, it knows the least that the text up to there takes when that character is written in that way. It counts in
     /// sixths of a bit, as a digit takes 10/3 bits and a letter 11/2.
     /// </summary>
-    internal static List<(int Way, int Start, int Length)> Parts(string text, int version)
+    internal static List<(int Way, int Start, int Length)> Parts(string text, int version, bool gs1 = false)
     {
         const int never = int.MaxValue / 4;
         // For each character and way, the way of the character before it.
@@ -86,7 +91,7 @@ internal static class QrText
                 int own = way switch
                 {
                     Digits => char.IsAsciiDigit(c) ? 20 : never,
-                    Alphanumeric => Letters.Contains(c) ? 33 : never,
+                    Alphanumeric => Letter(c, gs1) >= 0 ? 33 : never,
                     // One to three bytes, or half of the four that a pair of surrogates makes.
                     _ => c < 0x80 ? 48 : c < 0x800 || char.IsSurrogate(c) ? 96 : 144,
                 };
@@ -115,7 +120,7 @@ internal static class QrText
         return parts;
     }
 
-    private static byte[] Write(string text, List<(int Way, int Start, int Length)> parts, bool marked, int version, QrErrorCorrection level)
+    private static byte[] Write(string text, List<(int Way, int Start, int Length)> parts, bool marked, int version, QrErrorCorrection level, bool gs1)
     {
         var data = new byte[QrCode.DataBytes(version, level)];
         int at = 0;
@@ -125,6 +130,7 @@ internal static class QrText
                 if ((value >> bit & 1) != 0) data[at >> 3] |= (byte)(0x80 >> (at & 7));
         }
         if (marked) { Put(0b0111, 4); Put(26, 8); }
+        if (gs1) Put(0b0101, 4);   // FNC1 in the first position
         foreach (var (way, start, length) in parts)
         {
             var part = text.AsSpan(start, length);
@@ -141,8 +147,8 @@ internal static class QrText
                     }
                     break;
                 case Alphanumeric:
-                    for (; part.Length > 1; part = part[2..]) Put(Letters.IndexOf(part[0]) * 45 + Letters.IndexOf(part[1]), 11);
-                    if (part.Length > 0) Put(Letters.IndexOf(part[0]), 6);
+                    for (; part.Length > 1; part = part[2..]) Put(Letter(part[0], gs1) * 45 + Letter(part[1], gs1), 11);
+                    if (part.Length > 0) Put(Letter(part[0], gs1), 6);
                     break;
                 default:
                     foreach (byte b in Encoding.UTF8.GetBytes(part.ToArray())) Put(b, 8);

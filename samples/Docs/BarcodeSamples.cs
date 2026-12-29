@@ -31,6 +31,32 @@ public static class BarcodeSamples
     public record Part(string Name, string Ean, string Shelf);
     #endregion
 
+    public static void ALabelForAPallet()
+    {
+        #region Sample: ALabelForAPallet
+        // Invented numbers: a company has its own from GS1. The last digit of each is its check digit.
+        string product = "09521234000129", pallet = "395212340000004173";
+        int cartons = 40;
+        var bestBefore = new DateOnly(2027, 12, 31);
+
+        var doc = new Document { Title = "Label for a pallet", Language = "en-GB", PrintScaling = false };
+        doc.PageSetup = new PageSetup { Size = new PageSize(PdfUnit.Mm(148), PdfUnit.Mm(210)), Margins = new Margins(PdfUnit.Mm(6)) };
+        var section = doc.AddSection();
+        section.AddHeading("Example Foods Ltd");
+        section.AddParagraph($"Product {product}, {cartons} cartons, best before {bestBefore.ToString("d MMMM yyyy", CultureInfo.InvariantCulture)}");
+
+        // (02) the product in the cartons, (15) best before, (37) how many. NuxPdf checks each value and takes the brackets out of the code.
+        string date = bestBefore.ToString("yyMMdd", CultureInfo.InvariantCulture);
+        section.AddBarcode($"(02){product}(15){date}(37){cartons}", BarcodeType.Gs1_128, altText: "Barcode of the product, its date and the number of cartons");
+        // The number of the pallet has a barcode of its own.
+        section.AddBarcode($"(00){pallet}", BarcodeType.Gs1_128, altText: "Barcode of the number of the pallet");
+
+        doc.Save("pallet-label.pdf");
+        // Empty when every code is large enough to be scanned.
+        foreach (var warning in doc.Warnings) Console.WriteLine(warning);
+        #endregion
+    }
+
     public static void CodesAtAFixedPlace()
     {
         #region Sample: CodesAtAFixedPlace

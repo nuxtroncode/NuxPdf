@@ -156,7 +156,7 @@ Each page of the guide is about one task, with whole programs that the tests run
 ## Known limits
 
 **Not in NuxPdf:** HTML to PDF, reading the text of a PDF, turning a page into a picture, checking digital signatures,
-charts other than bars, lines, areas, pies, rings, waterfalls, Gantt charts, heat maps and progress bars, and barcodes other than QR code, Code 128, EAN-13 and UPC-A.
+charts other than bars, lines, areas, pies, rings, waterfalls, Gantt charts, heat maps and progress bars, and barcodes other than QR code, Code 128, GS1-128, EAN-13 and UPC-A.
 
 **Text**
 
@@ -263,6 +263,6 @@ length.
 [THIRD-PARTY-NOTICES.md](https://github.com/nuxtroncode/NuxPdf/blob/main/THIRD-PARTY-NOTICES.md). Both texts are also inside
 `NuxPdf.dll`, and the licences of the fonts inside `NuxPdf.Fonts.dll`, so they go along with a program that is shipped with
 the two files. The patterns in the package `NuxPdf.Hyphenation` keep the licences of their makers, which its file `LICENSE` holds. NuxPdf is written from scratch against the PDF, OpenType and RTF specifications and contains no code from
-any other PDF library. QR Code is a registered trademark of DENSO WAVE INCORPORATED.
+any other PDF library. QR Code is a registered trademark of DENSO WAVE INCORPORATED, and GS1 of GS1 AISBL.
 [CONTRIBUTING.md](https://github.com/nuxtroncode/NuxPdf/blob/main/CONTRIBUTING.md) says why the license cannot be changed later,
 how the repository is laid out, and how to build and test it.

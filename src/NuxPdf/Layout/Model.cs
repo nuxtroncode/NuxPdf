@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 
 namespace NuxPdf.Layout;
@@ -1512,6 +1513,8 @@ public partial class BlockContainer
     /// its squares are then narrower than 0.34 mm (<see cref="LayoutWarningKind.BarcodeTooSmall"/>).</param>
     /// <param name="altText">What screen readers say, in the language of the document, or null for "QR code: " and the text.</param>
     /// <param name="errorCorrection">How much of the code can be damaged and still be read.</param>
+    /// <param name="gs1">Whether the text is GS1 content, with each application identifier in brackets before its value, such as "(01)09521234000129(10)A1234". It is
+    /// checked, the brackets are left out of the code, and the code is a GS1 QR Code.</param>
     /// <example>
     /// <code>
     /// // using NuxPdf; using NuxPdf.Layout;
@@ -1524,11 +1527,18 @@ public partial class BlockContainer
     /// </example>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is null. Nothing is added.</exception>
     /// <exception cref="ArgumentException"><paramref name="text"/> is empty, too long for a QR code, or cut in the middle of a
-    /// character such as an emoji. Nothing is added.</exception>
+    /// character such as an emoji, or, with <paramref name="gs1"/>, not GS1 content. The message says what is wrong with it. Nothing is added.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is below 0 or not a number, or
     /// <paramref name="errorCorrection"/> is not one of <see cref="QrErrorCorrection"/>. Nothing is added.</exception>
-    public QrCodeBlock AddQrCode(string text, double? width = null, string? altText = null, QrErrorCorrection errorCorrection = QrErrorCorrection.Medium) =>
-        Add(new QrCodeBlock(text, errorCorrection) { Width = QrCodeBlock.CheckWidth(width, nameof(width)), AltText = altText });
+    public QrCodeBlock AddQrCode(string text, double? width = null, string? altText = null, QrErrorCorrection errorCorrection = QrErrorCorrection.Medium, bool gs1 = false) =>
+        Add(new QrCodeBlock(text, errorCorrection, gs1) { Width = QrCodeBlock.CheckWidth(width, nameof(width)), AltText = altText });
+    /// <summary>Adds a QR code. This is the call without the choice of GS1 content, for programs that were built with Preview 5 or earlier.</summary>
+    /// <param name="text">What the code holds.</param>
+    /// <param name="width">How wide and high it is in points, or null.</param>
+    /// <param name="altText">What screen readers say, or null.</param>
+    /// <param name="errorCorrection">How much of the code can be damaged and still be read.</param>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public QrCodeBlock AddQrCode(string text, double? width, string? altText, QrErrorCorrection errorCorrection) => AddQrCode(text, width, altText, errorCorrection, gs1: false);
     /// <summary>
     /// Adds a barcode beneath what was added before, with its value beneath the bars, and returns its block.
     /// </summary>
@@ -1804,19 +1814,28 @@ public sealed class TextFrame : Block
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is below 0 or not a number.</exception>
     public ImageBlock AddImage(PdfImage image, double? width = null, string? altText = null) => Content.AddImage(image, width, altText);
     /// <summary>
-    /// Adds a QR code to the frame and returns its block, as <see cref="BlockContainer.AddQrCode"/> does.
+    /// Adds a QR code to the frame and returns its block, as <see cref="BlockContainer.AddQrCode(string, double?, string?, QrErrorCorrection, bool)"/> does.
     /// </summary>
     /// <param name="text">What the code holds.</param>
     /// <param name="width">How wide and high it is in points, with its light border, or null for a size that is easy to scan.
     /// It is never wider than the frame.</param>
     /// <param name="altText">What screen readers say, or null for "QR code: " and the text.</param>
     /// <param name="errorCorrection">How much of the code can be damaged and still be read.</param>
+    /// <param name="gs1">Whether the text is GS1 content, with each application identifier in brackets before its value, such as "(01)09521234000129(10)A1234". It is
+    /// checked, the brackets are left out of the code, and the code is a GS1 QR Code.</param>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="text"/> is empty, too long for a QR code, or cut in the middle of a character.</exception>
+    /// <exception cref="ArgumentException"><paramref name="text"/> is empty, too long for a QR code, or cut in the middle of a character, or, with <paramref name="gs1"/>, not GS1 content.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is below 0 or not a number, or
     /// <paramref name="errorCorrection"/> is not one of <see cref="QrErrorCorrection"/>.</exception>
-    public QrCodeBlock AddQrCode(string text, double? width = null, string? altText = null, QrErrorCorrection errorCorrection = QrErrorCorrection.Medium) =>
-        Content.AddQrCode(text, width, altText, errorCorrection);
+    public QrCodeBlock AddQrCode(string text, double? width = null, string? altText = null, QrErrorCorrection errorCorrection = QrErrorCorrection.Medium, bool gs1 = false) =>
+        Content.AddQrCode(text, width, altText, errorCorrection, gs1);
+    /// <summary>Adds a QR code. This is the call without the choice of GS1 content, for programs that were built with Preview 5 or earlier.</summary>
+    /// <param name="text">What the code holds.</param>
+    /// <param name="width">How wide and high it is in points, or null.</param>
+    /// <param name="altText">What screen readers say, or null.</param>
+    /// <param name="errorCorrection">How much of the code can be damaged and still be read.</param>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public QrCodeBlock AddQrCode(string text, double? width, string? altText, QrErrorCorrection errorCorrection) => AddQrCode(text, width, altText, errorCorrection, gs1: false);
     /// <summary>
     /// Adds a barcode to the frame and returns its block, as <see cref="BlockContainer.AddBarcode"/> does.
     /// </summary>

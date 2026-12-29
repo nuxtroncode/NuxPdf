@@ -923,6 +923,16 @@ public static class GuideTests
             Close(29 * 1.92, codes[1].Width, 0.01, "a QR code has its usual width too");
             Equal("4006381333931|SHELF:A-07|4006381333948|SHELF:C-12", TextsOfCodes(run, "stock.pdf", [.. codes]));
         },
+        ["ALabelForAPallet"] = run =>
+        {
+            Equal("", run.Printed["ALabelForAPallet"], "warnings;");
+            var codes = WhiteSquares(run.Open("pallet-label.pdf").Pages.Single());
+            Equal(2, codes.Count, "barcodes;");
+            // With 0.5 mm for the narrowest bar, which is what GS1 asks for, and 88 mm for the number of the pallet, as the page says.
+            Close(new NuxPdf.Layout.BarcodeBlock("(00)395212340000004173", BarcodeType.Gs1_128).Bars.Width * 4 * 72 / 203.0, codes[1].Width, 0.01, "the usual width");
+            Close(PdfUnit.Mm(88), codes[1].Width, PdfUnit.Mm(0.5), "88 mm");
+            Equal("02095212340001291527123137" + "40|00395212340000004173", TextsOfCodes(run, "pallet-label.pdf", [.. codes]));
+        },
         ["MonthlySalesAsBars"] = run =>
         {
             Equal("", run.Printed["MonthlySalesAsBars"], "warnings;");

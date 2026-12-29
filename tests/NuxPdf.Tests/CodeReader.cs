@@ -20,7 +20,8 @@ internal static class CodeReader
     /// <summary>One code to read: where it is, in points from the top left corner of the page, or a width of 0 for the whole page.</summary>
     /// <param name="File">A PDF, or a picture.</param>
     /// <param name="Smooth">False for a page as a label printer has it: each dot is black or white.</param>
-    public sealed record Place(byte[] File, int Page = 1, double X = 0, double Y = 0, double Width = 0, double Height = 0, int Dpi = 300, bool Smooth = true, string Password = "");
+    /// <param name="Gs1">Whether ZXing gives the separators of a GS1-128, as U+001D, with "]C1" before it all. Without that it leaves them out.</param>
+    public sealed record Place(byte[] File, int Page = 1, double X = 0, double Y = 0, double Width = 0, double Height = 0, int Dpi = 300, bool Smooth = true, string Password = "", bool Gs1 = false);
 
     /// <summary>What ZXing read: the kind of code, its symbology identifier (ISO/IEC 15424) and its text.</summary>
     /// <param name="Corrected">How many errors in it ZXing had to correct, or null for a kind of code that has no correction.</param>
@@ -45,7 +46,7 @@ internal static class CodeReader
                     names[place.File] = name = Path.Combine(folder, $"{names.Count}.{(place.File.AsSpan().StartsWith("%PDF"u8) ? "pdf" : "png")}");
                     File.WriteAllBytes(name, place.File);
                 }
-                return string.Create(CultureInfo.InvariantCulture, $"{name}\t{place.Page}\t{place.Password}\t{place.Dpi}\t{(place.Smooth ? 1 : 0)}\t{place.X}\t{place.Y}\t{place.Width}\t{place.Height}\t{(pictures is null ? "" : Picture(folder, i))}");
+                return string.Create(CultureInfo.InvariantCulture, $"{name}\t{place.Page}\t{place.Password}\t{place.Dpi}\t{(place.Smooth ? 1 : 0)}\t{place.X}\t{place.Y}\t{place.Width}\t{place.Height}\t{(pictures is null ? "" : Picture(folder, i))}\t{(place.Gs1 ? 1 : 0)}");
             }).ToList();
             string asked = Path.Combine(folder, "places.txt"), answered = Path.Combine(folder, "codes.txt");
             File.WriteAllLines(asked, lines);

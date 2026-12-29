@@ -42,12 +42,12 @@ internal sealed class QrCode
     /// <exception cref="ArgumentNullException">The text is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The level is not one of the values there are.</exception>
     /// <exception cref="ArgumentException">The text is empty, too long, or has half a character.</exception>
-    public QrCode(string text, QrErrorCorrection level, string textParameter, string levelParameter)
+    public QrCode(string text, QrErrorCorrection level, string textParameter, string levelParameter, bool gs1 = false)
     {
         ArgumentNullException.ThrowIfNull(text, textParameter);
         GivenNumber.OneOf(level, "The error correction of a QR code", levelParameter);
         Text = text;
-        (byte[] data, Version) = QrText.Encode(text, level, textParameter);
+        (byte[] data, Version) = QrText.Encode(gs1 ? Gs1Text.Read(text, textParameter) : text, level, textParameter, gs1);
         Size = 17 + 4 * Version;
         _dark = new bool[Size * Size];
         _fixed = new bool[Size * Size];

@@ -32,7 +32,8 @@ import org.apache.pdfbox.rendering.PDFRenderer;
  *
  * The first argument is a file with a line for each code: the file it is in, a PDF or a picture; the page, from 1; the
  * password; the dots to the inch; whether edges are smoothed (1 or 0); the left edge, the top edge, the width and the height, in points,
- * of the part of the page that is looked at, or a width of 0 for all of it; and a file to write that part to as a picture, or nothing.
+ * of the part of the page that is looked at, or a width of 0 for all of it; a file to write that part to as a picture, or nothing;
+ * and whether the separators in a GS1-128 are given (1 or 0).
  * They are divided by tabs. The second argument is the file to write to: for each line the kind of code, its symbology
  * identifier (ISO/IEC 15424: "]Q2" is a QR code that says how its text is written), its text, and how many errors the reader had to
  * correct in it, or an empty line where nothing was read.
@@ -76,7 +77,7 @@ public class ReadCodes {
                     (int) Math.min(page.getHeight() - top, Math.ceil(Double.parseDouble(part[8]) * scale)));
             }
             if (!part[9].isEmpty()) ImageIO.write(seen, "png", new File(part[9]));
-            Result code = read(seen);
+            Result code = read(seen, part[10].equals("1"));
             found.add(code == null ? "" : code.getBarcodeFormat() + "\t" + code.getResultMetadata().get(ResultMetadataType.SYMBOLOGY_IDENTIFIER)
                 + "\t" + HexFormat.of().formatHex(code.getText().getBytes(StandardCharsets.UTF_8))
                 + "\t" + code.getResultMetadata().getOrDefault(ResultMetadataType.ERRORS_CORRECTED, ""));
@@ -97,9 +98,9 @@ public class ReadCodes {
      * Of a picture that stands still, ZXing misses about one code in two hundred, of those that it makes itself too: something in them looks
      * like one of their corners. A camera moves, and so a picture that was not read is turned a little and tried again.
      */
-    private static Result read(BufferedImage image) {
+    private static Result read(BufferedImage image, boolean gs1) {
         for (int degrees : new int[] {0, 7, 20, 45}) {
-            Result code = readOnce(degrees == 0 ? image : turned(image, degrees));
+            Result code = readOnce(degrees == 0 ? image : turned(image, degrees), gs1);
             if (code != null) return code;
         }
         return null;
@@ -119,10 +120,11 @@ public class ReadCodes {
     }
 
     /** ZXing has two ways to tell dark from light. */
-    private static Result readOnce(BufferedImage image) {
+    private static Result readOnce(BufferedImage image, boolean gs1) {
         int width = image.getWidth(), height = image.getHeight();
         LuminanceSource source = new RGBLuminanceSource(width, height, image.getRGB(0, 0, width, height, null, 0, width));
-        Map<DecodeHintType, Object> hints = Map.of(DecodeHintType.TRY_HARDER, Boolean.TRUE);
+        Map<DecodeHintType, Object> hints = gs1 ? Map.of(DecodeHintType.TRY_HARDER, Boolean.TRUE, DecodeHintType.ASSUME_GS1, Boolean.TRUE)
+            : Map.of(DecodeHintType.TRY_HARDER, Boolean.TRUE);
         for (var binarizer : List.of(new HybridBinarizer(source), new GlobalHistogramBinarizer(source))) {
             try {
                 return new MultiFormatReader().decode(new BinaryBitmap(binarizer), hints);

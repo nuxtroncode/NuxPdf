@@ -99,6 +99,10 @@
       "status": "compliant",
       "failedRules": {}
     },
+    "23-trade-labels.pdf": {
+      "status": "compliant",
+      "failedRules": {}
+    },
     "3-merged.pdf": {
       "status": "not-compliant",
       "failedRules": {

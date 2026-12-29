@@ -1,6 +1,6 @@
 ---
 title: Barcodes and QR codes
-description: Put QR codes, Code 128, EAN-13 and UPC-A barcodes into a document, a table or a label with NuxPdf, large enough to be scanned.
+description: Put QR codes, Code 128, GS1-128, EAN-13 and UPC-A barcodes into a document, a table or a label with NuxPdf, large enough to be scanned.
 order: 55
 ---
 
@@ -16,6 +16,8 @@ border that a scanner needs, the error correction and the number beneath the bar
 | Your own numbers: orders, parcels, stock, delivery notes; read by hand scanners | `AddBarcode(value)`, which is `BarcodeType.Code128`: letters, digits and signs of ASCII |
 | The number of a product in shops | `AddBarcode(value, BarcodeType.Ean13)`, 13 digits |
 | The same in the USA and Canada | `AddBarcode(value, BarcodeType.UpcA)`, 12 digits |
+| Cartons and pallets, for a warehouse: GS1 content | [`AddBarcode(content, BarcodeType.Gs1_128)`](#gs1-content-for-shops-and-warehouses) |
+| GS1 content in a small square code | `AddQrCode(content, gs1: true)` |
 
 ## A payment code on an invoice
 
@@ -59,6 +61,62 @@ foreach (var warning in doc.Warnings) Console.WriteLine(warning);
 
 public record Part(string Name, string Ean, string Shelf);
 ```
+
+## GS1 content for shops and warehouses
+
+GS1 is the organization behind the numbers of products and pallets. Its codes hold several values, each after a number that says what the
+value is: (01) a product, (10) a lot, (17) an expiry date. Write it as people read it, with those numbers in brackets:
+
+```csharp sample=ALabelForAPallet
+using System.Globalization;
+using NuxPdf;
+using NuxPdf.Layout;
+
+// Invented numbers: a company has its own from GS1. The last digit of each is its check digit.
+string product = "09521234000129", pallet = "395212340000004173";
+int cartons = 40;
+var bestBefore = new DateOnly(2027, 12, 31);
+
+var doc = new Document { Title = "Label for a pallet", Language = "en-GB", PrintScaling = false };
+doc.PageSetup = new PageSetup { Size = new PageSize(PdfUnit.Mm(148), PdfUnit.Mm(210)), Margins = new Margins(PdfUnit.Mm(6)) };
+var section = doc.AddSection();
+section.AddHeading("Example Foods Ltd");
+section.AddParagraph($"Product {product}, {cartons} cartons, best before {bestBefore.ToString("d MMMM yyyy", CultureInfo.InvariantCulture)}");
+
+// (02) the product in the cartons, (15) best before, (37) how many. NuxPdf checks each value and takes the brackets out of the code.
+string date = bestBefore.ToString("yyMMdd", CultureInfo.InvariantCulture);
+section.AddBarcode($"(02){product}(15){date}(37){cartons}", BarcodeType.Gs1_128, altText: "Barcode of the product, its date and the number of cartons");
+// The number of the pallet has a barcode of its own.
+section.AddBarcode($"(00){pallet}", BarcodeType.Gs1_128, altText: "Barcode of the number of the pallet");
+
+doc.Save("pallet-label.pdf");
+// Empty when every code is large enough to be scanned.
+foreach (var warning in doc.Warnings) Console.WriteLine(warning);
+```
+
+NuxPdf leaves the brackets out of the code, puts a separator where GS1 needs one, and marks the code as one of GS1. The barcode has the text with its brackets
+beneath. For a QR code, say `gs1: true`: `section.AddQrCode("(01)09521234000129(10)A1234", gs1: true)`.
+
+- **Do not forget `gs1: true`.** Without it the QR code holds the brackets as plain text, which a scanner in a shop does not understand. `doc.Warnings` then has a warning of the kind
+  `Gs1ContentAsText`, and for `DrawQrCode` it is in `pdf.Warnings`. `BarcodeType.Code128` gives no such warning: use `BarcodeType.Gs1_128`.
+- **What is checked:** that GS1 has the number in brackets (all 541 of January 2026), the length and the characters of each value, check digits, dates and times. A date is year, month and
+  day, two digits each. Letters, digits and the signs ``! " % & ' * + , - . / : ; < = > ? _`` are allowed, and no spaces. A value with a bracket in it is refused, though GS1 allows it.
+- **What is not checked:** which values belong together, codes of countries and currencies, and whether a number is yours.
+- **A GS1-128 has room for 48 characters**, brackets not counted. The number of a pallet, (00), has a barcode of its own, as in the example.
+- To save room, put values that always have the same length first, such as (01) and (17), and those that do not, such as (10) and (21), last.
+
+These are the widths that GS1 asks for, of the narrowest bar or of one square (General Specifications 26.0, January 2026):
+
+| Where it is scanned | Code | Width | What to do |
+|---|---|---|---|
+| The till of a shop | EAN-13 or UPC-A | 0.264 mm or more | Leave the `width` out |
+| The same, beside the EAN-13 | GS1 QR Code | 0.396 to 0.99 mm | Leave the `width` out. **The EAN-13 stays** until every till can read the other |
+| A warehouse: a pallet | GS1-128 | 0.495 to 0.94 mm, bars 31.75 mm high | Leave `width` and `height` out, and take a label of 148 mm or wider for the one in the example |
+
+**A label that is too narrow for a pallet gives no warning.** Without a `width` the narrowest bar is 0.5 mm wide where there is room. On a label of 105 mm the first barcode of the example is made
+narrower, to about 0.42 mm: scanners still read it, and it is below what GS1 asks for. NuxPdf warns below 0.25 mm. Ask your customer, or GS1 in your country, what a label has to have, and have a printed one tested.
+
+A QR code with an address that has the number in it, which GS1 calls a Digital Link, is an ordinary address: `AddQrCode("https://example.com/01/09521234000129")`.
 
 ## Codes at a fixed place
 
@@ -124,7 +182,7 @@ The table is for small letters and the usual error correction. Digits alone, or 
 ## How large a barcode has to be
 
 `width` includes the light space at both sides. With `AddBarcode` leave it out where you can: the narrowest bar is then 0.375 mm wide, exactly three dots
-of a label printer with 203 dots to the inch. With a width of your own its bars can come out uneven there.
+of a label printer with 203 dots to the inch, and that of a GS1-128 0.5 mm, four dots, or less where the barcode would be wider than the 165.1 mm that GS1 allows. With a width of your own its bars can come out uneven there.
 
 | Barcode | Without a `width` | The least without a warning |
 |---|---|---|
@@ -134,6 +192,8 @@ of a label printer with 203 dots to the inch. With a width of your own its bars 
 | Code 128, 12 digits alone | 129 points (45 mm) | 86 points |
 | Code 128, 20 digits alone | 176 points (62 mm) | 117 points |
 | EAN-13 and UPC-A | 121 points (42 mm) | 85 points |
+| GS1-128, the number of a pallet | 250 points (88 mm) | 125 points |
+| GS1-128, a product with a date and a lot of 5 characters | 375 points (132 mm) | 188 points |
 
 - **For a label printer leave out the `width` of `AddBarcode` too.** `DrawBarcode` has to have one: give it that of the middle column. The same two programs read 150 barcodes of each kind in the dots of a printer. At
   the usual width they read every one, with 203 and with 300 dots to the inch. At the least width and 203 dots ZBar read 145 of the Code 128
@@ -141,7 +201,7 @@ of a label printer with 203 dots to the inch. With a width of your own its bars 
 - A barcode with a narrowest bar below 0.25 mm, or 0.264 mm for the number of a product, is still drawn, with a `BarcodeTooSmall`
   warning that has the width it needs. So is one with bars lower than 5 mm.
 - `height` includes the number beneath. Without it the bars are half an inch high, or 15% of the width where that is more. For the
-  number of a product, bars and digits are about an inch high, as shops want them.
+  number of a product, bars and digits are about an inch high, as shops want them, and the bars of a GS1-128 are 31.75 mm high, as GS1 wants them on a pallet.
 - Where a page has less room, as a low label has, the bars become lower and keep their width.
 - `showText: false` leaves out the number beneath. Otherwise it is in the font of the document, and with `DrawBarcode` in Arimo.
 - `AddBarcode` returns its block, with `Alignment`, `SpaceBefore`, `SpaceAfter` and `AltText`. Without an `altText` a screen reader says
@@ -149,7 +209,7 @@ of a label printer with 203 dots to the inch. With a width of your own its bars 
 
 ## What is refused
 
-The four calls throw where they are called, and nothing is added or drawn, so a loop can catch one bad row and go on.
+The calls throw where they are called, and nothing is added or drawn, so a loop can catch one bad row and go on.
 `ArgumentException` says in its message what is wrong and, where it can be known, what to do:
 
 - **QR code:** an empty text, one that is too long, and one that was cut in the middle of a character such as an emoji.
@@ -157,16 +217,18 @@ The four calls throw where they are called, and nothing is added or drawn, so a 
 - **EAN-13 and UPC-A:** anything but digits, another number of them, and a wrong check digit. **The last digit is the check digit, and you
   give it:** NuxPdf does not add it, because 12 digits can be an EAN-13 without it or a whole UPC-A, and a guess could put a wrong number on
   the goods. When it is missing, the message says which it is.
+- **GS1 content:** what is [checked above](#gs1-content-for-shops-and-warehouses), for a GS1-128 also more than 48 characters. For a product number of 13 digits
+  the message has the one of 14 to use.
 
 `null` throws `ArgumentNullException`, and a `width` or `height` below 0 or NaN `ArgumentOutOfRangeException`.
 
 ## Not supported
 
-- Other kinds: GS1-128, which has rules of its own for what follows what, EAN-8, UPC-E, ITF-14, Code 39, Data Matrix and PDF417.
+- Other kinds: EAN-8, UPC-E, ITF-14, Code 39, Data Matrix and PDF417.
 - Colors, round squares, and a logo in the middle. A code is black on white, also on a colored row.
 - A code inside a line of text. It stands between paragraphs, as an image does. To put text beside it, use a table of one row.
 - Reading codes.
 - An RTF file has the code as a picture, and nothing warns when it is too small. The number of a barcode is a line of text beneath it, which
   starts where the picture does, and the bars of a product are all of one height.
 
-QR Code is a registered trademark of DENSO WAVE INCORPORATED.
+QR Code is a registered trademark of DENSO WAVE INCORPORATED. GS1 is a registered trademark of GS1 AISBL, which has not tested or approved NuxPdf.

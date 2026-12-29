@@ -8,13 +8,14 @@ namespace NuxPdf.Layout;
 /// </summary>
 public sealed class BarcodeBlock : Block
 {
-    /// <summary>What the barcode holds. A scanner gives it back as it is.</summary>
+    /// <summary>What the barcode holds. A scanner gives it back as it is, but for the brackets of a <see cref="BarcodeType.Gs1_128"/>, which stand beneath the bars and are not in the code.</summary>
     public string Value => Bars.Value;
     /// <summary>The kind of barcode.</summary>
     public BarcodeType Type => Bars.Type;
     /// <summary>
     /// How wide the barcode is in points, with the light space at both sides. When null, its narrowest bar is 0.375 mm wide, so a
-    /// longer value makes a wider barcode, and the number of a product is about 120 points wide. It is made narrower where the cell, the
+    /// longer value makes a wider barcode, and the number of a product is about 120 points wide. For a <see cref="BarcodeType.Gs1_128"/> it is 0.5 mm, or less where the barcode would be
+    /// wider than the 165.1 mm that GS1 allows. It is made narrower where the cell, the
     /// frame or the page has less room. Where its narrowest bar is then below 0.25 mm, or 0.264 mm for the number
     /// of a product, <see cref="Document.Warnings"/> has a <see cref="LayoutWarningKind.BarcodeTooSmall"/> warning with the width it
     /// needs. That is the least for a good printer: for a label printer leave the width out.
@@ -25,7 +26,7 @@ public sealed class BarcodeBlock : Block
     internal static double? CheckWidth(double? width, string parameter) => width is { } given ? GivenNumber.SizeOrEndless(given, "The width of a barcode", parameter) : null;
     /// <summary>
     /// How high the barcode is in points, with its value beneath. When null, the bars are half an inch high, or 15% of the width where
-    /// that is more, and those of the number of a product about an inch, as shops want them. The bars are made lower, and keep
+    /// that is more, and those of the number of a product about an inch, as shops want them; those of a <see cref="BarcodeType.Gs1_128"/> 31.75 mm, as GS1 wants them on a pallet. The bars are made lower, and keep
     /// their width, where a page has less room, and when it is null also, by a quarter at most, where the barcode could otherwise not
     /// be on a page with the heading that is kept with it.
     /// </summary>
@@ -77,7 +78,7 @@ public sealed class BarcodeBlock : Block
     /// <summary>The size the barcode is shown at where there is room for the given width.</summary>
     internal (double Width, double Height) SizeIn(double available)
     {
-        double width = Math.Min(Width ?? Bars.Width * CodeSize.Module, available);
+        double width = Math.Min(Width ?? Bars.Width * CodeSize.ModuleOf(Bars), available);
         return (width, Height ?? Bars.HeightAt(width, ShowText));
     }
 }

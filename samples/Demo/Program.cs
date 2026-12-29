@@ -560,4 +560,20 @@ foreach (var name in new[] { "form.pdf", "form-objstm.pdf" })
     doc.Save(Path.Combine(output, "22-payment-code.pdf"));
     if (doc.Warnings.Count > 0) throw new InvalidOperationException(doc.Warnings[0].Message);
 }
+
+// 23. Labels for goods in trade, with GS1 content, saved as PDF/UA and PDF/A -------------------------
+{
+    // Invented numbers, of the range that GS1 keeps for examples.
+    var doc = new Document { Title = "Labels for goods", Language = "en-GB", PdfUA = PdfUALevel.UA1, PdfA = PdfALevel.A2u, PrintScaling = false };
+    var pallet = doc.AddSection();
+    pallet.PageSetup = new PageSetup { Size = new PageSize(PdfUnit.Mm(148), PdfUnit.Mm(210)), Margins = new Margins(PdfUnit.Mm(6)) };
+    pallet.AddHeading("Example Foods Ltd");
+    pallet.AddParagraph("40 cartons of oat biscuits, best before 31 December 2027");
+    pallet.AddBarcode("(02)09521234000129(15)271231(37)40", BarcodeType.Gs1_128, altText: "Barcode of the product, its date and the number of cartons");
+    pallet.AddBarcode("(00)395212340000004173", BarcodeType.Gs1_128, altText: "Barcode of the number of the pallet");
+    pallet.AddQrCode("(01)09521234000129(17)271231(10)A1234", altText: "QR code of the product, its date and its lot", gs1: true);
+    byte[] labels = doc.ToArray();
+    File.WriteAllBytes(Path.Combine(output, "23-trade-labels.pdf"), labels);
+    File.WriteAllBytes(Path.Combine(output, "pdfa", "trade-labels-2u.pdf"), labels);
+}
 Console.WriteLine("done");

@@ -829,6 +829,7 @@ internal sealed class QrCodeFragment : PictureFragment
     {
         g.DrawCode(Block.Code, x, y, W, Block.Border);
         if ((NoRoom ? CodeSize.NoRoom("QR code", Block.Text) : CodeSize.TooSmall(Block.Code, Block.Border, W)) is { } message) rc?.Warn(LayoutWarningKind.BarcodeTooSmall, Block, page => $"Page {page}: {message}");
+        if (!Block.Gs1 && rc != null && Gs1Text.Forgotten("QR code", "GS1 QR Code", Block.Text) is { } forgotten) rc.Warn(LayoutWarningKind.Gs1ContentAsText, Block, page => $"Page {page}: {forgotten}");
     }
 }
 
