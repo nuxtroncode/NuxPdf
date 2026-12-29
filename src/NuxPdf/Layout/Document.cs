@@ -1738,7 +1738,8 @@ public sealed class Document
                     }
                     if (atTop) needed -= lead;
                     runEnd = y + needed;
-                    notesGoOn = notes.Count > 0 && !foot.Fits(runEnd, notes);
+                    // The space under a heading inside blocks that stay together is looked at alone, without the notes of what follows: they go on as before it.
+                    if (!(together && f.Carried && notesGoOn)) notesGoOn = notes.Count > 0 && !foot.Fits(runEnd, notes);
                     if (!atTop) y += f.TopSpace;
                     // Room for the carried forward row, unless all that is left of the table fits here, or the row could not start above it.
                     if (carried != null && !(y + carried.Rest(f) <= foot.Floor + 0.01 && foot.Fits(y + carried.Rest(f), NotesOfRest(i), goesOn: true))
