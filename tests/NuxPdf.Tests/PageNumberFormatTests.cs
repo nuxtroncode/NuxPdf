@@ -288,6 +288,9 @@ public static class PageNumberFormatTests
                             : color == Place ? page.PageNumber.ToString() : color == Reference && piece.Target is { } to ? bookmarks[to].ToString() : null;
                         if (number is null || piece.Text.Length == 0 || piece is ShortenedPiece) continue;
                         numbers++;
+                        // The rest of a number that was cut is that of the page its start is on, which can be the page before (NUXPDF-268).
+                        if (narrow && color == Own && piece.Number is { DigitsBefore: > 0 } && page.PageNumber > 1 && pages[page.PageNumber - 2] is { } above && above.Run == page.Run
+                            && above.Shown.ToString()[piece.Number.DigitsBefore..].StartsWith(piece.Text)) continue;
                         True(narrow ? number.Contains(piece.Text) : number == piece.Text, $"{what}: {piece.Text} in place of {number}");
                     }
                 }
@@ -480,5 +483,119 @@ public static class PageNumberFormatTests
         Assert.Contains("NUMPAGES \\\\* Arabic", sections[1]);
         Equal(prefix.Length == 0 ? 0 : 2, prefix.Length == 0 ? 0 : Regex.Count(sections[1], Regex.Escape(prefix + "}")), "prefixes, before the number and before the count:");
         if (prefix.Length > 0) Assert.Matches(Regex.Escape(prefix + "}") + @"[^A-Z]*PAGEREF", sections[0]);
+    }
+
+    /// <summary>
+    /// Page 780 in letters is thirty of them, and page 781 is "781": a contents list on these pages never settles (NUXPDF-268). The numbers the last pass came
+    /// to are written where it put the ones it guessed, and each ends at the right edge as those did: thirty letters began where "781" would, and ran off the paper.
+    /// </summary>
+    [Theory]
+    [InlineData(6)]
+    [InlineData(7)]
+    [InlineData(8)]
+    public static void AContentsNumberThatNeverSettlesEndsAtTheRightEdge(int more)
+    {
+        var doc = new Document { Font = PdfFontFamily.Helvetica, FontSize = 9, PageSetup = new PageSetup { Size = new PageSize(400, 300), Margins = new Margins(60, 30, 60, 30) } };
+        var s = doc.AddSection();
+        (s.PageNumberFormat, s.FirstPageNumber) = ("A", 779);
+        s.AddTableOfContents();
+        s.Header.AddParagraph("Hn0 [").AddPageNumber().AddText("|").AddPageCount().AddText("|1|8]");
+        s.AddHeading("Headm0x0e");
+        s.AddPageBreak();
+        s.AddHeading("Headm0x1e");
+        var t = doc.AddSection();
+        (t.PageNumberFormat, t.FirstPageNumber) = ("1", 1);
+        t.Header.AddParagraph("next");
+        for (int i = 0; i < more; i++)
+        {
+            if (i > 0) t.AddPageBreak();
+            t.AddHeading("Head" + i);
+        }
+        var pages = PageContent.OfAll(TestOutput.Record(doc.ToArray()));
+        var font = new PdfFont(PdfFontFace.Helvetica, 9);
+        // The entries of the two headings of the first section: their numbers are of thirty letters, or "781" and on.
+        var numbers = pages[0].Texts.Where(text => text.Artifact is null && text.Value.Trim() is { Length: > 0 } value && (value.Distinct().Count() == 1 && value.Length > 3 || value.StartsWith("78"))).ToList();
+        True(numbers.Count >= 2, $"{numbers.Count} numbers were found");
+        foreach (var number in numbers) True(Math.Abs(number.X + font.MeasureWidth(number.Value.TrimEnd()) - 370) < 0.05, $"\"{number.Value}\" ends at {number.X + font.MeasureWidth(number.Value.TrimEnd())}");
+    }
+
+    /// <summary>
+    /// The same with a reference in the middle of a tab stop: the thirty letters that are written last are in its middle too, and what follows them makes
+    /// room, up to the next stop.
+    /// </summary>
+    [Theory]
+    [InlineData(150)]
+    [InlineData(210)]
+    public static void AReferenceThatNeverSettlesStaysInTheMiddleOfItsTabStop(double stop)
+    {
+        var doc = new Document { Font = PdfFontFamily.Helvetica, FontSize = 9, PageSetup = new PageSetup { Size = new PageSize(400, 280), Margins = new Margins(60, 30, 60, 30) } };
+        var s = doc.AddSection();
+        (s.PageNumberFormat, s.FirstPageNumber) = ("A", 779);
+        var p = s.AddParagraph("see\t");
+        p.TabStops.Add(new TabStop(stop, TabAlignment.Center));
+        p.TabStops.Add(new TabStop(320, TabAlignment.Left, TabLeader.Dots));
+        p.AddPageReference("there", new TextStyle { Bold = true }).AddText("end\tn");
+        s.AddTableOfContents();
+        s.Header.AddParagraph("Hn0 [").AddPageNumber().AddText("|").AddPageCount().AddText("|1|8]");
+        s.AddHeading("Headm0x0e");
+        s.AddPageBreak();
+        s.AddHeading("Headm0x1e").Bookmark = "there";
+        var t = doc.AddSection();
+        (t.PageNumberFormat, t.FirstPageNumber) = ("1", 1);
+        t.Header.AddParagraph("next");
+        for (int i = 0; i < 4; i++)
+        {
+            if (i > 0) t.AddPageBreak();
+            t.AddHeading("Head" + i);
+        }
+        var texts = PageContent.OfAll(TestOutput.Record(doc.ToArray()))[0].Texts;
+        double y = texts.Single(text => text.Value.Trim() == "see").Y;
+        var line = texts.Where(text => Math.Abs(text.Y - y) < 0.1 && text.Value.Trim().Length > 0).OrderBy(text => text.X).ToList();
+        string what = string.Join("|", line.Select(text => $"{text.Value} {text.X:0.##}"));
+        // "see", the number, "end", the dots and "n".
+        Equal(5, line.Count, what);
+        Equal(new string('Z', 30), line[1].Value, what);
+        double numberEnd = line[1].X + new PdfFont(PdfFontFace.HelveticaBold, 9).MeasureWidth(line[1].Value), end = line[2].X + new PdfFont(PdfFontFace.Helvetica, 9).MeasureWidth("end");
+        True(Math.Abs(numberEnd - line[2].X) < 0.05, what);
+        True(Math.Abs((line[1].X + end) / 2 - 30 - stop) < 0.05, what);
+        True(line[3].X > end - 0.05 && Math.Abs(line[4].X - 350) < 0.05, what);
+    }
+
+    /// <summary>
+    /// A number behind a tab, which has room in its line but not with the "…" of a shortened text (<see cref="Paragraph.MaxLines"/>): it is left out, and
+    /// so is not in the line when the last numbers are written. That stopped the save with an exception.
+    /// </summary>
+    [Theory]
+    [InlineData(TabAlignment.Right, false)]
+    [InlineData(TabAlignment.Right, true)]
+    [InlineData(TabAlignment.Center, false)]
+    [InlineData(TabAlignment.Center, true)]
+    public static void ANumberThatNeverSettlesCanBeLeftOutOfAShortenedText(TabAlignment alignment, bool count)
+    {
+        var doc = new Document { Font = PdfFontFamily.Helvetica, FontSize = 9, PageSetup = new PageSetup { Size = new PageSize(400, 280), Margins = new Margins(60, 30, 60, 30) } };
+        var s = doc.AddSection();
+        (s.PageNumberFormat, s.FirstPageNumber) = ("A", 779);
+        s.Header.AddParagraph("Hn0 [").AddPageNumber().AddText("|").AddPageCount().AddText("|1|8]");
+        var p = s.AddParagraph(new string('i', 85) + "\t");
+        p.TabStops.Add(new TabStop(alignment == TabAlignment.Right ? 340 : 330, alignment));
+        (count ? p.AddPageCount() : p.AddPageReference("there")).AddText("\nmore\nand more");
+        p.MaxLines = 1;
+        s.AddTableOfContents();
+        s.AddHeading("Headm0x0e");
+        s.AddPageBreak();
+        s.AddHeading("Headm0x1e").Bookmark = "there";
+        var t = doc.AddSection();
+        (t.PageNumberFormat, t.FirstPageNumber) = ("1", 1);
+        for (int i = 0; i < 4; i++)
+        {
+            if (i > 0) t.AddPageBreak();
+            t.AddHeading("Head" + i);
+        }
+        int passes = 0;
+        doc.PassStarts = _ => passes++;
+        var texts = PageContent.OfAll(TestOutput.Record(doc.ToArray()))[0].Texts;
+        Equal(10, passes, "passes: the numbers settled");
+        double y = texts.Single(text => text.Value.StartsWith("iiii")).Y;
+        Equal(new string('i', 85) + "…", string.Concat(texts.Where(text => Math.Abs(text.Y - y) < 0.1).OrderBy(text => text.X).Select(text => text.Value)).Replace(" ", ""));
     }
 }

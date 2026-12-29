@@ -131,6 +131,25 @@ internal sealed class PageFoot(LayoutContext ctx, double left, double width)
         return has;
     }
 
+    /// <summary>
+    /// Where the notes of the page, lines of a long note that fill it, have no room with the top and the bottom of a last page, the last of them wait for
+    /// the next page, as many as have room on it, and it says so. The others stay, and one does at least: the page is not the last one then. Where not even
+    /// one has room there, all stay, and the last page has its footer alone, as beneath text for which it has no room.
+    /// </summary>
+    /// <param name="top">Where the room of this page starts as the last one.</param>
+    /// <param name="bottom">Where it ends.</param>
+    /// <param name="roomOnNext">The room of the next page as the last one, which can have another header.</param>
+    public bool GoOnPast(double top, double bottom, Func<double> roomOnNext)
+    {
+        if (_lines.Count == 0 || HasRoom(top, bottom, top)) return false;
+        int kept = _lines.Count;
+        double room = roomOnNext();
+        for (double height = Gap; kept > 1 && (height += _lines[kept - 1].Line.Height) <= room + 0.01;) kept--;
+        for (int i = _lines.Count - 1; i >= kept; i--) _waiting.AddFirst(_lines[i].Line);
+        Keep(kept);
+        return true;
+    }
+
     private void Put(NoteLine line, bool repeated)
     {
         _height += (_lines.Count == 0 ? Gap : 0) + line.Height;
@@ -207,11 +226,17 @@ internal sealed class PageFoot(LayoutContext ctx, double left, double width)
             var (line, repeated) = _lines[^1];
             if (!repeated) _waiting.AddFirst(line);
             int kept = repeated ? _lines.FindIndex(one => one.Line.Note == line.Note) : _lines.Count - 1;
-            for (int i = _lines.Count - 1; i >= kept; i--) _height -= _lines[i].Line.Height;
-            _lines.RemoveRange(kept, _lines.Count - kept);
-            if (_lines.Count == 0) _height = 0;
-            Floor = FloorFor(_height);
+            Keep(kept);
         }
+    }
+
+    // Takes all lines but the first ones from the page.
+    private void Keep(int count)
+    {
+        for (int i = _lines.Count - 1; i >= count; i--) _height -= _lines[i].Line.Height;
+        _lines.RemoveRange(count, _lines.Count - count);
+        if (count == 0) _height = 0;
+        Floor = FloorFor(_height);
     }
 
     /// <summary>Notes that a fragment is placed: its text frames are kept clear of notes, where they are not behind all of the page's text, as a frame around it is.</summary>

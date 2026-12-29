@@ -769,7 +769,7 @@ public sealed class Document
                 foreach (var (piece, countOf, target, from, to) in ctx.Numbers)
                 {
                     string text = countOf is { } run ? new PageNo(counts[run], formats[run], 0).ToString() : target != null && landed.TryGetValue(target, out var page) ? page.ToString() : "0";
-                    piece.Text = text[Math.Min(from, text.Length)..Math.Min(to ?? text.Length, text.Length)];
+                    ctx.Write(piece, text[Math.Min(from, text.Length)..Math.Min(to ?? text.Length, text.Length)]);
                 }
                 break;
             }
@@ -973,6 +973,8 @@ public sealed class Document
                     if (page.Over == 0) page.Over = over;
                 }
                 page.Items.Add((f, left, y, artifact));
+                // A paragraph shows the number of the page it starts on, however it came here (OwnPageNumbers).
+                if (artifact is null) ctx.OwnNumbers?.StartsOn(f, page.Shown, ctx);
                 if (placing != null) ctx.Placed![f] = placing;
                 if (artifact is null && foot.InUse) foot.Add(foot.NotesOf(f), Math.Max(end, runEnd), page.PageNumber);
                 if (artifact is null) foreach (var key in f.Anchors) Land(key);
@@ -1060,6 +1062,19 @@ public sealed class Document
                 }
             }
 
+            // The room that the next page has for lines that go on to it and end there: it is filled before it is known to be the last one, so the
+            // lesser of the two. None where its header and footer as the last one are too tall for any page, as they would be on these lines.
+            // Nothing of it is drawn, so they have no tags.
+            double RoomOnNextAsLast()
+            {
+                var number = ctx.PageNumber;
+                ctx.PageNumber = number with { Shown = number.Shown + 1, InFile = number.InFile + 1 };
+                var (_, from, to, _) = LayoutFurniture(section, setup, ctx, style, first: false, last: false, root: null);
+                var (_, itsTop, itsBottom, squeezed) = LayoutFurniture(section, setup, ctx, style, first: false, last: true, root: null);
+                ctx.PageNumber = number;
+                return squeezed is null ? Math.Min(to - from, itsBottom - itsTop) : 0;
+            }
+
             // Whether this page is too low for something of that height, and one of the next two is not: it goes on to that one then.
             // The page that ends sooner for the footer of the last one is as high as it was.
             bool HasRoomAhead(double height) => section.HasOwnPages && height > bottom - top + 0.01 && page.Bottom >= page.Free.Bottom
@@ -1093,6 +1108,13 @@ public sealed class Document
                             ending = (sooner.Page, double.PositiveInfinity);
                             return false;
                         }
+                        NewPage();
+                        continue;
+                    }
+                    // Lines of a long note that fill the page and have no room above this footer: the last of them go on to a page more. Not where the
+                    // header and the footer are too tall for any page, and are on what stands there anyway, as the warning says.
+                    if (squeezed is null && foot.GoOnPast(itsTop, itsBottom, RoomOnNextAsLast))
+                    {
                         NewPage();
                         continue;
                     }
@@ -1373,7 +1395,8 @@ public sealed class Document
             // height) with that text and the start of what follows, the chain ends with the start of that text: it is then
             // divided for its last lines (textOfHeading), as a longer text is.
             int textOfHeading = -1; // the block that starts beneath its heading, though it is kept with more than a page holds
-            (double Height, Fragment? Last, bool Links, bool Long, List<LaidOutNote> Notes) NextBlocksStart(int b, double above, double lastLines, bool heading)
+            // AtEnd: of blocks that stay together and are all above, the height of the heading they end with; 0 where they end with something else.
+            (double Height, Fragment? Last, bool Links, bool Long, List<LaidOutNote> Notes) NextBlocksStart(int b, double above, double lastLines, bool heading, double? atEnd = null)
             {
                 var notes = new List<LaidOutNote>();
                 double total = 0, room = bottom - top, beforeLastText = 0;
@@ -1381,7 +1404,7 @@ public sealed class Document
                 bool links = false, cut = false;
                 (double Height, Fragment Last)? uncarried = null;
                 int n = b + 1;
-                double nearest = heading ? above : 0; // the height of the heading right above the next block, with what is carried between the two; 0 for none
+                double nearest = heading ? atEnd ?? above : 0; // the height of the heading right above the next block, with what is carried between the two; 0 for none
                 for (; n < blocks.Count; n++)
                 {
                     var next = Layout(n, keep: true);
@@ -1612,6 +1635,19 @@ public sealed class Document
                 return row > 0 && row == fragments[row].RepeatOnNewPage!.Count && NeverFitsBeneathHeader(fragments[row]) ? row : -1;
             }
 
+            // The height of the heading that pieces end with, and of what is carried beneath it; 0 where they end with something else.
+            static double HeadingAtEnd(List<Fragment> fragments)
+            {
+                double height = 0;
+                for (int k = fragments.Count - 1; k >= 0 && (fragments[k].Carried || fragments[k].StartsHeading); k--)
+                {
+                    height += fragments[k].Height;
+                    if (fragments[k].StartsHeading) return height;
+                    height += fragments[k].TopSpace;
+                }
+                return 0;
+            }
+
             bool headingsApart = false;
             bool partsForNotes = false; // the blocks being placed are kept together, and have room on a page but not with their notes
             bool notesGoOn = false; // the notes of the fragment placed last, or of what it is kept with, have no room on its page
@@ -1672,7 +1708,7 @@ public sealed class Document
                     (double Height, int Text, List<LaidOutNote> Notes)? text = null;
                     if (keepsWithNextBlock)
                     {
-                        nextStart ??= NextBlocksStart(b, run, fragments[^1].MinimumHeight, f.StartsHeading);
+                        nextStart ??= NextBlocksStart(b, run, fragments[^1].MinimumHeight, f.StartsHeading, together ? HeadingAtEnd(fragments) : null);
                         run += nextStart.Value.Height;
                         last = nextStart.Value.Last;
                         inLong = nextStart.Value.Long || inLongChain && nextStart.Value.Links;
@@ -1885,6 +1921,14 @@ public sealed class Document
                     {
                         wentOn |= atTop || ReferenceEquals(openedFor, f);
                         NewPageFor(f, over.Head.Height - over.Head.TrailingSpace + carriedRoom);
+                        i--;
+                        continue;
+                    }
+                    // Joined rows of which nothing can be placed here, as what is left of them starts with space that the page
+                    // has no room for, start the next page too, and do not run whole over the bottom beneath what the page holds.
+                    if (part is null && continues && !atTop && !ReferenceEquals(openedFor, f) && f is SpanGroupFragment rows && y + rows.Reach(foot.Floor - y) > foot.Floor + 0.01)
+                    {
+                        NewPageFor(f, f.MinimumHeight);
                         i--;
                         continue;
                     }
