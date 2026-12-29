@@ -187,6 +187,14 @@ public static class PdfSignerTests
         new PdfSigner(TestCertificates.New("Documents", use: X509KeyUsageFlags.NonRepudiation)).Sign(file);
     }
 
+    [Fact]
+    public static void AnImpossiblePathIsNamedByItsParameter()
+    {
+        var signer = new PdfSigner(TestCertificates.Of("Anna Example", "P-256"));
+        Assert.Equal("path", Assert.Throws<ArgumentException>(() => signer.Sign("a\0.pdf", "b.pdf")).ParamName);
+        Assert.Equal("signedPath", Assert.Throws<ArgumentException>(() => signer.Sign("a.pdf", "b\0.pdf")).ParamName);
+    }
+
     // ---- keys outside of the program -------------------------------------------------------------------------------
 
     [Fact]
@@ -204,6 +212,8 @@ public static class PdfSignerTests
             }
             const string No = "not the signature of the hash";
             await Refused("returned null", _ => null!);
+            var noTask = new PdfSigner(TestCertificates.PublicPart(mine), (_, _) => null!);
+            Assert.Contains("returned null", (await Assert.ThrowsAsync<InvalidOperationException>(() => noTask.SignAsync(file, TestContext.Current.CancellationToken))).Message);
             await Refused(No, _ => []);
             await Refused(No, hash => hash);
             await Refused(No, hash => TestCertificates.SignHash(another, hash));
