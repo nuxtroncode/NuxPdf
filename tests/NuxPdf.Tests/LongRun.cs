@@ -116,9 +116,10 @@ public static class LongRunTests
         // One job says whether all of them passed. It runs whatever became of them, and a part that was skipped or
         // cancelled has not passed. No step and no part is allowed to fail unseen.
         Assert.Equal("name: All checks${{ github.event_name == 'workflow_dispatch' && ' on Windows' || '' }}", LineOfTheWorkflow("name: All checks"));
-        Assert.Contains("    if: always()\n    needs: build\n", workflow);
+        Assert.Contains("    if: always()\n    needs: [build, aot]\n", workflow);
         Assert.Equal("RESULT: ${{ needs.build.result }}", LineOfTheWorkflow("RESULT:"));
-        Assert.Equal("if [ \"$RESULT\" != \"success\" ]; then", LineOfTheWorkflow("if [ \"$RESULT\""));
+        Assert.Equal("AOT: ${{ github.event_name == 'workflow_dispatch' && 'success' || needs.aot.result }}", LineOfTheWorkflow("AOT:"));
+        Assert.Equal("if [ \"$RESULT\" != \"success\" ] || [ \"$AOT\" != \"success\" ]; then", LineOfTheWorkflow("if [ \"$RESULT\""));
         Assert.DoesNotContain("continue-on-error", workflow);
         // One job makes the package that a release publishes.
         Assert.Equal("name: nuget-package", LineOfTheWorkflow("name: nuget-package"));
@@ -132,12 +133,17 @@ public static class LongRunTests
         // its tests leave that one out; a pull request runs only the rest, on Linux, and every other run all parts.
         const string inAPullRequest = "framework: ${{ github.event_name == 'pull_request' && 'net11.0' || 'none' }}\n";
         string workflow = Workflow();
-        Assert.Equal($"framework: [{string.Join(", ", Cli.Frameworks)}]", LineOfTheWorkflow("framework: ["));
+        // The second such line, and the second variable, are of the job that compiles with Native AOT: both builds too, in every run but one by hand.
+        string both = $"framework: [{string.Join(", ", Cli.Frameworks)}]", aot = workflow[workflow.IndexOf("\n  aot:\n", StringComparison.Ordinal)..workflow.IndexOf("\n  all:\n", StringComparison.Ordinal)];
+        Assert.Equal([both, both], LinesOfTheWorkflow("framework: ["));
+        Assert.Contains("    if: github.event_name != 'workflow_dispatch'\n", aot);
+        Assert.Contains("        " + both + "\n", aot);
+        Assert.Contains("      TestFramework: ${{ matrix.framework }}\n", aot);
         int from = workflow.IndexOf("        exclude:\n", StringComparison.Ordinal), to = workflow.IndexOf("    runs-on: ${{ matrix.os }}\n", StringComparison.Ordinal);
         string excluded = string.Concat(workflow[from..to].Split('\n').Where(line => !line.TrimStart().StartsWith('#')).Select(line => line.Trim() + "\n"));
         Assert.Equal("exclude:\n- os: windows-latest\npart: packages\n- part: packages\nframework: net11.0\n"
             + "- os: windows-latest\n" + inAPullRequest + "- part: random\n" + inAPullRequest + "- part: files\n" + inAPullRequest + "\n", excluded);
-        Assert.Equal("TestFramework: ${{ matrix.framework }}", LineOfTheWorkflow("TestFramework:"));
+        Assert.Equal(["TestFramework: ${{ matrix.framework }}", "TestFramework: ${{ matrix.framework }}"], LinesOfTheWorkflow("TestFramework:"));
     }
 
     [Fact]
@@ -148,10 +154,10 @@ public static class LongRunTests
     }
 
     /// <summary>The one line of ci.yml that starts with this, without the space around it.</summary>
-    private static string LineOfTheWorkflow(string start)
-    {
-        return Assert.Single(Workflow().Split('\n').Select(line => line.Trim()), line => line.StartsWith(start, StringComparison.Ordinal));
-    }
+    private static string LineOfTheWorkflow(string start) => Assert.Single(LinesOfTheWorkflow(start));
+
+    private static List<string> LinesOfTheWorkflow(string start) =>
+        [.. Workflow().Split('\n').Select(line => line.Trim()).Where(line => line.StartsWith(start, StringComparison.Ordinal))];
 
     private static string Workflow() => File.ReadAllText(Path.Combine(GuideSamples.RepositoryRoot, ".github", "workflows", "ci.yml")).ReplaceLineEndings("\n");
 }
