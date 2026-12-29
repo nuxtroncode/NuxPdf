@@ -1607,6 +1607,7 @@ public sealed partial class PdfDocument : IDisposable
         foreach (var d in documents) result.ImportPages(d);
         if (documents.Length > 0 && documents.All(d => d.PdfA == documents[0].PdfA)) result.PdfA = documents[0].PdfA;
         if (documents.Length > 0 && documents.All(d => d.PdfUA == documents[0].PdfUA)) result.PdfUA = documents[0].PdfUA;
+        if (documents.Length > 0 && documents.All(d => d.MaxImageResolution == documents[0].MaxImageResolution)) result.MaxImageResolution = documents[0].MaxImageResolution;
         return result;
     }
 
@@ -2049,6 +2050,8 @@ public sealed partial class PdfDocument : IDisposable
             byte[]? first = Security.KeyComesFromTheIdentifier ? null : _firstIdAsOpened;
             byte[] second;
             var fewerLetters = FontsWithFewerLetters();
+            var (smaller, notRead) = MakeImagesSmaller();
+            foreach (var (_, _, message) in notRead) _log.Note(PdfWarningKind.ImageIncomplete, message);
             if (Reproducible)
             {
                 // Made from the file as it is written without an identifier. Nothing is encrypted: that was refused.
@@ -2057,13 +2060,13 @@ public sealed partial class PdfDocument : IDisposable
                 Trailer.Entries.Clear();
                 foreach (var (key, value) in rest) Trailer.Entries[key] = value;
                 using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-                new PdfOutput(new HashingStream(hash), _file) { Shared = new(this, fewerLetters) }.WriteDocument(Trailer, CompressObjects);
+                new PdfOutput(new HashingStream(hash), _file) { Shared = new(this, fewerLetters, smaller) }.WriteDocument(Trailer, CompressObjects);
                 second = hash.GetHashAndReset()[..16];
             }
             else second = Guid.NewGuid().ToByteArray();
             var id = new PdfString(first ?? second, hex: true);
             Trailer["ID"] = new PdfArray(new PdfObject[] { id, new PdfString(second, hex: true) });
-            var output = new PdfOutput(stream, _file) { Shared = new(this, fewerLetters), Encryptor = Security.EncryptorFor(id.Bytes, Catalog, Trailer, _log) };
+            var output = new PdfOutput(stream, _file) { Shared = new(this, fewerLetters, smaller), Encryptor = Security.EncryptorFor(id.Bytes, Catalog, Trailer, _log) };
             var trailer = Trailer;
             // From here on only the program can touch the document, whose stream it may be: that is a change for the next save.
             _touchedSinceSave = false;

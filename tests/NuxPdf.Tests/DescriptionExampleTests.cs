@@ -54,6 +54,9 @@ public static class DescriptionExampleTests
         [nameof(DescriptionExamples.PdfA)] = ("report.pdf", "", pdf => pdf.Catalog.GetArray("OutputIntents") is { Count: 1 }),
         [nameof(DescriptionExamples.PdfUA)] = ("report.pdf", "", pdf =>
             Encoding.UTF8.GetString(((NuxPdf.Objects.PdfStream)pdf.Catalog.Get("Metadata")!).Decode()).Contains("<pdfuaid:part>1</pdfuaid:part>")),
+        // 400 and 300 points at 200 pixels to the inch.
+        [nameof(DescriptionExamples.MaxImageResolution)] = ("report.pdf", "", pdf => PictureWidth(pdf) == 1111),
+        [nameof(DescriptionExamples.MaxImageResolutionOfAPdfDocument)] = ("report.pdf", "", pdf => PictureWidth(pdf) == 833),
         [nameof(DescriptionExamples.AttachFile)] = ("sales.pdf", "", pdf => pdf.Catalog.GetArray("AF") is { Count: 1 }),
         [nameof(DescriptionExamples.AttachInvoice)] = ("invoice.pdf", "", pdf => pdf.PdfA == PdfALevel.None && pdf.Catalog.GetArray("AF")!.Items.Single().Resolve() is NuxPdf.Objects.PdfDictionary file
             && file.GetText("UF") == "factur-x.xml"),
@@ -119,6 +122,9 @@ public static class DescriptionExampleTests
 
     private static List<PageContent.Text> Texts(PdfDocument pdf) => PageContent.Of(pdf.Pages.Single()).Texts;
 
+    private static double? PictureWidth(PdfDocument pdf) =>
+        ((NuxPdf.Objects.PdfStream)pdf.Pages.Single().Dictionary.GetDict("Resources")!.GetDict("XObject")!.Entries.Values.Single().Resolve()).Dictionary.GetNumber("Width");
+
     private static double[] Widths(PdfDocument pdf) => pdf.Pages.Select(page => page.Width).ToArray();
 
     [Fact]
@@ -141,6 +147,7 @@ public static class DescriptionExampleTests
             var letter = new PdfDocument();
             letter.AddPage(PageSize.A4);
             letter.Save("letter.pdf");
+            File.WriteAllBytes("photo.jpg", new TestJpeg { Width = 2400, Height = 1800, Of = JpegMadeSmallerTests.Scene, Step = 1 }.ToFile());
             File.WriteAllBytes("invoice-data.xml", InvoiceTests.Xml("urn:cen.eu:en16931:2017"));
             foreach (var example in typeof(DescriptionExamples).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly))
             {

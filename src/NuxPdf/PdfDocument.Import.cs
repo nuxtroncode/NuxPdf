@@ -282,6 +282,7 @@ public sealed partial class PdfDocument
                 var page = new PdfPage(_target, copy.Ref, copy.Dict, loaded: true) { From = _source };
                 page.SizeAsOf(copy.From);
                 page.HasWhatIsOn(copy.From);
+                page.NoteImagesOf(copy.From, 1);
                 return page;
             });
         }

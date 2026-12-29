@@ -352,6 +352,12 @@ public enum PdfWarningKind
     /// opened with <see cref="PdfOpenOptions.Strict"/> lists it too.
     /// </summary>
     SignatureBroken,
+    /// <summary>
+    /// A JPEG picture was to be made smaller (<see cref="PdfDocument.MaxImageResolution"/>) and could not be read to its end, because it is damaged or would take too much memory: it is in the
+    /// file as it was given. The message says which picture, and why. Found when the document is saved. It is no damage of a PDF file, so a document opened with
+    /// <see cref="PdfOpenOptions.Strict"/> lists it too.
+    /// </summary>
+    ImageIncomplete,
 }
 
 /// <summary>

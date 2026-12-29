@@ -141,6 +141,12 @@ public enum LayoutWarningKind
     /// <see cref="LayoutWarning.Source"/> is the <see cref="BlockContainer"/> that was returned for them.
     /// </summary>
     KeepTogetherDivided = 17,
+    /// <summary>
+    /// A JPEG picture was to be made smaller (<see cref="Document.MaxImageResolution"/>) and could not be read to its end, because it is damaged or would take too much memory. It is in the
+    /// file as it was given. Found when the document is saved, by the Save methods and <see cref="Document.ToArray"/> of <see cref="Document"/>. Given once for a picture, on the first
+    /// page it is on. <see cref="LayoutWarning.Source"/> is the first <see cref="ImageBlock"/> that shows it.
+    /// </summary>
+    ImageIncomplete = 18,
 }
 
 /// <summary>
@@ -187,6 +193,7 @@ public sealed class LayoutWarning : IEquatable<LayoutWarning>
     /// <see cref="LayoutWarningKind.TextFrameTooSmall"/> the <see cref="TextFrame"/>, for
     /// <see cref="LayoutWarningKind.BarcodeTooSmall"/> the <see cref="QrCodeBlock"/> or the <see cref="BarcodeBlock"/>, for
     /// <see cref="LayoutWarningKind.ChartIncomplete"/> the <see cref="Chart"/>, for
+    /// <see cref="LayoutWarningKind.ImageIncomplete"/> the <see cref="ImageBlock"/>, for
     /// <see cref="LayoutWarningKind.FootnoteOnLaterPage"/> the <see cref="Paragraph"/> with the mark. For
     /// <see cref="LayoutWarningKind.MissingCharacter"/>, <see cref="LayoutWarningKind.RightToLeftText"/> and
     /// <see cref="LayoutWarningKind.MissingBookmark"/> it is null.

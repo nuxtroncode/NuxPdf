@@ -125,6 +125,27 @@ public sealed class Document
     private PdfUALevel _pdfUA;
 
     /// <summary>
+    /// The most dots per inch that a picture needs in the saved PDF, at the size it is shown in, such as 200 for a report that is read on a screen and printed in an
+    /// office: pictures that are finer, as photos are, are made smaller when the document is saved. Null, the default, leaves every picture as it is.
+    /// <see cref="PdfDocument.MaxImageResolution"/> says which pictures are made smaller and which are not. An RTF file gets every picture as it was given, whatever is set here.
+    /// </summary>
+    /// <remarks>
+    /// A damaged photo stays as it is. After a Save method or <see cref="ToArray"/> of this class, <see cref="Warnings"/> says so (<see cref="LayoutWarningKind.ImageIncomplete"/>); after
+    /// <see cref="Render"/>, the <see cref="PdfDocument.Warnings"/> of the document it returned, once that is saved.
+    /// </remarks>
+    /// <example>
+    /// <code>
+    /// // using NuxPdf; using NuxPdf.Layout;
+    /// var doc = new Document { Title = "Site visit", MaxImageResolution = 200 };
+    /// doc.AddSection().AddImage(PdfImage.FromFile("photo.jpg"), width: 400, altText: "The north wall");
+    /// doc.Save("report.pdf");
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentOutOfRangeException">The value is below 36, above 100,000 or not a number.</exception>
+    public double? MaxImageResolution { get => _maxImageResolution; set => _maxImageResolution = PdfDocument.CheckResolution(value, nameof(value)); }
+    private double? _maxImageResolution;
+
+    /// <summary>
     /// Draws a frame around every block with its name, and one around the room for the text, over the finished pages of the PDF: to see why a page looks as it
     /// does. The default is false. The blocks stand where they stand without it. Set it while you work on a document, not for a file that is sent.
     /// </summary>
@@ -216,7 +237,7 @@ public sealed class Document
     internal void SaveToFile(string path, Func<Stream, Stream>? wrap)
     {
         string fullPath = PdfDocument.FullPath(path);
-        PdfDocument.WriteFile(fullPath, Render().Serialize().Chunks, wrap);
+        PdfDocument.WriteFile(fullPath, RenderToSave().Serialize().Chunks, wrap);
     }
 
     /// <summary>
@@ -233,7 +254,7 @@ public sealed class Document
     /// <exception cref="PdfNotSupportedException">
     /// A font file that was registered in a <see cref="PdfFontCollection"/> is damaged by the time its font is first used.
     /// </exception>
-    public void Save(Stream stream) => Render().Save(stream);
+    public void Save(Stream stream) => RenderToSave().Save(stream);
 
     /// <summary>
     /// Lays the document out and returns it as the bytes of a PDF file. <see cref="Warnings"/> then lists what did not
@@ -252,7 +273,7 @@ public sealed class Document
     /// <exception cref="PdfNotSupportedException">
     /// A font file that was registered in a <see cref="PdfFontCollection"/> is damaged by the time its font is first used.
     /// </exception>
-    public byte[] ToArray() => Render().ToArray();
+    public byte[] ToArray() => RenderToSave().ToArray();
 
     /// <summary>
     /// Returns the document as Rich Text Format, which word processors open for further editing.
@@ -329,7 +350,7 @@ public sealed class Document
         async Task SaveCoreAsync(Stream stream, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            await Render().SaveAsync(stream, cancellationToken).ConfigureAwait(false);
+            await RenderToSave().SaveAsync(stream, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -385,7 +406,7 @@ public sealed class Document
         async Task SaveCoreAsync(string fullPath, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var file = Render().Serialize();
+            var file = RenderToSave().Serialize();
             await PdfDocument.WriteFileAsync(fullPath, file.Chunks, cancellationToken, wrap).ConfigureAwait(false);
         }
     }
@@ -639,14 +660,17 @@ public sealed class Document
     /// </exception>
     public PdfDocument Render() => RenderFor(ShowLayout ? new LayoutReport() : null);
 
-    private PdfDocument RenderFor(LayoutReport? report)
+    /// <summary><see cref="Render"/> for a method that saves the document itself: nobody sees the warnings of the <see cref="PdfDocument"/>, so those about its pictures go to <see cref="Warnings"/>.</summary>
+    private PdfDocument RenderToSave() => RenderFor(ShowLayout ? new LayoutReport() : null, saves: true);
+
+    private PdfDocument RenderFor(LayoutReport? report, bool saves = false)
     {
         // The warnings of this run. They take the place of those of the run before when this one ends, and not
         // before, so that another thread never reads an empty list while this one works.
         IReadOnlyList<LayoutWarning> warnings = Array.Empty<LayoutWarning>();
         try
         {
-            return RenderAndCollect(report, out warnings);
+            return RenderAndCollect(report, saves, out warnings);
         }
         finally
         {
@@ -655,7 +679,7 @@ public sealed class Document
         }
     }
 
-    private PdfDocument RenderAndCollect(LayoutReport? report, out IReadOnlyList<LayoutWarning> warnings)
+    private PdfDocument RenderAndCollect(LayoutReport? report, bool saves, out IReadOnlyList<LayoutWarning> warnings)
     {
         warnings = Array.Empty<LayoutWarning>();
         bool notes = ContentNesting.Check(this);
@@ -667,6 +691,7 @@ public sealed class Document
         if (!PrintScaling) pdf.PrintScaling = false;
         pdf.PdfA = PdfA;
         pdf.PdfUA = PdfUA;
+        pdf.MaxImageResolution = MaxImageResolution;
         pdf.LanguageGuessed = _languageGuessed;
         // Where PDF/UA is asked for without them it is refused, with all that is wrong with them.
         bool tagged = Tagged || PdfUA != PdfUALevel.None;
@@ -844,6 +869,13 @@ public sealed class Document
             }
             rc.Warnings.AddRange(others[next..]);
         }
+        if (saves)
+            // The save finds the pictures made. Each warning goes behind those of its page.
+            foreach (var (image, page, message) in pdf.MakeImagesSmaller().NotRead)
+            {
+                int behind = rc.Warnings.FindLastIndex(warning => warning.PageNumber <= page) + 1;
+                rc.Warnings.Insert(behind, new LayoutWarning(LayoutWarningKind.ImageIncomplete, message, page, rc.Images.GetValueOrDefault(image)));
+            }
         if (rc.Warnings.Count > 0) warnings = rc.Warnings.AsReadOnly();
         // What was handed out so far went to the layout: the program has not had the document yet.
         pdf.HandedOut = false;

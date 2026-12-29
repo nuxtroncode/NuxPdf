@@ -957,6 +957,8 @@ public sealed class PdfGraphics : IDisposable
         // Refused before the picture is registered on the page, so that one that is not drawn is not saved with it.
         Checked(width); Checked(-height); Checked(x); Checked(y + height);
         string name = _page.Document.BindImage(_page, image);
+        var (across, down) = Lengths(width, height);
+        _page.NoteImage(image, across, down);
         _sb.Append("q ");
         Num(width); _sb.Append("0 0 "); Num(-height); Num(x); Num(y + height);
         Drawn();
@@ -1198,6 +1200,8 @@ public sealed class PdfGraphics : IDisposable
             var (form, group) = _page.Document.FormOf(page, asOne: _changed.SeeThrough);
             string name = PdfDocument.Register(_page, "XObject", "UbP", form);
             _page.HasWhatIsOn(page, _depth);
+            var (across, down) = Lengths(width, height);
+            _page.NoteImagesOf(page, Math.Max(across / page.Width, down / page.Height));
             bool skipped = _openTag is null && _artifactDepth == 0 && !_foreignArtifact;
             Drawn();
             if (skipped) _sb.Append("/Artifact BMC\n");
@@ -1212,6 +1216,13 @@ public sealed class PdfGraphics : IDisposable
             if (skipped) Op("EMC");
             return true;
         });
+    }
+
+    /// <summary>How long the sides of a rectangle are on the page, with the drawing turned, skewed and scaled as it is now.</summary>
+    private (double Across, double Down) Lengths(double width, double height)
+    {
+        var on = _changed.Axes ?? new Axes(1, 0, 0, 1);
+        return (Math.Abs(width) * double.Hypot(on.A, on.B), Math.Abs(height) * double.Hypot(on.C, on.D));
     }
 
     /// <summary>

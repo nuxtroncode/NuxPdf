@@ -373,6 +373,8 @@ internal sealed class RenderContext
 
     /// <summary>The warnings of this run, in the order of the pages.</summary>
     public readonly List<LayoutWarning> Warnings = new();
+    /// <summary>The block that each picture was drawn for first, for a warning about the picture.</summary>
+    public readonly Dictionary<PdfImage, ImageBlock> Images = new();
     private readonly Dictionary<LayoutWarningKind, HashSet<object>> _warned = new();
 
     /// <summary>
@@ -694,7 +696,12 @@ internal sealed class ImageFragment : PictureFragment
     public required PdfImage Image;
     /// <summary>It has a description, so it is no decoration.</summary>
     public bool Described;
-    protected override void Show(PdfGraphics g, double x, double y, RenderContext? rc) => RenderContext.CutAtCorners(g, rc, () => g.DrawImage(Image, x, y, W, H));
+    public required ImageBlock Block;
+    protected override void Show(PdfGraphics g, double x, double y, RenderContext? rc)
+    {
+        RenderContext.CutAtCorners(g, rc, () => g.DrawImage(Image, x, y, W, H));
+        rc?.Images.TryAdd(Image, Block);
+    }
 }
 
 internal sealed class ChartFragment : PictureFragment
@@ -2710,7 +2717,7 @@ internal static partial class LayoutEngine
                 var (w, h) = im.SizeIn(width);
                 double fitting = FittingHeight(h, im.MakesRoom, out bool shrunk);
                 if (fitting != h) (w, h) = (im.Image.WidthAt(fitting), fitting);
-                return Picture(new ImageFragment { Image = im.Image, Unexplained = im.AltText is null, Described = !string.IsNullOrWhiteSpace(im.AltText), Shrunk = shrunk, W = w, H = h }, im.Alignment, im.SpaceBefore, im.SpaceAfter, string.IsNullOrWhiteSpace(im.AltText) ? null : im.AltText);
+                return Picture(new ImageFragment { Block = im, Image = im.Image, Unexplained = im.AltText is null, Described = !string.IsNullOrWhiteSpace(im.AltText), Shrunk = shrunk, W = w, H = h }, im.Alignment, im.SpaceBefore, im.SpaceAfter, string.IsNullOrWhiteSpace(im.AltText) ? null : im.AltText);
             }
             case QrCodeBlock qr:
             {

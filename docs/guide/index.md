@@ -16,7 +16,7 @@ One page for each task. Every program on these pages is whole, and the tests of 
 - [Text and paragraphs](text-and-paragraphs.md): headings, bold and italic text, alignment, indents, spacing, borders around a paragraph, lists, links, tab stops and named styles, text struck through or marked with a color, and text that ends with "…" after a number of lines.
 - [Tables](tables.md): columns, a table from a list of objects, header rows that repeat on every page, borders and colors, cells that span, rows of an exact height, tables over many pages, sums carried forward, boxes side by side that are no table, and round corners.
 - [Page size, margins, headers and footers](page-setup.md): paper size, landscape pages, margins, headers and footers with page numbers, others on the first, the last or even pages, blocks that stay together on a page, and sections.
-- [Images](images.md): PNG and JPEG pictures from a file, a stream or bytes, with the description a screen reader needs.
+- [Images](images.md): PNG and JPEG pictures from a file, a stream or bytes, with the description a screen reader needs. Photos made smaller for a small file.
 - [Barcodes and QR codes](barcodes.md): in a document, a table or at a fixed place, how large they have to be, and a payment code on an invoice.
 - [Charts](charts.md): bar charts, line charts, areas, pies, rings, waterfalls, Gantt charts, heat maps and progress bars from a list of your own objects, also in the rows of a table.
 - [Fonts](fonts.md): the three font families that come with NuxPdf, your own fonts by name, characters from another font, and what happens when a font is not there.

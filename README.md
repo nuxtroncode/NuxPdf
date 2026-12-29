@@ -120,7 +120,7 @@ Each page of the guide is about one task, with whole programs that the tests run
 | Write text, lists, links and styles, mark or shorten text | [Text and paragraphs](https://www.nuxpdf.com/docs/text-and-paragraphs) |
 | Make a table from a list of objects, or over many pages, or put boxes side by side | [Tables](https://www.nuxpdf.com/docs/tables) |
 | Set paper size, headers and footers, keep blocks on one page | [Page setup](https://www.nuxpdf.com/docs/page-setup) |
-| Use pictures, or your own fonts | [Images](https://www.nuxpdf.com/docs/images), [Fonts](https://www.nuxpdf.com/docs/fonts) |
+| Use pictures, make photos smaller in the file, use your own fonts | [Images](https://www.nuxpdf.com/docs/images), [Fonts](https://www.nuxpdf.com/docs/fonts) |
 | Put a QR code or a barcode on an invoice, a ticket or a label | [Barcodes and QR codes](https://www.nuxpdf.com/docs/barcodes) |
 | Show numbers as bars, lines, areas, a pie, a ring, a waterfall, a Gantt chart, a heat map or progress | [Charts](https://www.nuxpdf.com/docs/charts) |
 | Print labels, or place things exactly | [Labels](https://www.nuxpdf.com/docs/labels-and-fixed-positions), [Drawing](https://www.nuxpdf.com/docs/drawing) |
@@ -185,6 +185,8 @@ charts other than bars, lines, areas, pies, rings, waterfalls, Gantt charts, hea
 - A font installed on the computer is not found by its name. Register its file: the guide
   [says how](https://www.nuxpdf.com/docs/fonts#a-font-of-your-own).
 - Pictures are JPEG or PNG. Save others as one of these first.
+- Photos are in the file as large as they were given, unless you set `MaxImageResolution`: the guide
+  [says how](https://www.nuxpdf.com/docs/images#make-photos-smaller). It leaves pictures in CMYK, PNG pictures with transparency and pictures of a PDF that you opened as they are.
 - A photo in a PNG file with transparency or 16 bits a channel takes up to twice the room it needs when the file is
   interlaced or has a screenshot around the photo. Use JPEG, or PNG with 8 bits and no transparency.
 - The outlines of OpenType fonts with CFF outlines (most `.otf` files) are embedded whole. A `.ttf` font is cut down to

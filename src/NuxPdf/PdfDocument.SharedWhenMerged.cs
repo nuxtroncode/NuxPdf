@@ -43,6 +43,7 @@ public sealed partial class PdfDocument
     {
         private readonly PdfDocument _doc;
         private readonly Dictionary<PdfRef, PdfRef>? _fewerLetters;
+        private readonly Dictionary<PdfImage, PdfRef> _smaller;
         private readonly Dictionary<PdfImage, PdfRef> _images = new();
         private readonly Dictionary<(PdfFontFace Face, bool ForTyping), List<Group>> _fonts = new();
         private readonly HashSet<PdfRef> _last = new(ReferenceEqualityComparer.Instance);
@@ -71,8 +72,10 @@ public sealed partial class PdfDocument
 
         /// <param name="doc">The document that is written.</param>
         /// <param name="fewerLetters">What <see cref="LettersInUse.Of"/> gave.</param>
-        public SharedInFile(PdfDocument doc, Dictionary<PdfRef, PdfRef>? fewerLetters)
+        /// <param name="smaller">What <see cref="MakeImagesSmaller"/> gave.</param>
+        public SharedInFile(PdfDocument doc, Dictionary<PdfRef, PdfRef>? fewerLetters, Dictionary<PdfImage, PdfRef> smaller)
         {
+            _smaller = smaller;
             _doc = doc;
             _fewerLetters = fewerLetters;
             foreach (var (face, binding) in doc._bindingOf.Values)
@@ -86,6 +89,7 @@ public sealed partial class PdfDocument
             if (_doc._imageOf.TryGetValue(asked, out var image))
             {
                 if (!IsAsMade(asked, image)) return asked;
+                if (_smaller.TryGetValue(image, out var smaller)) return smaller;
                 if (!_images.TryGetValue(image, out var first)) _images[image] = first = asked;
                 return first;
             }

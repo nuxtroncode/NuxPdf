@@ -379,6 +379,26 @@ public static class DescriptionExamples
         #endregion
     }
 
+    public static void MaxImageResolution()
+    {
+        #region Example
+        // using NuxPdf; using NuxPdf.Layout;
+        var doc = new Document { Title = "Site visit", MaxImageResolution = 200 };
+        doc.AddSection().AddImage(PdfImage.FromFile("photo.jpg"), width: 400, altText: "The north wall");
+        doc.Save("report.pdf");
+        #endregion
+    }
+
+    public static void MaxImageResolutionOfAPdfDocument()
+    {
+        #region Example
+        // using NuxPdf;
+        var pdf = new PdfDocument { MaxImageResolution = 200 };
+        pdf.AddPage().Graphics.DrawImage(PdfImage.FromFile("photo.jpg"), 50, 50, 300);
+        pdf.Save("report.pdf");
+        #endregion
+    }
+
     public static void AttachFile()
     {
         #region Example

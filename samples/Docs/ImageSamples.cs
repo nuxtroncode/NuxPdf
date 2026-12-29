@@ -40,6 +40,22 @@ public static class ImageSamples
         #endregion
     }
 
+    public static void SmallerPhotos()
+    {
+        #region Sample: SmallerPhotos
+        // Photos of a phone are far finer than paper or a screen can show.
+        var doc = new Document { Title = "Site visit", MaxImageResolution = 200 };
+        var section = doc.AddSection();
+        section.AddHeading("Site visit");
+        section.AddImage(PdfImage.FromFile("site.jpg"), width: 220, altText: "The north wall");
+
+        doc.Save("site-visit.pdf");
+
+        // A damaged photo is in the file as it was given, and a warning says so.
+        foreach (var warning in doc.Warnings) Console.WriteLine(warning.Message);
+        #endregion
+    }
+
     public static void AnImageYouDoNotTrust()
     {
         #region Sample: AnImageYouDoNotTrust

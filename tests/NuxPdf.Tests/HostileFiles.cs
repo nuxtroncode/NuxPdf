@@ -1590,11 +1590,16 @@ internal static class HostileFiles
             _ = image.PixelWidth + image.PixelHeight;
             var drawn = new PdfDocument();
             drawn.AddPage().Graphics.DrawImage(image, 10, 10, 100);
+            drawn.MaxImageResolution = 72;
             _ = drawn.ToArray();
             var laidOut = new Document();
             laidOut.AddSection().AddImage(image, 100);
             _ = laidOut.Render().ToArray();
             _ = laidOut.ToRtf();
+            // Made smaller as well, also where it is too small a file for PdfDocument.MaxImageResolution. A photo that cannot be read stays as it is.
+            if (image.HasSamplesToAverage)
+                try { _ = image.CreateSmaller(Math.Max(1, image.StoredWidth * 2 / 3), Math.Max(1, image.StoredHeight * 2 / 3), new NuxPdf.Imaging.Shrinking.JpegMemory()); }
+                catch (NuxPdf.Imaging.Shrinking.JpegNotReadException) { }
         });
         return using_ is null ? null : $"the image loaded, and using it threw {Said(using_)}";
     }

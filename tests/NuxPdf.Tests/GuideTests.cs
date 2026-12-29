@@ -150,6 +150,7 @@ public static class GuideTests
         // bytes of its kerning overwritten (a sample of the code review behind NUXPDF-28).
         File.WriteAllBytes(Path.Combine(folder, "upload.png"), HostileFiles.Png(30_000, 30_000, colorType: 2, bitDepth: 8, interlaced: false, HostileFiles.Zlib(new byte[10])));
         Copy(Path.Combine("damaged", "DejaVuSans-Bold-kerning-classes-65535.ttf"), "upload.ttf");
+        File.WriteAllBytes(Path.Combine(folder, "site.jpg"), new TestJpeg { Width = 1200, Height = 900, Of = JpegMadeSmallerTests.Scene, Step = 1 }.ToFile());
 
         // Data of an invoice that another program made: a byte order mark, Windows line ends and white space, all of which have to stay.
         File.WriteAllBytes(Path.Combine(folder, "invoice-data.xml"), InvoiceData);
@@ -804,6 +805,13 @@ public static class GuideTests
             var pdf = run.Open("letter.pdf");
             Equal(1, pdf.Pages.Count);
             Equal(1, Count(pdf.Pages[0], "XObject"), "one image, shown twice");
+        },
+        ["SmallerPhotos"] = run =>
+        {
+            Equal("", run.Printed["SmallerPhotos"], "warnings");
+            var pictures = run.Open("site-visit.pdf").Pages.Single().Dictionary.GetDict("Resources")!.GetDict("XObject")!;
+            // 220 points at 200 to the inch are 611 pixels.
+            Equal(611.0, ((NuxPdf.Objects.PdfStream)pictures.Entries.Values.Single().Resolve()).Dictionary.GetNumber("Width"));
         },
         ["AnImageYouDoNotTrust"] = run =>
         {
