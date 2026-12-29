@@ -237,4 +237,5 @@ method of the application that makes such a document, as `static Document NewLet
 ## Native AOT
 
 NuxPdf, with `NuxPdf.Signing`, works in a program that is published with Native AOT (`PublishAot`). Tried on Linux (x64) with .NET 10 and .NET 11; Windows
-and macOS were not tried. Publishing needs the compiler that .NET asks for on your system. There is nothing to set in NuxPdf.
+and macOS were not tried. Publishing needs a compiler beside the .NET SDK: on Linux for example `clang`,
+on Windows the workload "Desktop development with C++" of Visual Studio. There is nothing to set in NuxPdf.

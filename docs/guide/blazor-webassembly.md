@@ -50,7 +50,7 @@ static byte[] PriceList(byte[] font, byte[] logo)
 }
 ```
 
-Put the font and the picture into the folder `wwwroot` of the app, install `NuxPdf`, and copy the method into this page,
+Put the font into the folder `wwwroot/fonts` of the app and the picture into `wwwroot`, install `NuxPdf`, and copy the method into this page,
 `Pages/Prices.razor`:
 
 ```razor
@@ -77,7 +77,7 @@ Put the font and the picture into the folder `wwwroot` of the app, install `NuxP
 }
 ```
 
-.NET cannot start a download by itself. A few lines of JavaScript in `wwwroot/index.html`, before the other `<script>`, do:
+.NET cannot start a download by itself. A few lines of JavaScript in `wwwroot/index.html`, before the `<script>` that loads `_framework/blazor.webassembly`, do:
 
 ```html
 <script>
@@ -120,7 +120,7 @@ says so:
 - `PdfDocument.Open` and `OpenAsync` for a file that is protected, whatever password is given, also for one that anybody can open.
 - Saving after `pdf.Security.Encrypt(...)`. Nothing is written.
 - `new PdfSigner(...)` of `NuxPdf.Signing`. Mostly the program does not get that far: loading the certificate already throws
-  `PlatformNotSupportedException`, which comes from .NET. The compiler warns of both in most places (CA1416).
+  a `PlatformNotSupportedException` or a `CryptographicException`, which come from .NET. The compiler warns of both in most places (CA1416).
 
 Do that part on a server, for example in a web API that the page calls: the page sends the finished PDF, and gets it back
 protected or signed. The key of a signature belongs on a server in any case, since everybody can read what an app has in the browser.
