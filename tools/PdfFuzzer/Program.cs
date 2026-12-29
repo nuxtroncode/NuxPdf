@@ -7,6 +7,8 @@ using NuxPdf.Layout;
 // PdfOpenOptions.Strict), reading every page, changing, copying, saving and opening what was saved. Reports
 // every exception that is not documented, every hang, and every file on which the two modes disagree:
 //   dotnet run --project tools/PdfFuzzer -c Release -- <count> <seed> [folder for the files that failed] [first case]
+// "svg <count> <seed> [folder]" does the same with SVG pictures.
+//
 // A seed and a case number always mean the same damage to the same file, for the test assets. The three files
 // that are written here differ from run to run in their dates, identifiers and encryption keys, so give a
 // folder: every kind of failure leaves its first file there, and that file is what to keep. To put one file
@@ -31,6 +33,8 @@ if (args.Length >= 2 && args[0] == "file")
     }
     return 0;
 }
+if (args.Length >= 3 && args[0] == "svg") return Svgs(int.Parse(args[1]), int.Parse(args[2]), args.Length > 3 ? args[3] : null);
+
 if (args.Length < 2 || !int.TryParse(args[0], out int count) || !int.TryParse(args[1], out int seed))
 {
     Console.WriteLine("usage: PdfFuzzer <count> <seed> [folder for the files that failed] [first case]");
@@ -193,3 +197,35 @@ Console.WriteLine($"{problems.Count} kinds of problem:");
 foreach (var (key, (n, index, sample)) in problems.OrderByDescending(p => p.Value.Count))
     Console.WriteLine($"  {n,7:N0} x  {key}\n             first in case {index}: {sample}");
 return 1;
+
+// Damaged SVG pictures: each is refused with PdfNotSupportedException or is drawn, and the PDF opens again. Every hundredth PDF is written to the folder, for other
+// programs to look at.
+static int Svgs(int count, int seed, string? folder)
+{
+    var files = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "assets", "svg"), "*.svg").Order(StringComparer.Ordinal).Select(File.ReadAllBytes).ToList();
+    var problems = new ConcurrentBag<string>();
+    int drawn = 0, slowest = 0;
+    Parallel.For(0, count, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 4) }, i =>
+    {
+        byte[] file = DamagedSvgs.Damage(files[i % files.Count], new Random(seed + i));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            var image = PdfImage.FromBytes(file);
+            var doc = new PdfDocument { Reproducible = true };
+            doc.AddPage().Graphics.DrawImage(image, 50, 50, 300, 300);
+            byte[] pdf = doc.ToArray();
+            PdfDocument.Open(pdf, new PdfOpenOptions { Strict = true });
+            Interlocked.Increment(ref drawn);
+            if (folder is not null && i % 100 == 0) File.WriteAllBytes(Path.Combine(folder, $"svg-{seed + i}.pdf"), pdf);
+        }
+        catch (PdfNotSupportedException) { }
+        catch (Exception e) { problems.Add($"Seed {seed + i}: {e}"); }
+        int took = (int)watch.ElapsedMilliseconds;
+        for (int before = slowest; took > before; before = slowest) Interlocked.CompareExchange(ref slowest, took, before);
+        if (took > 10_000) problems.Add($"Seed {seed + i} took {took:N0} ms.");
+    });
+    Console.WriteLine($"{count:N0} damaged SVG pictures: {drawn:N0} drawn, the others refused. The slowest took {slowest:N0} ms.");
+    foreach (string problem in problems.Take(20)) Console.WriteLine(problem);
+    return problems.IsEmpty ? 0 : 1;
+}

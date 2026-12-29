@@ -44,7 +44,7 @@ public sealed partial class PdfDocument
         private readonly PdfDocument _doc;
         private readonly Dictionary<PdfRef, PdfRef>? _fewerLetters;
         private readonly Dictionary<PdfImage, PdfRef> _smaller;
-        private readonly Dictionary<PdfImage, PdfRef> _images = new();
+        private readonly Dictionary<PdfImage, PdfRef> _images = new(), _vectors = new();
         private readonly Dictionary<(PdfFontFace Face, bool ForTyping), List<Group>> _fonts = new();
         private readonly HashSet<PdfRef> _last = new(ReferenceEqualityComparer.Instance);
         // How many fonts of each face there are. One that is alone is written where it is met.
@@ -92,6 +92,12 @@ public sealed partial class PdfDocument
                 if (_smaller.TryGetValue(image, out var smaller)) return smaller;
                 if (!_images.TryGetValue(image, out var first)) _images[image] = first = asked;
                 return first;
+            }
+            if (_doc._vectorOf.TryGetValue(asked, out var vector))
+            {
+                // Drawn alike in every document. One with text has the fonts of its document, which have other letters: it stays.
+                int left = 5000;
+                return _vectors.TryAdd(vector, asked) || !Importer.Alike(_vectors[vector], asked, ref left) ? asked : _vectors[vector];
             }
             if (!_doc._bindingOf.TryGetValue(asked, out var font)) return asked;
             var key = (font.Face, font.Binding.ForTyping);
@@ -162,6 +168,7 @@ public sealed partial class PdfDocument
         private void IsPicture(PdfRef from, PdfRef copy)
         {
             if (_source._imageOf.TryGetValue(from, out var image)) _target._imageOf[copy] = image;
+            if (_source._vectorOf.TryGetValue(from, out var vector)) _target._vectorOf[copy] = vector;
         }
     }
 }

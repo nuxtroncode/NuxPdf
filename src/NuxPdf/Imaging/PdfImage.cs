@@ -1,11 +1,17 @@
 using System.Buffers.Binary;
 using NuxPdf.Imaging;
+using NuxPdf.Imaging.Vector;
 using NuxPdf.Objects;
 
 namespace NuxPdf;
 
-/// <summary>A JPEG or PNG image that can be drawn on pages. Reuse one instance to embed the data only once.</summary>
+/// <summary>A JPEG, PNG or SVG image that can be drawn on pages. Reuse one instance to embed the data only once.</summary>
 /// <remarks>
+/// <para>
+/// An SVG image goes wherever a JPEG or PNG image goes. It is drawn as shapes, so it is sharp at every size, and its text can be searched. Its size, where none is given, is that
+/// of its file, 96 pixels to the inch. What NuxPdf cannot draw, such as a shadow or a pattern, is left out and named in a warning
+/// (<see cref="PdfWarningKind.ImageIncomplete"/>, <see cref="Layout.LayoutWarningKind.ImageIncomplete"/>). Nothing outside the file is opened. An RTF file has the alternative text in its place.
+/// </para>
 /// <para>
 /// An image does not change after it is made, so any number of documents and threads can draw one image at the
 /// same time. Each document gets PDF objects of its own for it; only the pixel data, which is never written, is
@@ -27,12 +33,15 @@ namespace NuxPdf;
 /// </remarks>
 public sealed class PdfImage
 {
-    /// <summary>Width in pixels as the image is meant to be seen (after applying a photo's orientation flag).</summary>
-    public int PixelWidth => Orientation >= 5 ? StoredHeight : StoredWidth;
+    /// <summary>Width in pixels as the image is meant to be seen (after applying a photo's orientation flag). For an SVG image the width its file asks for, 96 pixels to the inch, rounded up.</summary>
+    public int PixelWidth => Vector?.PixelWidth ?? (Orientation >= 5 ? StoredHeight : StoredWidth);
     /// <summary>
-    /// Height in pixels as the image is meant to be seen (after applying a photo's orientation flag).
+    /// Height in pixels as the image is meant to be seen (after applying a photo's orientation flag). For an SVG image as <see cref="PixelWidth"/> has it.
     /// </summary>
-    public int PixelHeight => Orientation >= 5 ? StoredWidth : StoredHeight;
+    public int PixelHeight => Vector?.PixelHeight ?? (Orientation >= 5 ? StoredWidth : StoredHeight);
+
+    /// <summary>The shapes of an SVG picture, or null for a picture of dots, which the members below are about.</summary>
+    internal SvgPicture? Vector { get; private init; }
 
     /// <summary>Stored pixel dimensions, before orientation.</summary>
     internal int StoredWidth { get; private set; }
@@ -45,11 +54,12 @@ public sealed class PdfImage
     private (double X, double Y)? Resolution => Orientation >= 5 && _resolution is { } stored ? (stored.Y, stored.X) : _resolution;
 
     /// <summary>The width in points at which the image has the resolution its file states, or 96 pixels to the inch where it states none.</summary>
-    internal double NaturalWidth => PixelWidth * (72 / (Resolution?.X ?? 96));
+    internal double NaturalWidth => Vector?.Width ?? PixelWidth * (72 / (Resolution?.X ?? 96));
 
     /// <summary>The height that goes with a width: that of the pixels, or, where the file states another resolution down than across, that of the picture.</summary>
     internal double HeightAt(double width)
     {
+        if (Vector is { } shapes) return width * shapes.Height / shapes.Width;
         double height = width * PixelHeight / PixelWidth;
         return Resolution is { } r && r.X != r.Y ? height * (r.X / r.Y) : height;
     }
@@ -57,6 +67,7 @@ public sealed class PdfImage
     /// <summary>The width that goes with a height, as <see cref="HeightAt"/> gives the height that goes with a width.</summary>
     internal double WidthAt(double height)
     {
+        if (Vector is { } shapes) return height * shapes.Width / shapes.Height;
         double width = height * PixelWidth / PixelHeight;
         return Resolution is { } r && r.X != r.Y ? width * (r.Y / r.X) : width;
     }
@@ -101,16 +112,16 @@ public sealed class PdfImage
 
     private PdfImage() { }
 
-    /// <summary>Loads a JPEG or PNG file, with the limits that apply by default (<see cref="PdfImageOptions.Default"/>).</summary>
+    /// <summary>Loads a JPEG, PNG or SVG file, with the limits that apply by default (<see cref="PdfImageOptions.Default"/>).</summary>
     /// <param name="path">The file.</param>
-    /// <exception cref="PdfNotSupportedException">The file is not a JPEG or PNG image, is damaged, or is larger than the limits allow. The message says which.</exception>
+    /// <exception cref="PdfNotSupportedException">The file is not a JPEG, PNG or SVG image, is damaged, or is larger than the limits allow. The message says which.</exception>
     /// <remarks>The picture is unchanged in the document. Hidden data in the file, such as the place where a photo was taken or a copyright note, is left out: see <see cref="PdfImage"/>.</remarks>
     public static PdfImage FromFile(string path) => FromFile(path, PdfImageOptions.Default);
 
-    /// <summary>Loads a JPEG or PNG file.</summary>
+    /// <summary>Loads a JPEG, PNG or SVG file.</summary>
     /// <param name="path">The file.</param>
-    /// <param name="options">How large the image may be.</param>
-    /// <exception cref="PdfNotSupportedException">The file is not a JPEG or PNG image, is damaged, or is larger than <paramref name="options"/> allow. The message says which.</exception>
+    /// <param name="options">How large the image may be, and the fonts for the text of an SVG image.</param>
+    /// <exception cref="PdfNotSupportedException">The file is not a JPEG, PNG or SVG image, is damaged, or is larger than <paramref name="options"/> allow. The message says which.</exception>
     /// <remarks>The picture is unchanged in the document. Hidden data in the file, such as the place where a photo was taken or a copyright note, is left out: see <see cref="PdfImage"/>.</remarks>
     public static PdfImage FromFile(string path, PdfImageOptions options)
     {
@@ -119,21 +130,21 @@ public sealed class PdfImage
     }
 
     /// <summary>
-    /// Loads a JPEG or PNG image from a stream, with the limits that apply by default (<see cref="PdfImageOptions.Default"/>).
+    /// Loads a JPEG, PNG or SVG image from a stream, with the limits that apply by default (<see cref="PdfImageOptions.Default"/>).
     /// The stream is read to its end, or until its first bytes show that it is no such image or is larger than the limits allow.
     /// </summary>
     /// <param name="stream">The content of the image file.</param>
-    /// <exception cref="PdfNotSupportedException">The content is not a JPEG or PNG image, is damaged, or is larger than the limits allow. The message says which.</exception>
+    /// <exception cref="PdfNotSupportedException">The content is not a JPEG, PNG or SVG image, is damaged, or is larger than the limits allow. The message says which.</exception>
     /// <remarks>The picture is unchanged in the document. Hidden data in the file, such as the place where a photo was taken or a copyright note, is left out: see <see cref="PdfImage"/>.</remarks>
     public static PdfImage FromStream(Stream stream) => FromStream(stream, PdfImageOptions.Default);
 
     /// <summary>
-    /// Loads a JPEG or PNG image from a stream. The stream is read to its end, or until its first bytes show that it is no
+    /// Loads a JPEG, PNG or SVG image from a stream. The stream is read to its end, or until its first bytes show that it is no
     /// such image or is larger than the limits allow.
     /// </summary>
     /// <param name="stream">The content of the image file.</param>
-    /// <param name="options">How large the image may be.</param>
-    /// <exception cref="PdfNotSupportedException">The content is not a JPEG or PNG image, is damaged, or is larger than <paramref name="options"/> allow. The message says which.</exception>
+    /// <param name="options">How large the image may be, and the fonts for the text of an SVG image.</param>
+    /// <exception cref="PdfNotSupportedException">The content is not a JPEG, PNG or SVG image, is damaged, or is larger than <paramref name="options"/> allow. The message says which.</exception>
     /// <remarks>The picture is unchanged in the document. Hidden data in the file, such as the place where a photo was taken or a copyright note, is left out: see <see cref="PdfImage"/>.</remarks>
     public static PdfImage FromStream(Stream stream, PdfImageOptions options)
     {
@@ -178,7 +189,16 @@ public sealed class PdfImage
             if (next == 0) passed = !PngReader.IsBeyond(start, limits);
             return !passed && PngReader.HasAllBeforeData(start, ref next, out passed);
         }
-        if (start[0] != 0xFF || start[1] != 0xD8) return true;
+        if (start[0] != 0xFF || start[1] != 0xD8)
+            // What begins as XML says only a little later whether it is an SVG picture. A picture that is longer than one may be is refused for that.
+        {
+            if (start.Length > SvgFile.MostBytes) return true;
+            // Looked at anew when there is twice as much, as a comment in front of it can be long and a stream can give few bytes at a time.
+            if (start.Length < next) return false;
+            bool isSvg = SvgFile.IsSvg(start);
+            next = isSvg ? long.MaxValue : 2L * start.Length;
+            return !isSvg && !SvgFile.MayBeSvg(start);
+        }
         // The segments up to the one that has the size, as LoadJpeg steps over them.
         next = Math.Max(next, 2);
         while (next + 9 < start.Length)
@@ -204,8 +224,8 @@ public sealed class PdfImage
     /// (<see cref="PdfImageOptions.Default"/>). The bytes are copied, so changing the array afterwards does not
     /// change the image.
     /// </summary>
-    /// <param name="data">The content of a JPEG or PNG file.</param>
-    /// <exception cref="PdfNotSupportedException">The bytes are not a JPEG or PNG image, the image is damaged, or it is larger than the limits allow. The message says which.</exception>
+    /// <param name="data">The content of a JPEG, PNG or SVG file.</param>
+    /// <exception cref="PdfNotSupportedException">The bytes are not a JPEG, PNG or SVG image, the image is damaged, or it is larger than the limits allow. The message says which.</exception>
     /// <remarks>The picture is unchanged in the document. Hidden data in the file, such as the place where a photo was taken or a copyright note, is left out: see <see cref="PdfImage"/>.</remarks>
     public static PdfImage FromBytes(byte[] data) => FromBytes(data, PdfImageOptions.Default);
 
@@ -213,9 +233,9 @@ public sealed class PdfImage
     /// Loads an image from the bytes of its file. The bytes are copied, so changing the array afterwards does
     /// not change the image.
     /// </summary>
-    /// <param name="data">The content of a JPEG or PNG file.</param>
-    /// <param name="options">How large the image may be.</param>
-    /// <exception cref="PdfNotSupportedException">The bytes are not a JPEG or PNG image, the image is damaged, or it is larger than <paramref name="options"/> allow. The message says which.</exception>
+    /// <param name="data">The content of a JPEG, PNG or SVG file.</param>
+    /// <param name="options">How large the image may be, and the fonts for the text of an SVG image.</param>
+    /// <exception cref="PdfNotSupportedException">The bytes are not a JPEG, PNG or SVG image, the image is damaged, or it is larger than <paramref name="options"/> allow. The message says which.</exception>
     /// <remarks>The picture is unchanged in the document. Hidden data in the file, such as the place where a photo was taken or a copyright note, is left out: see <see cref="PdfImage"/>.</remarks>
     public static PdfImage FromBytes(byte[] data, PdfImageOptions options)
     {
@@ -226,7 +246,7 @@ public sealed class PdfImage
 
     private const string NothingToLoad = "There is no image to load: the data is empty.";
 
-    /// <summary>Says what was given instead of a JPEG or PNG image, as far as its first bytes tell.</summary>
+    /// <summary>Says what was given instead of an image, as far as its first bytes tell.</summary>
     private static PdfNotSupportedException NotAnImage(byte[] data)
     {
         if (data.Length == 0) return new PdfNotSupportedException(NothingToLoad);
@@ -242,9 +262,10 @@ public sealed class PdfImage
             : start.StartsWith("II*\0"u8) || start.StartsWith("MM\0*"u8) ? "a TIFF image"
             : data.Length >= 12 && start.StartsWith("RIFF"u8) && start[8..].StartsWith("WEBP"u8) ? "a WebP image"
             : start.StartsWith("%PDF-"u8) ? "a PDF file"
+            : start.StartsWith((ReadOnlySpan<byte>)[0x1F, 0x8B]) ? "a file packed with gzip"
             : null;
-        return new PdfNotSupportedException("This is not a JPEG or PNG image, the only kinds NuxPdf loads"
-            + (kind is null ? ". If it is an image, convert it to PNG or JPEG." : $": it begins as {kind} does. Convert it to PNG or JPEG."));
+        return new PdfNotSupportedException("This is not a JPEG, PNG or SVG image, the only kinds NuxPdf loads"
+            + (kind is null ? ". If it is an image, convert it to PNG or JPEG." : $": it begins as {kind} does. {(start[0] == 0x1F ? "A packed SVG picture (.svgz) has to be unpacked first" : "Convert it to PNG or JPEG")}."));
     }
 
     /// <summary>Makes an image from bytes that nothing else holds: the image keeps the array.</summary>
@@ -255,6 +276,7 @@ public sealed class PdfImage
     /// </remarks>
     private static PdfImage Load(byte[] data, PdfImageOptions limits)
     {
+        if (SvgFile.IsSvg(data)) return new PdfImage { Vector = SvgReader.Read(data, limits) };
         var img = new PdfImage { IsJpeg = data.Length > 1 && data[0] == 0xFF };
         if (data.Length > 3 && data[0] == 0xFF && data[1] == 0xD8) img.LoadJpeg(data, limits);
         else if (data.Length > 8 && data[0] == 0x89 && data[1] == 'P' && data[2] == 'N' && data[3] == 'G') img.LoadPng(data, limits);

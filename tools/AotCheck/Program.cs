@@ -23,6 +23,7 @@ var doc = new Document { Title = "Sales", Language = "en-GB", Font = fonts.GetFa
 var section = doc.AddSection();
 section.AddImage(PdfImage.FromFile(Path.Combine(assets, "logo.png")), 100, altText: "Logo");
 section.AddImage(PdfImage.FromFile(Path.Combine(assets, "photo.jpg")), 100, altText: "Photo");
+section.AddImage(PdfImage.FromFile(Path.Combine(assets, "svg", "plan.svg"), new PdfImageOptions { Fonts = fonts }), 100, altText: "Plan");
 var table = section.AddTable<Sale>(CultureInfo.GetCultureInfo("en-GB"));
 table.AddColumn("Month", sale => sale.Month, "MMMM yyyy");
 table.AddColumn("Amount", sale => sale.Amount, "N2");

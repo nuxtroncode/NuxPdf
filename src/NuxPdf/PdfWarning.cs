@@ -353,8 +353,12 @@ public enum PdfWarningKind
     /// </summary>
     SignatureBroken,
     /// <summary>
-    /// A JPEG picture was to be made smaller (<see cref="PdfDocument.MaxImageResolution"/>) and could not be read to its end, because it is damaged or would take too much memory: it is in the
-    /// file as it was given. The message says which picture, and why. Found when the document is saved. It is no damage of a PDF file, so a document opened with
+    /// A picture is not shown as its file has it, or may not be. Either <see cref="PdfGraphics.DrawImage(PdfImage, double, double, double, double)"/> drew an SVG picture that has something in it
+    /// that NuxPdf does not draw, such as a shadow or an arrowhead, or text in a font that was not given (<see cref="PdfImageOptions.Fonts"/>): the rest of it is drawn, and the message says all that
+    /// is left out. That is listed once for a picture, on the first page it is on, and for the first 100 such pictures of a document; one more warning of this kind then says there are more. An SVG
+    /// picture of a layout document has a <see cref="Layout.LayoutWarningKind.ImageIncomplete"/> warning there instead. Or a JPEG picture was to be made smaller
+    /// (<see cref="PdfDocument.MaxImageResolution"/>) and could not be read to its end, because it is damaged or would take too much memory: it is in the file as it was given. The message says which
+    /// picture, and why, and it is found when the document is saved. Neither is damage of a PDF file, so a document opened with
     /// <see cref="PdfOpenOptions.Strict"/> lists it too.
     /// </summary>
     ImageIncomplete,

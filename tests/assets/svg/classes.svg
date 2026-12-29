@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg version="1.1" id="Layer_1" xmlns="http://www.w3.org/2000/svg" xmlns:tool="http://example.com/tool" x="0px" y="0px" viewBox="0 0 200 100" style="enable-background:new 0 0 200 100;" xml:space="preserve" tool:version="7">
+<title>Artboard 1</title>
+<metadata><tool:notes><tool:note>Not drawn</tool:note></tool:notes></metadata>
+<style type="text/css">
+	/* As drawing programs write it. */
+	.st0{fill:#E3000F;}
+	.st1{fill:none;stroke:#1D1D1B;stroke-width:3;stroke-linecap:round;stroke-miterlimit:10;}
+	.st0.big, #special {fill: #06c}
+	circle{fill:gold}
+	* {stroke-linejoin: round}
+	@font-face { font-family: X; src: url(nothing.woff) }
+	@media (prefers-color-scheme: dark) { .st0 { fill: white } }
+	.st2{fill:green !important; opacity:.5}
+	a:hover{fill:pink}
+</style>
+<rect x="5" y="5" class="st0" width="40" height="40"/>
+<rect x="50" y="5" class="st0 big" width="40" height="40"/>
+<circle cx="115" cy="25" r="20"/>
+<circle cx="160" cy="25" r="20" class="st0"/>
+<path class="st1" d="M10,60 L40,90 M40,60 L10,90"/>
+<rect id="special" x="50" y="55" width="40" height="40" fill="black"/>
+<rect x="95" y="55" class="st2" style="fill:red" width="40" height="40"/>
+<rect x="140" y="55" class="st0" style="fill:orange; stroke: currentColor; color: blue; stroke-width: .5em; font-size: 8px" width="40" height="38"/>
+<switch><foreignObject requiredExtensions="http://example.com/x" width="1" height="1"/><g><path d="M190 60v30" stroke="black" stroke-width="4"/></g></switch>
+</svg>

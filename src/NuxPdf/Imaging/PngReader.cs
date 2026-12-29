@@ -353,10 +353,16 @@ internal static class PngReader
         if (BinaryPrimitives.ReadUInt32BigEndian(start[8..]) != 13 || BinaryPrimitives.ReadUInt32BigEndian(start[12..]) != IHDR) return false;
         long width = BinaryPrimitives.ReadUInt32BigEndian(start[16..]), height = BinaryPrimitives.ReadUInt32BigEndian(start[20..]);
         if (width > MostPixelsOnASide || height > MostPixelsOnASide || width * height > limits.MaxPixels) return true;
+        return DecodedSize(start) > Math.Min(limits.MaxDecodedSize, MostBytesOfPixels);
+    }
+
+    /// <summary>The least that a picture is when it is decoded, as the header at the start of its file has it: each row as it is stored, or the samples, those of a palette's colours being three.</summary>
+    internal static long DecodedSize(ReadOnlySpan<byte> start)
+    {
+        long width = BinaryPrimitives.ReadUInt32BigEndian(start[16..]), height = BinaryPrimitives.ReadUInt32BigEndian(start[20..]);
         int bits = start[24], channels = start[25] switch { 0 or 3 => 1, 2 => 3, 4 => 2, 6 => 4, _ => 0 };
-        // The least it is decoded: each row as it is stored, or the samples, those of a palette's colours being three.
         long stored = height * ((width * channels * bits + 7) / 8 + 1), samples = width * height * (start[25] == 3 ? 3 : channels);
-        return Math.Max(stored, samples) > Math.Min(limits.MaxDecodedSize, MostBytesOfPixels);
+        return Math.Max(stored, samples);
     }
 
     /// <summary>

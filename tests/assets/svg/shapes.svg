@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Basic shapes, outlines, dashes, corners and transformations. Drawn by hand for the tests of NuxPdf. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300">
+  <rect width="400" height="300" fill="#f4f1ea"/>
+  <rect x="10" y="10" width="80" height="50" fill="steelblue" stroke="#123" stroke-width="4"/>
+  <rect x="100" y="10" width="80" height="50" rx="15" fill="hsl(30, 90%, 55%)"/>
+  <rect x="190" y="10" width="80" height="50" rx="30" ry="10" fill="none" stroke="rgb(200,30,60)" stroke-width="3" stroke-dasharray="12 4 2 4" stroke-dashoffset="-5"/>
+  <circle cx="320" cy="35" r="25" fill="seagreen" fill-opacity=".5" stroke="black" stroke-opacity=".5" stroke-width="8"/>
+  <ellipse cx="370" cy="35" rx="15" ry="28" fill="#c0f8"/>
+  <line x1="10" y1="80" x2="120" y2="110" stroke="navy" stroke-width="10" stroke-linecap="round"/>
+  <polyline points="140,110 160,75 180,110 200,75 220,110" fill="none" stroke="purple" stroke-width="8" stroke-linejoin="bevel" stroke-linecap="square"/>
+  <polyline points="240,110 260,75 280,110 300,75 320,110" fill="none" stroke="purple" stroke-width="8" stroke-linejoin="round"/>
+  <polyline points="335,110 345,72 355,110 380,95" fill="none" stroke="purple" stroke-width="5" stroke-miterlimit="8"/>
+  <polygon points="60,130 78,185 30,150 90,150 42,185" fill="gold" stroke="brown" fill-rule="evenodd"/>
+  <polygon points="140,130 158,185 110,150 170,150 122,185" fill="gold" stroke="brown"/>
+  <g transform="translate(230 160) rotate(30) scale(1.5 .5)"><rect x="-30" y="-20" width="60" height="40" fill="teal" stroke="orange" stroke-width="6"/></g>
+  <g transform="matrix(1 .2 -.4 1 330 130)"><rect width="50" height="40" fill="tomato" stroke="black" stroke-width="2" stroke-dasharray="5"/></g>
+  <g transform="rotate(-15 60 240)" opacity=".6"><rect x="20" y="210" width="60" height="50" fill="red"/><rect x="50" y="225" width="60" height="50" fill="blue"/></g>
+  <rect x="140" y="215" width="70" height="50" fill="limegreen" stroke="black" stroke-width="12" opacity=".4"/>
+  <rect x="235" y="215" width="70" height="50" fill="limegreen" stroke="black" stroke-width="12" paint-order="stroke"/>
+  <path d="M330 220h0M350 220h0" stroke="black" stroke-width="12" stroke-linecap="round"/>
+  <g transform="translate(330 240) skewX(-20) scale(-1 1) translate(-40 0)"><path d="M0 0h40v20h-20v20h-20z" fill="slateblue"/></g>
+</svg>

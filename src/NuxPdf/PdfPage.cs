@@ -725,6 +725,9 @@ public sealed class PdfPage
     /// <summary>The document it was imported from, or null.</summary>
     internal PdfDocument? From { get; init; }
 
+    /// <summary>For the sheet that an SVG picture is drawn on, which is no page: the page that shows the picture first. Null for a page.</summary>
+    internal PdfPage? DrawnFor { get; init; }
+
     /// <summary>For PDF/A, which has limits for both: calls of <see cref="PdfGraphics.Save"/> in one another, and characters in one line of text.</summary>
     internal int DeepestSave, LongestText;
     /// <summary>For PDF/A: the first font a character was drawn with that it lacks, or null.</summary>

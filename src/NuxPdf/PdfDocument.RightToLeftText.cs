@@ -33,7 +33,7 @@ public sealed partial class PdfDocument
         if (!listed.GetAlternateLookup<ReadOnlySpan<char>>().Add(letters[..count])) return;
         string beginning = Beginning(text);
         page.ListedRightToLeft = true;
-        int number = _pages.IndexOf(page) + 1;
+        int number = NumberOf(page);
         string where = number > 0 ? Say($"on page {number}") : "on a page that is not in the document";
         string message = listed.Count > MostRightToLeftTexts
             ? Say($"More than {MostRightToLeftTexts} texts of this document have characters of a script written from right to left, which NuxPdf draws from left to right. The first {MostRightToLeftTexts} are listed, and the others are not.")

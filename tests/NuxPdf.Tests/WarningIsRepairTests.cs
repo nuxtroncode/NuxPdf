@@ -113,7 +113,8 @@ public static class WarningIsRepairTests
         {
             var doc = new PdfDocument { MaxImageResolution = 72 };
             byte[] photo = new TestJpeg { Width = 1200, Height = 900, Of = JpegMadeSmallerTests.Scene, Step = 1 }.ToFile();
-            doc.AddPage().Graphics.DrawImage(PdfImage.FromBytes(photo[..(photo.Length / 2)]), 0, 0, 100);
+            doc.AddPage().Graphics.DrawImage(PdfImage.FromFile(Asset(Path.Combine("svg", "left-out.svg"))), 0, 0, 100);
+            doc.Pages[0].Graphics.DrawImage(PdfImage.FromBytes(photo[..(photo.Length / 2)]), 0, 0, 100);
             return Saved(doc);
         },
         [PdfWarningKind.BarcodeTooSmall] = () => { var doc = new PdfDocument(); doc.AddPage().Graphics.DrawQrCode("a", 0, 0, 9); return doc; },

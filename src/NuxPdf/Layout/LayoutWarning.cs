@@ -142,9 +142,11 @@ public enum LayoutWarningKind
     /// </summary>
     KeepTogetherDivided = 17,
     /// <summary>
-    /// A JPEG picture was to be made smaller (<see cref="Document.MaxImageResolution"/>) and could not be read to its end, because it is damaged or would take too much memory. It is in the
-    /// file as it was given. Found when the document is saved, by the Save methods and <see cref="Document.ToArray"/> of <see cref="Document"/>. Given once for a picture, on the first
-    /// page it is on. <see cref="LayoutWarning.Source"/> is the first <see cref="ImageBlock"/> that shows it.
+    /// A picture is not shown as its file has it, or may not be. Either an SVG picture has something in it that NuxPdf does not draw, such as a shadow or an arrowhead, or text in a font that was
+    /// not given (<see cref="PdfImageOptions.Fonts"/>): the rest of it is drawn, and the message says all that is left out. Or a JPEG picture was to be made smaller
+    /// (<see cref="Document.MaxImageResolution"/>) and could not be read to its end, because it is damaged or would take too much memory: it is in the file as it was given, and this is found when
+    /// the document is saved, by the Save methods and <see cref="Document.ToArray"/> of <see cref="Document"/>. Given once for a picture, on the first page it is on.
+    /// <see cref="LayoutWarning.Source"/> is the first <see cref="ImageBlock"/> that shows it.
     /// </summary>
     ImageIncomplete = 18,
     /// <summary>
