@@ -394,9 +394,9 @@ public static class PdfUATests
         Assert.Empty(Said(p => p.AddText("Amount ").AddTextField("a")));
         Assert.Empty(Said(p => p.AddCheckBox("a").AddText(" Yes")));
         Assert.Empty(Said(p => p.AddField(new TextField("a") { Description = "Amount" }).AddText(" euro")));
-        Assert.StartsWith("Page 1 has the form field \"a\", and nothing says what it is for. Give it a Description, as in Add(new TextField(...) { Description = \"...\" }), or AddField in a line of text. There the words right before it do too.",
+        Assert.StartsWith("Page 1 has the form field \"a\", and nothing says what it is for. Give it a Description, as in Add(new TextField(...) { Description = \"...\" }), or put it into a line of text with AddField, right after the words that say it.",
             Assert.Single(Said(p => p.AddTextField("a").AddText(" euro"))));
-        Assert.Contains("There the words right after it do too.", Assert.Single(Said(p => p.AddText("Yes ").AddCheckBox("a"))));
+        Assert.Contains("right before the words that say it.", Assert.Single(Said(p => p.AddText("Yes ").AddCheckBox("a"))));
         // The words before the first button are those of the group. The second button has none of its own.
         Assert.StartsWith("Page 1 has the radio button \"no\" of the form field \"a\", and nothing says", Assert.Single(Said(p => p.AddText("Member: ").AddRadioButton("a", "yes").AddText(" Yes\t").AddRadioButton("a", "no"))));
     }

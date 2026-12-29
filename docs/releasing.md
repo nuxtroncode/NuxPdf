@@ -360,8 +360,8 @@ copyright violation; the "Contact support" button on the package's page reaches 
 
 ## What the owner sets up once
 
-All of it is done since 25 December 2026, except two things in step 8: the mail about the name prefix, and a look at whether
-the policy lets the workflow publish `NuxPdf.Signing`, which came later. This is the
+All of it is done since 25 December 2026, except the mail about the name prefix in step 8. The policy also covers
+`NuxPdf.Signing`, which came later: `0.1.0-preview.4` was published with it. This is the
 record, and the way to set it up again. Each item is done by hand, by the owner, **in this order**. The
 order matters: from the moment nuget.org has the policy of step 8, a run of `publish.yml` in the
 environment `nuget` can get a key. So the environment and the rules around it come first, the
