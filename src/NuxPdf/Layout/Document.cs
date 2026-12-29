@@ -1599,8 +1599,9 @@ public sealed class Document
                         run += nextStart.Value.Height;
                         last = nextStart.Value.Last;
                         inLong = nextStart.Value.Long || inLongChain && nextStart.Value.Links;
-                        // A heading at the end of blocks that stay together stays with what follows them only where a page has room for all of that.
-                        if (together && (inLong || run + foot.Alone([.. foot.NotesOfKept(fragments, i), .. nextStart.Value.Notes]) > RoomForGroup() + 0.01))
+                        // A heading at the end of blocks that stay together stays with what follows them only where a page has room for all of that,
+                        // and for what a row needs beyond its least height to start.
+                        if (together && (inLong || run + MoreToStart(last, RoomForGroup() - run) + foot.Alone([.. foot.NotesOfKept(fragments, i), .. nextStart.Value.Notes]) > RoomForGroup() + 0.01))
                         {
                             fragments[^1].KeepWithNext = endsKept[b] = false;
                             i--;

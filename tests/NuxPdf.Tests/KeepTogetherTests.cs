@@ -523,6 +523,29 @@ public static class KeepTogetherTests
         else Divided(doc);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public static void BlocksThatEndWithTextKeptWithARowStayTogetherWhereTheRowHasNoRoomToStart(bool boxes)
+    {
+        var doc = Doc(out var s);
+        var kept = s.AddKeepTogether();
+        Text(kept, "A", 2);
+        kept.AddParagraph("this is page ").AddPageNumber();
+        Text(kept, "B", 3).KeepWithNext = true;
+        BlockContainer inner = boxes ? s.AddSideBySide().AddBox() : Rows(s, "x", 0).AddRow().AddCell();
+        // It starts no page there, but what is beneath it is counted for the start of the row: 15 lines that stay together.
+        inner.AddPageBreak();
+        var blocks = inner.AddKeepTogether();
+        var first = blocks.AddKeepTogether();
+        for (int i = 0; i < 3; i++) Text(first, "C", 5);
+        Text(blocks.AddKeepTogether(), "D", 6);
+        var pages = PageContent.OfAll(doc.ToArray());
+        Equal("A2 B3 | C15 | D6", Where(pages));
+        Assert.Contains("this is page 1", string.Concat(pages[0].Texts.Select(text => text.Value)));
+        True(ReferenceEquals(blocks, Divided(doc).Source), "only the blocks in the row are divided");
+    }
+
     [Fact]
     public static void BlocksThatAreDividedForAWiderPageNumberKeepTheirLastLinesWithWhatFollows()
     {
