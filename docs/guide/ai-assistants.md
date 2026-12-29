@@ -215,7 +215,7 @@ section.AddParagraph().AddText("Member number ").AddText("EV-0042", code);
 doc.Save("welcome.pdf");
 ```
 
-`PdfFontFamily.Arimo` (sans-serif, the default), `Tinos` (serif) and `Cousine` (monospaced) need no files. They have Latin, Greek, Cyrillic and Vietnamese letters. For names in another script and for signs such as ✓, give a font file that has them: `doc.Font = PdfFontFamily.Arimo.WithFallback(fonts.GetFamily("DejaVu Sans"))`; for a sign that its bold face lacks, add `new PdfFontFamily(fonts.GetFace("DejaVu Sans"))` as the last; see "Characters from another font" in [Fonts](fonts.md).
+`PdfFontFamily.Arimo` (sans-serif, the default), `Tinos` (serif) and `Cousine` (monospaced) need no files. They work with 49 languages in Latin, Greek and Cyrillic letters, Vietnamese included. Korean, Chinese, Japanese, Armenian, Georgian and Amharic need a font file of the user's; Hebrew, Arabic, Hindi and Thai do not come out right yet, so say so before you write the program ("Languages" in [Fonts](fonts.md)). For names in another script and for signs such as ✓, give a font file that has them: `doc.Font = PdfFontFamily.Arimo.WithFallback(fonts.GetFamily("DejaVu Sans"))`; for a sign that its bold face lacks, add `new PdfFontFamily(fonts.GetFace("DejaVu Sans"))` as the last; see "Characters from another font" in [Fonts](fonts.md).
 
 ## From a description to a program
 

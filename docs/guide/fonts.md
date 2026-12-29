@@ -1,6 +1,6 @@
 ---
 title: Fonts
-description: The three font families that come with NuxPdf, fonts of your own by name, characters from another font, and what the standard PDF fonts cost you.
+description: The fonts that come with NuxPdf, the languages they work with, fonts of your own by name, and characters from another font.
 order: 60
 ---
 
@@ -35,7 +35,7 @@ doc.Save("fonts.pdf");
 | `PdfFontFamily.Tinos` | serif | Times New Roman |
 | `PdfFontFamily.Cousine` | monospaced | Courier New |
 
-- Each has regular, bold, italic and bold italic, and covers Latin, Greek, Cyrillic and Vietnamese text.
+- Each has regular, bold, italic and bold italic, and covers Latin, Greek, Cyrillic and Vietnamese text: [49 languages](#languages) were tried.
 - They are embedded in the PDF, so the text looks the same in every viewer and can be searched and
   copied. Only the characters a document uses are embedded.
 - They need no setup. They are in the `NuxPdf.Fonts` package, which is installed with `NuxPdf`.
@@ -43,6 +43,54 @@ doc.Save("fonts.pdf");
   7 to 12 KB. More different characters make it larger.
 - Pairs of letters are kerned as the font says, in these fonts and in your own. `face.WithKerning(false)` gives
   the same font without it. A document that draws with both embeds the font once.
+
+## Languages
+
+Arimo, Tinos and Cousine work with these 49 languages: Afrikaans, Albanian, Azerbaijani, Basque, Belarusian, Bosnian, Bulgarian,
+Catalan, Croatian, Czech, Danish, Dutch, English, Estonian, Filipino, Finnish, French, Galician, German, Greek, Hausa, Hungarian,
+Icelandic, Indonesian, Irish, Italian, Kazakh, Latvian, Lithuanian, Macedonian, Malay, Maltese, Mongolian, Norwegian, Polish,
+Portuguese, Romanian, Russian, Serbian, Slovak, Slovenian, Spanish, Swahili, Swedish, Turkish, Ukrainian, Vietnamese, Welsh and
+Zulu.
+
+Serbian works in both its alphabets. For each language a test draws a sentence of business text and the language's letters, small
+and capital, in regular and bold. No letter is missing, and another program reads the same text out of the file. **No native
+reader has checked the texts.** Set `Language` to the language of the document, so that a screen reader says it right.
+
+Good to know:
+
+- Cousine lacks six money signs: ₹, ₽, ₺, ₸, ₼ and ₾. Take them from Arimo: `PdfFontFamily.Cousine.WithFallback(PdfFontFamily.Arimo)`.
+  A sign from Arimo can be wider or narrower than the characters of Cousine, so what follows it in the line may not stand exactly
+  beneath the line above.
+- French has a space before `?`, `!`, `:`, `;` and `»`. Write it as a no-break space (U+00A0), or the mark can start a line. The
+  same holds for a space inside an amount, as in `1 250,00 €`, and for a word of one letter, such as the Polish `w`, that should
+  not end a line.
+- Serbian and Macedonian in Cyrillic letters have the shapes that are usual in Russian. In italic text, readers there expect
+  others for some letters, such as г, д, п and т.
+- Azerbaijani `ə` and Kazakh `ә` are one glyph in these fonts. In a document that has both, copied text has the one that was drawn
+  first.
+- Letters with two marks for which there is no one character are not right: in Yoruba, in some words of Igbo and Navajo, and in
+  Lithuanian with the accents of a dictionary. A warning names the mark.
+
+**With a [font of your own](#a-font-of-your-own):**
+
+- **Korean, Armenian, Georgian and Amharic** work, tried with the Noto fonts, Georgian capitals included. Armenian letters that a
+  font can join in pairs, such as մ and ի, are drawn side by side. In Amharic a line breaks at a space, and not after the word
+  mark `፡`: put a zero-width space (U+200B) after it.
+- **Chinese and Japanese** can be read, but a line can begin with `。` or `）`, and a text can go on in a new line after a Latin
+  word.
+- Take a font file of one weight, such as `NotoSansGeorgian-Regular.ttf`. From a file that holds all weights (a variable font),
+  the Noto fonts for Chinese, Japanese and Korean came out in the thinnest, with no warning.
+
+**Not working yet,** whatever the font:
+
+- **Hebrew, Arabic, Persian and Urdu** [read backwards](#text-written-from-right-to-left), and the letters of the last three are
+  not joined.
+- **Hindi, Bengali and Tamil** have vowel signs on the wrong side, and letters that should be joined are not. For Tamil no warning
+  says so.
+- **Thai** can be read, but tone marks run into vowels, and a line breaks inside a word unless you put a zero-width space (U+200B)
+  between the words.
+- **Not tried, and not to be expected to work,** as their scripts need the same: Marathi, Nepali, Telugu, Gujarati, Kannada,
+  Malayalam, Punjabi, Burmese, Khmer, Sinhala and Lao.
 
 ## A font of your own
 
@@ -539,7 +587,7 @@ NuxPdf draws and measures both as the one character, where the font has it:
 ## Not supported
 
 - Fonts that are installed on the computer are not found by their names. Register the font's file.
-- Chinese, Japanese and Korean text needs a font file of your own that has those characters.
+- Chinese, Japanese, Korean, Armenian, Georgian and Amharic text needs a font file of your own that has those characters. See [Languages](#languages).
 - [Text written from right to left](#text-written-from-right-to-left), such as Hebrew and Arabic: it is drawn
   from left to right and warned about.
 - Scripts that need shaping, such as Arabic and the Indic scripts.
