@@ -712,6 +712,24 @@ public static class GuideTests
             True(text.Y > PdfUnit.Mm(20) && text.Y < PdfUnit.Mm(20) + 12, "the first line is just beneath the top margin");
         },
         ["HeaderAndFooter"] = run => True(run.Open("header-footer.pdf").Pages.Count >= 2, "80 paragraphs take more than a page"),
+        ["LetterheadAndTerms"] = run =>
+        {
+            var pages = run.Open("quotation.pdf").Pages.Select(page => string.Concat(PageContent.Of(page).Texts.Select(text => text.Value))).ToList();
+            Equal(2, pages.Count);
+            Assert.StartsWith("Northwind Traders12 Harbor Street, PortlandPage 1 of 2Item 1 of", pages[0]);
+            Assert.StartsWith("Northwind Traders, quotation 2027-0113", pages[1]);
+            Assert.EndsWith("after delivery.Page 2 of 2", pages[1]);
+            Assert.DoesNotContain("Terms", pages[0]);
+        },
+        ["LeftAndRightPages"] = run =>
+        {
+            var pages = run.Open("both-sides.pdf").Pages.Select(page => PageContent.Of(page).Texts).ToList();
+            Equal("Annual report", string.Concat(pages[0].Select(text => text.Value)), "the title page");
+            True(pages.Count >= 3, "there is a page 3");
+            Near(72, pages[1].Single(text => text.Value == "2").X, "the number of page 2 is on the left:");
+            Near(612 - 72, pages[2].Single(text => text.Value == "3").Right, "that of page 3 on the right:");
+            True(pages[1].Exists(text => text.Value.StartsWith("Annual")), "page 2 has the header");
+        },
         ["PageNumbersThatStartAgain"] = run =>
         {
             var pdf = run.Open("delivery-notes.pdf");

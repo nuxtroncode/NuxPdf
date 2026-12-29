@@ -326,9 +326,15 @@ NuxPdf.Layout.RadioButton.IsChecked: bool { get; set; }
 NuxPdf.Layout.RadioButton.Value: string { get; }
 NuxPdf.Layout.RadioButton.new(string name, string value)
 NuxPdf.Layout.RadioButton: sealed class : FormField, in NuxPdf
+NuxPdf.Layout.Section.EvenPageFooter: BlockContainer { get; }
+NuxPdf.Layout.Section.EvenPageHeader: BlockContainer { get; }
+NuxPdf.Layout.Section.FirstPageFooter: BlockContainer { get; }
+NuxPdf.Layout.Section.FirstPageHeader: BlockContainer { get; }
 NuxPdf.Layout.Section.FirstPageNumber: int? { get; set; }
 NuxPdf.Layout.Section.Footer: BlockContainer { get; }
 NuxPdf.Layout.Section.Header: BlockContainer { get; }
+NuxPdf.Layout.Section.LastPageFooter: BlockContainer { get; }
+NuxPdf.Layout.Section.LastPageHeader: BlockContainer { get; }
 NuxPdf.Layout.Section.PageNumberFormat: string? { get; set; }
 NuxPdf.Layout.Section.PageSetup: PageSetup? { get; set; }
 NuxPdf.Layout.Section.new()

@@ -149,7 +149,6 @@ charts other than bars, lines, areas, pies, rings, waterfalls, Gantt charts, hea
 
 **Pages and tables**
 
-- A section has one header and one footer, the same on all of its pages. Start a new section for another one.
 - Text does not flow around a text frame. Content too tall for the `Height` of a frame runs past its bottom edge, and
   `doc.Warnings` gives the height it needs.
 - Rows joined by a cell that spans them are kept together on a page. When a picture makes them a few points taller than
