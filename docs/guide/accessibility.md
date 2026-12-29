@@ -1,6 +1,6 @@
 ---
 title: Accessibility
-description: What NuxPdf does to make a PDF readable with a screen reader, what you have to supply, and what is not claimed.
+description: Save as PDF/UA. What NuxPdf does to make a PDF readable with a screen reader, what you have to supply, and what only a person can check.
 order: 120
 ---
 
@@ -9,6 +9,10 @@ order: 120
 A PDF is accessible when it carries tags: a hidden structure that tells a screen reader what is a
 heading, a paragraph, a table cell or a picture, and in which order to read them. NuxPdf writes these
 tags for every flowing `Document` unless you switch them off.
+
+**`PdfUA` makes the file say that it is PDF/UA-1,** the standard for such files, and stops you where NuxPdf can see that it is not. That is what a
+program can check. Whether a description fits, the headings are right and the order makes sense, only a person can tell. Read the file through, best with a
+screen reader, before you send it. By setting `PdfUA` you make the statement. It is no legal confirmation.
 
 ## What you have to supply
 
@@ -22,6 +26,8 @@ var doc = new Document
     Title = "Enrollment report",
     // So the text is read in the right language.
     Language = "en-US",
+    // Saving then names what is missing, and the file says that it is PDF/UA.
+    PdfUA = PdfUALevel.UA1,
 };
 var section = doc.AddSection();
 
@@ -44,16 +50,50 @@ table.AddRow("Science", "187");
 doc.Save("accessible.pdf");
 ```
 
-- A `Title`, and the `Language` of the text when it is not American English.
+- A `Title`, and the `Language` of the text. It starts as `"en-US"`; for `PdfUA` you have to set it, also to that.
 - Real headings, made with `AddHeading`, in order: level 2 beneath level 1.
 - An `altText` for every picture that tells the reader something. A picture without one counts as
-  decoration: it gets no tag, a screen reader skips it, and nothing warns of it. A document that
-  holds nothing but such pictures is still saved with tags. A
+  decoration: it gets no tag, a screen reader skips it, and nothing warns of it. With `PdfUA` it is refused, and
+  `altText: ""` says that it is decoration. A document that holds nothing but such pictures is still saved with tags. A
   [barcode or a QR code](barcodes.md) without one is read as "Barcode: " or "QR code: " and what it holds, and a [chart](charts.md) as its title and its values.
 - A header row for every table of data, made with `AddHeaderRow`.
 - What each form field is for, where neither a `Label` nor the text beside the field in its line says it, as in a table: its `Description`.
 - An embedded font. The built-in fonts and fonts from your own files are embedded. The standard
   `Helvetica`, `Times` and `Courier` are not.
+
+## Save as PDF/UA
+
+Set `PdfUA = PdfUALevel.UA1` on a `Document`, as above, or on a `PdfDocument`. For a file that is also to be kept for years, set
+[`PdfA`](pdf-a.md) beside it: one file can be both. What is in the way stops the save with an `InvalidOperationException`, and nothing is written. The
+message names everything at once, for both standards, each with the first page that has it and with what to do:
+
+| In the way | Does a validator see it? |
+|---|---|
+| No title, no language, no tags; a heading that leaves out a level, or a first one that is not of level 1 | Yes |
+| **A language that nobody set.** A German text would pass as American English, and be read aloud so | **No** |
+| **A picture whose `AltText` is null** | **No** |
+| **A form field with no `Label`, no `Description` and no text beside it.** It would be read as its name, such as "f12" | **No** |
+| Something drawn that has no tag and is not marked as decoration | Yes; of a page placed with `DrawPage`, no |
+| A link made with `page.AddLink`; a tag the standard does not have, or a part of a table or list outside of one; a figure without a description | Yes |
+| Text in a standard font such as Helvetica; a character the font lacks | Yes |
+| Protection without `PdfPermissions.ExtractForAccessibility` | Yes |
+| A file that was opened, pages imported from another document, low-level objects that were asked for | In part. NuxPdf does not check them |
+
+And this is left to you. No program tells you of it:
+
+| PDF/UA asks | What NuxPdf does | Look at |
+|---|---|---|
+| The order makes sense | Tags follow the order in which you add things | Text frames, which are read where they were added |
+| Headings are headings | `AddHeading` | Bold paragraphs that ought to be headings |
+| Descriptions help | Charts and codes get one, pictures must have one | Whether it says what the picture tells |
+| Tables have header cells | `AddHeaderRow` | Tables without one: they are not refused |
+| Each part names its language | One for a `Document`; one for each tag when you draw | Quotations in another language |
+| Meaning not by color alone, enough contrast | Nothing | All colors |
+| Decoration is decoration | Headers, footers and lines are | A notice that is only in the header is not read |
+| Links say where they lead | The address is the description | Texts such as "click here" |
+
+`PdfDocument.Merge` keeps the setting where all documents have it, and the result is refused, as the tags of the pages do not come along: make one `Document`
+of all, or save the merged file without it. A file that is saved as PDF/UA can be [signed](signing.md) afterwards and stays PDF/UA.
 
 ## What NuxPdf does
 
@@ -142,25 +182,27 @@ pdf.Save("certificate.pdf");
   `Figure`, in the order in which it is to be read. Every `BeginMarkedContent` and `BeginArtifact` needs an
   `EndMarkedContent`.
 - Set the `Title` and the `Language` of the `PdfDocument` yourself: it starts without them.
+- With `pdf.PdfUA = PdfUALevel.UA1` a save is refused where something was drawn outside of a tag and not marked as decoration. Set it before you add
+  form fields with `page.AddField`, so that they get their tags. A table cannot have header cells here, which only the tables of a `Document` have.
 - For text in another language than that of the document, set the `Language` of its element:
   `element.Language = "es"`. A flowing `Document` has one `Language` for all of its text and no way to give a
   paragraph another.
 
 ## Say that a file is PDF/UA
 
-NuxPdf writes no PDF/UA identifier, the entry in the metadata by which a file says that it conforms. It is your
-statement, not NuxPdf's: add it to a file that you have checked with a validator and read through yourself, and
-have the validator check the new file too. Without the identifier a validator reports at least that it is missing.
+For a document that you make, [set `PdfUA`](#save-as-pdf-ua). A file that you open cannot be saved with it, as NuxPdf does not check what is in a file. Where you
+have checked such a file with a validator and read it through yourself, you can add the entry in the metadata by which it says that it conforms. Have the
+validator check the new file too.
 
 ```csharp sample=SayThatItIsPdfUa
 using NuxPdf;
 
 // A file that you have checked.
-var pdf = PdfDocument.Open("accessible.pdf");
+var pdf = PdfDocument.Open("certificate.pdf");
 
 pdf.AddMetadata("http://www.aiim.org/pdfua/ns/id/", "pdfuaid", new Dictionary<string, string> { ["part"] = "1" });
 
-pdf.Save("accessible-ua.pdf");
+pdf.Save("certificate-ua.pdf");
 ```
 
 A file that you open and that says it is PDF/UA goes on saying so when it is only saved, also with another title or author. After any other change,
@@ -169,14 +211,11 @@ or when you asked for something it can be changed with, such as `Form`, `Outline
 goes too when you clear the title, or protect the file without `PdfPermissions.ExtractForAccessibility`. When you have
 checked the new file, say it again as above. A program that calls `AddMetadata` with that line keeps the statement whatever it changes.
 
-In a program that saves as [PDF/A](pdf-a.md), call `AddMetadata` with the same line before you save. NuxPdf then writes the description of
-it that PDF/A asks for, and the file can say both. Put there in another way, the identifier makes a PDF/A file fail its own check.
-
 ## What is not claimed
 
-- NuxPdf does not claim that its output conforms to PDF/UA, the accessibility standard for PDF. Its
-  sample files are checked against the PDF/UA-1 rules with veraPDF on every change, and they do not
-  pass all of them.
+- That a file saved with `PdfUA` is accessible, or meets a law. It passes what a program can check: a sample that uses it is held to the PDF/UA-1 rules with
+  veraPDF on every change. NuxPdf itself does not replace a validator. PDF/UA-2 is not written.
+- A `Document` without `PdfUA` does not say that it is PDF/UA, and nothing is checked.
 - A table cannot be marked as layout only: see [above](#a-table-that-is-only-layout).
 - [PDF/A](pdf-a.md), the standard for archiving, is about other things: a file that NuxPdf saves as PDF/A says nothing about its tags by that.
 - A program can only check part of what makes a document accessible. Whether a description fits its

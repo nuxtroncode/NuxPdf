@@ -34,6 +34,8 @@ public static class MarkRoutesTests
         ["PdfDocument.Pages"] = Get(pdf => pdf.Pages.Count),
         ["PdfDocument.PdfA"] = Get(pdf => pdf.PdfA),
         ["PdfDocument.PdfA set"] = pdf => pdf.PdfA = PdfALevel.None,
+        ["PdfDocument.PdfUA"] = Get(pdf => pdf.PdfUA),
+        ["PdfDocument.PdfUA set"] = pdf => pdf.PdfUA = PdfUALevel.None,
         ["PdfDocument.PrintScaling"] = Get(pdf => pdf.PrintScaling),
         ["PdfDocument.Reproducible"] = Get(pdf => pdf.Reproducible),
         ["PdfDocument.Reproducible set"] = pdf => pdf.Reproducible = true,

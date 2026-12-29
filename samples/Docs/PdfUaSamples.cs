@@ -6,11 +6,11 @@ public static class PdfUaSamples
     {
         #region Sample: SayThatItIsPdfUa
         // A file that you have checked.
-        var pdf = PdfDocument.Open("accessible.pdf");
+        var pdf = PdfDocument.Open("certificate.pdf");
 
         pdf.AddMetadata("http://www.aiim.org/pdfua/ns/id/", "pdfuaid", new Dictionary<string, string> { ["part"] = "1" });
 
-        pdf.Save("accessible-ua.pdf");
+        pdf.Save("certificate-ua.pdf");
         #endregion
     }
 }

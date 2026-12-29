@@ -16,6 +16,8 @@ public sealed class PdfStructureElement
     internal readonly List<object> Kids = new();
     internal readonly PdfRef Ref = new(PdfNull.Instance);
     internal bool Attached;
+    /// <summary>Whether the last <see cref="PdfStructureTree.Build"/> put it into the file.</summary>
+    internal bool Written => Ref.Value is PdfDictionary;
     // How many elements this one is beneath, and the document whose tree it is in: null in a tree made on its own.
     private readonly int _depth;
     internal readonly PdfDocument? Document;
@@ -198,7 +200,12 @@ public sealed class PdfStructureTree
             }
             open.Pop();
             open.TryPeek(out var above);
-            if (at.Removed && !at.Something && above is not null) { above.Removed = true; continue; }
+            if (at.Removed && !at.Something && above is not null)
+            {
+                above.Removed = true;
+                e.Ref.Value = PdfNull.Instance;   // it can have been written by an earlier save
+                continue;
+            }
             if (first != null) d["Pg"] = first.Ref;
             d["K"] = at.Kids;
             if (e.Id != null)

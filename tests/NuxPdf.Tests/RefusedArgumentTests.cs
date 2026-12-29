@@ -60,6 +60,8 @@ public static class RefusedArgumentTests
         }),
         ["PdfDocument.AttachFile(relationship)"] = ("relationship", n => new PdfDocument().AttachFile("a", [], relationship: (PdfAttachmentRelationship)n)),
         ["PdfDocument.PdfA"] = ("value", n => new PdfDocument().PdfA = (PdfALevel)n),
+        ["PdfDocument.PdfUA"] = ("value", n => new PdfDocument().PdfUA = (PdfUALevel)n),
+        ["Document.PdfUA"] = ("value", n => new Document().PdfUA = (PdfUALevel)n),
         ["Document.PdfA"] = ("value", n => new Document().PdfA = (PdfALevel)n),
         ["PdfGraphics.DrawText(alignment)"] = ("alignment", n => Page().Graphics.DrawText("a", Font, PdfColor.Black, new PdfRect(0, 0, 90, 90), (TextAlignment)n)),
         ["PdfGraphics.DrawText(verticalAlignment)"] = ("verticalAlignment", n => Page().Graphics.DrawText("a", Font, PdfColor.Black, new PdfRect(0, 0, 90, 90), TextAlignment.Left, (VerticalAlignment)n)),

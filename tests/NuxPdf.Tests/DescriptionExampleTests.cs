@@ -52,6 +52,8 @@ public static class DescriptionExampleTests
             && Texts(pdf) is [{ Value: "Hello", X: 72, Y: 72 }]),
         // The pages of a.pdf are 100, 200 and 300 points wide, the one of b.pdf 400.
         [nameof(DescriptionExamples.PdfA)] = ("report.pdf", "", pdf => pdf.Catalog.GetArray("OutputIntents") is { Count: 1 }),
+        [nameof(DescriptionExamples.PdfUA)] = ("report.pdf", "", pdf =>
+            Encoding.UTF8.GetString(((NuxPdf.Objects.PdfStream)pdf.Catalog.Get("Metadata")!).Decode()).Contains("<pdfuaid:part>1</pdfuaid:part>")),
         [nameof(DescriptionExamples.AttachFile)] = ("sales.pdf", "", pdf => pdf.Catalog.GetArray("AF") is { Count: 1 }),
         [nameof(DescriptionExamples.AddMetadata)] = ("letter-for-the-archive.pdf", "", pdf =>
             Encoding.UTF8.GetString(((NuxPdf.Objects.PdfStream)pdf.Catalog.Get("Metadata")!).Decode()).Contains(">2037-12-31</archive:KeepUntil>")),

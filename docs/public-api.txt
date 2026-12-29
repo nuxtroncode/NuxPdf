@@ -100,6 +100,7 @@ NuxPdf.Layout.Document.FontSize: double { get; set; }
 NuxPdf.Layout.Document.Language: string? { get; set; }
 NuxPdf.Layout.Document.PageSetup: PageSetup { get; set; }
 NuxPdf.Layout.Document.PdfA: PdfALevel { get; set; }
+NuxPdf.Layout.Document.PdfUA: PdfUALevel { get; set; }
 NuxPdf.Layout.Document.PrintScaling: bool { get; set; }
 NuxPdf.Layout.Document.Render(): PdfDocument
 NuxPdf.Layout.Document.Save(Stream stream): void
@@ -574,6 +575,7 @@ NuxPdf.PdfDocument.OpenAsync(string path, string? password = null, CancellationT
 NuxPdf.PdfDocument.Outline: PdfOutline { get; }
 NuxPdf.PdfDocument.Pages: IReadOnlyList<PdfPage> { get; }
 NuxPdf.PdfDocument.PdfA: PdfALevel { get; set; }
+NuxPdf.PdfDocument.PdfUA: PdfUALevel { get; set; }
 NuxPdf.PdfDocument.PrintScaling: bool { get; set; }
 NuxPdf.PdfDocument.RemovePage(int index): void
 NuxPdf.PdfDocument.Reproducible: bool { get; set; }
@@ -867,6 +869,9 @@ NuxPdf.PdfStructureElement.Type: string { get; }
 NuxPdf.PdfStructureElement: sealed class, in NuxPdf
 NuxPdf.PdfStructureTree.Root: PdfStructureElement { get; }
 NuxPdf.PdfStructureTree: sealed class, in NuxPdf
+NuxPdf.PdfUALevel.None = 0
+NuxPdf.PdfUALevel.UA1 = 1
+NuxPdf.PdfUALevel: enum of int, in NuxPdf
 NuxPdf.PdfUnit.Cm(double value): static double
 NuxPdf.PdfUnit.Inch(double value): static double
 NuxPdf.PdfUnit.Mm(double value): static double

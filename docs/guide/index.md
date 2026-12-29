@@ -28,6 +28,6 @@ One page for each task. Every program on these pages is whole, and the tests of 
 - [Password protection](password-protection.md): protect a PDF with a password and permissions, open a protected PDF, and handle a wrong password.
 - [PDF/A and electronic invoices](pdf-a.md): save a document as PDF/A for an archive, see everything that stands in the way at once, attach files, and make an electronic invoice (Factur-X, ZUGFeRD).
 - [Sign PDFs](signing.md): with a certificate, visibly or not, with a key in the program or in a key service, a second signature, and what a signature does not show.
-- [Accessibility](accessibility.md): what NuxPdf does to make a PDF readable with a screen reader, what you have to supply, and what is not claimed.
+- [Accessibility](accessibility.md): what NuxPdf does to make a PDF readable with a screen reader, how to save as PDF/UA, and what only a person can check.
 - [Saving](saving.md): save to a file, a stream or bytes, return a PDF from a web application, get the same bytes every time, and what happens to a file that is there already.
 - [How NuxPdf works](how-nuxpdf-works.md): the two ways to make a PDF, sizes and defaults, what threads and requests can share, and why there is nothing to set up.

@@ -254,8 +254,8 @@ void OwnFont(Pdf pdf)
 
 void Letter(Pdf pdf)
 {
-    // 5-1 asks for the mark that says "this file claims PDF/UA", which NuxPdf does not claim
-    // (docs/guide/accessibility.md). Every other rule has to hold.
+    // 5-1 asks for the mark that says "this file claims PDF/UA", which only a program that sets PdfUA
+    // writes (docs/guide/accessibility.md). Every other rule has to hold.
     foreach (string rule in pdf.BrokenAccessibilityRules().Where(rule => rule != "5-1")) Wrong($"veraPDF, PDF/UA-1: rule {rule} is broken");
     string language = pdf.TextIn(pdf.Catalog, "/Lang");
     if (!language.StartsWith("de", StringComparison.OrdinalIgnoreCase)) Wrong($"the language is '{language}', not German");

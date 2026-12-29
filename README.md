@@ -189,7 +189,8 @@ charts other than bars, lines, areas, pies, rings, waterfalls, Gantt charts, hea
 - `Save(stream)` does not shorten a file that is there already. Open it with `File.Create`, not `File.OpenWrite`, or
   call `Save(path)`.
 
-**Accessibility:** NuxPdf does not claim conformance to PDF/UA. The guide says what
+**Accessibility:** A document made with NuxPdf can be saved as PDF/UA-1, checked with veraPDF: what is missing stops the save. Whether descriptions,
+headings and order make sense, only a person can check. A file that was opened cannot be saved as PDF/UA. The guide says what
 [you have to supply](https://www.nuxpdf.com/docs/accessibility).
 
 Most pages of the guide end with the limits of their subject.
@@ -203,7 +204,7 @@ been checked in LibreOffice Writer, and only briefly in Microsoft Word. The guid
 ## How it is checked
 
 Before a change is merged, the tests run on Linux and on Windows, and five tools that share no code with NuxPdf look at its
-output: qpdf checks the structure of files, veraPDF checks the samples against the PDF/UA-1 rules (they do not pass all
+output: qpdf checks the structure of files, veraPDF checks the samples against the PDF/UA-1 rules (those not saved as PDF/UA do not pass all
 of them, and a recorded baseline must not get worse) and those saved as PDF/A against the rules of PDF/A (they have to
 pass all), Apache PDFBox reads text back, and ZXing and ZBar read the barcodes and QR codes.
 

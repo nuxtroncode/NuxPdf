@@ -133,6 +133,7 @@ internal sealed class PreparedSignature
             string beneath = name + ".";
             if (fields.Exists(field => field.Name.StartsWith(beneath, StringComparison.Ordinal))) throw new InvalidOperationException($"\"{PdfForm.Cut(name)}\" is the name of a group of fields of the form, and no signature field.");
             var widget = NewField(name, signature, wanted, now, out drawing);
+            Tag(widget, catalog, wanted, now);
             if (form is null)
             {
                 catalog["AcroForm"] = form = new PdfDictionary();
@@ -368,6 +369,65 @@ internal sealed class PreparedSignature
         return made;
     }
 
+    /// <summary>
+    /// Gives a new field what PDF/UA asks for, in a file that says it is that: words for a screen reader, a tag (Form) at the end of the document, and its number in
+    /// the tree that leads from what is on a page to the tags. A file whose tags cannot be followed is no PDF/UA, and is left as it is.
+    /// </summary>
+    private void Tag(PdfRef field, PdfDictionary catalog, SignatureWanted wanted, DateTimeOffset now)
+    {
+        if (!SaysPdfUA(catalog) || catalog.GetDict("StructTreeRoot") is not { } root || Last(catalog["StructTreeRoot"]!) is not { } rootAt || root.GetDict("ParentTree") is not { } numbers) return;
+        // The numbers are sorted, so the last one is the highest.
+        var last = numbers;
+        for (int guard = 0; guard < 32 && last?.GetArray("Kids") is { Count: > 0 } kids; guard++) last = kids.Items[^1].Resolve() as PdfDictionary;
+        if (last?.GetArray("Nums") is not { } pairs) return;
+        long key = Math.Max(root.GetInt("ParentTreeNextKey"), pairs.Count < 2 ? 0 : (long)pairs.Number(pairs.Count - 2) + 1);
+
+        var (widget, page) = ((PdfDictionary)field.Value, ((PdfDictionary)field.Value)["P"]!);
+        widget.SetText("TU", Words(wanted, now).ReplaceLineEndings(", "));
+        widget.Set("StructParent", key);
+        ((PdfDictionary)page.Resolve()).Set("Tabs", "S");
+
+        var (parent, parentAt) = Held(root, "K") is [var only] && only.Resolve() is PdfDictionary document && document.GetName("S") == "Document" && Last(only) is { } at ? (document, at) : (root, rootAt);
+        var place = new PdfDictionary { ["Obj"] = field, ["Pg"] = page };
+        place.Set("Type", "OBJR");
+        var tag = new PdfDictionary { ["P"] = parentAt, ["Pg"] = page, ["K"] = place };
+        tag.Set("S", "Form");
+        tag.SetText("Lang", "en");   // of the words above
+        var made = new PdfRef(tag);
+        Add(parent, parentAt, "K", made);
+        if (numbers.ContainsKey("Kids")) Add(numbers, Last(root["ParentTree"]!) ?? rootAt, "Kids", new PdfRef(new PdfDictionary { ["Limits"] = new PdfArray(key, key), ["Nums"] = new PdfArray([new PdfNumber(key), made]) }));
+        else Add(numbers, Last(root["ParentTree"]!) ?? rootAt, "Nums", new PdfNumber(key), made);
+        root.Set("ParentTreeNextKey", key + 1);
+        _changed.Add(rootAt);
+
+        static IList<PdfObject> Held(PdfDictionary dict, string name) => dict.Get(name) switch { PdfArray many => many.Items, null or PdfNull => [], _ => [dict[name]!] };
+
+        // A new list: that of the file can be one that others have in common.
+        void Add(PdfDictionary dict, PdfRef at, string name, params PdfObject[] more)
+        {
+            dict[name] = new PdfArray([.. Held(dict, name), .. more]);
+            _changed.Add(at);
+        }
+    }
+
+    private static bool SaysPdfUA(PdfDictionary catalog)
+    {
+        bool says = false;
+        try
+        {
+            if (catalog.Get("Metadata") is PdfStream packet)
+                XmpPacket.Update(packet.Decode(), [], keepsMark: (standard, _) => { says |= standard == XmpPacket.PdfUaNamespace; return true; });
+        }
+        // Metadata that cannot be read has never kept a file from being signed.
+        catch (PdfFormatException) { }
+        catch (PdfNotSupportedException) { }
+        return says;
+    }
+
+    /// <summary>What the box says where the program does not draw it itself.</summary>
+    private static string Words(SignatureWanted wanted, DateTimeOffset now) =>
+        $"Signed by {wanted.Name}\n{now.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture)}" + (string.IsNullOrEmpty(wanted.Reason) ? "" : "\n" + wanted.Reason);
+
     /// <summary>What a box shows, drawn as the page of a small document of its own, whose objects are then added.</summary>
     private static PdfRef Drawn(PdfSize size, int turned, SignatureWanted wanted, DateTimeOffset now, out PdfReader drawing)
     {
@@ -377,7 +437,7 @@ internal sealed class PreparedSignature
         if (wanted.Draw is not null) wanted.Draw(graphics, size);
         else
         {
-            string text = $"Signed by {wanted.Name}\n{now.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture)}" + (string.IsNullOrEmpty(wanted.Reason) ? "" : "\n" + wanted.Reason);
+            string text = Words(wanted, now);
             var area = new PdfRect(3, 2, Math.Max(1, width - 6), Math.Max(1, height - 4));
             var tried = new PdfDocument().AddPage(new PageSize(width, height)).Graphics;
             double points = 12;

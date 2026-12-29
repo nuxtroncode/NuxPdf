@@ -2,6 +2,11 @@
   "validator": "veraPDF 1.30.4",
   "profile": "PDF/A",
   "files": {
+    "accessible-2u.pdf": {
+      "status": "compliant",
+      "failedRules": {},
+      "profile": "PDF/A-2u validation profile"
+    },
     "drawn-3u.pdf": {
       "status": "compliant",
       "failedRules": {},

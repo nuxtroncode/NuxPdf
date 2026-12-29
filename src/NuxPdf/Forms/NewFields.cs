@@ -46,8 +46,10 @@ internal sealed class NewFields(PdfDocument doc)
         var style = field.TextStyle.ApplyTo(new ResolvedStyle(PdfFontFamily.Arimo, 10, PdfColor.Black, false, false, false));
         string? says = field.Description ?? field.Label;
         var widget = Place(page, area, field, style, (field as TextField)?.Alignment ?? TextAlignment.Left, field is RadioButton ? null : says, says, refuseAnother: true, out _);
+        // What draws on a page need not use tags, but a field has to have one in a document that is to be PDF/UA.
+        var tags = doc.PdfUA != PdfUALevel.None && !doc.HasForeignStructure ? doc.Structure : doc.OwnStructure;
         if (OnThePage(field)) Draw(page.FieldGraphics(), area, field);
-        doc.OwnStructure?.Root.AddChild("Form").AddAnnotation(page, widget);
+        tags?.Root.AddChild("Form").AddAnnotation(page, widget);
         Finish();
     }
 
@@ -134,6 +136,7 @@ internal sealed class NewFields(PdfDocument doc)
         // Also a further place of a field: what is known of the pages that each field is on is no longer all.
         doc.FieldTreeChanges++;
         page.HasNewFields = true;
+        if (says is null && ofButton is null) page.FieldWithoutWords ??= shown;
 
         made.Sources.Add(field);
         made.InUnison |= field is RadioButton same && !made.States.Add(same.Value);

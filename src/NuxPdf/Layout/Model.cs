@@ -279,7 +279,7 @@ public sealed class ImageBlock : Block
     private double _spaceAfter = 6;
     /// <summary>
     /// Description read aloud by screen readers. Leave null only for purely decorative images,
-    /// which are then marked as artifacts in tagged output.
+    /// which are then marked as artifacts in tagged output. A document saved with <see cref="Document.PdfUA"/> refuses null: an empty text says that the image is decoration.
     /// </summary>
     public string? AltText { get; set; }
     /// <summary>

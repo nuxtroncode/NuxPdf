@@ -553,6 +553,8 @@ internal abstract class PictureFragment : Fragment
 {
     public double X, W, H;
     public bool Shrunk;
+    /// <summary>The description is null: nobody said what the picture shows, nor, with an empty one, that it is decoration.</summary>
+    public bool Unexplained;
     public override bool MadeSmaller => Shrunk;
     protected abstract void Show(PdfGraphics g, double x, double y, RenderContext? rc);
     public override void Draw(PdfGraphics g, double x, double y, RenderContext? rc)
@@ -571,6 +573,7 @@ internal abstract class PictureFragment : Fragment
             g.BeginMarkedContent(Tag);
         }
         else if (tagged) g.BeginArtifact();
+        if (Unexplained && rc is { Artifact: null }) g.Page.PictureWithoutWords = true;
         Show(g, x + X, y, rc);
         if (tagged) g.EndMarkedContent();
     }
@@ -2308,7 +2311,7 @@ internal static partial class LayoutEngine
                 var (w, h) = im.SizeIn(width);
                 double fitting = FittingHeight(h, im.MakesRoom, out bool shrunk);
                 if (fitting != h) (w, h) = (im.Image.WidthAt(fitting), fitting);
-                return Picture(new ImageFragment { Image = im.Image, Shrunk = shrunk, W = w, H = h }, im.Alignment, im.SpaceBefore, im.SpaceAfter, string.IsNullOrWhiteSpace(im.AltText) ? null : im.AltText);
+                return Picture(new ImageFragment { Image = im.Image, Unexplained = im.AltText is null, Shrunk = shrunk, W = w, H = h }, im.Alignment, im.SpaceBefore, im.SpaceAfter, string.IsNullOrWhiteSpace(im.AltText) ? null : im.AltText);
             }
             case QrCodeBlock qr:
             {

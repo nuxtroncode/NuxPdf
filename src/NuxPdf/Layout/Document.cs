@@ -91,8 +91,12 @@ public sealed class Document
     /// What the document is about, written into the document information. Null, the default, writes none.
     /// </summary>
     public string? Subject { get; set; }
-    /// <summary>Natural language of the text as a BCP 47 tag; screen readers use it to pick a voice.</summary>
-    public string? Language { get; set; } = "en-US";
+    /// <summary>
+    /// Natural language of the text as a BCP 47 tag, such as "en-GB"; screen readers use it to pick a voice. It is "en-US" until it is set. For <see cref="PdfUA"/> it has to be set, also to "en-US".
+    /// </summary>
+    public string? Language { get => _language; set => (_language, _languageGuessed) = (value, false); }
+    private string? _language = "en-US";
+    private bool _languageGuessed = true;
     /// <summary>
     /// Writes the logical structure (headings, paragraphs, lists, tables, figures) that assistive
     /// technology relies on. On by default.
@@ -111,6 +115,14 @@ public sealed class Document
     /// <exception cref="ArgumentOutOfRangeException">The value is none of <see cref="PdfALevel"/>.</exception>
     public PdfALevel PdfA { get => _pdfA; set => _pdfA = GivenNumber.OneOf(value, "The level of PDF/A", nameof(value)); }
     private PdfALevel _pdfA;
+
+    /// <summary>
+    /// Saves the PDF as PDF/UA, the standard for files that people who use a screen reader can read. The default is <see cref="PdfUALevel.None"/>. Saving throws
+    /// <see cref="InvalidOperationException"/> and names everything that is in the way: <see cref="PdfDocument.PdfUA"/> says what can be, and what only a person can check. An RTF file is the same either way.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is none of <see cref="PdfUALevel"/>.</exception>
+    public PdfUALevel PdfUA { get => _pdfUA; set => _pdfUA = GivenNumber.OneOf(value, "The level of PDF/UA", nameof(value)); }
+    private PdfUALevel _pdfUA;
 
     /// <summary>
     /// What went wrong, without stopping it, the last time the document was laid out by <see cref="Render"/> or
@@ -614,6 +626,8 @@ public sealed class Document
         pdf.Language = Language;
         if (!PrintScaling) pdf.PrintScaling = false;
         pdf.PdfA = PdfA;
+        pdf.PdfUA = PdfUA;
+        pdf.LanguageGuessed = _languageGuessed;
         var root = Tagged ? pdf.Structure.Root : null;
         var style = BaseTextStyle();
 

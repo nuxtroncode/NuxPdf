@@ -369,6 +369,16 @@ public static class DescriptionExamples
         #endregion
     }
 
+    public static void PdfUA()
+    {
+        #region Example
+        // using NuxPdf; using NuxPdf.Layout;
+        var doc = new Document { Title = "Annual report", Language = "en-GB", PdfUA = PdfUALevel.UA1 };
+        doc.AddSection().AddHeading("Annual report");
+        doc.Save("report.pdf");
+        #endregion
+    }
+
     public static void AttachFile()
     {
         #region Example

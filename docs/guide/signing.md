@@ -225,7 +225,9 @@ Every signed file is read back and checked before you get it. If something does 
 - Checking signatures that are in a file.
 - Certifying a document, and making a signature field for somebody else to sign.
 - RSA with PSS padding, Ed25519, and other kinds of keys.
-- A tag for the box. In a [tagged document](accessibility.md) a box that is added has none, and a checker for PDF/UA reports it. A signature without a box changes nothing.
+- A tag for the box in a file that does not say it is PDF/UA. In one that does, such as a `Document` saved with [`PdfUA`](accessibility.md#save-as-pdf-ua), the
+  signature gets a tag and words for a screen reader ("Signed by", the name, the date and the reason), with a box and without, and the file stays PDF/UA. When you
+  draw the box yourself, use a font that is embedded. An empty signature field that the file has is left with the tag it has.
 - Filling in a form that is signed without breaking the signature.
 - Memory: a file is held several times while it is signed, about six times its size. A form of very many fields, or a file whose objects are packed, takes more:
   a file of 17 MB with 150,000 fields took 650 MB. So do very many packed pages: 14.5 MB with 1,500,000 pages took 5.7 GB, of which
