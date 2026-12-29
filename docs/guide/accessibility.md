@@ -123,15 +123,16 @@ of all, or save the merged file without it. A file that is saved as PDF/UA can b
 
 ## A table that is only layout
 
-A table that only puts things side by side, such as a picture beside text or a sheet of labels, holds
-no data in rows and columns. NuxPdf has no setting that says so: every table is tagged as a table, and
-a screen reader announces it as one, with its rows and cells. What you can do:
+Every table is tagged as a table, and a screen reader announces it as one, with its rows and cells. A picture beside text or the address
+beside the data of an invoice is no table: use [`AddSideBySide`](tables.md#side-by-side-without-a-table). A screen reader reads its first box from
+top to end, then the next, and says nothing of a table.
+
+Where it has to be a table, such as the grid for a sheet of labels:
 
 - Put the content in the order in which it is to be read. A table is read row by row, and each row from
   the first cell to the last, so the text must make sense in that order without the grid.
 - Do not use `AddHeaderRow` in such a table. It tells a screen reader that the row names the columns.
-- Where you can, use what is not tagged as a table. For two or three pieces of text on one line, use a
-  paragraph with tab stops. For a box at a fixed place on the page, use a text frame: its paragraphs
+- For two or three pieces of text on one line, use a paragraph with tab stops. For a box at a fixed place on the page, use a text frame: its paragraphs
   are read where the frame was added. For lines around text, use the `Borders` of a paragraph.
 - For output that is only printed, such as labels, `Tagged = false` leaves out all tags of the document.
 
@@ -216,7 +217,6 @@ checked the new file, say it again as above. A program that calls `AddMetadata` 
 - That a file saved with `PdfUA` is accessible, or meets a law. It passes what a program can check: a sample that uses it is held to the PDF/UA-1 rules with
   veraPDF on every change. NuxPdf itself does not replace a validator. PDF/UA-2 is not written.
 - A `Document` without `PdfUA` does not say that it is PDF/UA, and nothing is checked.
-- A table cannot be marked as layout only: see [above](#a-table-that-is-only-layout).
 - [PDF/A](pdf-a.md), the standard for archiving, is about other things: a file that NuxPdf saves as PDF/A says nothing about its tags by that.
 - A program can only check part of what makes a document accessible. Whether a description fits its
   picture, and whether the headings make sense, is for a person to judge.

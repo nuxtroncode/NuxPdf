@@ -112,6 +112,7 @@ internal sealed class LayoutContext
                         // A paragraph is listed by the level it has, from itself or from its style.
                         case Paragraph p: if (Styles.HeadingOf(p).OutlineLevel is > 0 and var level) _headings.Add((p, level, inside, run)); break;
                         case TextFrame frame: FindIn(frame.Content, inside: true); break;
+                        case SideBySide side: foreach (var box in side.BoxList) FindIn(box, inside: true); break;
                         case Table table: foreach (var row in table.RowList) foreach (var cell in row.CellList) FindIn(cell, inside: true); break;
                     }
             }
@@ -147,6 +148,7 @@ internal sealed class LayoutContext
                 foreach (var block in container.BlockList)
                     if (block is Paragraph { HasFootnote: true } p) all.AddRange(p.Inlines.Select(inline => inline.Target).OfType<Footnote>());
                     else if (block is Table table) foreach (var row in table.RowList) foreach (var cell in row.CellList) FindIn(cell);
+                    else if (block is SideBySide side) foreach (var box in side.BoxList) FindIn(box);
             }
         }
     }
@@ -729,6 +731,7 @@ internal sealed class FrameFragment : Fragment
         {
             null => rc.Furniture switch { "Header" => "the header", "Footer" => "the footer", _ => "the text of a section" },
             "a text frame" => "another text frame",
+            LayoutEngine.InBox => LayoutEngine.InBox,
             _ => "a table cell",
         };
         string text = frame.FirstText();
@@ -1437,6 +1440,8 @@ internal sealed class RowFragment : TableRowsFragment
     public sealed class CellBox
     {
         public double X, Width, Height, ContentHeight;
+        /// <summary>The padding of a <see cref="Box"/>, beside that of the row, on every side and in each of its parts.</summary>
+        public double Padding;
         public PdfColor? Background;
         public VerticalAlignment VAlign;
         public Borders? Borders;
@@ -1456,7 +1461,7 @@ internal sealed class RowFragment : TableRowsFragment
         /// <summary>How far beneath the padding the content starts, for its place at the top, in the middle or at the bottom.</summary>
         public double Aligned(double padding)
         {
-            double free = Height - 2 * padding - ContentHeight;
+            double free = Height - 2 * (padding + Padding) - ContentHeight;
             return VAlign switch { VerticalAlignment.Center => free / 2, VerticalAlignment.Bottom => free, _ => 0 };
         }
 
@@ -1521,6 +1526,8 @@ internal sealed class RowFragment : TableRowsFragment
     public double LeastHeight;
     /// <summary>The row of the document and its number in its table, header rows counted, which warnings name.</summary>
     public TableRow? Source;
+    /// <summary>The boxes that the row stands for, or null for the row of a table.</summary>
+    public SideBySide? Boxes;
     /// <summary>For the first row of a table: what is wrong with the widths of the table here; null where nothing is.</summary>
     public WidthFault? WidthFault;
     public int RowNumber;
@@ -1550,7 +1557,7 @@ internal sealed class RowFragment : TableRowsFragment
             {
                 if (c.Content.Count == 0) continue;
                 double start = LeadingKeepHeight(c.Content, 0, out _);
-                first = Math.Max(first, start);
+                first = Math.Max(first, start + 2 * c.Padding);
                 divisible |= start < c.ContentHeight - 0.01;
             }
             return divisible ? Math.Min(Height, first + 2 * Padding) : Height;
@@ -1578,7 +1585,7 @@ internal sealed class RowFragment : TableRowsFragment
             // Space at the end does not count: where only that does not fit, it is dropped and the row is not divided.
             int count = c.Content.Count;
             while (count > 0 && c.Content[count - 1] is GapFragment) count--;
-            if (count > 0 && ContentHeightOf(count == c.Content.Count ? c.Content : c.Content.Take(count).ToList()) + 2 * Padding > room + 0.01) return 0;
+            if (count > 0 && ContentHeightOf(count == c.Content.Count ? c.Content : c.Content.Take(count).ToList()) + 2 * (Padding + c.Padding) > room + 0.01) return 0;
         }
         return Height - least;
     }
@@ -1598,7 +1605,7 @@ internal sealed class RowFragment : TableRowsFragment
             int k = 0;
             for (; k < c.Content.Count && c.Content[k] is GapFragment; k++) space += c.Content[k].Height;
             if (k == 0 || k == c.Content.Count || space > limit) continue;
-            first = Math.Max(first, space + c.Content[k].TopSpace + LeadingKeepHeight(c.Content, k, out _));
+            first = Math.Max(first, space + c.Content[k].TopSpace + LeadingKeepHeight(c.Content, k, out _) + 2 * c.Padding);
         }
         return first == 0 ? 0 : Math.Max(0, Math.Min(Height, first + 2 * Padding) - MinimumHeight);
     }
@@ -1614,11 +1621,13 @@ internal sealed class RowFragment : TableRowsFragment
         {
             var hc = CloneBox(c);
             var tc = CloneBox(c);
-            (hc.Content, tc.Content) = DivideCell(c.Content, room, keeping, dropSpace, Padding, made, starts);
+            (hc.Content, tc.Content) = DivideCell(c.Content, room - 2 * c.Padding, keeping, dropSpace, Padding + c.Padding, made, starts);
             // Blank space is no part of its own: a part holds more than space, and space left at the foot of a
             // part ends there. Where only space is left, nothing goes on to a next part.
             if (tc.Content.All(f => f is GapFragment)) tc.Content = [];
             tc.GoesOnFrom(c);
+            // A box that ends here has no frame on the next page. One that never held anything goes on as a bar of its color.
+            if (Boxes != null && tc.Content.Count == 0 && c.Content.Count > 0) (tc.Background, tc.Borders) = (null, null);
             bool ends = tc.Content.Count > 0 && hc.Content.Count > 0 && hc.Content[^1] is GapFragment { Endless: true };
             endless |= ends;
             moved |= ends || hc.Content.Any(f => f is not GapFragment);
@@ -1765,7 +1774,7 @@ internal sealed class RowFragment : TableRowsFragment
                 double most = 0;
                 foreach (var c in row.Cells)
                 {
-                    double y = 0;
+                    double y = c.Padding;
                     for (int i = 0; i < c.Content.Count && row.Padding + most <= limit; i++)
                     {
                         var piece = c.Content[i];
@@ -1810,7 +1819,7 @@ internal sealed class RowFragment : TableRowsFragment
     /// <summary>The same for a cell whose content starts as far beneath its padding as the third argument says.</summary>
     internal static double Reach(CellBox c, double padding, double start, double room)
     {
-        double most = 0, y = padding + start;
+        double most = 0, y = padding + c.Padding + start;
         for (int i = 0; i < c.Content.Count; i++)
         {
             if (i > 0) y += c.Content[i].TopSpace;
@@ -1823,16 +1832,16 @@ internal sealed class RowFragment : TableRowsFragment
     }
 
     // The parts of a row are the row the warnings name.
-    internal RowFragment Clone() => new() { Padding = Padding, RowTag = RowTag, CanSplit = CanSplit, Tag = Tag, Source = Source, WidthFault = WidthFault, RowNumber = RowNumber, CutOffHeight = CutOffHeight, InGroup = InGroup };
+    internal RowFragment Clone() => new() { Padding = Padding, Boxes = Boxes, RowTag = RowTag, CanSplit = CanSplit, Tag = Tag, Source = Source, WidthFault = WidthFault, RowNumber = RowNumber, CutOffHeight = CutOffHeight, InGroup = InGroup };
 
     /// <summary>The row once more, with a list of cells of its own that holds the same cells.</summary>
     internal RowFragment Copy() => new()
     {
-        Padding = Padding, RowTag = RowTag, CanSplit = CanSplit, Tag = Tag, Source = Source, WidthFault = WidthFault, RowNumber = RowNumber, ExactHeight = ExactHeight, LeastHeight = LeastHeight, CutOffHeight = CutOffHeight,
+        Padding = Padding, Boxes = Boxes, RowTag = RowTag, CanSplit = CanSplit, Tag = Tag, Source = Source, WidthFault = WidthFault, RowNumber = RowNumber, ExactHeight = ExactHeight, LeastHeight = LeastHeight, CutOffHeight = CutOffHeight,
         SplitEagerly = SplitEagerly, Height = Height, InGroup = InGroup, Cells = new List<CellBox>(Cells),
     };
 
-    internal static CellBox CloneBox(CellBox c) => new() { X = c.X, Width = c.Width, Background = c.Background, VAlign = VerticalAlignment.Top, Borders = c.Borders, BordersAtStart = c.BordersAtStart, Tag = c.Tag };
+    internal static CellBox CloneBox(CellBox c) => new() { X = c.X, Width = c.Width, Padding = c.Padding, Background = c.Background, VAlign = VerticalAlignment.Top, Borders = c.Borders, BordersAtStart = c.BordersAtStart, Tag = c.Tag };
 
     internal override void StartsPart()
     {
@@ -1846,7 +1855,7 @@ internal sealed class RowFragment : TableRowsFragment
         foreach (var c in Cells)
         {
             c.ContentHeight = ContentHeightOf(c.Content);
-            max = Math.Max(max, c.ContentHeight);
+            max = Math.Max(max, c.ContentHeight + 2 * c.Padding);
         }
         Height = Math.Max(minHeight, max + 2 * Padding);
         foreach (var c in Cells) c.Height = Height;
@@ -1899,6 +1908,7 @@ internal sealed class RowFragment : TableRowsFragment
     private string Named(RenderContext rc, int page, bool first = false)
     {
         string text = TextStart();
+        if (Boxes != null) return $"{(first ? "The" : "the")} row of boxes in {Where(rc)} on page {page}" + (text.Length == 0 ? "" : $", the one that begins \"{text}\",");
         string row = RowNumber > 0 ? $"{(first ? "Row" : "row")} {RowNumber} (header rows counted)" : $"{(first ? "The" : "the")} {(RowNumber == CarriedRows.Forward ? "carried" : "brought")} forward row";
         return $"{row} of a table in {Where(rc)} on page {page}" + (text.Length == 0 ? "" : $", the row that begins \"{text}\",");
     }
@@ -1910,8 +1920,10 @@ internal sealed class RowFragment : TableRowsFragment
     /// <summary>Records that the columns of the table this row is the first of were made narrower than they were given.</summary>
     private static void WarnOfWidth(RenderContext rc, Table table, double columns, double room)
     {
-        rc.Warn(LayoutWarningKind.TableMadeNarrower, table, page =>
-            $"The columns of a table in {Where(rc)} on page {page}{TableStart(table)} are {Points(columns)} points wide together and there is room for {Points(room)}, " +
+        rc.Warn(LayoutWarningKind.TableMadeNarrower, table.Reported, page => table.Boxes != null
+            ? $"The boxes of a row in {Where(rc)} on page {page}{TableStart(table)} are {Points(columns)} points wide together, with the gaps between them, and there is room for {Points(room)}, " +
+            $"so each was made narrower, to {Points(room / columns * 100)} % of its width{(table.Boxes.BoxList.Exists(box => box.Width is null) ? ", and nothing was left for a box without a width" : "")}."
+            : $"The columns of a table in {Where(rc)} on page {page}{TableStart(table)} are {Points(columns)} points wide together and there is room for {Points(room)}, " +
             $"so each was made narrower, to {Points(room / columns * 100)} % of its width{(table.ColumnList.Any(c => c.Width is null) || table.ColumnCount() > table.ColumnList.Count ? ", and nothing was left for a column without a width" : "")}.");
     }
 
@@ -1931,16 +1943,18 @@ internal sealed class RowFragment : TableRowsFragment
         var (table, column, span) = (cut.Column.Table, cut.Column.Column, cut.Column.Span);
         // Rounded up, so that the width named is enough.
         string enough = Points(Math.Ceiling(cut.Column.Needed * 100 - 0.0001) / 100);
-        rc.Warnings.Add(new LayoutWarning(LayoutWarningKind.ColumnTooNarrow,
-            $"\"{cut.Text}\" in {(span == 1 ? $"column {column}" : $"a cell across columns {column} to {column + span - 1}")} of a table in {Where(rc)} on page {rc.PageNumber}{TableStart(table)} is wider than its cell, " +
+        rc.Warnings.Add(new LayoutWarning(LayoutWarningKind.ColumnTooNarrow, table.Boxes != null
+            ? $"\"{cut.Text}\" in box {SideBySide.NumberOf(column)} of a row in {Where(rc)} on page {rc.PageNumber}{TableStart(table)} is wider than the box has room for, " +
+            $"so it was cut in two after \"{cut.Start}\" and goes on in the next line. The box is {Points(cut.Column.Width)} points wide; {enough} points have room for each word and number that was cut there."
+            : $"\"{cut.Text}\" in {(span == 1 ? $"column {column}" : $"a cell across columns {column} to {column + span - 1}")} of a table in {Where(rc)} on page {rc.PageNumber}{TableStart(table)} is wider than its cell, " +
             $"so it was cut in two after \"{cut.Start}\" and goes on in the next line. {(span == 1 ? "The column is" : "These columns are")} {Points(cut.Column.Width)} points wide; {enough} points have room for each word and number that was cut there.",
-            rc.PageNumber, table));
+            rc.PageNumber, table.Reported));
     }
 
     private static string TableStart(Table table)
     {
         string text = table.FirstText();
-        return text.Length == 0 ? "" : $", the table that begins \"{text}\",";
+        return text.Length == 0 ? "" : table.Boxes != null ? $", the one that begins \"{text}\"," : $", the table that begins \"{text}\",";
     }
 
     /// <summary>
@@ -1952,8 +1966,10 @@ internal sealed class RowFragment : TableRowsFragment
         if (Source is null) return;
         if (WidthFault is { Column: 0 } narrowed) WarnOfWidth(rc, narrowed.Table, narrowed.Width, narrowed.Room);
         else if (WidthFault is { } without)
-            rc.Warn(LayoutWarningKind.ColumnWithoutRoom, without.Table, page =>
-                $"Column {without.Column} of a table in {Where(rc)} on page {page}{TableStart(without.Table)} has no width, and the columns that have one leave it {Points(without.Width)} of the {Points(without.Room)} points " +
+            rc.Warn(LayoutWarningKind.ColumnWithoutRoom, without.Table.Reported, page => Boxes != null
+                ? $"Box {SideBySide.NumberOf(without.Column)} of a row in {Where(rc)} on page {page}{TableStart(without.Table)} has no width, and the boxes that have one, with the gaps, leave it {Points(without.Width)} of the {Points(without.Room)} points " +
+                "there are, which is too little for its content: the content runs over the edge of the box."
+                : $"Column {without.Column} of a table in {Where(rc)} on page {page}{TableStart(without.Table)} has no width, and the columns that have one leave it {Points(without.Width)} of the {Points(without.Room)} points " +
                 "there are, which is too little for its content: the content runs over the edge of the column.");
         // The room beneath the header rows is known for the text of a section only, so only there is it reported.
         bool inText = rc.Container is null && rc.Furniture is null;
@@ -2000,8 +2016,10 @@ internal sealed class RowFragment : TableRowsFragment
     /// a line no room on so low a page. A row that goes on a line to a page is reported once.
     /// </summary>
     private void WarnOfTextOffPaper(RenderContext rc, double room) =>
-        rc.Warn(LayoutWarningKind.RowTallerThanPage, Source!, page =>
-            $"{Named(rc, page, first: true)} has text beneath the bottom edge of the paper: the page has room for {Points(room)} points of the row, " +
+        rc.Warn(LayoutWarningKind.RowTallerThanPage, (object?)Boxes ?? Source!, page => Boxes != null
+            ? $"{Named(rc, page, first: true)} has text beneath the bottom edge of the paper: the page has room for {Points(room)} points of the row, " +
+            $"which is too little for a line of text with the padding and the space above it. Give the boxes a smaller {nameof(Box.Padding)}, or give the page more room: a taller page, or smaller margins, header or footer."
+            : $"{Named(rc, page, first: true)} has text beneath the bottom edge of the paper: the page has room for {Points(room)} points of the row, " +
             $"which is too little for a line of text with the padding and the space above it. The cells of the table have a padding of {Points(Padding)} points. " +
             $"Give the table, or a table inside its cells, a smaller {nameof(Table.CellPadding)}, or give the page more room: a taller page, or smaller margins, header or footer.");
 
@@ -2041,14 +2059,14 @@ internal sealed class RowFragment : TableRowsFragment
         // A table among the content is in a cell, whatever this table is in.
         if (rc?.CutLines != null) WarnOfCuts(rc, c);
         string? around = rc?.Container;
-        if (rc != null) rc.Container = "a cell of another table";
+        if (rc != null) rc.Container = Boxes != null ? LayoutEngine.InBox : "a cell of another table";
         for (int i = 0; i < c.Content.Count; i++)
         {
             var f = c.Content[i];
             if (i > 0) cy += f.TopSpace;
             // What is left of a table that was divided in the cell.
             else if (f is TableRowsFragment rows) rows.StartsPart();
-            double left = x + c.X + LayoutEngine.SidePadding(Padding, c.Width);
+            double left = x + c.X + LayoutEngine.SidePadding(Padding + c.Padding, c.Width);
             if (f is TableRowsFragment { Seen: false }) DrawBackgrounds(From(c.Content, i, left, cy), g, rc);
             f.Draw(g, left, cy, rc);
             cy = f.AddTo(cy);
@@ -2067,7 +2085,7 @@ internal sealed class RowFragment : TableRowsFragment
         // What is cut off at the edge of its cell is drawn with its cell, backgrounds too.
         foreach (var c in Cells)
             if (!c.Clipped && c.Content.Count > 0 && c.Content[0] is TableRowsFragment)
-                AddRows(From(c.Content, 0, x + c.X + LayoutEngine.SidePadding(Padding, c.Width), ContentTop(c, y, rc)), rows, rc);
+                AddRows(From(c.Content, 0, x + c.X + LayoutEngine.SidePadding(Padding + c.Padding, c.Width), ContentTop(c, y, rc)), rows, rc);
     }
 
     internal void DrawBackground(PdfGraphics g, double x, double y)
@@ -2078,7 +2096,7 @@ internal sealed class RowFragment : TableRowsFragment
 
     // Joined rows are kept above the bottom of the page wherever they are drawn.
     private double ContentTop(CellBox c, double y, RenderContext? rc) =>
-        y + Padding + StartOf(c, ((InGroup ? rc?.PageBottom : rc?.ContentEnd) ?? double.PositiveInfinity) - y);
+        y + Padding + c.Padding + StartOf(c, ((InGroup ? rc?.PageBottom : rc?.ContentEnd) ?? double.PositiveInfinity) - y);
 
     public override void Draw(PdfGraphics g, double x, double y, RenderContext? rc)
     {
@@ -2087,9 +2105,10 @@ internal sealed class RowFragment : TableRowsFragment
         bool outer = rc is { Container: null, Furniture: null }, off = !outer && rc?.TextOffPaper == true;
         if (outer) rc!.TextOffPaper = false;
         // Attach the row and every cell in column order so empty cells still appear in the structure.
-        if (tagged && RowTag != null)
+        // Of boxes all that hold something, so that they are read from the left also where the first begins on the next page.
+        if (tagged && (RowTag != null || Boxes != null))
         {
-            RowTag.Attach();
+            RowTag?.Attach();
             foreach (var c in Cells) c.Tag?.Attach();
         }
         // A header row is drawn again on the next page.
@@ -2295,6 +2314,7 @@ internal static partial class LayoutEngine
                 return made;
             }
             case Table t: return LayoutTable(t, width, ctx, style, parent);
+            case SideBySide side: return LayoutTable(side.AsTable(), width, ctx, style, parent);
             case TextFrame tf: return new List<Fragment> { LayoutFrame(tf, width, ctx, style, parent) };
             case TableOfContents toc: return LayoutToc(toc, width, ctx, style, parent);
             case PageBreak: return new List<Fragment> { new GapFragment { IsPageBreak = true } };
@@ -2371,6 +2391,9 @@ internal static partial class LayoutEngine
             return [picture];
         }
     }
+
+    /// <summary>What a table in a <see cref="Box"/> is in, for a warning.</summary>
+    internal const string InBox = "a box";
 
     /// <summary>
     /// The padding at the left and the right of a cell or a frame of this width: what it was given, or, where that
@@ -3393,7 +3416,7 @@ internal static partial class LayoutEngine
 
         // A header count larger than the table would send spans past the last row.
         int headerRows = only is null ? Math.Clamp(t.HeaderRowCount, 0, tableRows.Count) : 0;
-        var tableTag = parent?.AddChild("Table");
+        var tableTag = t.Boxes is null ? parent?.AddChild("Table") : null;
         var tableStyle = t.TextStyle.ApplyTo(inherited);
         var defaultBorders = t.DefaultBorders();
         var rows = new List<RowFragment>();
@@ -3440,6 +3463,7 @@ internal static partial class LayoutEngine
             minHeights[r] = row.MinHeight;
             frag.LeastHeight = row.MinHeight;
             frag.Source = row;
+            frag.Boxes = t.Boxes;
             frag.RowNumber = only?.Number ?? r + 1;
             if ((exact[r] = row.ExactHeight) != null)
             {
@@ -3471,9 +3495,12 @@ internal static partial class LayoutEngine
                     BordersAtStart = cell?.Borders is null && r > headerRows && t.RowBorder != null ? defaultBorders[1] : null,
                     RowSpan = rowSpan,
                     Column = col + 1,
-                    Tag = frag.RowTag?.AddChild(isHeader ? "TH" : "TD"),
+                    // A box is a group, which a screen reader does not announce. One without content, as a gap is, has no tag.
+                    Tag = t.Boxes is null ? frag.RowTag?.AddChild(isHeader ? "TH" : "TD") : cell?.BlockList.Count > 0 ? parent?.AddChild("Div") : null,
+                    Padding = cell?.OwnPadding ?? 0,
                 };
-                if (box.Tag != null) box.Tag.OwnAttributes = TableAttributes(isHeader, span, rowSpan);
+                double padding = t.CellPadding + box.Padding;
+                if (box.Tag != null && t.Boxes is null) box.Tag.OwnAttributes = TableAttributes(isHeader, span, rowSpan);
                 if (cell != null)
                 {
                     var align = cell.AlignmentIn(columns[col]);
@@ -3481,11 +3508,11 @@ internal static partial class LayoutEngine
                     bool inCell = ctx.InCell;
                     int cuts = ctx.CutWords?.Count ?? 0;
                     ctx.InCell = true;
-                    // What runs over beneath the image is blank: only the padding above it takes from its room.
-                    ctx.ImageRoom = room - t.CellPadding;
+                    // What runs over beneath the image is blank: only the padding above it takes from its room. A box shows its end.
+                    ctx.ImageRoom = room - padding - box.Padding;
                     ctx.ImageAbove += underHeaders;
                     ctx.PaddingBeneath += t.CellPadding;
-                    box.Content = LayoutBlocks(cell.BlockList, Math.Max(1, box.Width - 2 * t.CellPadding), ctx, cell.TextStyle.ApplyTo(rowStyle), box.Tag, align, mergeSingleParagraph: true);
+                    box.Content = LayoutBlocks(cell.BlockList, Math.Max(1, box.Width - 2 * padding), ctx, cell.TextStyle.ApplyTo(rowStyle), box.Tag, align, mergeSingleParagraph: t.Boxes is null);
                     ctx.ImageAbove -= underHeaders;
                     ctx.PaddingBeneath -= t.CellPadding;
                     ctx.ImageRoom = room;
@@ -3495,7 +3522,7 @@ internal static partial class LayoutEngine
                 box.ContentHeight = RowFragment.ContentHeightOf(box.Content);
                 // Content is laid out for a width of one point at least. Where a column that was given no width has less,
                 // what it shows runs over its edge. A table made narrower has a warning that says so.
-                if (cell != null && fixedTotal > 0 && columns[col].Width is null && box.Width - 2 * t.CellPadding < 1 && fault is null && box.Content.Any(Shows))
+                if (cell != null && fixedTotal > 0 && columns[col].Width is null && box.Width - 2 * padding < 1 && fault is null && box.Content.Any(Shows))
                     fault = new WidthFault(t, col + 1, box.Width, width);
                 if (rowSpan > 1)
                 {
@@ -3511,7 +3538,8 @@ internal static partial class LayoutEngine
             // The words cut in the cell that was laid out last. Of a cell without room for any text, the table has a warning.
             void TakeCuts(RowFragment.CellBox box, int span, List<CutWord> words, int from)
             {
-                if (!(box.Width - 2 * t.CellPadding < 1 && (columns[col].Width is null || fault is { Column: 0 })))
+                double padding = t.CellPadding + box.Padding;
+                if (!(box.Width - 2 * padding < 1 && (columns[col].Width is null || fault is { Column: 0 })))
                 {
                     CutColumn? column = null;
                     if (cutColumns != null) foreach (var known in cutColumns) if (known.Column == col + 1 && known.Span == span) column = known;
@@ -3519,7 +3547,7 @@ internal static partial class LayoutEngine
                     for (int k = from; k < words.Count; k++)
                     {
                         words[k].Column = column;
-                        column.Needed = Math.Max(column.Needed, words[k].ContentWidth + 2 * t.CellPadding);
+                        column.Needed = Math.Max(column.Needed, words[k].ContentWidth + 2 * padding);
                         (ctx.CutLines ??= new(ReferenceEqualityComparer.Instance)).TryAdd(words[k].Line, words[k]);
                     }
                 }
@@ -3562,7 +3590,7 @@ internal static partial class LayoutEngine
         for (int r = 0; r < rows.Count; r++)
         {
             double max = 0;
-            foreach (var c in rows[r].Cells) if (c.RowSpan == 1) max = Math.Max(max, c.ContentHeight);
+            foreach (var c in rows[r].Cells) if (c.RowSpan == 1) max = Math.Max(max, c.ContentHeight + 2 * c.Padding);
             // An exact height is the height, whatever the content and the least height are.
             heights[r] = exact[r] ?? Math.Max(minHeights[r], max + 2 * t.CellPadding);
         }

@@ -374,6 +374,14 @@ foreach (var name in new[] { "form.pdf", "form-objstm.pdf" })
     section.AddImage(PdfImage.FromFile(Path.Combine(assets, "logo.png")), 60, altText: "");   // decoration
     section.AddBarChart("Members by year", new[] { (Year: 2025, Count: 390), (Year: 2026, Count: 412) }, one => one.Year, one => one.Count);
     section.AddQrCode("https://example.org/", 80);
+    var side = section.AddSideBySide();
+    foreach (string who in new[] { "Office", "Workshop" })
+    {
+        var box = side.AddBox();
+        (box.Padding, box.Border, box.Background) = (8, PdfPen.Black(0.5), PdfColor.FromGray(0.95));
+        box.AddHeading(who, level: 3);
+        for (int i = 1; i <= (who == "Office" ? 45 : 4); i++) box.AddParagraph($"{who}, line {i}, from the first box to the next");
+    }
     var table = section.AddTable();
     table.AddColumn();
     table.AddColumn(80, TextAlignment.Right);

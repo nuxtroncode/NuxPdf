@@ -642,6 +642,15 @@ public static class GuideTests
             Equal(1, pdf.Pages.Count);
             Equal(1, Count(pdf.Pages[0], "XObject"), "the logo");
         },
+        ["SideBySide"] = run =>
+        {
+            var pdf = run.Open("side-by-side.pdf");
+            var page = PageContent.Of(Assert.Single(pdf.Pages));
+            True(!TagTree.Of(pdf).Contains("Table"), "no table to a screen reader");
+            Equal(5, System.Text.RegularExpressions.Regex.Count(TagTree.Of(pdf), "Div"), "boxes");
+            Near(190, Assert.Single(page.Fills).Area.Width, "the shaded box");
+            Equal(1, page.Texts.Where(text => text.Shown is "Payment" or "Delivery" or "Questions").Select(text => text.Y).Distinct().Count(), "the cards are beside each other");
+        },
         ["LongTable"] = run => True(run.Open("long-table.pdf").Pages.Count > 3, "200 rows take several pages"),
         ["TableGroups"] = run =>
         {

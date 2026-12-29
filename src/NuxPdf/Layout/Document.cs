@@ -962,8 +962,8 @@ public sealed class Document
                     foreach (var c in row.Cells)
                     {
                         var content = (List<Fragment>)c.Content; // as it was laid out: nothing is divided yet
-                        MarkTall(content, inCell: true, divided && (row.CanSplit || inGroup && c.RowSpan > 1), inside);
-                        MarkKept(content, inCell: true, room: bottom - top - inside);
+                        MarkTall(content, inCell: true, divided && (row.CanSplit || inGroup && c.RowSpan > 1), inside + 2 * c.Padding);
+                        MarkKept(content, inCell: true, room: bottom - top - inside - 2 * c.Padding);
                     }
                 }
             }

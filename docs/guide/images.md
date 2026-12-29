@@ -120,7 +120,7 @@ document: only the picture does, in a PDF and in an RTF file.
   [Before you pass a file on](existing-pdfs.md#before-you-pass-a-file-on).
 
 To place an image at an exact position on a page, see [Drawing on a page](drawing.md). To put an image
-beside text, use a table without lines: see [Tables](tables.md).
+beside text, use [`AddSideBySide`](tables.md#side-by-side-without-a-table).
 
 ## An image you do not trust
 

@@ -501,6 +501,18 @@ public static class DescriptionExamples
         #endregion
     }
 
+    public static void NewSideBySide()
+    {
+        #region Example
+        // using NuxPdf.Layout;
+        var doc = new Document { Title = "Invoice 42" };
+        var top = doc.AddSection().AddSideBySide();
+        top.AddBox().AddParagraph("Ann Example\n1 Mill Lane\nSpringfield");
+        top.AddBox(width: 160).AddParagraph("Invoice 42\n13 January 2027");
+        doc.Save("side-by-side.pdf");
+        #endregion
+    }
+
     public static void AddHeatMap()
     {
         #region Example

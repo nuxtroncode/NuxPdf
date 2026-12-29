@@ -438,11 +438,18 @@ public static class GuideMistakeTests
         Equal(0, With(row => row.MinHeight = 20).Warnings.Count, "warnings with a least height;");
     }
 
-    [Fact, Row("That a new table has no lines, or that paragraphs follow each other without a gap",
+    [Fact, Row("That a new table has no lines, that things beside each other need one, or that paragraphs follow each other without a gap",
         "A new table has thin grey lines and 4 points of padding: `table.Border = null`, `table.CellPadding = 0`.",
+        """For an address beside the data, or cards: `var row = section.AddSideBySide();`, then `row.AddBox(width: 190).AddParagraph("...")` for each part, which is no table to a screen reader.""",
         """A paragraph has 6 points after it: `paragraph.SpaceAfter = 0`, or one paragraph with `"\n"` between its lines""")]
     public static void ANewTableHasLinesAndPaddingAndAParagraphHasSpaceAfterIt()
     {
+        var beside = new Document();
+        var boxes = beside.AddSection().AddSideBySide();
+        boxes.AddBox(width: 190).AddParagraph("...");
+        boxes.AddBox().AddParagraph("beside");
+        Equal("Document[Div[P[\"...\"]] Div[P[\"beside\"]]]", TagTree.Of(beside.ToArray()), "the tags of boxes;");
+
         var doc = new Document();
         var section = doc.AddSection();
         var table = section.AddTable();

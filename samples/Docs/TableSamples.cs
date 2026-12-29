@@ -90,7 +90,7 @@ public static class TableSamples
         var doc = new Document { Title = "Letterhead" };
         var section = doc.AddSection();
 
-        // A table without lines is the way to put things side by side.
+        // A table without lines, to be filled row by row. For one row, AddSideBySide is simpler, and is no table to a screen reader.
         var table = section.AddTable();
         table.Border = null;
         table.AddColumn(80);
@@ -105,6 +105,36 @@ public static class TableSamples
         row[1].AddParagraph("12 Harbour Road, Springfield");
 
         doc.Save("table-cells.pdf");
+        #endregion
+    }
+
+    public static void SideBySide()
+    {
+        #region Sample: SideBySide
+        var doc = new Document { Title = "Invoice 42" };
+        var section = doc.AddSection();
+
+        // The address at the left, and the data in a shaded box of 190 points at the right.
+        var top = section.AddSideBySide();
+        top.AddBox().AddParagraph("Sample Bikes Ltd\n2 Example Street\nSpringfield");
+        var data = top.AddBox(width: 190);
+        data.Background = PdfColor.FromHex("#EEF3F6");
+        data.Padding = 10;
+        data.AddParagraph("Invoice: ").AddBold("42");
+        data.AddParagraph("Date: ").AddBold("13 January 2027");
+
+        // Cards. Boxes without a width share it, and all are as high as the highest.
+        var cards = section.AddSideBySide();
+        foreach (var (title, text) in new[] { ("Payment", "Within 30 days, without deductions."), ("Delivery", "By our own van, on a day that suits you. Please be there."), ("Questions", "Call us.") })
+        {
+            var card = cards.AddBox();
+            card.Border = new PdfPen(PdfColor.Gray, 0.75);
+            card.Padding = 10;
+            card.AddParagraph().AddBold(title);
+            card.AddParagraph(text);
+        }
+
+        doc.Save("side-by-side.pdf");
         #endregion
     }
 

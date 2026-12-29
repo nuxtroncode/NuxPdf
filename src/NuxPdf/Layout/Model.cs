@@ -1087,7 +1087,7 @@ public sealed class Paragraph : Block
 /// </remarks>
 public partial class BlockContainer
 {
-    internal BlockContainer() { }
+    internal BlockContainer(List<Block>? blocks = null) => BlockList = blocks ?? new();
 
     // This collection, and those of sections, rows, cells, columns and tab stops, do no more than the list behind
     // them. A program has a Collection and not the List, so that a later version can hand out one that checks what
@@ -1105,7 +1105,7 @@ public partial class BlockContainer
     /// </summary>
     public Collection<Block> Blocks => _blocks ?? Interlocked.CompareExchange(ref _blocks, new(BlockList), null) ?? _blocks;
     private Collection<Block>? _blocks;
-    internal readonly List<Block> BlockList = new();
+    internal readonly List<Block> BlockList;
 
     // What the container is part of, where one of the methods that build a document made it: the section
     // whose header or footer it is, or the text frame whose content it is. A table cell has its row instead.
@@ -1313,6 +1313,12 @@ public partial class BlockContainer
     /// </code>
     /// </example>
     public Table AddTable() => Add(new Table());
+
+    /// <summary>
+    /// Adds a row of boxes and returns it, to be given its boxes with <see cref="SideBySide.AddBox"/>: an address beside the data of an invoice, or cards. Unlike
+    /// a table without lines it is no table to a screen reader.
+    /// </summary>
+    public SideBySide AddSideBySide() => Add(new SideBySide());
     /// <summary>
     /// Adds an empty table whose rows are made from objects of one type and returns it, to be given columns and objects:
     /// see <see cref="Table{T}"/>.
@@ -1595,10 +1601,11 @@ public sealed class TextFrame : Block
             {
                 Paragraph p => string.Join(' ', p.PlainText.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)),
                 Table t => t.FirstText(),
+                SideBySide side => side.AsTable().FirstText(),
                 _ => "",
             };
             if (text.Length == 0) continue;
-            if (text.Length <= length || block is Table) return text;
+            if (text.Length <= length || block is Table or SideBySide) return text;
             int cut = char.IsHighSurrogate(text[length - 1]) ? length - 1 : length;
             return text[..cut].TrimEnd() + "...";
         }
@@ -1741,6 +1748,12 @@ public sealed class Borders
 /// </summary>
 public sealed class TableCell : BlockContainer
 {
+    /// <summary>Makes an empty cell, to be put into the cells of a row.</summary>
+    public TableCell() { }
+    /// <summary>A cell that stands for a <see cref="Box"/>: it holds the list of its blocks, and has its padding.</summary>
+    internal TableCell(List<Block> blocks, double padding) : base(blocks) => OwnPadding = padding;
+    internal readonly double OwnPadding;
+
     /// <summary>Number of columns the cell covers: 1 to 1,000, the most columns a table has.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The number is below 1 or above 1,000.</exception>
     public int ColumnSpan { get => _columnSpan; set => _columnSpan = Table.CheckColumnSpan(value, nameof(value)); }
@@ -1982,6 +1995,10 @@ public class Table : Block
 
     /// <summary>The most columns a table has.</summary>
     internal const int MostColumns = 1000;
+
+    /// <summary>The boxes that the table stands for (<see cref="SideBySide.AsTable"/>), and what a warning about it names as its source.</summary>
+    internal SideBySide? Boxes;
+    internal object Reported => (object?)Boxes ?? this;
 
     internal static int CheckColumnSpan(int span, string name) => span is >= 1 and <= MostColumns ? span
         : throw new ArgumentOutOfRangeException(name, span, "A cell covers 1 to 1,000 columns: a table has at most 1,000.");
