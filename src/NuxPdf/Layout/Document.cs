@@ -818,7 +818,7 @@ public sealed class Document
         }
         foreach (var (link, target, onPage) in rc.PendingLinks)
         {
-            if (rc.Targets.TryGetValue(target, out var where)) link.SetTarget(where.Page, Math.Max(0, where.Top - 4));
+            if (rc.Targets.TryGetValue(target, out var where)) link?.SetTarget(where.Page, Math.Max(0, where.Top - 4));
             else if (target is string name && missing.Add(name))
                 unknown.Add(new LayoutWarning(LayoutWarningKind.MissingBookmark,
                     $"Text on page {onPage} refers to the bookmark \"{name}\", and no paragraph of the document that is shown has that bookmark, so a link to it leads nowhere and a page reference shows 0.", onPage, null));

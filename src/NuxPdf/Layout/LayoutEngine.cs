@@ -236,7 +236,8 @@ internal sealed class RenderContext
     public required PdfDocument Pdf;
     public bool Tagged;
     public readonly Dictionary<object, (PdfPage Page, double Top)> Targets = new();
-    public readonly List<(PdfPage.PendingLink Link, object Target, int PageNumber)> PendingLinks = new();
+    /// <summary>The links and page references to what is in the document. Of a reference that a shortened text leaves out there is no link.</summary>
+    public readonly List<(PdfPage.PendingLink? Link, object Target, int PageNumber)> PendingLinks = new();
     /// <summary>
     /// The links in the headers and footers of a tagged document, page by page, with the words each begins with as the program
     /// gave them: the same on every line and every page of the link.
@@ -1149,9 +1150,10 @@ internal sealed class LineFragment : Fragment
             if (first is ShortenedPiece end)
             {
                 g.Tag(Tag);
+                if (rc != null) foreach (var pc in end.LeftOut) if (pc.Target != null) rc.PendingLinks.Add((null, pc.Target, rc.PageNumber));
                 g.DrawReplacedString(end.Text, end.Actual, end.Font, end.Style.Color, x + end.X, y + Baseline);
                 rc?.Warn(LayoutWarningKind.TextShortened, end.Of, page =>
-                    $"The text on page {page} that begins \"{PdfForm.Cut(end.Of.PlainText)}\" has more lines than it may have, so it was shortened and ends with \"{end.Text}\". Give it more {nameof(Paragraph.MaxLines)}, more width or a smaller size to show all of it.");
+                    $"The text on page {page} that begins \"{PdfForm.Cut(end.Of.PlainText)}\" has more lines than it may have, so it was shortened and ends with \"{end.Text}\", though all of it is still in the file. Give it more {nameof(Paragraph.MaxLines)}, more width or a smaller size to show all of it.");
                 i++;
                 continue;
             }
@@ -3651,13 +3653,14 @@ internal static partial class LayoutEngine
             FinishLine(true);
 
             Piece CommaOf(Piece mark) => new() { Text = ",", Style = mark.Style, Font = mark.Font, Width = mark.Font.MeasureWidth(",") };
-            // "1,250…" for 1,250,000 would be another number, and so would "xv…" for page xviii.
+            // "1,250…" for 1,250,000 would be another number, "2027…" for 2027-06-30 another date, and "xv…" for xviii another page.
             bool InsideNumber()
             {
                 if (kept[^1].OfNumber && leftOut is [{ OfNumber: true }, ..]) return true;
-                string text = kept[^1].Text, next = string.Concat(leftOut.Take(3).Select(static pc => pc.Text));
-                return text.Length > 0 && char.IsAsciiDigit(text[^1])
-                    && next is [>= '0' and <= '9', ..] or ['.' or ',' or ' ' or '\'' or '\u2019' or '\u00A0' or '\u202F', >= '0' and <= '9', ..];
+                const string joins = " .,:/'-\u2019\u00A0\u202F\u2010\u2011\u2012\u2013\u2212";
+                string text = string.Concat(kept.TakeLast(3).Select(static pc => pc.Text)), next = string.Concat(leftOut.Take(3).Select(static pc => pc.Text));
+                ReadOnlySpan<char> before = text.AsSpan().TrimEnd(joins), after = next.AsSpan().TrimStart(joins);
+                return text.Length - before.Length + next.Length - after.Length <= 1 && before is [.., >= '0' and <= '9'] && after is [>= '0' and <= '9', ..];
             }
         }
 
