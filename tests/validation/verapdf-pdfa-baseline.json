@@ -21,6 +21,11 @@
       "status": "compliant",
       "failedRules": {},
       "profile": "PDF/A-2u validation profile"
+    },
+    "trade-labels-2u.pdf": {
+      "status": "compliant",
+      "failedRules": {},
+      "profile": "PDF/A-2u validation profile"
     }
   }
 }

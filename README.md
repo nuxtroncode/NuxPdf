@@ -136,11 +136,13 @@ Each page of the guide is about one task, with whole programs that the tests run
 | Save to a stream, use NuxPdf in a web application, share objects between threads | [Saving](https://www.nuxpdf.com/docs/saving), [How NuxPdf works](https://www.nuxpdf.com/docs/how-nuxpdf-works) |
 | Make a PDF in the browser with Blazor WebAssembly | [Blazor WebAssembly](https://www.nuxpdf.com/docs/blazor-webassembly) |
 | Write text, lists, links and styles, text in columns, mark or shorten text | [Text and paragraphs](https://www.nuxpdf.com/docs/text-and-paragraphs) |
+| Divide words at the end of a line: the package `NuxPdf.Hyphenation` | [Divide words](https://www.nuxpdf.com/docs/text-and-paragraphs#divide-words-at-the-end-of-a-line) |
 | Put a Markdown text into a document: the answer of an AI model, a customer's note | [Markdown](https://www.nuxpdf.com/docs/markdown) |
 | Make a table from a list of objects, or over many pages, or put boxes side by side | [Tables](https://www.nuxpdf.com/docs/tables) |
 | Set paper size, headers and footers, keep blocks on one page | [Page setup](https://www.nuxpdf.com/docs/page-setup) |
 | Use pictures, make photos smaller in the file, use your own fonts | [Images](https://www.nuxpdf.com/docs/images), [Fonts](https://www.nuxpdf.com/docs/fonts) |
 | Put a QR code or a barcode on an invoice, a ticket or a label | [Barcodes and QR codes](https://www.nuxpdf.com/docs/barcodes) |
+| Let customers pay an invoice by scanning a code (SEPA) | [Payment codes](https://www.nuxpdf.com/docs/payment-codes) |
 | Show numbers as bars, lines, areas, a pie, a ring, a waterfall, a Gantt chart, a heat map or progress | [Charts](https://www.nuxpdf.com/docs/charts) |
 | Print labels, or place things exactly | [Labels](https://www.nuxpdf.com/docs/labels-and-fixed-positions), [Drawing](https://www.nuxpdf.com/docs/drawing) |
 | Merge, split and stamp, or open a file you do not trust | [Existing PDFs](https://www.nuxpdf.com/docs/existing-pdfs) |
@@ -154,7 +156,7 @@ Each page of the guide is about one task, with whole programs that the tests run
 ## Known limits
 
 **Not in NuxPdf:** HTML to PDF, reading the text of a PDF, turning a page into a picture, checking digital signatures,
-charts other than bars, lines, areas, pies, rings, waterfalls, Gantt charts, heat maps and progress bars, and barcodes other than QR code, Code 128, EAN-13 and UPC-A.
+charts other than bars, lines, areas, pies, rings, waterfalls, Gantt charts, heat maps and progress bars, and barcodes other than QR code, Data Matrix, Code 128, GS1-128, EAN-13 and UPC-A.
 
 **Text**
 
@@ -169,7 +171,8 @@ charts other than bars, lines, areas, pies, rings, waterfalls, Gantt charts, hea
   missing. Footnotes and formulas are not read.
 - Text shortened with `MaxLines` is not seen, but it is still in the file: this hides no secret.
 - Words are divided at the end of a line only where you put a soft hyphen (U+00AD), or once you
-  [give the patterns of the language](https://www.nuxpdf.com/docs/text-and-paragraphs#divide-words-at-the-end-of-a-line): NuxPdf brings none along.
+  [give the patterns of the language](https://www.nuxpdf.com/docs/text-and-paragraphs#divide-words-at-the-end-of-a-line). The package `NuxPdf.Hyphenation` has
+  those of some languages: Danish, English, French, German, Italian, Norwegian, Polish, Portuguese and Spanish.
 - Tinos, Cousine and some other fonts have one glyph for the space and the no-break space. In a document that uses both
   in such a font, text copied from the PDF has the one that was drawn first in place of the other.
 
@@ -240,10 +243,10 @@ been checked in LibreOffice Writer, and only briefly in Microsoft Word. The guid
 
 ## How it is checked
 
-Before a change is merged, the tests run on Linux and on Windows, and five tools that share no code with NuxPdf look at its
+Before a change is merged, the tests run on Linux and on Windows, and six tools that share no code with NuxPdf look at its
 output: qpdf checks the structure of files, veraPDF checks the samples against the PDF/UA-1 rules (those not saved as PDF/UA do not pass all
 of them, and a recorded baseline must not get worse) and those saved as PDF/A against the rules of PDF/A (they have to
-pass all), Apache PDFBox reads text back, and ZXing and ZBar read the barcodes and QR codes.
+pass all), Apache PDFBox reads text back, and ZXing, ZBar and dmtxread read the barcodes, QR codes and Data Matrix codes, each with two of them.
 
 NuxPdf can be given damaged and hostile files. `tools/PdfFuzzer` damages PDF files, and opens, changes and saves each;
 the tests do the same with a smaller number, and with fonts and pictures. That is evidence, not a guarantee: the guide
@@ -259,7 +262,8 @@ length.
 [MIT](https://github.com/nuxtroncode/NuxPdf/blob/main/LICENSE), for the library. The built-in fonts and other notices are in
 [THIRD-PARTY-NOTICES.md](https://github.com/nuxtroncode/NuxPdf/blob/main/THIRD-PARTY-NOTICES.md). Both texts are also inside
 `NuxPdf.dll`, and the licences of the fonts inside `NuxPdf.Fonts.dll`, so they go along with a program that is shipped with
-the two files. NuxPdf is written from scratch against the PDF, OpenType and RTF specifications and contains no code from
-any other PDF library. QR Code is a registered trademark of DENSO WAVE INCORPORATED.
+the two files. The patterns in the package `NuxPdf.Hyphenation` keep the licences of their makers, which its file `LICENSE` holds. NuxPdf is written from scratch against the PDF, OpenType and RTF specifications and contains no code from
+any other PDF library. QR Code is a registered trademark of DENSO WAVE INCORPORATED, and GS1 of GS1 AISBL.
+GS1 DataMatrix is the name of a code of GS1.
 [CONTRIBUTING.md](https://github.com/nuxtroncode/NuxPdf/blob/main/CONTRIBUTING.md) says why the license cannot be changed later,
 how the repository is laid out, and how to build and test it.

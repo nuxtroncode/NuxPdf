@@ -129,7 +129,9 @@ public static class MarkRoutesTests
         ["PdfGraphics.DrawPage(PdfPage page, double x, double y, double width, double height)"] = pdf => pdf.Pages[0].Graphics.DrawPage(Other().Pages[1], 0, 0, 100, 100),
         ["PdfGraphics.DrawPath"] = Path(p => p.MoveTo(0, 0).LineTo(9, 9)),
         ["PdfGraphics.DrawPolygon"] = Draw(g => g.DrawPolygon(Pen, null, (0, 0), (9, 9), (0, 9))),
-        ["PdfGraphics.DrawQrCode"] = Draw(g => g.DrawQrCode("a", 0, 0, 90)),
+        ["PdfGraphics.DrawDataMatrix"] = Draw(g => g.DrawDataMatrix("a", 0, 0, 90)),
+        ["PdfGraphics.DrawQrCode(string text, double x, double y, double width, QrErrorCorrection errorCorrection = QrErrorCorrection.Medium"] = Draw(g => g.DrawQrCode("a", 0, 0, 90)),
+        ["PdfGraphics.DrawQrCode(string text, double x, double y, double width, QrErrorCorrection errorCorrection)"] = Draw(g => g.DrawQrCode("a", 0, 0, 90, QrErrorCorrection.High)),
         ["PdfGraphics.DrawChart"] = Draw(g => g.DrawChart(Chart.Bar(null, new[] { 1, 2 }, i => i, i => i), 0, 0, 200, 150)),
         ["PdfGraphics.DrawRectangle(PdfPen? pen, PdfColor? fill, PdfRect"] = Draw(g => g.DrawRectangle(null, PdfColor.Red, Area)),
         ["PdfGraphics.DrawRectangle(PdfPen? pen, PdfColor? fill, double"] = Draw(g => g.DrawRectangle(null, PdfColor.Red, 0, 0, 9, 9)),
@@ -183,8 +185,8 @@ public static class MarkRoutesTests
     /// <summary>Types that no opened document gives, and that take none: values, fonts, pictures and what is thrown.</summary>
     private static readonly HashSet<string> NotOfADocument =
     [
-        "PageSize", "PdfColor", "PdfException", "PdfFont", "PdfFontCollection", "PdfFontFace", "PdfFontFamily", "PdfFontNotFoundException", "PdfFormatException", "PdfImage",
-        "PdfImageOptions", "PdfNotSupportedException", "PdfOpenOptions", "PdfPasswordException", "PdfPen", "PdfRect", "PdfSize", "PdfSkippedFontFile", "PdfUnit", "PdfWarning",
+        "PageSize", "PaymentCode", "PdfColor", "PdfException", "PdfFont", "PdfFontCollection", "PdfFontFace", "PdfFontFamily", "PdfFontNotFoundException", "PdfFormatException", "PdfImage",
+        "PdfImageOptions", "PdfNotSupportedException", "PdfOpenOptions", "PdfPasswordException", "PdfPen", "PdfRect", "PdfSize", "PdfSkippedFontFile", "PdfUnit", "Gs1Content", "PdfWarning",
         // A file that has tags of its own gives no tree to change: asking for it is refused, or it is one of PdfDocument.Structure, which counts.
         "PdfStructureTree", "PdfStructureElement",
     ];

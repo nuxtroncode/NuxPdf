@@ -7,7 +7,7 @@ using static TestSupport;
 
 /// <summary>
 /// Words that are divided at the end of a line by the patterns a program gives (NUXPDF-244). The words and the patterns are made up here, for a language
-/// that is none: "qaa" is a code for private use. No pattern file of others is in the repository.
+/// that is none: "qaa" is a code for private use. The published patterns are tested in LanguagePatternsTests.
 /// </summary>
 public static class HyphenationTests
 {
@@ -721,7 +721,7 @@ public static class HyphenationTests
         var warning = Assert.Single(Warned(doc));
         Equal(LayoutWarningKind.NoHyphenation, warning.Kind);
         Equal(1, warning.PageNumber);
-        Equal("No text is in a language that Hyphenation has patterns for, so no word was divided: the patterns are for \"qaa\", and the document has the language \"en-US\". Set Language.", warning.Message);
+        Equal("No text is in a language that Hyphenation has patterns for, so no word was divided: the patterns are for \"qaa\", and the document has the language \"en-US\". Set Language, or add the patterns of that language: the package NuxPdf.Hyphenation has those of some.", warning.Message);
         doc.Language = null;
         Assert.Contains("the document has no language", Assert.Single(Warned(doc)).Message);
         // One paragraph in it is enough, also one that is not to be divided.

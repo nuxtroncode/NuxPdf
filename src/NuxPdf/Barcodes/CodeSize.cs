@@ -18,7 +18,25 @@ internal static class CodeSize
     public const double Module = 3 * 72 / 203.0;
 
     /// <summary>The least width of the narrowest bar, in millimeters: what GS1 allows for the number of a product, and what common scanners tell apart.</summary>
-    private static double LeastModule(BarcodeType type) => type == BarcodeType.Code128 ? 0.25 : 0.264;
+    private static double LeastModule(BarcodeType type) => type is BarcodeType.Code128 or BarcodeType.Gs1_128 ? 0.25 : 0.264;
+
+    /// <summary>
+    /// The width of the narrowest bar of a barcode that was given no size. For a GS1-128 it is 0.5 mm, four dots at 203 to the inch, as GS1 has it for what is
+    /// scanned in a warehouse, or less where the barcode would be wider than the 165.1 mm that GS1 allows.
+    /// </summary>
+    public static double ModuleOf(Bars bars) => bars.Type == BarcodeType.Gs1_128 ? Math.Min(4 * 72 / 203.0, PdfUnit.Mm(165.1) / bars.Width) : Module;
+
+    /// <summary>The width of a square of a Data Matrix that was given no size: 0.5 mm, four dots at 203 to the inch, as GS1 has it for shops and pharmacies.</summary>
+    public const double MatrixModule = 4 * 72 / 203.0;
+
+    /// <summary>What is wrong with a Data Matrix drawn at a width; null when it can be read.</summary>
+    public static string? TooSmall(DataMatrix code, double width)
+    {
+        int across = code.Columns + 2 * DataMatrix.QuietZone;
+        double least = PdfUnit.Mm(0.25);
+        return width / across >= least * (1 - Tolerance) ? null : string.Create(CultureInfo.InvariantCulture,
+            $"The Data Matrix \"{Shown(code.Text, 40)}\" is {Points(width)} wide, so each of its squares is {Math.Floor(width / across / PdfUnit.Mm(1) * 100) / 100:0.00} mm wide; below 0.25 mm many scanners cannot read it. It needs a width of {Up(least * across)} points, or less text.");
+    }
 
     /// <summary>The least height of bars in millimeters, for a scanner that is held in the hand (ISO/IEC 15417).</summary>
     private const double LeastBarHeight = 5;
@@ -53,7 +71,7 @@ internal static class CodeSize
         double least = LeastModule(bars.Type), module = width / bars.Width;
         if (module < PdfUnit.Mm(least) * (1 - Tolerance))
             return string.Create(CultureInfo.InvariantCulture,
-                $"The barcode \"{Shown(bars.Value, 40)}\" is {Points(width)} wide, so its narrowest bar is {Math.Floor(module / PdfUnit.Mm(1) * 100) / 100:0.00} mm wide; below {least} mm many scanners cannot read it. It needs a width of {Up(PdfUnit.Mm(least) * bars.Width)} points{(bars.Type == BarcodeType.Code128 ? ", or less text" : "")}.");
+                $"The barcode \"{Shown(bars.Value, 40)}\" is {Points(width)} wide, so its narrowest bar is {Math.Floor(module / PdfUnit.Mm(1) * 100) / 100:0.00} mm wide; below {least} mm many scanners cannot read it. It needs a width of {Up(PdfUnit.Mm(least) * bars.Width)} points{(!bars.IsProduct ? ", or less text" : "")}.");
         double room = text ? bars.TextRoom(bars.TextSize(module, height)) : 0, bar = PdfUnit.Mm(LeastBarHeight);
         if (height - room >= bar * (1 - Tolerance)) return null;
         // The text takes half of the height at most, so twice the height of the bars is always enough.

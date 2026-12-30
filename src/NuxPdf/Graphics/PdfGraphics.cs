@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.ComponentModel;
 using System.Text;
 using NuxPdf.Barcodes;
 using NuxPdf.Charts;
@@ -1027,7 +1028,7 @@ public sealed class PdfGraphics : IDisposable
     /// it is drawn all the same, and <see cref="PdfDocument.Warnings"/> has the width it needs
     /// (<see cref="PdfWarningKind.BarcodeTooSmall"/>).</para>
     /// <para>Screen readers skip it, as they do an image, unless it is drawn between <see cref="BeginMarkedContent"/> and
-    /// <see cref="EndMarkedContent"/> with a description. <see cref="Layout.BlockContainer.AddQrCode"/> does that by itself.</para>
+    /// <see cref="EndMarkedContent"/> with a description. <see cref="Layout.BlockContainer.AddQrCode(string, double?, string?, QrErrorCorrection, bool)"/> does that by itself.</para>
     /// </remarks>
     /// <param name="text">What the code holds: an address, a number or any other text, up to 2,331 bytes with the usual error
     /// correction. A scanner gives it back as it is.</param>
@@ -1036,21 +1037,33 @@ public sealed class PdfGraphics : IDisposable
     /// <param name="width">How wide and high the square is. 72 points, one inch, is enough for most addresses,
     /// on a label printer too.</param>
     /// <param name="errorCorrection">How much of the code can be damaged and still be read.</param>
+    /// <param name="gs1">Whether the text is GS1 content, with each application identifier in brackets before its value, such as "(01)09521234000129(10)A1234". It is
+    /// checked, the brackets are left out of the code, and the code is a GS1 QR Code.</param>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is null. Nothing is drawn.</exception>
     /// <exception cref="ArgumentException"><paramref name="text"/> is empty, too long for a QR code, or cut in the middle of a
-    /// character such as an emoji. Nothing is drawn.</exception>
+    /// character such as an emoji, or, with <paramref name="gs1"/>, not GS1 content. The message says what is wrong with it. Nothing is drawn.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="errorCorrection"/> is not one of the values there are,
     /// <paramref name="width"/> is below 0, or a number is not one that a page can hold. Nothing is drawn.</exception>
-    public void DrawQrCode(string text, double x, double y, double width, QrErrorCorrection errorCorrection = QrErrorCorrection.Medium)
+    public void DrawQrCode(string text, double x, double y, double width, QrErrorCorrection errorCorrection = QrErrorCorrection.Medium, bool gs1 = false)
     {
         using var turn = Begin();
         GivenNumber.Place(x, "The left edge of a QR code", nameof(x));
         GivenNumber.Place(y, "The top edge of a QR code", nameof(y));
         GivenNumber.Size(width, "The width of a QR code", nameof(width));
-        var code = new QrCode(text, errorCorrection, nameof(text), nameof(errorCorrection));
+        var code = new QrCode(text, errorCorrection, nameof(text), nameof(errorCorrection), gs1);
         DrawCode(code, x, y, width, QrCode.QuietZone);
         if (CodeSize.TooSmall(code, QrCode.QuietZone, width) is { } message) _page.Document.CodeIsTooSmall(_page, message);
+        if (!gs1 && Gs1Text.Forgotten("QR code", "GS1 QR Code", text) is { } forgotten) _page.Document.CodeHasGs1AsText(_page, forgotten);
     }
+
+    /// <summary>Draws a QR code. This is the call without the choice of GS1 content, for programs that were built with Preview 5 or earlier.</summary>
+    /// <param name="text">What the code holds.</param>
+    /// <param name="x">The left edge of the square.</param>
+    /// <param name="y">The top edge of the square.</param>
+    /// <param name="width">How wide and high the square is.</param>
+    /// <param name="errorCorrection">How much of the code can be damaged and still be read.</param>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public void DrawQrCode(string text, double x, double y, double width, QrErrorCorrection errorCorrection) => DrawQrCode(text, x, y, width, errorCorrection, gs1: false);
 
     /// <summary>Draws a QR code with a light border of so many squares, all of it in a square of the width.</summary>
     internal void DrawCode(QrCode code, double x, double y, double width, int border)
@@ -1060,6 +1073,53 @@ public sealed class PdfGraphics : IDisposable
         AsOne(() =>
         {
             OnWhitePaper(x, y, width, width, x + border * module, y + border * module, module, module);
+            code.Fill(_sb);
+            return Op("Q");
+        });
+    }
+
+    /// <summary>
+    /// Draws a Data Matrix in a rectangle, given by its top-left corner and its width in points: a square as high as it is wide, unless <paramref name="rectangular"/> is true.
+    /// The light border that a scanner needs is inside, and the rectangle is painted white first, so the code can lie on a color or a picture.
+    /// </summary>
+    /// <remarks>
+    /// <para>Its squares are black. When each of them is narrower than 0.25 mm, many scanners cannot read the code: it is drawn all the same, and
+    /// <see cref="PdfDocument.Warnings"/> has the width it needs (<see cref="PdfWarningKind.BarcodeTooSmall"/>).</para>
+    /// <para>Screen readers skip it, as they do an image, unless it is drawn between <see cref="BeginMarkedContent"/> and
+    /// <see cref="EndMarkedContent"/> with a description. <see cref="Layout.BlockContainer.AddDataMatrix"/> does that by itself.</para>
+    /// </remarks>
+    /// <param name="text">What the code holds: a number, a name or any other text, up to 1,304 bytes, 1,954 letters and digits or 2,608 digits.</param>
+    /// <param name="x">The left edge.</param>
+    /// <param name="y">The top edge.</param>
+    /// <param name="width">How wide it is, with the light border. 29 points, 10 mm, are enough for 17 letters and digits, on a label printer too.</param>
+    /// <param name="gs1">Whether the text is GS1 content, with each application identifier in brackets before its value, such as "(01)09521234000129(17)271231(10)A1234". It
+    /// is checked, the brackets are left out of the code, and the code is a GS1 DataMatrix, as medicine has it.</param>
+    /// <param name="rectangular">Whether the code is low and wide, for a narrow place, and not a square. It has room for much less: 98 digits or 72 letters.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is null. Nothing is drawn.</exception>
+    /// <exception cref="ArgumentException"><paramref name="text"/> is empty, too long, cut in the middle of a character such as an emoji, or, with <paramref name="gs1"/>, not GS1
+    /// content. The message says what is wrong with it. Nothing is drawn.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is below 0, or a number is not one that a page can hold. Nothing is drawn.</exception>
+    public void DrawDataMatrix(string text, double x, double y, double width, bool gs1 = false, bool rectangular = false)
+    {
+        using var turn = Begin();
+        GivenNumber.Place(x, "The left edge of a Data Matrix", nameof(x));
+        GivenNumber.Place(y, "The top edge of a Data Matrix", nameof(y));
+        GivenNumber.Size(width, "The width of a Data Matrix", nameof(width));
+        var code = new DataMatrix(text, gs1, rectangular, nameof(text));
+        DrawCode(code, x, y, width);
+        if (CodeSize.TooSmall(code, width) is { } message) _page.Document.CodeIsTooSmall(_page, message);
+        if (!gs1 && Gs1Text.Forgotten("Data Matrix", "GS1 DataMatrix", text) is { } forgotten) _page.Document.CodeHasGs1AsText(_page, forgotten);
+    }
+
+    /// <summary>Draws a Data Matrix with its light border, as wide as is said and as high as its rows need.</summary>
+    internal void DrawCode(DataMatrix code, double x, double y, double width)
+    {
+        const int border = DataMatrix.QuietZone;
+        double module = width / (code.Columns + 2 * border);
+        if (Math.Round(module, 4) == 0) return;   // too small for the numbers of a page
+        AsOne(() =>
+        {
+            OnWhitePaper(x, y, width, (code.Rows + 2 * border) * module, x + border * module, y + border * module, module, module);
             code.Fill(_sb);
             return Op("Q");
         });
@@ -1076,7 +1136,7 @@ public sealed class PdfGraphics : IDisposable
     /// <para>Screen readers skip the bars, as they do an image, unless it is drawn between <see cref="BeginMarkedContent"/> and
     /// <see cref="EndMarkedContent"/> with a description. <see cref="Layout.BlockContainer.AddBarcode"/> does that by itself.</para>
     /// </remarks>
-    /// <param name="value">What the barcode holds. A scanner gives it back as it is.</param>
+    /// <param name="value">What the barcode holds. A scanner gives it back as it is, but for the brackets of a <see cref="BarcodeType.Gs1_128"/>.</param>
     /// <param name="type">The kind of barcode, such as <see cref="BarcodeType.Code128"/>.</param>
     /// <param name="x">The left edge of the rectangle.</param>
     /// <param name="y">The top edge of the rectangle.</param>
@@ -1101,6 +1161,7 @@ public sealed class PdfGraphics : IDisposable
         var bars = new Bars(value, type, nameof(value), nameof(type));
         DrawBars(bars, x, y, width, height, showText ? new PdfFont(PdfFontFamily.BuiltInForBarcode().Regular, 1) : null);
         if (CodeSize.TooSmall(bars, width, height, showText) is { } message) _page.Document.CodeIsTooSmall(_page, message);
+        if (Gs1Text.Forgotten(bars) is { } forgotten) _page.Document.CodeHasGs1AsText(_page, forgotten);
     }
 
     /// <summary>Draws a barcode, and its value beneath it when there is a font for that, all of it in the rectangle.</summary>

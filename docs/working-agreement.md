@@ -170,6 +170,8 @@ Everything else is prepared up to the point where one approval finishes it.
 - `NuxPdf.Signing` depends on `NuxPdf` in exactly its own version and on one package of Microsoft's,
   `System.Security.Cryptography.Pkcs` (MIT), which the maintainer approved on 12 December 2026 for this package alone.
   When Microsoft publishes a security notice about it, the version here goes up and a release follows.
+- `NuxPdf.Hyphenation` depends on `NuxPdf` in exactly its own version and on nothing else. A language is added only when the licence at the top of its
+  file allows it, and with its notice.
 - NuxPdf never depends on a hobby project. Where an optional package needs a dependency, it comes
   from a major company or another established software provider.
 - Anything bundled with NuxPdf, such as fonts, must be free to use forever and free to redistribute

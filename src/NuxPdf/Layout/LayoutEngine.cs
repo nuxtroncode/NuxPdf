@@ -829,6 +829,20 @@ internal sealed class QrCodeFragment : PictureFragment
     {
         g.DrawCode(Block.Code, x, y, W, Block.Border);
         if ((NoRoom ? CodeSize.NoRoom("QR code", Block.Text) : CodeSize.TooSmall(Block.Code, Block.Border, W)) is { } message) rc?.Warn(LayoutWarningKind.BarcodeTooSmall, Block, page => $"Page {page}: {message}");
+        if (!Block.Gs1 && rc != null && Gs1Text.Forgotten("QR code", "GS1 QR Code", Block.Text) is { } forgotten) rc.Warn(LayoutWarningKind.Gs1ContentAsText, Block, page => $"Page {page}: {forgotten}");
+    }
+}
+
+internal sealed class DataMatrixFragment : PictureFragment
+{
+    public required DataMatrixBlock Block;
+    /// <summary>The page has no height at all for it, so it may run off the paper.</summary>
+    public required bool NoRoom;
+    protected override void Show(PdfGraphics g, double x, double y, RenderContext? rc)
+    {
+        g.DrawCode(Block.Code, x, y, W);
+        if ((NoRoom ? CodeSize.NoRoom("Data Matrix", Block.Text) : CodeSize.TooSmall(Block.Code, W)) is { } message) rc?.Warn(LayoutWarningKind.BarcodeTooSmall, Block, page => $"Page {page}: {message}");
+        if (!Block.Gs1 && rc != null && Gs1Text.Forgotten("Data Matrix", "GS1 DataMatrix", Block.Text) is { } forgotten) rc.Warn(LayoutWarningKind.Gs1ContentAsText, Block, page => $"Page {page}: {forgotten}");
     }
 }
 
@@ -843,6 +857,7 @@ internal sealed class BarcodeFragment : PictureFragment
     {
         g.DrawBars(Block.Bars, x, y, W, H, Font);
         if ((NoRoom ? CodeSize.NoRoom("barcode", Block.Value) : CodeSize.TooSmall(Block.Bars, W, H, Font != null)) is { } message) rc?.Warn(LayoutWarningKind.BarcodeTooSmall, Block, page => $"Page {page}: {message}");
+        if (rc != null && Gs1Text.Forgotten(Block.Bars) is { } forgotten) rc.Warn(LayoutWarningKind.Gs1ContentAsText, Block, page => $"Page {page}: {forgotten}");
     }
 }
 
@@ -2609,7 +2624,7 @@ internal static partial class LayoutEngine
             double above = 0;
             if (blocks[i].MakesRoom && result.Count > 0 && result[^1].KeepWithNext && !double.IsPositiveInfinity(ctx.ImageRoom))
             {
-                above = blocks[i] switch { ImageBlock image => image.SpaceBefore, QrCodeBlock code => code.SpaceBefore, BarcodeBlock code => code.SpaceBefore, Chart chart => chart.SpaceBefore, _ => 0 };
+                above = blocks[i] switch { ImageBlock image => image.SpaceBefore, QrCodeBlock code => code.SpaceBefore, DataMatrixBlock code => code.SpaceBefore, BarcodeBlock code => code.SpaceBefore, Chart chart => chart.SpaceBefore, _ => 0 };
                 above += KeptAbove();
             }
             ctx.ImageAbove += above;
@@ -2915,6 +2930,12 @@ internal static partial class LayoutEngine
             {
                 double size = FittingCode(qr.SizeIn(width), qr.MakesRoom, out bool shrunk, out bool noRoom);
                 return Picture(new QrCodeFragment { Block = qr, NoRoom = noRoom, Shrunk = shrunk, W = size, H = size }, qr.Alignment, qr.SpaceBefore, qr.SpaceAfter, qr.Description);
+            }
+            case DataMatrixBlock dm:
+            {
+                var (w, h) = dm.SizeIn(width);
+                double fitting = FittingCode(h, dm.MakesRoom, out bool shrunk, out bool noRoom);
+                return Picture(new DataMatrixFragment { Block = dm, NoRoom = noRoom, Shrunk = shrunk, W = w * fitting / h, H = fitting }, dm.Alignment, dm.SpaceBefore, dm.SpaceAfter, dm.Description);
             }
             case BarcodeBlock bar:
             {

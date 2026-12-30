@@ -35,7 +35,8 @@ output are named where the checking is described.
       Forms                   AcroForm reading, filling and flattening
       Layout                  flow-document model, layout engine, RTF writer
     src/NuxPdf.Signing    signs files; a package of its own, with Microsoft's package for the signature itself
-    tests/NuxPdf.Tests    xUnit tests, of both
+    src/NuxPdf.Hyphenation  hyphenation patterns of others, with their notices; a package of its own
+    tests/NuxPdf.Tests    xUnit tests, of all
     tests/readers             the programs that read codes back and check signatures for the tests
     docs/guide                one page for each task; the website shows these pages
     docs/public-api.txt       every public name; a test fails when one changes unnoticed
@@ -70,7 +71,7 @@ names and the same behaviour. Which SDK you have decides what those commands do:
 `dotnet test -p:TestFramework=net11.0` tests the build for .NET 11, and the same property on `dotnet build` and
 `dotnet run --project samples/Demo` takes it there (`Directory.Build.props`). The two lie beside each other, in a folder each under `tests/NuxPdf.Tests/bin/Release`.
 
-`NuxPdf` has no dependencies outside this repository; keep it that way. `NuxPdf.Signing` has one, `System.Security.Cryptography.Pkcs` from Microsoft. Tests use xUnit. If generated PDFs change, also check them
+`NuxPdf` has no dependencies outside this repository; keep it that way. `NuxPdf.Signing` has one, `System.Security.Cryptography.Pkcs` from Microsoft, and `NuxPdf.Hyphenation` has none. Tests use xUnit. If generated PDFs change, also check them
 with an independent tool such as `qpdf --check` and by opening them in a viewer.
 
 CI divides the tests over several jobs; you do not have to. A new test class needs nothing for that.
@@ -177,7 +178,7 @@ after one, update the list again.
 
 ## Validators in CI
 
-CI checks NuxPdf's output with five tools that share no code with NuxPdf. The first two run on
+CI checks NuxPdf's output with six tools that share no code with NuxPdf. The first two run on
 every sample the demo produces, the others inside the unit tests:
 
 - **qpdf** (`qpdf --check`): the file structure. Any error or warning fails the build. On Linux it also checks the PDFs the unit tests save (`NUXPDF_TEST_OUTPUT`, see `tests/NuxPdf.Tests/TestOutput.cs`), by the same rule: a test whose file is faulty on purpose does not save it there.
@@ -196,9 +197,9 @@ every sample the demo produces, the others inside the unit tests:
   It also checks the signatures that `NuxPdf.Signing` makes, with Bouncy Castle, which is inside its app jar
   (`SignatureReader.Read`, `tests/readers/CheckSignatures.java`).
   CI downloads a pinned version and checks it against the checksum Apache publishes.
-- **ZXing and ZBar** (barcodes and QR codes): whether a scanner reads what a code was made from. "Checking codes with independent readers" below has more.
+- **ZXing, ZBar and dmtxread** (barcodes, QR codes and Data Matrix): whether a scanner reads what a code was made from. "Checking codes with independent readers" below has more.
 
-qpdf and veraPDF run on Linux. PDFBox and ZXing run wherever the tests run, on both systems, and ZBar on Linux.
+qpdf and veraPDF run on Linux. PDFBox and ZXing run wherever the tests run, on both systems, and ZBar and dmtxread on Linux.
 
 "Worse" is judged per rule, not per occurrence. A rule that already fails in a file may fail in
 more places without failing the build, because that number moves whenever a sample's content
@@ -259,12 +260,21 @@ Apache's download site (`downloads.apache.org/pdfbox/<version>/` for the current
 and place. PDFBox paints the page first, smoothed as on a screen or, with `Smooth: false`, in dots of black and white as a label printer
 does. The work is done by `tests/readers/ReadCodes.java`, which Java runs from its source. Starting Java takes longer than reading a
 hundred codes, so give one call many codes. `CodeReader.ReadWithZBar` has the same pictures read by [ZBar](https://github.com/mchehab/zbar)
-(LGPL 2.1), a program of another origin.
+(LGPL 2.1), a program of another origin. ZBar does not know Data Matrix: `CodeReader.ReadWithDmtx` has those read by `dmtxread` of
+[dmtx-utils](https://github.com/dmtx/dmtx-utils) (LGPL 2 or later). So each kind of code has two readers. What to know of dmtxread:
 
-- **In CI:** the workflow downloads ZXing, checks it, and sets `NUXPDF_ZXING_JAR`; on Linux it installs the package `zbar-tools`. A missing
+- It does not know the mark for UTF-8 (ECI) in a Data Matrix. It gives the mark as one byte and the text as its bytes, which `CodeReader.FromDmtx` puts together, so a wrong mark is for ZXing to find.
+- It misses about one in two hundred small pictures in black and white, and reads them at half the size: `ReadWithDmtx` tries both. Of codes that are damaged up to the limit of their
+  correction it misses about one in twelve; ZXing reads them all.
+
+And of ZXing: it looks for a Data Matrix in the middle of a picture, so give the place of the code. It takes the check symbol of a GS1-128 for a separator where it has the same number.
+
+Where they run:
+
+- **In CI:** the workflow downloads ZXing, checks it, and sets `NUXPDF_ZXING_JAR`; on Linux it installs the packages `zbar-tools` and `dmtx-utils`. A missing
   reader is a failure there, and wherever `NUXPDF_REQUIRE_INDEPENDENT_READER` is 1.
 - **On your machine:** set `NUXPDF_ZXING_JAR` to ZXing's `core-<version>.jar` from Maven Central and `NUXPDF_PDFBOX_JAR` as above, and on
-  Linux install `zbar-tools`. Without them these tests are skipped and say why.
+  Linux install `zbar-tools` and `dmtx-utils`. Without them these tests are skipped and say why.
 
-Both are used for the tests alone: neither is in a package of NuxPdf, and none of their code is in this repository. To move to a newer
+They are used for the tests alone: none is in a package of NuxPdf, and none of their code is in this repository. To move to a newer
 ZXing, change the version and the checksum together in `.github/workflows/ci.yml`.

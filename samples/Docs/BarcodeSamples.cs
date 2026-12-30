@@ -4,49 +4,13 @@ using NuxPdf.Layout;
 
 public static class BarcodeSamples
 {
-    public static void QrCodeForAPayment()
-    {
-        #region Sample: QrCodeForAPayment
-        decimal total = 1249.50m;
-
-        // What a European bank transfer needs, a line for each part (EPC069-12). NuxPdf does not check it.
-        string payment = string.Join("\n",
-            "BCD", "002", "1", "SCT",
-            "",                                      // the BIC, which is not needed in Europe
-            "Example Cycles GmbH", "DE89370400440532013000",
-            "EUR" + total.ToString("0.00", CultureInfo.InvariantCulture),
-            "", "",                                  // a purpose, and a reference in place of the next line
-            "Invoice 2027-0042");
-
-        var doc = new Document { Title = "Invoice 2027-0042", Language = "en-GB" };
-        doc.PageSetup = new PageSetup { Size = PageSize.A4 };
-        var section = doc.AddSection();
-        section.AddHeading("Invoice 2027-0042");
-
-        // The code and the text beside it: a table of one row, without lines.
-        var pay = section.AddTable();
-        pay.Border = null;
-        pay.AddColumn(PdfUnit.Mm(42));
-        pay.AddColumn();
-        var row = pay.AddRow();
-        // Say what the code is for, not what it holds.
-        row[0].AddQrCode(payment, width: PdfUnit.Mm(38), altText: "QR code for the bank transfer");
-        row[1].VerticalAlignment = VerticalAlignment.Center;
-        row[1].AddParagraph("Pay with your banking app: scan the code.");
-
-        doc.Save("invoice-with-code.pdf");
-        // Empty when every code is large enough to be scanned.
-        foreach (var warning in doc.Warnings) Console.WriteLine(warning);
-        #endregion
-    }
-
     public static void BarcodesInATable()
     {
         #region Sample: BarcodesInATable
         var parts = new List<Part>
         {
-            new("Brake cable", "4006381333931", "A-07"),
-            new("Saddle, black", "4006381333948", "C-12"),
+            new("Brake cable", "9521234000013", "A-07"),
+            new("Saddle, black", "9521234000020", "C-12"),
         };
 
         var doc = new Document { Title = "Stock", Language = "en-GB" };
@@ -66,6 +30,65 @@ public static class BarcodeSamples
     #region Types: BarcodesInATable
     public record Part(string Name, string Ean, string Shelf);
     #endregion
+
+    public static void ALabelForAPallet()
+    {
+        #region Sample: ALabelForAPallet
+        // Invented numbers: a company has its own from GS1. The last digit of each is its check digit.
+        string product = "09521234000129", pallet = "395212340000004173";
+        int cartons = 40;
+        var bestBefore = new DateOnly(2027, 12, 31);
+
+        var doc = new Document { Title = "Label for a pallet", Language = "en-GB", PrintScaling = false };
+        doc.PageSetup = new PageSetup { Size = new PageSize(PdfUnit.Mm(148), PdfUnit.Mm(210)), Margins = new Margins(PdfUnit.Mm(6)) };
+        var section = doc.AddSection();
+        section.AddHeading("Example Foods Ltd");
+        section.AddParagraph($"Product {product}, {cartons} cartons, best before {bestBefore.ToString("d MMMM yyyy", CultureInfo.InvariantCulture)}");
+
+        // (02) the product in the cartons, (15) best before, (37) how many. NuxPdf checks each value and takes the brackets out of the code.
+        string date = bestBefore.ToString("yyMMdd", CultureInfo.InvariantCulture);
+        section.AddBarcode($"(02){product}(15){date}(37){cartons}", BarcodeType.Gs1_128, altText: "Barcode of the product, its date and the number of cartons");
+        // The number of the pallet has a barcode of its own.
+        section.AddBarcode($"(00){pallet}", BarcodeType.Gs1_128, altText: "Barcode of the number of the pallet");
+
+        doc.Save("pallet-label.pdf");
+        // Empty when every code is large enough to be scanned.
+        foreach (var warning in doc.Warnings) Console.WriteLine(warning);
+        #endregion
+    }
+
+    public static void AMedicineBoxAndAPart()
+    {
+        #region Sample: AMedicineBoxAndAPart
+        // Invented numbers. The last digit of the product number is its check digit.
+        string product = "09521234003458", serial = "K7M2Q9X4T1", lot = "B2217";
+        var expiry = new DateOnly(2027, 12, 31);
+        var culture = CultureInfo.InvariantCulture;
+
+        var doc = new Document { Title = "Labels", Language = "en-GB", PrintScaling = false };
+        doc.PageSetup = new PageSetup { Size = new PageSize(PdfUnit.Mm(105), PdfUnit.Mm(100)), Margins = new Margins(PdfUnit.Mm(6)) };
+        var section = doc.AddSection();
+        section.AddHeading("Exampril 10 mg");
+
+        // The code, and the same facts beside it for people.
+        var row = section.AddTable();
+        row.Border = null;
+        row.AddColumn(PdfUnit.Mm(20));
+        row.AddColumn();
+        var cells = row.AddRow();
+        cells[0].AddDataMatrix($"(01){product}(21){serial}(17){expiry.ToString("yyMMdd", culture)}(10){lot}", altText: "Code with the product, serial number, expiry date and lot", gs1: true);
+        cells[1].AddParagraph($"PC {product}\nSN {serial}\nEXP {expiry.ToString("MM.yyyy", culture)}\nLOT {lot}");
+
+        // A part: any text, without gs1. A low and wide code is for a narrow place.
+        section.AddParagraph("Bearing 6204, order 0815");
+        section.AddDataMatrix("BRG-6204-2RS/0815", altText: "Code of the bearing");
+        section.AddDataMatrix("BRG-6204-2RS/0815", altText: "Code of the bearing", rectangular: true);
+
+        doc.Save("small-labels.pdf");
+        // Empty when every code is large enough to be scanned.
+        foreach (var warning in doc.Warnings) Console.WriteLine(warning);
+        #endregion
+    }
 
     public static void CodesAtAFixedPlace()
     {

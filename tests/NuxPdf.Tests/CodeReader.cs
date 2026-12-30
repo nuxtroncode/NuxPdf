@@ -4,13 +4,14 @@ using System.Text;
 using Xunit;
 
 /// <summary>
-/// Reads QR codes and barcodes back with two programs that share no code with NuxPdf. Apache PDFBox paints the page
-/// (<see cref="IndependentReader"/>) and ZXing reads it, on every system; ZBar, which is of another origin, reads the same pictures on Linux.
+/// Reads QR codes, Data Matrix codes and barcodes back with programs that share no code with NuxPdf, each code with two of them. Apache PDFBox paints the page
+/// (<see cref="IndependentReader"/>) and ZXing reads it, on every system; ZBar, which is of another origin, reads the same pictures on Linux, and
+/// dmtxread, of another origin again, those of a Data Matrix, which ZBar does not know.
 /// </summary>
 /// <remarks>
-/// CI downloads ZXing, checks it, and names the file in <c>NUXPDF_ZXING_JAR</c>; ZBar is the package zbar-tools. On a machine without them the
+/// CI downloads ZXing, checks it, and names the file in <c>NUXPDF_ZXING_JAR</c>; ZBar is the package zbar-tools and dmtxread the package dmtx-utils. On a machine without them the
 /// tests that need them are skipped and say why. On GitHub Actions, and where <see cref="IndependentReader.RequiredVariable"/> is 1,
-/// they fail instead. ZBar is asked on Linux only.
+/// they fail instead. ZBar and dmtxread are asked on Linux only.
 /// </remarks>
 internal static class CodeReader
 {
@@ -20,7 +21,8 @@ internal static class CodeReader
     /// <summary>One code to read: where it is, in points from the top left corner of the page, or a width of 0 for the whole page.</summary>
     /// <param name="File">A PDF, or a picture.</param>
     /// <param name="Smooth">False for a page as a label printer has it: each dot is black or white.</param>
-    public sealed record Place(byte[] File, int Page = 1, double X = 0, double Y = 0, double Width = 0, double Height = 0, int Dpi = 300, bool Smooth = true, string Password = "");
+    /// <param name="Gs1">Whether ZXing gives the separators of a GS1-128, as U+001D, with "]C1" before it all. Without that it leaves them out.</param>
+    public sealed record Place(byte[] File, int Page = 1, double X = 0, double Y = 0, double Width = 0, double Height = 0, int Dpi = 300, bool Smooth = true, string Password = "", bool Gs1 = false);
 
     /// <summary>What ZXing read: the kind of code, its symbology identifier (ISO/IEC 15424) and its text.</summary>
     /// <param name="Corrected">How many errors in it ZXing had to correct, or null for a kind of code that has no correction.</param>
@@ -45,7 +47,7 @@ internal static class CodeReader
                     names[place.File] = name = Path.Combine(folder, $"{names.Count}.{(place.File.AsSpan().StartsWith("%PDF"u8) ? "pdf" : "png")}");
                     File.WriteAllBytes(name, place.File);
                 }
-                return string.Create(CultureInfo.InvariantCulture, $"{name}\t{place.Page}\t{place.Password}\t{place.Dpi}\t{(place.Smooth ? 1 : 0)}\t{place.X}\t{place.Y}\t{place.Width}\t{place.Height}\t{(pictures is null ? "" : Picture(folder, i))}");
+                return string.Create(CultureInfo.InvariantCulture, $"{name}\t{place.Page}\t{place.Password}\t{place.Dpi}\t{(place.Smooth ? 1 : 0)}\t{place.X}\t{place.Y}\t{place.Width}\t{place.Height}\t{(pictures is null ? "" : Picture(folder, i))}\t{(place.Gs1 ? 1 : 0)}");
             }).ToList();
             string asked = Path.Combine(folder, "places.txt"), answered = Path.Combine(folder, "codes.txt");
             File.WriteAllLines(asked, lines);
@@ -66,22 +68,57 @@ internal static class CodeReader
         Assert.SkipUnless(OperatingSystem.IsLinux(), "ZBar is asked on Linux only.");
         try { Run("zbarimg", ["--version"]); }
         catch (System.ComponentModel.Win32Exception) { return Missing<List<string?>>("A second opinion needs ZBar's program zbarimg, which is in the package zbar-tools."); }
-        return InFolder(folder =>
+        // One start for each picture: for several at once the program does not say which text is from which, but as XML, where it writes
+        // every byte beyond ASCII wrong (0.23.93).
+        return EachPicture(pictures, picture =>
         {
-            var read = new string?[pictures.Count];
-            // One start for each picture: for several at once the program does not say which text is from which, but as XML, where it writes
-            // every byte beyond ASCII wrong (0.23.93).
-            Parallel.For(0, pictures.Count, new ParallelOptions { MaxDegreeOfParallelism = 4 }, i =>
-            {
-                File.WriteAllBytes(Picture(folder, i), pictures[i]);
-                // It ends with 4 where the picture has no code that it can read.
-                var (exitCode, printed, errors) = Run("zbarimg", ["--quiet", "--raw", Picture(folder, i)]);
-                if (exitCode is not (0 or 4)) throw new InvalidOperationException($"zbarimg ended with code {exitCode}. It printed: {errors}");
-                read[i] = exitCode == 0 ? printed[..^1] : null;   // without the line end after it
-            });
-            return read.ToList();
+            // It ends with 4 where the picture has no code that it can read.
+            var (exitCode, printed, errors) = Run("zbarimg", ["--quiet", "--raw", picture]);
+            if (exitCode is not (0 or 4)) throw new InvalidOperationException($"zbarimg ended with code {exitCode}. It printed: {errors}");
+            return exitCode == 0 ? printed[..^1] : null;   // without the line end after it
         });
     }
+
+    /// <summary>
+    /// What dmtxread, of dmtx-utils, reads from each picture of a Data Matrix; null where it reads none. Skips the calling test when it is not there, and on systems other than Linux.
+    /// </summary>
+    /// <remarks>
+    /// It gives the bytes of a code, here as the characters of Latin-1 that they are, with U+001D for the mark at the start of a GS1 DataMatrix and for each separator. It does not know the
+    /// mark for UTF-8: it gives that as U+001A, and then the bytes one by one, which <see cref="FromDmtx"/> puts together.
+    /// </remarks>
+    public static List<string?> ReadWithDmtx(IReadOnlyList<byte[]> pictures)
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "dmtxread is asked on Linux only.");
+        try { Run("dmtxread", ["--version"]); }
+        catch (System.ComponentModel.Win32Exception) { return Missing<List<string?>>("A second opinion on a Data Matrix needs the program dmtxread, which is in the package dmtx-utils."); }
+        return EachPicture(pictures, picture =>
+        {
+            // Of small pictures in black and white it misses about one in two hundred. A camera moves: what was not read is looked at once more, from twice as far away.
+            foreach (string size in new[] { "--shrink=1", "--shrink=2" })
+            {
+                // It ends with 1 where the picture has no code that it can read. A search that finds nothing would go on for long in a large picture.
+                var (exitCode, printed, errors) = Run("dmtxread", ["--stop-after=1", "--unicode", "--gs1=29", "--milliseconds=20000", size, picture]);
+                if (exitCode is not (0 or 1) || errors.Length > 0) throw new InvalidOperationException($"dmtxread ended with code {exitCode}. It printed: {errors}");
+                if (exitCode == 0) return printed;
+            }
+            return null;
+        });
+    }
+
+    /// <summary>The text of a code that <see cref="ReadWithDmtx"/> read, with its bytes taken as UTF-8 where the code has the mark for it.</summary>
+    public static string? FromDmtx(string? read) => read is ['\u001A', ..] ? Encoding.UTF8.GetString(Encoding.Latin1.GetBytes(read[1..])) : read;
+
+    /// <summary>What a program reads from each picture, given to it as a file.</summary>
+    private static List<string?> EachPicture(IReadOnlyList<byte[]> pictures, Func<string, string?> work) => InFolder(folder =>
+    {
+        var read = new string?[pictures.Count];
+        Parallel.For(0, pictures.Count, new ParallelOptions { MaxDegreeOfParallelism = 4 }, i =>
+        {
+            File.WriteAllBytes(Picture(folder, i), pictures[i]);
+            read[i] = work(Picture(folder, i));
+        });
+        return read.ToList();
+    });
 
     private static string Picture(string folder, int i) => Path.Combine(folder, $"code{i}.png");
 

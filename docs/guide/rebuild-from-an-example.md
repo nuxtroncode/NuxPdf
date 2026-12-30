@@ -47,9 +47,11 @@ look at a picture of the page too. From a picture:
 | The same head or foot on every page | `section.Header`, `section.Footer` |
 | A side bar, a colored band, a frame around the page | The same `Document`, with the bar drawn beneath the text: the program below |
 | Everything at a fixed place: a form, a label, a ticket | `pdf.AddPage()` and [drawing](drawing.md) |
-| A code of bars or squares | Compute it from the value and draw rectangles. Never copy the bars of the example |
+| A code of bars or squares | `AddQrCode`, `AddDataMatrix` or `AddBarcode` with the value from the data: see [Barcodes and QR codes](barcodes.md). Never copy the bars of the example |
 
-Bars of only two widths suggest Code 39, and bars of up to four widths Code 128. Ask when you are not sure.
+A code of squares with a large square in three of its corners is a QR code, and one with a solid line along its left and lower edge a Data Matrix.
+Bars of only two widths suggest Code 39, which NuxPdf does not make. Bars of up to four widths suggest Code 128, or GS1-128 (`BarcodeType.Gs1_128`)
+where numbers in brackets such as `(01)` stand beneath them, or EAN-13 or UPC-A with 13 or 12 digits beneath. Ask when you are not sure.
 
 ```csharp sample=ASideBarUnderATable
 using NuxPdf;

@@ -372,4 +372,4 @@ static void Check(bool holds, string what)
 ## Not supported
 
 What NuxPdf cannot do, an assistant cannot do with it: turning HTML into PDF and reading the text of a PDF are
-among them. See [What NuxPdf does not do](getting-started.md#what-nuxpdf-does-not-do).
+among them. For a list of the invoices you received, give it their numbers and totals as data, such as an export, not as PDFs. See [What NuxPdf does not do](getting-started.md#what-nuxpdf-does-not-do).

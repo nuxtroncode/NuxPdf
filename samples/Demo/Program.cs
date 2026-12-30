@@ -449,7 +449,7 @@ foreach (var name in new[] { "form.pdf", "form-objstm.pdf" })
     g.DrawEllipse(null, PdfColor.Blue, 60, 60, 300, 500);
     var second = pdf.AddPage(PageSize.A4);
     second.Graphics.DrawPage(doc.Render().Pages[0], 50, 50, 300, 424);
-    second.Graphics.DrawBarcode("4006381333931", BarcodeType.Ean13, 380, 60, 120, 60);
+    second.Graphics.DrawBarcode("9521234000013", BarcodeType.Ean13, 380, 60, 120, 60);
     pdf.Pages[0].AddLink(new PdfRect(300, 700, 100, 20), second);
     pdf.Outline.Add("The second page", second);
     pdf.AttachFile("numbers.csv", "item;amount\n1;10\n"u8.ToArray(), "text/csv", PdfAttachmentRelationship.Data, "Numbers", new DateTimeOffset(2027, 1, 13, 9, 30, 0, TimeSpan.Zero));
@@ -547,5 +547,50 @@ foreach (var name in new[] { "form.pdf", "form-objstm.pdf" })
     plants.AddHeaderRow("Plant", "Euros");
     for (int i = 1; i <= 100; i++) plants.AddRow($"Plant {i}", $"{1 + i % 7}.50");
     doc.Save(Path.Combine(output, "21-text-in-columns.pdf"));
+}
+
+// 22. An invoice that a banking app can pay, saved as PDF/UA --------------------------------------
+{
+    var doc = new Document { Title = "Invoice 2027-0042", Language = "en-GB", PdfUA = PdfUALevel.UA1, PageSetup = new PageSetup { Size = PageSize.A4 } };
+    var section = doc.AddSection();
+    section.AddHeading("Invoice 2027-0042");
+    var pay = section.AddSideBySide();
+    pay.AddBox(120).AddQrCode(PaymentCode.Sepa("Example Räder GmbH", "DE89370400440532013000", 1249.50m, reference: PaymentCode.CreditorReference("20270042")), altText: "QR code for the bank transfer");
+    pay.AddBox().AddParagraph("To: Example Räder GmbH\nIBAN: DE89 3704 0044 0532 0130 00\nAmount: EUR 1,249.50\nReference: RF39 2027 0042");
+    doc.Save(Path.Combine(output, "22-payment-code.pdf"));
+    if (doc.Warnings.Count > 0) throw new InvalidOperationException(doc.Warnings[0].Message);
+}
+
+// 23. Labels for goods in trade, with GS1 content, saved as PDF/UA and PDF/A -------------------------
+{
+    // Invented numbers, of the range that GS1 keeps for examples.
+    var doc = new Document { Title = "Labels for goods", Language = "en-GB", PdfUA = PdfUALevel.UA1, PdfA = PdfALevel.A2u, PrintScaling = false };
+    var pallet = doc.AddSection();
+    pallet.PageSetup = new PageSetup { Size = new PageSize(PdfUnit.Mm(148), PdfUnit.Mm(210)), Margins = new Margins(PdfUnit.Mm(6)) };
+    pallet.AddHeading("Example Foods Ltd");
+    pallet.AddParagraph("40 cartons of oat biscuits, best before 31 December 2027");
+    pallet.AddBarcode("(02)09521234000129(15)271231(37)40", BarcodeType.Gs1_128, altText: "Barcode of the product, its date and the number of cartons");
+    pallet.AddBarcode("(00)395212340000004173", BarcodeType.Gs1_128, altText: "Barcode of the number of the pallet");
+    pallet.AddQrCode("(01)09521234000129(17)271231(10)A1234", altText: "QR code of the product, its date and its lot", gs1: true);
+
+    var medicine = doc.AddSection();
+    medicine.PageSetup = new PageSetup { Size = new PageSize(PdfUnit.Mm(105), PdfUnit.Mm(60)), Margins = new Margins(PdfUnit.Mm(6)) };
+    medicine.AddHeading("Exampril 10 mg");
+    var facts = medicine.AddTable();
+    facts.Border = null;
+    facts.AddColumn(PdfUnit.Mm(20));
+    facts.AddColumn();
+    var row = facts.AddRow();
+    row[0].AddDataMatrix("(01)09521234003458(21)K7M2Q9X4T1(17)271231(10)B2217", altText: "Code with the product, serial number, expiry date and lot", gs1: true);
+    row[1].AddParagraph("PC 09521234003458\nSN K7M2Q9X4T1\nEXP 12.2027\nLOT B2217");
+
+    var part = doc.AddSection();
+    part.PageSetup = new PageSetup { Size = new PageSize(PdfUnit.Mm(70), PdfUnit.Mm(45)), Margins = new Margins(PdfUnit.Mm(4)) };
+    part.AddHeading("Bearing 6204");
+    part.AddDataMatrix("BRG-6204-2RS/0815", altText: "Code of the bearing");
+    part.AddDataMatrix("BRG-6204-2RS/0815", altText: "Code of the bearing, low and wide", rectangular: true);
+    byte[] labels = doc.ToArray();
+    File.WriteAllBytes(Path.Combine(output, "23-trade-labels.pdf"), labels);
+    File.WriteAllBytes(Path.Combine(output, "pdfa", "trade-labels-2u.pdf"), labels);
 }
 Console.WriteLine("done");

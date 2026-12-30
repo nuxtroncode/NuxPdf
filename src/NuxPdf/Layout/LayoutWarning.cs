@@ -106,8 +106,8 @@ public enum LayoutWarningKind
     /// </summary>
     ColumnTooNarrow,
     /// <summary>
-    /// A QR code or a barcode is drawn so small that many scanners and phones cannot read it, because the cell, the frame, the page or
-    /// the size it was given is too small for what it holds: the squares of a QR code are narrower than 0.34 mm, the narrowest bar
+    /// A QR code, a Data Matrix or a barcode is drawn so small that many scanners and phones cannot read it, because the cell, the frame, the page or
+    /// the size it was given is too small for what it holds: the squares of a QR code are narrower than 0.34 mm, those of a Data Matrix or the narrowest bar
     /// of a barcode narrower than 0.25 mm (0.264 mm for the number of a product), or its bars lower than 5 mm. It is drawn all the
     /// same. The message has its size and the size it needs. A code on a page whose margins, header and footer leave no height at all
     /// is listed too, with a message that says so. Given once for a code, on the first page it is on.
@@ -161,6 +161,13 @@ public enum LayoutWarningKind
     /// <see cref="Document.Language"/> was not set. Given once, on page 1.
     /// </summary>
     NoHyphenation = 20,
+    /// <summary>
+    /// A QR code or a Data Matrix was given GS1 content, such as "(01)09521234000129(10)A1234", without <c>gs1: true</c>, or a
+    /// barcode of the kind <see cref="BarcodeType.Code128"/> was, where <see cref="BarcodeType.Gs1_128"/> is the one for it. So it holds that as plain text, with the brackets, and scanners in shops,
+    /// warehouses and pharmacies do not understand it. Only a text is listed that begins with (00), (01) or (02) or with two identifiers, each with a value that is right for it. Given once for a code, on the first page it is on.
+    /// <see cref="LayoutWarning.Source"/> is the <see cref="QrCodeBlock"/>, the <see cref="DataMatrixBlock"/> or the <see cref="BarcodeBlock"/>.
+    /// </summary>
+    Gs1ContentAsText = 21,
 }
 
 /// <summary>
@@ -205,7 +212,8 @@ public sealed class LayoutWarning : IEquatable<LayoutWarning>
     /// <see cref="LayoutWarningKind.ColumnTooNarrow"/> it is the <see cref="Table"/>, or the <see cref="SideBySide"/> where it is about boxes, or the <see cref="TextColumns"/>, for
     /// <see cref="LayoutWarningKind.HeaderOrFooterTooTall"/> the <see cref="Section"/>, for
     /// <see cref="LayoutWarningKind.TextFrameTooSmall"/> the <see cref="TextFrame"/>, for
-    /// <see cref="LayoutWarningKind.BarcodeTooSmall"/> the <see cref="QrCodeBlock"/> or the <see cref="BarcodeBlock"/>, for
+    /// <see cref="LayoutWarningKind.BarcodeTooSmall"/> the <see cref="QrCodeBlock"/>, the <see cref="DataMatrixBlock"/> or the <see cref="BarcodeBlock"/>, for
+    /// <see cref="LayoutWarningKind.Gs1ContentAsText"/> the <see cref="QrCodeBlock"/>, the <see cref="DataMatrixBlock"/> or the <see cref="BarcodeBlock"/>, for
     /// <see cref="LayoutWarningKind.ChartIncomplete"/> the <see cref="Chart"/>, for
     /// <see cref="LayoutWarningKind.ImageIncomplete"/> the <see cref="ImageBlock"/>, for
     /// <see cref="LayoutWarningKind.MarkdownLeftOut"/> the <see cref="BlockContainer"/> that the text was added to, for

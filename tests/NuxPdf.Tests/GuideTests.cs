@@ -147,8 +147,6 @@ public static class GuideTests
         body.AddHeading("Chapter 2");
         File.WriteAllBytes(Path.Combine(folder, "chapters.pdf"), chapters.Render().ToArray());
         File.WriteAllText(Path.Combine(folder, "members.json"), Members);
-        // Made up for the words of the sample, and for no others.
-        File.WriteAllText(Path.Combine(folder, "hyphenation-en.txt"), "main1te1nance respon1si bi1cy agree1ment docu1men1ta re1place1ment");
         File.WriteAllText(Path.Combine(folder, "upload.pdf"), "This is a text file that somebody named upload.pdf.");
         // A PNG file of a hundred bytes whose header claims 30,000 by 30,000 pixels, and a font with eleven
         // bytes of its kerning overwritten (a sample of the code review behind NUXPDF-28).
@@ -907,13 +905,15 @@ public static class GuideTests
             True(ContentOf(page).Contains("0.2126"), "italic is the regular face, slanted");
         },
         ["AFontFromItsFiles"] = run => Equal(2, Count(run.Open("font-files.pdf").Pages.Single(), "Font"), "the regular and the bold file"),
-        ["QrCodeForAPayment"] = run =>
+        ["SepaCode"] = run =>
         {
-            Equal("", run.Printed["QrCodeForAPayment"], "warnings;");
+            Equal("", run.Printed["SepaCode"], "warnings;");
             var code = WhiteSquares(run.Open("invoice-with-code.pdf").Pages.Single()).Single();
             Close(PdfUnit.Mm(38), code.Width, 0.01, "the width of the code");
             Equal("BCD\n002\n1\nSCT\n\nExample Cycles GmbH\nDE89370400440532013000\nEUR1249.50\n\n\nInvoice 2027-0042", TextsOfCodes(run, "invoice-with-code.pdf", code));
         },
+        ["PaymentReference"] = run => Equal("RF3920270042\nThe check digits of the IBAN \"DE89370400440532013001\" do not match the rest, so a letter or a digit in it is wrong. Copy it again from the bank. (Parameter 'iban')\n",
+            run.Printed["PaymentReference"]),
         ["BarcodesInATable"] = run =>
         {
             Equal("", run.Printed["BarcodesInATable"], "warnings;");
@@ -921,7 +921,24 @@ public static class GuideTests
             Equal(4, codes.Count, "two codes in each row");
             Close(113 * 3 * 72 / 203.0, codes[0].Width, 0.01, "a barcode has its usual width in its column");
             Close(29 * 1.92, codes[1].Width, 0.01, "a QR code has its usual width too");
-            Equal("4006381333931|SHELF:A-07|4006381333948|SHELF:C-12", TextsOfCodes(run, "stock.pdf", [.. codes]));
+            Equal("9521234000013|SHELF:A-07|9521234000020|SHELF:C-12", TextsOfCodes(run, "stock.pdf", [.. codes]));
+        },
+        ["ALabelForAPallet"] = run =>
+        {
+            Equal("", run.Printed["ALabelForAPallet"], "warnings;");
+            var codes = WhiteSquares(run.Open("pallet-label.pdf").Pages.Single());
+            Equal(2, codes.Count, "barcodes;");
+            // With 0.5 mm for the narrowest bar, which is what GS1 asks for, and 88 mm for the number of the pallet, as the page says.
+            Close(new NuxPdf.Layout.BarcodeBlock("(00)395212340000004173", BarcodeType.Gs1_128).Bars.Width * 4 * 72 / 203.0, codes[1].Width, 0.01, "the usual width");
+            Close(PdfUnit.Mm(88), codes[1].Width, PdfUnit.Mm(0.5), "88 mm");
+            Equal("02095212340001291527123137" + "40|00395212340000004173", TextsOfCodes(run, "pallet-label.pdf", [.. codes]));
+        },
+        ["AMedicineBoxAndAPart"] = run =>
+        {
+            Equal("", run.Printed["AMedicineBoxAndAPart"], "warnings;");
+            var codes = WhiteSquares(run.Open("small-labels.pdf").Pages.Single());
+            Equal(3, codes.Count, "codes;");
+            Equal("\u001D010952123400345821K7M2Q9X4T1\u001D1727123110B2217|BRG-6204-2RS/0815|BRG-6204-2RS/0815", TextsOfCodes(run, "small-labels.pdf", [.. codes]));
         },
         ["MonthlySalesAsBars"] = run =>
         {

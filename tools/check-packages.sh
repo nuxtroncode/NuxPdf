@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Checks what the three NuGet packages declare and contain, so a packaging mistake fails the build.
+# Checks what the four NuGet packages declare and contain, so a packaging mistake fails the build.
 #   tools/check-packages.sh <folder holding the packages> [--version <version>] [--commit <commit>] [--repository <folder>]
-# The folder holds the three packages and their three symbols packages, and nothing else.
+# The folder holds the four packages and their four symbols packages, and nothing else.
 # --version     the version all packages must have, for example 1.2.3 for the tag v1.2.3.
 # --commit      the full hash of the commit the packages must have been built from by CI: each
 #               package records it, and the source links in its symbols lead to the files of that
@@ -20,7 +20,7 @@
 # nothing else. This script builds the program when it is first needed; that takes dotnet, which
 # every job that runs this has, and fetches nothing.
 #
-# The documentation files in the packages NuxPdf and NuxPdf.Signing have to describe what a program can use, all of it and
+# The documentation files in the packages NuxPdf, NuxPdf.Signing and NuxPdf.Hyphenation have to describe what a program can use, all of it and
 # nothing else: tools/PublicDescriptions writes it so in the build, and this looks at the result.
 #
 # This finds mistakes in how the packages were built, and files that were changed afterwards in

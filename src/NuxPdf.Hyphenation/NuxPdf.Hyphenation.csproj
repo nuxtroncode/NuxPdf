@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- One build, which .NET 11 takes too, with the build of NuxPdf for .NET 11: what the two have inside is the same. -->
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>13</LangVersion>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- As in NuxPdf: everything public has a description. -->
+    <WarningsAsErrors>$(WarningsAsErrors);CS1591</WarningsAsErrors>
+    <!-- The class is where the classes it is used with are. -->
+    <RootNamespace>NuxPdf.Layout</RootNamespace>
+    <PackageId>NuxPdf.Hyphenation</PackageId>
+    <Description>Hyphenation patterns for NuxPdf, for .NET 10 and .NET 11: words are divided at the end of a line in German, English (British and American), French, Spanish, Italian, Portuguese, Polish, Danish and Norwegian. An addition to NuxPdf, which works without it.</Description>
+    <!-- The patterns are under licences of their makers, two of them without a standard name. NuGet takes a name or a file, so it is one file with all of them. -->
+    <PackageLicenseFile>LICENSE</PackageLicenseFile>
+    <Copyright>Patterns: Copyright of their makers; see the licence texts. Code: Copyright (c) 2026 Nuxtron.</Copyright>
+    <PackageTags>pdf;hyphenation;hyphenation-patterns;nuxpdf</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Whole files, compressed, each with the notice of its makers at its top. The licences are in the assembly as text too, as a program is shipped with it and not with the package. -->
+    <EmbeddedResource Include="patterns/*.tex.gz" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="LICENSE" LogicalName="LICENSE" />
+    <!-- In place of the licence of the code alone, which every other package has under this name. -->
+    <None Remove="$(MSBuildThisFileDirectory)../../LICENSE" />
+    <None Include="LICENSE" Pack="true" PackagePath="/" />
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <None Include="patterns/licenses/*.txt" Pack="true" PackagePath="licenses/" />
+    <ProjectReference Include="../NuxPdf/NuxPdf.csproj" />
+  </ItemGroup>
+  <Import Project="../Packages.targets" />
+</Project>

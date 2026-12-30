@@ -15,7 +15,8 @@
   <ItemGroup>
     <ProjectReference Include="../../src/NuxPdf/NuxPdf.csproj" />
     <ProjectReference Include="../../src/NuxPdf.Signing/NuxPdf.Signing.csproj" />
+    <ProjectReference Include="../../src/NuxPdf.Hyphenation/NuxPdf.Hyphenation.csproj" />
     <!-- All of the libraries is compiled and checked, not only what the program uses. -->
-    <TrimmerRootAssembly Include="NuxPdf;NuxPdf.Signing;NuxPdf.Fonts" />
+    <TrimmerRootAssembly Include="NuxPdf;NuxPdf.Signing;NuxPdf.Hyphenation;NuxPdf.Fonts" />
   </ItemGroup>
 </Project>

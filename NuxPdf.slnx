@@ -5,6 +5,7 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/NuxPdf.Fonts/NuxPdf.Fonts.csproj" />
+    <Project Path="src/NuxPdf.Hyphenation/NuxPdf.Hyphenation.csproj" />
     <Project Path="src/NuxPdf.Signing/NuxPdf.Signing.csproj" />
     <Project Path="src/NuxPdf/NuxPdf.csproj" />
   </Folder>

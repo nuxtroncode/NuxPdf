@@ -1,11 +1,14 @@
-# Everything that a program can use of the packages NuxPdf, NuxPdf.Signing and NuxPdf.Fonts: one type, member or value a line, sorted.
+# Everything that a program can use of the packages NuxPdf, NuxPdf.Signing, NuxPdf.Hyphenation and NuxPdf.Fonts: one type, member or value a line, sorted.
 # NuxPdf.Fonts holds the built-in fonts for NuxPdf, and has nothing a program can use.
 # [Experimental] at the end of a line: the name can change in any version. [Obsolete]: it will go.
 # A test fails when this list and the code differ. To write the list anew: run the tests once with NUXPDF_UPDATE_API=1.
 NuxPdf.BarcodeType.Code128 = 0
 NuxPdf.BarcodeType.Ean13 = 1
+NuxPdf.BarcodeType.Gs1_128 = 3
 NuxPdf.BarcodeType.UpcA = 2
 NuxPdf.BarcodeType: enum of int, in NuxPdf
+NuxPdf.Gs1Content.Of(params ValueTuple<string, string>[] values): static string
+NuxPdf.Gs1Content: static class, in NuxPdf
 NuxPdf.InvoiceProfile.Basic = 2
 NuxPdf.InvoiceProfile.BasicWL = 1
 NuxPdf.InvoiceProfile.EN16931 = 3
@@ -30,6 +33,7 @@ NuxPdf.Layout.BlockContainer.AddBarChart<T>(string? title, IEnumerable<T> items,
 NuxPdf.Layout.BlockContainer.AddBarcode(string value, BarcodeType type = BarcodeType.Code128, double? width = null, double? height = null, string? altText = null, bool showText = true): BarcodeBlock
 NuxPdf.Layout.BlockContainer.AddBullet(string text, int level = 0): Paragraph
 NuxPdf.Layout.BlockContainer.AddCheckBox(string name, string? label = null): CheckBox
+NuxPdf.Layout.BlockContainer.AddDataMatrix(string text, double? width = null, string? altText = null, bool gs1 = false, bool rectangular = false): DataMatrixBlock
 NuxPdf.Layout.BlockContainer.AddDropDown(string name, IEnumerable<string> options, string? label = null): DropDown
 NuxPdf.Layout.BlockContainer.AddGanttChart<T>(string? title, IEnumerable<T> items, Func<T, object?> label, Func<T, object?> start, Func<T, object?> end, Func<T, bool>? milestone = null, double? width = null, double? height = null): Chart
 NuxPdf.Layout.BlockContainer.AddHeading(string text, int level = 1): Paragraph
@@ -47,7 +51,8 @@ NuxPdf.Layout.BlockContainer.AddParagraph(string text, ParagraphStyle style): Pa
 NuxPdf.Layout.BlockContainer.AddParagraph(string text, string style): Paragraph
 NuxPdf.Layout.BlockContainer.AddPieChart<T>(string? title, IEnumerable<T> items, Func<T, object?> label, Func<T, object?> value, double? width = null, double? height = null): Chart<T>
 NuxPdf.Layout.BlockContainer.AddProgressBar(object? value, object? goal, double? width = null, double? height = null): Chart
-NuxPdf.Layout.BlockContainer.AddQrCode(string text, double? width = null, string? altText = null, QrErrorCorrection errorCorrection = QrErrorCorrection.Medium): QrCodeBlock
+NuxPdf.Layout.BlockContainer.AddQrCode(string text, double? width = null, string? altText = null, QrErrorCorrection errorCorrection = QrErrorCorrection.Medium, bool gs1 = false): QrCodeBlock
+NuxPdf.Layout.BlockContainer.AddQrCode(string text, double? width, string? altText, QrErrorCorrection errorCorrection): QrCodeBlock
 NuxPdf.Layout.BlockContainer.AddRadioButton(string name, string value, string? label = null): RadioButton
 NuxPdf.Layout.BlockContainer.AddSideBySide(): SideBySide
 NuxPdf.Layout.BlockContainer.AddSpacer(double height): Spacer
@@ -112,6 +117,16 @@ NuxPdf.Layout.Chart<T>: sealed class : Chart, in NuxPdf
 NuxPdf.Layout.CheckBox.IsChecked: bool { get; set; }
 NuxPdf.Layout.CheckBox.new(string name)
 NuxPdf.Layout.CheckBox: sealed class : FormField, in NuxPdf
+NuxPdf.Layout.DataMatrixBlock.Alignment: TextAlignment { get; set; }
+NuxPdf.Layout.DataMatrixBlock.AltText: string? { get; set; }
+NuxPdf.Layout.DataMatrixBlock.Gs1: bool { get; }
+NuxPdf.Layout.DataMatrixBlock.Rectangular: bool { get; }
+NuxPdf.Layout.DataMatrixBlock.SpaceAfter: double { get; set; }
+NuxPdf.Layout.DataMatrixBlock.SpaceBefore: double { get; set; }
+NuxPdf.Layout.DataMatrixBlock.Text: string { get; }
+NuxPdf.Layout.DataMatrixBlock.Width: double? { get; set; }
+NuxPdf.Layout.DataMatrixBlock.new(string text, bool gs1 = false, bool rectangular = false)
+NuxPdf.Layout.DataMatrixBlock: sealed class : Block, in NuxPdf
 NuxPdf.Layout.Document.AddSection(): Section
 NuxPdf.Layout.Document.Author: string? { get; set; }
 NuxPdf.Layout.Document.Font: PdfFontFamily { get; set; }
@@ -180,6 +195,8 @@ NuxPdf.Layout.ImageBlock.SpaceBefore: double { get; set; }
 NuxPdf.Layout.ImageBlock.Width: double? { get; set; }
 NuxPdf.Layout.ImageBlock.new(PdfImage image)
 NuxPdf.Layout.ImageBlock: sealed class : Block, in NuxPdf
+NuxPdf.Layout.LanguagePatterns.For(string language): static HyphenationPatterns
+NuxPdf.Layout.LanguagePatterns: static class, in NuxPdf.Hyphenation
 NuxPdf.Layout.LayoutBox.Bounds: PdfRect { get; }
 NuxPdf.Layout.LayoutBox.Details: string { get; }
 NuxPdf.Layout.LayoutBox.FirstPage: int { get; }
@@ -210,6 +227,7 @@ NuxPdf.Layout.LayoutWarningKind.ContentClipped = 0
 NuxPdf.Layout.LayoutWarningKind.DuplicateBookmark = 7
 NuxPdf.Layout.LayoutWarningKind.DuplicateFieldName = 13
 NuxPdf.Layout.LayoutWarningKind.FootnoteOnLaterPage = 14
+NuxPdf.Layout.LayoutWarningKind.Gs1ContentAsText = 21
 NuxPdf.Layout.LayoutWarningKind.HeaderOrFooterTooTall = 5
 NuxPdf.Layout.LayoutWarningKind.ImageIncomplete = 18
 NuxPdf.Layout.LayoutWarningKind.KeepTogetherDivided = 17
@@ -347,12 +365,14 @@ NuxPdf.Layout.ParagraphStyleCollection: sealed class : IEnumerable, IEnumerable<
 NuxPdf.Layout.QrCodeBlock.Alignment: TextAlignment { get; set; }
 NuxPdf.Layout.QrCodeBlock.AltText: string? { get; set; }
 NuxPdf.Layout.QrCodeBlock.ErrorCorrection: QrErrorCorrection { get; set; }
+NuxPdf.Layout.QrCodeBlock.Gs1: bool { get; }
 NuxPdf.Layout.QrCodeBlock.QuietZone: bool { get; set; }
 NuxPdf.Layout.QrCodeBlock.SpaceAfter: double { get; set; }
 NuxPdf.Layout.QrCodeBlock.SpaceBefore: double { get; set; }
 NuxPdf.Layout.QrCodeBlock.Text: string { get; }
 NuxPdf.Layout.QrCodeBlock.Width: double? { get; set; }
-NuxPdf.Layout.QrCodeBlock.new(string text, QrErrorCorrection errorCorrection = QrErrorCorrection.Medium)
+NuxPdf.Layout.QrCodeBlock.new(string text, QrErrorCorrection errorCorrection = QrErrorCorrection.Medium, bool gs1 = false)
+NuxPdf.Layout.QrCodeBlock.new(string text, QrErrorCorrection errorCorrection)
 NuxPdf.Layout.QrCodeBlock: sealed class : Block, in NuxPdf
 NuxPdf.Layout.RadioButton.IsChecked: bool { get; set; }
 NuxPdf.Layout.RadioButton.Value: string { get; }
@@ -468,11 +488,13 @@ NuxPdf.Layout.TextField.Value: string? { get; set; }
 NuxPdf.Layout.TextField.new(string name)
 NuxPdf.Layout.TextField: sealed class : FormField, in NuxPdf
 NuxPdf.Layout.TextFrame.AddBarcode(string value, BarcodeType type = BarcodeType.Code128, double? width = null, double? height = null, string? altText = null, bool showText = true): BarcodeBlock
+NuxPdf.Layout.TextFrame.AddDataMatrix(string text, double? width = null, string? altText = null, bool gs1 = false, bool rectangular = false): DataMatrixBlock
 NuxPdf.Layout.TextFrame.AddImage(PdfImage image, double? width = null, string? altText = null): ImageBlock
 NuxPdf.Layout.TextFrame.AddParagraph(string text = ""): Paragraph
 NuxPdf.Layout.TextFrame.AddParagraph(string text, ParagraphStyle style): Paragraph
 NuxPdf.Layout.TextFrame.AddParagraph(string text, string style): Paragraph
-NuxPdf.Layout.TextFrame.AddQrCode(string text, double? width = null, string? altText = null, QrErrorCorrection errorCorrection = QrErrorCorrection.Medium): QrCodeBlock
+NuxPdf.Layout.TextFrame.AddQrCode(string text, double? width = null, string? altText = null, QrErrorCorrection errorCorrection = QrErrorCorrection.Medium, bool gs1 = false): QrCodeBlock
+NuxPdf.Layout.TextFrame.AddQrCode(string text, double? width, string? altText, QrErrorCorrection errorCorrection): QrCodeBlock
 NuxPdf.Layout.TextFrame.AddTable(): Table
 NuxPdf.Layout.TextFrame.AddTable<T>(CultureInfo culture): Table<T>
 NuxPdf.Layout.TextFrame.Background: PdfColor? { get; set; }
@@ -586,6 +608,9 @@ NuxPdf.PageSize.new(double Width, double Height)
 NuxPdf.PageSize.op_Equality(PageSize left, PageSize right): static bool
 NuxPdf.PageSize.op_Inequality(PageSize left, PageSize right): static bool
 NuxPdf.PageSize: readonly struct : IEquatable<PageSize>, in NuxPdf
+NuxPdf.PaymentCode.CreditorReference(string number): static string
+NuxPdf.PaymentCode.Sepa(string name, string iban, decimal? amount, string? message = null, string? reference = null, string? bic = null): static string
+NuxPdf.PaymentCode: static class, in NuxPdf
 NuxPdf.PdfALevel.A2u = 1
 NuxPdf.PdfALevel.A3u = 2
 NuxPdf.PdfALevel.None = 0
@@ -793,6 +818,7 @@ NuxPdf.PdfGraphics.ClipRectangle(double x, double y, double width, double height
 NuxPdf.PdfGraphics.Dispose(): void
 NuxPdf.PdfGraphics.DrawBarcode(string value, BarcodeType type, double x, double y, double width, double height, bool showText = true): void
 NuxPdf.PdfGraphics.DrawChart(Chart chart, double x, double y, double width, double height, PdfFontFamily? font = null): void
+NuxPdf.PdfGraphics.DrawDataMatrix(string text, double x, double y, double width, bool gs1 = false, bool rectangular = false): void
 NuxPdf.PdfGraphics.DrawEllipse(PdfPen? pen, PdfColor? fill, double x, double y, double width, double height): void
 NuxPdf.PdfGraphics.DrawImage(PdfImage image, double x, double y, double width): double
 NuxPdf.PdfGraphics.DrawImage(PdfImage image, double x, double y, double width, double height): void
@@ -801,7 +827,8 @@ NuxPdf.PdfGraphics.DrawPage(PdfPage page, double x, double y, double width): dou
 NuxPdf.PdfGraphics.DrawPage(PdfPage page, double x, double y, double width, double height): void
 NuxPdf.PdfGraphics.DrawPath(PdfPen? pen, PdfColor? fill, Action<PdfPathBuilder> build): void
 NuxPdf.PdfGraphics.DrawPolygon(PdfPen? pen, PdfColor? fill, params ValueTuple<double, double>[] points): void
-NuxPdf.PdfGraphics.DrawQrCode(string text, double x, double y, double width, QrErrorCorrection errorCorrection = QrErrorCorrection.Medium): void
+NuxPdf.PdfGraphics.DrawQrCode(string text, double x, double y, double width, QrErrorCorrection errorCorrection = QrErrorCorrection.Medium, bool gs1 = false): void
+NuxPdf.PdfGraphics.DrawQrCode(string text, double x, double y, double width, QrErrorCorrection errorCorrection): void
 NuxPdf.PdfGraphics.DrawRectangle(PdfPen? pen, PdfColor? fill, PdfRect bounds): void
 NuxPdf.PdfGraphics.DrawRectangle(PdfPen? pen, PdfColor? fill, double x, double y, double width, double height): void
 NuxPdf.PdfGraphics.DrawRoundedRectangle(PdfPen? pen, PdfColor? fill, double x, double y, double width, double height, double radius): void
@@ -983,6 +1010,7 @@ NuxPdf.PdfWarningKind.EntryLost = 25
 NuxPdf.PdfWarningKind.FieldNotDrawn = 22
 NuxPdf.PdfWarningKind.FieldValueCut = 20
 NuxPdf.PdfWarningKind.FieldValueNotAllowed = 23
+NuxPdf.PdfWarningKind.Gs1ContentAsText = 31
 NuxPdf.PdfWarningKind.HeaderMisplaced = 0
 NuxPdf.PdfWarningKind.ImageIncomplete = 30
 NuxPdf.PdfWarningKind.LastSaveNotRead = 3
