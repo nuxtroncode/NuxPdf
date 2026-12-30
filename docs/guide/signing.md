@@ -102,9 +102,9 @@ Check that the text of the last page ends above the box: neither the frame nor t
 ## Places for others to sign, and a time stamp
 
 `AddSignatureField` makes an empty signature field, as a form has. Somebody signs in it later, with this package or in a viewer that can sign.
-`TimeStamp` has a time stamp server vouch for the time of the signature.
+`Timestamp` has a time stamp server vouch for the time of the signature.
 
-```csharp sample=SignInFieldsWithATimeStamp
+```csharp sample=SignInFieldsWithATimestamp
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using NuxPdf;
@@ -129,14 +129,14 @@ doc.Save("lease.pdf");
 
 // 2. Each signs in a field, found by its name, in any order.
 using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20), MaxResponseContentBufferSize = 100_000 };
-var signer = new PdfSigner(anna) { FieldName = "landlord", TimeStamp = GetTimeStamp };
+var signer = new PdfSigner(anna) { FieldName = "landlord", Timestamp = GetTimestamp };
 File.WriteAllBytes("lease-1.pdf", await signer.SignAsync(File.ReadAllBytes("lease.pdf")));
 
-signer = new PdfSigner(ben) { FieldName = "tenant", TimeStamp = GetTimeStamp };
+signer = new PdfSigner(ben) { FieldName = "tenant", Timestamp = GetTimestamp };
 File.WriteAllBytes("lease-2.pdf", await signer.SignAsync(File.ReadAllBytes("lease-1.pdf")));
 
 // Sends the question to the time stamp server and returns the answer. NuxPdf checks it.
-async Task<byte[]> GetTimeStamp(ReadOnlyMemory<byte> question, CancellationToken cancel)
+async Task<byte[]> GetTimestamp(ReadOnlyMemory<byte> question, CancellationToken cancel)
 {
     using var body = new ReadOnlyMemoryContent(question);
     body.Headers.ContentType = new("application/timestamp-query");
@@ -305,7 +305,7 @@ certificate choose P-256, or RSA with 3,072 bits: European guidance phases out s
 | The certificate has run out or is for something else, its file holds the private key of another one, or the function returned a wrong signature | `InvalidOperationException` | The message says which. |
 | What came back as the time stamp does not fit, is too long, or is a web page | `InvalidOperationException` | The message says what is wrong. Check the address, the type `application/timestamp-query`, and the clock of your computer. |
 | The time stamp server does not answer | What your function throws, such as `HttpRequestException` | No file was made. Try again later, or decide to sign without a time stamp. |
-| `Sign` is called with a `TimeStamp` or with a key that is elsewhere | `InvalidOperationException` | Call `SignAsync`. |
+| `Sign` is called with a `Timestamp` or with a key that is elsewhere | `InvalidOperationException` | Call `SignAsync`. |
 | Two signature fields have one name, or one object is added at two places | `InvalidOperationException` | Give each field an object and a name of its own. |
 | The card or the store that holds the key failed, or would have to ask for a PIN | `CryptographicException` | See "with a key that is elsewhere" above. |
 | `NuxPdf` and `NuxPdf.Signing` have different versions | `InvalidOperationException`, from the constructor | Give both the same version in the project. |

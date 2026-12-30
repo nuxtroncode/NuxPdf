@@ -223,7 +223,7 @@ public static class ExistingPdfSamples
         foreach (string name in new[] { "chapters.pdf", "a.pdf" })
         {
             // One bookmark with the name of the file, and those of the file beneath it.
-            merged.ImportPages(PdfDocument.Open(name), new PdfImportOptions { BookmarkTitle = Path.GetFileNameWithoutExtension(name) });
+            merged.ImportPages(PdfDocument.Open(name), new PdfImportOptions { OutlineTitle = Path.GetFileNameWithoutExtension(name) });
         }
         merged.Save("merged-with-bookmarks.pdf");
         #endregion

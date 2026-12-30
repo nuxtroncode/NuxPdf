@@ -318,7 +318,6 @@ internal sealed partial class SvgReader
             case "font-size-adjust": if (word != "none") s.Note(name, "letters whose size is that of another font (font-size-adjust)", Where.Text); break;
             case "direction":
                 s.FromRight = One("ltr", "rtl") == 1;
-                if (s.FromRight) s.Note(name, "the order of what is written from the right to the left with other text in it (direction)", Where.Text);
                 break;
             case "unicode-bidi": if (word is not ("normal" or "embed" or "isolate")) s.Note(name, "the order of what is written in both directions (unicode-bidi)", Where.Text); break;
             case "text-shadow": if (word != "none") s.Note(name, "the shadow of letters (text-shadow)", Where.Text); break;

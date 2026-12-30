@@ -113,9 +113,9 @@ public static class SigningSamples
         #endregion
     }
 
-    public static async Task SignInFieldsWithATimeStamp()
+    public static async Task SignInFieldsWithATimestamp()
     {
-        #region Sample: SignInFieldsWithATimeStamp
+        #region Sample: SignInFieldsWithATimestamp
         // Certificates made up here, to try it with. Real ones come from an issuer.
         using var anna = MadeUp("Anna Example");
         using var ben = MadeUp("Ben Example");
@@ -134,14 +134,14 @@ public static class SigningSamples
 
         // 2. Each signs in a field, found by its name, in any order.
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20), MaxResponseContentBufferSize = 100_000 };
-        var signer = new PdfSigner(anna) { FieldName = "landlord", TimeStamp = GetTimeStamp };
+        var signer = new PdfSigner(anna) { FieldName = "landlord", Timestamp = GetTimestamp };
         File.WriteAllBytes("lease-1.pdf", await signer.SignAsync(File.ReadAllBytes("lease.pdf")));
 
-        signer = new PdfSigner(ben) { FieldName = "tenant", TimeStamp = GetTimeStamp };
+        signer = new PdfSigner(ben) { FieldName = "tenant", Timestamp = GetTimestamp };
         File.WriteAllBytes("lease-2.pdf", await signer.SignAsync(File.ReadAllBytes("lease-1.pdf")));
 
         // Sends the question to the time stamp server and returns the answer. NuxPdf checks it.
-        async Task<byte[]> GetTimeStamp(ReadOnlyMemory<byte> question, CancellationToken cancel)
+        async Task<byte[]> GetTimestamp(ReadOnlyMemory<byte> question, CancellationToken cancel)
         {
             using var body = new ReadOnlyMemoryContent(question);
             body.Headers.ContentType = new("application/timestamp-query");

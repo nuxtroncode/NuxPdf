@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
+using NuxPdf.Fonts;
 using NuxPdf.Objects;
 // The options that were read of choice fields, by the array of the file that has them (/Opt).
 using OptionLists = System.Collections.Generic.Dictionary<NuxPdf.Objects.PdfArray, NuxPdf.OptionList>;
@@ -1141,7 +1142,10 @@ public sealed class PdfFormField
         ?? Line().Select(PdfForm.OwnAppearance).FirstOrDefault(v => v is not null) as PdfString ?? _form.Dictionary.Get("DA") as PdfString;
 
     /// <summary>The alignment of the text of a place of the field, from where its default appearance comes too.</summary>
-    private int QuaddingOf(PdfDictionary widget) => (widget.Get("Q") as PdfNumber ?? Inherited("Q") as PdfNumber)?.AsInt ?? _form.Dictionary.GetInt("Q");
+    private int QuaddingOf(PdfDictionary widget) => QuaddingGiven(widget) ?? 0;
+
+    /// <summary>Where the file says that the text stands, or null where it says nothing.</summary>
+    private int? QuaddingGiven(PdfDictionary widget) => (widget.Get("Q") as PdfNumber ?? Inherited("Q") as PdfNumber ?? _form.Dictionary.Get("Q") as PdfNumber)?.AsInt;
 
     /// <summary>Whether a widget that was emptied has only its background and border drawn: a drop-down, one with boxes for characters, a turned one.</summary>
     private bool BareWhenEmpty(PdfDictionary widget) => Type == PdfFieldType.Choice
@@ -1822,8 +1826,8 @@ public sealed class PdfFormField
         // Every character that is drawn needs a code in the font. The lines of a field of several lines are laid out as
         // a paragraph is, so there the characters that only steer where a line breaks are drawn as a paragraph draws them,
         // and a soft hyphen needs the code of the hyphen that is drawn where a line breaks at it. A built-in font draws
-        // one character after the other from the left: text from right to left and marks placed on the character before
-        // are refused first, as the font has glyphs for some of them, Hebrew among them.
+        // one character after the other: letters that join and marks placed on the character before are refused first, as
+        // the font has glyphs for some of them.
         bool Certain(string drawn, out string? reason)
         {
             // Drawn in a built-in font only after Plan found the same text certain in the same font.
@@ -1863,12 +1867,18 @@ public sealed class PdfFormField
         shown = LineEnds(shown, multiline ? '\n' : ' ');
         int quadding = QuaddingOf(widget);
         CombPlaces? places = null;
+        // Text that begins at the right stands there, unless the file says where it stands.
+        bool turns = Bidi.Needs(shown);
+        int fromRight = turns ? PdfGraphics.DirectionOf(shown) : 0;
+        if (fromRight == 1) quadding = QuaddingGiven(widget) ?? 2;
         if (boxes is not null && (places = PlacesOf(boxes, shown, w, quadding, out why)) is null) return null;
         // A letter and its marks are drawn as one character where the font that draws the field has it. In a comb they stay
         // apart: whether the two take one box or two is not said anywhere.
         string Drawable(string value) => boxes is null ? f.Face.Joined(value) : value;
         while (!list && !Certain(Drawable(shown), out why)) if (!TakeOver(ref why)) return null;
         if (!list) shown = Drawable(shown);
+        // Each box has a character of the text as it is seen.
+        if (turns && places is not null) shown = AsSeen(shown, fromRight);
 
         if (places is not null && shown.EnumerateRunes().Select(rune => rune.Value).FirstOrDefault(c => f.Face.Printable(c) < 0, -1) is >= 0 and var unseen)
         {
@@ -1975,7 +1985,7 @@ public sealed class PdfFormField
             {
                 double widest = lines.Max(measure.MeasureWidth);
                 if (border > 1) beside = Math.Clamp((w - widest) / 2, 2, border + 1);
-                double start = StartOfLine(quadding, w, beside, widest);
+                double start = StartOfLine(quadding, w, textEnd, beside, widest);
                 sides = Math.Min(start, w - start - widest) - Apart;
             }
             else
@@ -1997,7 +2007,18 @@ public sealed class PdfFormField
         sb.Append("BT ").Append(f.Operators(size)).Append(' ');
         void Show(string line, double y, bool ofValue = true)
         {
-            double end = ShowLine(sb, f, size, quadding, w, beside, line, y);
+            double end;
+            if (Bidi.Needs(line))
+            {
+                bool right = (list ? PdfGraphics.DirectionOf(line) : fromRight) == 1;
+                double wide = new PdfFont(f.Face, size).MeasureWidth(line);
+                int stands = list && right ? QuaddingGiven(widget) ?? 2 : quadding;
+                // What has no room is cut where the text ends: at the left where it begins at the right. A drop-down has its arrow there.
+                double x = right ? Math.Min(textEnd - 2, stands switch { 1 => (w + wide) / 2, 2 => textEnd - beside, _ => beside + wide }) - wide : StartOfLine(stands, w, textEnd, beside, wide);
+                ShowText(sb, f, AsSeen(line, right ? 1 : 0), x, y);
+                end = right ? textEnd - x : x + wide;
+            }
+            else end = ShowLine(sb, f, size, quadding, w, textEnd, beside, line, y);
             if (ofValue && !IsCut) IsCut = CutOff(f, size, line, end, y, textEnd, h, edge);
         }
         // Of a list, only the chosen options are its value: that others are cut, or are further up or down, loses nothing.
@@ -2361,8 +2382,8 @@ public sealed class PdfFormField
     }
 
     /// <summary>
-    /// Why a built-in font does not draw a text as the field shows it, or null where it does, in one pass over it. Text
-    /// from right to left, and a mark placed on the character before, are what refuse it first. Else the first character
+    /// Why a built-in font does not draw a text as the field shows it, or null where it does, in one pass over it. Letters
+    /// that join, and a mark placed on the character before, are what refuse it first. Else the first character
     /// that is not drawn does: a control character, which the own font would not draw either; a byte order mark on one
     /// line, which the own font refuses there too and drops where lines are laid out; U+FFFD, which is what is read
     /// where the file has half of a surrogate pair or bytes that are no character, so that what the text says is not
@@ -2376,7 +2397,7 @@ public sealed class PdfFormField
         foreach (var rune in drawn.EnumerateRunes())
         {
             int c = rune.Value;
-            // No mark and no character of a script from right to left comes before U+0300.
+            // No mark and no letter that joins comes before U+0300.
             if (c >= 0x300 && Unshaped(rune) is { } unshaped) return unshaped;
             // Every built-in font has the printable characters of ASCII.
             if (c is >= 0x20 and < 0x7F) { printed = true; continue; }
@@ -2404,12 +2425,13 @@ public sealed class PdfFormField
     private static string? Unshaped(Rune rune)
     {
         int c = rune.Value;
-        // Hebrew, Arabic, Syriac, Thaana, N'Ko and the others to U+08FF, their presentation forms (to U+FEFC: U+FEFF
-        // is the byte order mark), the scripts from right to left beyond the first plane, and the marks and controls
-        // that turn the direction to the left. Those that keep it to the right, end it or leave it to the text, as they
-        // come with copied phone numbers and dates, change nothing here.
-        if (c is >= 0x590 and <= 0x8FF or >= 0xFB1D and <= 0xFDFF or >= 0xFE70 and <= 0xFEFC or >= 0x10800 and <= 0x10FFF or >= 0x1E800 and <= 0x1EFFF or 0x200F or 0x202B or 0x202E or 0x2067)
-            return $"its text is written from right to left (U+{c:X4}), which NuxPdf does not draw";
+        // Arabic, Syriac, Thaana, N'Ko and the others to U+08FF, their presentation forms (to U+FEFC: U+FEFF is the byte
+        // order mark), and the scripts from right to left beyond the first plane. Hebrew is before them and in U+FB1D to U+FB4F.
+        if (c is >= 0x600 and <= 0x8FF or >= 0xFB50 and <= 0xFDFF or >= 0xFE70 and <= 0xFEFC or >= 0x10800 and <= 0x10FFF or >= 0x1E800 and <= 0x1EFFF)
+            return $"its text is in a script from right to left whose letters NuxPdf does not join (U+{c:X4})";
+        // The controls that turn what follows to the left. Those that keep it to the right, end it or leave it to the
+        // text, as they come with copied phone numbers and dates, change nothing where nothing runs from right to left.
+        if (c is 0x202B or 0x202E or 0x2067) return $"its text has a character that turns what follows it from right to left (U+{c:X4}), which NuxPdf does not draw";
         if (Rune.GetUnicodeCategory(rune) is System.Globalization.UnicodeCategory.NonSpacingMark or System.Globalization.UnicodeCategory.SpacingCombiningMark or System.Globalization.UnicodeCategory.EnclosingMark)
             return $"{MarkText} (U+{c:X4}), which NuxPdf does not draw";
         return null;
@@ -2811,16 +2833,31 @@ public sealed class PdfFormField
     }
 
     /// <summary>One line of text with its baseline at <paramref name="y"/>, placed as the field's quadding says, so far from the sides. Gives where it ends.</summary>
-    private static double ShowLine(StringBuilder sb, FieldFont f, double size, int quadding, double width, double beside, string line, double y)
+    private static double ShowLine(StringBuilder sb, FieldFont f, double size, int quadding, double width, double textEnd, double beside, string line, double y)
     {
         double textWidth = new PdfFont(f.Face, size).MeasureWidth(line);
-        double x = StartOfLine(quadding, width, beside, textWidth);
+        double x = StartOfLine(quadding, width, textEnd, beside, textWidth);
         ShowText(sb, f, line, x, y);
         return x + textWidth;
     }
 
-    private static double StartOfLine(int quadding, double width, double beside, double textWidth)
-        => Math.Max(2, quadding switch { 1 => (width - textWidth) / 2, 2 => width - textWidth - beside, _ => beside });
+    /// <summary>A line of text with its characters in the order they are seen in from the left, and brackets as they look there.</summary>
+    private static string AsSeen(string line, int direction)
+    {
+        var parts = PdfGraphics.PartsOf(line, direction);
+        var seen = new StringBuilder(line.Length);
+        foreach (int k in Bidi.Order(parts.ConvertAll(static part => part.Level).ToArray()))
+        {
+            string part = line[parts[k].From..parts[k].To];
+            if (parts[k].Level % 2 == 0) seen.Append(part);
+            else foreach (var rune in part.EnumerateRunes().Reverse()) seen.Append(char.ConvertFromUtf32(Bidi.Mirror(rune.Value)));
+        }
+        return seen.ToString();
+    }
+
+    // A drop-down has its arrow at the right: there the text ends before it.
+    private static double StartOfLine(int quadding, double width, double textEnd, double beside, double textWidth)
+        => Math.Max(2, quadding switch { 1 => Math.Min((width - textWidth) / 2, textEnd - textWidth - 2), 2 => textEnd - textWidth - beside, _ => beside });
 
     /// <summary>A text in one piece that starts at a point.</summary>
     private static void ShowText(StringBuilder sb, FieldFont f, string line, double x, double y)

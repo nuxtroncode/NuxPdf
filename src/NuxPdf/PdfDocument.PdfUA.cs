@@ -88,6 +88,7 @@ public sealed partial class PdfDocument
         if (PdfA == PdfALevel.None && Security.ShutsOutAssistiveSoftware) found.Add($"The document is protected without {nameof(PdfPermissions)}.{nameof(PdfPermissions.ExtractForAccessibility)}, which screen readers go by. Add it to the permissions.");
 
         First(page => page.Imported && !page.TagsCame, $"was {TagsStayBehind}Tag that document, or make its content in this one.");
+        First(page => Comments(page).Any(comment => string.IsNullOrWhiteSpace(comment.GetText("Contents"))), $"has a comment without a text, of which a screen reader can say nothing. Give the {nameof(PdfComment)} a text.");
         if (_structure is null || TagsUnwanted)
             found.Add($"The document has no tags. Leave {nameof(Layout.Document)}.{nameof(Layout.Document.Tagged)} true, or tag what you draw with {nameof(Structure)} and {nameof(PdfGraphics.BeginMarkedContent)}.");
         First(page => page.PictureWithoutWords, $"has a picture without a description. Set its {nameof(Layout.ImageBlock.AltText)} to what the picture tells, or to \"\" where it is decoration.");
@@ -98,6 +99,7 @@ public sealed partial class PdfDocument
         First(page => page.DrawnWithoutTag, $"has something drawn that a screen reader is told nothing of. Draw it between {nameof(PdfGraphics.BeginMarkedContent)} and {nameof(PdfGraphics.EndMarkedContent)}, or, where it is decoration, after {nameof(PdfGraphics.BeginArtifact)}.");
         First(page => HasUntagged(page, "Link"), $"has a link without a tag, made with {nameof(PdfPage)}.{nameof(PdfPage.AddLink)}. Make it in a {nameof(Layout.Document)}.");
         First(page => HasUntagged(page, "Widget"), $"has a form field without a tag. Set {nameof(PdfUA)} before you add it.");
+        First(page => Comments(page).Any(comment => !comment.ContainsKey("StructParent")), $"has a comment without a tag. Set {nameof(PdfUA)} before you add it.");
 
         // The tags in the order in which they are read. Those of removed pages alone are not in the file.
         int last = 0;
@@ -140,6 +142,8 @@ public sealed partial class PdfDocument
 
         static bool HasUntagged(PdfPage page, string kind) => page.Dict.GetArray("Annots")?.Items.Exists(item =>
             item.Resolve() is PdfDictionary annotation && annotation.GetName("Subtype") == kind && !annotation.ContainsKey("StructParent")) == true;
+
+        static IEnumerable<PdfDictionary> Comments(PdfPage page) => (page.Dict.GetArray("Annots")?.Items ?? []).Select(item => item.Resolve()).OfType<PdfDictionary>().Where(one => PdfComment.IsMade(one.GetName("Subtype")));
 
         string PageOf(PdfStructureElement tag)
         {

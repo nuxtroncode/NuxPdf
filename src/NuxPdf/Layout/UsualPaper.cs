@@ -3,7 +3,11 @@ namespace NuxPdf.Layout;
 /// <summary>The language of a document, for the page settings that go by it: they can be asked for their size at any time, also before the language is set.</summary>
 internal sealed class SpokenLanguage
 {
-    public string? Tag = "en-US";
+    public string? Tag { get => _tag; set => (_tag, RightToLeft) = (value, LayoutEngine.IsRightToLeft(value)); }
+    private string? _tag = "en-US";
+
+    /// <summary>Whether it is written from right to left.</summary>
+    public bool RightToLeft { get; private set; }
 }
 
 /// <summary>The paper that is usual where a language is spoken: for a document whose program sets no size (NUXPDF-292).</summary>

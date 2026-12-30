@@ -294,7 +294,7 @@ public sealed class Table<T> : Table
         if (first < 1)
             throw new ArgumentException($"The row \"{label}\" was given {Count(values.Length, "value")}. In a table of {Count(ColumnList.Count, "column")} it has room for its name and {Math.Max(ColumnList.Count - 1, 0)}.", nameof(values));
         var row = new TableRow { Table = this };
-        row.AddCell(label, columnSpan: first).Alignment = TextAlignment.Left;
+        row.AddCell(label, columnSpan: first).StartsLine();
         for (int i = 0; i < values.Length; i++)
         {
             var shown = ColumnList[first + i].Shows as Shown;

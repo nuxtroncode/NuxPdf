@@ -143,10 +143,10 @@ internal sealed class OffPaper
     private void Look(LineFragment line, double x, double y, PdfRect? clip)
     {
         double at = y + line.Baseline;
-        if (line.Marker is { } marker) Look(marker, x, at, clip);
-        foreach (var piece in line.Pieces)
+        if (line.PlacedMarker is { } marker) Look(marker, x, at, clip);
+        foreach (var piece in line.Placed)
             // A field beneath the paper has a warning of its own.
-            if (piece is FieldPiece field) Lose(new PdfRect(x + field.X, at + field.Below - field.Height, field.Width - field.Gap, field.Height), clip, Least, ownBottom: true);
+            if (piece is FieldPiece field) Lose(new PdfRect(x + field.X + (line.FromRight ? field.Gap : 0), at + field.Below - field.Height, field.Width - field.Gap, field.Height), clip, Least, ownBottom: true);
             else if (!piece.IsBlank) Look(piece, x, at, clip);
     }
 

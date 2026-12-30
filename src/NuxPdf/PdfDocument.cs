@@ -42,7 +42,7 @@ public sealed partial class PdfDocument : IDisposable
     /// The fields whose value does not show in full, and those that were set to a value the form does not allow them.
     /// Kept here, as importing pages makes the form anew.
     /// </summary>
-    internal readonly PdfForm.FieldWarnings CutValues = new(PdfWarningKind.FieldValueCut), ValuesNotAllowed = new(PdfWarningKind.FieldValueNotAllowed);
+    internal readonly PdfForm.FieldWarnings CutValues = new(PdfWarningKind.FieldValueCut), ValuesNotAllowed = new(PdfWarningKind.FieldValueNotAllowed), CutComments = new(PdfWarningKind.CommentTextCut);
 
     /// <summary>The places of fields whose value could not be drawn when it was set.</summary>
     internal readonly PdfForm.FieldWarnings ValuesNotDrawn = new(PdfWarningKind.FieldNotDrawn);
@@ -772,6 +772,46 @@ public sealed partial class PdfDocument : IDisposable
         form?.Follow();
     }
 
+    // The removed comments that something else can still lead to: another page that lists them, or a tag with their words.
+    private readonly HashSet<PdfDictionary> _goneComments = new(ReferenceEqualityComparer.Instance);
+
+    internal void CommentRemoved(PdfDictionary gone) => _goneComments.Add(gone);
+
+    // Whether a comment was removed since the pages were last looked through.
+    private bool _isCommentLeaving;
+
+    internal void CommentLeaves() => _isCommentLeaving = true;
+
+    // Pages of a file can list one comment together, or have one list.
+    private void FollowRemovedComments()
+    {
+        PagesAskedByImports += _pages.Count;
+        // Asked first: that is when the last ones are taken out.
+        foreach (var page in _pages) _ = page.Dict;
+        if (_goneComments.Count > 0) foreach (var page in _pages) page.Lose(_goneComments);
+        _isCommentLeaving = false;
+    }
+
+    /// <summary>
+    /// Whether the document needs something whatever comments it has (<see cref="NeededObjects.ButForComments"/>). Looked for once, and again after pages came: then
+    /// what the pages before them need is known, for a program can merge a thousand files and take the comments out of each.
+    /// </summary>
+    internal bool NeedsWithoutComments(PdfObject what)
+    {
+        if (_neededByTheRest is null)
+        {
+            try { NeededObjects.ButForComments(this, _pages.Select(page => page.DictAsItIs), null, _neededByPages); }
+            // A file opened strict was refused half way: the next search starts anew.
+            catch { _neededByPages.Clear(); throw; }
+            var rest = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
+            NeededObjects.ButForComments(this, [TrailerAsItIs], _neededByPages, rest);
+            _neededByTheRest = rest;
+        }
+        return _neededByPages.Contains(what) || _neededByTheRest.Contains(what);
+    }
+    private readonly HashSet<PdfObject> _neededByPages = new(ReferenceEqualityComparer.Instance);
+    private HashSet<PdfObject>? _neededByTheRest;
+
     /// <summary>True when the file came with a structure tree that this library did not build.</summary>
     internal bool HasForeignStructure => _structure is null && CatalogAsItIs.ContainsKey("StructTreeRoot");
 
@@ -806,7 +846,7 @@ public sealed partial class PdfDocument : IDisposable
     /// <see cref="PdfOpenOptions.Strict"/> has its bookmarks read by <c>Open</c>, which refuses the file if they
     /// need repair.</para>
     /// <para><see cref="ImportPages(PdfDocument, int, int)"/> and <see cref="Merge(PdfDocument[])"/> bring the bookmarks of the source along, unless
-    /// <see cref="PdfImportOptions.Bookmarks"/> is false. A bookmark leads to a page of its own document: for one of your own, give the copy of the page.</para>
+    /// <see cref="PdfImportOptions.Outline"/> is false. A bookmark leads to a page of its own document: for one of your own, give the copy of the page.</para>
     /// </remarks>
     /// <exception cref="PdfFormatException">The document was opened with <see cref="PdfOpenOptions.Strict"/>, /Outlines of the catalog was replaced since, and what it names now needs repair.</exception>
     /// <exception cref="PdfNotSupportedException">A bookmark of the file is kept in a way NuxPdf cannot read, such as a packing it does not have.</exception>
@@ -863,6 +903,9 @@ public sealed partial class PdfDocument : IDisposable
 
     /// <summary>How many bookmarks of a file are read. A test sets it lower, so as not to write a million.</summary>
     internal int OutlineLimit = PdfOutline.MaxItems;
+
+    /// <summary>Tells viewers that the document is read from right to left, which matters where they show two pages beside one another.</summary>
+    internal void ReadFromRight() => OwnCatalog.GetOrCreateDict("ViewerPreferences").Set("Direction", "R2L");
 
     /// <summary>
     /// Whether the viewer's print dialog may scale pages to fit the paper (the default). Set it to false for
@@ -1369,6 +1412,8 @@ public sealed partial class PdfDocument : IDisposable
         _pageOf.Remove(page.Dictionary);
         _wasPage.Add(page.Dictionary);
         _removedPages.Add(page.Dictionary);
+        if (!CutComments.None)
+            foreach (var item in page.Dict.GetArray("Annots")?.Items ?? []) if (item.Resolve() is PdfDictionary annotation) CutComments.Say(Log, annotation, null);
         RemovedAPageOfTheFile |= page.CameWithTheFile;
     }
 
@@ -1562,8 +1607,8 @@ public sealed partial class PdfDocument : IDisposable
     /// <code>
     /// // using NuxPdf;
     /// var merged = new PdfDocument();
-    /// merged.ImportPages(PdfDocument.Open("a.pdf"), new PdfImportOptions { BookmarkTitle = "Contract" });
-    /// merged.ImportPages(PdfDocument.Open("b.pdf"), new PdfImportOptions { BookmarkTitle = "Terms" });
+    /// merged.ImportPages(PdfDocument.Open("a.pdf"), new PdfImportOptions { OutlineTitle = "Contract" });
+    /// merged.ImportPages(PdfDocument.Open("b.pdf"), new PdfImportOptions { OutlineTitle = "Terms" });
     /// merged.Save("merged.pdf");
     /// </code>
     /// </example>
@@ -1595,6 +1640,8 @@ public sealed partial class PdfDocument : IDisposable
         // What was said of a field that went with its page goes first: the request to draw the fields is not carried on for it.
         try { source.FollowRemovedPages(); }
         catch (PdfFormatException) { }
+        // Not in every call, which would go through all pages of the source for each page that comes.
+        if (source._isCommentLeaving) source.FollowRemovedComments();
         // What describes the pages is read before one of them comes: a source in strict mode refuses it here.
         var comes = source.ReadWhatDescribes(options, whole: count == has);
         source.SettleLocksIfNeeded();
@@ -1606,6 +1653,7 @@ public sealed partial class PdfDocument : IDisposable
         var added = importer.Import(from);
         _pages.AddRange(added);
         foreach (var page in added) _pageOf[page.Dict] = page;
+        _neededByTheRest = null;
         importer.BringWhatDescribes(from, start, added, comes, options);
         if (added.Count > 0) importer.TellOfAttachments(_pages.Count - added.Count + 1, asked: comes.Files is not null, comes.Tags?.Files);
         return added;
@@ -2232,9 +2280,11 @@ public sealed partial class PdfDocument : IDisposable
             // After the two above, so that the tags and bookmarks they have just built are covered as well.
             if (_removedPages.Count > 0) CountAnnotations();
             FollowRemovedPages();
+            FollowRemovedComments();
             SettleLocksIfNeeded();
             FieldTreeChanges++;
-            RemovedPages.Drop(this, _removedPages);
+            RemovedPages.Drop(this, _removedPages, _file is null ? [] : _goneComments);
+            _goneComments.Clear();
             // A damaged file can have a bookmark that stays beneath a tag of a removed page as well, and every
             // reference to it was cut with the tag. The bookmarks are linked and counted as they are shown (NUXPDF-119).
             if (_removedPages.Count > 0) Outline.Build();

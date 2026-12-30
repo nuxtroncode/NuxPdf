@@ -4,7 +4,7 @@ using NuxPdf.Objects;
 namespace NuxPdf;
 
 /// <summary>A page of a <see cref="PdfDocument"/>.</summary>
-public sealed class PdfPage
+public sealed partial class PdfPage
 {
     private readonly List<PdfGraphics> _open = new();
     private PdfGraphics? _default;
@@ -34,7 +34,7 @@ public sealed class PdfPage
     {
         Document = document;
         RefAsItIs = pageRef;
-        Dict = dict;
+        _dict = dict;
         _needsIsolation = loaded;
         _contentUnchecked = loaded;
         _sizeUnchecked = loaded;
@@ -224,7 +224,10 @@ public sealed class PdfPage
     public PdfDictionary Dictionary { get { Document.HandsOut(); Document.Touch(); return Dict; } }
 
     /// <summary>The page dictionary for what only reads it: asking for it is no sign that the page may have been changed.</summary>
-    internal PdfDictionary Dict { get; }
+    internal PdfDictionary Dict => _leaving is null ? _dict : SettledDict;
+
+    /// <summary>The page dictionary with the comments in it that are still to be taken out.</summary>
+    internal PdfDictionary DictAsItIs => _dict;
 
     /// <summary>
     /// The reference to the page, for what puts it somewhere: into a link or a bookmark, of this document or of

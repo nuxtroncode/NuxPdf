@@ -438,4 +438,31 @@ public static class TextSamples
         doc.Save("garden-letter.pdf");
         #endregion
     }
+
+    public static void TextFromRightToLeft()
+    {
+        #region Sample: TextFromRightToLeft
+        // The language says the direction: the text, the list and the columns of the table begin at the right.
+        var doc = new Document { Title = "הצעת מחיר", Language = "he" };
+        var section = doc.AddSection();
+        section.AddHeading("הצעת מחיר 1042");
+        section.AddParagraph("שלום רב, תודה על פנייתך. המחירים בשקלים וכוללים מע״מ.");
+
+        var table = section.AddTable();
+        table.AddColumn(200);
+        table.AddColumn(60, TextAlignment.Right);
+        table.AddColumn(80, TextAlignment.Right);
+        table.AddHeaderRow("פריט", "כמות", "מחיר");
+        table.AddRow("שולחן עבודה (Example 200)", "2", "1,480.00");
+        table.AddRow("כיסא משרדי", "4", "1,960.00");
+        table.AddRow("סה״כ", "", "3,440.00");
+
+        section.AddBullet("ההצעה בתוקף עד 31.3.2027.");
+        section.AddBullet("לשאלות: office@example.com או 03-555-0142.");
+        section.Footer.AddParagraph("עמוד ").AddPageNumber().AddText(" מתוך ").AddPageCount();
+
+        doc.Save("quote.pdf");
+        foreach (var warning in doc.Warnings) Console.WriteLine(warning.Message);
+        #endregion
+    }
 }

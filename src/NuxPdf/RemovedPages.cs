@@ -31,6 +31,7 @@ internal enum Holds
 /// this code does not know, is cut as well, as is one to what a field that went had in an object of its own. The guarantee rests on that last walk.</para>
 /// <para>It runs only when a page has been removed, because it reads every object of the document. It runs on
 /// every save after that, and has to leave a document it has already been through as it is.</para>
+/// <para>It also takes out what a tagged file says of comments that were removed (<see cref="PdfComment.Remove"/>).</para>
 /// </remarks>
 internal sealed class RemovedPages
 {
@@ -84,12 +85,15 @@ internal sealed class RemovedPages
     // Whether a field of the form went with the pages.
     private bool _fieldWent;
 
-    public static void Drop(PdfDocument doc, IReadOnlyCollection<PdfDictionary> removed)
+    /// <param name="doc">The document.</param>
+    /// <param name="removed">The pages.</param>
+    /// <param name="comments">Comments that were taken off pages that stay: their tags hold their words too.</param>
+    public static void Drop(PdfDocument doc, IReadOnlyCollection<PdfDictionary> removed, IReadOnlyCollection<PdfDictionary> comments)
     {
-        if (removed.Count > 0) new RemovedPages(doc, removed).Run();
+        if (removed.Count > 0 || comments.Count > 0) new RemovedPages(doc, removed, comments).Run();
     }
 
-    private RemovedPages(PdfDocument doc, IReadOnlyCollection<PdfDictionary> removed)
+    private RemovedPages(PdfDocument doc, IReadOnlyCollection<PdfDictionary> removed, IReadOnlyCollection<PdfDictionary> comments)
     {
         _doc = doc;
         _removed = removed;
@@ -100,6 +104,7 @@ internal sealed class RemovedPages
             if (page.Dictionary.GetArray("Annots") is { } annots)
                 foreach (var item in annots.Items) _liveAnnotations.Add(item.Resolve());
         }
+        foreach (var comment in comments) Gone(comment, "StructParent");
         foreach (var page in removed)
         {
             // A file can list one page object twice. Removing one of the two leaves the page in the document.

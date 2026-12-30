@@ -449,9 +449,9 @@ public static class FormFlattenTests
         {
             ["Subtype"] = new PdfName("Widget"), ["Rect"] = new PdfArray(x, 700, x + 90, 720), ["F"] = new PdfNumber(x > 450 ? 2 : 4), ["MK"] = One("R", new PdfNumber(x > 450 ? 0 : 45)),
         })));
-        var several = ChoiceForm(("size", "Opt", Options("Alpha", "שלום", "Gamma")), ("size", "V", Text("Alpha")), ("name", "Kids", kids), ("name", "V", Text("Twice")));
+        var several = ChoiceForm(("size", "Opt", Options("Alpha", "سلام", "Gamma")), ("size", "V", Text("Alpha")), ("name", "Kids", kids), ("name", "V", Text("Twice")));
         string both = Assert.Throws<PdfNotSupportedException>(() => several.Form!.Flatten()).Message;
-        Assert.EndsWith("as they are. 'size': its text is written from right to left (U+05E9), which NuxPdf does not draw. 'name': its widget is turned by something other than a quarter turn. To keep these fields, do not call Flatten, or change what stands in the way. Nothing has been changed.", both);
+        Assert.EndsWith("as they are. 'size': its text is in a script from right to left whose letters NuxPdf does not join (U+0633). 'name': its widget is turned by something other than a quarter turn. To keep these fields, do not call Flatten, or change what stands in the way. Nothing has been changed.", both);
         var hidden = ChoiceForm(("toppings", "Opt", Options("A1", "A2", "A3", "Ωmega")), ("toppings", "V", Text("A1")), ("name", "F", new PdfNumber(32)), ("name", "V", Text("Ωmega")),
             ("city", "F", new PdfNumber(2)), ("city", "V", Text("Ωmega")), ("city", "AP", new PdfDictionary { ["N"] = new PdfRef(Elsewhere("Hidden")) }), ("country", "V", Text("Ωmega")));
         // Nor is a widget that no page lists.
@@ -461,7 +461,7 @@ public static class FormFlattenTests
         // A field on a later page that is refused: the pages before it are as they were. Each copy of the form has two pages.
         var merged = PdfDocument.Merge(PdfDocument.Open(Asset("form.pdf")), PdfDocument.Open(Asset("form.pdf")));
         merged.Form!["name"].SetValue("Fine");
-        merged.Form["name_2"].SetValue("שלום");
+        merged.Form["name_2"].SetValue("سلام");
         string unflattened = Saved(merged);
         Assert.Contains("'name_2'", Assert.Throws<PdfNotSupportedException>(() => merged.Form.Flatten()).Message);
         Equal(unflattened, Saved(merged), "the merged file saves as before the call;");
@@ -833,7 +833,7 @@ public static class FormFlattenTests
             Equal(set, Drawn(Flattened(doc)).Single(), "and Flatten puts the same on the page:");
         }
         // A password that another program set, in a form that is refused for another field.
-        var other = ChoiceForm(password, ("name", "V", Text("Secret")), ("city", "V", Text("שלום")));
+        var other = ChoiceForm(password, ("name", "V", Text("Secret")), ("city", "V", Text("سلام")));
         string message =Assert.Throws<PdfNotSupportedException>(() => other.Form!.Flatten()).Message;
         True(message.Contains("'city'") && !message.Contains("'name'") && !message.Contains("Secret"), message);
     }

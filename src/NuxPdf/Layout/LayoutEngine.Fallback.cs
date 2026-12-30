@@ -27,24 +27,24 @@ internal static partial class LayoutEngine
     /// word with that font's family, so the layout treats it as text that was given that font, but for the height of the line, which
     /// <see cref="PdfFontFamily.Asked"/> decides.
     /// </summary>
-    private static IEnumerable<Token> InFontsThatHaveIt(Paragraph p, LayoutContext ctx, ResolvedStyle baseStyle)
+    private static IEnumerable<Token> InFontsThatHaveIt(Paragraph p, LayoutContext ctx, ResolvedStyle baseStyle, bool turns)
     {
         // Words and spaces that follow one another in one family: what is between two of them depends on both.
         var together = new List<Token>();
-        foreach (var t in Words(p, ctx, baseStyle, divided: true))
+        foreach (var t in Words(p, ctx, baseStyle, divided: true, turns))
         {
             bool isText = t.Kind is TokenKind.Word or TokenKind.Space && t.Field == InlineKind.Text && t.Style.Font.Fallback is not null;
             if (together.Count > 0 && !(isText && ReferenceEquals(t.Style.Font, together[0].Style.Font)))
             {
-                foreach (var part in Divided(together)) yield return part;
+                foreach (var part in Divided(together, turns)) yield return part;
                 together.Clear();
             }
             if (isText) together.Add(t);
             else if (t.Kind != TokenKind.Word) yield return t;
             // Also a word in a font without others comes here with what shows nothing still in it.
-            else if (Shown(t.Style.Font.Fallback is null ? t : InOneFont(t)) is { Text.Length: > 0 } shown) yield return shown;
+            else if (Shown(t.Style.Font.Fallback is null ? t : InOneFont(t), turns) is { Text.Length: > 0 } shown) yield return shown;
         }
-        foreach (var part in Divided(together)) yield return part;
+        foreach (var part in Divided(together, turns)) yield return part;
     }
 
     // A page number, a page count or the mark of a footnote is one piece, which the last pass may write again.
@@ -58,12 +58,12 @@ internal static partial class LayoutEngine
 
     private static PdfFontFace FaceOf(ResolvedStyle style) => style.Font.Get(style.Bold, style.Italic);
 
-    private static IEnumerable<Token> Divided(List<Token> together)
+    private static IEnumerable<Token> Divided(List<Token> together, bool turns)
     {
         if (together.TrueForAll(static t => FaceOf(t.Style).HasItself(t.Text)))
         {
             foreach (var t in together)
-                if (Shown(t) is { Text.Length: > 0 } shown) yield return shown;
+                if (Shown(t, turns) is { Text.Length: > 0 } shown) yield return shown;
             yield break;
         }
         var all = new StringBuilder();
@@ -86,12 +86,12 @@ internal static partial class LayoutEngine
                 to = Math.Min(end, FontRuns.End(taken, from));
                 var part = t with { Text = t.Text[(from - start)..(to - start)] };
                 if (taken[from] > 0) part = part with { Style = t.Style with { Font = others[taken[from] - 1] } };
-                if (Shown(part) is { Text.Length: > 0 } shown) yield return shown;
+                if (Shown(part, turns) is { Text.Length: > 0 } shown) yield return shown;
             }
             start = end;
         }
     }
 
     // What shows nothing was kept until now, as it can hold an emoji together.
-    private static Token Shown(Token t) => t.Kind == TokenKind.Word ? t with { Text = LineBreaks.WithoutHidden(t.Text) } : t;
+    private static Token Shown(Token t, bool turns) => t.Kind == TokenKind.Word ? t with { Text = LineBreaks.WithoutHidden(t.Text, keepSteering: turns) } : t;
 }

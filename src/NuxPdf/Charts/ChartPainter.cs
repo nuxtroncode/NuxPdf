@@ -142,7 +142,7 @@ internal sealed partial class ChartPainter
         if (!string.IsNullOrWhiteSpace(_chart.Title))
             foreach (string line in Wrap(_chart.Title, _bold, W, 3, draw))
             {
-                if (draw) _g!.DrawString(line, _bold, _area.TextColor, 0, y + _bold.Size);
+                if (draw) _g!.DrawString(line, _bold, _area.TextColor, _area.FromRight ? W - _bold.MeasureWidth(line) : 0, y + _bold.Size);
                 y += _bold.Size * 1.3;
             }
         return y > 0 ? y + 3 : 0;

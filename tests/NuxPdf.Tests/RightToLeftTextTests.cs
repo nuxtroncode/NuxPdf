@@ -5,14 +5,14 @@ using Xunit;
 using static TestSupport;
 
 /// <summary>
-/// NuxPdf draws every text from left to right, so Hebrew, Arabic and the others read backwards. The built-in fonts have
-/// the Hebrew letters, so nothing said so: now a warning does (NUXPDF-128), one for each script (NUXPDF-273; ScriptTests has the others).
+/// What is said of text from right to left. Hebrew comes out right and gives no warning (NUXPDF-248; BidiTests and RightToLeftLayoutTests have the order). The letters of
+/// Arabic and others are put in order but not joined, which a warning says (NUXPDF-128), one for each script (NUXPDF-273; ScriptTests has the others).
 /// The characters are written as escapes: the Hebrew word is U+05E9 U+05DC U+05D5 U+05DD, the Arabic one U+0633 U+0644
 /// U+0627 U+0645.
 /// </summary>
 public static class RightToLeftTextTests
 {
-    private static readonly PdfFontFace Arimo = PdfFontFamily.Arimo.Regular;
+    private static readonly PdfFontFace Arimo = PdfFontFamily.Arimo.Regular, DejaVu = PdfFontFace.FromFile(Asset("DejaVuSans.ttf"));
     private const string Shalom = "\U000005E9\U000005DC\U000005D5\U000005DD", Salam = "\U00000633\U00000644\U00000627\U00000645";
 
     private static PdfDocument Drawn(PdfFontFace face, params string[] texts)
@@ -30,18 +30,18 @@ public static class RightToLeftTextTests
         return warning.Message;
     }
 
-    private static void Quiet(string text) => Assert.Empty(Drawn(Arimo, text).Warnings);
+    private static void Quiet(string text) => Assert.Empty(Drawn(DejaVu, text).Warnings);
 
     private static LayoutWarning Laid(Action<Section> fill)
     {
-        var doc = new Document();
+        var doc = new Document { Font = new PdfFontFamily(DejaVu) };
         fill(doc.AddSection());
         var pdf = doc.Render();
         TestOutput.Record(pdf.ToArray());
         var warning = Assert.Single(doc.Warnings);
         Assert.Equal(LayoutWarningKind.ScriptNotSupported, warning.Kind);
         Assert.Null(warning.Source);
-        Assert.Contains($"\" on page {warning.PageNumber} is in the Hebrew script", warning.Message);
+        Assert.Contains($"\" on page {warning.PageNumber} is in the Arabic script", warning.Message);
         Assert.Equal(warning.Message, Only(pdf));
         return warning;
     }
@@ -49,26 +49,58 @@ public static class RightToLeftTextTests
     // ---- what is said ---------------------------------------------------------------------------
 
     [Fact]
-    public static void HebrewInABuiltInFontWarnsAndIsDrawnAsBefore()
+    public static void HebrewInABuiltInFontIsWrittenFromTheRightAndGivesNoWarning()
     {
-        var doc = Drawn(Arimo, "Dear " + Shalom + ",");
-        Assert.Equal("The text that begins \"Dear " + Shalom + ",\" on page 1 is in the Hebrew script (for Hebrew and Yiddish), and NuxPdf cannot write from right to left yet: "
-            + "the text is drawn from left to right, so it reads backwards. No other font helps. Put such a text in as a picture (PdfImage). "
-            + "Where the program has put the characters in the order they are shown in, there is nothing to do. This is said once for each script, however many texts are in it.", Only(doc));
-        // From left to right, in the order they were given.
-        Assert.Equal("Dear " + Shalom + ",", Assert.Single(PageContent.OfAll(TestOutput.Record(doc.ToArray()))[0].Texts).Value);
+        var doc = Drawn(Arimo, "Dear \U000005E9\U000005DC\U000005D5\U000005DD,");
+        Assert.Empty(doc.Warnings);
+        // The word is on the page as it is seen from the left.
+        Assert.Equal(["Dear ", "\U000005DD\U000005D5\U000005DC\U000005E9", ","], PageContent.OfAll(TestOutput.Record(doc.ToArray()))[0].Texts.OrderBy(text => text.X).Select(text => text.Value));
+    }
+
+    [Fact]
+    public static void AnArabicTextSaysThatItsLettersAreNotJoined() =>
+        Assert.Equal("The text that begins \"Dear " + Salam + ",\" on page 1 is in the Arabic script (for Arabic, Persian and Urdu), and NuxPdf cannot put the letters of that script together yet: "
+            + "its letters are not joined. No other font helps. Put such a text in as a picture (PdfImage). "
+            + "Where the program has put the letters in their joined forms, there is nothing to do. This is said once for each script, however many texts are in it.", Only(Drawn(DejaVu, "Dear " + Salam + ",")));
+
+    // ---- text that was turned by hand --------------------------------------------------------------
+
+    /// <summary>A program for an older version turned the letters around itself. The last letter of the word, which has a form of its own, is the first one then.</summary>
+    [Theory]
+    [InlineData("\U000005DD\U000005D5\U000005DC\U000005E9", true)]
+    [InlineData("12 (\U000005DD\U000005D5\U000005DC\U000005E9) abc", true)]
+    [InlineData("\U000005DF\U000005D1 \U000005D0\U000005D1", true)]
+    [InlineData("\U0000202D\U000005DD\U000005D5\U000005DC\U000005E9\U0000202C", false)]      // kept as it is
+    [InlineData("\U000005E9\U000005DC\U000005D5\U000005DD", false)]
+    [InlineData("\U000005D7\U000005D5\"\U000005DD \U000005D1\U000005DD'\U000005D0", false)]       // within a word, and after its quotation mark
+    [InlineData("\U000005DD, \U000005DA.", false)]                                        // letters alone, as in a list of them
+    public static void ATextThatBeginsAWordWithALastLetterIsSaidToBeTurned(string text, bool turned)
+    {
+        var doc = Drawn(Arimo, text, text);
+        if (!turned) { Assert.Empty(doc.Warnings); return; }
+        var warning = Assert.Single(doc.Warnings);
+        Assert.Equal((PdfWarningKind.TextLooksReversed, false), (warning.Kind, warning.IsRepair));
+        Assert.Contains("has a Hebrew word that begins with a letter which only ends words", warning.Message);
+        Assert.Contains("U+202D before it and U+202C after it", warning.Message);
+
+        var laid = new Document();
+        laid.AddSection().AddParagraph(text);
+        laid.Render();
+        var one = Assert.Single(laid.Warnings);
+        Assert.Equal((LayoutWarningKind.TextLooksReversed, 1, null), (one.Kind, one.PageNumber, one.Source));
+        Assert.Contains("on page 1 has a Hebrew word", one.Message);
     }
 
     [Fact]
     public static void ALongTextIsNamedByItsStartWithoutWhatWouldTurnTheMessage()
     {
-        string message = Only(Drawn(Arimo, "  \U0000202B\U0000200FA \U0000202E " + string.Concat(Enumerable.Repeat(Shalom, 20))));
-        Assert.StartsWith("The text that begins \"A " + string.Concat(Enumerable.Repeat(Shalom, 7)) + "...\" on page 1", message);
+        string message = Only(Drawn(DejaVu, "  \U0000202B\U0000200FA \U0000202E " + string.Concat(Enumerable.Repeat(Salam, 20))));
+        Assert.StartsWith("The text that begins \"A " + string.Concat(Enumerable.Repeat(Salam, 7)) + "...\" on page 1", message);
         // Not in the middle of a surrogate pair: Adlam is beyond the first plane, and no font here has it.
         var face = PdfFontFace.FromFile(Asset("DejaVuSans.ttf"));
         True(!face.Has(0x1E900), "the font lacks Adlam");
-        message = Only(Drawn(Arimo, Shalom + new string('x', 25) + "\U0001E900\U0001E901"), missing: 2);
-        Assert.StartsWith("The text that begins \"" + Shalom + new string('x', 25) + "...\"", message);
+        message = Only(Drawn(DejaVu, Salam + new string('x', 25) + "\U0001E900\U0001E901"), missing: 2);
+        Assert.StartsWith("The text that begins \"" + Salam + new string('x', 25) + "...\"", message);
 
         static string Only(PdfDocument doc, int missing = 0)
         {
@@ -88,11 +120,11 @@ public static class RightToLeftTextTests
     public static void OneSuchCharacterAndMarksOfDirectionAloneGiveNoWarning(string text) => Quiet(text);
 
     [Theory]
-    [InlineData("\U000005D0\U000005D1")]
-    [InlineData("12 \U000005D0 34 - \U000005D1")]
-    [InlineData("\U000005D0, abc \U000005D1")]
-    [InlineData("abc \U0000200F\U000005D0\U000005B8\U000005D1")]
-    public static void TwoOfThemWithAnythingBetweenGiveOne(string text) => Assert.Contains("the Hebrew script", Only(Drawn(Arimo, text)));
+    [InlineData("\U00000628\U0000062A")]
+    [InlineData("12 \U00000628 34 - \U0000062A")]
+    [InlineData("\U00000628, abc \U0000062A")]
+    [InlineData("abc \U0000200F\U00000628\U0000064E\U0000062A")]
+    public static void TwoOfThemWithAnythingBetweenGiveOne(string text) => Assert.Contains("the Arabic script", Only(Drawn(DejaVu, text)));
 
     [Fact]
     public static void EverywhereTextIsDrawnOnAPageItIsSeen()
@@ -101,38 +133,38 @@ public static class RightToLeftTextTests
         {
             var doc = new PdfDocument();
             doc.AddPage(PageSize.Letter);
-            using (var g = doc.AddPage(PageSize.Letter).CreateGraphics()) draw(g, new PdfFont(Arimo, 12));
+            using (var g = doc.AddPage(PageSize.Letter).CreateGraphics()) draw(g, new PdfFont(DejaVu, 12));
             Assert.Contains(" on page 2 is in", Only(doc));
         }
-        One((g, font) => g.DrawString(Shalom, font, PdfColor.Black, 72, 72));
-        One((g, font) => g.DrawText("Some text that goes on and on " + Shalom, font, PdfColor.Black, new PdfRect(72, 72, 80, 200)));
-        One((g, font) => g.DrawSpacedString("a b " + Shalom, font, PdfColor.Black, 72, 72, 3, 0));
-        One((g, font) => g.DrawReplacedString(Shalom, "x", font, PdfColor.Black, 72, 72));
+        One((g, font) => g.DrawString(Salam, font, PdfColor.Black, 72, 72));
+        One((g, font) => g.DrawText("Some text that goes on and on " + Salam, font, PdfColor.Black, new PdfRect(72, 72, 80, 200)));
+        One((g, font) => g.DrawSpacedString("a b " + Salam, font, PdfColor.Black, 72, 72, 3, 0));
+        One((g, font) => g.DrawReplacedString(Salam, "x", font, PdfColor.Black, 72, 72));
         // One character many times is the same from either side.
         var row = new PdfDocument();
-        using (var g = row.AddPage(PageSize.Letter).CreateGraphics()) g.DrawRow(Shalom[0], 20, 10, new PdfFont(Arimo, 12), PdfColor.Black, 72, 72);
+        using (var g = row.AddPage(PageSize.Letter).CreateGraphics()) g.DrawRow(Salam[0], 20, 10, new PdfFont(DejaVu, 12), PdfColor.Black, 72, 72);
         Assert.Empty(row.Warnings);
     }
 
     [Fact]
     public static void EverywhereInALayoutItIsSeen()
     {
-        Assert.StartsWith("The text that begins \"" + Shalom + " one\"", Laid(s => s.AddParagraph(Shalom + " one")).Message);
-        Laid(s => s.AddHeading(Shalom));
-        Laid(s => s.AddTable().AddRow("a", Shalom));
-        Laid(s => s.Header.AddParagraph(Shalom));
-        Laid(s => s.Footer.AddParagraph(Shalom + " ").AddPageNumber());
-        Laid(s => s.AddTextFrame(10, 10, 200).AddParagraph(Shalom));
-        Laid(s => s.AddParagraph("plain ").AddBold(Shalom));
-        Laid(s => s.AddParagraph("marked").ListMarker = Shalom);
-        Laid(s => { s.AddParagraph("first"); s.AddPageBreak(); s.AddParagraph(Shalom); });
+        Assert.StartsWith("The text that begins \"" + Salam + "\"", Laid(s => s.AddParagraph(Salam + " one")).Message);
+        Laid(s => s.AddHeading(Salam));
+        Laid(s => s.AddTable().AddRow("a", Salam));
+        Laid(s => s.Header.AddParagraph(Salam));
+        Laid(s => s.Footer.AddParagraph(Salam + " ").AddPageNumber());
+        Laid(s => s.AddTextFrame(10, 10, 200).AddParagraph(Salam));
+        Laid(s => s.AddParagraph("plain ").AddBold(Salam));
+        Laid(s => s.AddParagraph("marked").ListMarker = Salam);
+        Laid(s => { s.AddParagraph("first"); s.AddPageBreak(); s.AddParagraph(Salam); });
         // A row cut off at its height, and a justified line.
-        var doc = new Document();
-        var row = doc.AddSection().AddTable().AddRow(Shalom + "\n" + Shalom + "\n" + Shalom);
+        var doc = new Document { Font = new PdfFontFamily(DejaVu) };
+        var row = doc.AddSection().AddTable().AddRow(Salam + "\n" + Salam + "\n" + Salam);
         row.Height = 20;
         doc.Render();
         Equal(1, doc.Warnings.Count(w => w.Kind == LayoutWarningKind.ScriptNotSupported), "in a row that is cut off:");
-        Laid(s => s.AddParagraph(string.Join(' ', Enumerable.Repeat("word", 40)) + " " + Shalom).Alignment = TextAlignment.Justify);
+        Laid(s => s.AddParagraph(string.Join(' ', Enumerable.Repeat("word", 40)) + " " + Salam).Alignment = TextAlignment.Justify);
     }
 
     /// <summary>A field with such a value is refused or left to the viewer, as before: nothing is drawn, and one warning says that it was left.</summary>
@@ -141,8 +173,8 @@ public static class RightToLeftTextTests
     {
         var doc = FlattenForms.Form();
         var before = doc.Warnings.ToList();
-        doc.Form!["name"].SetValue(Shalom);
-        Assert.Contains("its text is written from right to left (U+05E9)", Assert.Throws<PdfNotSupportedException>(() => doc.Form.Flatten()).Message);
+        doc.Form!["name"].SetValue(Salam);
+        Assert.Contains("its text is in a script from right to left whose letters NuxPdf does not join (U+0633)", Assert.Throws<PdfNotSupportedException>(() => doc.Form.Flatten()).Message);
         Equal(PdfWarningKind.FieldNotDrawn, Assert.Single(doc.Warnings.Skip(before.Count)).Kind);
         Assert.DoesNotContain(doc.Warnings, w => w.Kind == PdfWarningKind.ScriptNotSupported);
     }
@@ -152,17 +184,18 @@ public static class RightToLeftTextTests
     [Fact]
     public static void WhereTheFontLacksThemTheMissingCharacterSaysItAll()
     {
-        var doc = Drawn(PdfFontFace.Helvetica, Shalom);
+        var doc = Drawn(PdfFontFace.Helvetica, Salam);
         Equal(4, doc.Warnings.Count, "one for each character:");
         Assert.All(doc.Warnings, w => Assert.Equal(PdfWarningKind.MissingCharacter, w.Kind));
-        const string also = " The character is of a script written from right to left, and NuxPdf draws it from left to right in any font, so a text of them reads backwards.";
+        const string also = " The letters of its script join, and NuxPdf does not join them in any font.";
         Assert.All(doc.Warnings, w => Assert.EndsWith(also, w.Message));
+        // Hebrew needs only a font that has it.
+        Assert.All(Drawn(PdfFontFace.Helvetica, "\U000005E9\U000005DC").Warnings, w => Assert.DoesNotContain("join", w.Message));
         // Arimo has no Arabic.
         Assert.All(Drawn(Arimo, Salam).Warnings, w => Assert.True(w.Kind == PdfWarningKind.MissingCharacter && w.Message.EndsWith(also, StringComparison.Ordinal)));
-        Assert.DoesNotContain("right to left", Assert.Single(Drawn(Arimo, "\U000065E5").Warnings).Message);
-        // The one Hebrew letter that is shown stands among characters that are boxes.
-        Assert.DoesNotContain(Drawn(Arimo, "\U000005D0" + Salam).Warnings, w => w.Kind == PdfWarningKind.ScriptNotSupported);
-        Equal(1, Drawn(Arimo, Shalom + Salam).Warnings.Count(w => w.Kind == PdfWarningKind.ScriptNotSupported), "Hebrew that is shown beside Arabic that is not:");
+        Assert.DoesNotContain("join", Assert.Single(Drawn(Arimo, "\U000065E5").Warnings).Message);
+        // Characters that are boxes say nothing of how their letters are put together.
+        Assert.DoesNotContain(Drawn(Arimo, "\U000005D0\U000005D1" + Salam).Warnings, w => w.Kind == PdfWarningKind.ScriptNotSupported);
     }
 
     // ---- how many -------------------------------------------------------------------------------
@@ -172,22 +205,23 @@ public static class RightToLeftTextTests
     {
         var doc = new Document { Font = new PdfFontFamily(PdfFontFace.FromFile(Asset("DejaVuSans.ttf"))) };
         var section = doc.AddSection();
-        section.Footer.AddParagraph(Shalom + " ").AddPageNumber();
+        const string Nko = "\U000007CA\U000007CB";
+        section.Footer.AddParagraph(Nko + " ").AddPageNumber();
         section.AddParagraph("nothing here");
         section.AddPageBreak();
         section.AddParagraph("Second " + Salam);
-        section.AddParagraph("Again " + Shalom + " " + Salam);
-        for (int page = 3; page <= 120; page++) { section.AddPageBreak(); section.AddParagraph($"{page} {Shalom} {Salam}"); }
+        section.AddParagraph("Again " + Nko + " " + Salam);
+        for (int page = 3; page <= 120; page++) { section.AddPageBreak(); section.AddParagraph($"{page} {Nko} {Salam}"); }
         var pdf = doc.Render();
-        Assert.Equal([(1, Shalom + " 1"), (2, "Second " + Salam)], doc.Warnings.Select(w => (w.PageNumber, w.Message.Split('"')[1])));
-        Assert.Contains("the Hebrew script", doc.Warnings[0].Message);
-        Assert.Contains("the Arabic script (for Arabic, Persian and Urdu), and NuxPdf cannot write from right to left yet: the text is drawn from left to right, so it reads backwards, and its letters are not joined. ", doc.Warnings[1].Message);
+        Assert.Equal([(1, Nko), (2, Salam)], doc.Warnings.Select(w => (w.PageNumber, w.Message.Split('"')[1])));
+        Assert.Contains("the N'Ko script", doc.Warnings[0].Message);
+        Assert.Contains("the Arabic script (for Arabic, Persian and Urdu), and NuxPdf cannot put the letters of that script together yet: its letters are not joined. ", doc.Warnings[1].Message);
         Assert.Equal(doc.Warnings.Select(w => w.Message), pdf.Warnings.Select(w => w.Message));
         var first = doc.Warnings;
         doc.Render();
         Assert.Equal(first, doc.Warnings);
         // What is drawn on the rendered document is of the same document: the script is known there already.
-        using (var g = pdf.Pages[2].CreateGraphics()) g.DrawString("Stamp " + Shalom, new PdfFont(Arimo, 12), PdfColor.Black, 72, 30);
+        using (var g = pdf.Pages[2].CreateGraphics()) g.DrawString("Stamp " + Salam, new PdfFont(DejaVu, 12), PdfColor.Black, 72, 30);
         Equal(2, pdf.Warnings.Count, "after one more text:");
     }
 
@@ -198,12 +232,12 @@ public static class RightToLeftTextTests
         var gone = doc.AddPage(PageSize.Letter);
         doc.AddPage(PageSize.Letter);
         doc.RemovePage(0);
-        using (var g = gone.CreateGraphics()) g.DrawString(Shalom, new PdfFont(Arimo, 12), PdfColor.Black, 72, 72);
-        Assert.Contains("\" on a page that is not in the document is in the Hebrew script", Only(doc));
+        using (var g = gone.CreateGraphics()) g.DrawString(Salam, new PdfFont(DejaVu, 12), PdfColor.Black, 72, 72);
+        Assert.Contains("\" on a page that is not in the document is in the Arabic script", Only(doc));
 
         var strict = PdfDocument.Open(doc.ToArray(), new PdfOpenOptions { Strict = true });
-        using (var g = strict.Pages[0].CreateGraphics()) g.DrawString(Shalom, new PdfFont(Arimo, 12), PdfColor.Black, 72, 72);
-        Assert.Contains("\" on page 1 is in the Hebrew script", Only(strict));
+        using (var g = strict.Pages[0].CreateGraphics()) g.DrawString(Salam, new PdfFont(DejaVu, 12), PdfColor.Black, 72, 72);
+        Assert.Contains("\" on page 1 is in the Arabic script", Only(strict));
     }
 
     // ---- which characters -----------------------------------------------------------------------

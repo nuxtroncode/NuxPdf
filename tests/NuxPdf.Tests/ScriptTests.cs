@@ -40,8 +40,6 @@ public static class ScriptTests
     /// <summary>A word of each script, and how the warning names it.</summary>
     public static TheoryData<string, string> Words => new()
     {
-        { "\u05E9\u05DC\u05D5\u05DD", "Hebrew script (for Hebrew and Yiddish)" },
-        { "\uFB2A\u05DC", "Hebrew script (for Hebrew and Yiddish)" },
         { "\u0633\u0644\u0627\u0645", "Arabic script (for Arabic, Persian and Urdu)" },
         { "\uFEB3\uFEFC", "Arabic script (for Arabic, Persian and Urdu)" },
         { "\u0710\u0712", "Syriac script" },
@@ -100,7 +98,7 @@ public static class ScriptTests
 
     [Fact]
     public static void TwoScriptsInOneTextAreTwoWarnings() =>
-        Assert.Equal(["Tamil", "Hebrew", "Arabic"], Drawn(All, "\u05D0 \u0BB5\u0BA3\u0B95\u0BCD \u0628").Warnings.Select(w => PdfDocument.ScriptsNotDrawnRight.Single(one => one.Name.Length > 0 && w.Message.Contains($"the {one.Name} script")).Name));
+        Assert.Equal(["Tamil", "Arabic"], Drawn(All, "\u05D0 \u0BB5\u0BA3\u0B95\u0BCD \u0628\u0628").Warnings.Select(w => PdfDocument.ScriptsNotDrawnRight.Single(one => one.Name.Length > 0 && w.Message.Contains($"the {one.Name} script")).Name));
 
     // ---- where there is none --------------------------------------------------------------------
 
@@ -117,7 +115,7 @@ public static class ScriptTests
     [InlineData("\u0E01\u0E38\u0E48")]              // a vowel beneath
     [InlineData("\u1780\u17B4\u1780\u17B5")]        // two vowels of Khmer that show nothing
     [InlineData("\u10D0\u10D1 \u1200\u1208")] // Georgian and Amharic
-    [InlineData("\u05D0")]
+    [InlineData("\u05E9\u05DC\u05D5\u05DD \uFB2A\u05DC")] // Hebrew
     public static void WhatComesOutRightGivesNone(string text) =>
         Assert.Empty(Drawn(All, text).Warnings);
 

@@ -549,13 +549,12 @@ A name longer than 60 characters is cut. The reasons:
   surrogate pair, or bytes that are no character, or that sign itself.
 - The value has only characters that show nothing, such as a zero-width space, and the field's own font
   cannot show it. The reason is what stands in the way in that font.
-- The value is written from right to left, as Hebrew and Arabic are, or has a mark that is placed on
-  the character before it and that the font has no one character for together with it. (An accent typed
-  after its letter is drawn, as `é` for `e` and U+0301, but not in a field with one box for each
-  character.) NuxPdf draws one character after
-  the other from the left, so such a value is refused even though the built-in fonts have Hebrew.
-  The marks that turn the direction to the left (U+200F, U+202B, U+202E, U+2067) are refused with it. The
-  others that come with copied phone numbers and dates (U+200E, U+202A, U+202C, U+202D, U+2066, U+2068,
+- The value is in a script from right to left whose letters join, such as Arabic, or has a mark that is placed on
+  the character before it and that the font has no one character for together with it, as the vowel points of Hebrew
+  are. (An accent typed after its letter is drawn, as `é` for `e` and U+0301, but not in a field with one box for each
+  character.) Hebrew without vowel points is drawn, from the right unless the file says where the text of the field stands.
+  The marks that turn what follows them to the left (U+202B, U+202E, U+2067) are refused. The
+  others that come with copied phone numbers and dates (U+200E, U+200F, U+202A, U+202C, U+202D, U+2066, U+2068,
   U+2069) are taken and not drawn, but for a field with one box for each character, which refuses them.
 - The value has a character the built-in font does not have either, such as Chinese or an emoji: the
   built-in fonts have Latin, Greek, Cyrillic and Vietnamese.
@@ -795,5 +794,5 @@ is in use, because each save reads it again.
 - Choosing several options of a list that allows it: `SetValue` chooses one. A list that another
   program gave several values is flattened when they all show in the list at once, and refused when
   they do not.
-- Text from right to left. `SetValue` leaves it to the viewer, with a warning, and `Flatten()` refuses
+- Arabic and other scripts from right to left whose letters join, and Hebrew with vowel points. `SetValue` leaves such a value to the viewer, with a warning, and `Flatten()` refuses
   the form: see [What Flatten refuses](#what-flatten-refuses).

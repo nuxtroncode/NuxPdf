@@ -275,14 +275,14 @@ public static class GuideExceptionTests
     {
         var pdf = PdfDocument.Open(TestSupport.Asset("form.pdf"));
         var form = pdf.Form!;
-        form["name"].SetValue("שלום");
+        form["name"].SetValue("سلام");
         var refused = Assert.Throws<PdfNotSupportedException>(() => form.Flatten());
         Assert.Contains("'name'", refused.Message);
-        Assert.Contains("U+05E9", refused.Message);
-        Assert.DoesNotContain("שלום", refused.Message);   // the value is not in the message
+        Assert.Contains("U+0633", refused.Message);
+        Assert.DoesNotContain("سلام", refused.Message);   // the value is not in the message
         // Nothing has been changed, so the form can be saved as it is, or flattened once the value is one that can be drawn.
         Assert.Same(form, pdf.Form);
-        Assert.Equal("שלום", PdfDocument.Open(pdf.ToArray()).Form!["name"].Value);
+        Assert.Equal("سلام", PdfDocument.Open(pdf.ToArray()).Form!["name"].Value);
         form["name"].SetValue("Omega");
         form.Flatten();
         Assert.Null(pdf.Form);

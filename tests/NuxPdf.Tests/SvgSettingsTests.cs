@@ -60,7 +60,7 @@ public static class SvgSettingsTests
         Harmless g color-profile auto
         Harmless g color-rendering optimizeSpeed
         Harmless g cursor pointer
-        Told text direction rtl
+        Drawn text direction rtl
         Harmless rect direction rtl
         Drawn rect display none
         Drawn g display NONE
@@ -231,7 +231,7 @@ public static class SvgSettingsTests
         Drawn circle cx:5px
         Drawn path d:path("M0 0h5v5")
         Drawn path d:none
-        Told text direction:rtl
+        Drawn text direction:rtl
         Drawn rect display:none
         Harmless rect display:block
         Told text dominant-baseline:hanging

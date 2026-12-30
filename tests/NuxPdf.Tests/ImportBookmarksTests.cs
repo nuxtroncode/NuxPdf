@@ -44,8 +44,8 @@ public static class ImportBookmarksTests
         Assert.DoesNotContain("(One)", Encoding.Latin1.GetString(Uncompressed(part)));
 
         var headed = new PdfDocument();
-        headed.ImportPages(one, new PdfImportOptions { BookmarkTitle = "Annex A" });
-        headed.ImportPages(one, new PdfImportOptions { Bookmarks = false });
+        headed.ImportPages(one, new PdfImportOptions { OutlineTitle = "Annex A" });
+        headed.ImportPages(one, new PdfImportOptions { Outline = false });
         Equal("Annex A@1(One@1(OneOne@2), Heading(Three@3))", Titles(headed.Outline.Items, headed));
 
         // A page a call gives the same as all at once.
@@ -122,10 +122,10 @@ public static class ImportBookmarksTests
         var one = PdfDocument.Open(Chapters());
         Equal("options", Assert.Throws<ArgumentNullException>(() => new PdfDocument().ImportPages(one, null!)).ParamName);
         Equal("options", Assert.Throws<ArgumentNullException>(() => PdfDocument.Merge((PdfImportOptions)null!, one)).ParamName);
-        var both = RoundTrip(PdfDocument.Merge(new PdfImportOptions { BookmarkTitle = "Part", Bookmarks = false }, one, one));
+        var both = RoundTrip(PdfDocument.Merge(new PdfImportOptions { OutlineTitle = "Part", Outline = false }, one, one));
         Equal("Part@1, Part@4", Titles(both.Outline.Items, both));
         var range = new PdfDocument();
-        range.ImportPages(one, new PdfImportOptions { BookmarkTitle = "Last" }, start: 2);
+        range.ImportPages(one, new PdfImportOptions { OutlineTitle = "Last" }, start: 2);
         Equal("Last@1(Heading(Three@1))", Titles(range.Outline.Items, range));
     }
 
@@ -183,7 +183,7 @@ public static class ImportBookmarksTests
         long before = GC.GetAllocatedBytesForCurrentThread();
         var merged = new PdfDocument();
         var source = PdfDocument.Open(file);
-        for (int i = 0; i < 2; i++) merged.ImportPages(source, new PdfImportOptions { BookmarkTitle = "Part" });
+        for (int i = 0; i < 2; i++) merged.ImportPages(source, new PdfImportOptions { OutlineTitle = "Part" });
         byte[] saved = merged.ToArray();
         True(saved.Length < 3 * file.Length + 100_000, $"{saved.Length} bytes from {file.Length}");
         long cost = GC.GetAllocatedBytesForCurrentThread() - before;
@@ -220,7 +220,7 @@ public static class ImportBookmarksTests
         string Shown(bool anew)
         {
             var (target, source) = (new PdfDocument(), PdfDocument.Open(file));
-            target.ImportPages(source, new PdfImportOptions { BookmarkTitle = titled ? "Part" : null }, 0, 3);
+            target.ImportPages(source, new PdfImportOptions { OutlineTitle = titled ? "Part" : null }, 0, 3);
             target.ImportPages(anew ? PdfDocument.Open(file) : source, 1, 3);
             target.ImportPages(source, 3, 1);
             var saved = RoundTrip(target);

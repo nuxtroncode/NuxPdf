@@ -1106,6 +1106,11 @@ public static class GuideTests
             True(!File.Exists(run.Path("page-4.pdf")), "a.pdf has three pages");
         },
         ["RemoveAndMovePages"] = run => Pages(run, "rearranged.pdf", 2),
+        ["AddComments"] = run => Equal("Highlight Note Stamp", string.Join(' ', run.Open("offer-with-comments.pdf").Pages[0].Comments.Select(comment => comment.Kind))),
+        ["AnswerComments"] = run => True(run.Open("offer-answered.pdf").Pages[0].Comments[0] is { Status: PdfCommentStatus.Completed, Replies: [{ Text: "Yes, it fits." }] }, "answered"),
+        ["CommentAParagraph"] = run => True(run.Open("report-with-question.pdf").Pages[0].Comments is [{ Kind: PdfCommentKind.Rectangle, Areas: [{ Width: > 100 }] }], "a frame around the paragraph"),
+        ["ListComments"] = run => Equal(4, run.Printed["ListComments"].Split('\n', StringSplitOptions.RemoveEmptyEntries).Length),
+        ["RemoveComments"] = run => True(run.Open("offer-without-comments.pdf").Pages[0].Comments.Count == 0 && !Encoding.Latin1.GetString(run.Bytes("offer-without-comments.pdf")).Contains("/Popup"), "no comment is left"),
         ["BeforeYouPassAFileOn"] = run =>
         {
             Equal("", string.Join(" ", SecretsIn(run.Bytes("to-pass-on.pdf"))), "still in the file:");
@@ -1389,7 +1394,7 @@ public static class GuideTests
             True(run.Bytes("agreement-signed-by-both.pdf").AsSpan().StartsWith(run.Bytes("agreement.pdf")), "the file that was signed is not changed");
             Equal("valid part, valid whole", SignedAs(run, "agreement-signed-by-both.pdf", "Anna Example, Ben Example"));
         },
-        ["SignInFieldsWithATimeStamp"] = run =>
+        ["SignInFieldsWithATimestamp"] = run =>
         {
             Equal("valid part, valid whole", SignedAs(run, "lease-2.pdf", "Anna Example, Ben Example"));
             var before = run.Open("lease.pdf").Form!;
@@ -1564,6 +1569,17 @@ public static class GuideTests
             Equal("The Honourable Society of Example Valley Residents", Text(1), "the long one is whole");
             True(boxes[1].Count > 1 && boxes[1][0].Size is > 7 and < 14, "it is wrapped, and smaller");
             True(boxes[2][0].Size == 7 && Text(2).EndsWith("...", StringComparison.Ordinal), "the longest has the smallest size and is shortened: " + Text(2));
+        },
+        ["TextFromRightToLeft"] = run =>
+        {
+            Equal("", run.Printed.GetValueOrDefault("TextFromRightToLeft") ?? "", "no warning");
+            var texts = PageContent.Of(run.Open("quote.pdf").Pages.Single()).Texts;
+            string Line(string part) => string.Concat(texts.Where(text => Math.Abs(text.Y - texts.First(one => one.Value.Contains(part, StringComparison.Ordinal)).Y) < 0.01).OrderBy(text => text.X).Select(text => text.Value)).Trim();
+            // As it is seen, from the left: each Hebrew word from its last letter to its first.
+            Equal("1042 ריחמ תעצה", Line("1042"));
+            Equal("1,480.00" + "2" + "(Example 200) הדובע ןחלוש", Line("1,480.00").Replace("  ", " "));
+            Equal("1 ךותמ 1 דומע", Line("דומע"));
+            True(texts.Where(text => text.Value.Contains("ריחמ", StringComparison.Ordinal)).All(text => text.Right > 0), "the words are there");
         },
         ["AFontThatHasTheCharacters"] = run =>
         {

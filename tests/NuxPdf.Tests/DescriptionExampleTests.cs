@@ -122,6 +122,11 @@ public static class DescriptionExampleTests
         [nameof(DescriptionExamples.NewTextColumns)] = ("news.pdf", "", pdf => Texts(pdf) is [_, var first, var second] && first.Shown == "The new hall opens in May." && second.Shown == "The old one is for rent."
             && Math.Abs(first.Y - second.Y) < 0.01 && Math.Abs(second.X - first.X - (468 - 18) / 2.0 - 18) < 0.01),
         [nameof(DescriptionExamples.AddKeepTogether)] = ("agreement.pdf", "", pdf => Texts(pdf).Select(text => text.Value).SequenceEqual(["Both sides have read this agreement.", "Place, date and signature"])),
+        [nameof(DescriptionExamples.NewPdfComment)] = ("offer-with-comments.pdf", "", pdf => pdf.Pages.Single().Comments is [{ Kind: PdfCommentKind.Highlight, Replies: [{ Text: "With tax.", Author: "Jon Birch" }] }]),
+        [nameof(DescriptionExamples.AnswerComments)] = ("offer-answered.pdf", "", pdf => pdf.Pages.Single().Comments.All(comment => comment is { Status: PdfCommentStatus.Accepted, Replies.Count: 1 } or { Replies: [{ Text: "With tax." }] })),
+        [nameof(DescriptionExamples.RemoveComments)] = ("offer-without-comments.pdf", "", pdf => pdf.Pages.Single().Comments.Count == 0),
+        [nameof(DescriptionExamples.ReadComments)] = ("offer-with-comments.pdf", "", pdf => pdf.Pages.Single().Comments.Count == 1),
+        [nameof(DescriptionExamples.AddCommentToAPage)] = ("offer-approved.pdf", "", pdf => pdf.Pages.Single().Comments is [{ Kind: PdfCommentKind.Stamp, Text: "Approved", Author: "Jon Birch" }]),
         [nameof(DescriptionExamples.AddMarkdown)] = ("summary.pdf", "", pdf => TagTree.Of(pdf) == "Document[H1[\"Summary\"] P[\"Sales grew in all three regions:\"] "
             + "Table[TR[TH[\"Region\"] TH[\"Sales\"]] TR[TD[\"North\"] TD[\"1,200\"]] TR[TD[\"South\"] TD[\"950\"]]]]"),
         [nameof(DescriptionExamples.AddWaterfallChart)] = ("cash.pdf", "", pdf => Texts(pdf).Select(text => text.Value).Order(StringComparer.Ordinal).SequenceEqual(["+31,500", "-6,200", "48,200", "73,500", "Cash in March, in dollars", "Opening balance", "Rent", "Sales", "Total"])),
@@ -154,6 +159,9 @@ public static class DescriptionExampleTests
             var letter = new PdfDocument();
             letter.AddPage(PageSize.A4);
             letter.Save("letter.pdf");
+            letter.Save("offer.pdf");
+            letter.Pages[0].AddComment(new PdfRect(72, 140, 180, 14), new PdfComment(PdfCommentKind.Note, "Late?") { Author = "Eva Lindgren" });
+            letter.Save("offer-with-comments.pdf");
             File.WriteAllBytes("photo.jpg", new TestJpeg { Width = 2400, Height = 1800, Of = JpegMadeSmallerTests.Scene, Step = 1 }.ToFile());
             File.WriteAllBytes("invoice-data.xml", InvoiceTests.Xml("urn:cen.eu:en16931:2017"));
             foreach (var example in typeof(DescriptionExamples).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly))

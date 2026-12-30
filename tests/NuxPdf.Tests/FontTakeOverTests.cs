@@ -212,31 +212,30 @@ public static class FontTakeOverTests
     }
 
     /// <summary>
-    /// A built-in face draws one character after the other from the left, and has glyphs for Hebrew. So a value that is
-    /// written from right to left, or has a mark placed on the character before it, is refused for that, before a
-    /// glyph is looked for: a value that also has a character the face lacks is refused for its direction, not for
-    /// that character.
+    /// A built-in face draws one character after the other. So a value whose letters join, as those of Arabic do, or that
+    /// has a mark placed on the character before it, is refused for that, before a glyph is looked for: a value that also
+    /// has a character the face lacks is refused for its letters, not for that character. Hebrew is drawn: RightToLeftLayoutTests.
     /// </summary>
     [Fact]
-    public static void ARightToLeftValueIsRefusedForItsDirectionBeforeAnyGlyphIsLookedFor()
+    public static void AValueWhoseLettersJoinIsRefusedBeforeAnyGlyphIsLookedFor()
     {
-        True(Arimo.Regular.CanDisplay("שלום"), "the built-in font has glyphs for Hebrew: only its direction keeps it from being drawn");
-        const string Rtl = "its text is written from right to left (U+{0}), which NuxPdf does not draw";
+        const string Rtl = "its text is in a script from right to left whose letters NuxPdf does not join (U+{0})";
+        const string Turn = "its text has a character that turns what follows it from right to left (U+{0}), which NuxPdf does not draw";
         const string Mark = "its text has a mark that is placed on the character before it (U+{0}), which NuxPdf does not draw";
         foreach (var (value, reason) in new[]
         {
-            ("שלום", string.Format(Rtl, "05E9")), ("Ωmega שלום", string.Format(Rtl, "05E9")), ("漢字 שלום", string.Format(Rtl, "05E9")),
-            ("漢字 سلام", string.Format(Rtl, "0633")), ("Ωmega‏", string.Format(Rtl, "200F")), ("abc‮def", string.Format(Rtl, "202E")),
+            ("漢字 שלום", "the built-in font Arimo has no character U+6F22"), ("שלום سلام", string.Format(Rtl, "0633")),
+            ("漢字 سلام", string.Format(Rtl, "0633")), ("abc‮def", string.Format(Turn, "202E")),
             ("漢字 x\u0301", string.Format(Mark, "0301")), ("Ωmega 漢字", "the built-in font Arimo has no character U+6F22"),
             // Presentation forms, scripts beyond the first plane, and marks that take space or enclose.
-            ("Ωmega שׁ", string.Format(Rtl, "FB2A")), ("Ωmega ﺳ", string.Format(Rtl, "FEB3")), ("Ωmega \U00010900", string.Format(Rtl, "10900")),
+            ("Ωmega ﺳ", string.Format(Rtl, "FEB3")), ("Ωmega \U00010900", string.Format(Rtl, "10900")),
             ("Ωmega \U0001E900", string.Format(Rtl, "1E900")),
             // The first and the last of each range, and what comes after the first: a mark, but of a script from the left.
-            ("Ωmega \u0590", string.Format(Rtl, "0590")), ("Ωmega \u08FF", string.Format(Rtl, "08FF")), ("Ωmega \u0900", string.Format(Mark, "0900")),
-            ("Ωmega \uFB1D", string.Format(Rtl, "FB1D")), ("Ωmega \uFDFF", string.Format(Rtl, "FDFF")), ("Ωmega \uFE70", string.Format(Rtl, "FE70")), ("Ωmega \uFEFC", string.Format(Rtl, "FEFC")),
+            ("Ωmega \u0600", string.Format(Rtl, "0600")), ("Ωmega \u08FF", string.Format(Rtl, "08FF")), ("Ωmega \u0900", string.Format(Mark, "0900")),
+            ("Ωmega \uFB50", string.Format(Rtl, "FB50")), ("Ωmega \uFDFF", string.Format(Rtl, "FDFF")), ("Ωmega \uFE70", string.Format(Rtl, "FE70")), ("Ωmega \uFEFC", string.Format(Rtl, "FEFC")),
             ("Ωmega \U00010800", string.Format(Rtl, "10800")), ("Ωmega \U00010FFF", string.Format(Rtl, "10FFF")), ("Ωmega \U0001E800", string.Format(Rtl, "1E800")), ("Ωmega \U0001EFFF", string.Format(Rtl, "1EFFF")),
             // The controls that turn the direction to the left. InvisibleCharacterTests has those that do not.
-            ("Ωmega\u202B", string.Format(Rtl, "202B")), ("abc\u2067def", string.Format(Rtl, "2067")),
+            ("Ωmega\u202B", string.Format(Turn, "202B")), ("abc\u2067def", string.Format(Turn, "2067")),
             ("Ωmega kः", string.Format(Mark, "0903")), ("Ωmega e⃝", string.Format(Mark, "20DD")),
         })
         {
@@ -244,7 +243,7 @@ public static class FontTakeOverTests
             // The same among the options of a list, chosen or not, and in a field of several lines. There a control of
             // direction alone is dropped, as a paragraph drops it, and the field's own font draws the rest, as before.
             Refuses(Form(("size", "Opt", Options("Small", value)), ("size", "V", Text("Small"))), "size", reason, value);
-            if (!value.Any(c => c is '\u200F' or '\u202B' or '\u202E' or '\u2067'))
+            if (!value.Any(c => c is '\u202B' or '\u202E' or '\u2067'))
                 Refuses(Form(("name", "V", Text(value)), ("name", "Ff", new PdfNumber(Multiline))), "name", reason, value);
         }
     }
@@ -260,7 +259,7 @@ public static class FontTakeOverTests
     {
         foreach (bool pageText in new[] { true, false })
         {
-            // The text field is found to be drawn in Arimo, and then the drop-down, which shows Hebrew, is refused, before
+            // The text field is found to be drawn in Arimo, and then the drop-down, which shows Arabic, is refused, before
             // either is drawn.
             PdfDocument Make(string country)
             {
@@ -269,15 +268,15 @@ public static class FontTakeOverTests
                 doc.Reproducible = true;
                 return doc;
             }
-            byte[] never = Make("שלום").ToArray();
-            var refused = Make("שלום");
+            byte[] never = Make("سلام").ToArray();
+            var refused = Make("سلام");
             for (int time = 0; time < 2; time++)
             {
-                Assert.Contains("'country': its text is written from right to left", Assert.Throws<PdfNotSupportedException>(refused.Form!.Flatten).Message);
+                Assert.Contains("'country': its text is in a script from right to left whose letters NuxPdf does not join", Assert.Throws<PdfNotSupportedException>(refused.Form!.Flatten).Message);
                 Equal(Hash(never), Hash(refused.ToArray()), $"page text {pageText}, refusal {time + 1}: the saved bytes;");
             }
             // The same document, saved and set as the refused one was, and never flattened before.
-            var straight = Make("שלום");
+            var straight = Make("سلام");
             straight.ToArray();
             foreach (var doc in new[] { straight, refused }) doc.Form!["country"].SetValue("XGR");
             byte[] flattened = Flattened(refused);
@@ -415,7 +414,7 @@ public static class FontTakeOverTests
             Refuses(Form(("size", "Opt", new PdfArray(new PdfObject[] { Text("Small"), value })), ("size", "V", Text("Small"))), "size", Reason, "\uFFFD\uFFFD");
         }
         Refuses(Form(("name", "V", Text("漢\uFFFD"))), "name", "the built-in font Arimo has no character U+6F22", "漢");
-        Refuses(Form(("name", "V", Text("\uFFFDש"))), "name", "its text is written from right to left (U+05E9)", "ש");
+        Refuses(Form(("name", "V", Text("\uFFFDس"))), "name", "its text is in a script from right to left whose letters NuxPdf does not join (U+0633)", "س");
     }
 
     /// <summary>
@@ -535,11 +534,11 @@ public static class FontTakeOverTests
             }
             return (costs.Min(cost => cost.Seconds), costs.Min(cost => cost.Bytes));
         }
-        Best(() => Many(50, "Ωmega", "שלום")); // what is loaded once is not counted
+        Best(() => Many(50, "Ωmega", "سلام")); // what is loaded once is not counted
         foreach (string value in new[] { "Ωmega", "Ωμέγα Lovelace 1815" })
         {
-            // Every field refused for its last character, which is Hebrew: each is read and looked at to its end.
-            string refused = value[..^1] + "ש";
+            // Every field refused for its last character, which is Arabic: each is read and looked at to its end.
+            string refused = value[..^1] + "س";
             var everyOne = Best(() => Many(fields, refused));
             var lastOne = Best(() => Many(fields, value, refused));
             string took = $"{fields} fields of {value} and one refused took {lastOne.Seconds:0.00} s and {lastOne.Bytes >> 20} MB, and as many refused {everyOne.Seconds:0.00} s and {everyOne.Bytes >> 20} MB";

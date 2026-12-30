@@ -112,7 +112,8 @@ internal sealed class NewFields(PdfDocument doc)
                 if (!_arrows.TryGetValue(color, out var arrow)) _arrows[color] = arrow = PdfFormField.ArrowIn(color);
                 PdfFormField.StartWithArrow(widget, arrow);
             }
-            widget.Set("Q", alignment switch { TextAlignment.Center => 1L, TextAlignment.Right => 2L, _ => 0L });
+            // A drop-down where text begins at the right: each option stands where it begins, as nothing is said.
+            if (field is not DropDown || alignment != TextAlignment.Right) widget.Set("Q", alignment switch { TextAlignment.Center => 1L, TextAlignment.Right => 2L, _ => 0L });
         }
 
         if (made is null)
@@ -122,7 +123,7 @@ internal sealed class NewFields(PdfDocument doc)
             made = new Made { Ref = new PdfRef(dict), First = field, PagesGone = doc.PagesRemoved.Count };
             form.Add(made.Ref, field.Name);
             dict.SetText("TU", field.Name);
-            foreach (string key in new[] { "DA", "Q" }) if (!field.IsButton) dict[key] = widget[key]!;
+            foreach (string key in new[] { "DA", "Q" }) if (!field.IsButton && widget[key] is { } said) dict[key] = said;
             dict["Kids"] = new PdfArray();
             _made[dict] = made;
         }

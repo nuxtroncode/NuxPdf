@@ -391,23 +391,14 @@ pdf.Trailer.GetDict("Info")?.Entries.Clear();
 foreach (string entry in new[] { "Metadata", "OpenAction", "AA", "AF", "PieceInfo" }) pdf.Catalog.Entries.Remove(entry);
 foreach (string entry in new[] { "EmbeddedFiles", "JavaScript" }) pdf.Catalog.GetDict("Names")?.Entries.Remove(entry);
 
-// Without the line that flattens, the fields are left as they are: taking them off the pages would break the form.
-bool hasFields = pdf.Form is { Fields.Count: > 0 };
 foreach (var page in pdf.Pages)
 {
     foreach (string entry in new[] { "Metadata", "AA", "AF", "PieceInfo", "Thumb" }) page.Dictionary.Entries.Remove(entry);
     // Who made a placed graphic, and with what, as InDesign writes it beside the content of the page.
     foreach (var note in page.Dictionary.GetDict("Resources")?.GetDict("Properties")?.Entries.Values.ToList() ?? [])
         (note.Resolve() as PdfDictionary)?.Remove("Metadata");
-    // Comments, stamps, highlighting and files on the page: all but the links. What is seen of them goes too.
-    var marks = page.Dictionary.GetArray("Annots");
-    for (int i = marks?.Count - 1 ?? -1; i >= 0; i--)
-    {
-        if (marks![i] is not PdfDictionary mark || mark.GetName("Subtype") == "Link" || hasFields && mark.GetName("Subtype") == "Widget") continue;
-        marks.Items.RemoveAt(i);
-        // Emptied as well, for the tags of a file can lead to it.
-        mark.Entries.Clear();
-    }
+    // Comments, stamps, highlighting and files on the page: all but the links and the fields. What is seen of them goes too.
+    foreach (var comment in page.Comments) comment.Remove();
 }
 
 // The title is what a viewer and a screen reader show for the file.
@@ -502,7 +493,7 @@ pdf.Save("more-bookmarks.pdf");
 ```
 
 `ImportPages` and `Merge` bring the bookmarks of the pages along, after those that are there. With
-`PdfImportOptions` those of a file go beneath one with a name you give, and `Bookmarks = false` leaves them out:
+`PdfImportOptions` those of a file go beneath one with a name you give, and `Outline = false` leaves them out:
 
 ```csharp sample=ABookmarkForEachFile
 using NuxPdf;
@@ -512,7 +503,7 @@ var merged = new PdfDocument();
 foreach (string name in new[] { "chapters.pdf", "a.pdf" })
 {
     // One bookmark with the name of the file, and those of the file beneath it.
-    merged.ImportPages(PdfDocument.Open(name), new PdfImportOptions { BookmarkTitle = Path.GetFileNameWithoutExtension(name) });
+    merged.ImportPages(PdfDocument.Open(name), new PdfImportOptions { OutlineTitle = Path.GetFileNameWithoutExtension(name) });
 }
 merged.Save("merged-with-bookmarks.pdf");
 ```

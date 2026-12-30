@@ -287,7 +287,7 @@ internal sealed class PageFoot(LayoutContext ctx, double left, double width)
         page.Floor = Floor;
         if (_lines.Count == 0) return;
         double y = Math.Max(Floor, _top) + Gap;
-        page.Items.Add((new RuleFragment { Pen = new PdfPen(PdfColor.Black, 0.5), Width = Math.Min(RuleWidth, width), Offset = -Gap / 2 }, left, y, null));
+        page.Items.Add((new RuleFragment { Pen = new PdfPen(PdfColor.Black, 0.5), Width = Math.Min(RuleWidth, width), Offset = -Gap / 2 }, ctx.RightToLeft ? left + Math.Max(0, width - RuleWidth) : left, y, null));
         foreach (var (line, repeated) in _lines.OrderBy(one => one.Line.Note.Number.Length).ThenBy(one => one.Line.Note.Number, StringComparer.Ordinal))
         {
             page.Items.Add((line, left, y, repeated ? "" : null));

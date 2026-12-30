@@ -248,10 +248,10 @@ public static class InvisibleCharacterTests
             foreach (int flags in new[] { 0, FlattenForms.Multiline })
             {
                 Equal(Content("Ωmega +49 711", flags, set), Content("\u200EΩmega\u200E \u202A+49 711\u202C\u202D\u2066\u2068\u2069", flags, set), $"flags {flags}, set {set}:");
-                foreach (char turns in "\u200F\u202B\u202E\u2067")
+                foreach (char turns in "\u202B\u202E\u2067")
                 {
                     var doc = FlattenForms.Form(("name", "V", PdfString.FromText("Ωmega" + turns)), ("name", "Ff", new PdfNumber(flags)));
-                    Assert.Contains($"its text is written from right to left (U+{(int)turns:X4})", Assert.Throws<PdfNotSupportedException>(doc.Form!.Flatten).Message);
+                    Assert.Contains($"its text has a character that turns what follows it from right to left (U+{(int)turns:X4})", Assert.Throws<PdfNotSupportedException>(doc.Form!.Flatten).Message);
                 }
             }
     }
@@ -290,7 +290,7 @@ public static class InvisibleCharacterTests
         Assert.Contains("Tj", none);
         Assert.DoesNotMatch(@"<[0-9A-F]+> Tj|\([^)]+\) Tj", none);
         // What was refused in one line still is.
-        foreach (var (value, reason) in new[] { ("12\uFEFF", "U+FEFF"), ("12\uFE0F", "U+FE0F"), ("12\u200F", "U+200F") })
+        foreach (var (value, reason) in new[] { ("12\uFEFF", "U+FEFF"), ("12\uFE0F", "U+FE0F"), ("12\u202E", "U+202E") })
         {
             var doc = FlattenForms.Form(("name", "V", PdfString.FromText(value)));
             Assert.Contains(reason, Assert.Throws<PdfNotSupportedException>(doc.Form!.Flatten).Message);

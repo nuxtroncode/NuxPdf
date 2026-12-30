@@ -81,6 +81,8 @@ internal sealed class ColumnsFragment : Fragment
     public int Count { get; }
     public double ColumnWidth { get; }
     private readonly double _gap;
+    /// <summary>The first column is at the right.</summary>
+    public bool FromRight;
     private readonly PdfPen? _line;
     /// <summary>The most room that a page has for it.</summary>
     private double _pageRoom;
@@ -100,6 +102,7 @@ internal sealed class ColumnsFragment : Fragment
 
     private ColumnsFragment(ColumnsFragment whole, Place start, List<Column>? columns)
     {
+        FromRight = whole.FromRight;
         (Count, ColumnWidth, _gap, _line, _pageRoom, Parts, _start, _columns) = (whole.Count, whole.ColumnWidth, whole._gap, whole._line, whole._pageRoom, whole.Parts, start, columns);
         (SplitEagerly, _most) = (true, Count);
     }
@@ -274,7 +277,7 @@ internal sealed class ColumnsFragment : Fragment
     {
         for (int i = 0; i < Columns.Count; i++)
         {
-            double left = x + i * (ColumnWidth + _gap), top = y;
+            double left = x + (FromRight ? Count - 1 - i : i) * (ColumnWidth + _gap), top = y;
             var pieces = new List<(Fragment, double, double, bool)>();
             foreach (var title in Columns[i].Titles)
             {
@@ -294,7 +297,7 @@ internal sealed class ColumnsFragment : Fragment
             if (tagged) g.BeginArtifact();
             for (int i = 1; i <= last; i++)
             {
-                double at = x + i * (ColumnWidth + _gap) - _gap / 2;
+                double at = x + (FromRight ? Count - i : i) * (ColumnWidth + _gap) - _gap / 2;
                 g.DrawLine(_line, at, y, at, y + HeightOf(Columns));
             }
             if (tagged) g.EndMarkedContent();

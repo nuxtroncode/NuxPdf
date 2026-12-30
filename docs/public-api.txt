@@ -147,6 +147,7 @@ NuxPdf.Layout.Document.PdfA: PdfALevel { get; set; }
 NuxPdf.Layout.Document.PdfUA: PdfUALevel { get; set; }
 NuxPdf.Layout.Document.PrintScaling: bool { get; set; }
 NuxPdf.Layout.Document.Render(): PdfDocument
+NuxPdf.Layout.Document.RightToLeft: bool? { get; set; }
 NuxPdf.Layout.Document.Save(Stream stream): void
 NuxPdf.Layout.Document.Save(string path): void
 NuxPdf.Layout.Document.SaveAsync(Stream stream, CancellationToken cancellationToken = default): Task
@@ -248,6 +249,7 @@ NuxPdf.Layout.LayoutWarningKind.ScriptNotSupported = 9
 NuxPdf.Layout.LayoutWarningKind.SpanTallerThanPage = 2
 NuxPdf.Layout.LayoutWarningKind.TableMadeNarrower = 4
 NuxPdf.Layout.LayoutWarningKind.TextFrameTooSmall = 10
+NuxPdf.Layout.LayoutWarningKind.TextLooksReversed = 23
 NuxPdf.Layout.LayoutWarningKind.TextShortened = 16
 NuxPdf.Layout.LayoutWarningKind: enum of int, in NuxPdf
 NuxPdf.Layout.Margins.Bottom: double { get; init; }
@@ -445,6 +447,7 @@ NuxPdf.Layout.Table.Border: PdfPen? { get; set; }
 NuxPdf.Layout.Table.CellPadding: double { get; set; }
 NuxPdf.Layout.Table.Columns: Collection<TableColumn> { get; }
 NuxPdf.Layout.Table.HeaderRowCount: int { get; set; }
+NuxPdf.Layout.Table.RightToLeft: bool? { get; set; }
 NuxPdf.Layout.Table.RowBorder: PdfPen? { get; set; }
 NuxPdf.Layout.Table.Rows: Collection<TableRow> { get; }
 NuxPdf.Layout.Table.SpaceAfter: double { get; set; }
@@ -663,6 +666,34 @@ NuxPdf.PdfColor.new(double R, double G, double B)
 NuxPdf.PdfColor.op_Equality(PdfColor left, PdfColor right): static bool
 NuxPdf.PdfColor.op_Inequality(PdfColor left, PdfColor right): static bool
 NuxPdf.PdfColor: readonly struct : IEquatable<PdfColor>, in NuxPdf
+NuxPdf.PdfComment.Areas: IReadOnlyList<PdfRect> { get; }
+NuxPdf.PdfComment.Author: string? { get; init; }
+NuxPdf.PdfComment.Color: PdfColor? { get; init; }
+NuxPdf.PdfComment.Date: DateTimeOffset? { get; init; }
+NuxPdf.PdfComment.Kind: PdfCommentKind { get; }
+NuxPdf.PdfComment.Prints: bool { get; init; }
+NuxPdf.PdfComment.Remove(): void
+NuxPdf.PdfComment.Replies: IReadOnlyList<PdfComment> { get; }
+NuxPdf.PdfComment.Reply(string text, string? author = null, PdfCommentStatus status = PdfCommentStatus.None): PdfComment
+NuxPdf.PdfComment.Status: PdfCommentStatus { get; }
+NuxPdf.PdfComment.Text: string { get; }
+NuxPdf.PdfComment.new(PdfCommentKind kind, string text)
+NuxPdf.PdfComment: sealed class, in NuxPdf
+NuxPdf.PdfCommentKind.Highlight = 2
+NuxPdf.PdfCommentKind.Note = 1
+NuxPdf.PdfCommentKind.Other = 0
+NuxPdf.PdfCommentKind.Rectangle = 7
+NuxPdf.PdfCommentKind.Stamp = 6
+NuxPdf.PdfCommentKind.StrikeOut = 4
+NuxPdf.PdfCommentKind.TextBox = 5
+NuxPdf.PdfCommentKind.Underline = 3
+NuxPdf.PdfCommentKind: enum of int, in NuxPdf
+NuxPdf.PdfCommentStatus.Accepted = 1
+NuxPdf.PdfCommentStatus.Cancelled = 3
+NuxPdf.PdfCommentStatus.Completed = 4
+NuxPdf.PdfCommentStatus.None = 0
+NuxPdf.PdfCommentStatus.Rejected = 2
+NuxPdf.PdfCommentStatus: enum of int, in NuxPdf
 NuxPdf.PdfContentLayer.Over = 0
 NuxPdf.PdfContentLayer.Under = 1
 NuxPdf.PdfContentLayer: enum of int, in NuxPdf
@@ -877,8 +908,8 @@ NuxPdf.PdfImageOptions.MaxPixels: long { get; init; }
 NuxPdf.PdfImageOptions.new()
 NuxPdf.PdfImageOptions: sealed class, in NuxPdf
 NuxPdf.PdfImportOptions.AttachedFiles: bool { get; init; }
-NuxPdf.PdfImportOptions.BookmarkTitle: string? { get; init; }
-NuxPdf.PdfImportOptions.Bookmarks: bool { get; init; }
+NuxPdf.PdfImportOptions.Outline: bool { get; init; }
+NuxPdf.PdfImportOptions.OutlineTitle: string? { get; init; }
 NuxPdf.PdfImportOptions.new()
 NuxPdf.PdfImportOptions: sealed class, in NuxPdf
 NuxPdf.PdfNotSupportedException.new(string message)
@@ -901,9 +932,12 @@ NuxPdf.PdfOutlineItem.Title: string { get; set; }
 NuxPdf.PdfOutlineItem.Top: double { get; set; }
 NuxPdf.PdfOutlineItem.new(string title, PdfPage page, double top = 0)
 NuxPdf.PdfOutlineItem: sealed class, in NuxPdf
+NuxPdf.PdfPage.AddComment(IEnumerable<PdfRect> areas, PdfComment comment): PdfComment
+NuxPdf.PdfPage.AddComment(PdfRect area, PdfComment comment): PdfComment
 NuxPdf.PdfPage.AddField(PdfRect area, FormField field): void
 NuxPdf.PdfPage.AddLink(PdfRect area, PdfPage target, double targetTop = 0): void
 NuxPdf.PdfPage.AddLink(PdfRect area, string url): void
+NuxPdf.PdfPage.Comments: IReadOnlyList<PdfComment> { get; }
 NuxPdf.PdfPage.CreateGraphics(PdfContentLayer layer = PdfContentLayer.Over): PdfGraphics
 NuxPdf.PdfPage.Dictionary: PdfDictionary { get; } [Experimental NUXPDF001]
 NuxPdf.PdfPage.Document: PdfDocument { get; }
@@ -1023,6 +1057,7 @@ NuxPdf.PdfWarningKind.AnnotationsNotDrawn = 24
 NuxPdf.PdfWarningKind.AttachmentsNotImported = 16
 NuxPdf.PdfWarningKind.BarcodeTooSmall = 26
 NuxPdf.PdfWarningKind.ChartIncomplete = 27
+NuxPdf.PdfWarningKind.CommentTextCut = 34
 NuxPdf.PdfWarningKind.ConformanceMarkRemoved = 28
 NuxPdf.PdfWarningKind.CrossReferenceRebuilt = 1
 NuxPdf.PdfWarningKind.EntryLost = 25
@@ -1048,6 +1083,7 @@ NuxPdf.PdfWarningKind.SignatureBroken = 29
 NuxPdf.PdfWarningKind.StreamLengthRepaired = 6
 NuxPdf.PdfWarningKind.StreamNotDecoded = 7
 NuxPdf.PdfWarningKind.TagsIncomplete = 33
+NuxPdf.PdfWarningKind.TextLooksReversed = 35
 NuxPdf.PdfWarningKind.TrailerRepaired = 2
 NuxPdf.PdfWarningKind.UsageRightsRemoved = 19
 NuxPdf.PdfWarningKind.WarningsOmitted = 14
@@ -1073,7 +1109,7 @@ NuxPdf.Signing.PdfSigner.Reason: string? { get; set; }
 NuxPdf.Signing.PdfSigner.Sign(byte[] pdf): byte[]
 NuxPdf.Signing.PdfSigner.Sign(string path, string signedPath): void
 NuxPdf.Signing.PdfSigner.SignAsync(byte[] pdf, CancellationToken cancellationToken = default): Task<byte[]>
-NuxPdf.Signing.PdfSigner.TimeStamp: Func<ReadOnlyMemory<byte>, CancellationToken, Task<byte[]>>? { get; set; }
+NuxPdf.Signing.PdfSigner.Timestamp: Func<ReadOnlyMemory<byte>, CancellationToken, Task<byte[]>>? { get; set; }
 NuxPdf.Signing.PdfSigner.new(X509Certificate2 certificate)
 NuxPdf.Signing.PdfSigner.new(X509Certificate2 certificate, Func<ReadOnlyMemory<byte>, CancellationToken, Task<byte[]>> signHash)
 NuxPdf.Signing.PdfSigner: sealed class, in NuxPdf.Signing

@@ -121,7 +121,8 @@ from Arimo: ₹, ₽, ₺, ₸, ₼ and ₾. [Fonts](https://www.nuxpdf.com/docs
   `doc.Font = PdfFontFamily.Arimo.WithFallback(LanguageFonts.All)`.
 - **With a font file of your own:** Chinese, Japanese and Korean. One `.ttf` file that holds all weights
   gives regular and bold.
-- **Not yet:** Hebrew, Arabic, Persian and Urdu read backwards. Hindi, Bengali, Tamil and related scripts come out with letters in the
+- **Hebrew**, from right to left, with the built-in fonts: set `doc.Language = "he"`. No native reader has checked it yet.
+- **Not yet:** The letters of Arabic, Persian and Urdu are not joined. Hindi, Bengali, Tamil and related scripts come out with letters in the
   wrong place. In Thai, some marks run into one another or into a letter, and lines break inside words. A warning names the script.
 
 The guide [says for each language what to do](https://www.nuxpdf.com/docs/languages).
@@ -150,6 +151,7 @@ Each page of the guide is about one task, with whole programs that the tests run
 | Show numbers as bars, lines, areas, a pie, a ring, a waterfall, a Gantt chart, a heat map or progress | [Charts](https://www.nuxpdf.com/docs/charts) |
 | Print labels, or place things exactly | [Labels](https://www.nuxpdf.com/docs/labels-and-fixed-positions), [Drawing](https://www.nuxpdf.com/docs/drawing) |
 | Merge, split and stamp, or open a file you do not trust | [Existing PDFs](https://www.nuxpdf.com/docs/existing-pdfs) |
+| Put comments on a PDF, such as notes, highlighted passages and stamps, and read or answer those it has | [Comments](https://www.nuxpdf.com/docs/comments) |
 | Take comments, attached files and hidden data out of a file | [Before you pass a file on](https://www.nuxpdf.com/docs/existing-pdfs#before-you-pass-a-file-on) |
 | Make a form that people fill in on screen | [Make forms](https://www.nuxpdf.com/docs/make-forms) |
 | Fill in a form, or protect a file | [Forms](https://www.nuxpdf.com/docs/forms), [Passwords](https://www.nuxpdf.com/docs/password-protection) |
@@ -164,8 +166,7 @@ charts other than bars, lines, areas, pies, rings, waterfalls, Gantt charts, hea
 
 **Text**
 
-- Hebrew, Arabic and other scripts written from right to left are drawn from left to right, so they read backwards.
-  Scripts whose letters have to be put together, such as Arabic, Hindi and Tamil, come out wrong, and Thai has faults. `doc.Warnings` names each script and says what is wrong.
+- Scripts whose letters have to be put together, such as Arabic, Hindi and Tamil, come out wrong, and Thai has faults. `doc.Warnings` names each script and says what is wrong.
 - Chinese, Japanese and Korean need a font file of yours that has the characters. Georgian, Armenian and Amharic need one too, or the package
   `NuxPdf.Fonts.MoreLanguages`.
 - Serbian and Macedonian in italic Cyrillic letters have the shapes that are usual in Russian.
@@ -205,7 +206,7 @@ charts other than bars, lines, areas, pies, rings, waterfalls, Gantt charts, hea
   [says what to do](https://www.nuxpdf.com/docs/blazor-webassembly#passwords-and-signing).
 - Files larger than 2 GB cannot be opened.
 - Text that is on a page cannot be changed or taken out. A box drawn over it only hides it: it is still in the file.
-- A form value that NuxPdf cannot draw, such as Chinese or Hebrew, is stored and not drawn, and `pdf.Warnings` names the
+- A form value that NuxPdf cannot draw, such as Chinese or Arabic, is stored and not drawn, and `pdf.Warnings` names the
   field. `Flatten()` refuses a form with such a value.
 - A form value too long for its field at the size the form sets is cut off on the page. `pdf.Warnings` names the field:
   look there before you call `Flatten()`.

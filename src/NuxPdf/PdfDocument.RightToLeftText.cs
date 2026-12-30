@@ -32,34 +32,10 @@ public sealed partial class PdfDocument
     /// punctuation of these scripts have another class. U+200F and U+061C, the right-to-left mark and the
     /// Arabic letter mark, have R and AL and are left out: they show nothing.
     /// </summary>
-    internal static bool IsRightToLeft(int codePoint)
-    {
-        // Most text ends here: Latin, Greek and Cyrillic come before the first range, and what lies between the ranges
-        // up to U+08FF and those from U+FB1D, Chinese for one, needs no search.
-        if (codePoint < 0x590 || codePoint is > 0x8FF and < 0xFB1D) return false;
-        // The number of bounds that are not after the character is odd inside a range.
-        int at = RightToLeftRanges.BinarySearch(codePoint);
-        return ((at >= 0 ? at + 1 : ~at) & 1) != 0;
-    }
+    internal static bool IsRightToLeft(int codePoint) =>
+        // Most text ends at the first: Latin, Greek and Cyrillic come before these scripts, and Chinese is between them.
+        codePoint >= 0x590 && codePoint is not (0x61C or 0x200F or >= 0x900 and < 0xFB1D) && Fonts.Bidi.Of(codePoint) is Fonts.Bidi.Kind.R or Fonts.Bidi.Kind.AL;
 
-    /// <summary>The first character of each range, and the first after it.</summary>
-    private static ReadOnlySpan<int> RightToLeftRanges =>
-    [
-        // Hebrew
-        0x590, 0x591, 0x5BE, 0x5BF, 0x5C0, 0x5C1, 0x5C3, 0x5C4, 0x5C6, 0x5C7, 0x5C8, 0x600,
-        // Arabic, Syriac and Thaana
-        0x608, 0x609, 0x60B, 0x60C, 0x60D, 0x60E, 0x61B, 0x61C, 0x61D, 0x64B, 0x66D, 0x670, 0x671, 0x6D6, 0x6E5, 0x6E7, 0x6EE, 0x6F0,
-        0x6FA, 0x711, 0x712, 0x730, 0x74B, 0x7A6, 0x7B1, 0x7EB,
-        // N'Ko, Samaritan, Mandaic and more of Syriac and Arabic
-        0x7F4, 0x7F6, 0x7FA, 0x7FD, 0x7FE, 0x816, 0x81A, 0x81B, 0x824, 0x825, 0x828, 0x829, 0x82E, 0x859, 0x85C, 0x890,
-        0x892, 0x897, 0x8A0, 0x8CA,
-        // The presentation forms of Hebrew and Arabic
-        0xFB1D, 0xFB1E, 0xFB1F, 0xFB29, 0xFB2A, 0xFBC3, 0xFBD3, 0xFD3E, 0xFD50, 0xFD90, 0xFD92, 0xFDC8, 0xFDF0, 0xFDFD, 0xFE70, 0xFEFF,
-        // The scripts of the second plane from Cypriot to Elymaic
-        0x10800, 0x1091F, 0x10920, 0x10A01, 0x10A04, 0x10A05, 0x10A07, 0x10A0C, 0x10A10, 0x10A38, 0x10A3B, 0x10A3F, 0x10A40, 0x10AE5, 0x10AE7, 0x10B39,
-        0x10B40, 0x10D24, 0x10D28, 0x10D30, 0x10D3A, 0x10D40, 0x10D4A, 0x10D69, 0x10D6F, 0x10E60, 0x10E7F, 0x10EAB, 0x10EAD, 0x10ED0, 0x10ED9, 0x10EFA,
-        0x10F00, 0x10F46, 0x10F51, 0x10F82, 0x10F86, 0x11000,
-        // Mende Kikakui, Adlam and the Arabic mathematical letters
-        0x1E800, 0x1E8D0, 0x1E8D7, 0x1E944, 0x1E94B, 0x1EEF0, 0x1EEF2, 0x1F000,
-    ];
+    /// <summary>Whether a character is of a script from right to left that does not come out right yet: of each of them but Hebrew.</summary>
+    internal static bool IsNotJoined(int codePoint) => codePoint >= 0x600 && codePoint is not (>= 0xFB1D and <= 0xFB4F) && IsRightToLeft(codePoint);
 }

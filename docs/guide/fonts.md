@@ -58,6 +58,9 @@ Serbian works in both its alphabets. For each language a test draws a sentence o
 and capital, in regular and bold. No letter is missing, and another program reads the same text out of the file. **No native
 reader has checked the texts.** Set `Language` to the language of the document, so that a screen reader says it right.
 
+**Hebrew** works with these fonts too, from right to left and with vowel points: see
+[Text from right to left](text-and-paragraphs.md#text-from-right-to-left).
+
 Good to know:
 
 - Cousine has six money signs from Arimo: ₹, ₽, ₺, ₸, ₼ and ₾. They are made as wide as its other characters, so amounts beneath each
@@ -84,8 +87,8 @@ Good to know:
 
 **Not working yet,** whatever the font. A `ScriptNotSupported` warning names the script and says what is wrong:
 
-- **From right to left:** Hebrew and Yiddish, Arabic, Persian and Urdu, Syriac, Dhivehi, and the Manden languages in N'Ko letters
-  [read backwards](#text-written-from-right-to-left). The letters of all but Hebrew, Yiddish and Dhivehi are not joined either.
+- **From right to left:** the letters of Arabic, Persian and Urdu, of Syriac, and of the Manden languages in N'Ko letters are not joined.
+  In Dhivehi the vowel signs are not fitted to their letters. The [order of the text](text-and-paragraphs.md#text-from-right-to-left) is right in all of them.
 - **Letters in the wrong place or not joined:** Hindi, Marathi, Nepali, Bengali, Assamese, Punjabi, Gujarati, Odia, Tamil, Telugu, Kannada,
   Malayalam, Sinhala, Burmese, Khmer, Tibetan and Dzongkha. Vowel signs stand on the wrong side of a letter or beside it, marks above and under a letter are not fitted to it, and letters that should be joined or stand
   under one another are not. Hindi, Bengali and Tamil were tried; what is said of the others comes from the Unicode Standard.
@@ -616,18 +619,14 @@ For text that is drawn, give the two faces: `new PdfFont(bold, 12).WithFallback(
 
 ## Text written from right to left
 
-NuxPdf draws every text from left to right, so Hebrew, Arabic, Syriac, Thaana, N'Ko and the other scripts
-written from right to left read backwards. Arimo, Tinos and Cousine have the Hebrew letters, so what is drawn
-looks like Hebrew. A [`ScriptNotSupported` warning](#languages) says so, once for each script.
+Arimo, Tinos and Cousine have the Hebrew letters and the vowel points. How a document runs from right to left is in
+[Text from right to left](text-and-paragraphs.md#text-from-right-to-left). For the fonts:
 
-- Characters the font does not have give a `MissingCharacter` warning instead, which says this of them too.
-- The marks of these scripts, such as the points of Hebrew, are drawn beside their letters in Arimo, Tinos and
-  Cousine. No warning of their own says so.
-- One such character alone reads the same either way and gives no warning. Neither do the digits of these
-  scripts, nor the invisible marks of direction, such as U+200F.
-- A program that has put the characters of each line in the order they are shown in gets the warning too, and
-  can leave it. A search in the file then finds the text only backwards.
-- A form field with such a value is not drawn: see [What Flatten refuses](forms.md#what-flatten-refuses).
+- **Vowel points** stand where the font says it, in its table `GPOS`. A letter with a dot is drawn as the one character that the font has for
+  the two. In a font that says nothing about points, they stand where their outlines are, which can be beside the letter.
+- **Arabic, Persian, Urdu, Syriac and N'Ko** need a font file of yours. The words are in the right order, but the letters of a word are not joined, in no font.
+  A [`ScriptNotSupported` warning](#languages) says so, once for each script. One such letter alone has none to join with and gives no warning.
+- Characters the font does not have give a `MissingCharacter` warning, as in any text.
 
 ## Accents that are characters of their own
 
@@ -654,8 +653,6 @@ NuxPdf draws and measures both as the one character, where the font has it:
 - Of a font with [all weights in one file](#one-file-with-all-weights), the weights other than regular and bold.
 - Chinese, Japanese and Korean text needs a font file of your own that has those characters; Georgian, Armenian and Amharic text too, or
   [the package with fonts for them](#fonts-for-more-languages). See [Languages](#languages).
-- [Text written from right to left](#text-written-from-right-to-left), such as Hebrew and Arabic: it is drawn
-  from left to right and warned about.
 - Scripts whose letters have to be put together, such as Arabic, Hindi and Tamil: they [come out wrong](#languages), with a warning.
 - A letter and a mark that the font has no one character for are not put together from the two glyphs.
 - Korean text whose syllables are in separate letters (jamo), as in file names on macOS, is not joined:

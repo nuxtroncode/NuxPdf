@@ -787,11 +787,12 @@ public sealed class ParagraphStyleCollection : IReadOnlyCollection<ParagraphStyl
             new(Font ?? inherited.Font, Size ?? inherited.Size, Color ?? inherited.Color, Bold ?? inherited.Bold, Italic ?? inherited.Italic, Underline ?? inherited.Underline, inherited.Shift,
                 TextExtras.Over(inherited.Extras, Strikethrough, Highlight, LetterSpacing));
 
-        public readonly ParagraphFormat ToFormat(ParagraphStyle? style, ResolvedStyle text, TextAlignment alignment, int outlineLevel, string? structureType) => new()
+        public readonly ParagraphFormat ToFormat(ParagraphStyle? style, ResolvedStyle text, TextAlignment alignment, int outlineLevel, string? structureType, bool alignmentGiven) => new()
         {
             Style = style,
             Text = text,
             Alignment = alignment,
+            AlignmentGiven = alignmentGiven,
             SpaceBefore = SpaceBefore ?? Paragraph.DefaultSpaceBefore,
             SpaceAfter = SpaceAfter ?? Paragraph.DefaultSpaceAfter,
             LineSpacing = LineSpacing ?? Paragraph.DefaultLineSpacing,
@@ -869,7 +870,7 @@ public sealed class ParagraphStyleCollection : IReadOnlyCollection<ParagraphStyl
         // paragraph itself is for the bookmarks and the contents list, as it always was.
         int ofStyles = values.OutlineLevel ?? 0;
         return values.ToFormat(own, text, alignment ?? values.Alignment ?? Paragraph.DefaultAlignment, paragraph.OwnOutlineLevel ?? ofStyles,
-            paragraph.StructureTypeSet ? paragraph.OwnStructureType : HeadingTag(ofStyles));
+            paragraph.StructureTypeSet ? paragraph.OwnStructureType : HeadingTag(ofStyles), (alignment ?? values.Alignment) != null);
     }
 
     /// <summary>
@@ -884,7 +885,7 @@ public sealed class ParagraphStyleCollection : IReadOnlyCollection<ParagraphStyl
         for (var above = style; above is { IsBase: false }; above = above.Parent) values.Take(above, text: true);
         values.Take(Normal, text: false);
         int level = values.OutlineLevel ?? 0;
-        return values.ToFormat(style, values.TextOver(baseText), values.Alignment ?? Paragraph.DefaultAlignment, level, HeadingTag(level));
+        return values.ToFormat(style, values.TextOver(baseText), values.Alignment ?? Paragraph.DefaultAlignment, level, HeadingTag(level), values.Alignment != null);
     }
 
     /// <summary>The language of a paragraph, null for that of the document, and whether its words may be divided, null where nothing says so and they may: as <see cref="FormatOf(Paragraph, ResolvedStyle, TextAlignment?)"/> gives them, found without the rest.</summary>
@@ -924,6 +925,8 @@ internal sealed class ParagraphFormat
     /// <summary>The text formatting of the paragraph, which a run of text inside it can change for itself.</summary>
     public required ResolvedStyle Text;
     public TextAlignment Alignment;
+    /// <summary>Whether anything set it. Where nothing did, a text from right to left starts at the right.</summary>
+    public bool AlignmentGiven;
     public double SpaceBefore, SpaceAfter, LineSpacing, LeftIndent, RightIndent, FirstLineIndent, Padding;
     public double? LineHeight;
     public bool KeepWithNext, PageBreakBefore, WidowControl;

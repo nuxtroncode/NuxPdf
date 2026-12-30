@@ -12,7 +12,7 @@ public enum PdfWarningKind
     /// more of its objects when the places are counted from the first byte of the file, they are taken as
     /// written. The message says which of the two it was.
     /// </summary>
-    HeaderMisplaced,
+    HeaderMisplaced = 0,
     /// <summary>
     /// The cross-reference table, which says where each object is in the file, could not be used. The objects
     /// were found by reading through the whole file instead, those in object streams too. Where the file has an
@@ -25,7 +25,7 @@ public enum PdfWarningKind
     /// and new readers is cut off before the table that names its cross-reference stream, and the stream was found
     /// without it.
     /// </summary>
-    CrossReferenceRebuilt,
+    CrossReferenceRebuilt = 1,
     /// <summary>
     /// Something about the trailer of the file, which names the document catalog and the document
     /// information, was put right. The file has no trailer that could be read, or its trailer does not lead
@@ -40,7 +40,7 @@ public enum PdfWarningKind
     /// Or the list of an object stream gives one place for the object that the trailer names as the catalog and
     /// for another object, and an object that says it is a catalog was used.
     /// </summary>
-    TrailerRepaired,
+    TrailerRepaired = 2,
     /// <summary>
     /// The document is shown as it was before it was saved the last time. The file was saved again after the
     /// save that is read, and the end of that later save is lost, with the table that says which objects it
@@ -51,7 +51,7 @@ public enum PdfWarningKind
     /// follows cannot be used: it does not lead back to the table that the line names, or does not name the
     /// document catalog.
     /// </summary>
-    LastSaveNotRead,
+    LastSaveNotRead = 3,
     /// <summary>
     /// An object could not be read and is treated as null: what it held, a page's content or a font for
     /// example, is missing from the document. Or an object is only a reference to another object, which is one
@@ -65,7 +65,7 @@ public enum PdfWarningKind
     /// Or the list of an object stream gives a place for an object where, by the objects of the stream, it does not start,
     /// or a place that it gives for another object too: neither of the two is used then.
     /// </summary>
-    ObjectUnreadable,
+    ObjectUnreadable = 4,
     /// <summary>
     /// Part of an object was not written by the rules and was read as well as it could be: a number that is
     /// no number is read as 0, a whole number beyond what 64 bits hold (-9,223,372,036,854,775,808 to
@@ -98,12 +98,12 @@ public enum PdfWarningKind
     /// Or the list of an object stream gives one place for a group of pages and for another object, and the
     /// pages of the group say which of the two it is.
     /// </summary>
-    ObjectRepaired,
+    ObjectRepaired = 5,
     /// <summary>
     /// A stream does not end where its <c>/Length</c> says, or has none. Its end was found by looking for the
     /// next <c>endstream</c>.
     /// </summary>
-    StreamLengthRepaired,
+    StreamLengthRepaired = 6,
     /// <summary>
     /// The data of a stream is damaged or cannot be unpacked, and what could be unpacked is used, which may
     /// be part of it or nothing. Or what the stream says about how its data was prepared for compression
@@ -116,13 +116,13 @@ public enum PdfWarningKind
     /// an earlier import brought gets back everything its own list names, in a later import from a document that may have
     /// been changed in between.</para>
     /// </summary>
-    StreamNotDecoded,
+    StreamNotDecoded = 7,
     /// <summary>
     /// Something in the page tree is not a page or a group of pages, or is there twice, or beneath itself,
     /// and was skipped: the document catalog or another kind of object where a page should be, for example.
     /// The document may have fewer pages than the file was meant to have.
     /// </summary>
-    PageTreeNodeSkipped,
+    PageTreeNodeSkipped = 8,
     /// <summary>
     /// A page has no usable size: no <c>/MediaBox</c>, or one that is not four numbers or spans no area. The
     /// size of US Letter is used for it, and the page is saved with that size. Where such a page does have a
@@ -137,13 +137,13 @@ public enum PdfWarningKind
     /// where there is none the box is taken off the page. So is any <c>/CropBox</c> that lies beside the sheet
     /// altogether, with which viewers show nothing. A page that is only saved or copied keeps its boxes.
     /// </summary>
-    PageSizeAssumed,
+    PageSizeAssumed = 9,
     /// <summary>
     /// A page says how far it is turned when it is shown (<c>/Rotate</c>) with something that is not a multiple
     /// of 90 degrees, or not a number. The nearest multiple of 90 is used for it, or none, and the page is
     /// saved with what was used. A viewer may show the page of the file as it was turned another way.
     /// </summary>
-    PageRotationAssumed,
+    PageRotationAssumed = 10,
     /// <summary>
     /// The XMP metadata of the file could not be read when the document was saved. It was written back as it
     /// was, so it does not have the changes that the document information has, and may have what was cleared there.
@@ -152,7 +152,7 @@ public enum PdfWarningKind
     /// names what was changed, such as Author, and never gives the value. The warning about an XFA form is no damage
     /// of the file, so a document opened with <see cref="PdfOpenOptions.Strict"/> lists it too.
     /// </summary>
-    MetadataNotUpdated,
+    MetadataNotUpdated = 11,
     /// <summary>
     /// The bookmarks of the file are not linked as they have to be, and were read as well as they can be: an
     /// entry that leads from one bookmark to the next, to the one before, to those beneath it or to the one
@@ -162,19 +162,19 @@ public enum PdfWarningKind
     /// are saved linked and counted as <see cref="PdfDocument.Outline"/> shows them. The warning is given when
     /// the bookmarks are read: when <see cref="PdfDocument.Outline"/> is first used or the document is saved.
     /// </summary>
-    OutlineRepaired,
+    OutlineRepaired = 12,
     /// <summary>
     /// Something among the bookmarks of the file was left out, with whatever only it led to: a page, the
     /// document catalog, a stream or a number where a bookmark should be, what the catalog names as the
     /// bookmarks when that is no list of bookmarks, or the bookmarks after the first 1,000,000. It is not in
     /// <see cref="PdfDocument.Outline"/> and is not saved.
     /// </summary>
-    OutlineItemSkipped,
+    OutlineItemSkipped = 13,
     /// <summary>
     /// There were more warnings than the list keeps. This one is the last in the list and says how many were
     /// left out.
     /// </summary>
-    WarningsOmitted,
+    WarningsOmitted = 14,
     /// <summary>
     /// A text was drawn into the document with a character its font cannot show: it is drawn as the font's box
     /// for a missing character, or as '?' in a standard font. Or with a mark, such as U+0301, that the font has no one
@@ -186,7 +186,7 @@ public enum PdfWarningKind
     /// for the script instead, which names the package with fonts for them. It is not about the file, so a document opened with
     /// <see cref="PdfOpenOptions.Strict"/> lists it too. <see cref="PdfFontFace.CanDisplay"/> tells beforehand.
     /// </summary>
-    MissingCharacter,
+    MissingCharacter = 15,
     /// <summary>
     /// Pages were imported from a document that has files attached to it as a whole, and the files stayed behind:
     /// <see cref="PdfDocument.ImportPages(PdfDocument, int, int)"/> and <see cref="PdfDocument.Merge(PdfDocument[])"/> copy pages. The warning is in the
@@ -194,7 +194,7 @@ public enum PdfWarningKind
     /// To keep them, import all pages of the document in one call with <see cref="PdfImportOptions.AttachedFiles"/> set to true. The kind is also that of a file that was asked for and holds nothing that can be copied. It is not about damage,
     /// so a document opened with <see cref="PdfOpenOptions.Strict"/> lists it too.
     /// </summary>
-    AttachmentsNotImported,
+    AttachmentsNotImported = 16,
     /// <summary>
     /// The file has its form as an XFA form (<c>/XFA</c>), which NuxPdf does not read, and
     /// <see cref="PdfDocument.Form"/> may not have all of it: the form has no ordinary fields, so
@@ -205,7 +205,7 @@ public enum PdfWarningKind
     /// still be in the XFA form. Nothing is changed. It is no damage, so a document opened with
     /// <see cref="PdfOpenOptions.Strict"/> lists it too.
     /// </summary>
-    XfaFormNotRead,
+    XfaFormNotRead = 17,
     /// <summary>
     /// The form was in the file twice, as fields and as an XFA form (<c>/XFA</c>), from which some viewers show it, and
     /// the XFA form was taken out because it no longer has what the fields have: a field was set
@@ -216,7 +216,7 @@ public enum PdfWarningKind
     /// so. Listed at the first such change, for removed pages when the document is saved, and also for a document
     /// opened with <see cref="PdfOpenOptions.Strict"/>.
     /// </summary>
-    XfaFormRemoved,
+    XfaFormRemoved = 18,
     /// <summary>
     /// The document had usage rights: a signature of its publisher over the whole file that lets Adobe Reader offer
     /// more than it does otherwise, such as saving a filled-in form (<c>/Perms</c> with <c>/UR3</c> or <c>/UR</c> in
@@ -228,7 +228,7 @@ public enum PdfWarningKind
     /// and also for a document opened with <see cref="PdfOpenOptions.Strict"/>; never for a document without
     /// usage rights, and not by a save that was refused.
     /// </summary>
-    UsageRightsRemoved,
+    UsageRightsRemoved = 19,
     /// <summary>
     /// A value of a form field was drawn and does not show in full, as the field has no room for it at the size of its
     /// text: a line runs over the edge, or lines are below it. What has no room is cut off, so an amount can read as
@@ -238,16 +238,15 @@ public enum PdfWarningKind
     /// count, nor do the options of a list that are not chosen. Not listed for a drawing that another program made. It is
     /// no damage of the file, so a document opened with <see cref="PdfOpenOptions.Strict"/> lists it too.
     /// </summary>
-    FieldValueCut,
+    FieldValueCut = 20,
     /// <summary>
-    /// A text was drawn into the document in a script that NuxPdf cannot write yet. Hebrew, Arabic and the others that are written from right to
-    /// left are drawn from left to right and read backwards. In Arabic, Hindi, Bengali, Tamil and related scripts, letters that belong
+    /// A text was drawn into the document in a script that NuxPdf cannot write yet. In Arabic, Hindi, Bengali, Tamil and related scripts, letters that belong
     /// together are not put together, and in Thai and Lao a mark can run into another one or into its letter. The message names the script and says what is
     /// wrong with it, how the first such text begins and which page it is on. Listed once for each script, however many texts are in it, and only where
-    /// it comes out wrong: a Hindi text whose vowel signs all stand after their letters gives none, and neither does one Hebrew letter alone. Characters the font cannot show give a
+    /// it comes out wrong: a Hindi text whose vowel signs all stand after their letters gives none, and neither does one Arabic letter alone. Characters the font cannot show give a
     /// <see cref="MissingCharacter"/> warning instead. It is not about the file, so a document opened with <see cref="PdfOpenOptions.Strict"/> lists it too.
     /// </summary>
-    ScriptNotSupported,
+    ScriptNotSupported = 21,
     /// <summary>
     /// <see cref="PdfFormField.SetValue"/> stored a value that it could not draw, neither in the field's own font nor in
     /// a built-in one, and left the field to the viewer: the file asks viewers to draw its fields
@@ -258,7 +257,7 @@ public enum PdfWarningKind
     /// fields, unless the file asked for it itself. After a save and an opening that is not known, and they are asked until every other field is seen to show its value. It is no damage of the
     /// file, so a document opened with <see cref="PdfOpenOptions.Strict"/> lists it too.
     /// </summary>
-    FieldNotDrawn,
+    FieldNotDrawn = 22,
     /// <summary>
     /// <see cref="PdfFormField.SetValue"/> stored a value that the form does not allow the field: one that is none of the
     /// <see cref="PdfFormField.Options"/> of a list, or of a drop-down that cannot be typed in, or one with more
@@ -268,7 +267,7 @@ public enum PdfWarningKind
     /// value that was in the file. It is no damage of the file, so a document opened with
     /// <see cref="PdfOpenOptions.Strict"/> lists it too.
     /// </summary>
-    FieldValueNotAllowed,
+    FieldValueNotAllowed = 23,
     /// <summary>
     /// <see cref="PdfGraphics.DrawPage(PdfPage, double, double, double, double)"/> drew a page without something that a
     /// viewer shows on it: a stamp, a comment or a shape, or a form field that shows a value. They lie on top of a page and are no part
@@ -277,7 +276,7 @@ public enum PdfWarningKind
     /// and not for links, whose frame is not drawn either, or for anything that is hidden. It is no damage of a file, so a document opened with
     /// <see cref="PdfOpenOptions.Strict"/> lists it too.
     /// </summary>
-    AnnotationsNotDrawn,
+    AnnotationsNotDrawn = 24,
     /// <summary>
     /// An entry of a dictionary could not be read and was left out, as for <see cref="ObjectRepaired"/>, and it is
     /// one that changes what the document shows or holds. Of a page: its size (<c>/MediaBox</c>, <c>/CropBox</c>,
@@ -310,7 +309,7 @@ public enum PdfWarningKind
     /// <see cref="ObjectRepaired"/>: the refusal names the entry and shows what stood there, and does not say
     /// which page or field it is.</para>
     /// </summary>
-    EntryLost,
+    EntryLost = 25,
     /// <summary>
     /// <see cref="PdfGraphics.DrawQrCode(string, double, double, double, QrErrorCorrection, bool)"/>, <see cref="PdfGraphics.DrawDataMatrix"/> or <see cref="PdfGraphics.DrawBarcode"/> drew a code so small that many scanners and phones
     /// cannot read it: the squares of a QR code are narrower than 0.34 mm, those of a Data Matrix or the narrowest bar of a barcode narrower than 0.25 mm (0.264 mm
@@ -319,7 +318,7 @@ public enum PdfWarningKind
     /// a <see cref="Layout.LayoutWarningKind.BarcodeTooSmall"/> warning there instead. It is no damage of a file, so a document
     /// opened with <see cref="PdfOpenOptions.Strict"/> lists it too.
     /// </summary>
-    BarcodeTooSmall,
+    BarcodeTooSmall = 26,
     /// <summary>
     /// <see cref="PdfGraphics.DrawChart"/> drew a chart that does not show all it was given: names were cut or left out for want of room, it is too low for its values, it has more
     /// series than colors or more than three targets, areas could not be added up, a pie has a value below 0, the total of a ring is left out, a total of a waterfall is not the
@@ -328,7 +327,7 @@ public enum PdfWarningKind
     /// <see cref="Layout.LayoutWarningKind.ChartIncomplete"/> warning there instead. It is no damage of a file, so a document opened with
     /// <see cref="PdfOpenOptions.Strict"/> lists it too.
     /// </summary>
-    ChartIncomplete,
+    ChartIncomplete = 27,
     /// <summary>
     /// A file was opened that says in its metadata that it is PDF/A or PDF/UA, and a save took that statement out, as NuxPdf cannot vouch for it
     /// any more. It does so when the document was changed, or something was asked for that it can be changed with, used or not: its form, its
@@ -341,7 +340,7 @@ public enum PdfWarningKind
     /// standard, the level and the reason; a file that said both has two warnings. It is no damage
     /// of the file, so a document opened with <see cref="PdfOpenOptions.Strict"/> lists it too; and it is not listed by a save that was refused.
     /// </summary>
-    ConformanceMarkRemoved,
+    ConformanceMarkRemoved = 28,
     /// <summary>
     /// A save wrote a file with a digital signature that no longer fits it. A signature is over the bytes of the file it
     /// was made for, and NuxPdf writes a file anew when it saves, also where nothing was changed. The signature is
@@ -351,7 +350,7 @@ public enum PdfWarningKind
     /// where <see cref="PdfForm.Flatten"/> took the signature out with the form. It is no damage of a file, so a document
     /// opened with <see cref="PdfOpenOptions.Strict"/> lists it too.
     /// </summary>
-    SignatureBroken,
+    SignatureBroken = 29,
     /// <summary>
     /// A picture is not shown as its file has it, or may not be. Either <see cref="PdfGraphics.DrawImage(PdfImage, double, double, double, double)"/> drew an SVG picture that has something in it
     /// that NuxPdf does not draw, such as a shadow or an arrowhead, or text in a font that was not given (<see cref="PdfImageOptions.Fonts"/>): the rest of it is drawn, and the message says all that
@@ -361,27 +360,39 @@ public enum PdfWarningKind
     /// picture, and why, and it is found when the document is saved. Neither is damage of a PDF file, so a document opened with
     /// <see cref="PdfOpenOptions.Strict"/> lists it too.
     /// </summary>
-    ImageIncomplete,
+    ImageIncomplete = 30,
     /// <summary>
     /// <see cref="PdfGraphics.DrawQrCode(string, double, double, double, QrErrorCorrection, bool)"/> or <see cref="PdfGraphics.DrawDataMatrix"/> was given GS1 content, such as "(01)09521234000129(10)A1234", without <c>gs1: true</c>,
     /// or <see cref="PdfGraphics.DrawBarcode"/> was with <see cref="BarcodeType.Code128"/>, where <see cref="BarcodeType.Gs1_128"/> is the one for it. So the code holds that as plain text, with the brackets, and scanners in shops, warehouses and pharmacies do not understand it. Only a text is listed that begins with (00), (01) or (02) or with two identifiers, each with a value that is right for it. The message has the page. Listed for the first 100 such codes of a document; one more warning of this kind then says there are more. A code of a layout
     /// document has a <see cref="Layout.LayoutWarningKind.Gs1ContentAsText"/> warning there instead. It is no damage of a file, so a document opened with <see cref="PdfOpenOptions.Strict"/> lists it too.
     /// </summary>
-    Gs1ContentAsText,
+    Gs1ContentAsText = 31,
     /// <summary>
     /// A font with all weights in one file (a variable font) is drawn in the weight its outlines are stored in, often the thinnest: the whole font, because what the file has for
     /// its weights cannot be read, or single characters of it. The message names the font and says what was found and what to use instead. Listed once for a font: when it is first used, or, for
     /// single characters, when the document is saved. Such a font that can be read gives no warning: normal text has its regular weight, and bold text its bold one. It is no damage of a
     /// PDF file, so a document opened with <see cref="PdfOpenOptions.Strict"/> lists it too.
     /// </summary>
-    FontWeightNotDrawn,
+    FontWeightNotDrawn = 32,
     /// <summary>
     /// Some pages have tags for screen readers and others have none, since pages were imported: with <see cref="PdfDocument.ImportPages(PdfDocument, int, int)"/> or <see cref="PdfDocument.Merge(PdfDocument[])"/>
     /// from a document without tags, or into one. Somebody who has the file read aloud may not be told what is on such a page. Or the tags of a source were left behind, as there are
     /// more than NuxPdf reads or they are too damaged: the message says which. The warning is in the document that received the pages. Where all documents are to be accessible, tag each
     /// before they are merged. Listed when the pages come, or when the document is saved if it is seen only then. It is no repair; a source opened with <see cref="PdfOpenOptions.Strict"/> whose tags cannot be read refuses the import instead.
     /// </summary>
-    TagsIncomplete,
+    TagsIncomplete = 33,
+    /// <summary>
+    /// A stamp or a text box that was added as a <see cref="PdfComment"/> has no room for all of its text, also with letters of 6 points, and the page shows it
+    /// cut off. The comment holds the whole text. The message names the page and never gives the text. No longer listed once the comment
+    /// is removed. Give it a larger area.
+    /// </summary>
+    CommentTextCut = 34,
+    /// <summary>
+    /// A Hebrew text was drawn into the document that the program seems to have turned around itself, as it had to before NuxPdf wrote from right to left: a word
+    /// begins with a letter that only ends words. NuxPdf turns the text, so it now reads backwards. Give it in the order it is read in. The message has how the text begins, its
+    /// page, and how a text is kept as it is. Listed once. It is not about a file, so a document opened with <see cref="PdfOpenOptions.Strict"/> lists it too.
+    /// </summary>
+    TextLooksReversed = 35,
 }
 
 /// <summary>
@@ -396,7 +407,7 @@ public enum PdfWarningKind
 /// (<see cref="PdfWarningKind.SignatureBroken"/>), or a value of a form
 /// field that was not drawn, or not in full (<see cref="PdfWarningKind.FieldNotDrawn"/>,
 /// <see cref="PdfWarningKind.FieldValueCut"/>), or that the form does not allow
-/// (<see cref="PdfWarningKind.FieldValueNotAllowed"/>). <see cref="PdfDocument.Warnings"/> lists them. Two warnings are equal
+/// (<see cref="PdfWarningKind.FieldValueNotAllowed"/>), or a stamp without room for its text (<see cref="PdfWarningKind.CommentTextCut"/>). <see cref="PdfDocument.Warnings"/> lists them. Two warnings are equal
 /// when they have the same kind, message, object number and offset, so the lists of two documents can be
 /// compared.
 /// </summary>

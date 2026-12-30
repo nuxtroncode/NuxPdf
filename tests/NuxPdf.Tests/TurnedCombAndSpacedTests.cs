@@ -249,7 +249,7 @@ public static class CombAndSpacedTests
             // A character that shows nothing has no box for certain. The last two have a glyph in the built-in font.
             ("Ω\u00AD", "its text has the character U+00AD, which shows nothing", CombOf(5)), ("Ω\u200B1", "its text has the character U+200B, which shows nothing", CombOf(5)),
             ("Ω\u200D1", "its text has the character U+200D, which shows nothing", CombOf(5)), ("Ω\u200E1", "its text has the character U+200E, which shows nothing", CombOf(5)),
-            ("Ωש", "its text is written from right to left (U+05E9)", CombOf(5)), ("e\u0301", "its text has a mark that is placed on the character before it (U+0301)", CombOf(5)),
+            ("Ωس", "its text is in a script from right to left whose letters NuxPdf does not join (U+0633)", CombOf(5)), ("e\u0301", "its text has a mark that is placed on the character before it (U+0301)", CombOf(5)),
             // One character, though UTF-16 writes it in two units: it is refused for its glyph, not for its length.
             ("😀", "the built-in font Arimo has no character U+1F600", CombOf(1)),
         })

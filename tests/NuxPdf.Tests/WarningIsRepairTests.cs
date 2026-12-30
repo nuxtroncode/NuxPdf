@@ -49,6 +49,8 @@ public static class WarningIsRepairTests
         [PdfWarningKind.ImageIncomplete] = Answer.Note,
         [PdfWarningKind.Gs1ContentAsText] = Answer.Note,
         [PdfWarningKind.FontWeightNotDrawn] = Answer.Note,
+        [PdfWarningKind.CommentTextCut] = Answer.Note,
+        [PdfWarningKind.TextLooksReversed] = Answer.Note,
     };
 
     private const string Pages = "<</Type /Pages /Kids [3 0 R] /Count 1>>";
@@ -97,7 +99,7 @@ public static class WarningIsRepairTests
     private static readonly Dictionary<PdfWarningKind, Func<PdfDocument>> Notes = new()
     {
         [PdfWarningKind.MissingCharacter] = () => Drawn("漢"),
-        [PdfWarningKind.ScriptNotSupported] = () => { var doc = new PdfDocument(); doc.AddPage().Graphics.DrawString("שלום", new PdfFont(PdfFontFace.FromFile(Asset("DejaVuSans.ttf")), 10), PdfColor.Black, 10, 10); return doc; },
+        [PdfWarningKind.ScriptNotSupported] = () => { var doc = new PdfDocument(); doc.AddPage().Graphics.DrawString("\u0633\u0644\u0627\u0645", new PdfFont(PdfFontFace.FromFile(Asset("DejaVuSans.ttf")), 10), PdfColor.Black, 10, 10); return doc; },
         [PdfWarningKind.TagsIncomplete] = () =>
         {
             var (tagged, plain) = (new PdfDocument(), new PdfDocument());
@@ -116,11 +118,13 @@ public static class WarningIsRepairTests
         [PdfWarningKind.UsageRightsRemoved] = () => Saved(Form("/FT /Tx", catalog: "/Perms <</UR3 <</Type /Sig /Filter /Adobe.PPKLite /ByteRange [0 1 2 3] /Contents <30>>>>>")),
         [PdfWarningKind.SignatureBroken] = () => Saved(Form("/FT /Sig /V <</Type /Sig /Filter /Adobe.PPKLite /ByteRange [0 1 2 3] /Contents <30>>>")),
         [PdfWarningKind.FieldValueCut] = () => Set(Form("/FT /Tx", width: 20), "1,234,567.89"),
+        [PdfWarningKind.CommentTextCut] = () => { var doc = new PdfDocument(); doc.AddPage().AddComment(new PdfRect(0, 0, 20, 8), new PdfComment(PdfCommentKind.Stamp, "Approved by all of us")); return doc; },
         [PdfWarningKind.FieldNotDrawn] = () => Set(Form("/FT /Tx"), "漢"),
         [PdfWarningKind.FieldValueNotAllowed] = () => Set(Form("/FT /Ch /Opt [(a)]"), "b"),
         [PdfWarningKind.AnnotationsNotDrawn] = () => { var doc = new PdfDocument(); doc.AddPage().Graphics.DrawPage(Form("/FT /Tx /V (filled in)").Pages[0], 0, 0, 100); return doc; },
         [PdfWarningKind.ChartIncomplete] = () => { var doc = new PdfDocument(); doc.AddPage().Graphics.DrawChart(NuxPdf.Layout.Chart.Pie(null, new[] { -1, 2 }, i => i, i => i), 0, 0, 200, 200); return doc; },
         [PdfWarningKind.Gs1ContentAsText] = () => { var doc = new PdfDocument(); doc.AddPage().Graphics.DrawQrCode("(10)A1234(21)5", 0, 0, 90); return doc; },
+        [PdfWarningKind.TextLooksReversed] = () => { var doc = new PdfDocument(); doc.AddPage().Graphics.DrawString("\u05DD\u05D5\u05DC\u05E9", new PdfFont(PdfFontFamily.Arimo.Regular, 10), PdfColor.Black, 10, 10); return doc; },
         [PdfWarningKind.FontWeightNotDrawn] = () => { var doc = new PdfDocument(); doc.AddPage().Graphics.DrawString("AV", new PdfFont(PdfFontFace.FromBytes(VariableFont.With("gvar", _ => null)), 10), PdfColor.Black, 10, 10); return doc; },
         [PdfWarningKind.ImageIncomplete] = () =>
         {

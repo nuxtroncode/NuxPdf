@@ -75,7 +75,7 @@ public sealed partial class PdfDocument
         bool unread = false;
         try
         {
-            if (options.Bookmarks) bookmarks = ReadBookmarks();
+            if (options.Outline) bookmarks = ReadBookmarks();
             labels = LabelsAsTheyAre();
         }
         catch (PdfFormatException) when (!_log.Strict) { unread = true; }
@@ -205,7 +205,7 @@ public sealed partial class PdfDocument
                 _target._log.Note(PdfWarningKind.ObjectUnreadable, PdfWarningLog.Say($"The bookmarks or the page labels of the document that page {_target._pages.Count - added.Count + 1} of this one was imported from were left behind: reading them unpacks more than MaxDecodedSize allows."));
             // Pages that come one call after the other go on with the same part. Once something else came between them, a new part begins.
             int before = _target._pages.Count - added.Count;
-            if (options.BookmarkTitle is not null || before == 0 || !ReferenceEquals(_target._pages[before - 1], _lastPage))
+            if (options.OutlineTitle is not null || before == 0 || !ReferenceEquals(_target._pages[before - 1], _lastPage))
             {
                 _parts.Clear();
                 _pagesOfPart.Clear();
@@ -246,7 +246,7 @@ public sealed partial class PdfDocument
             }
             _target.TellOfPagesWithoutTags(added);
             _target.BringPageLabels(start, what.Labels, added);
-            if (options.BookmarkTitle is { } title)
+            if (options.OutlineTitle is { } title)
                 _heading = PdfOutline.Add(_target.OutlineAsItIs.Items, _target, title, added[0], 0);
             if (what.Bookmarks is { All.Count: > 0 } bookmarks)
                 foreach (var (time, pages) in times) BringBookmarks(bookmarks, PartOf(time), pages, whole: pages.Count == _source._pages.Count);

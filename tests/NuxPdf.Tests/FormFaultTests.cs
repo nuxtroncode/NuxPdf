@@ -340,9 +340,9 @@ public static class FormFaultTests
         doc.Form.Flatten();
         Equal("one two", IndependentReader.TextOf(doc.ToArray()).Trim(), "what another reader finds on the flattened page:");
         // The value of one of them cannot be drawn: Flatten names the field, and nothing is changed.
-        var omega = PdfDocument.Open(TwoWidgets("/FT /Tx /T (n) /V (one)", "/FT /Tx /T (n) /V <FEFF05E9>"));
-        Assert.Contains("'n': its text is written from right to left (U+05E9), which NuxPdf does not draw.", Assert.Throws<PdfNotSupportedException>(() => omega.Form!.Flatten()).Message);
-        Equal("one: nothing | ש: nothing", Shown(omega));
+        var omega = PdfDocument.Open(TwoWidgets("/FT /Tx /T (n) /V (one)", "/FT /Tx /T (n) /V <FEFF0633>"));
+        Assert.Contains("'n': its text is in a script from right to left whose letters NuxPdf does not join (U+0633).", Assert.Throws<PdfNotSupportedException>(() => omega.Form!.Flatten()).Message);
+        Equal("one: nothing | س: nothing", Shown(omega));
 
         // Each entry is drawn as it says itself: here the second in its own size, placed to the right.
         var styled = PdfDocument.Open(TwoWidgets("/FT /Tx /T (n)", "/FT /Tx /T (n) /DA (/Helv 8 Tf 1 0 0 rg) /Q 2"));

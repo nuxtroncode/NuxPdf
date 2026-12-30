@@ -151,8 +151,8 @@ public abstract partial class Chart : Block
     /// <see cref="TextAlignment.Justify"/> counts as left.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="TextAlignment"/>.</exception>
-    public TextAlignment Alignment { get => _alignment; set => _alignment = GivenNumber.OneOf(value, "The alignment of a chart", nameof(value)); }
-    private TextAlignment _alignment = TextAlignment.Left;
+    public TextAlignment Alignment { get => OwnAlignment ?? TextAlignment.Left; set => OwnAlignment = GivenNumber.OneOf(value, "The alignment of a chart", nameof(value)); }
+    internal TextAlignment? OwnAlignment;
     /// <summary>
     /// Space above the chart in points, 0 unless it is set. It is left out at the top of a page, and where the chart is the first thing in a
     /// table cell or a text frame.
