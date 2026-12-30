@@ -225,4 +225,21 @@ public static class ReadTextTests
             True(missing.Count == 0, $"{name}: not read here: {string.Join(' ', missing)}");
         }
     }
+
+    /// <summary>A comment gets its font when the document is saved. Until then its text is left out, and nothing is unknown or warned of.</summary>
+    [Fact]
+    public static void ACommentThatWasJustAddedIsReadAfterSaving()
+    {
+        var doc = new Document { Title = "Test" };
+        doc.AddSection().AddParagraph("On the page");
+        var pdf = PdfDocument.Open(doc.Render().ToArray());
+        pdf.Pages[0].AddComment(new PdfRect(72, 200, 200, 40), new PdfComment(PdfCommentKind.TextBox, "Fresh one"));
+        pdf.Pages[0].AddComment(new PdfRect(72, 300, 200, 40), new PdfComment(PdfCommentKind.Stamp, "Approved"));
+        Equal("On the page", pdf.Pages[0].ReadText().Text);
+        Equal(0, pdf.Warnings.Count);
+        string saved = PdfDocument.Open(pdf.ToArray()).Pages[0].ReadText().Text;
+        Assert.Contains("Fresh one", saved);
+        Assert.Contains("Approved", saved, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("\uFFFD", saved);
+    }
 }

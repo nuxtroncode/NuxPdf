@@ -22,22 +22,34 @@ internal static class PageLines
         public int Before = -1;
         public IEnumerable<ShownLetter> All() { for (int i = From; i < From + Letters; i++) yield return Of[i]; }
         public int Mark, Order, Count;
+        public bool IsRight;
     }
 
     private sealed class Line
     {
-        public readonly List<Chunk> Chunks = [];
+        public List<Chunk> Chunks { get; private set; } = [];
+        // The fewer to the more, so that none is moved over and over.
+        public void Take(Line other)
+        {
+            var (few, many) = other.Chunks.Count > Chunks.Count ? (Chunks, other.Chunks) : (other.Chunks, Chunks);
+            many.AddRange(few);
+            Chunks = many;
+            IsRight |= other.IsRight;
+        }
         public double U0 = double.MaxValue, U1 = double.MinValue, V, Size;
+        // Whether it has letters that run from right to left.
+        public bool IsRight;
         public void Add(Chunk one)
         {
             Chunks.Add(one);
+            IsRight |= one.IsRight;
             // The baseline is that of the largest letters.
             if (one.Size > Size * 1.01) (V, Size) = (one.V, one.Size);
             (U0, U1) = (Math.Min(U0, one.U0), Math.Max(U1, one.U1));
         }
     }
 
-    public static List<PdfTextLine> Of(List<ShownLetter> letters, Dictionary<int, int>? tagOrder, ReadingWork work)
+    public static List<PdfTextLine> Of(List<ShownLetter> letters, Dictionary<int, int>? tagOrder, bool isRight, ReadingWork work)
     {
         // What follows goes through the letters several times.
         work.Take(10L * letters.Count);
@@ -64,8 +76,8 @@ internal static class PageLines
         {
             double cos = Math.Cos(turn * Math.PI / 180), sin = Math.Sin(turn * Math.PI / 180);
             var chunks = Chunks(its, cos, sin);
-            foreach (var line in InOrder(chunks, tagOrder, work))
-                if (Read(line, cos, sin) is { } read) lines.Add(read);
+            foreach (var line in InOrder(chunks, tagOrder, isRight, work))
+                if (Read(line, cos, sin, tagOrder, isRight, work) is { } read) lines.Add(read);
         }
         return lines;
     }
@@ -93,6 +105,7 @@ internal static class PageLines
             if (first > last) return;
             double u0 = double.MaxValue, u1 = double.MinValue;
             int count = 0;
+            bool right = false;
             var hash = new HashCode();
             for (int i = first; i <= last; i++)
             {
@@ -100,9 +113,10 @@ internal static class PageLines
                 double a = one.X * cos + one.Y * sin, b = one.EndX * cos + one.EndY * sin;
                 (u0, u1) = (Math.Min(u0, Math.Min(a, b)), Math.Max(u1, Math.Max(a, b)));
                 count += one.Text.Length;
+                right |= IsRightToLeft(one);
                 hash.Add(one.Text);
             }
-            var chunk = new Chunk { Of = letters, From = first, Letters = last - first + 1, U0 = u0, U1 = u1, V = v, Size = size, Mark = mark, Order = letters[first].Order, Count = count };
+            var chunk = new Chunk { Of = letters, From = first, Letters = last - first + 1, U0 = u0, U1 = u1, V = v, Size = size, Mark = mark, Order = letters[first].Order, Count = count, IsRight = right };
             // Bold text and shadows that are made by drawing the same twice, a little beside.
             int key = hash.ToHashCode();
             if (known.TryGetValue(key, out int same))
@@ -144,16 +158,20 @@ internal static class PageLines
         return its < size * 0.85 && middle > v - size * 0.95 && middle < v + size * 0.2;
     }
 
-    private static List<Line> InOrder(List<Chunk> chunks, Dictionary<int, int>? tagOrder, ReadingWork work)
+    private static List<Line> InOrder(List<Chunk> chunks, Dictionary<int, int>? tagOrder, bool isRight, ReadingWork work)
     {
         var lines = new List<Line>();
         // A page can have spaces only.
         if (chunks.Count == 0) return lines;
         if (tagOrder is null || chunks.Sum(one => tagOrder.ContainsKey(one.Mark) ? one.Count : 0) * 2 < chunks.Sum(one => one.Count)) { Region(chunks, lines, 0, work); return lines; }
         var tagged = chunks.Where(one => tagOrder.ContainsKey(one.Mark)).OrderBy(one => tagOrder[one.Mark]).ThenBy(one => one.Order);
+        // A page in a script from right to left has lines of numbers alone, which run so too: a row of a table. Elsewhere on a page with such letters, what follows stands close.
+        int fromRight = chunks.Sum(one => one.IsRight ? one.Count : 0);
+        bool any = isRight || fromRight > 0, mostly = isRight || fromRight * 2 > chunks.Sum(one => one.Count);
+        bool Follows(Chunk one, Line last) => one.U0 >= last.U1 - one.Size * 0.5 || any && (one.IsRight || last.IsRight || mostly || one.U1 >= last.U0 - one.Size);
         foreach (var one in tagged)
         {
-            if (lines.Count == 0 || lines[^1] is var last && !(OnOneLine(one, last) && (one.U0 >= last.U1 - one.Size * 0.5 || one.All().Any(IsRightToLeft)))) lines.Add(new());
+            if (lines.Count == 0 || lines[^1] is var last && !(OnOneLine(one, last) && Follows(one, last))) lines.Add(new());
             lines[^1].Add(one);
         }
         var others = new List<Line>();
@@ -190,7 +208,7 @@ internal static class PageLines
             {
                 if (!OnOneLine(one, to[i])) continue;
                 if (its is null) { its = to[i]; its.Add(one); }
-                else { its.Chunks.AddRange(to[i].Chunks); (its.U0, its.U1) = (Math.Min(its.U0, to[i].U0), Math.Max(its.U1, to[i].U1)); to.RemoveAt(i); }
+                else { its.Take(to[i]); (its.U0, its.U1) = (Math.Min(its.U0, to[i].U0), Math.Max(its.U1, to[i].U1)); to.RemoveAt(i); }
             }
             if (its is null) { to.Add(its = new()); its.Add(one); }
         }
@@ -221,7 +239,7 @@ internal static class PageLines
                 if (i < down.Count && !(down[i].U0 < edge && down[i].U1 > edge)) continue;
                 if (i - from >= 6)
                 {
-                    var (first, last, count) = Block(down, from, i, edge);
+                    var (first, last, count) = Block(down, from, WithoutRows(down, from, i, edge), edge);
                     if (count > best.Letters) best = (first, last, edge, count);
                 }
                 from = i + 1;
@@ -278,6 +296,19 @@ internal static class PageLines
         return best.Letters > 0 ? best : AreColumns(down, from, to, edge, 2 + (to - from) / 10) is > 0 and int count ? (from, to, count) : default;
     }
 
+    // Where a stretch ends without the rows at its end that the file has as rows, one piece right after the other: the first ones of a table beneath the columns.
+    private static int WithoutRows(List<Chunk> down, int from, int to, double edge)
+    {
+        while (to - from > 6)
+        {
+            Chunk one = down[to - 2], other = down[to - 1];
+            bool isRow = one.U0 < edge != other.U0 < edge && Math.Abs(one.V - other.V) <= SameLine * Math.Min(one.Size, other.Size) && Math.Abs(one.Order - other.Order) <= Math.Max(one.Letters, other.Letters) + 2;
+            if (!isRow) break;
+            to -= 2;
+        }
+        return to;
+    }
+
     private static int AreColumns(List<Chunk> down, int from, int to, double edge, int mostChanges)
     {
         int left = 0, right = 0, leftRows = 0, rightRows = 0;
@@ -302,7 +333,37 @@ internal static class PageLines
         return changes <= mostChanges ? left + right : 0;
     }
 
-    private static bool IsRightToLeft(ShownLetter one) => one.Text.Length > 0 && one.Text[0] is >= '\u0590' and <= '\u08FF' or >= '\uFB1D' and <= '\uFDFF' or >= '\uFE70' and <= '\uFEFC';
+    private static bool IsRightToLeft(ShownLetter one) => one.Text.Length > 0 && one.Text[0] >= '\u0590' && PdfDocument.IsRightToLeft(char.IsSurrogatePair(one.Text, 0) ? char.ConvertToUtf32(one.Text[0], one.Text[1]) : one.Text[0]);
+
+    // Whether numbers without a letter are read from the right in a document that is: a row of a table, whose cells stand apart, or where the file says so.
+    // Numbers with a space between them can be one, such as that of a telephone, and stay as they stand.
+    private static bool AreFromTheRight(List<ShownLetter> letters, Func<double, double, double> along)
+    {
+        bool apart = false;
+        double end = double.MaxValue;
+        foreach (var one in letters)
+        {
+            if (string.IsNullOrWhiteSpace(one.Text)) { apart |= one.IsReversed; continue; }
+            if (char.IsLetter(one.Text, 0)) return false;
+            apart |= one.IsReversed || along(one.X, one.Y) - end > one.Size;
+            end = along(one.EndX, one.EndY);
+        }
+        return apart;
+    }
+
+    // Whether the tags have what stands at the right before what stands at the left: a row of a table that runs from right to left, whatever its cells say.
+    private static bool GoesBack(Line line, Dictionary<int, int>? tagOrder)
+    {
+        int before = -1;
+        if (tagOrder is not null)
+            foreach (var one in line.Chunks.OrderBy(one => one.U0))
+            {
+                if (!tagOrder.TryGetValue(one.Mark, out int tag)) continue;
+                if (tag < before) return true;
+                before = tag;
+            }
+        return false;
+    }
 
     private static readonly Dictionary<char, char> Accents = new()
     {
@@ -310,37 +371,55 @@ internal static class PageLines
         ['¯'] = '\u0304', ['˛'] = '\u0328', ['˙'] = '\u0307', ['˝'] = '\u030B',
     };
 
-    private static PdfTextLine? Read(Line line, double cos, double sin)
+    private static PdfTextLine? Read(Line line, double cos, double sin, Dictionary<int, int>? tagOrder, bool isRight, ReadingWork work)
     {
         double U(double x, double y) => x * cos + y * sin;
-        var letters = line.Chunks.OrderBy(one => one.U0).SelectMany(one => one.All()).ToList();
-        bool backwards = letters.Exists(IsRightToLeft);
-        if (backwards) letters = letters.OrderBy(one => U(one.X, one.Y)).ToList();
+        var letters = line.Chunks.OrderBy(one => one.U0).ThenBy(one => one.V).SelectMany(one => one.All()).ToList();
+        bool backwards = letters.Exists(IsRightToLeft) || isRight && (GoesBack(line, tagOrder) || AreFromTheRight(letters, U));
+        if (backwards) letters = RightToLeftLine.WithMarks(letters.OrderBy(one => U(one.X, one.Y)).ToList(), U);
 
-        // An accent that is drawn over its letter.
+        // An accent that is drawn over its letter. What is kept moves to the front, so that a line of accents takes no longer than one of letters.
+        int kept = 0;
         for (int i = 0; i < letters.Count; i++)
         {
-            if (letters[i].Text is not { Length: 1 } text || !Accents.TryGetValue(text[0], out char mark)) continue;
-            double middle = (U(letters[i].X, letters[i].Y) + U(letters[i].EndX, letters[i].EndY)) / 2;
-            foreach (int beside in new[] { i + 1, i - 1 })
+            var accent = letters[i];
+            bool isOver = false;
+            if (accent.Text is { Length: 1 } text && Accents.TryGetValue(text[0], out char mark))
             {
-                if (beside < 0 || beside >= letters.Count || letters[beside] is not { Text.Length: 1 } letter || !char.IsLetter(letter.Text[0]) || U(letter.X, letter.Y) > middle || U(letter.EndX, letter.EndY) < middle) continue;
-                letter.Text = ((letter.Text[0] == 'ı' ? "i" : letter.Text) + mark).Normalize(NormalizationForm.FormC);
-                letter.Area = Around(letter.Area, letters[i].Area);
-                letters[beside] = letter;
-                letters.RemoveAt(i--);
-                break;
+                double middle = (U(accent.X, accent.Y) + U(accent.EndX, accent.EndY)) / 2;
+                foreach (int beside in (ReadOnlySpan<int>)[i + 1, kept - 1])
+                {
+                    if (beside < 0 || beside >= letters.Count || letters[beside] is not { Text.Length: 1 } letter || !char.IsLetter(letter.Text[0]) || U(letter.X, letter.Y) > middle || U(letter.EndX, letter.EndY) < middle) continue;
+                    letter.Text = ((letter.Text[0] == 'ı' ? "i" : letter.Text) + mark).Normalize(NormalizationForm.FormC);
+                    letter.Area = Around(letter.Area, accent.Area);
+                    letters[beside] = letter;
+                    isOver = true;
+                    break;
+                }
             }
+            if (!isOver) letters[kept++] = accent;
         }
+        letters.RemoveRange(kept, letters.Count - kept);
 
         var words = new List<PdfWord>();
         var text2 = new StringBuilder();
         var starts = new List<int>();
         var areas = new List<PdfRect>();
+        // For a line with letters from right to left.
+        var turned = new List<List<RightToLeftLine.Unit>>();
+        var units = new List<RightToLeftLine.Unit>();
         void Close()
         {
-            if (text2.Length > 0) words.Add(new PdfWord(text2.ToString(), [.. starts], [.. areas]));
+            if (units.Count > 0) { turned.Add(units); units = []; }
+            else if (text2.Length > 0) words.Add(new PdfWord(text2.ToString(), [.. starts], [.. areas]));
             text2.Clear(); starts.Clear(); areas.Clear();
+        }
+        void Add(string text, in ShownLetter one)
+        {
+            starts.Add(text2.Length);
+            text2.Append(text);
+            areas.Add(one.Area);
+            if (backwards) units.Add(new(Whole(text), one.Area, one.Order, tagOrder is not null && tagOrder.TryGetValue(one.Mark, out int tag) ? tag : -1));
         }
         double nextU = 0, size = 0, before = 0;
         foreach (var one in letters)
@@ -354,14 +433,10 @@ internal static class PageLines
                 double across = one.Y * cos - one.X * sin;
                 if (char.IsDigit(text2[^1]) && char.IsDigit(one.Text[0]) && one.Size < size * 0.85 && before - across > size * 0.15) Close();
                 // And the number at the start of the note is no part of its first word.
-                else if (size < one.Size * 0.85 && across - before > one.Size * 0.15 && char.IsLetterOrDigit(one.Text[0]) && int.TryParse(text2.ToString(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _)) Close();
+                else if (size < one.Size * 0.85 && across - before > one.Size * 0.15 && char.IsLetterOrDigit(one.Text[0]) && text2.Length <= 9 && int.TryParse(text2.ToString(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _)) Close();
             }
             if (one.Text.Length == 0) { if (areas.Count > 0) areas[^1] = Around(areas[^1], one.Area); }
-            else if (!HasSpace(one.Text))
-            {
-                if (one.Text[0] is '\0') { }
-                else { starts.Add(text2.Length); text2.Append(one.Text); areas.Add(one.Area); }
-            }
+            else if (!HasSpace(one.Text)) { if (one.Text[0] != '\0') Add(one.Text, one); }
             else
             {
                 // A letter that stands for several words, as a picture with a text of its own does.
@@ -370,14 +445,14 @@ internal static class PageLines
                 {
                     if (i > 0) Close();
                     string part = parts[i].Trim('\u200B');
-                    if (part.Length > 0) { starts.Add(text2.Length); text2.Append(part); areas.Add(one.Area); }
+                    if (part.Length > 0) Add(part, one);
                 }
             }
             (nextU, size, before) = (U(one.NextX, one.NextY), one.Size, one.Y * cos - one.X * sin);
         }
         Close();
+        if (turned.Count > 0) words = RightToLeftLine.Logical(turned, isRight, work).ConvertAll(Word);
         if (words.Count == 0) return null;
-        if (backwards) words = Logical(words);
         return new PdfTextLine(words);
     }
 
@@ -407,6 +482,11 @@ internal static class PageLines
         return false;
     }
 
+    /// <summary>Whether a character is of a script without spaces between words: Chinese, Japanese with its marks, Thai, Lao, Khmer or Burmese. Korean has spaces.</summary>
+    internal static bool HasNoSpaces(string text, int at) => text[at] is >= '\u3000' and <= '\u30FF' or >= '\u31F0' and <= '\u31FF' or >= '\u3400' and <= '\u4DBF' or >= '\u4E00' and <= '\u9FFF' or >= '\uF900' and <= '\uFAFF' or >= '\uFF01' and <= '\uFF9F'
+        or >= '\u0E01' and <= '\u0EFF' or >= '\u1000' and <= '\u109F' or >= '\u1780' and <= '\u17FF'
+        || char.IsSurrogate(text[at]) && char.IsSurrogatePair(text, char.IsLowSurrogate(text[at]) ? Math.Max(0, at - 1) : at) && char.ConvertToUtf32(text, char.IsLowSurrogate(text[at]) ? at - 1 : at) is >= 0x20000 and <= 0x3FFFF;
+
     private static bool IsMark(string text) => text.Length > 0 && char.GetUnicodeCategory(text[0]) == System.Globalization.UnicodeCategory.NonSpacingMark;
 
     internal static PdfRect Around(PdfRect one, PdfRect other)
@@ -415,23 +495,11 @@ internal static class PageLines
         return new PdfRect(x, y, Math.Max(one.Right, other.Right) - x, Math.Max(one.Bottom, other.Bottom) - y);
     }
 
-    // Hebrew and Arabic stand on the page from right to left, and are given in the order in which they are read.
-    private static List<PdfWord> Logical(List<PdfWord> words)
+    private static PdfWord Word(List<RightToLeftLine.Unit> units)
     {
-        static bool Backwards(char c) => c is >= '\u0590' and <= '\u08FF' or >= '\uFB1D' and <= '\uFDFF' or >= '\uFE70' and <= '\uFEFC';
-        static bool Arabic(PdfWord word) => word.Text.Any(Backwards);
-        var turned = words.Select(word => Arabic(word) ? word.Reversed() : word).ToList();
-        int letters = words.Sum(word => word.Text.Count(char.IsLetter)), back = words.Sum(word => word.Text.Count(Backwards));
-        // Which way the line as a whole runs, and what in it runs the other way.
-        bool whole = back * 2 >= letters;
-        if (whole) turned.Reverse();
-        for (int i = 0; i < turned.Count;)
-        {
-            int end = i;
-            while (end < turned.Count && Arabic(turned[end]) != whole) end++;
-            if (end - i > 1) turned.Reverse(i, end - i);
-            i = Math.Max(end, i + 1);
-        }
-        return turned;
+        var text = new StringBuilder();
+        var starts = new int[units.Count];
+        for (int i = 0; i < starts.Length; i++) { starts[i] = text.Length; text.Append(units[i].Text); }
+        return new PdfWord(text.ToString(), starts, [.. units.Select(one => one.Area)]);
     }
 }

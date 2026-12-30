@@ -13,7 +13,7 @@ internal sealed class ReadFont
     /// <summary>What a code stands for. <paramref name="Text"/> is null when the file does not tell.</summary>
     public readonly record struct Letter(string? Text, double Width);
 
-    private readonly Dictionary<int, Letter> _letters = [];
+    private readonly Dictionary<long, Letter> _letters = [];
     private readonly ToUnicodeMap? _map;
     private readonly bool _composite;
     private readonly string? _baseEncoding;
@@ -54,15 +54,26 @@ internal sealed class ReadFont
         work.Take(10_000);
         among.Holds(1_000);
         byte[]? Try(PdfStream stream, int most = MostOfMap) => work.DataOf(stream, most, "a font");
-        ToUnicodeMap Map(byte[] data)
+        // What several fonts share is read once: the map of all glyphs is often the same for each weight.
+        ToUnicodeMap? Map(PdfStream stream) => among.Shared(stream, "map", () =>
         {
+            if (Try(stream) is not { } data) return null;
             var map = ToUnicodeMap.Read(data);
             work.Take(20L * map.Entries);
             among.Holds(70L * map.Entries);
             return map;
-        }
+        });
+        // The same for what a font program says of its codes.
+        SaidOfCodes? Said(PdfStream stream, string what, int most, Func<byte[], SaidOfCodes> read) => among.Shared(stream, what, () =>
+        {
+            if (Try(stream, most) is not { } program) return null;
+            var said = read(program);
+            work.Take(50L * (said.Characters?.Count ?? 0));
+            among.Holds(100L * (said.Characters?.Count ?? 0));
+            return said;
+        });
         _composite = font.GetName("Subtype") == "Type0";
-        if (font.Get("ToUnicode") is PdfStream map && Try(map) is { } said) _map = Map(said);
+        if (font.Get("ToUnicode") is PdfStream map) _map = Map(map);
         var cid = _composite ? (font.GetArray("DescendantFonts") is { Count: > 0 } many ? many[0] as PdfDictionary : font.GetDict("DescendantFonts")) : null;
         var descriptor = (cid ?? font).GetDict("FontDescriptor");
         string name = (font.GetName("BaseFont") ?? "").Split('+')[^1];
@@ -79,7 +90,7 @@ internal sealed class ReadFont
             if (cid is not null)
             {
                 _defaultWidth = (cid.GetNumber("DW") ?? 1000) / 1000;
-                ReadWidths(cid.GetArray("W"));
+                ReadWidths(cid.GetArray("W"), work);
                 work.Take(50L * (_wide.Count + _wideRanges.Count));
                 among.Holds(50L * (_wide.Count + _wideRanges.Count));
             }
@@ -88,7 +99,7 @@ internal sealed class ReadFont
             if (encoding is PdfStream own)
             {
                 Vertical = own.Dictionary.GetInt("WMode") == 1;
-                if (Try(own) is { } cmap) _codes = Map(cmap);
+                _codes = Map(own);
                 if (_codes is { HasLengths: false }) _codes = null;
             }
             else
@@ -98,12 +109,18 @@ internal sealed class ReadFont
             }
             if (cid?.GetDict("CIDSystemInfo") is { } system && system.GetText("Registry") == "Adobe") _ordering = system.GetText("Ordering");
             (_space, _firstNarrow) = Narrow(named);
-            if (_map is null && cid?.GetName("Subtype") == "CIDFontType2" && descriptor?.Get("FontFile2") is PdfStream file && Try(file, MostOfProgram) is { } program)
+            if (_map is null && cid?.GetName("Subtype") == "CIDFontType2" && descriptor?.Get("FontFile2") is PdfStream file)
             {
-                _ofGlyphs = CharactersOfGlyphs(program);
-                work.Take(50L * (_ofGlyphs?.Count ?? 0));
-                among.Holds(50L * (_ofGlyphs?.Count ?? 0));
-                if (cid.Get("CIDToGIDMap") is PdfStream toGlyphs) _toGlyphs = Try(toGlyphs);
+                _ofGlyphs = among.Shared(file, "characters of glyphs", () =>
+                {
+                    if (Try(file, MostOfProgram) is not { } program) return null;
+                    var characters = CharactersOfGlyphs(program, work);
+                    work.Take(50L * (characters?.Count ?? 0));
+                    among.Holds(50L * (characters?.Count ?? 0));
+                    return characters;
+                });
+                if (_ofGlyphs is not null && cid.Get("CIDToGIDMap") is PdfStream toGlyphs)
+                    _toGlyphs = among.Shared(toGlyphs, "glyphs", () => { byte[]? all = Try(toGlyphs); among.Holds(all?.Length ?? 0); return all; });
             }
             return;
         }
@@ -131,15 +148,30 @@ internal sealed class ReadFont
         var described = said2 as PdfDictionary;
         _baseEncoding = (said2 as PdfName)?.Value ?? described?.GetName("BaseEncoding");
         // Codes of its own, which the font program gives names.
-        if (_baseEncoding is null && descriptor?.Get("FontFile") is PdfStream type1 && Try(type1) is { } letters) _byCode = NamesInType1(letters);
+        bool isTrueType = font.GetName("Subtype") == "TrueType", itsOwn = false, saysStandard = false;
+        if (_baseEncoding is null && descriptor?.Get("FontFile") is PdfStream type1
+            && Said(type1, "names of Type 1", MostOfMap, program => { var names = NamesInType1(program, out bool own); return new(names, own, false); }) is { } letters)
+            (_byCode, itsOwn, _) = letters;
+        if (_baseEncoding is null && _byCode is null && descriptor?.Get("FontFile3") is PdfStream cff
+            && Said(cff, "names of CFF", MostOfProgram, program => { var names = NamesInFonts.OfCff(program, work, out bool isStandard); return new(names, names is not null, isStandard); }) is { } outlines)
+            (_byCode, itsOwn, saysStandard) = outlines;
+        // A font for signs, as its descriptor says or everybody knows, has codes that mean what its glyphs show: a scroll, an arrow, a letter perhaps. Only the
+        // font tells, and where it does not, the character is unknown. It is not the letter that other fonts have at that code.
+        bool ofSigns = standard is null && ((descriptor?.GetInt("Flags") ?? 0) & 36) == 4;
+        bool untold = among.IsNone(font) || standard is null && (Signs.Any(sign => name.StartsWith(sign, StringComparison.OrdinalIgnoreCase)) || _baseEncoding is null && (type3 || itsOwn || ofSigns && !saysStandard && (_byCode is not null || descriptor?.Get("FontFile") is null)));
+        if (untold && isTrueType && _byCode is null && descriptor?.Get("FontFile2") is PdfStream trueType)
+            _byCode = Said(trueType, "characters of codes", MostOfProgram, program => new(CharactersOfCodes(program, work), false, false))?.Characters;
         // A TrueType font that is not told otherwise is read by its own table, and nearly all of those that have ASCII have it as Windows has.
-        _baseEncoding ??= standard ?? (font.GetName("Subtype") == "TrueType" ? "WinAnsiEncoding" : "StandardEncoding");
+        _baseEncoding ??= standard ?? (isTrueType ? "WinAnsiEncoding" : "StandardEncoding");
+        if (untold) _baseEncoding = null;
         if (standard is not null && said2 is null) _baseEncoding = standard;
         if (described?.GetArray("Differences") is { } differences)
         {
-            _byCode ??= [];
-            int code = 0;
-            for (int i = 0; i < Math.Min(differences.Count, 5000); i++)
+            // What the program says is there for other fonts too.
+            _byCode = _byCode is null ? [] : new(_byCode);
+            int code = 0, count = Math.Min(differences.Count, 5000);
+            work.Take(10L * (_byCode.Count + count));
+            for (int i = 0; i < count; i++)
                 switch (differences[i])
                 {
                     case PdfNumber number: code = number.AsInt; break;
@@ -148,6 +180,12 @@ internal sealed class ReadFont
         }
     }
 
+    // What a font program says of its codes: their characters, that these are its own, and that they are those of the standard encoding.
+    private sealed record SaidOfCodes(Dictionary<int, string?>? Characters, bool IsItsOwn, bool IsStandard);
+
+    // Fonts whose glyphs are pictures, whatever encoding the file names for them.
+    private static readonly string[] Signs = ["Wingdings", "Webdings", "Marlett", "MT Extra", "MTExtra"];
+
     private static CoreFontMetrics.Entry? Core(string name)
     {
         bool bold = name.Contains("Bold", StringComparison.OrdinalIgnoreCase), italic = name.Contains("Italic", StringComparison.OrdinalIgnoreCase) || name.Contains("Oblique", StringComparison.OrdinalIgnoreCase);
@@ -155,11 +193,12 @@ internal sealed class ReadFont
         return family < 0 ? null : CoreFontMetrics.All[family + (italic ? 2 : 0) + (bold ? 1 : 0)];
     }
 
-    private void ReadWidths(PdfArray? widths)
+    private void ReadWidths(PdfArray? widths, ReadingWork work)
     {
         if (widths is null) return;
         int left = 200_000;
-        for (int i = 0; i + 1 < widths.Count && left > 0;)
+        int i = 0;
+        for (; i + 1 < widths.Count && left > 0;)
         {
             int from = widths[i] is PdfNumber a ? a.AsInt : 0;
             if (widths[i + 1] is PdfArray each)
@@ -176,6 +215,7 @@ internal sealed class ReadFont
                 i += 3;
             }
         }
+        work.Take(i + 200_000L - Math.Max(0, left));
         _wideRanges.Sort((one, other) => one.From.CompareTo(other.From));
     }
 
@@ -212,8 +252,10 @@ internal sealed class ReadFont
         {
             "H" or "V" or "EUC-H" or "EUC-V" => 20932,
             _ when name.Contains("RKSJ", StringComparison.Ordinal) => 932,
+            _ when name.StartsWith("GBK2K", StringComparison.Ordinal) => 54936,
             _ when name.StartsWith("GB", StringComparison.Ordinal) => 936,
             _ when name.Contains("B5", StringComparison.Ordinal) => 950,
+            _ when name.StartsWith("KSC-Johab", StringComparison.Ordinal) => 1361,
             _ when name.StartsWith("KSC", StringComparison.Ordinal) => 949,
             _ => 0,
         };
@@ -226,15 +268,16 @@ internal sealed class ReadFont
     {
         int code, length = 1;
         if (!_composite) code = shown[at];
-        else if (_codes is not null) (code, length) = _codes.Next(shown[at..]);
+        else if (_codes is not null) { work.Take(4L * _codes.Lengths); (code, length) = _codes.Next(shown[at..]); }
         else if (_legacy is not null && _addToLegacy == 0 && !IsLead(shown[at])) code = shown[at];
+        else if (_legacy?.CodePage == 54936 && at + 3 < shown.Length && shown[at + 1] is >= 0x30 and <= 0x39) (code, length) = (BinaryPrimitives.ReadInt32BigEndian(shown[at..]), 4);
         else if (at + 1 < shown.Length) (code, length) = (shown[at] << 8 | shown[at + 1], 2);
         else code = shown[at];
         // A character of two units, such as a rare one in a Japanese name.
         if (_utf16 && code is >= 0xD800 and < 0xDC00 && at + 3 < shown.Length && (shown[at + 2] & 0xFC) == 0xDC) (code, length) = (char.ConvertToUtf32((char)code, (char)(shown[at + 2] << 8 | shown[at + 3])), 4);
         isSpaceCode = length == 1 && code == 32;
         at += length;
-        int key = code | length << 28;
+        long key = (long)length << 32 | (uint)code;
         if (_letters.TryGetValue(key, out var letter)) return letter;
         letter = Read(code, length);
         long holds = 50 + 2L * (letter.Text?.Length ?? 0);
@@ -251,26 +294,26 @@ internal sealed class ReadFont
         // A character that stands for nothing says as little as none, and one for private use says something only to the font.
         // Word writes the signs of the font Symbol so, 0xF000 and the code of the sign.
         if (text is { Length: 1 } && text[0] is >= '\uF020' and <= '\uF0FF' && _isSymbol) text = GlyphNames.Standard("Symbol", text[0] & 0xFF);
+        bool isPrivate = text is [>= '\uE000' and <= '\uF8FF', ..];
         if (text is not null && SaysNothing(text)) text = null;
         if (!_composite)
         {
-            if (text is null && !(_byCode is not null && _byCode.TryGetValue(code, out text))) text = GlyphNames.Standard(_baseEncoding, code);
+            if (text is null && !(_byCode is not null && _byCode.TryGetValue(code, out text)) && !isPrivate && _baseEncoding is not null) text = GlyphNames.Standard(_baseEncoding, code);
             if (text is not null && SaysNothing(text)) text = null;
             double width;
-            if (_simpleWidths is not null && code >= _firstChar && code - _firstChar < _simpleWidths.Count) width = _simpleWidths.Number(code - _firstChar) * _scale;
+            if (_simpleWidths is not null && (long)code - _firstChar is >= 0 and var place && place < _simpleWidths.Count) width = _simpleWidths.Number((int)place) * _scale;
             else if (_simpleWidths is null && _core is not null)
                 width = text is { Length: > 0 } && StandardFontFace.ToWinAnsi(text[0]) is >= 32 and int ansi && ansi - 32 < _core.Widths.Length ? _core.Widths[ansi - 32] / 1000.0 : 0.5;
             else if (_simpleWidths is null && _signs is not null && ReadingTables.WidthOf(_signs, code) is > 0 and int wideSign) width = wideSign / 1000.0;
             else width = _simpleWidths is null && _missingWidth == 0 ? 0.5 : _missingWidth * _scale;
             return new Letter(Plain(text), width);
         }
-        int cid = code;
-        if (_codes is not null) cid = _codes.CidOf(code, length);
+        int cid = _codes is not null ? _codes.CidOf(code, length) : code;
         if (text is null && _utf16) text = code is >= 0xD800 and < 0xE000 ? null : char.ConvertFromUtf32(code);
         if (text is null && _legacy is not null)
         {
             int own = code + _addToLegacy;
-            string read = _legacy.GetString(length == 1 && _addToLegacy == 0 ? [(byte)own] : [(byte)(own >> 8), (byte)own]);
+            string read = _legacy.GetString(length == 4 ? [(byte)(own >> 24), (byte)(own >> 16), (byte)(own >> 8), (byte)own] : length == 1 && _addToLegacy == 0 ? [(byte)own] : [(byte)(own >> 8), (byte)own]);
             if (read.Length > 0 && !read.Contains('\uFFFD') && read[0] != '?') text = read;
         }
         if (text is null && _ofGlyphs is not null)
@@ -295,14 +338,16 @@ internal sealed class ReadFont
     }
 
     // "dup 65 /A put", in the part of the program that is not encrypted.
-    private static Dictionary<int, string?>? NamesInType1(byte[] program)
+    private static Dictionary<int, string?>? NamesInType1(byte[] program, out bool itsOwn)
     {
+        itsOwn = false;
         int end = program.AsSpan().IndexOf("eexec"u8);
         var head = program.AsSpan(0, end < 0 ? Math.Min(program.Length, 100_000) : Math.Min(end, 1_000_000));
         int at = head.IndexOf("/Encoding"u8);
         if (at < 0) return null;
         string[] words = Encoding.Latin1.GetString(head[at..]).Split([' ', '\n', '\r', '\t'], 6000, StringSplitOptions.RemoveEmptyEntries);
         if (words.Length < 2 || words[1] == "StandardEncoding") return null;
+        itsOwn = true;
         var names = new Dictionary<int, string?>();
         for (int i = 0; i + 3 < words.Length && !(names.Count > 0 && words[i] is "def" or "readonly"); i++)
         {
@@ -317,18 +362,20 @@ internal sealed class ReadFont
     }
 
     // The table that gives characters their glyphs, the other way round.
-    private static Dictionary<int, int>? CharactersOfGlyphs(byte[] font)
+    private static Dictionary<int, int>? CharactersOfGlyphs(byte[] font, ReadingWork work)
     {
         var d = font.AsSpan();
         int U16(ReadOnlySpan<byte> all, long at) => at >= 0 && at + 2 <= all.Length ? BinaryPrimitives.ReadUInt16BigEndian(all[(int)at..]) : 0;
         long U32(ReadOnlySpan<byte> all, long at) => at >= 0 && at + 4 <= all.Length ? BinaryPrimitives.ReadUInt32BigEndian(all[(int)at..]) : 0;
-        int tables = U16(d, 4);
+        // A loop ends where the data does, whatever the font claims to have.
+        int tables = (int)Math.Min(U16(d, 4), d.Length / 16);
+        work.Take(tables);
         long cmap = 0;
         for (int i = 0; i < tables; i++) if (U32(d, 12 + i * 16) == 0x636D6170) cmap = U32(d, 12 + i * 16 + 8);
         if (cmap == 0) return null;
         var found = new Dictionary<int, int>();
         int left = 400_000;
-        for (int i = 0; i < Math.Min(U16(d, cmap + 2), 20); i++)
+        for (int i = 0; i < Math.Min(U16(d, cmap + 2), 20) && left > 0; i++)
         {
             int platform = U16(d, cmap + 4 + i * 8), kind = U16(d, cmap + 6 + i * 8);
             if (!(platform == 0 || platform == 3 && kind is 1 or 10)) continue;
@@ -338,7 +385,8 @@ internal sealed class ReadFont
             {
                 int segments = U16(d, at + 6) / 2;
                 long ends = at + 14, starts = ends + segments * 2 + 2, deltas = starts + segments * 2, offsets = deltas + segments * 2;
-                for (int s = 0; s < segments; s++)
+                work.Take(Math.Clamp(d.Length - starts, 0, segments));
+                for (int s = 0; s < segments && starts + s * 2 < d.Length && left > 0; s++)
                 {
                     int from = U16(d, starts + s * 2), to = U16(d, ends + s * 2), delta = U16(d, deltas + s * 2), offset = U16(d, offsets + s * 2);
                     for (int c = from; c <= to && c != 0xFFFF && left-- > 0; c++)
@@ -349,13 +397,70 @@ internal sealed class ReadFont
                 }
             }
             else if (format == 12)
-                for (long g = 0, groups = Math.Min(U32(d, at + 12), 100_000); g < groups; g++)
+            {
+                long groups = Math.Clamp((d.Length - at - 16) / 12, 0, Math.Min(U32(d, at + 12), 100_000));
+                work.Take(groups);
+                for (long g = 0; g < groups && left > 0; g++)
                 {
                     long from = U32(d, at + 16 + g * 12), to = U32(d, at + 20 + g * 12), glyph = U32(d, at + 24 + g * 12);
                     for (long c = from; c <= to && left-- > 0; c++) if (Rune.IsValid((int)c) && c is < 0xE000 or > 0xF8FF) found.TryAdd((int)(glyph + c - from), (int)c);
                 }
+            }
         }
+        work.Take(400_000 - Math.Max(0, left));
         return found.Count > 0 ? found : null;
+    }
+
+    // What the codes of a font for signs show, where the font says it: a table of its codes leads to a glyph, and one of Unicode or its name says which character that is.
+    // Where the only table is one of Unicode, the codes are characters.
+    private static Dictionary<int, string?> CharactersOfCodes(byte[] font, ReadingWork work)
+    {
+        var characters = CharactersOfGlyphs(font, work);
+        var found = new Dictionary<int, string?>();
+        var names = NamesInFonts.OfGlyphs(font, work);
+        if (characters is null && names is null) return found;
+        bool hasCodes = false;
+        int U16(long at) => at >= 0 && at + 2 <= font.Length ? BinaryPrimitives.ReadUInt16BigEndian(font.AsSpan((int)at)) : 0;
+        long U32(long at) => (long)U16(at) << 16 | (uint)U16(at + 2);
+        long cmap = 0;
+        for (int i = 0; i < Math.Min(U16(4), font.Length / 16); i++) if (U32(12 + i * 16) == 0x636D6170) cmap = U32(12 + i * 16 + 8);
+        for (int i = 0; i < Math.Min(U16(cmap + 2), 20); i++)
+        {
+            int platform = U16(cmap + 4 + i * 8), kind = U16(cmap + 6 + i * 8);
+            if (!(platform == 1 || platform == 3) || kind != 0) continue;
+            hasCodes = true;
+            long at = cmap + U32(cmap + 8 + i * 8);
+            int format = U16(at);
+            // A code is looked for by halves, twice.
+            work.Take(format == 4 ? 256 * 30 : 256);
+            for (int code = 0; code < 256; code++)
+            {
+                int glyph = format switch
+                {
+                    0 => at + 6 + code < font.Length ? font[at + 6 + code] : 0,
+                    6 => code >= U16(at + 6) && code - U16(at + 6) < U16(at + 8) ? U16(at + 10 + 2 * (code - U16(at + 6))) : 0,
+                    4 => GlyphOf(at, 0xF000 + code) is > 0 and int own ? own : GlyphOf(at, code),
+                    _ => 0,
+                };
+                if (glyph == 0) continue;
+                if (characters is not null && characters.TryGetValue(glyph, out int character)) found.TryAdd(code, new Rune(character).ToString());
+                else if (names is not null && names.TryGetValue(glyph, out string? name)) found.TryAdd(code, name);
+            }
+        }
+        if (!hasCodes && characters is not null) foreach (int character in characters.Values) if (character is >= 32 and < 127 or >= 160 and < 256) found[character] = ((char)character).ToString();
+        return found;
+
+        int GlyphOf(long at, int code)
+        {
+            // By halves: a table can have 32,768 parts.
+            int segments = U16(at + 6) / 2, low = 0, high = segments;
+            long ends = at + 14, starts = ends + segments * 2 + 2, deltas = starts + segments * 2, offsets = deltas + segments * 2;
+            while (low < high) { int middle = (low + high) / 2; if (U16(ends + middle * 2) < code) low = middle + 1; else high = middle; }
+            if (low == segments || U16(starts + low * 2) > code) return 0;
+            int offset = U16(offsets + low * 2), delta = U16(deltas + low * 2);
+            if (offset == 0) return code + delta & 0xFFFF;
+            return U16(offsets + low * 2 + offset + (code - U16(starts + low * 2)) * 2) is > 0 and int g ? g + delta & 0xFFFF : 0;
+        }
     }
 }
 
@@ -370,6 +475,8 @@ internal sealed class ToUnicodeMap
     private bool _sorted;
 
     public bool HasLengths => _lengths.Count > 0;
+    /// <summary>How many lists of codes there are: each is looked at for a code.</summary>
+    public int Lengths => _lengths.Count;
     public int Entries => _single.Count + _ranges.Count + _cids.Count;
 
     public static ToUnicodeMap Read(byte[] d)
@@ -481,23 +588,25 @@ internal sealed class ToUnicodeMap
         Sort();
         if (_single.TryGetValue(Key(length, (uint)code), out string? text)) return text;
         int found = Last(_ranges.Count, i => (_ranges[i].Length, _ranges[i].From).CompareTo((length, (uint)code)) <= 0);
-        if (found >= 0 && _ranges[found] is var range && range.Length == length && code <= range.To)
+        if (found >= 0 && _ranges[found] is var range && range.Length == length && (uint)code <= range.To)
         {
             uint add = (uint)code - range.From;
             if (add == 0 || range.Text.Length == 0) return range.Text;
             return range.Text.Length >= 2 && char.IsSurrogatePair(range.Text[^2], range.Text[^1])
-                ? Rune.TryCreate((int)(char.ConvertToUtf32(range.Text[^2], range.Text[^1]) + add), out var rune) ? range.Text[..^2] + rune : null
-                : range.Text[..^1] + (char)(range.Text[^1] + add);
+                ? char.ConvertToUtf32(range.Text[^2], range.Text[^1]) + (long)add is <= 0x10FFFF and var last && Rune.TryCreate((int)last, out var rune) ? range.Text[..^2] + rune : null
+                : range.Text[^1] + add <= 0xFFFF ? range.Text[..^1] + (char)(range.Text[^1] + add) : null;
         }
         // Some write the codes of a font of one byte with two.
-        return length == 1 && _single.TryGetValue(Key(2, (uint)code), out text) ? text : null;
+        return length == 1 ? TextOf(code, 2) : null;
     }
 
     public int CidOf(int code, int length)
     {
         Sort();
         int found = Last(_cids.Count, i => (_cids[i].Length, _cids[i].From).CompareTo((length, (uint)code)) <= 0);
-        return found >= 0 && _cids[found].Length == length && code <= _cids[found].To ? _cids[found].Cid + code - (int)_cids[found].From : _cids.Count == 0 ? code : 0;
+        long cid = found >= 0 && _cids[found].Length == length && (uint)code <= _cids[found].To ? _cids[found].Cid + (long)(uint)code - _cids[found].From : _cids.Count == 0 ? (uint)code : 0;
+        // The numbers of glyphs have two bytes, and a file can say any other.
+        return cid <= 0xFFFF ? (int)cid : 0;
     }
 
     internal static int Last(int count, Func<int, bool> atMost)

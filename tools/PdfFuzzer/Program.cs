@@ -53,6 +53,7 @@ var corpus = new List<(string Name, byte[] Data, string Password)>();
 foreach (string file in Directory.GetFiles(assets, "*.pdf").OrderBy(f => f, StringComparer.Ordinal))
     corpus.Add((Path.GetFileName(file), File.ReadAllBytes(file), DamagedPdfs.PasswordOf(Path.GetFileName(file))));
 corpus.Add(("text.pdf", DamagedPdfs.ToRead(), ""));
+corpus.Add(("text-more.pdf", DamagedPdfs.ToReadMore(), ""));
 foreach (bool compress in new[] { true, false })
 {
     var d = new Document { Title = "Fuzz seed", Author = "PdfFuzzer", Tagged = true };

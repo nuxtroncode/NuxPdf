@@ -360,4 +360,314 @@ public static class ReadTextOfOtherFilesTests
         Equal("A𝔸ab\nWords (one)\nSeven and Ä\nnext line\nlast\nck\n日本A\nIn a form\nIn a form", pdf.Pages[0].ReadText().Text);
         Equal(0, pdf.Warnings.Count);
     }
+
+    [Fact]
+    public static void TheSecondFileThatIsDamagedInManyWaysHasAllThatIsHard()
+    {
+        var pdf = PdfDocument.Open(DamagedPdfs.ToReadMore());
+        string text = pdf.Pages[0].ReadText().Text;
+        foreach (string part in new[] { "\u05D0\u05B8\u05D1", "(\u05D0\u05D1\u05D2\u05D3)", "abc", "AB\uFFFD", "state", "Drawn", "가나", "中", "ABC", "A αЖ\uFFFD" }) Assert.Contains(part, text);
+        True(!text.Contains("Stamp"), text);
+        Equal(0, pdf.Warnings.Count);
+    }
+
+    private static string Composite(string encoding, string cid = "", string more = "") => $"<</Type /Font /Subtype /Type0 /BaseFont /Some /Encoding {encoding} {more} /DescendantFonts [<</Type /Font /Subtype /CIDFontType2 /BaseFont /Some /CIDSystemInfo <</Registry (Adobe) /Ordering (Identity) /Supplement 0>> {cid}>>]>>";
+
+    /// <summary>A TrueType font with nothing but its table of characters: Unicode ones with their glyphs, and codes of its own (3, 0) with theirs.</summary>
+    internal static string TrueType((int Character, int Glyph)[]? unicode, (int Code, int Glyph)[]? own, int[]? names = null, params string[] called)
+    {
+        static byte[] Two(params int[] all) => [.. all.SelectMany(one => new[] { (byte)(one >> 8), (byte)one })];
+        static byte[] Format4((int From, int Glyph)[] all)
+        {
+            var sorted = all.OrderBy(one => one.From).Append((From: 0xFFFF, Glyph: 0)).ToArray();
+            int n = sorted.Length;
+            return [.. Two(4, 16 + 8 * n, 0, 2 * n, 0, 0, 0), .. Two([.. sorted.Select(one => one.From)]), .. Two(0), .. Two([.. sorted.Select(one => one.From)]), .. Two([.. sorted.Select(one => one.Glyph - one.From & 0xFFFF)]), .. Two(new int[n])];
+        }
+        byte[] first = unicode is null ? [] : Format4(unicode), second = own is null ? [] : Format4(own);
+        int tables = (unicode is null ? 0 : 1) + (own is null ? 0 : 1), at = 4 + 8 * tables;
+        byte[] cmap = [.. Two(0, tables), .. unicode is null ? [] : Two(3, 1, 0, at), .. own is null ? [] : Two(3, 0, 0, at + first.Length), .. first, .. second];
+        byte[] post = names is null ? [] : names.Length == 0 ? [.. Two(1, 0), .. new byte[28]] : [.. Two(2, 0), .. new byte[28], .. Two(names.Length + 1, 0), .. Two(names), .. called.SelectMany(one => new[] { (byte)one.Length }.Concat(Encoding.Latin1.GetBytes(one)))];
+        byte[] file = [0, 1, 0, 0, .. Two(2, 0, 0, 0), .. "cmap"u8, 0, 0, 0, 0, .. Two(0, 44, 0, cmap.Length), .. names is null ? "none"u8 : "post"u8, 0, 0, 0, 0, .. Two(0, 44 + cmap.Length, 0, post.Length), .. cmap, .. post];
+        return RawPdf.Stream("", file);
+    }
+
+    /// <summary>The number of a glyph in a file can be any, and those of a font have two bytes.</summary>
+    [Theory]
+    [InlineData("1 begincidrange <0000> <FFFF> 2000000000 endcidrange")]
+    [InlineData("1 begincidrange <0000> <FFFF> 1073741823 endcidrange")]
+    [InlineData("1 begincidrange <0000> <FFFF> 2147483647 endcidrange")]
+    [InlineData("1 begincidrange <0000> <FFFF> -9 endcidrange")]
+    [InlineData("1 begincidchar <0041> 2000000000 endcidchar")]
+    [InlineData("")]
+    public static void ANumberOfAGlyphThatNoFontHasIsPassedOver(string cids)
+    {
+        foreach (string codes in new[] { "<0000> <FFFF>", "<00000000> <FFFFFFFF>" })
+        {
+            string cmap = Data($"begincmap 1 begincodespacerange {codes} endcodespacerange {cids.Replace("<0000> <FFFF>", codes)} endcmap");
+            foreach (string map in new[] { "/CIDToGIDMap 8 0 R", "" })
+                Read(File("BT /F 12 Tf 72 700 Td <0041FFFF> Tj <FFFFFFFF80000000> Tj ET", Composite("6 0 R", $"/FontDescriptor <</Type /FontDescriptor /FontName /Some /Flags 4 /FontFile2 7 0 R>> /W [0 [500] 65000 70000 300] {map}"),
+                    others: [cmap, TrueType([('A', 5)], []), Data("\0\u0005\0\u0005")]));
+        }
+    }
+
+    [Fact]
+    public static void FontsThatNameTheSameMapShareItAndLetItGo()
+    {
+        // 100 fonts with one map of 2 MB of zeros, which is small in the file.
+        string zeros = RawPdf.Stream("/Filter /FlateDecode", NuxPdf.Objects.PdfStream.Create(new byte[2 << 20]).RawData.ToArray());
+        string Font(int map) => Composite("/Identity-H", $"/CIDToGIDMap {map} 0 R /FontDescriptor <</Type /FontDescriptor /FontName /Some /Flags 4 /FontFile2 6 0 R>>");
+        byte[] Many(bool same) => RawPdf.Build("/Root 1 0 R", ["<</Type /Catalog /Pages 2 0 R>>", "<</Type /Pages /Kids [3 0 R] /Count 1>>",
+            $"<</Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Contents 4 0 R /Resources <</Font <<{string.Concat(Enumerable.Range(0, 40).Select(i => $"/F{i} {Font(same ? 7 : 7 + i)} "))}>>>>>>",
+            Data("BT 9 9 Td " + string.Concat(Enumerable.Range(0, 40).Select(i => $"/F{i} 9 Tf <0041> Tj ")) + "ET"), Helvetica, TrueType([('A', 5)], []), .. Enumerable.Repeat(zeros, 40)]);
+        foreach (bool same in new[] { true, false })
+        {
+            var pdf = PdfDocument.Open(Many(same));
+            pdf.Pages[0].ReadText();
+            True(pdf.ReadFonts.Held is var held && (same ? held < 3 << 20 : held > 80 << 20), $"{held:N0} bytes for one map: {same}");
+            // More than may be held: it is let go before the next page.
+            pdf.Pages[0].ReadText();
+            if (same) continue;
+            pdf.ReadFonts.LetGo();
+            Equal(0L, pdf.ReadFonts.Held);
+        }
+    }
+
+    [Theory]
+    [InlineData("Wingdings", "", "", "\uFFFD\uFFFD")]
+    [InlineData("ABCDEF+Wingdings-Regular", "/Encoding /WinAnsiEncoding", "", "\uFFFD\uFFFD")]
+    [InlineData("ABCDEF+Webdings", "", "<A7> <F0A7> <FC> <F0FC>", "\uFFFD\uFFFD")]
+    [InlineData("Wingdings", "", "<A7> <25AA> <FC> <2713>", "\u25AA\u2713")]
+    [InlineData("ABCDEF+OfAFirm", "", "", "\uFFFD\uFFFD")]
+    [InlineData("ABCDEF+OfAFirm", "", "<A7> <F0A7> <FC> <F0FC>", "\uFFFD\uFFFD")]
+    [InlineData("ABCDEF+OfAFirm", "/Encoding /WinAnsiEncoding", "<A7> <F0A7> <FC> <F0FC>", "\uFFFD\uFFFD")]
+    [InlineData("ABCDEF+OfAFirm", "/Encoding /WinAnsiEncoding", "", "§ü")]
+    [InlineData("ABCDEF+OfAFirm", "/Encoding <</Differences [167 /check /arrowright 252 /checkmark]>>", "", "\uFFFD✓")]
+    [InlineData("Symbol", "", "<A7> <F0A7> <FC> <F0FC>", "♣\uFFFD")]
+    public static void ASignThatTheFileDoesNotExplainIsUnknown(string name, string encoding, string map, string expected)
+    {
+        foreach (string kind in new[] { "TrueType", "Type1" })
+        {
+            string font = $"<</Type /Font /Subtype /{kind} /BaseFont /{name} {encoding} {(map.Length > 0 ? "/ToUnicode 6 0 R" : "")} /FirstChar 32 /LastChar 32 /Widths [300] /FontDescriptor <</Type /FontDescriptor /FontName /{name} /Flags 4 /MissingWidth 600>>>>";
+            string read = Shown("(\\247\\374)", font, Data($"begincmap 2 beginbfchar {map} endbfchar endcmap"));
+            if (name == "Symbol") Equal(expected[0], read[0]); else Equal(expected, read);
+        }
+        // One that is no font for signs is read as before.
+        Equal("§ü", Shown("(\\247\\374)", "<</Type /Font /Subtype /TrueType /BaseFont /Other /FontDescriptor <</Type /FontDescriptor /FontName /Other /Flags 32>>>>"));
+        // Not even the code of a space is one where the font does not say so.
+        Equal("\uFFFD\uFFFD\uFFFD", Shown("(a b)", "<</Type /Font /Subtype /TrueType /BaseFont /Wingdings>>"));
+    }
+
+    [Fact]
+    public static void AFontForSignsThatExplainsItsCodesIsRead() =>
+        Equal("Ab\uFFFD", Shown("(\\001\\002\\003)", "<</Type /Font /Subtype /TrueType /BaseFont /ABCDEF+Some /FontDescriptor <</Type /FontDescriptor /FontName /Some /Flags 4 /MissingWidth 600 /FontFile2 6 0 R>>>>",
+            TrueType([('A', 5), ('b', 6)], [(0xF001, 5), (0xF002, 6), (0xF003, 7)])));
+
+    /// <summary>A symbolic font without an encoding is read where its program says which characters it has.</summary>
+    [Fact]
+    public static void AFontProgramThatNamesItsCharactersIsRead()
+    {
+        static string Signs(string codes, string kind, string program, string file, int flags = 4) => Shown(codes, $"<</Type /Font /Subtype /{kind} /BaseFont /ABCDEF+Some /FontDescriptor <</Type /FontDescriptor /FontName /Some /Flags {flags} /MissingWidth 600 /{program} 6 0 R>>>>", file);
+        // A table of Unicode alone: the codes are characters, and only those that it has.
+        string unicode = TrueType([('A', 5), ('b', 6), (' ', 3), (0x3B1, 9)], null);
+        Equal("A b\uFFFD", Signs("(A bC)", "TrueType", "FontFile2", unicode));
+        // With a table of its codes beside it, that one says which codes it has.
+        Equal("A\uFFFD", Signs("(\\001A)", "TrueType", "FontFile2", TrueType([('A', 5)], [(0xF001, 5)])));
+        // A table of its codes, and names: one of its own, one of Macintosh fonts, one of the list of Adobe, and one that says nothing.
+        Equal("ЖÄα\uFFFD\uFFFD", Signs("(\\001\\002\\003\\004\\005)", "TrueType", "FontFile2", TrueType(null, [(0xF001, 1), (0xF002, 2), (0xF003, 3), (0xF004, 4)], [258, 98, 259, 260], "uni0416", "alpha", "scroll")));
+        // The glyphs of Macintosh fonts in their order, which need no names.
+        Equal("A", Signs("(\\001)", "TrueType", "FontFile2", TrueType(null, [(0xF001, 36)], [])));
+        // The same in a font with PostScript outlines, by itself and in an OpenType font.
+        foreach (bool wrapped in new[] { false, true })
+        {
+            Equal("A αЖ\uFFFD\uFFFD", Signs("(\\001\\002\\003\\004\\005Z)", "Type1", "FontFile3", Cff(true, wrapped)));
+            // The same names and codes in ranges, with one code more. Glyphs that have numbers in place of names say nothing.
+            Equal("A αЖ\uFFFDB", Signs("(\\001\\002\\003\\004\\005\\011)", "Type1", "FontFile3", Cff(true, wrapped, ranges: true)));
+            Equal("\uFFFD\uFFFD", Signs("(\\001\\002)", "Type1", "FontFile3", Cff(true, wrapped, numbered: true)));
+            // Codes of its own count in a font for letters too.
+            Equal("A αЖ\uFFFD\uFFFD", Signs("(\\001\\002\\003\\004\\005Z)", "Type1", "FontFile3", Cff(true, wrapped), 32));
+            Equal("AZ", Signs("(AZ)", "Type1", "FontFile3", Cff(false, wrapped)));
+        }
+        // Cut off anywhere, or with any byte changed, it says less and stops nothing.
+        foreach (string whole in new[] { Cff(true, false), Cff(true, true), unicode, TrueType(null, [(0xF001, 1)], [258, 300], "uni0416") })
+        {
+            int data = whole.IndexOf("stream\n", StringComparison.Ordinal) + 7, end = whole.LastIndexOf("\nendstream", StringComparison.Ordinal);
+            string kind = whole.Contains("cmap") ? "FontFile2" : "FontFile3";
+            for (int i = data; i < end; i++)
+            {
+                Signs("(\\001A)", kind == "FontFile2" ? "TrueType" : "Type1", kind, Data(whole[data..i]));
+                foreach (char other in "\0\u0001\u007F\u00FF") Signs("(\\001A)", kind == "FontFile2" ? "TrueType" : "Type1", kind, Data(whole[data..i] + other + whole[(i + 1)..end]));
+            }
+        }
+    }
+
+    [Fact]
+    public static void TheOrdersOfTheStandardFontsAreKnown()
+    {
+        // Adobe technical note 5176, appendix A.
+        foreach (var (id, text) in new[] { (1, " "), (34, "A"), (95, "~"), (96, "¡"), (109, "\uFB01"), (149, "ß"), (150, "¹"), (170, "©"), (171, "Á"), (199, "Ž"), (200, "á"), (228, "ž") }) Equal(text, NuxPdf.Reading.NamesInFonts.Standard(id), id.ToString());
+        Equal(null, NuxPdf.Reading.NamesInFonts.Standard(0));
+        Equal(null, NuxPdf.Reading.NamesInFonts.Standard(229));
+        // OpenType, "post".
+        foreach (var (glyph, text) in new[] { (3, " "), (36, "A"), (97, "~"), (98, "Ä"), (189, "¤"), (225, "ˇ"), (226, "Ł"), (239, "−"), (257, "đ") }) Equal(text, NuxPdf.Reading.NamesInFonts.Macintosh(glyph), glyph.ToString());
+        Equal(null, NuxPdf.Reading.NamesInFonts.Macintosh(258));
+    }
+
+    /// <summary>A font with PostScript outlines and the glyphs A, space, alpha, uni0416 and one with a name that says nothing, at the codes 1 to 5, or with the standard encoding.</summary>
+    internal static string Cff(bool ownEncoding, bool wrapped, bool ranges = false, bool numbered = false)
+    {
+        static byte[] List(params byte[][] items)
+        {
+            var all = new List<byte> { 0, (byte)items.Length, 1, 1 };
+            int at = 1;
+            foreach (var item in items) all.Add((byte)(at += item.Length));
+            return [.. all, .. items.SelectMany(one => one)];
+        }
+        static byte[] Latin(string text) => Encoding.Latin1.GetBytes(text);
+        static byte[] Place(int value, byte what) => [29, 0, 0, (byte)(value >> 8), (byte)value, what];
+        byte[] head = [1, 0, 4, 1, .. List(Latin("Some"))], strings = [.. List(Latin("alpha"), Latin("uni0416"), Latin("scroll")), 0, 0];
+        // The matrix of a font of 1,000 units, with its real numbers, and a private dictionary that is empty.
+        byte[] first = [.. numbered ? new byte[] { 139, 139, 139, 12, 30 } : [], 30, 0xA0, 0x01, 0xFF, 139, 139, 30, 0xA0, 0x01, 0xFF, 139, 139, 12, 7, 139, 139, 18];
+        int charset = head.Length + 5 + first.Length + 18 + strings.Length;
+        // Each glyph is a square.
+        byte[] names = [0, 0, 34, 0, 1, 1, 135, 1, 136, 1, 137], codes = [0, 5, 1, 2, 3, 4, 5], glyphs = List([.. Enumerable.Repeat(new byte[] { 239, 239, 21, 248, 36, 6, 248, 36, 7, 252, 36, 6, 14 }, 6)]);
+        if (ranges)
+        {
+            names = [1, 0, 34, 0, 0, 1, 0, 1, 135, 2];
+            codes = [0x81, 1, 1, 4, 1, 9, 0, 35];   // and B at the code 9
+        }
+        byte[] top = [.. first, .. Place(charset, 15), .. Place(ownEncoding ? charset + names.Length : 0, 16), .. Place(charset + names.Length + codes.Length, 17)];
+        byte[] cff = [.. head, .. List(top), .. strings, .. names, .. codes, .. glyphs];
+        if (wrapped) cff = [.. "OTTO"u8, 0, 1, 0, 0, 0, 0, 0, 0, .. "CFF "u8, 0, 0, 0, 0, 0, 0, 0, 28, 0, 0, 0, (byte)cff.Length, .. cff];
+        return RawPdf.Stream("", cff);
+    }
+
+    /// <summary>Numbers in the dictionary of a font can be any.</summary>
+    [Fact]
+    public static void NumbersOfAFontThatNoFontHasAreNoError()
+    {
+        foreach (string number in new[] { "-2147483600", "-2147483648", "2147483647", "2147483600", "-99999999999", "99999999999", "1e30", "-1" })
+        {
+            Equal("AB", Shown("(AB)", $"<</Type /Font /Subtype /Type1 /BaseFont /Some /FirstChar {number} /LastChar {number} /Widths [500 500]>>").Replace(" ", ""));
+            Equal("AB", Shown("(AB)", $"<</Type /Font /Subtype /Type1 /BaseFont /Some /Encoding <</Differences [{number} /A /B]>> /FontDescriptor <</Type /FontDescriptor /Flags {number} /MissingWidth 500>>>>").Replace(" ", ""));
+            Shown("<00410042>", Composite("/Identity-H", $"/DW {number} /W [{number} [500 500] {number} {number} 500 0 {number} 600]"));
+            Read(File($"/P <</MCID {number}>> BDC BT /F 12 Tf {number} Tr {number} Tc 72 700 Td (AB) Tj ET EMC", page: $"/Annots [<</Subtype /Stamp /F {number} /Rect [0 {number} 9 9] /AP <</N 6 0 R>>>>]", others: Data("BT /F 9 Tf (x) Tj ET", $"/Type /XObject /Subtype /Form /BBox [0 0 {number} 9]")));
+        }
+        // A range of characters beyond the last one of Unicode.
+        Equal("\uFFFD", Shown("<FFFFFFFF>", Composite("6 0 R", more: "/ToUnicode 7 0 R"), Data("begincmap 1 begincodespacerange <00000000> <FFFFFFFF> endcodespacerange endcmap"), Data("begincmap 1 beginbfrange <00000000> <FFFFFFFF> <D835DC41> endbfrange endcmap")));
+    }
+
+    [Theory]
+    [InlineData("/Gone 12 Tf 72 700 Td (Hello) Tj", "the font /Gone", true)]
+    [InlineData("/N 12 Tf 72 700 Td [(He) 5 (llo)] TJ", "the font /N", true)]
+    [InlineData("72 700 Td (Hello) Tj", "no font", false)]
+    [InlineData("12 Tf 72 700 Td (Hello) '", "no font", true)]
+    public static void TextInAFontThatIsMissingIsTold(string shown, string expected, bool hasPlace)
+    {
+        var file = File($"BT {shown} ET BT /F 12 Tf 72 600 Td (there) Tj ET", resources: "").ToArray();
+        file = System.Text.Encoding.Latin1.GetBytes(System.Text.Encoding.Latin1.GetString(file));
+        if (shown.StartsWith("/N", StringComparison.Ordinal)) file = RawPdf.Build("/Root 1 0 R", "<</Type /Catalog /Pages 2 0 R>>", "<</Type /Pages /Kids [3 0 R] /Count 1>>", "<</Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Contents 4 0 R /Resources <</Font <</F 5 0 R /N (none)>>>>>>", Data($"BT {shown} ET BT /F 12 Tf 72 600 Td (there) Tj ET"), Helvetica);
+        var pdf = PdfDocument.Open(file);
+        Equal(hasPlace ? "\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\nthere" : "there", pdf.Pages[0].ReadText().Text);
+        var warning = pdf.Warnings.Single();
+        Equal(PdfWarningKind.ObjectUnreadable, warning.Kind);
+        True(warning.Message.Contains(expected) && warning.Message.StartsWith("Page 1 ", StringComparison.Ordinal), warning.Message);
+        Assert.Throws<PdfFormatException>(() => PdfDocument.Open(file, new PdfOpenOptions { Strict = true }).Pages[0].ReadText());
+    }
+
+    [Fact]
+    public static void WhatNobodySeesNeedsNoFontAndOneOfTheStateIsUsed()
+    {
+        var pdf = PdfDocument.Open(File("BT /Gone 12 Tf () Tj ET /OC /L BDC BT /Gone 12 Tf (x) Tj ET EMC BT /F 12 Tf 72 700 Td (seen) Tj ET", resources: "/Properties <</L 6 0 R>>", catalog: "/OCProperties <</OCGs [6 0 R] /D <</OFF [6 0 R]>>>>", others: "<</Type /OCG /Name (Off)>>"));
+        Equal("seen", pdf.Pages[0].ReadText().Text);
+        Equal(0, pdf.Warnings.Count);
+        // A font can come with the other things of the state.
+        Equal("Hello", Read(File("BT /S gs 72 700 Td (Hello) Tj ET", resources: "/ExtGState <</S <</Font [5 0 R 12]>>>>")).Text);
+    }
+
+    [Fact]
+    public static void AMapWithCodesOfTwoBytesServesAFontOfOne()
+    {
+        static string Font(string map) => Shown("(ABCD)", "<</Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 6 0 R>>", Data("begincmap " + map + " endcmap"));
+        Equal("abcD", Font("1 beginbfrange <0041> <0043> <0061> endbfrange"));
+        Equal("xyBD", Font("1 beginbfrange <0041> <0043> [<0078>] endbfrange 1 beginbfchar <0042> <0079> endbfchar 1 beginbfchar <43> <0042> endbfchar"));
+        // A range that counts beyond the last character.
+        Equal("\uFFFDBCD", Font("1 beginbfchar <41> <FFFF> endbfchar 1 beginbfrange <0042> <0044> <0042> endbfrange"));
+    }
+
+    [Fact]
+    public static void AnActualTextWithoutLettersStandsWhereItIsDrawn()
+    {
+        const string Lines = "BT /F 12 Tf 72 700 Td (before) Tj 0 -200 Td (after) Tj ET ";
+        var read = Read(File("/Span <</ActualText (A logo)>> BDC 72 600 100 20 re f EMC " + Lines));
+        Equal("before\nA logo\nafter", read.Text);
+        Near(180, read.Find("A logo").Single().Areas.Single().Y, "Y:");
+        // A line, and a picture in the content.
+        Equal("before\nLine\nafter", Read(File("/Span <</ActualText (Line)>> BDC 72 600 m 90 612 l S EMC " + Lines)).Text);
+        Equal("before\nPicture\nafter", Read(File("/Span <</ActualText (Picture)>> BDC q 90 0 0 20 72 600 cm BI /W 1 /H 1 /BPC 8 /CS /G ID a EI Q EMC " + Lines)).Text);
+        // Nothing is drawn, or what is drawn has letters that lie beside the page, or it is hidden.
+        Equal("before\nafter", Read(File("/Span <</ActualText (No)>> BDC EMC /Span <</ActualText (No)>> BDC BT /F 9 Tf 9000 0 Td (x) Tj ET 72 600 9 9 re f EMC " + Lines)).Text);
+        Equal("before\nafter", Read(File("/OC /L BDC /Span <</ActualText (No)>> BDC 72 600 9 9 re f EMC EMC " + Lines, resources: "/Properties <</L 6 0 R>>", catalog: "/OCProperties <</OCGs [6 0 R] /D <</OFF [6 0 R]>>>>", others: "<</Type /OCG /Name (Off)>>")).Text);
+    }
+
+    [Fact]
+    public static void AnAnnotationOfAHiddenLayerIsNotRead()
+    {
+        string stamp = Data("BT /F 10 Tf (Stamp) Tj ET", "/Type /XObject /Subtype /Form /BBox [0 0 100 20] /Resources <</Font <</F 5 0 R>>>>");
+        foreach (string off in new[] { "/OFF [7 0 R]", "" })
+            Equal(off.Length > 0 ? "Page" : "Page\nStamp", Read(File("BT /F 12 Tf 72 700 Td (Page) Tj ET", page: "/Annots [<</Subtype /Stamp /OC 7 0 R /Rect [100 500 300 540] /AP <</N 6 0 R>>>>]", catalog: $"/OCProperties <</OCGs [7 0 R] /D <<{off}>>>>", others: [stamp, "<</Type /OCG /Name (Off)>>"])).Text);
+    }
+
+    [Theory]
+    [InlineData("KSC-Johab-H", "<88619061>", "가나")]        // the first syllables of Korean, as this encoding puts them together
+    [InlineData("GBK2K-H", "<D6D08130B63041>", "中\u05D0?")]
+    public static void EncodingsWithCodesOfTheirOwnAreRead(string encoding, string shown, string expected)
+    {
+        string font = $"<</Type /Font /Subtype /Type0 /BaseFont /Some /Encoding /{encoding} /DescendantFonts [<</Type /Font /Subtype /CIDFontType0 /BaseFont /Some /CIDSystemInfo <</Registry (Adobe) /Ordering ({(encoding[0] == 'K' ? "Korea1" : "GB1")}) /Supplement 2>>>>]>>";
+        var its = System.Text.CodePagesEncodingProvider.Instance.GetEncoding(encoding[0] == 'K' ? 1361 : 54936)!;
+        Equal(expected.Replace("\u05D0?", its.GetString([0x81, 0x30, 0xB6, 0x30]) + "A"), Shown(shown, font));
+    }
+
+    /// <summary>Chinese has no spaces, so a word can go on in the next line. A space within a line is one.</summary>
+    [Fact]
+    public static void ALineEndBesideChineseIsASpaceOrNone()
+    {
+        string map = Data("begincmap 1 beginbfrange <41> <5A> <4E00> endbfrange 1 beginbfrange <61> <7A> <0061> endbfrange 1 beginbfrange <30> <39> <0E01> endbfrange 1 beginbfrange <23> <25> <AC00> endbfrange endcmap");
+        PdfPageText Two(string one, string two) => Read(File($"BT /F 12 Tf 72 700 Td ({one}) Tj 0 -14 Td ({two}) Tj ET", "<</Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 6 0 R>>", others: map));
+        const string A = "\u4E00", B = "\u4E01", C = "\u4E02";
+        var read = Two("ab ABC", "BA xy");
+        Equal(1, read.Find(C + B).Count);
+        Equal(1, read.Find(C + " " + B).Count);
+        Equal(2, read.Find(A + B + C + B).Single().Areas.Count);
+        Equal(A + B + C + B, read.Find(A + B + C + B).Single().Text);
+        // The spaces within the lines are spaces.
+        Equal(1, read.Find("ab " + A).Count);
+        Equal(0, read.Find("ab" + A).Count);
+        Equal(1, read.Find(C + B + A + " xy").Count);
+        Equal(0, read.Find(B + " " + C).Count);
+        // A Latin word beside it, and two of them, where a line end is a space.
+        Equal(1, Two("AB", "xy").Find(B + "xy").Count);
+        Equal(1, Two("AB", "xy").Find(B + " xy").Count);
+        Equal(0, Two("ab", "xy").Find("abxy").Count);
+        // Thai has none either, and Korean has.
+        Equal(1, Two("012", "345").Find("\u0E03\u0E04").Count);
+        Equal(0, Two("##$", "%#").Find("\uAC01\uAC02").Count);
+        Equal(1, Two("##$", "%#").Find("\uAC01 \uAC02").Count);
+        // The same again after one that was no match.
+        Equal(1, Two("A AA", "xy").Find(A + A).Count);
+    }
+
+    /// <summary>The first row of a table that stands beneath two columns of text is one line.</summary>
+    [Fact]
+    public static void ATableBeneathColumnsKeepsItsFirstRow()
+    {
+        static string Lines(int x) => string.Concat(Enumerable.Range(0, 8).Select(i => $"1 0 0 1 {x} {700 - 14 * i} Tm (Line {i} of a text with words enough) Tj "));
+        static string Row(int y, string one, string two) => $"1 0 0 1 72 {y} Tm ({one}) Tj 1 0 0 1 320 {y} Tm ({two}) Tj ";
+        // The right column first, as some programs write it, or the left one.
+        foreach (string columns in new[] { Lines(320) + Lines(72), Lines(72) + Lines(320) })
+        {
+            var lines = Read(File("BT /F 12 Tf " + columns + Row(580, "Item", "Price") + "1 0 0 1 72 560 Tm (The rent of the flat, which goes over the full width of the page and beyond) Tj ET")).Lines.Select(line => line.Text).ToList();
+            Equal("Line 7 of a text with words enough", lines[7]);
+            Equal("Item Price", lines[^2]);
+        }
+    }
 }

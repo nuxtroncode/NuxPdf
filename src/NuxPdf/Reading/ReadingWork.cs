@@ -31,6 +31,11 @@ internal sealed class ReadingWork(PdfDocument document, int page, bool counts)
     public PdfFormatException TooMuch() => PdfFormatException.Refusal(PdfWarningLog.Say(
         $"The text of page {page} cannot be read: what the page draws takes more to go through than NuxPdf spends on one page. A file can be made to use up time and memory this way."), null);
 
+    /// <summary>Says that the page shows text in a font that the file does not have.</summary>
+    /// <param name="font">What the page calls the font, or null where it names none.</param>
+    public void NoFont(string? font) => document.Log.Add(PdfWarningKind.ObjectUnreadable, PdfWarningLog.Say(
+        $"Page {page} has text that is shown with {(font is null ? "no font" : $"the font /{font}, which the resources of the page do not have")}. Which characters it shows cannot be read, so the text of the page is not whole."), repair: false);
+
     /// <summary>
     /// The data of a stream, or null where it cannot be unpacked. That is reported, or thrown in strict mode, as damage in it is.
     /// </summary>
@@ -60,7 +65,27 @@ internal sealed class FontsRead
 {
     private const long MostHeld = 64 << 20;
     private readonly Dictionary<PdfDictionary, ReadFont> _fonts = new(ReferenceEqualityComparer.Instance);
+    // What was made of a stream that several fonts can name, or null where it could not be read.
+    private readonly Dictionary<PdfStream, Dictionary<string, object?>> _shared = new(ReferenceEqualityComparer.Instance);
+    private readonly PdfDictionary _none = new();
     private long _held;
+
+    /// <summary>For text in a font that the file does not have: how long its codes are and what they stand for is unknown.</summary>
+    public ReadFont None(ReadingWork work) => Of(_none, work);
+    public bool IsNone(PdfDictionary font) => ReferenceEquals(font, _none);
+
+    /// <summary>What <paramref name="make"/> makes of a stream, once for all fonts. It is for all of them, so none may change it.</summary>
+    /// <param name="stream">The stream.</param>
+    /// <param name="what">What is made of it: the same stream can be named as things of several kinds, and each is made once.</param>
+    /// <param name="make">Makes it, and counts what that takes.</param>
+    public T? Shared<T>(PdfStream stream, string what, Func<T?> make) where T : class
+    {
+        if (!_shared.TryGetValue(stream, out var kinds)) _shared[stream] = kinds = [];
+        if (kinds.TryGetValue(what, out object? known)) return (T?)known;
+        var made = make();
+        kinds[what] = made;
+        return made;
+    }
 
     public ReadFont Of(PdfDictionary font, ReadingWork work)
     {
@@ -70,9 +95,11 @@ internal sealed class FontsRead
         return read;
     }
 
+    internal long Held => _held;
+
     /// <summary>A font holds this many bytes more.</summary>
     public void Holds(long bytes) => _held += bytes;
 
     /// <summary>Between two pages, so that no font is read twice for one.</summary>
-    public void LetGo() { if (_held > MostHeld) { _fonts.Clear(); _held = 0; } }
+    public void LetGo() { if (_held > MostHeld) { _fonts.Clear(); _shared.Clear(); _held = 0; } }
 }

@@ -1,0 +1,345 @@
+using System.Globalization;
+using System.Text;
+using NuxPdf.Fonts;
+
+namespace NuxPdf.Reading;
+
+/// <summary>
+/// A line with letters from right to left, as Hebrew has: a page tells where each letter stands and not in which order they are read. So a text is
+/// put together that could be the one, and laid out again by the rules that every program follows (<see cref="Bidi"/>). It is taken when
+/// it stands then as the page has it. Where two texts look the same, what the tags say, or the order in which the file draws them, decides.
+/// </summary>
+internal static class RightToLeftLine
+{
+    /// <summary>A letter with its marks, or several that are drawn as one.</summary>
+    /// <param name="Text">What it stands for.</param>
+    /// <param name="Area">Its place.</param>
+    /// <param name="Order">When the file draws it.</param>
+    /// <param name="Tag">Where the tags have it, or -1.</param>
+    internal readonly record struct Unit(string Text, PdfRect Area, int Order, int Tag);
+
+    /// <summary>The words in the order in which they are read, and their letters too.</summary>
+    /// <param name="words">The words as they stand from left to right.</param>
+    /// <param name="isRight">Whether the document says that its language is written from right to left.</param>
+    /// <param name="work">What this takes is counted there.</param>
+    public static List<List<Unit>> Logical(List<List<Unit>> words, bool isRight, ReadingWork work)
+    {
+        var units = new List<Unit>();
+        foreach (var word in words)
+        {
+            if (units.Count > 0) units.Add(new Unit(" ", default, -1, -1));
+            units.AddRange(word);
+        }
+        var read = new List<List<Unit>> { new() };
+        foreach (var one in InOrder(units, isRight, work, null))
+        {
+            if (one.Text == " ") { if (read[^1].Count > 0) read.Add([]); }
+            else read[^1].Add(one);
+        }
+        if (read[^1].Count == 0) read.RemoveAt(read.Count - 1);
+        return read;
+    }
+
+    /// <summary>Letters and the spaces between words, from the left, in the order in which they are read.</summary>
+    private static List<Unit> InOrder(List<Unit> units, bool isRight, ReadingWork work, int? direction)
+    {
+        work.Take(200L * units.Count);
+        // One character for each: what it is to the rules.
+        var shown = new char[units.Count];
+        var kinds = new Bidi.Kind[units.Count];
+        int right = 0, left = 0;
+        for (int i = 0; i < shown.Length; i++)
+        {
+            string text = units[i].Text;
+            int first = char.IsSurrogatePair(text, 0) ? char.ConvertToUtf32(text[0], text[1]) : text[0];
+            var kind = Bidi.Of(first);
+            shown[i] = first > 0xFFFF || text.Length > 1 && kind == Bidi.Kind.L ? kind is Bidi.Kind.R or Bidi.Kind.AL ? 'א' : 'a' : text[0];
+            // What steers the direction, or marks nothing, is no letter that is shown.
+            if (kind is not (Bidi.Kind.L or Bidi.Kind.R or Bidi.Kind.AL or Bidi.Kind.EN or Bidi.Kind.AN or Bidi.Kind.ES or Bidi.Kind.ET or Bidi.Kind.CS or Bidi.Kind.WS or Bidi.Kind.ON)) (shown[i], kind) = ('•', Bidi.Kind.ON);
+            kinds[i] = kind;
+            if (kind is Bidi.Kind.R or Bidi.Kind.AL) right++;
+            else if (kind == Bidi.Kind.L && char.IsLetter(shown[i])) left++;
+        }
+        var numbers = Numbers(shown, kinds);
+        int likely = direction ?? (isRight || right > left ? 1 : 0);
+        (int[] Order, bool[] Mirrored)? best = null;
+        (int, int, int) least = (int.MaxValue, 0, 0);
+        bool drawnInOrder = IsDrawnFromTheLeft(units, kinds);
+        foreach (int paragraph in new[] { likely, 1 - likely })
+            foreach (bool numbersFollow in new[] { true, false })
+            {
+                var order = Guess(shown, kinds, numbers, paragraph, numbersFollow, out var mirrored);
+                if (!StandsSo(shown, order, mirrored, paragraph, out byte[] levels)) { best ??= (order, mirrored); continue; }
+                var against = Against(units, shown, order, levels, mirrored, drawnInOrder);
+                if (against.CompareTo(least) < 0) (best, least) = ((order, mirrored), against);
+            }
+        // The tags know which part comes first. No one text may do it: in a row of a table each cell is a text of its own.
+        if (least.Item1 > 0 && direction is null && ByTags(units, likely, work) is { } byTags) return byTags;
+        var read = new List<Unit>(units.Count);
+        foreach (int i in best!.Value.Order)
+        {
+            var one = units[i];
+            read.Add(best.Value.Mirrored[i] && one.Text.Length == 1 && one.Text != " " ? one with { Text = ((char)Bidi.Mirror(one.Text[0])).ToString() } : one);
+        }
+        return read;
+    }
+
+    /// <summary>The parts with a tag of their own, one after the other as the tags have them. Null where some have none, or all have the same.</summary>
+    private static List<Unit>? ByTags(List<Unit> units, int direction, ReadingWork work)
+    {
+        var parts = new SortedDictionary<int, (List<Unit> Units, int From, int To)>();
+        for (int i = 0; i < units.Count; i++)
+        {
+            // A space within a part is one of it.
+            int tag = units[i].Text != " " ? units[i].Tag : i > 0 && i + 1 < units.Count && units[i - 1].Tag == units[i + 1].Tag ? units[i - 1].Tag : -2;
+            if (tag == -1) return null;
+            if (tag == -2) continue;
+            if (!parts.TryGetValue(tag, out var its)) its = ([], i, i);
+            its.Units.Add(units[i]);
+            parts[tag] = (its.Units, its.From, i);
+        }
+        if (parts.Count < 2) return null;
+        var each = parts.Values.ToArray();
+        // -1 for Latin letters, 1 for Hebrew ones and numbers, 0 for a part of signs alone, which goes by those around it.
+        var sides = Array.ConvertAll(each, part => Side(part.Units));
+        var read = new List<Unit>(units.Count);
+        (int From, int To)? before = null;
+        for (int i = 0; i < each.Length; i++)
+        {
+            var (all, from, to) = each[i];
+            // Parts that touch are one word: a bracket and what is in it.
+            if (before is { } last && from != last.To + 1 && to != last.From - 1) read.Add(new Unit(" ", default, -1, -1));
+            int its = sides[i] == 0 && i > 0 && i + 1 < each.Length && sides[i - 1] == 1 && sides[i + 1] == 1 ? 1 : direction;
+            read.AddRange(InOrder(all, false, work, its));
+            before = (from, to);
+        }
+        return read;
+    }
+
+    private static int Side(List<Unit> part)
+    {
+        int side = 0;
+        foreach (var one in part)
+        {
+            var kind = Bidi.Of(char.IsSurrogatePair(one.Text, 0) ? char.ConvertToUtf32(one.Text[0], one.Text[1]) : one.Text[0]);
+            if (kind == Bidi.Kind.L) return -1;
+            if (kind is Bidi.Kind.R or Bidi.Kind.AL or Bidi.Kind.EN or Bidi.Kind.AN) side = 1;
+        }
+        return side;
+    }
+
+    // For each character the number it is part of, with its sign, its percent and what divides its digits, or 0.
+    private static int[] Numbers(char[] shown, Bidi.Kind[] kinds)
+    {
+        var part = new int[shown.Length];
+        int count = 0;
+        for (int i = 0; i < shown.Length; i++)
+        {
+            if (kinds[i] is not (Bidi.Kind.EN or Bidi.Kind.AN)) continue;
+            int from = i, to = i;
+            while (to + 1 < shown.Length && (kinds[to + 1] is Bidi.Kind.EN or Bidi.Kind.AN || kinds[to + 1] is Bidi.Kind.CS or Bidi.Kind.ES && to + 2 < shown.Length && kinds[to + 2] is Bidi.Kind.EN or Bidi.Kind.AN)) to++;
+            int digits = to;
+            while (to + 1 < shown.Length && kinds[to + 1] == Bidi.Kind.ET) to++;
+            while (from > 0 && part[from - 1] == 0 && kinds[from - 1] == Bidi.Kind.ET) from--;
+            // A sign: not the dash between a word and a number, which stands at its other side.
+            if (from == i && from > 0 && part[from - 1] == 0 && shown[from - 1] is '-' or '+' or '\u2212') from--;
+            count++;
+            for (int k = from; k <= to; k++) part[k] = count;
+            i = Math.Max(to, digits);
+        }
+        return part;
+    }
+
+    /// <summary>A text for what is shown, in a paragraph of a direction: its characters by their places from the left. What was turned round is mirrored.</summary>
+    private static int[] Guess(char[] shown, Bidi.Kind[] kinds, int[] numbers, int paragraph, bool numbersFollow, out bool[] mirrored)
+    {
+        int n = shown.Length;
+        mirrored = new bool[n];
+        // The parts that run against the paragraph, from the left.
+        var parts = new List<(int From, int To)>();
+        bool Runs(int i) => paragraph == 1 ? kinds[i] == Bidi.Kind.L : kinds[i] is Bidi.Kind.R or Bidi.Kind.AL;
+        bool Stops(int i) => paragraph == 0 ? kinds[i] == Bidi.Kind.L : kinds[i] is Bidi.Kind.R or Bidi.Kind.AL;
+        for (int i = 0; i < n; i++)
+        {
+            if (!Runs(i)) continue;
+            int from = i, to = i;
+            for (int k = i + 1; k < n && !Stops(k); k++) if (Runs(k)) to = k;
+            int next = to;
+            // What follows such a part in the text stands at its right in a paragraph from the right, and else at its left: numbers, and the bracket that closes one in it.
+            int step = paragraph == 1 ? 1 : -1, end = paragraph == 1 ? to : from;
+            int floor = parts.Count > 0 ? parts[^1].To : -1;
+            int open = 0;
+            bool isBeside = true;
+            for (int k = from; k <= to; k++) open += Bracket(shown[k]) * step;
+            for (int k = end + step; k > floor && k < n && !Stops(k); k += step)
+            {
+                if (numbers[k] > 0 && numbersFollow) end = k;
+                int bracket = Bracket(shown[k]) * step;
+                if (bracket < 0 && open > 0 && isBeside) end = k;
+                isBeside &= shown[k] != ' ' && (numbers[k] == 0 || end == k);
+                open += bracket;
+            }
+            if (paragraph == 1) next = to = end; else from = end;
+            parts.Add((from, to));
+            i = next;
+        }
+
+        var order = new List<int>(n);
+        // Numbers run from left to right in both.
+        void Backwards(int from, int to)
+        {
+            for (int i = to; i >= from; i--)
+            {
+                int first = i;
+                if (numbers[i] > 0) while (first > from && numbers[first - 1] == numbers[i]) first--;
+                for (int k = first; k <= i; k++) order.Add(k);
+                i = first;
+            }
+        }
+        if (paragraph == 1)
+        {
+            Array.Fill(mirrored, true);
+            int last = n - 1;
+            for (int p = parts.Count - 1; p >= 0; p--)
+            {
+                Backwards(parts[p].To + 1, last);
+                for (int k = parts[p].From; k <= parts[p].To; k++) { order.Add(k); mirrored[k] = false; }
+                last = parts[p].From - 1;
+            }
+            Backwards(0, last);
+        }
+        else
+        {
+            int at = 0;
+            foreach (var (from, to) in parts)
+            {
+                for (; at < from; at++) order.Add(at);
+                Backwards(from, to);
+                for (; at <= to; at++) mirrored[at] = true;
+            }
+            for (; at < n; at++) order.Add(at);
+        }
+        return [.. order];
+    }
+
+    private static int Bracket(char c) => c is '(' or '[' or '{' ? 1 : c is ')' or ']' or '}' ? -1 : 0;
+
+    /// <summary>Whether a text stands on the page as this one does.</summary>
+    private static bool StandsSo(char[] shown, int[] order, bool[] mirrored, int paragraph, out byte[] levels)
+    {
+        var text = new char[order.Length];
+        for (int i = 0; i < text.Length; i++) text[i] = mirrored[order[i]] ? (char)Bidi.Mirror(shown[order[i]]) : shown[order[i]];
+        levels = Bidi.Levels(new string(text), paragraph);
+        Bidi.AtLineEnd(levels, i => Bidi.Of(text[i]), paragraph);
+        var places = Bidi.Order(levels);
+        for (int i = 0; i < places.Length; i++)
+            if (order[places[i]] != i || levels[places[i]] % 2 == 1 != mirrored[i] && Bidi.Mirror(shown[i]) != shown[i]) return false;
+        return true;
+    }
+
+    // Many programs draw a line from left to right whatever it says, and then that tells nothing.
+    private static bool IsDrawnFromTheLeft(List<Unit> units, Bidi.Kind[] kinds)
+    {
+        int before = -1;
+        for (int i = 0; i < units.Count;)
+        {
+            int least = int.MaxValue, from = i;
+            bool right = kinds[i] is Bidi.Kind.R or Bidi.Kind.AL;
+            for (; i < units.Count && (i == from || kinds[i] is Bidi.Kind.R or Bidi.Kind.AL == right); i++) if (units[i].Order >= 0) least = Math.Min(least, units[i].Order);
+            if (least == int.MaxValue) continue;
+            if (least < before) return false;
+            before = least;
+        }
+        return true;
+    }
+
+    /// <summary>What speaks against a text: that it goes back in the order of the tags, tears a word, begins one with a comma or closes a bracket that is not open, or goes back in the order in which the file draws.</summary>
+    private static (int, int, int) Against(List<Unit> units, char[] shown, int[] order, byte[] levels, bool[] mirrored, bool drawnFromTheLeft)
+    {
+        int odd = 0, open = 0;
+        var word = new int[shown.Length];
+        for (int i = 1; i < word.Length; i++) word[i] = word[i - 1] + (shown[i] == ' ' ? 1 : 0);
+        for (int i = 0; i < order.Length; i++)
+        {
+            char c = shown[order[i]];
+            char previous = i > 0 ? shown[order[i - 1]] : ' ';
+            // After a space or a bracket that opens.
+            bool begins = previous == ' ' || Bracket(previous) == (mirrored[order[i - 1]] ? -1 : 1);
+            if (begins && c is '.' or ',' or ':' or ';' or '?' or '!') odd++;
+            if (char.IsLetterOrDigit(c) && char.IsLetterOrDigit(previous) && word[order[i]] != word[order[i - 1]]) odd++;
+            open += mirrored[order[i]] ? -Bracket(c) : Bracket(c);
+            if (open < 0) { odd++; open = 0; }
+        }
+        odd += open;
+
+        int back = 0, before = -1;
+        bool tags = false;
+        foreach (int i in order)
+        {
+            if (units[i].Tag < 0) continue;
+            if (before >= 0 && units[i].Tag != before) { tags = true; if (units[i].Tag < before) back++; }
+            before = units[i].Tag;
+        }
+        if (tags)
+        {
+            // Within a part of Latin letters and numbers the file draws them as they are read.
+            var hebrew = new HashSet<int>();
+            for (int i = 0; i < units.Count; i++) if (Bidi.Of(shown[i]) is Bidi.Kind.R or Bidi.Kind.AL) hebrew.Add(units[i].Tag);
+            int last = -1;
+            foreach (int i in order)
+            {
+                if (units[i].Tag < 0 || hebrew.Contains(units[i].Tag) || !char.IsLetterOrDigit(shown[i])) continue;
+                if (last >= 0 && units[last].Tag == units[i].Tag && units[last].Order > units[i].Order) back++;
+                last = i;
+            }
+        }
+        if (tags || drawnFromTheLeft) return (back, odd, 0);
+        (back, before) = (0, -1);
+        for (int i = 0; i < order.Length;)
+        {
+            int least = int.MaxValue, from = i;
+            for (; i < order.Length && levels[i] == levels[from]; i++) if (units[order[i]].Order >= 0) least = Math.Min(least, units[order[i]].Order);
+            if (least == int.MaxValue) continue;
+            if (least < before) back++;
+            before = least;
+        }
+        return (0, odd, back);
+    }
+
+    /// <summary>
+    /// Puts the marks of these scripts, such as the points of Hebrew, to their letters. They are drawn on their own, above, beneath or in a letter, and some fonts give
+    /// them no width. The file draws a mark right after its letter, or right before it, or all that are moved up or down at the end.
+    /// </summary>
+    public static List<ShownLetter> WithMarks(List<ShownLetter> letters, Func<double, double, double> along)
+    {
+        if (!letters.Exists(one => IsMark(one.Text))) return letters;
+        var bases = letters.Where(one => !IsMark(one.Text) && !string.IsNullOrWhiteSpace(one.Text)).OrderBy(one => one.Order).ToArray();
+        if (bases.Length == 0) return letters;
+        var orders = Array.ConvertAll(bases, one => one.Order);
+        var from = Array.ConvertAll(bases, one => Math.Min(along(one.X, one.Y), along(one.EndX, one.EndY)));
+        var to = Array.ConvertAll(bases, one => Math.Max(along(one.X, one.Y), along(one.EndX, one.EndY)));
+        var byPlace = Enumerable.Range(0, bases.Length).OrderBy(i => from[i]).ToArray();
+        var starts = Array.ConvertAll(byPlace, i => from[i]);
+        var alone = new List<ShownLetter>();
+        var marks = new StringBuilder?[bases.Length];
+        foreach (var mark in letters)
+        {
+            if (!IsMark(mark.Text)) { if (string.IsNullOrWhiteSpace(mark.Text)) alone.Add(mark); continue; }
+            double at = (along(mark.X, mark.Y) + along(mark.EndX, mark.EndY)) / 2;
+            double Far(int i) => i < 0 || i >= bases.Length ? double.MaxValue : Math.Max(0, Math.Max(from[i] - at, at - to[i]));
+            int next = ~Array.BinarySearch(orders, mark.Order), before = next - 1;
+            int place = Array.BinarySearch(starts, at);
+            if (place < 0) place = ~place - 1;
+            int under = place >= 0 ? byPlace[place] : byPlace[0];
+            if (place + 1 < bases.Length && place >= 0 && Far(byPlace[place + 1]) < Far(under)) under = byPlace[place + 1];
+            int its = Far(before) == 0 ? before : Far(next) == 0 ? next : Far(before) < mark.Size * 0.35 ? before : Far(next) < mark.Size * 0.35 ? next : under;
+            if (Far(its) > mark.Size) { alone.Add(mark); continue; }
+            (marks[its] ??= new()).Append(mark.Text);
+            bases[its].Area = PageLines.Around(bases[its].Area, mark.Area);
+        }
+        for (int i = 0; i < bases.Length; i++) if (marks[i] is { } its) bases[i].Text += its;
+        return [.. bases.Concat(alone).OrderBy(one => along(one.X, one.Y))];
+    }
+
+    private static bool IsMark(string text) => text.Length > 0 && text[0] is >= '\u0591' and <= '\u08FF' or '\uFB1E' && char.GetUnicodeCategory(text[0]) == UnicodeCategory.NonSpacingMark;
+}

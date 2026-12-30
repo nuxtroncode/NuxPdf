@@ -12,7 +12,8 @@ public sealed partial class PdfPage
 
     /// <summary>Reads the text of a page of a file that was opened: its words and lines, and where each stands.</summary>
     /// <remarks>
-    /// <para>Characters come from what the file tells of its fonts. One that the file does not explain is given as U+FFFD (�). Text
+    /// <para>Characters come from what the file tells of its fonts. One that the file does not explain is given as U+FFFD (�). What a file
+    /// tells wrongly is read wrongly, and nothing says so. The text of a comment that was added here is left out until the document was saved and opened again. Text
     /// that is hidden from the eye, white on white or beneath a picture, is read like any other.</para>
     /// <para>NuxPdf does not read pictures: see <see cref="PdfPageText.IsScanned"/>.</para>
     /// </remarks>
@@ -44,13 +45,13 @@ public sealed partial class PdfPage
             {
                 work.Take(50);
                 // What is hidden or never shown on a screen, and notes that open.
-                if (annotations[i] is not PdfDictionary annotation || (annotation.GetInt("F") & (2 | 32)) != 0 || annotation.GetName("Subtype") == "Popup" || annotation.GetArray("Rect") is not { Count: >= 4 } rect) continue;
+                if (annotations[i] is not PdfDictionary annotation || (annotation.GetInt("F") & (2 | 32)) != 0 || annotation.GetName("Subtype") == "Popup" || annotation.GetArray("Rect") is not { Count: >= 4 } rect || read.IsHidden(annotation.Entries.GetValueOrDefault("OC"))) continue;
                 var shown = annotation.GetDict("AP")?.Get("N");
                 if (shown is PdfDictionary states) shown = annotation.GetName("AS") is { } state ? states.Get(state) : null;
                 if (shown is PdfStream form) read.ReadAppearance(form, rect, back, Document.CatalogAsItIs.GetDict("AcroForm")?.GetDict("DR"));
             }
         }
-        var lines = PageLines.Of(read.Letters, Document.TagOrder(Dict), work);
+        var lines = PageLines.Of(read.Letters, Document.TagOrder(Dict), Layout.LayoutEngine.IsRightToLeft(Document.Language), work);
         return new PdfPageText(lines, lines.Count == 0 && read.PictureShare >= 0.5);
     }
 

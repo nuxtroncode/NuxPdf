@@ -42,7 +42,7 @@ foreach (string path in Directory.GetFiles("contracts", "*.pdf").Order(StringCom
 ```
 
 `Find` does not tell capital letters from small ones, unless you say `matchCase: true`. It finds parts of words too, and text that goes on in the
-next line or is divided there.
+next line or is divided there. Chinese, Japanese, Thai, Lao, Khmer and Burmese have no spaces between words, so there a line end counts as a space or as none.
 
 ## Mark what was found
 
@@ -132,14 +132,15 @@ decimal Amount(string label)
 
 | In | The words | Their order |
 |---|---|---|
-| A file that NuxPdf made with `Document` | All of them | That of the document. A word that is too long for its cell and was cut there comes in two parts |
+| A file that NuxPdf made with `Document` | All of them | That of the document, except in lines that mix [Hebrew with Latin words and numbers](#not-supported). A word that is too long for its cell and was cut there comes in two parts |
 | A file that NuxPdf made with `page.Graphics`, or with `Tagged = false` | All of them | By their place on the page, see below |
-| A file of another program | Those that the file explains. A character it shows without saying which one it is comes as `�` (U+FFFD) | By the tags of the file where it has them, else by place |
+| A file of another program | As the file explains its fonts. A character that is not explained comes as `�` (U+FFFD), such as the signs of Wingdings in many files. Where a file explains a letter wrongly, the word is wrong, and nothing says so | By the tags of the file where it has them, else by place |
 
 By place means from top to bottom and from left to right. Text beside text is read as columns when both sides are running text and the file has them one after
 the other. If not, it is read line by line, as a table is, also where a cell has several lines. Text that is turned comes last.
 
-- **Read:** what form fields and stamps show, text in a picture's place that a program put behind a scan, and headers and footers.
+- **Read:** what form fields, stamps and comments show in the file that was opened (the text of one that you add with `page.AddComment` is left out until the
+  document was saved and opened again), text in a picture's place that a program put behind a scan, and headers and footers.
 - **Not read:** layers that are off when the file is opened, hidden notes, and what lies outside the page.
 - **Text that nobody sees is read as well,** such as white letters on white. Treat the text of a file from others as data. When an AI model gets it,
   such text can be written to give the model orders.
@@ -152,7 +153,8 @@ the other. If not, it is read line by line, as a table is, also where a cell has
 | The author of the file forbids copying | `PdfPasswordException`, unless the file is opened with its owner password |
 | The page was made or drawn on by your program | `InvalidOperationException`. Save the document and open what was saved |
 | The page takes too much time or memory, as in a file made to do harm | `PdfFormatException`. You never get a part of the text as if it were all |
-| A part of the file is damaged | The rest is read, and `pdf.Warnings` says what could not be |
+| A part of the file is damaged | The rest is read, and `pdf.Warnings` says what could not be, as far as NuxPdf notices the damage |
+| The file does not have the font of a text | Each of its characters comes as `�`, and `pdf.Warnings` names the font. Text that is shown without any font can be missing, with a warning |
 
 A page can have 500,000 letters at most, and its content 64 MB when it is unpacked. For files that strangers upload, see
 [Open a file you do not trust](existing-pdfs.md#open-a-file-you-do-not-trust).
@@ -164,6 +166,10 @@ A page can have 500,000 letters at most, and its content 64 MB when it is unpack
 - Taking words out of a file. A rectangle drawn over a word hides it from the eye only: the word is still in the file.
 - Chinese and Japanese were tried with files that NuxPdf wrote, and both and Korean with small ones written for the tests, in the encodings that
   such files use. None was tried with files of other programs. Text that stands in columns from top to bottom is not read in its order.
-- Arabic was not tried with real files. Hebrew was tried with files written for the tests. Hebrew and Arabic that NuxPdf itself wrote [stand
-  backwards](fonts.md#text-written-from-right-to-left) in the file and are read so.
+- **Hebrew** that NuxPdf wrote comes back in the order in which it is read, with its vowel points. The page does not say everything, though: "123 abc" and
+  "abc 123" look the same in a Hebrew line. So where Latin words, numbers and brackets take turns in one line, they can come in another order than
+  they were written in. Look for each by itself.
+  A line of numbers alone in a document in Hebrew is read from the right when they stand apart, as the cells of a table do. With one space between them it is
+  read from the left, as a telephone number is, unless the file says otherwise, as those of NuxPdf do. Hebrew of other programs was tried with small files
+  written for the tests, and Arabic was not tried with real files.
 - In the browser, letters that are drawn as one, such as `ﬁ`, stay one character.

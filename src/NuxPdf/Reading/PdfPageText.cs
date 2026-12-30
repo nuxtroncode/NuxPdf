@@ -44,6 +44,9 @@ public sealed class PdfPageText
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
         string wanted = string.Join(' ', Reading.PageLines.Composed(text).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).Replace("\u00AD", "");
         if (wanted.Length == 0) return [];
+        // Chinese has no spaces between words. So a line end beside such a character can stand for one or for nothing: spaces there are kept beside the text, 1 for one and 2 for a line end.
+        var spaces = new List<byte>();
+        wanted = Close(wanted, spaces);
         var known = new HashSet<(int, int, int)>();
         var at = new List<((int, int, int) Place, PdfFoundText Found)>();
         // With the hyphen at the end of a line as part of the word, and without it.
@@ -51,6 +54,8 @@ public sealed class PdfPageText
         {
             var all = new StringBuilder();
             var places = new List<(int Line, int Word, int Char)>();
+            var before = new List<byte>();
+            byte space = 0;
             for (int l = 0; l < Lines.Count; l++)
                 for (int w = 0; w < Lines[l].Words.Count; w++)
                 {
@@ -62,18 +67,27 @@ public sealed class PdfPageText
                         if (c < word.Length - 1 ? word[c] == '\u00AD' : hyphen && without) continue;
                         all.Append(word[c] == '\u00AD' ? '-' : word[c]);
                         places.Add((l, w, c));
+                        before.Add(space);
+                        space = 0;
                     }
                     if (hyphen) continue;
+                    string? next = !last ? Lines[l].Words[w + 1].Raw : l + 1 < Lines.Count ? Lines[l + 1].Words[0].Raw : null;
+                    if (next is not null && (Reading.PageLines.HasNoSpaces(word, word.Length - 1) || Reading.PageLines.HasNoSpaces(next, 0))) { space = (byte)(last ? 2 : 1); continue; }
                     all.Append(' ');
                     places.Add((l, w, -1));
+                    before.Add(0);
                 }
             string whole = all.ToString();
-            for (int i = 0; (i = whole.IndexOf(wanted, i, matchCase ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase)) >= 0; i += wanted.Length)
+            for (int i = 0; (i = whole.IndexOf(wanted, i, matchCase ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase)) >= 0;)
             {
-                if (!known.Add(places[i])) continue;
+                int at0 = i, k0 = 1;
+                while (k0 < wanted.Length && (before[at0 + k0] == 2 || before[at0 + k0] == spaces[k0])) k0++;
+                if (k0 < wanted.Length) { i++; continue; }
+                i += wanted.Length;
+                if (!known.Add(places[at0])) continue;
                 var areas = new List<PdfRect>();
                 int line = -1;
-                for (int k = i; k < i + wanted.Length; k++)
+                for (int k = at0; k < at0 + wanted.Length; k++)
                 {
                     var (l, w, c) = places[k];
                     if (c < 0) continue;
@@ -81,10 +95,30 @@ public sealed class PdfPageText
                     if (l == line) areas[^1] = Reading.PageLines.Around(areas[^1], area); else areas.Add(area);
                     line = l;
                 }
-                at.Add((places[i], new PdfFoundText(whole.Substring(i, wanted.Length), areas)));
+                var shown = new StringBuilder();
+                for (int k = 0; k < wanted.Length; k++)
+                {
+                    if (k > 0 && (before[at0 + k] == 1 || before[at0 + k] == 2 && spaces[k] == 1)) shown.Append(' ');
+                    shown.Append(whole[at0 + k]);
+                }
+                at.Add((places[at0], new PdfFoundText(shown.ToString(), areas)));
             }
         }
         return at.OrderBy(one => one.Place).Select(one => one.Found).ToList().AsReadOnly();
+    }
+
+    // A text without the spaces beside characters that have none, and for each character whether one stood before it.
+    private static string Close(string text, List<byte> spaces)
+    {
+        var all = new StringBuilder();
+        for (int i = 0; i < text.Length; i++)
+        {
+            bool space = text[i] == ' ' && i > 0 && (Reading.PageLines.HasNoSpaces(text, i - 1) || Reading.PageLines.HasNoSpaces(text, i + 1));
+            if (space) i++;
+            all.Append(text[i]);
+            spaces.Add((byte)(space ? 1 : 0));
+        }
+        return all.ToString();
     }
 
     /// <summary>The same as <see cref="Text"/>.</summary>
@@ -128,27 +162,6 @@ public sealed class PdfWord
     {
         int at = Array.BinarySearch(_starts, character);
         return _areas[Math.Clamp(at < 0 ? ~at - 1 : at, 0, _areas.Length - 1)];
-    }
-
-    // For a word that runs from right to left: its letters the other way round, but numbers in it as they are.
-    internal PdfWord Reversed()
-    {
-        var parts = new List<(string Text, PdfRect Area)>();
-        for (int i = 0; i < _starts.Length; i++) parts.Add((Raw[Math.Min(_starts[i], Raw.Length)..Math.Min(i + 1 < _starts.Length ? _starts[i + 1] : Raw.Length, Raw.Length)], _areas[i]));
-        parts.Reverse();
-        static bool Forward(string text) => text.Length > 0 && (char.IsAsciiLetterOrDigit(text[0]) || char.IsDigit(text[0]));
-        static bool Mark(string text) => text.Length > 0 && char.GetUnicodeCategory(text[0]) == System.Globalization.UnicodeCategory.NonSpacingMark;
-        for (int i = 0; i < parts.Count; i++)
-        {
-            int end = i;
-            while (end < parts.Count && (Forward(parts[end].Text) || end > i && end + 1 < parts.Count && parts[end].Text is "." or "," or "/" or ":" or "-" && Forward(parts[end + 1].Text))) end++;
-            if (end - i > 1) { parts.Reverse(i, end - i); i = end - 1; }
-            else if (i > 0 && Mark(parts[i - 1].Text) && !Mark(parts[i].Text)) (parts[i - 1], parts[i]) = (parts[i], parts[i - 1]);
-        }
-        var text = new StringBuilder();
-        var starts = new int[parts.Count];
-        for (int i = 0; i < parts.Count; i++) { starts[i] = text.Length; text.Append(parts[i].Text); }
-        return new PdfWord(text.ToString(), starts, parts.Select(part => part.Area).ToArray());
     }
 
     /// <summary>The same as <see cref="Text"/>.</summary>
