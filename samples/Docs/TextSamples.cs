@@ -92,7 +92,7 @@ public static class TextSamples
     {
         #region Sample: Hyphenation
         var doc = new Document { Title = "Maintenance agreement", Language = "en-GB" };
-        doc.PageSetup.Margins = new Margins(72, 200, 72, 200);
+        doc.PageSetup = new PageSetup { Size = new PageSize(315, 298), Margins = new Margins(36, 60, 36, 60) };
         // From the package NuxPdf.Hyphenation, for each language of the document.
         doc.Hyphenation.Add(LanguagePatterns.For("en-GB"));
         doc.Hyphenation.Add(LanguagePatterns.For("de"));

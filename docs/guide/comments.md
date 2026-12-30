@@ -71,7 +71,7 @@ var doc = new Document { Title = "Report", Language = "en-GB" };
 doc.PageSetup.Size = new PageSize(595, 421);    // half an A4 sheet
 var section = doc.AddSection();
 section.AddHeading("Sales");
-section.AddParagraph("The year 2027 was better than we had planned. The shop was open for 42 days more.");
+section.AddParagraph("The year 2027 was a good one. The shop was open for 42 days more.");
 section.AddParagraph("Sales grew in all regions but one.");
 section.AddParagraph("For next year we plan with the same prices and two more people in the shop.");
 
