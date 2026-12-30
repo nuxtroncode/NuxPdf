@@ -265,6 +265,19 @@ public static class HiddenImageDataTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public static void ADirectionOfFourBytesTurnsThePhotoToo(bool little)
+    {
+        byte[] Number(int value, int size) => [.. Enumerable.Range(0, size).Select(i => (byte)(value >> 8 * (little ? i : size - 1 - i)))];
+        var parts = Parts(Way.OneScan);
+        PdfImage Photo(int type, int direction) => PdfImage.FromBytes(File([parts[0], Segment(0xE1, [.. Text("Exif\0\0" + (little ? "II" : "MM")), .. Number(42, 2), .. Number(8, 4), .. Number(1, 2),
+            .. Number(0x0112, 2), .. Number(type, 2), .. Number(1, 4), .. type == 4 ? Number(direction, 4) : [.. Number(direction, 2), 0, 0], .. Number(0, 4)]), .. parts[1..]]));
+        for (int direction = 1; direction <= 8; direction++) foreach (int type in new[] { 3, 4 }) Equal(direction, Photo(type, direction).Orientation);
+        foreach (int none in new[] { 0, 9, 0x10006, 0x60000, -1 }) Equal(1, Photo(4, none).Orientation);
+    }
+
     [Fact]
     public static void TheResolutionInExifDataIsStillUsed()
     {

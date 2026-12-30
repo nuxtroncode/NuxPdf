@@ -405,8 +405,9 @@ public sealed class PdfImage
             long entry = ifd + 2 + i * 12L;
             if (entry + 12 > end) break;
             if (U16((int)entry) != 0x0112) continue;
-            int value = U16((int)entry + 8);
-            return value is >= 1 and <= 8 ? value : 1;
+            // Two bytes (type 3) as the specification has it. Some programs write four (type 4), which begin with the high ones where the file has those first.
+            uint value = U16((int)entry + 2) == 4 ? U32((int)entry + 8) : U16((int)entry + 8);
+            return value is >= 1 and <= 8 ? (int)value : 1;
         }
         return 1;
     }
