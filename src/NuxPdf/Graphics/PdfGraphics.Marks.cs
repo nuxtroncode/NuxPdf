@@ -90,25 +90,27 @@ public sealed partial class PdfGraphics
     }
 
     /// <summary>Writes glyphs, given from the left, into the content as one text object.</summary>
-    private void Write(List<Placed> seen, PdfFont font, PdfColor color, double x, double y, FontBinding binding, string name, bool wordByWord)
+    private void Write(List<Placed> seen, PdfFont font, PdfColor color, double x, double y, FontBinding binding, string name, bool wordByWord, double letterSpacing = 0)
     {
         _sb.Append("BT ").Append(PdfName.Token(name)).Append(' ');
         Num(font.Size);
         _sb.Append(font.SyntheticItalic ? "Tf 1 0 0.2126 -1 " : "Tf 1 0 0 -1 ");
         Num(x + seen[0].X); Num(y); _sb.Append("Tm ");
         if (font.SyntheticBold) Bolder(font, color);
-        try { WriteGlyphs(_sb, seen, font.Face, font.Size, binding, wordByWord); }
+        if (letterSpacing != 0) { Num(letterSpacing); _sb.Append("Tc "); }
+        try { WriteGlyphs(_sb, seen, font.Face, font.Size, binding, wordByWord, letterSpacing); }
         catch (ArgumentOutOfRangeException)
         {
             // As in Checked: nothing of the call stays.
             (_sb.Length, _changed) = (_mark, _changedAtMark);
             throw;
         }
+        if (letterSpacing != 0) _sb.Append(" 0 Tc");
         Op(font.SyntheticBold ? " 0 Tr ET" : " ET");
     }
 
-    /// <summary>Writes glyphs from the place of the first one on: what stands in a text object behind its font and its place.</summary>
-    internal static void WriteGlyphs(StringBuilder sb, List<Placed> seen, PdfFontFace face, double size, FontBinding binding, bool wordByWord)
+    /// <summary>Writes glyphs from the place of the first one on: what stands in a text object behind its font and its place. The letter spacing is what is set there (Tc); not with glyphs that have an <see cref="Placed.End"/>, which set their own.</summary>
+    internal static void WriteGlyphs(StringBuilder sb, List<Placed> seen, PdfFontFace face, double size, FontBinding binding, bool wordByWord, double letterSpacing = 0)
     {
         double reader = seen[0].X, rise = 0;      // where the program that shows the page is
         bool open = false, hex = false, ends = false;
@@ -157,7 +159,7 @@ public sealed partial class PdfGraphics
             if (one[0] == '<' && hex) { sb.Length--; sb.Append(one, 1, one.Length - 4); }
             else sb.Append(one, 0, one.Length - 3);
             hex = one[0] == '<';
-            reader += wide + more;
+            reader += wide + more + letterSpacing;
             ends = wordByWord && c == ' ';
             if (end is not null)
             {
