@@ -296,6 +296,31 @@ public static class ReadTextTests
     }
 
     [Fact]
+    public static void PricesOfNeighbouringColumnsAreNotOneText()
+    {
+        // The text of both columns first, then the prices: the left one ends close to where the right column begins.
+        string Shown(double room) => Drawn(g =>
+        {
+            void Price(double x, string euros, string cents, string tail)
+            {
+                var large = new PdfFont(PdfFontFamily.Arimo.Regular, 14);
+                var small = new PdfFont(PdfFontFamily.Arimo.Regular, 7);
+                g.DrawString(euros, large, PdfColor.Black, x, 160);
+                g.DrawString(cents, small, PdfColor.Black, x += large.MeasureWidth(euros), 154);
+                g.DrawString(tail, Font, PdfColor.Black, x + small.MeasureWidth(cents), 160);
+            }
+            for (int i = 1; i <= 4; i++) g.DrawString($"the left column, line {i}", Font, PdfColor.Black, 50, 80 + i * 15);
+            for (int i = 1; i <= 7; i++) if (i != 5) g.DrawString($"the right column, line {i}", Font, PdfColor.Black, 220, 80 + i * 15);
+            double wide = new PdfFont(PdfFontFamily.Arimo.Regular, 14).MeasureWidth("1 299,") + new PdfFont(PdfFontFamily.Arimo.Regular, 7).MeasureWidth("95");
+            Price(220 - room - wide, "1 299,", "95", "");
+            Price(220, "18,", "69", " each");
+        }).Pages[0].ReadText().Text;
+        foreach (double room in (double[])[5, 7, 10, 13])
+            Equal("the left column, line 1\nthe left column, line 2\nthe left column, line 3\nthe left column, line 4\n1 299,95\n"
+                + "the right column, line 1\nthe right column, line 2\nthe right column, line 3\nthe right column, line 4\n18,69 each\nthe right column, line 6\nthe right column, line 7", Shown(room));
+    }
+
+    [Fact]
     public static void RaisedFiguresElsewhere()
     {
         PdfPageText Shown(params (string Text, bool Raised)[] parts) => Drawn(g =>

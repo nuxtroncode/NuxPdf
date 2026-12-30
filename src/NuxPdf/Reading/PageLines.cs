@@ -91,7 +91,7 @@ internal static class PageLines
         {
             double cos = Math.Cos(turn * Math.PI / 180), sin = Math.Sin(turn * Math.PI / 180);
             var chunks = Chunks(its, cos, sin);
-            FindRuns(chunks);
+            FindRuns(chunks, cos, sin);
             foreach (var line in InOrder(chunks, tagOrder, isRight, work))
                 if (Read(line, cos, sin, tagOrder, isRight, work) is { } read) lines.Add(read);
         }
@@ -200,9 +200,11 @@ internal static class PageLines
     }
 
     // What is raised or lowered belongs to the text that it touches, and so does what goes on behind it on the same line.
-    private static void FindRuns(List<Chunk> chunks)
+    private static void FindRuns(List<Chunk> chunks, double cos, double sin)
     {
         Chunk? text = null;
+        // Where lines of text begin, in half points, and how many.
+        var starts = chunks.Where(one => one.Count >= 10).CountBy(one => (int)Math.Round(one.U0 * 2)).ToDictionary();
         for (int i = 0; i < chunks.Count; i++)
         {
             var one = chunks[i];
@@ -213,11 +215,29 @@ internal static class PageLines
             if (IsRaisedAt(one, text!, gap)) one.Run = last.Run;
             else
             {
-                bool goesOn = last != text && Math.Abs(one.V - text!.V) <= text.Size * 0.05 && Math.Abs(one.Size - text.Size) <= text.Size * 0.1 && gap < text.Size * Apart && gap > text.Size * -0.3;
+                bool goesOn = last != text && Math.Abs(one.V - text!.V) <= text.Size * 0.05 && Math.Abs(one.Size - text.Size) <= text.Size * 0.1 && gap > text.Size * -0.3
+                    && gap < text.Size * Apart && !IsOfNextColumn(chunks, i, starts, cos, sin);
                 if (goesOn || last == text && IsRaisedAt(last, one, gap)) one.Run = last.Run;
                 text = one;
             }
         }
+    }
+
+    // Whether this is a price of its own in the next column, not the next word: raised figures follow it, and it stands far off, or where lines of text begin.
+    private static bool IsOfNextColumn(List<Chunk> chunks, int at, Dictionary<int, int> starts, double cos, double sin)
+    {
+        Chunk last = chunks[at - 1], one = chunks[at];
+        if (at + 1 == chunks.Count || !IsRaisedAt(chunks[at + 1], one, chunks[at + 1].U0 - one.U1)) return false;
+        double gap = one.U0 - last.U1;
+        if (one.From > last.From + last.Letters && FollowsWithSpaces(last, one))
+        {
+            // Behind a space that the file draws, the same text goes on, also where the line is filled up to its end.
+            var space = one.Of[one.From - 1];
+            return one.U0 - space.NextX * cos - space.NextY * sin > one.Size * 0.6;
+        }
+        if (gap > one.Size * 0.6) return true;
+        int start = (int)Math.Round(one.U0 * 2);
+        return gap > one.Size * WordGap && starts.GetValueOrDefault(start - 1) + starts.GetValueOrDefault(start) + starts.GetValueOrDefault(start + 1) >= 2;
     }
 
     // Figures, or a letter or two as in 5th. Small text beside a large one is a text of its own.
