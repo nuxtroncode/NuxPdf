@@ -48,8 +48,8 @@ pdf.Save("protected.pdf");
 - A password can be 127 bytes long in UTF-8, in the spelling of the standard: 127 English letters, fewer where it has other
   characters. `Encrypt` throws `ArgumentException` for a longer one. A file that another program protected with a longer password and its
   first 127 bytes opens with the whole password and with those bytes alone.
-- Permissions, joined with `|`, are a request to the viewer: a viewer that follows the PDF standard honours
-  them, but they do not stop a program that does not. `All` is all of these, and `None` leaves reading on screen:
+- Permissions, joined with `|`, are a request to the viewer: a program that follows the PDF standard honours
+  them, as NuxPdf does, but they do not stop one that does not. `All` is all of these, and `None` leaves reading on screen:
 
 | Permission | Lets a person |
 | --- | --- |
@@ -92,8 +92,9 @@ pdf.Save("protected-again.pdf");
   saving it, with one exception: a file that permits filling in its form is saved with fields filled
   in and nothing else changed, under the protection it has. See
   [A form that its publisher has locked](forms.md#a-form-that-its-publisher-has-locked). Open the file
-  with the owner password to change it. A file that anyone can open, with an empty user password, is
-  the same when it is opened without a password.
+  with the owner password to change it.
+- A file that anyone can open, with an empty user password, goes by its permissions when it is opened
+  without a password. See [A file that opens without a password](#a-file-that-opens-without-a-password).
 - A file opened with its owner password is saved with its protection: the same user and owner
   passwords, the same permissions, the same kind of encryption, and its metadata left readable where
   the file had it so; [What can be opened](#what-can-be-opened) says where it is not. What you
@@ -107,9 +108,44 @@ pdf.Save("protected-again.pdf");
 - `pdf.Security.Algorithm` (`Rc4`, `Aes128` or `Aes256`) and `KeyLength` (in bits) say how the file
   is encrypted. An older kind is kept as it is when the file is saved, never changed without a word.
   RC4 no longer keeps a file secret: call `Encrypt` to move such a file to AES-256.
-- The permissions are a request to the viewer. NuxPdf enforces none of them: it only refuses to copy
-  the pages of a file it was not given the owner password for, and to save such a file with anything
-  changed but the values of form fields, which the file has to permit (`FillForms` or `Annotate`).
+- For other programs the permissions are a request. NuxPdf keeps to those about changing and copying in
+  a file that it was not given the owner password for: reading its text takes `CopyContent`, and setting
+  the values of its fields `FillForms` or `Annotate`, whichever way it was opened. Copying its pages and
+  other changes take the owner password, or, in a file that opens without a password, the permissions in
+  the next section. Printing is left to the program that prints.
+
+## A file that opens without a password
+
+Many protected files open for anyone: their user password is empty, and only the owner password is
+kept. Opened without a password, such a file goes by its own permissions, `pdf.Security.Permissions`.
+What they allow works as in any file, and the copy you save keeps the protection: the same passwords,
+the same permissions, the same kind of encryption. The owner password still opens it.
+
+| What you do | The permission it takes |
+| --- | --- |
+| Copy pages out: `ImportPages`, `PdfDocument.Merge`, splitting, drawing a page on another with `DrawPage` | `CopyContent` |
+| Read text with `ReadText` | `CopyContent` |
+| Set the values of fields with `SetValue` and `SetChecked` | `FillForms` or `Annotate` |
+| Add, answer or remove comments | `Annotate` |
+| Add, import, remove, move or turn pages; change bookmarks | `Assemble` |
+| Draw on a page, such as a stamp; change `Info`, attachments, page labels, tags and everything else | `Modify` |
+| Add or remove fields, or change more of them than their values, `Flatten()` too; add or change links | `Modify` and `Annotate` |
+| Change a signed file or one that had to be repaired | `Modify`, besides what the change itself takes |
+| Take the protection off, replace it, or allow more | None: this always takes the owner password |
+
+- `Save` finds out what was changed by comparing the document with the file, whatever way the change was made. Where a
+  permission is missing it throws `PdfPasswordException`, which names the permission, and nothing is written. A file
+  that permits none of `Modify`, `Assemble`, `Annotate` and `FillForms` is not saved at all.
+- The comparison reads the file a second time, so such a save takes longer and needs more memory. A file that permits
+  `Modify`, `Assemble` and `Annotate` is saved without it.
+- One permission does not stand for another: `Modify` alone allows neither comments nor other pages. The PDF standard can be read
+  in more than one way there, and NuxPdf takes the stricter.
+- Pages that bring more than themselves, such as form fields, tags or layers, change the rest of the document too, and take `Modify` as well.
+- Where the file permits `CopyContent`, its pages can go into a document without protection, and are not protected there.
+  You decide that with `Security.RemoveEncryption()` on the document that received them, or protect it with
+  `Security.Encrypt(...)`: see [Pages of a protected file in another document](#pages-of-a-protected-file-in-another-document).
+- An AES-256 file that has lost the encrypted copy of its permissions (`/Perms`) is not believed: anyone can edit the
+  others. Its pages are not copied and it is not saved without the owner password.
 
 ## What Permissions reports
 
@@ -209,6 +245,8 @@ catch (PdfPasswordException)
 | `Save`, `ToArray`, `ImportPages` or `PdfDocument.Merge` for a file in which one stream is protected in a way NuxPdf cannot read | `PdfNotSupportedException`, naming the object | NuxPdf cannot read that stream. See [What can be opened](#what-can-be-opened). |
 | `PdfDocument.Open` with `Strict` for a protected file whose description of its encryption leaves out an entry or contradicts itself | `PdfFormatException`, saying which entry | Open it without `Strict`: the file is read, `Warnings` says what was assumed, and the copy you save has the entry put right. See [A protected file with a fault](#a-protected-file-with-a-fault). |
 | `Save` or `ToArray` for a file whose protection NuxPdf reads and cannot write back, such as one that encrypts its attachments in another way than its other streams, or an AES-256 file with a damaged entry | `PdfNotSupportedException`, saying what cannot be written back. Nothing is written. | Call `Security.Encrypt(...)` to protect the file with AES-256 and new passwords, or `Security.RemoveEncryption()` to save it without protection. Both need the owner password: for a file opened without it, open it with its owner password first. See [What is saved](#what-is-saved). |
+| `Save` or `ToArray` for a file that opens without a password, with a change that its permissions do not allow, and always after calling `Encrypt` or `RemoveEncryption` | `PdfPasswordException`, naming the permission that is missing | Leave the change out, or open the file with the owner password. See [A file that opens without a password](#a-file-that-opens-without-a-password). |
+| `ImportPages`, `PdfDocument.Merge` or `ReadText` for a file that opens without a password and does not permit `CopyContent` | `PdfPasswordException`, naming the permission | Open it with the owner password. |
 | `Save` or `ToArray` for a file opened with only its user password, when the file does not permit filling in its form or anything but the values of fields was changed, and always after calling `Encrypt` | `PdfPasswordException`, saying which of these it is | Open it with the owner password. Without it, only a form that the file permits to fill in is saved, with nothing but values changed: see [A form that its publisher has locked](forms.md#a-form-that-its-publisher-has-locked). |
 | `ImportPages` or `PdfDocument.Merge` with a file opened with only its user password | `PdfPasswordException` | Open it with the owner password. |
 | `Save`, `ToArray` or `SaveAsync` for a document that received pages of a protected file: a new document, a merge, a file that was not protected or one protected in another way | `InvalidOperationException`, naming both calls. Nothing is written. | Call `Security.Encrypt(...)` or `Security.RemoveEncryption()` on that document. See [Pages of a protected file in another document](#pages-of-a-protected-file-in-another-document). |

@@ -686,7 +686,9 @@ as the publisher wrote it (`/Perms` in the document catalog, with `/UR3`, or `/U
 
 Many forms are published so that anyone can open them and only the publisher, who has the owner password,
 can change them. Such a file says what a person may do with it, and most permit filling in the form. NuxPdf
-saves a filled-in copy of such a form without the owner password, and nothing else:
+saves a filled-in copy of such a form without the owner password, and nothing else. (A file that permits more, and that
+opens without a password, can be changed in those ways as well: see
+[A file that opens without a password](password-protection.md#a-file-that-opens-without-a-password).)
 
 ```csharp sample=FillInALockedForm
 using NuxPdf;
@@ -808,7 +810,7 @@ is in use, because each save reads it again.
 | Used the form after `Flatten()` | There are no fields any more, so `pdf.Form["name"]` throws `KeyNotFoundException` | Fill in every field before you flatten. |
 | `SetValue` or `SetChecked` on a field you kept in a variable from before `Flatten()` | `InvalidOperationException` | The field is no longer part of the file. Fill in every field before you flatten. |
 | `pdf.Form["name"]`, `SetValue` or `SetChecked` for a field that was only on pages you removed | `KeyNotFoundException` from `pdf.Form["name"]`, and `InvalidOperationException` for a field you kept in a variable. Both messages say that the pages were removed | The field is no longer part of the file. `pdf.Form.FindField("name")` gives `null` for it. |
-| `pdf.Save(...)` for a file opened without its owner password, when the file does not permit filling in, or something other than the values of fields was changed | `PdfPasswordException`, saying which of the two it is, and for the second what was found | Change nothing but the values, or open the file with the owner password. See [A form that its publisher has locked](#a-form-that-its-publisher-has-locked). |
+| `pdf.Save(...)` for a file opened without its owner password, when the file does not permit filling in, or something else was changed that it does not permit | `PdfPasswordException`, saying which of the two it is, and for the second what was found | Change nothing but the values, or open the file with the owner password. See [A form that its publisher has locked](#a-form-that-its-publisher-has-locked). |
 | `SetValue` on a field whose `IsReadOnly` is `true`, in a file opened without its owner password | No exception from `SetValue`; `Save` throws `PdfPasswordException`, naming the field | Leave such fields as they are, or open the file with the owner password. |
 | `pdf.Save("out/filled.pdf")` when the folder `out` is not there | `DirectoryNotFoundException` | Make the folder first with `Directory.CreateDirectory("out")`. |
 

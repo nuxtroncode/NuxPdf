@@ -222,7 +222,7 @@ public static class PlacedPageTests
     public static void ARefusedCallLeavesNothingBehind()
     {
         var source = Pages("never drawn");
-        source.Security.Encrypt("", "owner", PdfPermissions.All);
+        source.Security.Encrypt("", "owner", PdfPermissions.All & ~PdfPermissions.CopyContent);
         var locked = PdfDocument.Open(source.ToArray());
         var strict = PdfDocument.Open(Raw("", ("/Filter /FlateDecode", [1, 2, 3, 4, 5, 6, 7, 8])), new PdfOpenOptions { Strict = true });
         // Protected as well, and allowed out: what is refused then must not make the target ask for a protection.

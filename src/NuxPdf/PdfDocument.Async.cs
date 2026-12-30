@@ -223,7 +223,7 @@ public sealed partial class PdfDocument
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="stream"/> cannot be written to.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
-    /// <exception cref="PdfPasswordException">The document was opened without its owner password, and its file does not permit filling in its form, or something other than the values of fields was changed. Nothing is written.</exception>
+    /// <exception cref="PdfPasswordException">The document was opened without its owner password, and its file does not permit what was changed: see <see cref="PdfSecurity"/>. Nothing is written.</exception>
     /// <exception cref="InvalidOperationException">Pages of a protected file were imported into it, and nothing says how it is to be protected; or the document has no pages: see <see cref="Save(Stream)"/>. Nothing is written.</exception>
     /// <exception cref="PdfFormatException">A PDF this document was opened or imported from is damaged.</exception>
     /// <exception cref="PdfNotSupportedException">A stream is protected in a way NuxPdf cannot read, or the protection of the file the document was opened from cannot be written back: see <see cref="Save(Stream)"/>.</exception>
@@ -345,7 +345,7 @@ public sealed partial class PdfDocument
     /// created in its folder: this method needs to create a file beside the target; or the new file cannot be given
     /// the access rules or permission bits of the old one and would be open to more accounts.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
-    /// <exception cref="PdfPasswordException">The document was opened without its owner password, and its file does not permit filling in its form, or something other than the values of fields was changed. Nothing is written.</exception>
+    /// <exception cref="PdfPasswordException">The document was opened without its owner password, and its file does not permit what was changed: see <see cref="PdfSecurity"/>. Nothing is written.</exception>
     /// <exception cref="InvalidOperationException">Pages of a protected file were imported into it, and nothing says how it is to be protected; or the document has no pages: see <see cref="Save(Stream)"/>. Nothing is written.</exception>
     /// <exception cref="PdfFormatException">A PDF this document was opened or imported from is damaged.</exception>
     /// <exception cref="PdfNotSupportedException">A stream is protected in a way NuxPdf cannot read, or the protection of the file the document was opened from cannot be written back: see <see cref="Save(Stream)"/>.</exception>

@@ -950,6 +950,9 @@ public static partial class DamagedFileTests
             // else was changed before a field was set, and are thrown on as a refusal to save (NUXPDF-142). And a
             // password that no longer fits the bytes, which is told as bytes that were changed.
             ["PdfDocument.FilledForm.cs"] = "catch (Exception e) when (e is InvalidOperationException or ArgumentException or KeyNotFoundException or PdfNotSupportedException)|catch (PdfPasswordException) { }",
+            // The same two for a file that goes by its own permissions, and the refusal of the first look, which is thrown on
+            // unless the file permits what was changed (NUXPDF-315).
+            ["PdfDocument.PermittedChanges.cs"] = "catch (PdfPasswordException e) { refused = e; }|catch (PdfPasswordException) { }|catch (Exception e) when (e is InvalidOperationException or ArgumentException or KeyNotFoundException or PdfNotSupportedException) { needed |= AField; }",
             // The refusal of a missing password in words for somebody who signs. And a finished file that NuxPdf's own reader does not
             // take, or whose signature does not fit: it is not given out (NUXPDF-192). None of them is told as damage of the file.
             ["Forms/PreparedSignature.cs"] = "catch (PdfPasswordException) when (_password.Length == 0)|catch (PdfException e) { throw Wrong(e.Message, e); }|catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or System.Formats.Asn1.AsnContentException) { throw Wrong(",

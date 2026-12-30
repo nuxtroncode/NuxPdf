@@ -174,7 +174,8 @@ all of them. A file holds more that its reader may not be meant to have: see [Be
 - **PDF/A** ([`PdfA`](pdf-a.md)) has only comments that are printed: saving refuses `Prints = false`.
 - **For screen readers** ([`PdfUA`](accessibility.md)): set it before you add the comments, and give each a text. Saving refuses one without.
 - **A file that was opened** and says it is PDF/A or PDF/UA does not say so any more once a comment was added, and `pdf.Warnings` tells you. In a file with tags of its own, a new comment has no tag.
-- **Protected:** without its owner password, a file with new comments is refused by `Save`.
+- **Protected:** without its owner password, a file with new comments is refused by `Save`, unless it opens without a password and
+  [permits](password-protection.md#a-file-that-opens-without-a-password) `Annotate`.
 
 ## What viewers do
 

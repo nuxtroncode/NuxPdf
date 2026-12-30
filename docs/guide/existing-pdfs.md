@@ -695,9 +695,9 @@ packed in a way NuxPdf cannot read.
 These three are the exceptions that opening, reading and saving a file can cause. When your program does the
 same for each of them, one `catch (PdfException e)` covers all three, and `e.Message` says what is wrong.
 It covers a font or an image that cannot be used too, and a font that is not registered. `PdfPasswordException` can come after opening
-too: `ImportPages`, `Merge` and `Save` throw it for a file you opened without its owner's rights, also one that
-opens without any password. `Security.HasOwnerAccess` is `false` then, so you can ask right after opening.
-(`Save` does not throw where such a file permits filling in its form and nothing but the values of fields was
+too: `ImportPages`, `Merge` and `Save` throw it for a file you opened without its owner's rights.
+`Security.HasOwnerAccess` is `false` then, so you can ask right after opening. A file that opens without any password
+is refused only what [its permissions](password-protection.md#a-file-that-opens-without-a-password) do not allow. (`Save` does not throw where such a file permits filling in its form and nothing but the values of fields was
 changed: see [A form that its publisher has locked](forms.md#a-form-that-its-publisher-has-locked).)
 
 One thing is left for your program to decide: when pages of a protected file were imported, `Save` throws
@@ -1191,8 +1191,9 @@ protected.pdf needs a password.
   path, so when an upload is refused no file is there, and one from before is as it was.
 - To accept a protected file, pass its owner password. With the user password the file opens, and
   `ImportPages` throws `PdfPasswordException`.
-- Some protected files open without any password. Most of them do so without the owner's rights, so the
-  sample asks for `HasOwnerAccess`. A few give all rights, and their pages can be imported.
+- Some protected files open without any password, most of them without the owner's rights. The sample asks for
+  `HasOwnerAccess` and refuses those. NuxPdf itself imports their pages where the file permits it: to accept them,
+  ask whether `file.Security.Permissions` has `PdfPermissions.CopyContent` too.
 - Pages of a protected file are saved only after you say how the merged file is to be protected. The
   sample saves it without protection. Call `Security.Encrypt(...)` there to protect it: see
   [Pages of a protected file](password-protection.md#pages-of-a-protected-file-in-another-document).

@@ -1580,7 +1580,7 @@ public sealed partial class PdfDocument : IDisposable
     /// </exception>
     /// <exception cref="PdfPasswordException">
     /// The source was opened from a protected file without its owner password: its <see cref="PdfSecurity.HasOwnerAccess"/>
-    /// is false.
+    /// is false. A file that opens without a password is copied from where it permits <see cref="PdfPermissions.CopyContent"/>.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Something the pages need cannot be copied, and could not be saved: a dictionary or an array that holds itself, or
@@ -1608,7 +1608,7 @@ public sealed partial class PdfDocument : IDisposable
     /// <exception cref="ArgumentOutOfRangeException">The source does not have these pages.</exception>
     /// <exception cref="PdfFormatException">The source is damaged: see <see cref="ImportPages(PdfDocument, int, int)"/>.</exception>
     /// <exception cref="PdfNotSupportedException">A stream that the pages need cannot be read.</exception>
-    /// <exception cref="PdfPasswordException">The source was opened from a protected file without its owner password.</exception>
+    /// <exception cref="PdfPasswordException">The source was opened from a protected file without its owner password, and its file does not permit copying: see <see cref="PdfSecurity"/>.</exception>
     /// <exception cref="InvalidOperationException">Something the pages need cannot be copied: see <see cref="ImportPages(PdfDocument, int, int)"/>.</exception>
     /// <example>
     /// <code>
@@ -1627,7 +1627,7 @@ public sealed partial class PdfDocument : IDisposable
         // The source too: its fonts are finished, and its objects are read.
         using var turn = TakeTurn();
         using var ofSource = source.TakeTurn();
-        source.Security.RequireOwnerAccess("copy its pages");
+        source.Security.RequirePermissionToCopy("copy its pages");
         int has = source._pages.Count;
         bool isEmpty = _pages.Count == 0 && Language is null;
         if (start < 0 || start > has)
@@ -1708,7 +1708,7 @@ public sealed partial class PdfDocument : IDisposable
     /// <exception cref="ArgumentNullException">The options, the list, or a document in it, are null.</exception>
     /// <exception cref="PdfFormatException">A document is damaged where its pages are read: see <see cref="ImportPages(PdfDocument, int, int)"/>.</exception>
     /// <exception cref="PdfNotSupportedException">A stream that the pages need cannot be read.</exception>
-    /// <exception cref="PdfPasswordException">A document was opened from a protected file without its owner password.</exception>
+    /// <exception cref="PdfPasswordException">A document was opened from a protected file without its owner password, and its file does not permit copying: see <see cref="PdfSecurity"/>.</exception>
     /// <exception cref="InvalidOperationException">Something the pages need cannot be copied: see <see cref="ImportPages(PdfDocument, int, int)"/>.</exception>
     public static PdfDocument Merge(PdfImportOptions options, params PdfDocument[] documents)
     {
@@ -2118,8 +2118,8 @@ public sealed partial class PdfDocument : IDisposable
     /// <exception cref="ArgumentException">The stream cannot be written to.</exception>
     /// <exception cref="PdfPasswordException">
     /// The document is protected and was opened without its owner password, with its user password or with none, and
-    /// its file does not permit filling in its form, or something other than the values of form fields was changed:
-    /// see <see cref="PdfSecurity"/>. The message says what is allowed and what was found. Nothing is written.
+    /// its file does not permit what was changed: see <see cref="PdfSecurity"/>. The message says what is allowed and what was
+    /// found. Nothing is written.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Pages of a protected file were imported into it, and nothing says how it is to be protected: see
@@ -2156,11 +2156,12 @@ public sealed partial class PdfDocument : IDisposable
         // Objects of opened and imported files are read on demand, so damage can be found only now. The reader
         // reports it as a warning or, for a file that was opened strict, throws PdfFormatException. Nothing is
         // caught here: any other exception, from this library or from the stream, reaches the caller as it is.
-        bool onlyFilled = Security.RequireOwnerAccessOrPermissionToFill();
+        var may = Security.WhatASaveMayWrite();
+        bool compared = may != PdfSecurity.MayWrite.Everything;
         Security.RequireDecided();
         if (Reproducible && Security.WillEncrypt)
             throw new InvalidOperationException($"This document is to be saved protected, and {nameof(Reproducible)} asks for the same bytes on every save. Both cannot be done: encryption needs keys and starting values that nobody can predict, and the same bytes every time would make them predictable. "
-                + (onlyFilled ? $"Set {nameof(Reproducible)} to false to save it protected: it was opened without its owner password, so its protection cannot be taken off."
+                + (!Security.HasOwnerAccess ? $"Set {nameof(Reproducible)} to false to save it protected: it was opened without its owner password, so its protection cannot be taken off."
                     : $"Call {nameof(Security)}.{nameof(PdfSecurity.RemoveEncryption)}() to save it without protection, or set {nameof(Reproducible)} to false to save it protected."));
         Security.RequireWritable();
         if (_pages.Count == 0)
@@ -2177,13 +2178,14 @@ public sealed partial class PdfDocument : IDisposable
         }
         // A save of a document that was opened without its owner password is noted with its time before it changes
         // anything, so that the file as it was opened can be taken through the same steps: see RequireOnlyFilled.
-        if (onlyFilled) _filled!.Add((_changedAsOpened ? 1 : 0, null, (_savingAt = Clock?.Invoke() ?? DateTimeOffset.Now).Value));
+        if (compared) _filled!.Add((_changedAsOpened ? 1 : 0, null, (_savingAt = Clock?.Invoke() ?? DateTimeOffset.Now).Value));
         Action? putBack = null;
         bool writes = false;
         try
         {
             putBack = MakeReadyToWrite();
-            if (onlyFilled) RequireOnlyFilled();
+            if (may == PdfSecurity.MayWrite.FilledFields) RequireOnlyFilled();
+            if (may == PdfSecurity.MayWrite.WhatIsPermitted) RequirePermitted();
 
             // The first identifier names the document for its whole life, and the second this save of it. An
             // opened file keeps its first, except where the key of its protection is made from it: RC4 and AES-128
@@ -2217,7 +2219,7 @@ public sealed partial class PdfDocument : IDisposable
             _signatureBroken = output.WroteASignature;
             // Some repairs are told only while the file is encrypted: metadata that the file left readable and the
             // copy does not. What was written is in memory, and is dropped with this.
-            if (onlyFilled && _log.FirstRepair is { } late) throw PdfSecurity.NotOnlyFilled(PdfSecurity.Repaired(late));
+            if (compared && !(may == PdfSecurity.MayWrite.WhatIsPermitted && Security.Permissions.HasFlag(PdfPermissions.Modify)) && _log.FirstRepair is { } late) throw PdfSecurity.NotOnlyFilled(PdfSecurity.Repaired(late));
         }
         finally
         {

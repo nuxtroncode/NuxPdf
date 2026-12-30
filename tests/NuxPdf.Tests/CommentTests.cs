@@ -328,7 +328,7 @@ public static class CommentTests
     public static void AProtectedFileWithoutItsOwnerPasswordTakesNoComment()
     {
         var made = Sample();
-        made.Security.Encrypt("", "owner");
+        made.Security.Encrypt("", "owner", PdfPermissions.All & ~PdfPermissions.Annotate);
         byte[] file = made.ToArray();
         foreach (Action<PdfPage> change in new Action<PdfPage>[] { page => page.AddComment(new PdfRect(1, 1, 9, 9), Made(PdfCommentKind.Note)), page => page.Comments[0].Reply("a"), page => page.Comments[0].Remove() })
         {

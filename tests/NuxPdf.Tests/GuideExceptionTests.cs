@@ -76,7 +76,7 @@ public static class GuideExceptionTests
         ("forms C7C2B31D", nameof(Forms_AfterFlattenThePdfHasNoFormAndAFormKeptFromBeforeHasNoFields)),
         ("forms 7DD1A607", nameof(Forms_SettingAFieldKeptFromBeforeFlattenThrowsInvalidOperation)),
         ("forms D1C5BB2F", nameof(Forms_AFieldOfARemovedPageIsNotThereAndIsNotSet)),
-        ("forms 0B984F3A", nameof(Forms_SavingAFormOpenedWithoutItsOwnerPasswordThrowsPdfPasswordExceptionUnlessOnlyValuesWereChangedAndTheFilePermitsIt)),
+        ("forms DC80164A", nameof(Forms_SavingAFormOpenedWithoutItsOwnerPasswordThrowsPdfPasswordExceptionUnlessOnlyValuesWereChangedAndTheFilePermitsIt)),
         ("forms 18945D83", nameof(Forms_AReadOnlyFieldSetWithoutTheOwnerPasswordIsRefusedWhenTheFileIsSaved)),
         ("forms 209F6E9E", nameof(Forms_SavingIntoAFolderThatDoesNotExistThrowsDirectoryNotFound)),
         ("password-protection 3AAF9516", nameof(Password_EncryptWithoutAnOwnerPasswordThrowsArgumentException)),
@@ -90,6 +90,8 @@ public static class GuideExceptionTests
         ("password-protection 018CDC6E", nameof(Password_OpeningAFileWhoseEncryptionDictionaryHasAFaultInStrictModeThrowsPdfFormatException)),
         ("password-protection D09EE768", nameof(Password_SavingAFileWhoseProtectionCannotBeWrittenBackThrowsNotSupportedUntilEncryptOrRemoveEncryption)),
         ("password-protection 4ADA1049", nameof(Password_SavingAFileOpenedWithOnlyItsUserPasswordThrowsPdfPasswordExceptionEvenAfterEncrypt)),
+        ("password-protection F6333CD4", nameof(Password_AFileThatOpensWithoutAPasswordIsRefusedWhatItsPermissionsDoNotAllow)),
+        ("password-protection F7076953", nameof(Password_AFileThatOpensWithoutAPasswordIsRefusedWhatItsPermissionsDoNotAllow)),
         ("password-protection 2BEBA814", nameof(Password_CopyingThePagesOfAFileOpenedWithOnlyItsUserPasswordThrowsPdfPasswordException)),
         ("password-protection 38DD710D", nameof(Password_SavingADocumentThatReceivedPagesOfAProtectedFileThrowsInvalidOperationUntilEncryptOrRemoveEncryption)),
         ("password-protection 5FB48B70", nameof(Password_OpeningAFileThatIsNotThereOrIsDamagedThrows)),
@@ -567,6 +569,28 @@ public static class GuideExceptionTests
         var owner = PdfDocument.Open(Protected(), "change-me");
         Assert.True(owner.Security.HasOwnerAccess);
         Assert.NotEmpty(owner.ToArray());
+    }
+
+    [Fact]
+    public static void Password_AFileThatOpensWithoutAPasswordIsRefusedWhatItsPermissionsDoNotAllow()
+    {
+        var made = OtherDocument();
+        made.Security.Encrypt("", "change-me", PdfPermissions.Annotate);
+        byte[] file = made.ToArray();
+        var pdf = PdfDocument.Open(file);
+        pdf.Language = "en";
+        Assert.Contains("does not give: Modify.", Assert.Throws<PdfPasswordException>(() => pdf.ToArray()).Message);
+        foreach (Action<PdfDocument> call in new Action<PdfDocument>[] { doc => doc.Security.Encrypt("", "mine"), doc => doc.Security.RemoveEncryption() })
+        {
+            pdf = PdfDocument.Open(file);
+            call(pdf);
+            Assert.Throws<PdfPasswordException>(() => pdf.ToArray());
+        }
+        foreach (Action<PdfDocument> call in new Action<PdfDocument>[] { doc => new PdfDocument().ImportPages(doc), doc => PdfDocument.Merge(doc), doc => doc.Pages[0].ReadText() })
+        {
+            Assert.Contains("CopyContent", Assert.Throws<PdfPasswordException>(() => call(PdfDocument.Open(file))).Message);
+            call(PdfDocument.Open(file, "change-me"));
+        }
     }
 
     [Fact]

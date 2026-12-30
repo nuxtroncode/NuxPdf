@@ -1279,7 +1279,7 @@ public sealed partial class PdfGraphics : IDisposable
     /// <param name="height">How high the page is drawn.</param>
     /// <exception cref="ArgumentNullException"><paramref name="page"/> is null. Nothing is drawn.</exception>
     /// <exception cref="ArgumentException"><paramref name="page"/> is the page that is drawn on.</exception>
-    /// <exception cref="PdfPasswordException">The page is of a protected document that was opened without its owner password.</exception>
+    /// <exception cref="PdfPasswordException">The page is of a protected document that was opened without its owner password and does not allow copying: see <see cref="PdfSecurity"/>.</exception>
     /// <exception cref="PdfNotSupportedException">
     /// The content of the page cannot be unpacked, or is more than 64 MB. <see cref="PdfDocument.ImportPages(PdfDocument, int, int)"/> copies such a page as it is.
     /// </exception>

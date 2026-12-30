@@ -14,7 +14,8 @@ namespace NuxPdf;
 /// <para>The Save methods, <see cref="PdfDocument.ToArray"/>, <see cref="PdfDocument.ImportPages(PdfDocument, int, int)"/> and
 /// <see cref="PdfDocument.Merge(PdfDocument[])"/> throw it when the file did open, with its user password or with none,
 /// and the owner password is needed. <see cref="PdfSecurity.HasOwnerAccess"/> is false for such a document, so a
-/// program can ask as soon as it has opened the file. A form that the file permits to fill in is saved without it,
+/// program can ask as soon as it has opened the file. A file that opens without a password needs it only for what its
+/// permissions do not allow, and the message names the permission. A form that the file permits to fill in is saved without it,
 /// with nothing but the values of fields changed: see <see cref="PdfSecurity"/>.</para>
 /// </remarks>
 public sealed class PdfPasswordException : PdfException
@@ -89,8 +90,13 @@ public enum PdfEncryptionAlgorithm
 /// <para>Protection belongs to the document that is saved, never to pages. A document that received pages of a
 /// protected file that its own protection does not cover is not saved until <see cref="Encrypt"/> or
 /// <see cref="RemoveEncryption"/> is called: see <see cref="PdfDocument.ImportPages(PdfDocument, int, int)"/>.</para>
-/// <para>The permissions are a request to viewers. NuxPdf enforces none of them: it only refuses to copy the
-/// pages of a document that was opened without its owner password, and to save one, with one exception.</para>
+/// <para><b>A file that opens without a password</b> goes by its permissions when it was opened so. Copying its pages takes
+/// <see cref="PdfPermissions.CopyContent"/>. It is saved, under the protection it has, with the changes it permits:
+/// <see cref="PdfPermissions.FillForms"/> or <see cref="PdfPermissions.Annotate"/> for the values of fields,
+/// <see cref="PdfPermissions.Annotate"/> for comments, <see cref="PdfPermissions.Assemble"/> for adding, removing, moving and turning
+/// pages and for bookmarks, <see cref="PdfPermissions.Modify"/> for everything else, and both <see cref="PdfPermissions.Modify"/> and
+/// <see cref="PdfPermissions.Annotate"/> for new fields and for links. To replace the protection or take it off always takes the owner password.</para>
+/// <para>The pages of a file that was opened with a user password are copied, and it is saved, only with its owner password, with one exception.</para>
 /// <para><b>Filling in a form without the owner password.</b> Many forms are published so that everybody can
 /// open them and nobody but the publisher can change them, and permit filling in. Such a document is saved when
 /// the file permits filling in its form (<see cref="PdfPermissions.FillForms"/> or
@@ -138,8 +144,9 @@ public sealed class PdfSecurity
     /// <summary>True when the file that was opened was encrypted.</summary>
     public bool WasEncrypted { get; internal set; }
     /// <summary>
-    /// True when the file was opened with its owner password (or was not protected at all). Without it the pages of
-    /// the document cannot be copied into another, and the document can be saved only with form fields filled in,
+    /// True when the file was opened with its owner password (or was not protected at all). Without it a file that opens
+    /// without a password can be copied from and changed as its permissions allow. The pages of any other
+    /// cannot be copied into another document, and it can be saved only with form fields filled in,
     /// where the file permits that: see the remarks of <see cref="PdfSecurity"/>.
     /// </summary>
     public bool HasOwnerAccess { get; internal set; } = true;
@@ -277,6 +284,8 @@ public sealed class PdfSecurity
     /// <exception cref="InvalidOperationException">Such pages were imported, and neither of the two calls was made since.</exception>
     internal void RequireDecided()
     {
+        if (_undecided is { Count: > 0 } && !HasOwnerAccess)
+            throw new InvalidOperationException("Pages of a file that is protected in another way were imported into this document, which keeps its own protection because it was opened without its owner password. Open it with that password, or import the pages of both into a new document.");
         if (_undecided is { Count: > 0 })
             throw new InvalidOperationException($"Pages of a protected file were imported into this document, and nothing says how the result is to be protected. Call {nameof(PdfDocument.Security)}.{nameof(Encrypt)}(...) to protect it with passwords of your choice, or {nameof(PdfDocument.Security)}.{nameof(RemoveEncryption)}() to save it without protection.");
     }
@@ -293,13 +302,24 @@ public sealed class PdfSecurity
         return cause is null ? new(message) : new(message, cause);
     }
 
-    /// <summary>Refuses to copy the pages of a file that was opened without its owner password.</summary>
-    /// <exception cref="PdfPasswordException">The document was opened without its owner password.</exception>
-    internal void RequireOwnerAccess(string action)
+    /// <summary>
+    /// The file goes by its permissions: anyone can open it, and it was opened so, without a password. One that was opened
+    /// with a user password goes by its owner password alone, but for filling in its form.
+    /// </summary>
+    private bool GoesByPermissions => !HasOwnerAccess && _opened is { OpenedByAnyone: true };
+
+    /// <summary>Refuses to copy pages or text out of a file that was opened without its owner password, unless its permissions allow it.</summary>
+    /// <exception cref="PdfPasswordException">The document was opened without its owner password, and copying is not permitted.</exception>
+    internal void RequirePermissionToCopy(string action)
     {
-        if (!HasOwnerAccess)
-            throw WithoutOwner($"Open it with the owner password to {action}.");
+        if (HasOwnerAccess) return;
+        if (!Permissions.HasFlag(PdfPermissions.CopyContent))
+            throw WithoutOwner($"Open it with the owner password to {action}. Without that password it takes the permission {nameof(PdfPermissions.CopyContent)}, and the file permits {Permissions}.");
+        if (!GoesByPermissions) throw WithoutOwner($"Open it with the owner password to {action}.");
+        if (_opened!.PermissionsAreUncertain) throw WithoutOwner($"{Uncertain} Open it with the owner password to {action}.");
     }
+
+    private const string Uncertain = "Its permissions are not certain: the file does not repeat them under its key (/Perms), and anyone can change what it says in the clear (/P).";
 
     /// <summary>
     /// True when the file permits filling in its form: <see cref="PdfPermissions.FillForms"/>, or
@@ -307,23 +327,57 @@ public sealed class PdfSecurity
     /// (ISO 32000-1, table 22: bit 6 lets a person "add or modify text annotations, fill in interactive form
     /// fields", and bit 9 fill them in "even if bit 6 is clear").
     /// </summary>
-    private bool PermitsFilling => (Permissions & (PdfPermissions.FillForms | PdfPermissions.Annotate)) != 0;
+    internal bool PermitsFilling => (Permissions & (PdfPermissions.FillForms | PdfPermissions.Annotate)) != 0;
+
+    // Annotate allows filling in as well.
+    private const PdfPermissions EveryChange = PdfPermissions.Modify | PdfPermissions.Assemble | PdfPermissions.Annotate;
+
+    /// <summary>True when the file permits a change beside that of the values of its fields.</summary>
+    internal bool PermitsMoreThanFilling => (Permissions & EveryChange) != 0;
+
+    /// <summary>What a save of the document may write, by the password it was opened with and the permissions of its file.</summary>
+    internal enum MayWrite
+    {
+        /// <summary>Everything: with the owner password, for a file that was not protected, and for one that anyone can open and that permits every change.</summary>
+        Everything,
+        /// <summary>The file with the values of its fields changed, and nothing else (PdfDocument.RequireOnlyFilled).</summary>
+        FilledFields,
+        /// <summary>What the permissions of the file allow (PdfDocument.RequirePermitted).</summary>
+        WhatIsPermitted,
+    }
 
     /// <summary>
-    /// What a save needs of the password the document was opened with. With the owner password, or for a file that
-    /// was not protected, nothing: false. Without it, the file has to permit filling in its form, and nothing may
-    /// have asked for another protection or none: true then, and the caller has to see that nothing but the values of
-    /// fields was changed (PdfDocument.RequireOnlyFilled).
+    /// Asked before a save. Without the owner password nothing may have asked for another protection or none, and the file
+    /// has to permit what was changed, which the caller finds out where it is not everything.
     /// </summary>
-    /// <exception cref="PdfPasswordException">The document was opened without its owner password, and the file does not permit filling in, or its protection was to be replaced or taken off.</exception>
-    internal bool RequireOwnerAccessOrPermissionToFill()
+    /// <exception cref="PdfPasswordException">The document was opened without its owner password, and its file does not permit saving it, or its protection was to be replaced or taken off.</exception>
+    internal MayWrite WhatASaveMayWrite()
     {
-        if (HasOwnerAccess) return false;
-        if (!PermitsFilling)
-            throw WithoutOwner($"Open it with the owner password to save a copy. Without that password a copy can be saved only of a file that permits filling in its form, and this one does not: it permits {Permissions}.");
+        if (HasOwnerAccess) return MayWrite.Everything;
+        if (!PermitsFilling && !(GoesByPermissions && PermitsMoreThanFilling))
+            throw WithoutOwner($"Open it with the owner password to save a copy. Without that password a copy can be saved only of a file that permits {(GoesByPermissions ? $"changes ({nameof(PdfPermissions.Modify)}, {nameof(PdfPermissions.Assemble)}, {nameof(PdfPermissions.Annotate)} or {nameof(PdfPermissions.FillForms)})" : "filling in its form")}, and this one does not: it permits {Permissions}.");
         if (_plan != Plan.Keep)
-            throw NotOnlyFilled($"{nameof(PdfDocument.Security)}.{(_plan == Plan.Replace ? nameof(Encrypt) : nameof(RemoveEncryption))} was called, and the protection of the file can be {(_plan == Plan.Replace ? "replaced" : "taken off")} only with its owner password");
-        return true;
+        {
+            string found = $"{nameof(PdfDocument.Security)}.{(_plan == Plan.Replace ? nameof(Encrypt) : nameof(RemoveEncryption))} was called, and the protection of the file can be {(_plan == Plan.Replace ? "replaced" : "taken off")} only with its owner password";
+            throw PermitsFilling && !(GoesByPermissions && PermitsMoreThanFilling) ? NotOnlyFilled(found) : WithoutOwner($"It was not saved, because {found}.");
+        }
+        if (!GoesByPermissions) return MayWrite.FilledFields;
+        // What the file says in the clear is believed no further than before: for filling in, and that is refused as a repair.
+        if (_opened!.PermissionsAreUncertain) return PermitsFilling ? MayWrite.FilledFields : throw WithoutOwner($"{Uncertain} Open it with the owner password to save a copy.");
+        return (Permissions & EveryChange) == EveryChange ? MayWrite.Everything : MayWrite.WhatIsPermitted;
+    }
+
+    /// <summary>The refusal to save a document with a change that its file does not permit, which names the permissions that are missing.</summary>
+    /// <param name="missing">The permissions that the changes take and the file does not give.</param>
+    /// <param name="filled">Whether fields were set, and the file permits neither of the two that allow it.</param>
+    /// <param name="refused">What was found where the file permits filling in its form, and more than that was changed.</param>
+    internal PdfPasswordException NotPermitted(PdfPermissions missing, bool filled, PdfPasswordException? refused)
+    {
+        var names = Enum.GetValues<PdfPermissions>().Where(one => one is not (PdfPermissions.None or PdfPermissions.All) && missing.HasFlag(one)).Select(one => one.ToString()).ToList();
+        // Annotate, where it is missing as well, allows filling in too.
+        if (filled && !missing.HasFlag(PdfPermissions.Annotate)) names.Add($"{nameof(PdfPermissions.FillForms)} or {nameof(PdfPermissions.Annotate)}");
+        string needs = $"hat was changed takes a permission that the file does not give: {string.Join(", and ", names)}. It permits {Permissions}.";
+        return refused is null ? WithoutOwner($"It was not saved, because w{needs} Open the file with its owner password to save a copy with other changes.") : new($"{refused.Message} W{needs}", refused);
     }
 
     /// <summary>What <see cref="NotOnlyFilled"/> says of a file that was repaired, with the first repair that was told.</summary>
@@ -529,6 +583,10 @@ internal sealed class Decryptor
 
     public bool OwnerAccess { get; }
     public PdfPermissions Permissions { get; }
+    /// <summary>The file was opened without a password, as anyone can open it, and not with an owner password that is empty.</summary>
+    public bool OpenedByAnyone { get; }
+    /// <summary>An AES-256 file that has its permissions in the clear alone, where anyone can change them. In the other kinds the key is made from them.</summary>
+    public bool PermissionsAreUncertain { get; }
 
     // ---- what saving needs to write the protection back --------------------------------------------------------
 
@@ -684,6 +742,7 @@ internal sealed class Decryptor
             else if (Array.Find(passwords, pw => Crypto.Hash(r, pw, u[32..40], null).AsSpan().SequenceEqual(u.AsSpan(0, 32))) is { } user)
                 _key = Crypto.AesCbc(Crypto.Hash(r, user, u[40..48], null), new byte[16], ue.AsSpan(0, 32), false, PaddingMode.None);
             else throw WrongPassword(password);
+            OpenedByAnyone = password.Length == 0 && !OwnerAccess;
 
             // /Perms holds the permissions once more, encrypted with the key of the file (ISO 32000-2, 7.6.4.4.12).
             // It tells whether the key is the right one, and whether /P, which anyone can edit, is as it was written.
@@ -691,6 +750,7 @@ internal sealed class Decryptor
             byte[]? said = perms is { Length: >= 16 } ? Crypto.AesEcb(_key, perms.AsSpan(0, 16), false) : null;
             if (said is null)
             {
+                PermissionsAreUncertain = true;
                 Fault(enc.GetNumber("P") is null
                     ? "gives the permissions neither in the clear (/P) nor under the key of the file (/Perms is missing, is not a string or is too short). They were read as everything allowed, and are saved so in both places"
                     : "does not repeat the permissions under the key of the file (/Perms is missing, is not a string or is too short), so nothing shows whether /P is as the file was protected. The permissions are those of /P, and /Perms is made from them when the file is saved");
@@ -746,7 +806,7 @@ internal sealed class Decryptor
             // Try the password as the owner password first: it yields the user password, which yields the key.
             var fromOwner = UserPasswordFromOwner(padded, o, r, keyLength);
             if (TryUserPassword(fromOwner, o, u, p, id, r, keyLength, out var key)) { _key = key; OwnerAccess = true; PaddedUserPassword = fromOwner; return; }
-            if (TryUserPassword(padded, o, u, p, id, r, keyLength, out key)) { _key = key; PaddedUserPassword = padded; return; }
+            if (TryUserPassword(padded, o, u, p, id, r, keyLength, out key)) { _key = key; PaddedUserPassword = padded; OpenedByAnyone = password.Length == 0; return; }
         }
         throw WrongPassword(password);
     }

@@ -157,7 +157,7 @@ heights beside a large one can be read as one word, where the second begins righ
 | What happened | What you get |
 |---|---|
 | The page is a scan | `LooksScanned` is `true` and `Text` is empty. It takes another program to read pictures |
-| The author of the file forbids copying | `PdfPasswordException`, unless the file is opened with its owner password |
+| The author of the file forbids copying (`Security.Permissions` lacks `CopyContent`) | `PdfPasswordException`, unless the file is opened with its owner password |
 | The page was made or drawn on by your program | `InvalidOperationException`. Save the document and open what was saved |
 | The page takes too much time or memory, as in a file made to do harm | `PdfFormatException`. You never get a part of the text as if it were all |
 | A part of the file is damaged | The rest is read, and `pdf.Warnings` says what could not be, as far as NuxPdf notices the damage |

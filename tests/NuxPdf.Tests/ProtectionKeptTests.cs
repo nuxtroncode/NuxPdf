@@ -642,8 +642,9 @@ public static partial class ProtectionKeptTests
     [MemberData(nameof(KindNames))]
     public static void AFileOpenedWithItsUserPasswordStillCannotBeSavedOrHaveItsPagesCopied(string name)
     {
-        foreach (var (options, password) in new[] { (new Options(), User), (new Options(User: ""), "") })
+        foreach (var (options, password) in new[] { (new Options(), User), (new Options(User: "", P: unchecked((int)0xFFFFF0C0)), "") })
         {
+            // One that opens without a password is refused where its permissions allow nothing: see PermittedChangeTests.
             var doc = PdfDocument.Open(Protected(KindNamed(name), options), password);
             var calls = new List<Action>
             {

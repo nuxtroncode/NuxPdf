@@ -129,7 +129,8 @@ pdf.Save("contract-to-fill-in.pdf");
 - `page.AddField` takes any page, of a new document or of a file that was opened. The label is not drawn there: a screen reader says it.
 - It throws `InvalidOperationException` where the form has a field of that name. To show one field in several places, add the same object again.
 - A file with tags of its own keeps them, and the new field gets none. In a document made by NuxPdf it has one.
-- A file that was opened without its owner password cannot be saved with new fields.
+- A file that was opened without its owner password cannot be saved with new fields, unless it opens without a password and
+  [permits](password-protection.md#a-file-that-opens-without-a-password) `Modify` and `Annotate`.
 
 ## A place to sign
 

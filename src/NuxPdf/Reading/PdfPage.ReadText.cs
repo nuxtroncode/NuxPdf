@@ -27,7 +27,7 @@ public sealed partial class PdfPage
     public PdfPageText ReadText()
     {
         using var turn = Document.TakeTurn();
-        if (!Document.Security.Permissions.HasFlag(PdfPermissions.CopyContent)) Document.Security.RequireOwnerAccess("read its text");
+        if (!Document.Security.Permissions.HasFlag(PdfPermissions.CopyContent)) Document.Security.RequirePermissionToCopy("read its text");
         if (!_ofAFile || From is not null) throw new InvalidOperationException("The text of a page can be read from a file only, and this page was made or imported here. Save the document, open what was saved, and read its page.");
         if (_drawnOn) throw new InvalidOperationException("This page was drawn on, and its text can be read from a file only. Read the text before you draw on the page, or save the document, open what was saved, and read its page.");
         var work = new ReadingWork(Document, Document.PlaceOf(this) + 1, counts: !_textWasRead);

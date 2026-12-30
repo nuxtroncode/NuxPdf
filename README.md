@@ -206,7 +206,8 @@ charts other than bars, lines, areas, pies, rings, waterfalls, Gantt charts, hea
   every file that is in order, and `IsRepair` tells a repair of a damaged file from a note.
 - A file of another program that says it is PDF/A or PDF/UA does not say so any more when it was changed, and
   `pdf.Warnings` tells you (`ConformanceMarkRemoved`).
-- A protected file opened without its owner password can be read, and not saved or merged. One exception: a file that
+- A protected file that opens without a password can be changed, saved and merged as far as its own permissions allow, and keeps its protection.
+  One that was opened with its user password can be read, and not saved or merged without its owner password. One exception: a file that
   permits filling in its form is saved with its fields filled in and nothing else changed. For many people, one
   open document can be set and saved for each: a value stays until it is set again.
 - In a browser (Blazor WebAssembly) no file is opened or saved with a password, and none is signed: .NET lacks what that takes. The guide
