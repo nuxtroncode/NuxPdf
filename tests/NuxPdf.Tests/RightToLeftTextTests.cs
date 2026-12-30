@@ -203,7 +203,7 @@ public static class RightToLeftTextTests
     [Fact]
     public static void EachScriptIsListedOnceWithTheFirstTextAndAgainEachTimeTheDocumentIsMade()
     {
-        var doc = new Document { Font = new PdfFontFamily(PdfFontFace.FromFile(Asset("DejaVuSans.ttf"))) };
+        var doc = new Document { Language = "ar", Font = new PdfFontFamily(PdfFontFace.FromFile(Asset("DejaVuSans.ttf"))) };
         var section = doc.AddSection();
         const string Nko = "\U000007CA\U000007CB";
         section.Footer.AddParagraph(Nko + " ").AddPageNumber();

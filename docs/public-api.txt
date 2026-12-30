@@ -240,6 +240,7 @@ NuxPdf.Layout.LayoutWarningKind.Gs1ContentAsText = 21
 NuxPdf.Layout.LayoutWarningKind.HeaderOrFooterTooTall = 5
 NuxPdf.Layout.LayoutWarningKind.ImageIncomplete = 18
 NuxPdf.Layout.LayoutWarningKind.KeepTogetherDivided = 17
+NuxPdf.Layout.LayoutWarningKind.LanguageMismatch = 24
 NuxPdf.Layout.LayoutWarningKind.MarkdownLeftOut = 19
 NuxPdf.Layout.LayoutWarningKind.MissingBookmark = 8
 NuxPdf.Layout.LayoutWarningKind.MissingCharacter = 3

@@ -218,7 +218,7 @@ public static class ScriptTests
 
         static void One(Action<Section> fill)
         {
-            var doc = new Document { Font = new PdfFontFamily(All) };
+            var doc = new Document { Font = new PdfFontFamily(All), Language = "hi" };
             fill(doc.AddSection());
             var pdf = doc.Render();
             TestOutput.Record(pdf.ToArray());

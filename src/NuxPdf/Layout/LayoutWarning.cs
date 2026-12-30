@@ -177,6 +177,14 @@ public enum LayoutWarningKind
     /// <see cref="PdfWarningKind.TextLooksReversed"/> warning of the document that was made. Given once.
     /// </summary>
     TextLooksReversed = 23,
+    /// <summary>
+    /// The language of the document (<see cref="Document.Language"/>) is not that of what it says. Either most of the text is in the letters of another alphabet, as with
+    /// Russian text in a document that is still "en-US": a screen reader then reads it aloud as English. Names, quotations and a second language beside the first are no
+    /// reason for it, nor are paragraphs and words with a language of their own (<see cref="Paragraph.Language"/>, <see cref="TextStyle.Language"/>), and a language in the same alphabet is not found out. It is given on page 1, and
+    /// <see cref="LayoutWarning.Source"/> is null. Or a <see cref="Chart"/> writes numbers or dates and cannot do it the way of that language, as the program runs without
+    /// the data .NET has about languages (InvariantGlobalization): given once, for the first such chart, which is the source.
+    /// </summary>
+    LanguageMismatch = 24,
 }
 
 /// <summary>

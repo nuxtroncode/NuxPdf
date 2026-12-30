@@ -51,6 +51,8 @@ doc.Save("accessible.pdf");
 ```
 
 - A `Title`, and the `Language` of the text. It starts as `"en-US"`; for `PdfUA` you have to set it, also to that.
+  Where most of the text is in another alphabet than that language, such as Russian in a document that is still `"en-US"`, `doc.Warnings` has a warning of the kind
+  `LanguageMismatch`. Names, quotations and a second language beside the first are no reason for it. German that is marked as English is not found out: both have the same letters.
 - Real headings, made with `AddHeading`, in order: level 2 beneath level 1. One without text does not count.
 - An `altText` for every picture that tells the reader something. A picture without one counts as
   decoration: it gets no tag, a screen reader skips it, and nothing warns of it. With `PdfUA` it is refused, and

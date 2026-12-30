@@ -197,6 +197,7 @@ public static class SharedStateTests
         ("NuxPdf.Reading.GlyphCollection.All", "The five tables of glyph numbers, each unpacked once by the first file that needs it and never changed."),
         ("NuxPdf.Reading.ReadingTables.Table", "The table of glyph names, unpacked once by the first file that needs it and never changed."),
         ("NuxPdf.Layout.ParagraphStyleCollection.Default", "Fixed: every change throws (TheStylesOfAParagraphOutsideADocumentCannotBeChanged)."),
+        ("NuxPdf.Layout.LanguageFit.Lacking", "Whether .NET has its data about languages: asked once for the process, and the same as long as it runs."),
         ("NuxPdf.OwnWords.TakesUnchecked", "Only tests set it, each for its own thread, to see the lists of words that nobody has checked. It goes when they are checked."),
         ("NuxPdf.Layout.ParagraphStyleCollection.NoBorders", "A private marker that is compared by reference, never changed and never handed out."),
     };

@@ -104,7 +104,7 @@ public static class MissingCharacterTests
         Equal("More than 100 characters are missing from the fonts of this document. The first 100 are listed, and the others are not.", messages[100]);
 
         // A layout document lists the same, also when many more are drawn.
-        var layout = new Document { Font = PdfFontFamily.Arimo };
+        var layout = new Document { Font = PdfFontFamily.Arimo, Language = "zh" };
         layout.AddSection().AddParagraph(text.ToString() + text);
         Assert.Equal(messages, layout.Render().Warnings.Select(warning => warning.Message));
         Assert.Equal(messages, layout.Warnings.Select(warning => warning.Message));

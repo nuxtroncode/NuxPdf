@@ -824,6 +824,9 @@ internal sealed class ChartFragment : PictureFragment
         g.Restore();
         if (spoken != null) g.EndLanguage();
         if (message != null) rc?.Warn(LayoutWarningKind.ChartIncomplete, Block, page => $"Page {page}: {message}");
+        // One chart stands for all of the document.
+        if (rc != null && LanguageFit.NoCultures && LanguageFit.Problem(Block, Area.Language, noCultures: true) is { } unlike)
+            rc.Warn(LayoutWarningKind.LanguageMismatch, Block, page => $"Page {page}: {unlike}", once: rc);
     }
 }
 

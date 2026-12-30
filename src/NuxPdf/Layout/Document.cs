@@ -821,6 +821,7 @@ public sealed class Document
         if (notInALanguage)
             rc.Warnings.Add(new LayoutWarning(LayoutWarningKind.NoHyphenation,
                 $"No text is in a language that {nameof(Hyphenation)} has patterns for, so no word was divided: the patterns are for {string.Join(" and ", Hyphenation.Where(patterns => patterns != null).Select(patterns => $"\"{patterns.Language}\"").Distinct())}, and the document has {(string.IsNullOrEmpty(Language) ? "no language" : $"the language \"{PdfForm.Cut(Language)}\"")}. Set {nameof(Language)}, or add the patterns of that language: the package NuxPdf.Hyphenation has those of some.", 1, null));
+        if (LanguageFit.Problem(this) is { } unfit) rc.Warnings.Add(new LayoutWarning(LayoutWarningKind.LanguageMismatch, unfit, 1, null));
         var tooTall = new HashSet<object>();
         foreach (var record in pages)
         {

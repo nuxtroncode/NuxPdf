@@ -136,6 +136,18 @@ public abstract partial class Chart
     /// <summary>The first date as it was given, with its zone: the tasks and cells have none.</summary>
     internal object? Clock { get; init; }
 
+    /// <summary>Whether the chart writes a number or a date that languages write differently: a date, a sum of money, a number of 1,000 or more or one that is not whole.</summary>
+    internal bool HasNumbersOrDatesToWrite
+    {
+        get
+        {
+            static bool Differs(double value) => double.IsFinite(value) && (Math.Abs(value) >= 1000 || value != Math.Floor(value));
+            return Tasks is { Count: > 0 } || Format?.TrimStart() is ['C' or 'c', ..] || Labels.Exists(label => ChartLabels.Date(label) is not null)
+                || Cells is { } cells && (cells.Values.Cast<double>().Any(Differs) || cells.Columns.Concat(cells.Rows).Any(label => ChartLabels.Date(label) is not null))
+                || Series.Concat(Lines).Any(series => series.Values.Any(Differs)) || Targets.Exists(target => Differs(target.Value));
+        }
+    }
+
     /// <summary>The same area with what each part of the chart needs to know of all its rows.</summary>
     internal ChartArea WithRows(ChartArea area) => Kind is ChartKind.Gantt or ChartKind.HeatMap ? new ChartPainter(this, area, null).WithRows() : area;
     /// <summary>The area of a chart that goes on over the next pages where each has so much room, or null for one that does not: that was given a height, or is no higher than that.</summary>
