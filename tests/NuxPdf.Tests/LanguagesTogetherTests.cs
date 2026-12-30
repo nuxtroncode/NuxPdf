@@ -71,7 +71,7 @@ public static class LanguagesTogetherTests
         {
             var doc = new Document { Language = "en" };
             var section = doc.AddSection();
-            for (int i = 0; i < 8; i++) section.AddParagraph().AddText(Hebrew, style);
+            section.AddParagraph().AddText(string.Join(" ", Enumerable.Repeat(Hebrew, 12)) + ".", style);
             doc.Render();
             return doc;
         }

@@ -89,16 +89,51 @@ public static class LanguageFitTests
         Assert.Empty(Told("ru", section => section.AddMarkdown("Это\n\n```\n" + English + "\n```")));
     }
 
-    /// <summary>Every place of a document that has text is counted, once each.</summary>
+    /// <summary>
+    /// Data in another alphabet than the text: companies and their addresses in a Russian report, parts in a Japanese list, descriptions in Japanese in an English
+    /// invoice. That is no text in another language, in a table or beneath one another, however much of it there is.
+    /// </summary>
+    [Fact]
+    public static void NamesAddressesAndPartsAreNoReasonHoweverMany()
+    {
+        Assert.Empty(Told("ru", section =>
+        {
+            section.AddHeading("Список клиентов");
+            var table = section.AddTable();
+            table.AddHeaderRow("Имя", "Адрес");
+            for (int i = 0; i < 150; i++) table.AddRow($"Customer Company {i} Ltd.", $"contact{i}@example.com");
+        }));
+        Assert.Empty(Told("ja", section => { for (int i = 0; i < 60; i++) section.AddTable().AddRow("Hex bolt, stainless. With nut.", $"HXB-{i}"); }));
+        Assert.Empty(Told("", section => { section.AddParagraph("Invoice"); for (int i = 0; i < 9; i++) section.AddTable().AddRow($"{i}", Japanese); }));
+        // Beneath one another as paragraphs: names have capitals, parts are no sentences, and an address of the web ends none.
+        Assert.Empty(Told("ru", section => { for (int i = 0; i < 50; i++) section.AddParagraph($"Harbour Trading Company Ltd. Mr. Peter Miller, {i} Long Street, Springfield."); }));
+        Assert.Empty(Told("ja", section => { for (int i = 0; i < 50; i++) section.AddParagraph($"hex bolt of stainless steel with nut and washer, https://parts.example.com/list.html?n={i}"); }));
+        // A letter with such a table still is a letter, and the letters of the language in a table count for it.
+        Equal(1, Told("", section => { section.AddParagraph(Russian); section.AddTable().AddRow("Hex bolt", "M8"); }).Count);
+        Assert.Empty(Told("", section => { section.AddParagraph(Russian); section.AddTable().AddRow(English); }));
+    }
+
+    /// <summary>A whole letter: its greeting and its lines are short, its sentences tell.</summary>
+    [Theory]
+    [InlineData("", "Уважаемая госпожа Соколова!", "Благодарим вас за заказ от третьего мая. Мы отправим товар в понедельник, и вы получите его до конца недели. Счёт приложен к этому письму.", "С уважением,")]
+    [InlineData("ru", "Dear Ms Winter,", "Thank you for your order of the third of May. We will send the goods on Monday, and you will have them before the end of the week. The invoice is enclosed with this letter.", "Yours sincerely,")]
+    public static void AWholeLetterTells(string language, string greeting, string body, string end) =>
+        Equal(1, Told(language, section => { section.AddParagraph(greeting); section.AddParagraph(body); section.AddParagraph(end); }).Count);
+
+    [Fact]
+    public static void ThaiHasNoMarkAtTheEndOfASentence() =>
+        Equal(1, Told("", section => section.AddParagraph(string.Concat(Enumerable.Repeat("สัญญานี้ทำขึ้นระหว่างผู้ขายและผู้ซื้อเกี่ยวกับการส่งมอบสินค้า", 3)))).Count);
+
+    /// <summary>Every place of a document that has running text is counted, once each.</summary>
     [Fact]
     public static void TheTextOfEveryPartCounts()
     {
-        string half = Russian[..(Russian.Length / 2)];
+        string half = Russian[..(Russian.Length / 2)] + ".";
         (string Name, Action<Section> Put)[] places =
         [
-            ("table", section => section.AddTable().AddRow(half, half)),
             ("header and footer", section => { section.Header.AddParagraph(half); section.Footer.AddParagraph(half); }),
             ("frame", section => { var frame = section.AddTextFrame(72, 72, 300); frame.Content.AddParagraph(half); frame.Content.AddParagraph(half); }),
+            ("boxes", section => { var side = section.AddSideBySide(); side.AddBox().AddParagraph(half); side.AddBox().AddParagraph(half); }),
             ("footnote", section => section.AddParagraph("1").AddFootnote(Russian)),
             ("kept together", section => { var kept = section.AddKeepTogether(); kept.AddParagraph(half); kept.AddParagraph(half); }),
             ("columns", section => { var columns = section.AddColumns(2); columns.AddParagraph(half); columns.AddParagraph(half); }),

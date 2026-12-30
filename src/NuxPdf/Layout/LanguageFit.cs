@@ -16,6 +16,12 @@ internal static class LanguageFit
     internal const int FewestLetters = 100, TimesAsMany = 3;
 
     /// <summary>
+    /// Letters of another alphabet only count in running text outside of tables: a paragraph with at least this many of them and the end of a sentence, whose words are not
+    /// most of them names. A list of companies, parts or addresses says nothing of the language, however long it is. The letters of the language itself count everywhere.
+    /// </summary>
+    internal const int FewestInParagraph = 40;
+
+    /// <summary>
     /// A text in an alphabet of its own holds many Latin letters that are no text: the numbers of articles, addresses of the web. So Latin letters only count against
     /// such a language where it has next to none of its own: fewer than one in twenty.
     /// </summary>
@@ -66,14 +72,14 @@ internal static class LanguageFit
     {
         string language = Primary(document.Language);
         if (language.Length == 0 || !Array.Exists(Alphabets, alphabet => Has(alphabet.Languages, language))) return null;
-        var letters = new long[Alphabets.Length];
+        var letters = new Letters();
         foreach (var section in document.SectionList)
-            foreach (var container in section.OwnHeaders.Concat(section.OwnFooters).Append(section.Header).Append(section).Append(section.Footer)) Count(document, container, letters, said: false);
-        int most = Array.IndexOf(letters, letters.Max());
+            foreach (var container in section.OwnHeaders.Concat(section.OwnFooters).Append(section.Header).Append(section).Append(section.Footer)) Count(document, container, letters, said: false, inTable: false);
+        int most = Array.IndexOf(letters.InText, letters.InText.Max());
         long fit = 0;
-        for (int i = 0; i < letters.Length; i++) if (Has(Alphabets[i].Languages, language)) fit += letters[i];
+        for (int i = 0; i < Alphabets.Length; i++) if (Has(Alphabets[i].Languages, language)) fit += letters.All[i];
         // Beside the letters of the text there can be those of a third alphabet: only the ones that are most in number count.
-        if (Has(Alphabets[most].Languages, language) || letters[most] < FewestLetters || letters[most] < fit * (most == 0 ? TimesAsManyLatin : TimesAsMany)) return null;
+        if (Has(Alphabets[most].Languages, language) || letters.InText[most] < FewestLetters || letters.InText[most] < fit * (most == 0 ? TimesAsManyLatin : TimesAsMany)) return null;
         string example = Alphabets[most].Languages.Split(' ')[0];
         return $"Most of the text is in {Alphabets[most].Name}, but the language of the document is \"{PdfForm.Cut(document.Language!)}\". A screen reader reads the text aloud by that language, and charts write numbers and dates by it. "
             + $"Set {nameof(Document)}.{nameof(Document.Language)} to the language of the text, such as \"{example}\". A paragraph or some words in another language can have one of their own ({nameof(Paragraph)}.{nameof(Paragraph.Language)}, {nameof(TextStyle)}.{nameof(TextStyle.Language)}).";
@@ -85,33 +91,79 @@ internal static class LanguageFit
         return false;
     }
 
+    /// <summary>The letters of a document in each alphabet: all of them, and those in running text.</summary>
+    private sealed class Letters
+    {
+        public readonly long[] All = new long[Alphabets.Length], InText = new long[Alphabets.Length], InParagraph = new long[Alphabets.Length];
+    }
+
     // said: whether a table or a frame around it says the language of the text in it. ContentNesting has looked at the document before: nothing in it is null, holds itself or is nested without end.
-    private static void Count(Document document, BlockContainer container, long[] letters, bool said)
+    private static void Count(Document document, BlockContainer container, Letters letters, bool said, bool inTable)
     {
         foreach (var block in container.BlockList)
             switch (block)
             {
-                case Paragraph paragraph: Count(document, paragraph, null, letters, said); break;
+                case Paragraph paragraph: Count(document, paragraph, null, letters, said, inTable); break;
                 case Table table:
                     foreach (var row in table.RowList.Append(table.CarriedForwardRow).Append(table.BroughtForwardRow))
-                        if (row is not null) foreach (var cell in row.CellList) Count(document, cell, letters, said || (cell.TextStyle.Language ?? row.TextStyle.Language ?? table.TextStyle.Language) is not null);
+                        if (row is not null) foreach (var cell in row.CellList) Count(document, cell, letters, said || (cell.TextStyle.Language ?? row.TextStyle.Language ?? table.TextStyle.Language) is not null, inTable: true);
                     break;
-                case SideBySide side: foreach (var box in side.BoxList) Count(document, box, letters, said); break;
-                case KeptBlocks kept: Count(document, kept.Content, letters, said); break;
-                case ColumnsBlock columns: Count(document, columns.Content, letters, said); break;
-                case TextFrame frame: Count(document, frame.Content, letters, said || frame.TextStyle.Language is not null); break;
+                case SideBySide side: foreach (var box in side.BoxList) Count(document, box, letters, said, inTable); break;
+                case KeptBlocks kept: Count(document, kept.Content, letters, said, inTable); break;
+                case ColumnsBlock columns: Count(document, columns.Content, letters, said, inTable); break;
+                case TextFrame frame: Count(document, frame.Content, letters, said || frame.TextStyle.Language is not null, inTable); break;
             }
     }
 
-    private static void Count(Document document, Paragraph paragraph, Paragraph? marked, long[] letters, bool said)
+    private static void Count(Document document, Paragraph paragraph, Paragraph? marked, Letters letters, bool said, bool inTable)
     {
         // One with a language of its own says what it is, and so do words with one (NUXPDF-278).
         bool ofDocument = !said && document.Styles.LanguageOf(paragraph, marked).Language is null;
+        string text = "";
+        StringBuilder? several = null;
         foreach (var inline in paragraph.Inlines)
         {
-            if (inline.Target is Footnote note && marked is null) Count(document, note.Text, paragraph, letters, said);
-            if (ofDocument && !inline.IsCode && inline.Style?.Language is null) Count(inline.Text, letters);
+            if (inline.Target is Footnote note && marked is null) Count(document, note.Text, paragraph, letters, said, inTable);
+            if (!ofDocument || inline.IsCode || inline.Style?.Language is not null || inline.Text.Length == 0) continue;
+            if (text.Length == 0) text = inline.Text;
+            else (several ??= new StringBuilder(text)).Append(inline.Text);
         }
+        if (several != null) text = several.ToString();
+        if (text.Length == 0) return;
+        var here = letters.InParagraph;
+        Array.Clear(here);
+        Count(text, here);
+        int most = 0;
+        for (int i = 0; i < here.Length; i++)
+        {
+            letters.All[i] += here[i];
+            if (here[i] > here[most]) most = i;
+        }
+        if (!inTable && here[most] >= FewestInParagraph && IsRunningText(text, most)) letters.InText[most] += here[most];
+    }
+
+    /// <summary>
+    /// Whether a text has the end of a sentence and, in an alphabet with capitals, more words that start with a small letter than with a capital one. Thai and Lao
+    /// write no mark at the end of a sentence.
+    /// </summary>
+    internal static bool IsRunningText(string text, int alphabet)
+    {
+        bool ends = Has(Alphabets[alphabet].Languages, "th") || Has(Alphabets[alphabet].Languages, "lo");
+        int small = 0, capital = 0;
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (char.IsLetter(c) && (i == 0 || char.IsWhiteSpace(text[i - 1])))
+            {
+                if (char.IsLower(c)) small++;
+                else if (char.IsUpper(c)) capital++;
+            }
+            // Those of Chinese and Japanese have no space after them. A period in an address of the web or a number has none either, and ends nothing.
+            else if (c is '\u3002' or '\uFF01' or '\uFF1F' or '\uFF61') ends = true;
+            else if (c is '.' or '!' or '?' or '\u2026' or '\u061F' or '\u06D4' or '\u0964' or '\u0965' or '\u0589' or '\u1362' or '\u104B' or '\u17D4')
+                ends |= i + 1 == text.Length || char.IsWhiteSpace(text[i + 1]) || text[i + 1] is '"' or '\'' or ')' or '\u00BB' or '\u201C' or '\u201D' or '\u2019';
+        }
+        return ends && small >= capital;
     }
 
     internal static void Count(string text, long[] letters)
