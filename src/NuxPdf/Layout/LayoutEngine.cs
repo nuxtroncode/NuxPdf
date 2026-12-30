@@ -3410,6 +3410,9 @@ internal static partial class LayoutEngine
         // may break inside it depends on the text on both sides of a place, in other runs too, so the pieces are
         // divided at those places when all of it is known. Most words have no character that makes one.
         var group = new List<Piece>();
+        Piece? space = null;                // the space after the group, until it is known what follows it
+        List<Piece>? moreSpaces = null;     // those after that one, where the formatting changes between two spaces
+        int spacesHeld = 0;                 // how many runs of spaces in the group hold its words together
         bool groupMayBreak = false, groupIsCode = false; // a token that is marked as code keeps its word whole, in any font
         List<int>? places = null;
         (bool Known, bool? Is) address = default;    // not looked at
@@ -3679,6 +3682,9 @@ internal static partial class LayoutEngine
             groupMayBreak = false;
             // The mark of a footnote is no part of the word before it. A number of any kind stays whole, and what is beside it breaks as beside digits: "A-ii" is no word with a hyphen.
             string text = patterns != null ? string.Concat(group.Select(static piece => piece.Target is Footnote ? new string(' ', piece.Text.Length) : piece.Text))
+                // Beside Chinese and Japanese the mark of a footnote stays with the character before it, as an accent does.
+                : marked && group.Exists(static piece => LineBreaks.MayHaveIdeographs(piece.Text)) ? string.Concat(group.Select(piece =>
+                    piece.Target is Footnote ? new string('\u0301', piece.Text.Length) : numbers?.ContainsKey(piece) == true ? new string('0', piece.Text.Length) : piece.Text))
                 : numbers != null ? string.Concat(group.Select(piece => numbers.ContainsKey(piece) ? new string('0', piece.Text.Length) : piece.Text))
                 : group.Count == 1 ? group[0].Text : string.Concat(group.Select(piece => piece.Text));
             (places ??= new List<int>()).Clear();
@@ -3754,6 +3760,87 @@ internal static partial class LayoutEngine
             return !last || word > lineWidth;
         }
 
+        // The spaces that a paragraph's text goes on after: the line may break at them, unless they hold the word that follows to the one before.
+        void PlaceSpaces(in Token next)
+        {
+            if (next.Kind == TokenKind.Word && group.Count > 0 && Hold(next))
+            {
+                group.Add(space!);
+                if (moreSpaces != null) group.AddRange(moreSpaces);
+                spacesHeld++;
+            }
+            else
+            {
+                PlaceGroup();
+                pendingSpaces.Add(space!);
+                if (moreSpaces != null) pendingSpaces.AddRange(moreSpaces);
+            }
+            space = null;
+            moreSpaces?.Clear();
+        }
+
+        // Whether the spaces after the group hold its last word and the next one together.
+        bool Hold(in Token next)
+        {
+            var end = group[^1];
+            bool stays = LineBreaks.StaysWithBefore(next.Text);
+            if (!stays && !LineBreaks.KeepsNext(end.Text)) return false;
+            return (stays || StartsWord()) && !next.IsCode && !groupIsCode && !end.IsSpace && end.Target is not Footnote && spacesHeld < LineBreaks.MostHeld;
+        }
+
+        // Whether nothing but a space, or the start of the group, is before its last piece.
+        bool StartsWord() => group.Count == 1 || group[^2].IsSpace;
+
+        // Whether a line has room for the group from piece "s" to its next place to break.
+        bool FitsALine(int s)
+        {
+            double wide = 0;
+            for (int k = s; k < group.Count && wide <= lineWidth + 0.01; k++)
+            {
+                wide += group[k].Kern + group[k].Width + SpareOf(group[k]);
+                if (group[k].BreakAfter) return wide - group[k].SpaceAfterLast + (group[k].EndsWithSoftHyphen ? HyphenWidth(group[k]) : 0) <= lineWidth + 0.01;
+            }
+            return wide - group[^1].SpaceAfterLast <= lineWidth + 0.01;
+        }
+
+        // Where words that spaces hold together from piece "s" on are parted: at the last of these spaces that the line has room up to, else at the
+        // first, if the word before that is wider than a line, or "orFirst" is true. 0 where the words are not parted here.
+        int WherePart(int s, bool orFirst)
+        {
+            int first = 0, fits = 0;
+            double room = Available() + 0.01, w = Spaces(), word = 0;
+            for (int k = s; k < group.Count; k++)
+            {
+                if (group[k].IsSpace && k > s && !group[k - 1].IsSpace)
+                {
+                    if (first == 0) (first, word) = (k, w - Spaces() - group[k - 1].SpaceAfterLast);
+                    if (Reach(w) - group[k - 1].SpaceAfterLast > room) break;
+                    fits = k;
+                }
+                w += group[k].Kern + group[k].Width + SpareOf(group[k]);
+            }
+            return fits > 0 ? fits : orFirst || word > lineWidth + 0.01 ? first : 0;
+        }
+
+        // Words that spaces hold together have no room on a line of their own from piece "s" on: the line may break at one
+        // of these spaces after all, before a word is divided or cut.
+        void PartAtSpace(int s, int from, bool last)
+        {
+            int to = from;
+            while (to < group.Count && group[to].IsSpace) to++;
+            var (between, rest) = (group.GetRange(from, to - from), group.GetRange(to, group.Count - to));
+            group.RemoveRange(from, group.Count - from);
+            group.RemoveRange(0, s);
+            int left = 0;
+            for (int k = 1; k < rest.Count; k++) if (rest[k].IsSpace && !rest[k - 1].IsSpace) left++;
+            spacesHeld = 0;
+            PlaceGroup();
+            pendingSpaces.AddRange(between);
+            group.AddRange(rest);
+            spacesHeld = left;
+            PlaceGroup(last);
+        }
+
         void PlaceGroup(bool last = false)
         {
             if (group.Count == 0) return;
@@ -3795,12 +3882,15 @@ internal static partial class LayoutEngine
                 {
                     // Nothing of the group fits after what the line holds: the line is broken at the spaces before
                     // it. That holds for the spaces a paragraph starts with too, though no line ends there: the
-                    // word starts the line instead.
+                    // word starts the line instead. Words that spaces hold together and that the next line has no room for either are
+                    // taken apart here, so that they are where they would be without that.
+                    if (spacesHeld > 0 && !FitsALine(s) && WherePart(s, orFirst: false) is > 0 and var here) { PartAtSpace(s, here, last); return; }
                     if (current.Count > 0) { FinishLine(false); lines[^1].EndsWord = true; }
                     pendingSpaces.Clear();
                 }
                 // Nor does it fit after the marker of a list, which then has the first line to itself.
                 else if (NextHasMore()) FinishLine(false);
+                else if (spacesHeld > 0 && WherePart(s, orFirst: true) is > 0 and var held) { PartAtSpace(s, held, last); return; }
                 // Before a word is cut after any letter, the patterns say where else it can be divided.
                 else if (!looked && unlessCut != null && IsWord(orCut: true)) (s, looked) = (DivideGroup(unlessCut, s), true);
                 else s = Cut(s);
@@ -3808,6 +3898,7 @@ internal static partial class LayoutEngine
             pendingSpaces.Clear();
             group.Clear();
             groupIsCode = false;
+            spacesHeld = 0;
             address = default;
         }
 
@@ -4078,11 +4169,19 @@ internal static partial class LayoutEngine
             }
         }
 
+        // Asked once for all of the text, which costs less than for each word. A carried value is not in it.
+        bool ideographs = false;
+        foreach (var inline in p.Inlines) ideographs |= inline.Kind == InlineKind.CarriedValue || LineBreaks.MayHaveIdeographs(inline.Text);
         foreach (var t in Tokenize(p, ctx, style))
         {
+            if (space != null && t.Kind != TokenKind.Space) PlaceSpaces(t);
             switch (t.Kind)
             {
-                case TokenKind.Space: PlaceGroup(); pendingSpaces.Add(MakePiece(t.Text, t.Style, true, t.LinkOf)); break;
+                case TokenKind.Space when !ideographs: PlaceGroup(); pendingSpaces.Add(MakePiece(t.Text, t.Style, true, t.LinkOf)); break;
+                case TokenKind.Space:
+                    var made = MakePiece(t.Text, t.Style, true, t.LinkOf);
+                    if (space is null) space = made; else (moreSpaces ??= new()).Add(made);
+                    break;
                 case TokenKind.Word:
                     bool ownPage = t.Field is InlineKind.PageNumber or InlineKind.DocumentPageNumber;
                     group.Add(MakePiece(t.Text, t.Style, false, t.LinkOf));
@@ -4101,7 +4200,7 @@ internal static partial class LayoutEngine
                         (numbers ??= new(ReferenceEqualityComparer.Instance))[group[^1]] = Math.Max(0, WidestOf(t, group[^1].Font, ctx) - group[^1].Width);
                     group[^1].OfNumber = t.Field is InlineKind.PageNumber or InlineKind.PageCount or InlineKind.PageReference && !t.Text.All(char.IsAsciiDigit);
                     marked |= t.Field == InlineKind.Footnote;
-                    groupMayBreak |= LineBreaks.MayBreak(t.Text);
+                    groupMayBreak |= ideographs || LineBreaks.MayBreak(t.Text);
                     groupIsCode |= t.IsCode;
                     break;
                 case TokenKind.Field: PlaceGroup(); PlaceField(t.LinkOf!, (int)t.Target!, t.Style); break;
@@ -4120,6 +4219,7 @@ internal static partial class LayoutEngine
                     break;
             }
         }
+        if (space != null) PlaceSpaces(new Token(TokenKind.Break, "", style, null, null));
         PlaceGroup(last: true);
         if (current.Count > 0 || lines.Count == 0) FinishLine(true);
         if ((format.MaxLines ?? ctx.MaxLinesInCell) is { } most && lines.Count > most) Shorten(most);

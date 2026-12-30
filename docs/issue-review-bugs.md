@@ -58,7 +58,7 @@ and was changed; **gap** = not addressed.
 | Composite glyphs incomplete after subsetting | held by design (components are followed recursively), not separately tested | |
 | Output depends on the server's culture (decimal commas, Turkish i, neutral cultures) | held | `OutputDoesNotDependOnTheCurrentCulture` |
 | Numbers written in exponent form make the file unreadable for Acrobat | held | `AwkwardTextIsHandled` |
-| Chinese, Japanese, Korean text | partly held: glyphs render from an embedded font and lines break between characters; proper CJK line-breaking rules are a **gap** | |
+| Chinese, Japanese, Korean text | held: glyphs render from an embedded font, Chinese and Japanese lines break by the rules of Unicode, and Korean lines at spaces | |
 
 ## Layout
 

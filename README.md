@@ -117,8 +117,7 @@ Turkish, Ukrainian, Vietnamese, Welsh and Zulu.
 Text in them can be searched and copied. There is nothing to set up. Only Cousine, the monospaced font, lacks six money signs: ₹, ₽,
 ₺, ₸, ₼ and ₾. It can [take them from Arimo](https://www.nuxpdf.com/docs/fonts#languages).
 
-- **With a font file of your own:** Korean, Armenian, Georgian and Amharic. Chinese and Japanese can be read, but a line can break
-  in the wrong place.
+- **With a font file of your own:** Chinese, Japanese, Korean, Armenian, Georgian and Amharic.
 - **Not yet:** Hebrew, Arabic, Persian and Urdu read backwards. Hindi, Bengali and Tamil come out with letters in the wrong place.
   In Thai, tone marks run into vowels, and lines break inside words.
 
@@ -162,8 +161,7 @@ charts other than bars, lines, areas, pies, rings, waterfalls, Gantt charts, hea
 
 - Hebrew, Arabic and other scripts written from right to left are drawn from left to right, so they read backwards.
   `doc.Warnings` says where. Scripts that need shaping, such as Arabic and the Indic scripts, come out wrong, and Thai has faults.
-- Chinese, Japanese, Korean, Armenian, Georgian and Amharic need a font file of yours that has the characters. Chinese and Japanese lines
-  can break in the wrong place, such as before a full stop.
+- Chinese, Japanese, Korean, Armenian, Georgian and Amharic need a font file of yours that has the characters.
 - Serbian and Macedonian in italic Cyrillic letters have the shapes that are usual in Russian.
 - A character the font does not have is drawn as a box or `?`, and `doc.Warnings` names it. Another font is tried only where you
   [give one](https://www.nuxpdf.com/docs/fonts#characters-from-another-font).

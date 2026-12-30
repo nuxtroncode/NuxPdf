@@ -76,8 +76,7 @@ Good to know:
 - **Korean, Armenian, Georgian and Amharic** work, tried with the Noto fonts, Georgian capitals included. Armenian letters that a
   font can join in pairs, such as մ and ի, are drawn side by side. In Amharic a line breaks at a space, and not after the word
   mark `፡`: put a zero-width space (U+200B) after it.
-- **Chinese and Japanese** can be read, but a line can begin with `。` or `）`, and a text can go on in a new line after a Latin
-  word.
+- **Chinese and Japanese** work, and lines [break where readers expect it](text-and-paragraphs.md#where-a-line-breaks).
 - Take a font file of one weight, such as `NotoSansGeorgian-Regular.ttf`. From a file that holds all weights (a variable font),
   the Noto fonts for Chinese, Japanese and Korean came out in the thinnest, with no warning.
 

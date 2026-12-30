@@ -74,19 +74,26 @@ internal sealed partial class ChartPainter
     private double Wide(string text) => _text.MeasureWidth(text);
     private void Put(string text, double x, double middle, PdfColor color, double align = 0) => _g?.DrawString(text, _text, color, x - align * Wide(text), middle + _text.Size * 0.36);
 
-    /// <summary>The text on so many lines at most, broken at spaces; what has no room is cut, with three dots, and noted.</summary>
+    /// <summary>The text on so many lines at most, broken at spaces and between Chinese and Japanese characters, as a paragraph is; what has no room is cut, with three dots, and noted.</summary>
     private List<string> Wrap(string text, PdfFont font, double width, int most, bool note = true)
     {
         var lines = new List<string>();
         string line = "";
-        var words = new Queue<string>(text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        var words = LineBreaks.Parts(text);
         bool cut = false;
-        while (words.TryDequeue(out string? word))
+        for (int n = 0; n < words.Count; n++)
         {
-            string longer = line.Length == 0 ? word : line + " " + word;
+            string word = line.Length == 0 ? words[n].TrimStart(' ') : words[n], longer = line + word;
             if (font.MeasureWidth(longer) <= width) { line = longer; continue; }
+            // Words that a space holds together are taken apart where they have no room on a line of their own.
+            if (line.Length == 0 && word.IndexOf(' ') is > 0 and var space)
+            {
+                words[n] = word[..space];
+                words.Insert(n-- + 1, word[space..]);
+                continue;
+            }
             if (lines.Count == most - 1) { line = longer; cut = true; break; }
-            if (line.Length > 0) { lines.Add(line); line = ""; words = new([word, .. words]); continue; }
+            if (line.Length > 0) { lines.Add(line); line = ""; n--; continue; }
             line = word; cut = true; break; // one word is wider than the room
         }
         if (cut)

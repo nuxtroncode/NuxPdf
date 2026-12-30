@@ -52,7 +52,7 @@ public record Sale(DateOnly Month, decimal Amount);
 - A label is a text, a date or a number. Bars keep the order of the list: sort it before.
 - From about a hundred bars on they are too thin to tell apart. Use a line chart for so many values.
 - **Bars always start at 0**, so that twice the height is twice the value. Where each bar has room for its value, it stands there, there is no axis, and the longest bar fills the room.
-- Names stand beneath the bars, on up to three lines. Where one has no room, **the bars run from left to right**, with the names beside them.
+- Names stand beneath the bars, on up to three lines. Chinese and Japanese ones break between two characters, by [the rules for text](text-and-paragraphs.md#where-a-line-breaks). Where one has no room, **the bars run from left to right**, with the names beside them.
   `chart.Horizontal = true` or `false` decides it. Dates and numbers never do that: every second or third one is shown instead.
 
 ## Several lines, and several bars

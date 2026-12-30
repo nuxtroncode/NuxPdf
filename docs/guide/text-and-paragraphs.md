@@ -169,7 +169,12 @@ keep text together:
 9. A font without U+2010 or U+2011 draws `-`. One without U+202F draws its no-break space, and one
    without U+00A0 a space. The line and paragraph separators (U+2028, U+2029) break the line as a
    line end does; `DrawString`, one line, draws a space for each.
-10. Everything else stays together: digits beside a hyphen or slash, a hyphen that starts a word, two
+10. Beside a Chinese or Japanese character, in the text of any language: after any character, but never before a closing mark
+   such as `。`, `、` or `）`, a small kana, `ー` or `々`, never after an opening mark such as `（`, and not inside `……` or
+   `——`. A number stays with its sign, as in `￥3,500` and `15％`. The rules are those of Unicode (Standard Annex 14).
+   A space before such a closing mark or after such an opening one is no place either, unless the two have no room on one line.
+   Korean text breaks at its spaces.
+11. Everything else stays together: digits beside a hyphen or slash, a hyphen that starts a word, two
    slashes, a dash before a closing mark.
 
 What that means in practice:
@@ -1061,8 +1066,7 @@ borders, tables with spans and borders, images, footnotes, links and bookmarks. 
 - Patterns for hyphenation in NuxPdf itself: [a package beside it](#divide-words-at-the-end-of-a-line) has them for some languages. Words that change where they are divided,
   as "Schiffahrt" did in the old German spelling, are divided without the change.
 - A language for some words of a paragraph: it is for the whole paragraph.
-- The line-breaking rules of Chinese, Japanese and Korean. Text in those languages breaks only where
-  the rules above allow, and is otherwise cut where the line is full.
+- Chinese and Japanese lines that all end at the same right edge: `TextAlignment.Justify` makes only spaces wider.
 - Columns of different width, a picture or a heading across some of the columns, and footnotes beneath their own column.
 - Endnotes, footnotes that are numbered per page or section or with letters or symbols, and a mark of your own for a note.
 - A decimal tab stop, and a tab leader other than dots.

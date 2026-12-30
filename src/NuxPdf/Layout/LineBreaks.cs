@@ -34,7 +34,7 @@ internal static partial class LineBreaks
         return SearchValues.Create(all);
     }
 
-    /// <summary>Whether a text has a character that can make a place to break. Most words have none, and are not looked at further.</summary>
+    /// <summary>Whether a text has a character that can make a place to break, other than a Chinese or Japanese one. Most words have none, and are not looked at further.</summary>
     public static bool MayBreak(string text) => text.AsSpan().IndexOfAny(Breakers) >= 0;
 
     /// <summary>
@@ -43,6 +43,7 @@ internal static partial class LineBreaks
     /// </summary>
     public static void Find(string text, List<int> places)
     {
+        if (MayHaveIdeographs(text)) { FindAmongIdeographs(text, places); return; }
         // A place has something drawn on both sides of it: a word that starts or ends with a soft hyphen or a
         // zero-width space has no place there, where a line would end with nothing but a hyphen.
         int first = text.AsSpan().IndexOfAnyExcept(Unseen), last = text.AsSpan().LastIndexOfAnyExcept(Unseen);
@@ -66,7 +67,8 @@ internal static partial class LineBreaks
         {
             // Rules 4 and 5, and rule 6: never beside a character that holds its neighbours together.
             case SoftHyphen or '\u200B':
-                return !Joins(text[i + 1]) && (i == 0 || !Joins(text[i - 1]));
+                // Nor beside a space that holds two words together: the line breaks at that, if anywhere.
+                return !Joins(text[i + 1]) && text[i + 1] != ' ' && (i == 0 || !Joins(text[i - 1]) && text[i - 1] != ' ');
             // Rule 3: after a dash that a letter follows.
             case '\u2013' or '\u2014':
                 return LettersFrom(text, i + 1, 1);
