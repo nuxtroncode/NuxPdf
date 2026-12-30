@@ -408,7 +408,7 @@ public sealed class PdfFontCollection
                 skipped = skipped.RemoveAll(entry => entry.Source.IsSameAs(source));
                 if (reason is not null)
                 {
-                    skipped = skipped.Add((source, new PdfSkippedFontFile(source.Name, reason)));
+                    skipped = skipped.Add((source, PdfSkippedFontFile.Of(source.Name, reason)));
                     continue;
                 }
 
@@ -1133,11 +1133,44 @@ public sealed class PdfFontCollection
 
 /// <summary>
 /// A font file or resource that <see cref="PdfFontCollection.AddFolder"/> or <see cref="PdfFontCollection.AddResources"/>
-/// found and left out.
+/// found and left out: see <see cref="PdfFontCollection.SkippedFiles"/>. Two are equal when they have the same source and reason.
 /// </summary>
-/// <param name="Source">The full path of the file, or the name of the resource.</param>
-/// <param name="Reason">Why it was left out, as a sentence.</param>
-public sealed record PdfSkippedFontFile(string Source, string Reason);
+public sealed class PdfSkippedFontFile : IEquatable<PdfSkippedFontFile>
+{
+    // Not a record: that would fix the values it has for good, as its constructor and Deconstruct are public.
+    internal static PdfSkippedFontFile Of(string source, string reason) => new((source, reason));
+    private PdfSkippedFontFile((string Source, string Reason) values) => (Source, Reason) = values;
+
+    /// <summary>Makes one, which a program has no use for. Version 1.0.0 no longer has this.</summary>
+    /// <param name="Source">The full path of the file, or the name of the resource.</param>
+    /// <param name="Reason">Why it was left out, as a sentence.</param>
+    [Obsolete("Only a PdfFontCollection makes these. Version 1.0.0 no longer has this constructor.")]
+    public PdfSkippedFontFile(string Source, string Reason) : this((Source, Reason)) { }
+
+    /// <summary>The full path of the file, or the name of the resource.</summary>
+    public string Source { get; }
+    /// <summary>Why it was left out, as a sentence.</summary>
+    public string Reason { get; }
+
+    /// <summary>Takes it apart. Version 1.0.0 no longer has this: read <see cref="Source"/> and <see cref="Reason"/>.</summary>
+    /// <param name="Source">The value of <see cref="Source"/>.</param>
+    /// <param name="Reason">The value of <see cref="Reason"/>.</param>
+    [Obsolete("Read Source and Reason instead: version 1.0.0 no longer takes this apart.")]
+    public void Deconstruct(out string Source, out string Reason) => (Source, Reason) = (this.Source, this.Reason);
+
+    /// <summary>Whether the other one has the same <see cref="Source"/> and <see cref="Reason"/>.</summary>
+    public bool Equals(PdfSkippedFontFile? other) => other is not null && Source == other.Source && Reason == other.Reason;
+    /// <summary>Whether the other object is a <see cref="PdfSkippedFontFile"/> that is equal to this one.</summary>
+    public override bool Equals(object? obj) => Equals(obj as PdfSkippedFontFile);
+    /// <summary>A hash code made from the source and the reason.</summary>
+    public override int GetHashCode() => HashCode.Combine(Source, Reason);
+    /// <summary>Whether the two are equal, or both null.</summary>
+    public static bool operator ==(PdfSkippedFontFile? left, PdfSkippedFontFile? right) => left is null ? right is null : left.Equals(right);
+    /// <summary>Whether the two differ.</summary>
+    public static bool operator !=(PdfSkippedFontFile? left, PdfSkippedFontFile? right) => !(left == right);
+    /// <summary>The source and the reason, for a log.</summary>
+    public override string ToString() => $"{nameof(PdfSkippedFontFile)} {{ {nameof(Source)} = {Source}, {nameof(Reason)} = {Reason} }}";
+}
 
 /// <summary>
 /// Thrown when a <see cref="PdfFontCollection"/> is asked for a font family it does not have. The message says

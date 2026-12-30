@@ -1032,17 +1032,17 @@ NuxPdf.PdfSize.new(double Width, double Height)
 NuxPdf.PdfSize.op_Equality(PdfSize left, PdfSize right): static bool
 NuxPdf.PdfSize.op_Inequality(PdfSize left, PdfSize right): static bool
 NuxPdf.PdfSize: readonly struct : IEquatable<PdfSize>, in NuxPdf
-NuxPdf.PdfSkippedFontFile.Deconstruct(out string Source, out string Reason): void
+NuxPdf.PdfSkippedFontFile.Deconstruct(out string Source, out string Reason): void [Obsolete]
 NuxPdf.PdfSkippedFontFile.Equals(PdfSkippedFontFile? other): bool
 NuxPdf.PdfSkippedFontFile.Equals(object? obj): override bool
 NuxPdf.PdfSkippedFontFile.GetHashCode(): override int
-NuxPdf.PdfSkippedFontFile.Reason: string { get; init; }
-NuxPdf.PdfSkippedFontFile.Source: string { get; init; }
+NuxPdf.PdfSkippedFontFile.Reason: string { get; }
+NuxPdf.PdfSkippedFontFile.Source: string { get; }
 NuxPdf.PdfSkippedFontFile.ToString(): override string
-NuxPdf.PdfSkippedFontFile.new(string Source, string Reason)
+NuxPdf.PdfSkippedFontFile.new(string Source, string Reason) [Obsolete]
 NuxPdf.PdfSkippedFontFile.op_Equality(PdfSkippedFontFile? left, PdfSkippedFontFile? right): static bool
 NuxPdf.PdfSkippedFontFile.op_Inequality(PdfSkippedFontFile? left, PdfSkippedFontFile? right): static bool
-NuxPdf.PdfSkippedFontFile: sealed record : IEquatable<PdfSkippedFontFile>, in NuxPdf
+NuxPdf.PdfSkippedFontFile: sealed class : IEquatable<PdfSkippedFontFile>, in NuxPdf
 NuxPdf.PdfStructureElement.AddChild(string type): PdfStructureElement
 NuxPdf.PdfStructureElement.AltText: string? { get; set; }
 NuxPdf.PdfStructureElement.Attach(): void
