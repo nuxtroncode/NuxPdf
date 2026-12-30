@@ -14,6 +14,7 @@ using NuxPdf.Layout;
 
 var doc = new Document { Title = "Enrollment" };
 var section = doc.AddSection();
+section.AddHeading("Enrollment, autumn 2027");
 
 var table = section.AddTable();
 // A width in points makes a column that wide.
@@ -26,6 +27,10 @@ table.AddColumn(80, TextAlignment.Right);
 table.AddHeaderRow("#", "Program", "Students");
 table.AddRow("1", "Computer Science", "412");
 table.AddRow("2", "Mathematics", "187");
+table.AddRow("3", "Mechanical Engineering", "356");
+table.AddRow("4", "Biology", "274");
+table.AddRow("5", "Economics", "318");
+table.AddRow("6", "Music", "64");
 
 doc.Save("table.pdf");
 ```
@@ -90,6 +95,7 @@ var lines = new List<OrderLine>
 
 var doc = new Document { Title = "Order", Language = "en-GB" };
 var section = doc.AddSection();
+section.AddHeading("Order 2027-118");
 
 // The culture that numbers and dates are written with is said once, here.
 var table = section.AddTable<OrderLine>(CultureInfo.GetCultureInfo("en-GB"));
@@ -156,7 +162,9 @@ var loss = new TextStyle { Color = PdfColor.FromHex("#B3261E") };
 var small = new TextStyle { Size = 8, Color = PdfColor.Gray };
 
 var doc = new Document { Title = "Deals by region", Language = "en-US" };
-var table = doc.AddSection().AddTable<Deal>(CultureInfo.GetCultureInfo("en-US"));
+var section = doc.AddSection();
+section.AddHeading("Deals by region");
+var table = section.AddTable<Deal>(CultureInfo.GetCultureInfo("en-US"));
 table.Border = null;
 table.RowBorder = new PdfPen(PdfColor.LightGray, 0.5);
 
@@ -225,6 +233,7 @@ using NuxPdf.Layout;
 
 var doc = new Document { Title = "Invoice" };
 var section = doc.AddSection();
+section.AddHeading("Invoice 2027-031");
 
 var table = section.AddTable();
 // No lines around the cells, but a thin one beneath each row. A cell can still have lines of its own.
@@ -238,10 +247,12 @@ var header = table.AddHeaderRow("Item", "Amount");
 header.Background = PdfColor.FromHex("#1F3A5F");
 header.TextStyle = new TextStyle { Bold = true, Color = PdfColor.White };
 
-table.AddRow("Consulting", "1,200.00");
+table.AddRow("Consulting, two days", "1,200.00");
 table.AddRow("Travel", "310.00");
+table.AddRow("Printed handbooks, 12 copies", "174.00");
+table.AddRow("Follow-up call", "90.00");
 
-var total = table.AddRow("Total", "1,510.00");
+var total = table.AddRow("Total", "1,774.00");
 total.TextStyle = new TextStyle { Bold = true };
 total.Background = PdfColor.FromGray(0.95);
 foreach (var cell in total.Cells)
@@ -281,22 +292,28 @@ using NuxPdf.Layout;
 
 var doc = new Document { Title = "Timetable" };
 var section = doc.AddSection();
+section.AddHeading("Timetable, class 7B");
 
 var table = section.AddTable();
+table.CellPadding = 6;
 table.AddColumn(70);
-table.AddColumn();
-table.AddColumn();
+for (int day = 1; day <= 3; day++) table.AddColumn();
 
-// A row made cell by cell. This one has a single cell across all three columns.
-var title = table.AddRow();
-title.AddCell("Monday", columnSpan: 3).Alignment = TextAlignment.Center;
+// A row made cell by cell. This one has a single cell across all four columns.
+var title = table.AddHeaderRow();
+title.AddCell("Week of 11 January 2027", columnSpan: 4).Alignment = TextAlignment.Center;
+table.AddHeaderRow("", "Monday", "Tuesday", "Wednesday");
 
-// "Morning" covers two rows, so the second of them has only two cells.
+// "Morning" covers two rows, so the second of them has only three cells.
 var first = table.AddRow();
 first.AddCell("Morning", rowSpan: 2).VerticalAlignment = VerticalAlignment.Center;
-first.AddCell("Algebra");
-first.AddCell("Room 12");
-table.AddRow("Biology", "Lab 3");
+first.AddCell("Algebra, room 12");
+first.AddCell("English, room 4");
+first.AddCell("History, room 7");
+table.AddRow("Biology, lab 3", "Algebra, room 12", "Music, hall");
+
+var afternoon = table.AddRow("Afternoon", "Sport, gym");
+afternoon.AddCell("Project days in the workshop", columnSpan: 2).Background = PdfColor.FromHex("#E8F1E4");
 
 doc.Save("table-spans.pdf");
 ```
@@ -310,9 +327,9 @@ from the row above has that many fewer cells of its own.
   `Render`, the `Save` methods and `ToRtf` throw `InvalidOperationException`. Its message names the table by how its text begins, the row and
   the cell (counted from 1, header rows included), the number of columns and up to three of the cells
   above that cover them: give that row fewer cells, or the table more columns. In the sample,
-  `table.AddRow("", "Biology", "Lab 3")` is refused: the empty first value takes the first free
-  column, and "Lab 3" has none. A cell without a column that holds nothing but empty paragraphs,
-  such as the last value of `AddRow("Biology", "Lab 3", "")`, is left out.
+  `table.AddRow("", "Biology, lab 3", "Algebra, room 12", "Music, hall")` is refused: the empty first value takes the first free
+  column, and "Music, hall" has none. A cell without a column that holds nothing but empty paragraphs,
+  such as the last value of `AddRow("Biology, lab 3", "Algebra, room 12", "Music, hall", "")`, is left out.
 
 - A table has at most 1,000 columns: those you add with `AddColumn`, or those the cells of its widest
   row cover together where that is more. A table with more makes `Render`, the `Save` methods and
@@ -330,22 +347,30 @@ from the row above has that many fewer cells of its own.
 using NuxPdf;
 using NuxPdf.Layout;
 
-var doc = new Document { Title = "Letterhead" };
+var doc = new Document { Title = "Trips" };
 var section = doc.AddSection();
+section.AddHeading("Trips from the harbour");
 
-// A table without lines, to be filled row by row. For one row, AddSideBySide is simpler, and is no table to a screen reader.
 var table = section.AddTable();
-table.Border = null;
-table.AddColumn(80);
+table.CellPadding = 8;
+table.AddColumn(150);
 table.AddColumn();
+table.AddColumn(140);
+table.AddHeaderRow("Trip", "What you will see", "Prices");
 
 var row = table.AddRow();
-var logo = PdfImage.FromFile("logo.png");
-row[0].AddImage(logo, width: 60, altText: "Northwind Traders logo");
-row[1].VerticalAlignment = VerticalAlignment.Center;
-var name = row[1].AddParagraph("Northwind Traders");
-name.TextStyle = new TextStyle { Bold = true, Size = 14 };
-row[1].AddParagraph("12 Harbour Road, Springfield");
+// A picture with a line of text beneath it.
+row[0].AddImage(PdfImage.FromFile("photo.jpg"), width: 134, altText: "The harbour at sunrise");
+row[0].AddParagraph("Two hours, from 6:30");
+// Several paragraphs, and a list.
+row[1].AddParagraph().AddBold("Sunrise on the water");
+row[1].AddParagraph("We leave in the dark and are out in the bay when the sun comes up.");
+foreach (string sight in new[] { "the old lighthouse", "seals on the sandbank" }) row[1].AddBullet(sight);
+// A table in the cell.
+var prices = row[2].AddTable();
+prices.AddRow("Adults", "24.00");
+prices.AddRow("Children", "12.00");
+prices.AddRow("Families", "60.00");
 
 doc.Save("table-cells.pdf");
 ```
@@ -476,18 +501,22 @@ doc.Save("round-corners.pdf");
 using NuxPdf;
 using NuxPdf.Layout;
 
+string[] customers = ["Fairhaven Boats", "Hillside Farm", "Tidewater Tours", "Mill Lane Bakery", "Old Town Books"];
+
 var doc = new Document { Title = "Order history" };
 var section = doc.AddSection();
+section.AddHeading("Order history");
 
 var table = section.AddTable();
 table.AddColumn(60, TextAlignment.Right);
 table.AddColumn();
+table.AddColumn(90, TextAlignment.Right);
 // The header row is shown again at the top of each page.
-table.AddHeaderRow("Order", "Customer");
+table.AddHeaderRow("Order", "Customer", "Amount");
 
 for (int order = 1; order <= 200; order++)
 {
-    table.AddRow(order.ToString(), $"Customer {order}");
+    table.AddRow(order.ToString(), customers[order * 7 % 5], $"{40 + order * 37 % 460}.00");
 }
 
 doc.Save("long-table.pdf");
@@ -562,7 +591,7 @@ using NuxPdf.Layout;
 
 foreach (int count in new[] { 0, 1, 500 })
 {
-    Statement($"statement-{count}.pdf", Enumerable.Range(1, count).Select(n => ($"Payment {n}", 10.25m)).ToList());
+    Statement($"statement-{count}.pdf", Enumerable.Range(1, count).Select(n => ($"Payment {n}, invoice 2027-{n + 200}", 10m + n % 7 * 12.25m)).ToList());
 }
 
 static void Statement(string file, List<(string Text, decimal Amount)> payments)
@@ -608,8 +637,12 @@ using NuxPdf;
 using NuxPdf.Layout;
 
 var culture = CultureInfo.GetCultureInfo("en-US");
+var sales = new[] { ("Entrance, adults", 12.50m), ("Entrance, families", 30.00m), ("Guided tour", 45.00m), ("Museum shop", 18.75m) };
+
 var doc = new Document { Title = "Journal" };
-var table = doc.AddSection().AddTable();
+var section = doc.AddSection();
+section.AddHeading("Museum journal, March 2027");
+var table = section.AddTable();
 table.AddColumn(70);
 table.AddColumn(60);
 table.AddColumn();
@@ -627,8 +660,9 @@ brought.AddCell().AddParagraph().AddCarriedValue();
 decimal sum = 0;
 for (int number = 1; number <= 60; number++)
 {
-    sum += 12.50m;
-    var row = table.AddRow("1 March", number.ToString(culture), "Entrance fee", "12.50");
+    var (text, amount) = sales[number % sales.Length];
+    sum += amount;
+    var row = table.AddRow($"{(number + 3) / 4} March", number.ToString(culture), text, amount.ToString("N2", culture));
     row.CarriedValues.Add(sum.ToString("N2", culture));
 }
 
@@ -662,6 +696,8 @@ after it, as the property of that name does for a paragraph.
 using NuxPdf;
 using NuxPdf.Layout;
 
+string[] customers = ["Fairhaven Boats", "Hillside Farm", "Tidewater Tours", "Mill Lane Bakery", "Old Town Books"];
+
 var doc = new Document { Title = "Orders by region" };
 var section = doc.AddSection();
 
@@ -670,7 +706,7 @@ table.AddColumn();
 table.AddColumn(90, TextAlignment.Right);
 // Two header rows: a title across both columns, and the names of the columns.
 table.AddHeaderRow().AddCell("Orders by region", columnSpan: 2);
-table.AddHeaderRow("Order", "Amount");
+table.AddHeaderRow("Customer", "Amount");
 
 foreach (var (region, orders) in new[] { ("North", 26), ("East", 28), ("South", 10) })
 {
@@ -679,14 +715,17 @@ foreach (var (region, orders) in new[] { ("North", 26), ("East", 28), ("South", 
     // The name of a group is never the last row of a page.
     name.KeepWithNext = true;
 
+    int sum = 0;
     for (int order = 1; order <= orders; order++)
     {
-        table.AddRow($"{region} {order}", "10.00");
+        int amount = 40 + order * 37 % 460;
+        sum += amount;
+        table.AddRow(customers[order * 7 % 5], $"{amount}.00");
     }
 
     // The last order stays with the total, so the total is never the first row of a page.
     table.Rows[^1].KeepWithNext = true;
-    table.AddRow($"Total {region}", $"{orders * 10}.00").TextStyle = new TextStyle { Bold = true };
+    table.AddRow($"Total {region}", $"{sum}.00").TextStyle = new TextStyle { Bold = true };
 }
 
 doc.Save("groups.pdf");
@@ -722,21 +761,24 @@ using NuxPdf.Layout;
 
 var doc = new Document { Title = "Sign-in sheet" };
 var section = doc.AddSection();
+section.AddHeading("Visitors, 12 March 2027");
 
 var table = section.AddTable();
 table.AddColumn(30, TextAlignment.Right);
 table.AddColumn();
 table.AddColumn(150);
+table.AddHeaderRow("", "Name", "Signature");
 
 // Every row is exactly 24 points high, whatever is in it: the 21 rows take 504 points.
+string[] expected = ["Rosa Winter", "Ben Okafor", "Eva Lindgren\nFriends of the Old Lighthouse", "Jules Fairhaven"];
 for (int line = 1; line <= 21; line++)
 {
-    var row = table.AddRow(line.ToString());
+    var row = table.AddRow(line.ToString(), line <= expected.Length ? expected[line - 1] : "");
     row.Height = 24;
 }
 
-// Two lines need more than 24 points. The row keeps its height and the text is cut off.
-table.Rows[2][1].AddParagraph("Ada Lovelace\nAnalytical Engines Ltd");
+// Eva Lindgren's two lines need more than 24 points. The row keeps its height and the text is cut off.
+section.AddParagraph("The second line of row 3 is cut off, because every row keeps its height.");
 
 doc.Save("sign-in.pdf");
 
@@ -750,7 +792,7 @@ foreach (var warning in doc.Warnings)
 The sample prints:
 
 ```text output=TableRowHeight
-Row 3 (header rows counted) of a table in the text of a section on page 1, the row that begins "3 Ada Lovelace Analytical Engi...", has an exact height of 24 points and the content in column 2 is taller, so it was cut off at the bottom edge of its cell: a row height of 33.3 points shows all of it.
+Row 4 (header rows counted) of a table in the text of a section on page 1, the row that begins "3 Eva Lindgren Friends of the...", has an exact height of 24 points and the content in column 2 is taller, so it was cut off at the bottom edge of its cell: a row height of 33.3 points shows all of it.
 ```
 
 - `Height` is the height of the whole row in points, with the padding of its cells. The lines

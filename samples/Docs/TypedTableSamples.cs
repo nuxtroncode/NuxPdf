@@ -15,6 +15,7 @@ public static class TypedTableSamples
 
         var doc = new Document { Title = "Order", Language = "en-GB" };
         var section = doc.AddSection();
+        section.AddHeading("Order 2027-118");
 
         // The culture that numbers and dates are written with is said once, here.
         var table = section.AddTable<OrderLine>(CultureInfo.GetCultureInfo("en-GB"));
@@ -54,7 +55,9 @@ public static class TypedTableSamples
         var small = new TextStyle { Size = 8, Color = PdfColor.Gray };
 
         var doc = new Document { Title = "Deals by region", Language = "en-US" };
-        var table = doc.AddSection().AddTable<Deal>(CultureInfo.GetCultureInfo("en-US"));
+        var section = doc.AddSection();
+        section.AddHeading("Deals by region");
+        var table = section.AddTable<Deal>(CultureInfo.GetCultureInfo("en-US"));
         table.Border = null;
         table.RowBorder = new PdfPen(PdfColor.LightGray, 0.5);
 

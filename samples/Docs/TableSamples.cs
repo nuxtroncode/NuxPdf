@@ -8,6 +8,7 @@ public static class TableSamples
         #region Sample: TableBasics
         var doc = new Document { Title = "Enrollment" };
         var section = doc.AddSection();
+        section.AddHeading("Enrollment, autumn 2027");
 
         var table = section.AddTable();
         // A width in points makes a column that wide.
@@ -20,6 +21,10 @@ public static class TableSamples
         table.AddHeaderRow("#", "Program", "Students");
         table.AddRow("1", "Computer Science", "412");
         table.AddRow("2", "Mathematics", "187");
+        table.AddRow("3", "Mechanical Engineering", "356");
+        table.AddRow("4", "Biology", "274");
+        table.AddRow("5", "Economics", "318");
+        table.AddRow("6", "Music", "64");
 
         doc.Save("table.pdf");
         #endregion
@@ -30,6 +35,7 @@ public static class TableSamples
         #region Sample: TableBordersAndColors
         var doc = new Document { Title = "Invoice" };
         var section = doc.AddSection();
+        section.AddHeading("Invoice 2027-031");
 
         var table = section.AddTable();
         // No lines around the cells, but a thin one beneath each row. A cell can still have lines of its own.
@@ -43,10 +49,12 @@ public static class TableSamples
         header.Background = PdfColor.FromHex("#1F3A5F");
         header.TextStyle = new TextStyle { Bold = true, Color = PdfColor.White };
 
-        table.AddRow("Consulting", "1,200.00");
+        table.AddRow("Consulting, two days", "1,200.00");
         table.AddRow("Travel", "310.00");
+        table.AddRow("Printed handbooks, 12 copies", "174.00");
+        table.AddRow("Follow-up call", "90.00");
 
-        var total = table.AddRow("Total", "1,510.00");
+        var total = table.AddRow("Total", "1,774.00");
         total.TextStyle = new TextStyle { Bold = true };
         total.Background = PdfColor.FromGray(0.95);
         foreach (var cell in total.Cells)
@@ -63,22 +71,28 @@ public static class TableSamples
         #region Sample: TableSpans
         var doc = new Document { Title = "Timetable" };
         var section = doc.AddSection();
+        section.AddHeading("Timetable, class 7B");
 
         var table = section.AddTable();
+        table.CellPadding = 6;
         table.AddColumn(70);
-        table.AddColumn();
-        table.AddColumn();
+        for (int day = 1; day <= 3; day++) table.AddColumn();
 
-        // A row made cell by cell. This one has a single cell across all three columns.
-        var title = table.AddRow();
-        title.AddCell("Monday", columnSpan: 3).Alignment = TextAlignment.Center;
+        // A row made cell by cell. This one has a single cell across all four columns.
+        var title = table.AddHeaderRow();
+        title.AddCell("Week of 11 January 2027", columnSpan: 4).Alignment = TextAlignment.Center;
+        table.AddHeaderRow("", "Monday", "Tuesday", "Wednesday");
 
-        // "Morning" covers two rows, so the second of them has only two cells.
+        // "Morning" covers two rows, so the second of them has only three cells.
         var first = table.AddRow();
         first.AddCell("Morning", rowSpan: 2).VerticalAlignment = VerticalAlignment.Center;
-        first.AddCell("Algebra");
-        first.AddCell("Room 12");
-        table.AddRow("Biology", "Lab 3");
+        first.AddCell("Algebra, room 12");
+        first.AddCell("English, room 4");
+        first.AddCell("History, room 7");
+        table.AddRow("Biology, lab 3", "Algebra, room 12", "Music, hall");
+
+        var afternoon = table.AddRow("Afternoon", "Sport, gym");
+        afternoon.AddCell("Project days in the workshop", columnSpan: 2).Background = PdfColor.FromHex("#E8F1E4");
 
         doc.Save("table-spans.pdf");
         #endregion
@@ -87,22 +101,30 @@ public static class TableSamples
     public static void TableCellContent()
     {
         #region Sample: TableCellContent
-        var doc = new Document { Title = "Letterhead" };
+        var doc = new Document { Title = "Trips" };
         var section = doc.AddSection();
+        section.AddHeading("Trips from the harbour");
 
-        // A table without lines, to be filled row by row. For one row, AddSideBySide is simpler, and is no table to a screen reader.
         var table = section.AddTable();
-        table.Border = null;
-        table.AddColumn(80);
+        table.CellPadding = 8;
+        table.AddColumn(150);
         table.AddColumn();
+        table.AddColumn(140);
+        table.AddHeaderRow("Trip", "What you will see", "Prices");
 
         var row = table.AddRow();
-        var logo = PdfImage.FromFile("logo.png");
-        row[0].AddImage(logo, width: 60, altText: "Northwind Traders logo");
-        row[1].VerticalAlignment = VerticalAlignment.Center;
-        var name = row[1].AddParagraph("Northwind Traders");
-        name.TextStyle = new TextStyle { Bold = true, Size = 14 };
-        row[1].AddParagraph("12 Harbour Road, Springfield");
+        // A picture with a line of text beneath it.
+        row[0].AddImage(PdfImage.FromFile("photo.jpg"), width: 134, altText: "The harbour at sunrise");
+        row[0].AddParagraph("Two hours, from 6:30");
+        // Several paragraphs, and a list.
+        row[1].AddParagraph().AddBold("Sunrise on the water");
+        row[1].AddParagraph("We leave in the dark and are out in the bay when the sun comes up.");
+        foreach (string sight in new[] { "the old lighthouse", "seals on the sandbank" }) row[1].AddBullet(sight);
+        // A table in the cell.
+        var prices = row[2].AddTable();
+        prices.AddRow("Adults", "24.00");
+        prices.AddRow("Children", "12.00");
+        prices.AddRow("Families", "60.00");
 
         doc.Save("table-cells.pdf");
         #endregion
@@ -189,18 +211,22 @@ public static class TableSamples
     public static void LongTable()
     {
         #region Sample: LongTable
+        string[] customers = ["Fairhaven Boats", "Hillside Farm", "Tidewater Tours", "Mill Lane Bakery", "Old Town Books"];
+
         var doc = new Document { Title = "Order history" };
         var section = doc.AddSection();
+        section.AddHeading("Order history");
 
         var table = section.AddTable();
         table.AddColumn(60, TextAlignment.Right);
         table.AddColumn();
+        table.AddColumn(90, TextAlignment.Right);
         // The header row is shown again at the top of each page.
-        table.AddHeaderRow("Order", "Customer");
+        table.AddHeaderRow("Order", "Customer", "Amount");
 
         for (int order = 1; order <= 200; order++)
         {
-            table.AddRow(order.ToString(), $"Customer {order}");
+            table.AddRow(order.ToString(), customers[order * 7 % 5], $"{40 + order * 37 % 460}.00");
         }
 
         doc.Save("long-table.pdf");
@@ -210,6 +236,8 @@ public static class TableSamples
     public static void TableGroups()
     {
         #region Sample: TableGroups
+        string[] customers = ["Fairhaven Boats", "Hillside Farm", "Tidewater Tours", "Mill Lane Bakery", "Old Town Books"];
+
         var doc = new Document { Title = "Orders by region" };
         var section = doc.AddSection();
 
@@ -218,7 +246,7 @@ public static class TableSamples
         table.AddColumn(90, TextAlignment.Right);
         // Two header rows: a title across both columns, and the names of the columns.
         table.AddHeaderRow().AddCell("Orders by region", columnSpan: 2);
-        table.AddHeaderRow("Order", "Amount");
+        table.AddHeaderRow("Customer", "Amount");
 
         foreach (var (region, orders) in new[] { ("North", 26), ("East", 28), ("South", 10) })
         {
@@ -227,14 +255,17 @@ public static class TableSamples
             // The name of a group is never the last row of a page.
             name.KeepWithNext = true;
 
+            int sum = 0;
             for (int order = 1; order <= orders; order++)
             {
-                table.AddRow($"{region} {order}", "10.00");
+                int amount = 40 + order * 37 % 460;
+                sum += amount;
+                table.AddRow(customers[order * 7 % 5], $"{amount}.00");
             }
 
             // The last order stays with the total, so the total is never the first row of a page.
             table.Rows[^1].KeepWithNext = true;
-            table.AddRow($"Total {region}", $"{orders * 10}.00").TextStyle = new TextStyle { Bold = true };
+            table.AddRow($"Total {region}", $"{sum}.00").TextStyle = new TextStyle { Bold = true };
         }
 
         doc.Save("groups.pdf");
@@ -246,21 +277,24 @@ public static class TableSamples
         #region Sample: TableRowHeight
         var doc = new Document { Title = "Sign-in sheet" };
         var section = doc.AddSection();
+        section.AddHeading("Visitors, 12 March 2027");
 
         var table = section.AddTable();
         table.AddColumn(30, TextAlignment.Right);
         table.AddColumn();
         table.AddColumn(150);
+        table.AddHeaderRow("", "Name", "Signature");
 
         // Every row is exactly 24 points high, whatever is in it: the 21 rows take 504 points.
+        string[] expected = ["Rosa Winter", "Ben Okafor", "Eva Lindgren\nFriends of the Old Lighthouse", "Jules Fairhaven"];
         for (int line = 1; line <= 21; line++)
         {
-            var row = table.AddRow(line.ToString());
+            var row = table.AddRow(line.ToString(), line <= expected.Length ? expected[line - 1] : "");
             row.Height = 24;
         }
 
-        // Two lines need more than 24 points. The row keeps its height and the text is cut off.
-        table.Rows[2][1].AddParagraph("Ada Lovelace\nAnalytical Engines Ltd");
+        // Eva Lindgren's two lines need more than 24 points. The row keeps its height and the text is cut off.
+        section.AddParagraph("The second line of row 3 is cut off, because every row keeps its height.");
 
         doc.Save("sign-in.pdf");
 

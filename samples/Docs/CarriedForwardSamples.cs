@@ -9,7 +9,7 @@ public static class CarriedForwardSamples
         #region Sample: CarriedForward
         foreach (int count in new[] { 0, 1, 500 })
         {
-            Statement($"statement-{count}.pdf", Enumerable.Range(1, count).Select(n => ($"Payment {n}", 10.25m)).ToList());
+            Statement($"statement-{count}.pdf", Enumerable.Range(1, count).Select(n => ($"Payment {n}, invoice 2027-{n + 200}", 10m + n % 7 * 12.25m)).ToList());
         }
 
         static void Statement(string file, List<(string Text, decimal Amount)> payments)
@@ -52,8 +52,12 @@ public static class CarriedForwardSamples
     {
         #region Sample: CarriedForwardOverSeveralColumns
         var culture = CultureInfo.GetCultureInfo("en-US");
+        var sales = new[] { ("Entrance, adults", 12.50m), ("Entrance, families", 30.00m), ("Guided tour", 45.00m), ("Museum shop", 18.75m) };
+
         var doc = new Document { Title = "Journal" };
-        var table = doc.AddSection().AddTable();
+        var section = doc.AddSection();
+        section.AddHeading("Museum journal, March 2027");
+        var table = section.AddTable();
         table.AddColumn(70);
         table.AddColumn(60);
         table.AddColumn();
@@ -71,8 +75,9 @@ public static class CarriedForwardSamples
         decimal sum = 0;
         for (int number = 1; number <= 60; number++)
         {
-            sum += 12.50m;
-            var row = table.AddRow("1 March", number.ToString(culture), "Entrance fee", "12.50");
+            var (text, amount) = sales[number % sales.Length];
+            sum += amount;
+            var row = table.AddRow($"{(number + 3) / 4} March", number.ToString(culture), text, amount.ToString("N2", culture));
             row.CarriedValues.Add(sum.ToString("N2", culture));
         }
 

@@ -229,7 +229,7 @@ Console.WriteLine($"{opened.Pages.Count} page; the logo is {logo.PixelWidth} by 
 It prints:
 
 ```text output=NoSetup
-1 page; the logo is 240 by 120 pixels.
+1 page; the logo is 600 by 300 pixels.
 ```
 
 What every document of an application should have, such as one author or one language, goes in a

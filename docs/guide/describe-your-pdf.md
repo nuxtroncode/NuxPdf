@@ -248,7 +248,7 @@ You need not know the names of the fields: ask the assistant to list them first.
 ```csharp sample=FormFromAnObject
 using NuxPdf;
 
-var registration = new Registration(17, "Ada Lovelace", AcceptsRules: true, Team.South);
+var registration = new Registration(17, "Rosa Winter", AcceptsRules: true, Team.South);
 
 var pdf = PdfDocument.Open("form.pdf");
 var form = pdf.Form ?? throw new InvalidOperationException("form.pdf has no form.");

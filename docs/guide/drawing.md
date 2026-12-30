@@ -179,7 +179,7 @@ A width is always needed: there is no `DrawPage(page, x, y)`.
 using NuxPdf;
 
 // A letterhead under every page of a letter.
-var letter = PdfDocument.Open("a.pdf");
+var letter = PdfDocument.Open("our-letter.pdf");
 var paper = PdfDocument.Open("letterhead.pdf").Pages[0];
 foreach (var page in letter.Pages)
 {
