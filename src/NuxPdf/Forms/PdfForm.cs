@@ -1976,8 +1976,8 @@ public sealed class PdfFormField
     private const int LongestDrawn = 1_000_000, MostRows = 10_000;
     private static readonly string TooOften = PdfWarningLog.Say($"its text is long and shown in so many places that they come to more than {DrawnTexts.MostAgain:N0} characters, and {DrawnTexts.MoreForEachEntry:N0} for each field");
 
-    /// <summary>Whether it is a text field that is marked as one of several lines.</summary>
-    private bool HasSeveralLines => Type == PdfFieldType.Text && (Flags & 1 << 12) != 0;
+    /// <summary>Whether it is a text field that shows several lines. A password is not drawn, however the field is marked.</summary>
+    private bool HasSeveralLines => Type == PdfFieldType.Text && (Flags & (1 << 12 | 1 << 13)) == 1 << 12;
 
     private PdfRef? WriteAppearanceOf(PdfDictionary widget, out string? why, bool bare, ref Choice? read, bool builtIn, bool takeOver, bool setting)
     {

@@ -10,7 +10,7 @@ using static TestSupport;
 /// </summary>
 public static class ThaiInAFieldOfSeveralLinesTests
 {
-    private const int SeveralLines = 4096, RichText = 1 << 25;
+    private const int SeveralLines = 4096, RichText = 1 << 25, Password = 1 << 13;
     private const string Thai = "ที่ นา", Others = "田中 你好 한국";
 
     private static readonly PdfFontFamily Many = new(PdfFontFace.FromBytes(TestFonts.WithCharacters(TestFonts.BuiltIn("Arimo-Regular"), "Many", "0123456789 นาที่฿๑๒" + Others)));
@@ -74,6 +74,7 @@ public static class ThaiInAFieldOfSeveralLinesTests
     [InlineData(SeveralLines, "שָׁלוֹם", false)]
     [InlineData(SeveralLines, "ẹ̀kọ́", false)]
     [InlineData(SeveralLines, "฿ ๑๒", false)]
+    [InlineData(SeveralLines | Password, Thai, false)]   // nothing of it is drawn
     public static void OnlyThaiLettersInAFieldOfSeveralLinesAreToldOf(int flags, string value, bool told)
     {
         var doc = Open(flags);
