@@ -236,6 +236,65 @@ public static class ReadTextTests
             }
     }
 
+    /// <summary>Raised figures in many lines cut each into pieces, and are no sign of columns: a price stays whole, with its cents.</summary>
+    [Fact]
+    public static void RaisedFiguresInRunningTextMakeNoColumns()
+    {
+        var raised = new TextStyle { Superscript = true };
+        foreach (bool tagged in new[] { false, true })
+            foreach (string text in new[]
+            {
+                "word11 word12 word13 word14 word15 16.^99 17m^2|word18 19.^99 20.^99 21m^2 22m^2 23.^99 24.^99 25.^99 26m^2 27m^2 word28|word29 30m^2 word31|word32 33.^99 34.^99 35.^99 36m^2 word37 word38",
+                "11m^2 word12 13m^2 14m^2 15.^99 word16 17m^2 word18 19m^2|word20 21m^2 22.^99 23.^99 word24 25m^2 word26 27.^99 28m^2 29m^2|30.^99 31m^2 32m^2 33m^2 34m^2 word35 word36 word37",
+            })
+            {
+                var doc = new Document { Title = "Prices", Language = "en-GB", Tagged = tagged };
+                var section = doc.AddSection();
+                foreach (string line in text.Split('|'))
+                {
+                    var paragraph = section.AddParagraph("");
+                    foreach (string word in line.Split(' '))
+                    {
+                        string[] parts = word.Split('^');
+                        paragraph.AddText(parts[0]);
+                        if (parts.Length > 1) paragraph.AddText(parts[1], raised);
+                        paragraph.AddText(" ");
+                    }
+                }
+                Equal(text.Replace("^", "").Replace('|', '\n'), Read(doc).Text, $"tagged {tagged}");
+            }
+    }
+
+    /// <summary>Two short columns with raised cents beneath a paragraph with some stay columns, and the rows of a table with long cells stay rows.</summary>
+    [Fact]
+    public static void RaisedFiguresLeaveShortColumnsAndTablesAsTheyAre()
+    {
+        var raised = new TextStyle { Superscript = true };
+        void Prices(Paragraph paragraph, int from, int to)
+        {
+            for (int i = from; i <= to; i++) paragraph.AddText($"{(i > from ? " " : "")}{i},").AddText("99", raised);
+        }
+        static string All(int from, int to) => string.Join(' ', Enumerable.Range(from, to - from + 1).Select(i => $"{i},99"));
+        var doc = new Document { Title = "Prices", Language = "en-GB", Tagged = false };
+        var section = doc.AddSection();
+        Prices(section.AddParagraph(""), 10, 40);
+        var boxes = section.AddSideBySide();
+        Prices(boxes.AddBox().AddParagraph(""), 41, 54);
+        Prices(boxes.AddBox().AddParagraph(""), 55, 68);
+        Equal(string.Join(' ', All(10, 40), All(41, 54), All(55, 68)), Read(doc).Text.Replace('\n', ' '));
+
+        doc = new Document { Title = "Prices", Language = "en-GB", Tagged = false };
+        var table = doc.AddSection().AddTable();
+        for (int i = 1; i <= 2; i++)
+        {
+            var row = table.AddRow("", "Note that is as long as the text of the item beside it", "", "5 EUR");
+            row.Cells[0].AddParagraph("Item").AddText("2", raised).AddText(" with a text that is longer than its cell is wide");
+            Prices(row.Cells[2].AddParagraph(""), 10 + i, 10 + i);
+        }
+        var lines = Read(doc).Lines.Select(line => line.Text).ToList();
+        for (int i = 1; i <= 2; i++) True(lines.Exists(line => line.StartsWith("Item2 with", StringComparison.Ordinal) && line.Contains(" Note that", StringComparison.Ordinal) && line.EndsWith($" 1{i},99 5 EUR", StringComparison.Ordinal)), string.Join('|', lines));
+    }
+
     [Fact]
     public static void RaisedFiguresElsewhere()
     {

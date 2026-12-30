@@ -29,6 +29,10 @@ internal static class PageLines
             else for (int p = FirstPiece; p <= LastPiece; p++) for (int i = Pieces[p].From; i < Pieces[p].From + Pieces[p].Letters; i++) yield return Of[i];
         }
         public int Mark, Order, Count;
+        // The first of those that are one piece of a line but for being raised, such as a price with raised cents and what follows it, by its number.
+        public int Run;
+        // For such a piece as a whole: all of them.
+        public List<Chunk>? Parts;
         // How many of its characters the tags have no part in.
         public int Beside;
         public bool IsRight;
@@ -87,6 +91,7 @@ internal static class PageLines
         {
             double cos = Math.Cos(turn * Math.PI / 180), sin = Math.Sin(turn * Math.PI / 180);
             var chunks = Chunks(its, cos, sin);
+            FindRuns(chunks);
             foreach (var line in InOrder(chunks, tagOrder, isRight, work))
                 if (Read(line, cos, sin, tagOrder, isRight, work) is { } read) lines.Add(read);
         }
@@ -194,6 +199,66 @@ internal static class PageLines
         return true;
     }
 
+    // What is raised or lowered belongs to the text that it touches, and so does what goes on behind it on the same line.
+    private static void FindRuns(List<Chunk> chunks)
+    {
+        Chunk? text = null;
+        for (int i = 0; i < chunks.Count; i++)
+        {
+            var one = chunks[i];
+            one.Run = i;
+            if (i == 0) { text = one; continue; }
+            var last = chunks[i - 1];
+            double gap = one.U0 - last.U1;
+            if (IsRaisedAt(one, text!, gap)) one.Run = last.Run;
+            else
+            {
+                bool goesOn = last != text && Math.Abs(one.V - text!.V) <= text.Size * 0.05 && Math.Abs(one.Size - text.Size) <= text.Size * 0.1 && gap < text.Size * Apart && gap > text.Size * -0.3;
+                if (goesOn || last == text && IsRaisedAt(last, one, gap)) one.Run = last.Run;
+                text = one;
+            }
+        }
+    }
+
+    // Figures, or a letter or two as in 5th. Small text beside a large one is a text of its own.
+    private static bool IsRaisedAt(Chunk one, Chunk text, double gap)
+    {
+        if (one.Count > 5) return false;
+        for (int i = one.From; i < one.From + one.Letters; i++)
+            foreach (char c in one.Of[i].Text) if (!char.IsAsciiDigit(c) && !(one.Count <= 2 && char.IsLetter(c)) && c != ',') return false;
+        double middle = one.V - one.Size * 0.35;
+        return one.Size < text.Size * 0.85 && Math.Abs(gap) < text.Size * 0.3 && middle > text.V - text.Size * 0.95 && middle < text.V + text.Size * 0.2;
+    }
+
+    private static int Pieces(List<Chunk> all, int from, int to)
+    {
+        int count = 0;
+        for (int i = from; i < to && count < 6; i++) count += all[i].Parts?.Count ?? 1;
+        return count;
+    }
+
+    // Each run as one piece, with the place and size of its largest text. The same list where nothing is raised.
+    private static List<Chunk> Runs(List<Chunk> chunks)
+    {
+        var parts = new Dictionary<int, List<Chunk>>(chunks.Count);
+        foreach (var one in chunks)
+            if (parts.TryGetValue(one.Run, out var its)) its.Add(one);
+            else parts[one.Run] = [one];
+        if (parts.Count == chunks.Count) return chunks;
+        var runs = new List<Chunk>(parts.Count);
+        foreach (var its in parts.Values)
+        {
+            if (its.Count == 1) { runs.Add(its[0]); continue; }
+            var text = its.MaxBy(one => one.Size)!;
+            runs.Add(new Chunk
+            {
+                Of = text.Of, From = its.Min(one => one.From), Letters = its.Sum(one => one.Letters), Count = its.Sum(one => one.Count), Order = its.Min(one => one.Order),
+                U0 = its.Min(one => one.U0), U1 = its.Max(one => one.U1), V = text.V, Size = text.Size, Mark = text.Mark, Parts = its,
+            });
+        }
+        return runs;
+    }
+
     private static bool SameText(Chunk one, Chunk other)
     {
         if (one.Letters != other.Letters || one.Count != other.Count) return false;
@@ -274,7 +339,7 @@ internal static class PageLines
     private static void Region(List<Chunk> chunks, List<Line> to, int depth, ReadingWork work)
     {
         work.Take((chunks.Count <= 10_000 ? 400L : 40L) * chunks.Count);
-        if (chunks.Count is >= 6 and <= 10_000 && depth < 20 && Columns(chunks) is { } found)
+        if (chunks.Count is >= 6 and <= 10_000 && depth < 20 && WholeColumns(chunks) is { } found)
         {
             foreach (var part in found) if (part.Count > 0) Region(part, to, depth + 1, work);
             return;
@@ -291,6 +356,20 @@ internal static class PageLines
             }
             if (its is null) { to.Add(its = new()); its.Add(one); }
         }
+    }
+
+    // Raised figures break the lines of a text into pieces, and the spaces between those can look like the space between two columns, or hide it.
+    // So what tears a price from its cents is no answer: then each is one piece with what it touches.
+    private static List<Chunk>[]? WholeColumns(List<Chunk> chunks)
+    {
+        if (Columns(chunks) is not { } found) return null;
+        var of = new Dictionary<int, int>();
+        bool isTorn = false;
+        for (int i = 0; i < found.Length && !isTorn; i++)
+            foreach (var one in found[i])
+                if (!of.TryAdd(one.Run, i) && of[one.Run] != i) { isTorn = true; break; }
+        if (!isTorn) return found;
+        return Columns(Runs(chunks)) is { } whole ? Array.ConvertAll(whole, part => part.SelectMany(one => one.Parts ?? [one]).ToList()) : null;
     }
 
     // What is above two columns of running text, the left one, the right one and what is beneath them. Null when there are none.
@@ -316,7 +395,7 @@ internal static class PageLines
             for (int i = 0; i <= down.Count; i++)
             {
                 if (i < down.Count && !(down[i].U0 < edge && down[i].U1 > edge)) continue;
-                if (i - from >= 6)
+                if (Pieces(down, from, i) >= 6)
                 {
                     var (first, last, count) = Block(down, from, WithoutRows(down, from, i, edge), edge);
                     if (count > best.Letters) best = (first, last, edge, count);
@@ -361,7 +440,7 @@ internal static class PageLines
         for (int i = 1; i <= written.Count; i++)
         {
             if (i < written.Count && written[i].U0 < edge == written[start].U0 < edge) continue;
-            if (before >= 0 && i - before >= 6)
+            if (before >= 0 && Pieces(written, before, i) >= 6)
             {
                 double high = double.MaxValue, low = double.MinValue;
                 for (int k = before; k < i; k++) (high, low) = (Math.Min(high, written[k].V), Math.Max(low, written[k].V));
@@ -398,7 +477,9 @@ internal static class PageLines
             if (one.U0 < edge) { left += one.Count; if (one.V - leftV > one.Size * 0.5) leftRows++; leftV = one.V; leftFrom = Math.Min(leftFrom, one.V); }
             else { right += one.Count; if (one.V - rightV > one.Size * 0.5) rightRows++; rightV = one.V; rightFrom = Math.Min(rightFrom, one.V); }
         }
-        if (leftRows < 3 || rightRows < 3 || left < leftRows * RunningText || right < rightRows * RunningText) return 0;
+        // With raised figures in it two lines are enough, where the file has all of one side before the other.
+        bool isShort = leftRows < 3 || rightRows < 3;
+        if (isShort && (leftRows < 2 || rightRows < 2 || down.FindIndex(from, to - from, one => one.Parts is not null) < 0) || left < leftRows * RunningText || right < rightRows * RunningText) return 0;
         if (Math.Min(leftV, rightV) - Math.Max(leftFrom, rightFrom) < 0.4 * Math.Min(leftV - leftFrom, rightV - rightFrom)) return 0;
         // A table is written row by row, and columns one after the other.
         int changes = 0;
@@ -409,7 +490,7 @@ internal static class PageLines
             if (before is { } was && was != side) changes++;
             before = side;
         }
-        return changes <= mostChanges ? left + right : 0;
+        return changes <= (isShort ? 1 : mostChanges) ? left + right : 0;
     }
 
     private static bool IsRightToLeft(ShownLetter one) => one.Text.Length > 0 && one.Text[0] >= '\u0590' && PdfDocument.IsRightToLeft(char.IsSurrogatePair(one.Text, 0) ? char.ConvertToUtf32(one.Text[0], one.Text[1]) : one.Text[0]);
