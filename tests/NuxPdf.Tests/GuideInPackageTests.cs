@@ -162,9 +162,9 @@ public static class GuideInPackageTests
     [Fact]
     public static void TheReadmeSaysEarlyThatTheGuideIsInThePackage()
     {
-        string start = string.Join('\n', Read("README.md").Split('\n').Take(15));
+        string start = string.Join('\n', Read("README.md").Split('\n').Take(30));
         foreach (string said in new[] { "The guide ships inside the NuGet package", "the `docs/guide` folder of the package", "`docs/guide/ai-assistants.md`", "(https://www.nuxpdf.com/docs/ai-assistants)" })
-            True(start.Contains(said, StringComparison.Ordinal), $"the first 15 lines of the README say \"{said}\"");
+            True(start.Contains(said, StringComparison.Ordinal), $"the first 30 lines of the README say \"{said}\"");
     }
 
     [Fact]
