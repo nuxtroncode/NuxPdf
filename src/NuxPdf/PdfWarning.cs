@@ -64,6 +64,7 @@ public enum PdfWarningKind
     /// and that none of the fields that came names: it was left out of the form of this document.
     /// Or the list of an object stream gives a place for an object where, by the objects of the stream, it does not start,
     /// or a place that it gives for another object too: neither of the two is used then.
+    /// Or the text of a page was read, and the page shows some in a font that its resources do not have: each such character is given as U+FFFD (�).
     /// </summary>
     ObjectUnreadable = 4,
     /// <summary>

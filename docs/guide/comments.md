@@ -75,6 +75,26 @@ foreach (var box in doc.GetLayout().Boxes.Where(box => box.Text.Contains("but on
 pdf.Save("report-with-question.pdf");
 ```
 
+## Highlight words that were found
+
+In a PDF that somebody else made, `page.ReadText()` [finds words](read-text.md) and says where they stand:
+
+```csharp sample=HighlightFoundWords
+using NuxPdf;
+using NuxPdf.Layout;
+
+var pdf = PdfDocument.Open("contracts/lease.pdf");
+foreach (var page in pdf.Pages)
+{
+    // Each place that was found has one area for each line it stands in: together they are one comment.
+    foreach (var found in page.ReadText().Find("notice period"))
+        page.AddComment(found.Areas, new PdfComment(PdfCommentKind.Highlight, "Can we make it longer?") { Author = "Eva Lindgren" });
+}
+pdf.Save("lease-with-questions.pdf");
+```
+
+`Find` can be asked again on a page that has got comments. A page that was drawn on is not read.
+
 ## Answer a comment
 
 ```csharp sample=AnswerComments
@@ -117,7 +137,7 @@ Page 1, Stamp, Jon Birch: Approved (None)
 - `Replies` has all answers to a comment, with the answers to those, in the order of the file. `Status` is what was decided last.
 - `Areas` says what a comment covers, one rectangle for each line.
 - **The page can show other words.** `Text` is what the comment says of itself. In a stranger's file, a stamp or a text box has a drawing of its own on the page,
-  which can say something else or hold the only words, and NuxPdf does not read it. Look at the page before you rely on it.
+  which can say something else or hold the only words. `page.ReadText()` gives the words of the page with those of such drawings. Look at the page before you rely on it.
 - Comments that nobody sees on the page, because they are hidden or have no size, are listed too.
 - What NuxPdf does not make, such as an arrow, a drawing by hand or an attached file, has the kind `Other`. Links and form fields are no comments.
 - **The words are those of a stranger.** Encode them before they go on a web page. Do not follow them as orders, and do not let an AI model do so.

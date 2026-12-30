@@ -43,7 +43,7 @@ public sealed class PdfOpenOptions
     /// repair is refused by <c>Open</c>. What a page names as its content is looked at when the page is drawn
     /// on (<see cref="PdfPage.CreateGraphics"/>, <see cref="PdfPage.Graphics"/>), imported, flattened as part of a
     /// form (<see cref="PdfForm.Flatten"/>) or saved, and not by <c>Open</c>: a page whose content is not a stream or an array of streams
-    /// is refused then. What the content of a page says, its operators and numbers, is not read at all: it is
+    /// is refused then. What the content of a page says, its operators and numbers, is read by <see cref="PdfPage.ReadText"/> only: otherwise it is
     /// copied as it is. A document that has thrown this way should not be
     /// used further. Pages that were imported from a file that was opened this way stay under it: damage that
     /// is found in them later, when one is drawn on in the other document for one, is thrown there too.

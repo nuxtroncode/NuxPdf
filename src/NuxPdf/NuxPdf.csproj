@@ -30,13 +30,15 @@
     <None Include="../../docs/guide/*.md" Pack="true" PackagePath="docs/guide/" />
     <None Include="../../docs/package/AGENTS.md" Pack="true" PackagePath="/" />
     <None Include="../../docs/package/skills/nuxpdf/SKILL.md" Pack="true" PackagePath="skills/nuxpdf/" />
-    <!-- The assembly holds character widths taken from Adobe's font metrics and tables made from Unicode's data.
-         The terms of both ask that the copyright notice stays with them. -->
+    <!-- The assembly holds character widths taken from Adobe's font metrics, and tables made from Unicode's data and
+         from Adobe's data on glyphs. The terms of all ask that the copyright notice stays with them. -->
     <None Include="../../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="/" />
     <!-- Inside the assembly too, with the MIT licence: a program is shipped with NuxPdf.dll and not with the
          package, and so the notices go along by themselves. -->
     <EmbeddedResource Include="../../LICENSE" LogicalName="LICENSE" />
     <EmbeddedResource Include="../../THIRD-PARTY-NOTICES.md" LogicalName="THIRD-PARTY-NOTICES.md" />
+    <!-- For page.ReadText(), made by tools/gen_reading_tables.py. -->
+    <EmbeddedResource Include="Reading/Tables/*.bin" LogicalName="NuxPdf.Reading.%(Filename)%(Extension)" />
     <!-- The built-in font files. Packed as a dependency, so installing NuxPdf brings them. -->
     <ProjectReference Include="../NuxPdf.Fonts/NuxPdf.Fonts.csproj" />
   </ItemGroup>

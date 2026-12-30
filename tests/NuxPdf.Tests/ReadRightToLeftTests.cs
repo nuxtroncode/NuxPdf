@@ -1,0 +1,113 @@
+using NuxPdf;
+using NuxPdf.Layout;
+using Xunit;
+using static TestSupport;
+
+/// <summary>NUXPDF-260. Text with Hebrew that NuxPdf wrote comes back in the order in which it is read, from a file with tags and from one without.</summary>
+public static class ReadRightToLeftTests
+{
+    private static PdfPageText Back(string text, string language, bool tagged, Action<Document>? change = null)
+    {
+        var doc = new Document { Title = "Test", Language = language, Tagged = tagged };
+        change?.Invoke(doc);
+        doc.AddSection().AddParagraph(text);
+        return PdfDocument.Open(doc.Render().ToArray()).Pages[0].ReadText();
+    }
+
+    [Theory]
+    [InlineData("Order הזמנה 55 (דחוף) ready")]
+    [InlineData("המחיר הוא 1,250.50 ₪ בלבד.")]
+    [InlineData("טלפון: 03-1234567, נא להתקשר")]
+    [InlineData("20% הנחה (עד 31/12)")]
+    [InlineData("-5% או +3 ₪?")]
+    [InlineData("שלום \"עולם\" [א] <ב> {ג} «ד»")]
+    [InlineData("רחוב הרצל 12/3, תל אביב 61000")]
+    [InlineData("מס' 7: a.b@c.com")]
+    [InlineData("חברת ABC Ltd. בע\"מ, 2026")]
+    [InlineData("The word שלום means peace.")]
+    [InlineData("בְּרֵאשִׁית בָּרָא אֱלֹהִים")]
+    [InlineData("שָׁלוֹם, 5 (חֲמִשָּׁה) ok")]
+    public static void WhatNuxPdfWroteIsReadInItsOrder(string text)
+    {
+        foreach (string language in new[] { "he-IL", "en-GB" })
+            foreach (bool tagged in new[] { true, false })
+            {
+                var read = Back(text, language, tagged);
+                // The letters with their points as Unicode puts them together.
+                string expected = text.Normalize();
+                True(read.Lines.Count == 1 && read.Text == expected, $"{language}, tagged {tagged}: '{read.Text}' and not '{expected}'");
+                Equal(1, read.Find(text).Count);
+                // Each word stands where it is seen, and the first word of a text from the right begins at the right.
+                True(read.Lines[0].Words.All(word => word.Area.Width > 1 && word.Area.X >= 70 && word.Area.Right <= 525), "Places");
+            }
+    }
+
+    /// <summary>The words between Latin words and numbers have no line of their own: the tags have a piece for each.</summary>
+    [Fact]
+    public static void AMixedLineOfATaggedFileIsOneLine()
+    {
+        foreach (string text in new[] { "הזמנה 123 abc מאושרת", "1,250.50 20% Order (Ltd.) צ'ק \"7%\"!", "5 03-1234567 C# (שלום) 7%" })
+            foreach (string language in new[] { "he-IL", "en-GB" }) Equal(text, Back(text, language, true).Text);
+    }
+
+    /// <summary>Without tags the page looks the same for "123 abc" and "abc 123" in Hebrew. All words are there, on one line, and Find has each.</summary>
+    [Fact]
+    public static void WhatLooksTheSameComesInOneOfItsOrders()
+    {
+        var read = Back("הזמנה 123 abc מאושרת", "he-IL", false);
+        Assert.Contains(read.Text, new[] { "הזמנה 123 abc מאושרת", "הזמנה abc 123 מאושרת" });
+    }
+
+    [Fact]
+    public static void ThePlaceOfAFoundWordIsWhereItStands()
+    {
+        var read = Back("הזמנה 55 (דחוף)", "he-IL", false);
+        PdfRect order = read.Find("הזמנה").Single().Areas.Single(), number = read.Find("55").Single().Areas.Single(), urgent = read.Find("(דחוף)").Single().Areas.Single(), bracket = read.Find("(").Single().Areas.Single();
+        True(order.X > number.Right && number.X > urgent.Right, "From right to left");
+        // The bracket that opens is the one at the right.
+        Near(urgent.Right, bracket.Right, "The bracket:");
+        True(bracket.Width < 6, "One letter");
+    }
+
+    [Fact]
+    public static void ATableOfNumbersInHebrewIsReadFromTheRight()
+    {
+        foreach (bool tagged in new[] { true, false })
+        {
+            var doc = new Document { Title = "Test", Language = "he-IL", Tagged = tagged };
+            var table = doc.AddSection().AddTable();
+            for (int i = 0; i < 3; i++) table.AddColumn();
+            table.AddHeaderRow("שם", "מחיר", "כמות");
+            table.AddRow("10", "20", "30");
+            // Which way Latin words alone run, only the tags know.
+            if (tagged) table.AddRow("Bell", "₪7", "Red one");
+            Equal("שם מחיר כמות\n10 20 30" + (tagged ? "\nBell ₪7 Red one" : ""), PdfDocument.Open(doc.Render().ToArray()).Pages[0].ReadText().Text);
+        }
+    }
+
+    /// <summary>Numbers with a space between them can be one number, so only the cells of a table are taken from the right, and what the file marks as written so.</summary>
+    [Fact]
+    public static void ALineOfNumbersIsTurnedOnlyWhereSomethingSaysSo()
+    {
+        foreach (bool tagged in new[] { true, false })
+            foreach (string text in new[] { "12 34 56", "03 123 4567", "(5) 10%" }) Equal(text, Back(text, "he-IL", tagged).Text);
+        PdfPageText Other(string content) => PdfDocument.Open(ReadTextOfOtherFilesTests.File($"BT /F 12 Tf 72 700 Td {content} ET", catalog: "/Lang (he)")).Pages[0].ReadText();
+        Equal("12 34 56", Other("(12 34 56) Tj").Text);
+        Equal("12 34 56", Other("(12) Tj 20 0 Td (34) Tj 20 0 Td (56) Tj").Text);
+        Equal("56 34 12", Other("/ReversedChars BMC (12 34 56) Tj EMC").Text);
+        Equal("12 34", Other("/ReversedChars <<>> BDC EMC (12 34) Tj").Text);
+        Equal("56 34 12", Other("/ReversedChars <<>> BDC (12 34 56) Tj EMC").Text);
+        // A letter among them is no row of numbers alone.
+        Equal("12 34 a", Other("(12) Tj 100 0 Td (34) Tj 100 0 Td (a) Tj").Text);
+        Equal("56 34 12", Other("(12) Tj 100 0 Td (34) Tj 100 0 Td (56) Tj").Text);
+        // What follows the mark is not in it.
+        Equal("12 34", Other("/ReversedChars BMC EMC (12 34) Tj").Text);
+    }
+
+    [Fact]
+    public static void LongParagraphsComeBackWhole()
+    {
+        string text = string.Join(' ', Enumerable.Range(1, 60).Select(i => i % 7 == 0 ? $"({i}%)" : i % 5 == 0 ? "דחוף," : "הַזְמָנָה"));
+        foreach (bool tagged in new[] { true, false }) Equal(text.Normalize(), Back(text, "he-IL", tagged).Text.Replace('\n', ' '));
+    }
+}

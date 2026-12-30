@@ -16,6 +16,9 @@ src/NuxPdf.Fonts.MoreLanguages/fonts/licenses/*.txt text eol=lf
 
 # The hyphenation patterns are compressed whole files. Their notices are compared with them, and the licence is embedded.
 *.gz binary
+
+# Packed tables for reading text.
+src/NuxPdf/Reading/Tables/*.bin binary
 src/NuxPdf.Hyphenation/patterns/licenses/*.txt text eol=lf
 src/NuxPdf.Hyphenation/LICENSE text eol=lf
 

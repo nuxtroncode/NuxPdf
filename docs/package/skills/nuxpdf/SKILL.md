@@ -1,6 +1,6 @@
 ---
 name: nuxpdf
-description: Make or change PDF files in C# with the NuGet package NuxPdf, such as a price list, invoice, report, letter, labels or a form, and merge, stamp, fill in or protect existing PDFs. Use when the user wants a PDF and a project here references NuxPdf. Not for turning HTML into PDF or for reading the text of a PDF.
+description: Make or change PDF files in C# with the NuGet package NuxPdf, such as a price list, invoice, report, letter, labels or a form, and merge, stamp, fill in, protect or read the text of existing PDFs. Use when the user wants a PDF and a project here references NuxPdf. Not for turning HTML into PDF or for reading scanned pages.
 license: MIT
 ---
 
