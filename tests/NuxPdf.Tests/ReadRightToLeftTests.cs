@@ -160,6 +160,39 @@ public static class ReadRightToLeftTests
         }
     }
 
+    /// <summary>Hebrew is drawn in pieces. The space between two of them is not the one between two columns, which other text on the page has.</summary>
+    [Theory]
+    [InlineData("הזמנה מחיר שולחן כיסא תודה רבה שלום עולם לקוח חשבון")]
+    [InlineData("הַזְמָנָה מְחִיר שֻׁלְחָן כִּסֵּא תּוֹדָה רַבָּה שָׁלוֹם עוֹלָם")]
+    public static void ALineOverTheWholePageStaysWholeBeneathColumns(string words)
+    {
+        string[] all = words.Split(' ');
+        var random = new Random(260);
+        string Some(int count) => string.Join(' ', Enumerable.Range(0, count).Select(_ => all[random.Next(all.Length)]));
+        foreach (bool columns in new[] { true, false })
+            foreach (int bold in new[] { 1, 2, 100 })
+            {
+                var doc = new Document { Title = "Test", Language = "he", Tagged = false };
+                var section = doc.AddSection();
+                string left = Some(columns ? 60 : 25), right = Some(25), whole = Some(20);
+                if (columns) section.AddColumns(2).AddParagraph(left);
+                else
+                {
+                    var boxes = section.AddSideBySide();
+                    boxes.AddBox().AddParagraph(left);
+                    boxes.AddBox().AddParagraph(right);
+                }
+                var paragraph = section.AddParagraph("");
+                foreach (var (word, i) in whole.Split(' ').Select((word, i) => (word, i)))
+                {
+                    if (i > 0) paragraph.AddText(" ");
+                    if (i % bold == bold - 1) paragraph.AddBold(word); else paragraph.AddText(word);
+                }
+                string text = RoundTrip(doc.Render()).Pages[0].ReadText().Text.Replace('\n', ' ');
+                True(text.EndsWith(whole.Normalize(), StringComparison.Ordinal), $"columns {columns}, bold {bold}: {whole} in {text}");
+            }
+    }
+
     [Fact]
     public static void LongParagraphsComeBackWhole()
     {

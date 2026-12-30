@@ -20,11 +20,20 @@ internal static class PageLines
         public double U0, U1, V, Size;
         // For text that is drawn twice: the one before with the same letters, or -1.
         public int Before = -1;
-        public IEnumerable<ShownLetter> All() { for (int i = From; i < From + Letters; i++) yield return Of[i]; }
+        // Where chunks were put together: all that there were, without the spaces around each, and which of them this one has.
+        public (int From, int Letters)[]? Pieces;
+        public int FirstPiece, LastPiece;
+        public IEnumerable<ShownLetter> All()
+        {
+            if (Pieces is null) { for (int i = From; i < From + Letters; i++) yield return Of[i]; }
+            else for (int p = FirstPiece; p <= LastPiece; p++) for (int i = Pieces[p].From; i < Pieces[p].From + Pieces[p].Letters; i++) yield return Of[i];
+        }
         public int Mark, Order, Count;
         // How many of its characters the tags have no part in.
         public int Beside;
         public bool IsRight;
+        // Whether it has marks alone, such as the points of Hebrew.
+        public bool IsMarks;
     }
 
     private sealed class Line
@@ -107,7 +116,7 @@ internal static class PageLines
             if (first > last) return;
             double u0 = double.MaxValue, u1 = double.MinValue;
             int count = 0, beside = 0;
-            bool right = false;
+            bool right = false, marks = true;
             var hash = new HashCode();
             for (int i = first; i <= last; i++)
             {
@@ -117,9 +126,10 @@ internal static class PageLines
                 count += one.Text.Length;
                 if (one.IsBeside) beside += one.Text.Length;
                 right |= IsRightToLeft(one);
+                marks &= IsMark(one.Text);
                 hash.Add(one.Text);
             }
-            var chunk = new Chunk { Of = letters, From = first, Letters = last - first + 1, U0 = u0, U1 = u1, V = v, Size = size, Mark = mark, Order = letters[first].Order, Count = count, Beside = beside, IsRight = right };
+            var chunk = new Chunk { Of = letters, From = first, Letters = last - first + 1, U0 = u0, U1 = u1, V = v, Size = size, Mark = mark, Order = letters[first].Order, Count = count, Beside = beside, IsRight = right, IsMarks = marks };
             // Bold text and shadows that are made by drawing the same twice, a little beside.
             int key = hash.ToHashCode();
             if (known.TryGetValue(key, out int same))
@@ -140,7 +150,48 @@ internal static class PageLines
             nextU = one.NextX * cos + one.NextY * sin;
         }
         if (start < letters.Count) Close(letters.Count);
+        return all.Exists(one => one.IsRight) ? Joined(all) : all;
+    }
+
+    // Hebrew is drawn in pieces that go back to the left, or from the left in pieces of one style, with the points of the letters in between. What touches is one text:
+    // or a line over the whole page would seem to have room for the space between two columns.
+    private static List<Chunk> Joined(List<Chunk> chunks)
+    {
+        var all = new List<Chunk>(chunks.Count);
+        var pieces = chunks.Select(one => (one.From, one.Letters)).ToArray();
+        for (int i = 0; i < chunks.Count; i++)
+        {
+            (chunks[i].Pieces, chunks[i].FirstPiece, chunks[i].LastPiece) = (pieces, i, i);
+            all.Add(chunks[i]);
+            // The first part of a word can be too far from the word before it, and touches it with its last part.
+            while (all.Count > 1 && Joins(all[^2], all[^1])) all.RemoveAt(all.Count - 1);
+        }
         return all;
+    }
+
+    // Adds a chunk to the one that the file draws before it, where they touch.
+    private static bool Joins(Chunk last, Chunk one)
+    {
+        if (last.Mark != one.Mark || !(last.IsRight || one.IsRight)) return false;
+        bool marks = one.IsMarks || last.IsMarks;
+        double em = Math.Max(one.Size, last.Size), across = Math.Abs(one.V - last.V), gap = Math.Max(one.U0 - last.U1, last.U0 - one.U1);
+        if (Math.Abs(one.Size - last.Size) > em * 0.1 || across > em * (marks ? 1 : 0.05) || gap > em * (marks ? 0.3 : Apart) || !FollowsWithSpaces(last, one)) return false;
+        // The baseline is that of the letters.
+        if (last.IsMarks) (last.V, last.Size) = (one.V, one.Size);
+        last.LastPiece = one.LastPiece;
+        last.Letters = one.From + one.Letters - last.From;
+        (last.U0, last.U1) = (Math.Min(last.U0, one.U0), Math.Max(last.U1, one.U1));
+        (last.Order, last.Count, last.Beside) = (Math.Min(last.Order, one.Order), last.Count + one.Count, last.Beside + one.Beside);
+        (last.IsRight, last.IsMarks) = (true, last.IsMarks && one.IsMarks);
+        return true;
+    }
+
+    // Whether nothing but spaces was left out between the two, as text that is drawn twice is.
+    private static bool FollowsWithSpaces(Chunk one, Chunk next)
+    {
+        if (next.From - one.From - one.Letters > 100) return false;
+        for (int i = one.From + one.Letters; i < next.From; i++) if (!string.IsNullOrWhiteSpace(one.Of[i].Text)) return false;
+        return true;
     }
 
     private static bool SameText(Chunk one, Chunk other)
