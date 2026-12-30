@@ -26,6 +26,15 @@ internal static class RightToLeftLine
     /// <param name="work">What this takes is counted there.</param>
     public static List<List<Unit>> Logical(List<List<Unit>> words, HashSet<int> notes, bool isRight, ReadingWork work)
     {
+        // Without tags, the sign of a list at the left stands before a text of its own: in a line from the right it would stand at the right, and with its point in front.
+        // Two of them are cells of a table.
+        if (!isRight && words.Count > 1 && !notes.Contains(0) && !notes.Contains(1) && IsSignOfAList(words[0], words[1][0]) && !(words.Count > 2 && IsSignOfAList(words[1], words[2][0])))
+            return [words[0], .. OneText(words.GetRange(1, words.Count - 1), notes.Select(i => i - 1).ToHashSet(), isRight, work)];
+        return OneText(words, notes, isRight, work);
+    }
+
+    private static List<List<Unit>> OneText(List<List<Unit>> words, HashSet<int> notes, bool isRight, ReadingWork work)
+    {
         var units = new List<Unit>();
         for (int i = 0; i < words.Count; i++)
         {
@@ -46,6 +55,15 @@ internal static class RightToLeftLine
         }
         if (read[^1].Count == 0) read.RemoveAt(read.Count - 1);
         return notes.Count == 0 ? read : WithNotes(read, words, notes);
+    }
+
+    private static bool IsSignOfAList(List<Unit> word, Unit next)
+    {
+        if (word.Count > 4 || word[0].Tag >= 0 || word.Exists(one => one.Text.Length != 1)) return false;
+        if (word.Count == 1) return word[0].Text[0] is '\u2022' or '\u25E6' or '\u25AA' or '\u25AB' or '\u25CF' or '\u25CB' or '\u25A0' or '\u25A1' or '\u2023' or '\u00B7';
+        for (int i = 0; i < word.Count - 1; i++) if (!char.IsAsciiDigit(word[i].Text[0])) return false;
+        // A bracket is turned in a line from the right, and "(5" at the end of one looks like "5)": there the gap has to be that of a list.
+        return word[^1].Text[0] == '.' || word[^1].Text[0] == ')' && next.Area.X - word[^1].Area.Right > next.Area.Height * 0.7;
     }
 
     private static List<List<Unit>> WithNotes(List<List<Unit>> read, List<List<Unit>> words, HashSet<int> notes)
