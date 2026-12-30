@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Runtime.ExceptionServices;
 using System.Text;
 using static NuxPdf.PdfWarningLog;
 
@@ -39,7 +40,40 @@ internal sealed partial class SvgReader
     }
 
     /// <exception cref="PdfNotSupportedException">The file is no SVG picture, is damaged or is beyond a limit.</exception>
-    public static SvgPicture Read(byte[] data, PdfImageOptions options) => new SvgReader(new SvgFile(data), options).Read();
+    /// <remarks>
+    /// What is counted decides whether a picture is taken, and never how much stack the thread of the caller has: that differs from thread to thread, and for one thread
+    /// from run to run, as code that .NET has compiled anew takes less of it. Where it is too little, the picture is read once more on a thread that has enough for all that
+    /// the limits let through.
+    /// </remarks>
+    public static SvgPicture Read(byte[] data, PdfImageOptions options)
+    {
+        try { return ReadHere(data, options); }
+        catch (SvgFile.NoRoomException tooLittle)
+        {
+            if (OperatingSystem.IsBrowser()) throw tooLittle.ForTheCaller();
+            SvgPicture? picture = null;
+            ExceptionDispatchInfo? wrong = null;
+            try
+            {
+                var thread = new Thread(() =>
+                {
+                    try { picture = ReadHere(data, options); }
+                    catch (SvgFile.NoRoomException e) { wrong = ExceptionDispatchInfo.Capture(e.ForTheCaller()); }
+                    catch (Exception e) { wrong = ExceptionDispatchInfo.Capture(e); }
+                }, StackOfItsOwn) { IsBackground = true, Name = "NuxPdf SVG" };
+                thread.Start();
+                thread.Join();
+            }
+            catch (Exception e) when (e is PlatformNotSupportedException or ThreadStartException or OutOfMemoryException) { throw tooLittle.ForTheCaller(); }
+            wrong?.Throw();
+            return picture!;
+        }
+    }
+
+    /// <summary>Eight times the 512 KB that were enough for the deepest pictures that the limits let through, measured with the slowest code that .NET makes.</summary>
+    internal const int StackOfItsOwn = 4 * 1024 * 1024;
+
+    private static SvgPicture ReadHere(byte[] data, PdfImageOptions options) => new SvgReader(new SvgFile(data), options).Read();
 
     private SvgPicture Read()
     {
