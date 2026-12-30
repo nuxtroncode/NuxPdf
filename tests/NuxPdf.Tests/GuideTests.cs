@@ -1985,7 +1985,7 @@ public static class GuideTests
 
     /// <summary>Text that a reader that is not NuxPdf must find in what the samples made.</summary>
     [Theory]
-    [InlineData("hello.pdf", null, "Hello, PDF", "Made with NuxPdf.", "Widgets 42")]
+    [InlineData("hello.pdf", null, "Hello, PDF", "Made with NuxPdf.", "Visitors this week", "Sat 340")]
     [InlineData("borders.pdf", null, "Ask us about anything that is not clear.", "Signature")]
     [InlineData("lists-and-links.pdf", 1, "which is on page 2.")]
     [InlineData("footnotes.pdf", null, "Net revenue rose to 59.8 million", "Work began in March.")]

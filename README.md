@@ -67,11 +67,16 @@ var section = doc.AddSection();
 section.AddHeading("Hello, PDF");
 section.AddParagraph().AddText("Made with ").AddBold("NuxPdf").AddText(".");
 
+var visitors = new Dictionary<string, int>
+{
+    ["Mon"] = 120, ["Tue"] = 145, ["Wed"] = 160, ["Thu"] = 152,
+    ["Fri"] = 210, ["Sat"] = 340, ["Sun"] = 305,
+};
+section.AddBarChart("Visitors this week", visitors, day => day.Key, day => day.Value);
+
 var table = section.AddTable();
-table.AddColumn();
-table.AddColumn(80, TextAlignment.Right);
-table.AddHeaderRow("Item", "Total");
-table.AddRow("Widgets", "42");
+table.AddHeaderRow("Day", "Visitors");
+foreach (var (day, count) in visitors) table.AddRow(day, $"{count}");
 
 doc.Save("hello.pdf");
 ```
