@@ -1152,6 +1152,7 @@ NuxPdf.Signing.PdfSignatureChecker.Password: string? { get; set; }
 NuxPdf.Signing.PdfSignatureChecker.TimestampRoots: X509Certificate2Collection { get; }
 NuxPdf.Signing.PdfSignatureChecker.new(X509Certificate2Collection trustedRoots)
 NuxPdf.Signing.PdfSignatureChecker: sealed class, in NuxPdf.Signing
+NuxPdf.Signing.PdfSignatureReport.Notes: IReadOnlyList<string> { get; }
 NuxPdf.Signing.PdfSignatureReport.Problems: IReadOnlyList<string> { get; }
 NuxPdf.Signing.PdfSignatureReport.Signatures: IReadOnlyList<PdfCheckedSignature> { get; }
 NuxPdf.Signing.PdfSignatureReport: sealed class, in NuxPdf.Signing

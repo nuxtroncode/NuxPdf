@@ -185,8 +185,28 @@ internal sealed class RevisionComparison
             else if (key == "Kids") continue;   // paired one by one
             // The order of the tab key, which a new field or comment asks for in a document with tags.
             else if (key == "Tabs" && Adds(b) && b.GetName(key) == "S") continue;
+            else if (UnknownInTheTree(a, b, key)) continue;
             else Differs(a.GetArray("Kids") is null ? "What a page shows, or how" : "The list of the pages");
         }
+    }
+
+    // What the format gives a meaning in a page, in the tree of the pages, in a stream or in the catalog. Most of it means nothing in the tree, and none of it is let pass there.
+    private static readonly HashSet<string> Known = ["Type", "Subtype", "Parent", "Kids", "Count", "LastModified", "Resources", "MediaBox", "CropBox", "BleedBox", "TrimBox", "ArtBox", "BoxColorInfo", "Contents",
+        "Rotate", "Group", "Thumb", "B", "Dur", "Trans", "Annots", "AA", "A", "Metadata", "PieceInfo", "StructParent", "StructParents", "ID", "PZ", "SeparationInfo", "Tabs", "TemplateInstantiated", "PresSteps",
+        "UserUnit", "VP", "AF", "OutputIntents", "DPart", "Length", "Filter", "DecodeParms", "F", "FFilter", "FDecodeParms", "DL", "Names", "Nums", "Limits", "Dests", "Pages", "PageLabels", "PageMode", "PageLayout",
+        "ViewerPreferences", "Outlines", "Threads", "OpenAction", "URI", "S", "JS", "AcroForm", "StructTreeRoot", "MarkInfo", "Lang", "SpiderInfo", "Version", "Extensions", "Legal", "Perms", "Requirements",
+        "Collection", "NeedsRendering", "DSS", "OC", "OCProperties", "Prev", "Next", "First", "Last", "Root", "Size"];
+
+    /// <summary>
+    /// Whether a key in the tree of the pages means nothing to the format, and its value can lead nowhere: a short text or a number that stands there itself. Some programs leave
+    /// their version there.
+    /// </summary>
+    private static bool UnknownInTheTree(PdfDictionary a, PdfDictionary b, string key)
+    {
+        return !Known.Contains(key) && Node(a) && Node(b) && Plain(a[key]) && Plain(b[key]);
+
+        static bool Node(PdfDictionary one) => one.GetName("Type") == "Pages" && one.GetArray("Kids") is not null;
+        static bool Plain(PdfObject? value) => value is null or PdfNumber or PdfString { Bytes.Length: <= 100 };
     }
 
     /// <summary>Whether a new signature field or a new comment lies on a page.</summary>

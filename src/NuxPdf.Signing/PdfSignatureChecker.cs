@@ -26,7 +26,7 @@ public sealed class PdfSignatureChecker
     private PdfSignatureChanges _accepted = PdfSignatureChanges.Signatures | PdfSignatureChanges.Proofs;
 
     /// <summary>A checker that trusts the issuers you name.</summary>
-    /// <param name="trustedRoots">The certificates of the issuers at the top (roots) whose word you take for who signed. With none of them no signature is trusted.</param>
+    /// <param name="trustedRoots">The certificates of the issuers at the top (roots) whose word you take for who signed. With none of them no signature is trusted. Give the certificates of issuers in the middle with them where files lack those: they help to find the way to a root, and are trusted for nothing else.</param>
     public PdfSignatureChecker(X509Certificate2Collection trustedRoots)
     {
         ArgumentNullException.ThrowIfNull(trustedRoots);
@@ -37,7 +37,7 @@ public sealed class PdfSignatureChecker
 
     internal X509Certificate2Collection TrustedRoots { get; }
 
-    /// <summary>The roots of the time stamp servers whose clock you trust. With none of them no time is proven.</summary>
+    /// <summary>The roots of the time stamp servers whose clock you trust. With none of them no time is proven. A time stamp proves its time only as long as the certificate of the server has not run out.</summary>
     public X509Certificate2Collection TimestampRoots { get; } = [];
 
     /// <summary>
@@ -75,22 +75,27 @@ public sealed class PdfSignatureChecker
         try
         {
             var file = Open(pdf);
-            var work = new Work(new AddedPart(pdf, file));
             var found = Find(file);
             var values = found.Select(one => one.Value).ToList();
+            var work = new Work(new AddedPart(pdf, file), file, values);
             // Each is checked against the whole file, so a file could be made to keep a server busy with very many of them.
             if (found.Count > MostSignatures) problems.Add(FormattableString.Invariant($"The file has {found.Count} signatures. NuxPdf checks {MostSignatures} at most, so none was checked."));
             else foreach (var (name, value) in found) checks.Add(One(pdf, file, name, value, values, work));
             if (found.Count > MostSignatures) { }
-            else if (checks.Count == 0) problems.Add("The file has no signature.");
+            else if (checks.Count == 0) problems.Add("The file has no signature." + (Hints(pdf) ? " Its bytes hold what looks like one (/ByteRange), and nothing in the document leads to it: it was taken out, or the file is damaged." : ""));
             else if (checks.All(check => check.IsTimestamp)) problems.Add("Nobody signed the file: it has a time stamp and no signature.");
         }
         catch (PdfPasswordException) { throw; }
-        catch (PdfException e) { problems.Add("The file is not in order, so what it shows cannot be compared with what was signed. " + Why(e)); }
+        catch (PdfException e) { problems.Add("The file is not in order, so what it shows cannot be compared with what was signed. " + Why(e) + (checks.Count == 0 && Hints(pdf) ? " Its bytes hold what looks like a signature (/ByteRange), and none was checked." : "")); }
         checks = [.. checks.OrderBy(check => check.SignedLength)];
+        var notes = new List<string>();
         foreach (var check in checks)
-            problems.AddRange(check.Problems.Select(problem => $"{(check.IsTimestamp ? "Time stamp" : "Signature")} \"{PdfForm.Cut(check.FieldName)}\": {problem}"));
-        return new PdfSignatureReport(checks, problems);
+        {
+            string which = $"{(check.IsTimestamp ? "Time stamp" : "Signature")} \"{PdfForm.Cut(check.FieldName)}\": ";
+            problems.AddRange(check.Problems.Select(problem => which + problem));
+            notes.AddRange(check.Told.Select(note => which + note));
+        }
+        return new PdfSignatureReport(checks, problems, notes);
     }
 
     /// <summary>What went wrong, without the advice for a program that opens or signs the file.</summary>
@@ -98,8 +103,11 @@ public sealed class PdfSignatureChecker
         e.Message.Replace(PdfWarningLog.StrictAdvice, "", StringComparison.Ordinal).Replace(PreparedSignature.CannotSign + PreparedSignature.SaveFirst, "", StringComparison.Ordinal);
 
     /// <summary>What one call has done so far. A file can have many signatures, and what is found for one of them serves the others.</summary>
-    private sealed class Work(AddedPart added)
+    private sealed class Work(AddedPart added, PdfReader file, List<PdfDictionary> signatures)
     {
+        private X509Certificate2Collection? _certificates;
+        /// <summary>The certificates that the file has anywhere: in its signatures and time stamps, and in its store of proofs. Whoever made the file chose them.</summary>
+        public X509Certificate2Collection Certificates() => _certificates ??= CertificatesOf(file, signatures);
         public AddedPart Added => added;
         /// <summary>The saves, by where they end, of which every object is known to belong to the document.</summary>
         public HashSet<int> Whole { get; } = [];
@@ -107,6 +115,25 @@ public sealed class PdfSignatureChecker
         public Dictionary<int, List<(string Name, string Value)>> Shown { get; } = [];
         /// <summary>How many values have been compared.</summary>
         public long Steps;
+    }
+
+    /// <summary>Whether bytes look as if there were a signature in them.</summary>
+    private static bool Hints(byte[] pdf) => pdf.AsSpan().IndexOf("/ByteRange"u8) >= 0;
+
+    private static X509Certificate2Collection CertificatesOf(PdfReader file, List<PdfDictionary> signatures)
+    {
+        var all = new X509Certificate2Collection();
+        var met = new HashSet<string>();
+        void Add(X509Certificate2 one)
+        {
+            if (all.Count < MessageCheck.MostHelpers && met.Add(one.Thumbprint)) all.Add(one);
+        }
+        foreach (var one in signatures)
+            if (all.Count < MessageCheck.MostHelpers && one.Get("Contents") is PdfString held) MessageCheck.Collect(held.Bytes, Add);
+        foreach (var item in Catalog(file).GetDict("DSS")?.GetArray("Certs")?.Items.Take(MessageCheck.MostHelpers) ?? [])
+            try { if (item.Resolve() is PdfStream { RawData.Length: <= MessageCheck.LongestHelper } stream) Add(X509CertificateLoader.LoadCertificate(stream.Decode())); }
+            catch (Exception e) when (e is PdfException or System.Security.Cryptography.CryptographicException) { }
+        return all;
     }
 
     private PdfReader Open(byte[] file)
@@ -150,7 +177,7 @@ public sealed class PdfSignatureChecker
             if (!shown.Exists(one => ReferenceEquals(one.Value, same)))
                 throw new PdfFormatException("The signature is not one of the document that it is for.");
             its = same;
-            if (!Ends(whole)) throw new PdfFormatException("It does not end where a file ends.");
+            if (!Ends(whole)) throw new PdfFormatException("It does not end with the mark at the end of every file (%%EOF): its bytes were changed afterwards, or only a part of a file was signed.");
         }
         catch (PdfException e)
         {
@@ -161,7 +188,7 @@ public sealed class PdfSignatureChecker
         }
         check.SignedLength = end;
         if (RevisionComparison.IsTimestamp(its) is null) check.Found.Add("It says that it is a signature and a time stamp at once (/Type and /SubFilter), so what it stands for is not known.");
-        else MessageCheck.Check(check, its.GetName("SubFilter"), ((PdfString)its.Get("Contents")!).Bytes, pdf, gap, after, end, this);
+        else MessageCheck.Check(check, its.GetName("SubFilter"), ((PdfString)its.Get("Contents")!).Bytes, pdf, gap, after, end, this, work.Certificates);
         check.StatedTime ??= PdfDocumentInfo.ParseDate(its.GetText("M"));
         Since(check, pdf, signed, file, its, all, work);
         if (check.FitsTheBytes == PdfFinding.Yes && !AcceptUnknownRevocation) check.Found.Add("Whether the certificate was withdrawn is not known: NuxPdf never goes online.");
@@ -218,6 +245,9 @@ public sealed class PdfSignatureChecker
             RequireNoneGone(pdf, file, saves, all, work);
             if (compared.Other.Count > 0) check.Found.Add("The document was changed after it was signed: " + string.Join("; ", compared.Other) + ".");
             check.ChangesPermitted = Permitted(compared, level);
+            // Each further signature is a save of its own. What another one did has a name in Changes, or it is one of the things that are let pass.
+            if ((compared.Changes & ~PdfSignatureChanges.Signatures) == 0 && saves.Count > all.Count(since.Contains))
+                check.Told.Add("The file was saved again after it was signed. No change of the document was found: at most the date of the last change, the name of a program, or a part that nothing uses.");
             var beyond = compared.Changes & ~AcceptedChanges & ~PdfSignatureChanges.Other;
             if (beyond != 0) check.Found.Add($"Something was added after it was signed that you did not accept: {beyond}.");
             if (compared.Locked is { } field) check.Found.Add($"The form field \"{PdfForm.Cut(field)}\" was changed, which this signature locks.");

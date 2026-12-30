@@ -35,7 +35,7 @@ foreach (string problem in report.Problems) Console.WriteLine(problem);
 ```
 
 Rely on a file only where `Problems` is empty, **and everybody who signed is somebody you expect**: the box of a further signature can cover the text. `report.Signatures` has the certificate, the time and what was added since. You say which issuers to trust (`root`).
-What is not known is a problem until you accept it, as here: NuxPdf never goes online, so it does not know whether a certificate was withdrawn.
+What is not known is a problem until you accept it, as here: NuxPdf never goes online, so it does not know whether a certificate was withdrawn. `report.Notes` has things worth knowing that are no reason to refuse a file.
 
 ## More
 

@@ -46,6 +46,9 @@ internal sealed class AddedPart(byte[] d, PdfReader reader)
     }
 
     private static PdfFormatException No(string what) => new($"What was added is not made of whole saves that every program reads in the same way: {what}.");
+    /// <summary>Where nothing behind a place ends a save, there is none that could be read. A file that was sent with a form of a web page can have the rest of that behind its end.</summary>
+    private PdfFormatException NoObject(int at) => d.AsSpan(at).IndexOf("startxref"u8) >= 0 ? No(N($"something that is no object at byte {at}"))
+        : new(N($"{d.Length - at} bytes that belong to no save stand at the end, from byte {at} on: leftovers of something that is no PDF, or a save that is damaged."));
     private static PdfFormatException NoTable() => No("the table cannot be read");
     private static string N(FormattableString text) => FormattableString.Invariant(text);
 
@@ -155,11 +158,11 @@ internal sealed class AddedPart(byte[] d, PdfReader reader)
     private (int Number, long Generation, PdfObject Value) Object(ref int at, Belongs known)
     {
         int start = at;
-        if (d[at] is < (byte)'1' or > (byte)'9') throw No(N($"something that is no object at byte {start}"));
+        if (d[at] is < (byte)'1' or > (byte)'9') throw NoObject(start);
         long number = Number(ref at);
         if (!White(ref at)) throw No("the end of a save is missing");
         long generation = Number(ref at);
-        if (!White(ref at) || !Is(at, "obj"u8) || number > int.MaxValue || generation > ushort.MaxValue) throw No(N($"something that is no object at byte {start}"));
+        if (!White(ref at) || !Is(at, "obj"u8) || number > int.MaxValue || generation > ushort.MaxValue) throw NoObject(start);
         known.Words.Add(at);
         var p = new PdfParser(d, reader, start);
         p.ParseIndirect(out var value);

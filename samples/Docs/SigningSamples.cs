@@ -189,6 +189,9 @@ public static class SigningSamples
             Console.WriteLine("Not signed by Anna alone, but by " + string.Join(", ", signers));
         else
             Console.WriteLine("Signed by " + string.Join(", ", signers));
+
+        // Worth knowing, and no reason to refuse the file: that it was saved again after signing, for one.
+        foreach (string note in report.Notes) Console.WriteLine("Note: " + note);
         #endregion
     }
 }

@@ -40,7 +40,7 @@ public enum PdfSignatureChanges
 public sealed class PdfCheckedSignature
 {
     internal PdfCheckedSignature(string fieldName) => FieldName = fieldName;
-    internal readonly List<string> Found = [];
+    internal readonly List<string> Found = [], Told = [];
 
     /// <summary>The full name of the signature field. Empty for a signature that no field of the form has.</summary>
     public string FieldName { get; }
@@ -94,11 +94,17 @@ public sealed class PdfCheckedSignature
 /// </summary>
 public sealed class PdfSignatureReport
 {
-    internal PdfSignatureReport(IReadOnlyList<PdfCheckedSignature> signatures, IReadOnlyList<string> problems) => (Signatures, Problems) = (signatures, problems);
+    internal PdfSignatureReport(IReadOnlyList<PdfCheckedSignature> signatures, IReadOnlyList<string> problems, IReadOnlyList<string> notes) => (Signatures, Problems, Notes) = (signatures, problems, notes);
 
     /// <summary>The signatures and the time stamps for the whole file, in the order they were made.</summary>
     public IReadOnlyList<PdfCheckedSignature> Signatures { get; }
 
     /// <summary>Everything that speaks against relying on the file, those of each signature too. A file without a signature has a problem.</summary>
     public IReadOnlyList<string> Problems { get; }
+
+    /// <summary>
+    /// What is worth knowing and speaks against nothing: that the file was saved again after it was signed, that a signature names a wrong algorithm, or that it has a time stamp
+    /// and <see cref="PdfSignatureChecker.TimestampRoots"/> is empty. Show them to people, and refuse no file for them. A file is not good because it has none.
+    /// </summary>
+    public IReadOnlyList<string> Notes { get; }
 }

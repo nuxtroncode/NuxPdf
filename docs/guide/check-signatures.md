@@ -48,6 +48,9 @@ else if (!signers.ToHashSet().SetEquals(["Anna Example"]))
     Console.WriteLine("Not signed by Anna alone, but by " + string.Join(", ", signers));
 else
     Console.WriteLine("Signed by " + string.Join(", ", signers));
+
+// Worth knowing, and no reason to refuse the file: that it was saved again after signing, for one.
+foreach (string note in report.Notes) Console.WriteLine("Note: " + note);
 ```
 
 **Rely on a file only where `Problems` is empty, and everybody who signed is somebody you expect.** There is no property that says "valid", on purpose: whether a signature is good enough is for your program to decide.
@@ -73,20 +76,28 @@ else
 | `ProvenTime` | The time of a time stamp that fits, from a server you trust. |
 | `IsTimestamp` | True for a time stamp for the whole file: it says when, and not who. |
 
+`report.Notes` is a list beside `Problems`: things worth knowing that speak against nothing. The file was saved again after signing and nothing but a date is different, a signature names a wrong
+algorithm, or it has a time stamp and you gave no `TimestampRoots`. **Show a note to people, and do not refuse the file for it.** A file without notes is not better for that.
+
 ## Whom to trust
 
 - **The roots are yours to choose.** For contracts within a company that is the root of the company. With none, no signature is trusted.
 - **Never take them from the file,** and do not add a certificate to them because a check failed: then the check says yes to anybody.
+- **Issuers in the middle.** Most certificates come from an issuer that a root vouches for, and that one's certificate is needed too. NuxPdf looks for it in the whole file. Where it is missing, the
+  problem names it. Then get it from the issuer itself, and give it together with the root: `new PdfSignatureChecker([root, issuer])`. By itself it is trusted for nothing: a way that does not end at a root is no way.
 - The issuers that the computer trusts are a list of .NET: open an `X509Store` with `StoreName.Root` and give its `Certificates` to the checker. Then everybody who ever got a certificate from one
   of more than a hundred issuers has no problem, so comparing the name matters even more. Windows fetches some of these roots only when they are needed, so one can be missing.
 - A name can be given twice. Where that matters, compare `Certificate.Thumbprint` with the one that you know.
-- Time stamp servers have a list of their own, `checker.TimestampRoots`. A signature with a time stamp is good without it, and its time is then not proven. A time stamp for the whole file is
+- Time stamp servers have a list of their own, `checker.TimestampRoots`: `checker.TimestampRoots.Add(clockRoot)`. A signature with a time stamp is good without it, its time is then not proven, and a note says so. A time stamp for the whole file is
   a problem without it.
 
 ## Time, and certificates that ran out
 
 Without a proven time the certificate is judged as of now. Once it has run out, `Trusted` is Unknown, because nobody can tell whether the signature was made before that. With a time stamp from
 a server you trust it is judged as of that time.
+
+The certificate of the time stamp server runs out too, often after some years. From then on the time stamp proves nothing here, and a problem says that this is why: NuxPdf does not read the proofs that keep a
+signature good for longer. So a file that was signed many years ago can be refused although nothing is wrong with it. Keep the result of a check that you made in time.
 
 **NuxPdf never goes online,** also not for the addresses in a certificate, which whoever made it can choose. So it does not know whether an issuer withdrew a certificate, for a stolen key for one. Where that matters, ask the issuer
 in your program, with `X509Chain` of .NET, before you accept the file.
@@ -100,7 +111,7 @@ A PDF can be added to without changing what was signed: that is how a second per
 | Another signature (`Signatures`), with its box and the font for it | No, and each signature is checked by itself. **But the box can cover the text,** with a picture or with other words, whoever signed. So accept only signers you expect, and for what the first one signed show `file[..report.Signatures[0].SignedLength]` |
 | A time stamp for the whole file, proofs about certificates (`Proofs`) | No. A time stamp that shows something on a page is one |
 | Form fields filled in, or new fonts and defaults that a field or a text box could be drawn with (`Fields`), comments with their tags (`Comments`), title, author, keywords, the language of the XMP, or a claim to be PDF/A or PDF/UA (`Properties`) | Yes, until you accept it with `AcceptedChanges`, and always where the signature forbids it |
-| The date of the last change, the name of the program that saved (`Producer`), the version number in the XMP | No, and the report does not name them: programs write them anew with every signature. So do not take the `Producer` or the dates that `PdfDocument.Info` gives for something the signer said |
+| The date of the last change, the name of the program that saved (`Producer`), the version number in the XMP, and in the tree of the pages a short text or number under a name that PDF does not know | No: programs write them anew with every signature. A save that has nothing else is told in `Notes`. So do not take the `Producer` or the dates that `PdfDocument.Info` gives for something the signer said |
 | A signature in a new field, where the first one certifies the document | Yes: the box of the new one could cover the text, and the certification does not say whether it may be there |
 | Any other change of the document (`Other`): pages, text, fonts, links, scripts, layers | Yes, always |
 
@@ -120,6 +131,7 @@ A comment can cover the text and look like a part of it, and a field can show so
 ## Formats, and limits
 
 - Read are signatures of the kinds `adbe.pkcs7.detached`, `ETSI.CAdES.detached` (PAdES), `adbe.pkcs7.sha1` (always with weak algorithms) and time stamps for the whole file (`ETSI.RFC3161`), with RSA or ECDSA. `FitsTheBytes` is Unknown for any other.
+- Some programs sign with SHA-256 and write SHA-1 beside it. Such a signature is checked with the stronger hash that it is made with, if every byte of it is right, and a note says that the name is wrong.
 - A file that NuxPdf would have to repair is a problem, also where `PdfDocument.Open` reads it. What follows a signature is held to more: its tables have to fit to the letter, and nothing in it may look like an object
   that the tables do not name, because another program could show that one. The part that was signed is taken as NuxPdf reads it.
 - At most 64 signatures, and 64 saves after a signature. With more, or in a file that takes far more work than its size accounts for, the report says that it was not checked.
