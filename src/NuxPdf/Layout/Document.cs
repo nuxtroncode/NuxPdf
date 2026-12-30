@@ -1470,7 +1470,7 @@ public sealed class Document
                 bool links = false, cut = false;
                 (double Height, Fragment Last)? uncarried = null;
                 int n = b + 1;
-                double nearest = heading ? atEnd ?? above : 0; // the height of the heading right above the next block, with what is carried between the two; 0 for none
+                double nearest = heading ? atEnd ?? above : 0; // the height of the headings right above the next block, with what is carried between them and it; 0 for none
                 for (; n < blocks.Count; n++)
                 {
                     var next = Layout(n, keep: true);
@@ -1531,7 +1531,7 @@ public sealed class Document
                         if (smaller[0].Height < next[0].Height - 0.001 || smaller[0].MinimumHeight < next[0].MinimumHeight - 0.001) (next, start) = (smaller, smaller[0].TopSpace + Fragment.LeadingKeepHeight(smaller, 0, out end));
                     }
                     bool text = !carried && end is null;
-                    nearest = carried && nearest > 0 ? nearest + start : text && next[^1].StartsHeading ? start : 0;
+                    nearest = nearest > 0 && carried || text && next[^1].StartsHeading ? nearest + start : 0;
                     if (n > b + 1 && total + start > room + 0.01)
                     {
                         // More kept text than a page holds is a long chain. So is kept text that fits on a page, but

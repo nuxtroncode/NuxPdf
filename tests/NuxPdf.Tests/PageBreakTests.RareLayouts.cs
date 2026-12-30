@@ -152,4 +152,27 @@ public static partial class PageBreakTests
             }
         True(divided > 0, "rows that were divided");
     }
+
+    /// <summary>Two or three headings above boxes, a row or a group that fit on a page, and not with all of the headings: what is beneath is divided, and no heading is left alone.</summary>
+    [Theory]
+    [InlineData("boxes")]
+    [InlineData("row")]
+    [InlineData("group")]
+    public static void TheFirstOfTwoHeadingsIsNotLeftAlone(string kind)
+    {
+        int divided = 0;
+        for (int headings = 2; headings <= 3; headings++)
+            for (int lines = 40; lines <= 50; lines++)
+            {
+                var doc = Doc(out var s);
+                for (int i = 1; i <= headings; i++) s.AddHeading($"H{i:000}", i);
+                if (kind == "boxes") { var boxes = s.AddSideBySide(); boxes.AddBox().AddParagraph(Lines("T", lines)); boxes.AddBox().AddParagraph("short"); }
+                else if (kind == "row") s.AddTable().AddRow().AddCell().AddParagraph(Lines("T", lines));
+                else { var group = s.AddKeepTogether(); group.AddParagraph(Lines("T", 20)); group.AddParagraph(Lines("T", lines - 20)); }
+                var pages = Pages(doc);
+                True(Where(pages, "H", "T").Split('|')[0].Contains('T'), $"{headings} headings above {lines} lines: {Where(pages, "H", "T")}");
+                if (pages.Count > 1) divided++;
+            }
+        True(divided > 3, "some are divided");
+    }
 }
