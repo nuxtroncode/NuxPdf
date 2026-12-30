@@ -37,6 +37,82 @@ public static partial class PageBreakTests
     }
 
     /// <summary>
+    /// The row of such a picture ends where the room for text does: neither its background nor its borders are drawn over the footer, whatever the padding of the
+    /// table is, and wherever a cell puts its text. So too in a table in a cell, in rows joined by a cell, beneath header rows and in columns.
+    /// </summary>
+    [Theory]
+    [InlineData("row")]
+    [InlineData("picture alone")]
+    [InlineData("headers")]
+    [InlineData("nested")]
+    [InlineData("joined")]
+    [InlineData("boxes")]
+    [InlineData("columns")]
+    public static void ARowWhosePictureFillsAPageEndsAboveTheFooter(string how)
+    {
+        foreach (double padding in new double[] { 0, 4, 15, 30 })
+            foreach (var at in Enum.GetValues<VerticalAlignment>())
+            {
+                var doc = Doc(out var s, height: 300);
+                doc.Font = PdfFontFamily.Arimo; // one that says how high its letters are
+                s.Footer.AddParagraph("F001\nF002");
+                BlockContainer to = s;
+                if (how == "columns") to = s.AddColumns(1);
+                if (how == "nested")
+                {
+                    var outer = s.AddTable();
+                    outer.AddColumn();
+                    outer.CellPadding = padding;
+                    var cell = outer.AddRow().AddCell();
+                    cell.Background = PdfColor.LightGray;
+                    to = cell;
+                }
+                var picture = PdfImage.FromBytes(HostileFiles.PngOfZeros(60, 400, colorType: 0, bitDepth: 8));
+                if (how == "boxes")
+                {
+                    var side = to.AddSideBySide();
+                    var first = side.AddBox();
+                    first.AddImage(picture);
+                    var second = side.AddBox();
+                    second.AddParagraph("T001");
+                    foreach (var box in new[] { first, second }) (box.Padding, box.Background) = (padding, PdfColor.LightGray);
+                }
+                else
+                {
+                    var t = to.AddTable();
+                    t.AddColumn();
+                    if (how != "picture alone") t.AddColumn();
+                    t.CellPadding = padding;
+                    if (how == "headers") t.AddHeaderRow("H001", "");
+                    var row = t.AddRow();
+                    var cell = row.AddCell();
+                    cell.AddImage(picture);
+                    cell.VerticalAlignment = at;
+                    if (how != "picture alone")
+                    {
+                        var text = row.AddCell("T001");
+                        (text.Background, text.VerticalAlignment) = (PdfColor.LightGray, at);
+                        if (how == "joined")
+                        {
+                            text.RowSpan = 2;
+                            t.AddRow("N001");
+                        }
+                    }
+                }
+                var pages = Pages(doc);
+                double footer = pages[0].Texts.Where(text => text.Shown.StartsWith('F')).Min(text => text.Y - text.Ascent);
+                string name = $"{how}, padding {padding}, {at}";
+                // Pictures and texts are at their places, and what is drawn around them ends above the footer.
+                foreach (var page in pages)
+                {
+                    foreach (var one in page.Pictures) True(one.Area.Bottom <= footer + 0.1, $"{name}: a picture down to {one.Area.Bottom}, the footer starts at {footer}");
+                    foreach (var text in page.Texts.Where(text => !text.Shown.StartsWith('F'))) True(text.Y <= footer + 0.1, $"{name}: {text.Shown} at {text.Y}, the footer starts at {footer}");
+                    foreach (double bottom in page.Lines.Select(line => line.Y2).Concat(page.Fills.Select(fill => fill.Area.Bottom))) True(bottom <= footer + 0.1, $"{name}: a box down to {bottom}, the footer starts at {footer}");
+                }
+            }
+    }
+
+    /// <summary>
     /// Beside such a picture stands a table whose header row is higher than the page has room for, or a line that is. It starts on the page of the picture,
     /// and no page has a part of the row with nothing in it.
     /// </summary>

@@ -1009,6 +1009,7 @@ public sealed class Document
                     y -= over;
                     if (page.Over == 0) page.Over = over;
                 }
+                if ((f.MadeSmaller || f is ColumnsFragment) && end > foot.Floor + 0.01) RowFragment.EndAt(f, foot.Floor - y);
                 page.Items.Add((f, left, y, artifact));
                 // A paragraph shows the number of the page it starts on, however it came here (OwnPageNumbers).
                 if (artifact is null) ctx.OwnNumbers?.StartsOn(f, page.Shown, ctx);

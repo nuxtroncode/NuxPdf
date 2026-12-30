@@ -382,7 +382,7 @@ public sealed class LayoutReport
                 }
                 break;
             case RowFragment row:
-                PdfRect RoomOf(RowFragment.CellBox cell) => new(x + cell.X, y, cell.Width, cell.Height);
+                PdfRect RoomOf(RowFragment.CellBox cell) => new(x + cell.X, y, cell.Width, cell.Shown);
                 foreach (var cell in row.Cells)
                 {
                     var room = RoomOf(cell);

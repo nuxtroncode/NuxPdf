@@ -579,6 +579,18 @@ internal sealed class SpanGroupFragment : TableRowsFragment
         }
     }
 
+    /// <summary>See <see cref="RowFragment.EndAt"/>.</summary>
+    internal void EndRowsAt(double room)
+    {
+        if (!MadeSmaller) return;
+        Arrange();
+        for (int i = 0; i < Count; i++)
+        {
+            RowFragment.EndAt(Row(i), room);
+            room -= HeightOf(i);
+        }
+    }
+
     internal override bool Seen => Row(0).Seen;
 
     internal override void AddRows(List<(RowFragment Row, double X, double Y)> rows, double x, double y, RenderContext? rc)

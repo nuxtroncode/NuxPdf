@@ -1924,6 +1924,10 @@ internal sealed class RowFragment : TableRowsFragment
     public sealed class CellBox
     {
         public double X, Width, Height, ContentHeight;
+        /// <summary>What of the height is beneath the room for text of the page, and holds nothing: the padding beneath a picture that fills the page (<see cref="EndAt"/>).</summary>
+        public double Cut;
+        /// <summary>The height that is drawn.</summary>
+        public double Shown => Height - Cut;
         /// <summary>The padding of a <see cref="Box"/>, beside that of the row, on every side and in each of its parts.</summary>
         public double Padding;
         public PdfColor? Background;
@@ -1949,7 +1953,8 @@ internal sealed class RowFragment : TableRowsFragment
         /// <summary>How far beneath the padding the content starts, for its place at the top, in the middle or at the bottom.</summary>
         public double Aligned(double padding)
         {
-            double free = Height - 2 * (padding + Padding) - ContentHeight;
+            double free = Shown - 2 * (padding + Padding) - ContentHeight;
+            if (Cut > 0) free = Math.Max(0, free);
             return VAlign switch { VerticalAlignment.Center => free / 2, VerticalAlignment.Bottom => free, _ => 0 };
         }
 
@@ -2323,6 +2328,29 @@ internal sealed class RowFragment : TableRowsFragment
         return c.Clipped ? Math.Min(most, c.Height) : most;
     }
 
+    /// <summary>
+    /// Lets the borders and the backgrounds of rows whose picture fills the page end with the room for text, as far beneath the top of the piece as the
+    /// room says: only the padding beneath the picture is past it. Not above the end of what is in the row.
+    /// </summary>
+    internal static void EndAt(Fragment f, double room)
+    {
+        if (f is SpanGroupFragment group) group.EndRowsAt(room);
+        if (f is ColumnsFragment columns) foreach (var column in columns.Placed(0, 0)) foreach (var (piece, _, y, _) in column) EndAt(piece, room - y);
+        if (f is not RowFragment { MadeSmaller: true } row) return;
+        double end = Math.Max(room, row.Cells.Max(c => Reach(c, row.Padding, 0, room)));
+        foreach (var c in row.Cells)
+        {
+            c.Cut = Math.Max(0, c.Height - end - 0.01) > 0 ? c.Height - end : 0;
+            double y = row.Padding + c.Padding + row.StartOf(c, room);
+            for (int i = 0; i < c.Content.Count; i++)
+            {
+                if (i > 0) y += c.Content[i].TopSpace;
+                EndAt(c.Content[i], room - y);
+                y += c.Content[i].Height;
+            }
+        }
+    }
+
     // The parts of a row are the row the warnings name.
     internal RowFragment Clone() => new() { Padding = Padding, Boxes = Boxes, RowTag = RowTag, CanSplit = CanSplit, Tag = Tag, Source = Source, WidthFault = WidthFault, RowNumber = RowNumber, CutOffHeight = CutOffHeight, InGroup = InGroup };
 
@@ -2599,7 +2627,7 @@ internal sealed class RowFragment : TableRowsFragment
     internal void DrawBackground(PdfGraphics g, double x, double y)
     {
         foreach (var c in Cells)
-            if (c.Background is { } bg) g.DrawBox(null, bg, c.BackgroundEnd, x + c.X, y, c.Width, c.Height, c.Radius);
+            if (c.Background is { } bg) g.DrawBox(null, bg, c.BackgroundEnd, x + c.X, y, c.Width, c.Shown, c.Radius);
     }
 
     // Joined rows are kept above the bottom of the page wherever they are drawn.
@@ -2633,7 +2661,7 @@ internal sealed class RowFragment : TableRowsFragment
         {
             double cy = ContentTop(c, y, rc);
             if (c.Clipped) DrawClipped(c, g, x, y, cy, rc);
-            else if (rc != null && c.ReachesCorners) rc.WithCorners(new PdfRect(x + c.X, y, c.Width, c.Height), c.Radius, () => DrawContent(c, g, x, cy, rc));
+            else if (rc != null && c.ReachesCorners) rc.WithCorners(new PdfRect(x + c.X, y, c.Width, c.Shown), c.Radius, () => DrawContent(c, g, x, cy, rc));
             else DrawContent(c, g, x, cy, rc);
         }
         if (rc?.TextOffPaper == true && Source != null)
@@ -2654,10 +2682,10 @@ internal sealed class RowFragment : TableRowsFragment
             foreach (var c in Cells)
             {
                 if (c.Borders is not { } b) continue;
-                double l = x + c.X, r = l + c.Width, t = y, bt = y + c.Height;
+                double l = x + c.X, r = l + c.Width, t = y, bt = y + c.Shown;
                 if (Borders.OnePen(b.Left, b.Top, b.Right, b.Bottom))
                 {
-                    g.DrawBox(b.Left, null, null, l, t, c.Width, c.Height, c.Radius);
+                    g.DrawBox(b.Left, null, null, l, t, c.Width, c.Shown, c.Radius);
                     continue;
                 }
                 if (b.Top != null) g.DrawLine(b.Top, l, t, r, t);
