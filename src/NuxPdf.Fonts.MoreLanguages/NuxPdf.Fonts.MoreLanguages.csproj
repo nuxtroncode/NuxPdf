@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- One build, which .NET 11 takes too: a second one would hold the font files once more. -->
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>13</LangVersion>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <WarningsAsErrors>$(WarningsAsErrors);CS1591</WarningsAsErrors>
+    <!-- The class is where the classes it is used with are. -->
+    <RootNamespace>NuxPdf</RootNamespace>
+    <PackageId>NuxPdf.Fonts.MoreLanguages</PackageId>
+    <Description>Fonts for NuxPdf, for languages that its built-in fonts do not have: Georgian, Armenian, and Amharic, in regular and bold, under the SIL Open Font License 1.1. An addition to NuxPdf, which works without it.</Description>
+    <PackageLicenseExpression>OFL-1.1 AND MIT</PackageLicenseExpression>
+    <Copyright>Fonts: Copyright 2022 The Noto Project Authors; see the licence texts. Code: Copyright (c) 2026 Nuxtron.</Copyright>
+    <PackageTags>pdf;fonts;nuxpdf;georgian;armenian;amharic;ethiopic;open-font-license</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Embedded, with their licence texts, so that both travel inside the assembly wherever it is copied. -->
+    <EmbeddedResource Include="fonts/*.ttf" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="fonts/licenses/*.txt" LogicalName="%(Filename)%(Extension)" />
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <None Include="fonts/licenses/*.txt" Pack="true" PackagePath="licenses/" />
+    <ProjectReference Include="../NuxPdf/NuxPdf.csproj" />
+  </ItemGroup>
+  <Import Project="../Packages.targets" />
+</Project>

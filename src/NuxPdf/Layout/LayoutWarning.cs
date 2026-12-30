@@ -37,7 +37,8 @@ public enum LayoutWarningKind
     /// no one character for the two, or because they are formatted differently. The message
     /// names the character, the font and the page it is first drawn on, as the
     /// <see cref="PdfWarningKind.MissingCharacter"/> warning of the document that was made does. Listed once for
-    /// each font and character, for the first 100; one more warning of this kind then says there are more.
+    /// each font and character, for the first 100; one more warning of this kind then says there are more. Of Georgian, Armenian and Ethiopic (Amharic)
+    /// letters, in a font that has none of the script, there is one warning for the script instead, which names the package with fonts for them.
     /// <see cref="PdfFontFace.CanDisplay"/> tells beforehand.
     /// </summary>
     MissingCharacter,

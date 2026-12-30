@@ -72,7 +72,8 @@ Good to know:
 
 **With a [font of your own](#a-font-of-your-own):**
 
-- **Korean, Armenian, Georgian and Amharic** work, tried with the Noto fonts, Georgian capitals included. Armenian letters that a
+- **Korean, Armenian, Georgian and Amharic** work, tried with the Noto fonts, Georgian capitals included. For the last three
+  [there is a package](#fonts-for-more-languages). Armenian letters that a
   font can join in pairs, such as մ and ի, are drawn side by side. In Amharic a line breaks at a space, and not after the word
   mark `፡`: put a zero-width space (U+200B) after it.
 - **Chinese and Japanese** work, and lines [break where readers expect it](text-and-paragraphs.md#where-a-line-breaks).
@@ -101,6 +102,39 @@ About the warning:
 - Characters the font does not have give a `MissingCharacter` warning instead. Another font takes that away, and the script is still not right.
 - To show such a text right, put it in as a picture, with the text as its `AltText`.
 - A script that is not named on this page, such as Mongolian or Javanese, was not tried, and no warning says how it comes out.
+
+## Fonts for more languages
+
+Georgian, Armenian and Amharic have their fonts in a package of its own, `NuxPdf.Fonts.MoreLanguages`, always in the same version as `NuxPdf`:
+
+```text
+dotnet add package NuxPdf.Fonts.MoreLanguages --prerelease
+```
+
+```csharp sample=FontsForMoreLanguages
+using NuxPdf;
+using NuxPdf.Layout;
+
+var doc = new Document { Title = "Invoices", Language = "en-GB" };
+// From the package NuxPdf.Fonts.MoreLanguages, behind the font of the document.
+doc.Font = PdfFontFamily.Arimo.WithFallback(LanguageFonts.All);
+
+var table = doc.AddSection().AddTable();
+table.AddHeaderRow("Language", "Word");
+table.AddRow("Georgian", "ინვოისი");
+table.AddRow("Armenian", "Հաշիվ");
+table.AddRow("Amharic", "ደረሰኝ");
+doc.Save("invoices-in-three-languages.pdf");
+```
+
+- `LanguageFonts` has `Georgian`, `Armenian` and `Ethiopic`, the letters of Amharic, each in regular and bold, and `All` of them. Italic is slanted. They are
+  Noto Sans fonts, under the SIL Open Font License.
+- **They stand behind another font.** They have no Latin letters, digits, full stops or commas: these come from Arimo here, and could come from Tinos or a font of
+  your own.
+- They are not found by themselves. Without the line, a warning names the package and the line, once for each script.
+- Only the letters a document uses go into the PDF. The package is about 0.3 MB.
+- For text that is drawn, give the face: `new PdfFont(PdfFontFamily.Arimo.Regular, 12).WithFallback(LanguageFonts.Georgian.Regular)`.
+- A program that uses the package and is shipped keeps the licences: they are inside `NuxPdf.Fonts.MoreLanguages.dll`.
 
 ## A font of your own
 
@@ -478,6 +512,8 @@ font's box for a missing character, and a reader of the file gets no text for it
 
 - There is one warning for each font and character, however often it is drawn, for the first 100; one more
   then says there are more. A font file loaded twice is one font here.
+- Georgian, Armenian and Amharic letters are the exception: a font that has none of them gives one warning for the script and not one for each letter. It
+  names the package [with fonts for them](#fonts-for-more-languages).
 - The list a `Document` hands out after a render does not change: what you draw on the rendered
   `PdfDocument` afterwards is in that document's own `Warnings`, with its page.
 - `face.CanDisplay(text)` tells beforehand whether a font has every character of a text, so a program can
@@ -614,7 +650,8 @@ NuxPdf draws and measures both as the one character, where the font has it:
 
 - Fonts that are installed on the computer are not found by their names. Register the font's file.
 - Of a font with [all weights in one file](#one-file-with-all-weights), the weights other than regular and bold.
-- Chinese, Japanese, Korean, Armenian, Georgian and Amharic text needs a font file of your own that has those characters. See [Languages](#languages).
+- Chinese, Japanese and Korean text needs a font file of your own that has those characters; Georgian, Armenian and Amharic text too, or
+  [the package with fonts for them](#fonts-for-more-languages). See [Languages](#languages).
 - [Text written from right to left](#text-written-from-right-to-left), such as Hebrew and Arabic: it is drawn
   from left to right and warned about.
 - Scripts whose letters have to be put together, such as Arabic, Hindi and Tamil: they [come out wrong](#languages), with a warning.

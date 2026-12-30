@@ -22,6 +22,20 @@ full licence text for each family, with the notice its project publishes, is in
 `src/NuxPdf.Fonts/fonts/licenses`, inside the `NuxPdf.Fonts` assembly, and in the `licenses`
 folder of the package. The licence is also available with a FAQ at https://openfontlicense.org.
 
+## Noto Sans fonts (shipped in NuxPdf.Fonts.MoreLanguages)
+
+`src/NuxPdf.Fonts.MoreLanguages/fonts` holds six font files: Noto Sans Georgian, Noto Sans Armenian and Noto Sans Ethiopic, each in regular and bold.
+They are distributed inside the `NuxPdf.Fonts.MoreLanguages` package only, which is an addition: NuxPdf neither holds nor installs them. They are copied
+unchanged from the releases listed in `src/NuxPdf.Fonts.MoreLanguages/README.md`.
+
+- Noto Sans Georgian: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/georgian)
+- Noto Sans Armenian: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/armenian)
+- Noto Sans Ethiopic: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/ethiopic)
+
+All three are licensed under the SIL Open Font License, Version 1.1. No font name is reserved. Noto is a trademark of Google LLC. The
+full licence text for each family, with its notice, is in `src/NuxPdf.Fonts.MoreLanguages/fonts/licenses`, inside the
+`NuxPdf.Fonts.MoreLanguages` assembly, and in the `licenses` folder of the package.
+
 ## Hyphenation patterns (shipped in NuxPdf.Hyphenation)
 
 `src/NuxPdf.Hyphenation/patterns` holds twelve files of hyphenation patterns from https://github.com/hyphenation/tex-hyphen, each compressed and otherwise

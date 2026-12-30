@@ -8,9 +8,11 @@
 
 # Shell scripts run on Linux in CI and must keep Unix line endings on every machine.
 *.sh text eol=lf
+tools/packages.txt text eol=lf
 
-# The font licence texts are embedded in the fonts assembly; keep them identical to upstream.
+# The font licence texts are embedded in the assemblies with the fonts; keep them identical to upstream.
 src/NuxPdf.Fonts/fonts/licenses/*.txt text eol=lf
+src/NuxPdf.Fonts.MoreLanguages/fonts/licenses/*.txt text eol=lf
 
 # The hyphenation patterns are compressed whole files. Their notices are compared with them, and the licence is embedded.
 *.gz binary

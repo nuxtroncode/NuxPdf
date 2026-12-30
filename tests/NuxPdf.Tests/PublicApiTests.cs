@@ -15,14 +15,14 @@ public static class PublicApiTests
 
     private static readonly string[] Heading =
     [
-        "# Everything that a program can use of the packages NuxPdf, NuxPdf.Signing, NuxPdf.Hyphenation and NuxPdf.Fonts: one type, member or value a line, sorted.",
+        "# Everything that a program can use of the packages NuxPdf, NuxPdf.Signing, NuxPdf.Hyphenation, NuxPdf.Fonts.MoreLanguages and NuxPdf.Fonts: one type, member or value a line, sorted.",
         "# NuxPdf.Fonts holds the built-in fonts for NuxPdf, and has nothing a program can use.",
         "# [Experimental] at the end of a line: the name can change in any version. [Obsolete]: it will go.",
         $"# A test fails when this list and the code differ. To write the list anew: run the tests once with {UpdateVariable}=1.",
     ];
 
     /// <summary>The assemblies that are published.</summary>
-    private static readonly Assembly[] Published = [typeof(PdfDocument).Assembly, typeof(NuxPdf.Signing.PdfSigner).Assembly, typeof(NuxPdf.Layout.LanguagePatterns).Assembly, typeof(NuxPdf.Fonts.BundledFontFiles).Assembly];
+    private static readonly Assembly[] Published = [typeof(PdfDocument).Assembly, typeof(NuxPdf.Signing.PdfSigner).Assembly, typeof(NuxPdf.Layout.LanguagePatterns).Assembly, typeof(LanguageFonts).Assembly, typeof(NuxPdf.Fonts.BundledFontFiles).Assembly];
 
     /// <summary>
     /// The lines are compared without regard to their order, so that a merge that put two new lines the wrong way round,

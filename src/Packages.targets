@@ -1,5 +1,5 @@
 <Project>
-  <!-- For the packages that a program refers to: NuxPdf, NuxPdf.Signing and NuxPdf.Hyphenation. NuxPdf.Fonts has nothing public and asks for nothing. -->
+  <!-- For the packages that a program refers to: NuxPdf, NuxPdf.Signing, NuxPdf.Hyphenation and NuxPdf.Fonts.MoreLanguages. NuxPdf.Fonts has nothing public and asks for nothing. -->
   <ItemGroup>
     <!-- Used by the build only, in the target below. No package names it. -->
     <ProjectReference Include="$(MSBuildThisFileDirectory)../tools/PublicDescriptions/PublicDescriptions.csproj" ReferenceOutputAssembly="false" OutputItemType="PublicDescriptionsTool" Private="false" PrivateAssets="all" />
@@ -31,7 +31,8 @@
     </ItemGroup>
   </Target>
   <!-- NuxPdf reads the font files through a class that NuxPdf.Fonts keeps internal, and NuxPdf.Signing and
-       NuxPdf.Hyphenation use what NuxPdf keeps internal. So each works only with the one it was built with. Pack writes the
+       NuxPdf.Hyphenation use what NuxPdf keeps internal. So each works only with the one it was built with. NuxPdf.Fonts.MoreLanguages would work with
+       another, and follows the same rule, so that one version is enough to know. Pack writes the
        dependency on a referenced project as "that version or later"; this makes it "exactly that version", [1.2.3] in
        the package. The target it follows is one of NuGet's own with no promise that it stays, so
        tools/check-packages.sh fails the build if a package does not say [version]. -->

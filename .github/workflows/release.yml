@@ -60,7 +60,7 @@ jobs:
   build:
     name: Build, test and pack
     needs: version
-    # The CI workflow itself, on Linux and Windows, told the version. Its job "packages" packs the four
+    # The CI workflow itself, on Linux and Windows, told the version. Its job "packages" packs the
     # packages, checks them and uploads them as the artifact "nuget-package".
     uses: ./.github/workflows/ci.yml
     with:
@@ -108,7 +108,7 @@ jobs:
       - name: Write the release notes
         # What was built, and the commits since the release before this one.
         run: |
-          echo "NuxPdf $VERSION, NuxPdf.Signing $VERSION, NuxPdf.Hyphenation $VERSION and NuxPdf.Fonts $VERSION, built from commit $COMMIT by [this workflow run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)." > "$RUNNER_TEMP/notes.md"
+          echo "NuxPdf $VERSION, NuxPdf.Signing $VERSION, NuxPdf.Hyphenation $VERSION, NuxPdf.Fonts.MoreLanguages $VERSION and NuxPdf.Fonts $VERSION, built from commit $COMMIT by [this workflow run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)." > "$RUNNER_TEMP/notes.md"
           echo >> "$RUNNER_TEMP/notes.md"
           tools/release-notes.sh "$TAG" >> "$RUNNER_TEMP/notes.md"
           cat "$RUNNER_TEMP/notes.md"
@@ -123,11 +123,9 @@ jobs:
           fi
           options=(--draft --verify-tag --target "$COMMIT" --title "NuxPdf $VERSION" --notes-file "$RUNNER_TEMP/notes.md")
           case "$VERSION" in *-*) options+=(--prerelease) ;; esac
-          url=$(gh release create "$TAG" "${options[@]}" \
-            "packages/NuxPdf.$VERSION.nupkg" "packages/NuxPdf.$VERSION.snupkg" \
-            "packages/NuxPdf.Fonts.$VERSION.nupkg" "packages/NuxPdf.Fonts.$VERSION.snupkg" \
-            "packages/NuxPdf.Signing.$VERSION.nupkg" "packages/NuxPdf.Signing.$VERSION.snupkg" \
-            "packages/NuxPdf.Hyphenation.$VERSION.nupkg" "packages/NuxPdf.Hyphenation.$VERSION.snupkg")
+          files=()
+          while read -r id; do files+=("packages/$id.$VERSION.nupkg" "packages/$id.$VERSION.snupkg"); done < tools/packages.txt
+          url=$(gh release create "$TAG" "${options[@]}" "${files[@]}")
           {
             echo "### Draft release for $TAG"
             echo

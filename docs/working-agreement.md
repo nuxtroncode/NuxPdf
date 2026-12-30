@@ -172,6 +172,8 @@ Everything else is prepared up to the point where one approval finishes it.
   When Microsoft publishes a security notice about it, the version here goes up and a release follows.
 - `NuxPdf.Hyphenation` depends on `NuxPdf` in exactly its own version and on nothing else. A language is added only when the licence at the top of its
   file allows it, and with its notice.
+- `NuxPdf.Fonts.MoreLanguages` depends on `NuxPdf` in exactly its own version and on nothing else. The maintainer approved its six font files on 30 December
+  2026. Another font, or a newer version of one, is added only after such an approval.
 - NuxPdf never depends on a hobby project. Where an optional package needs a dependency, it comes
   from a major company or another established software provider.
 - Anything bundled with NuxPdf, such as fonts, must be free to use forever and free to redistribute

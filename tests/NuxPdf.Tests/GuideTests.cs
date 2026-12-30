@@ -1569,6 +1569,12 @@ public static class GuideTests
             var texts = PageContent.Of(run.Open("guests.pdf").Pages.Single()).Texts;
             Equal("✓|Գրիգոր|✓", string.Join("|", texts.Where(text => text.Font == "DejaVuSans").Select(text => text.Value)));
         },
+        ["FontsForMoreLanguages"] = run =>
+        {
+            var texts = PageContent.Of(run.Open("invoices-in-three-languages.pdf").Pages.Single()).Texts;
+            Equal("NotoSansGeorgian-Regular:ინვოისი|NotoSansArmenian-Regular:Հաշիվ|NotoSansEthiopic-Regular:ደረሰኝ",
+                string.Join("|", texts.Where(text => text.Font.StartsWith("Noto", StringComparison.Ordinal)).Select(text => text.Font + ":" + text.Value)));
+        },
         ["ASignThatTheBoldFaceLacks"] = run =>
         {
             var texts = PageContent.Of(run.Open("equations.pdf").Pages.Single()).Texts;
