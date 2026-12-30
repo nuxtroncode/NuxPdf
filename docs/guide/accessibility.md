@@ -104,7 +104,7 @@ And this is left to you. No program tells you of it:
 and in its own language. Three things to look at:
 
 - **A part without tags.** `Warnings` then has one of the kind `TagsIncomplete`, and a file made with `Merge` does not say that all of it is tagged. Tag every part.
-- **The title and the language** of the whole. Set `Info.Title`. `Merge` sets `Language` where all parts have the same.
+- **The title and the language** of the whole. Set `Info.Title`. `Merge` sets `Language` where all parts have the same, and so does `ImportPages` into a `new PdfDocument()`.
 - **Pages taken out of a document.** Of a table that goes over two pages, the second page comes without the header row, which is on the first. And the first heading that is left can be
   one of level 2. A tag that also holds something on a page that stays behind comes without its words, such as the description of a picture or the summary of
   a table: they can tell what is on that page.

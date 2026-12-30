@@ -928,8 +928,11 @@ public sealed partial class PdfDocument : IDisposable
     public string? Language
     {
         get => CatalogAsItIs.GetText("Lang");
-        set { OwnCatalog.SetText("Lang", value); LanguageGuessed = false; }
+        set { OwnCatalog.SetText("Lang", value); LanguageGuessed = LanguageCame = false; }
     }
+
+    /// <summary>The language is that of the pages that were imported, and nobody has set it here. It goes when pages in another one follow.</summary>
+    internal bool LanguageCame;
 
     /// <summary>For PDF/UA: the language is the one that a <see cref="Layout.Document"/> starts with, and nobody has named it.</summary>
     internal bool LanguageGuessed;
@@ -1512,6 +1515,7 @@ public sealed partial class PdfDocument : IDisposable
     /// that goes over several pages, such as a table, the part on the imported pages comes. When only some pages have tags, <see cref="Warnings"/> says so
     /// (<see cref="PdfWarningKind.TagsIncomplete"/>), and so it does when the tags of a source are damaged or more than NuxPdf reads and stay behind: more than 1,000,000, or nested 500 levels deep.
     /// What the program draws on a page that came with its tags is decoration, unless it uses <see cref="Structure"/> of this document.</para>
+    /// <para>A new document without a <see cref="Language"/> gets that of the pages, for as long as all that come have the same one. One that is set stays.</para>
     /// <para>Bookmarks that lead to the pages come along and follow those of this document. One whose page does not come stays behind,
     /// and those beneath it move up. A bookmark without a page comes with one beneath it, and one that opens a web address or another
     /// file when all pages come in one call. Scripts behind a bookmark never come. <see cref="PdfImportOptions"/> puts the bookmarks of the source
@@ -1625,6 +1629,7 @@ public sealed partial class PdfDocument : IDisposable
         using var ofSource = source.TakeTurn();
         source.Security.RequireOwnerAccess("copy its pages");
         int has = source._pages.Count;
+        bool isEmpty = _pages.Count == 0 && Language is null;
         if (start < 0 || start > has)
             throw new ArgumentOutOfRangeException(nameof(start), start, string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"Pages cannot be imported from index {start}: {nameof(source)} has {Counted(has)}, counted from 0."));
@@ -1658,6 +1663,14 @@ public sealed partial class PdfDocument : IDisposable
         foreach (var page in added) _pageOf[page.Dict] = page;
         _neededByTheRest = null;
         importer.BringWhatDescribes(from, start, added, comes, options);
+        if (added.Count > 0 && (isEmpty || LanguageCame))
+        {
+            // One that nobody named is none.
+            string? its = source.LanguageGuessed ? null : source.Language;
+            // Not by the property, which marks this document as changed by more than imports.
+            if (isEmpty && its is not null) { CatalogAsItIs.SetText("Lang", its); LanguageCame = true; }
+            else if (LanguageCame && its != Language) { CatalogAsItIs.Remove("Lang"); LanguageCame = false; }
+        }
         if (added.Count > 0) importer.TellOfAttachments(_pages.Count - added.Count + 1, asked: comes.Files is not null, comes.Tags?.Files);
         return added;
     }
@@ -1714,6 +1727,7 @@ public sealed partial class PdfDocument : IDisposable
         bool guessed = documents.Any(d => d.LanguageGuessed);
         if (documents.Length > 0 && (result._structure is not null || !guessed) && documents[0].Language is { } language && documents.All(d => d.Language == language))
             (result.Language, result.LanguageGuessed) = (language, guessed);
+        else result.CatalogAsItIs.Remove("Lang");
         if (documents.Length > 0 && documents.All(d => d.MaxImageResolution == documents[0].MaxImageResolution)) result.MaxImageResolution = documents[0].MaxImageResolution;
         return result;
     }
