@@ -18,7 +18,7 @@ public sealed partial class PdfDocument
 
     /// <summary>
     /// Tells <paramref name="listed"/> the kind and the message of each warning about drawn text
-    /// (<see cref="PdfWarningKind.MissingCharacter"/>, <see cref="PdfWarningKind.RightToLeftText"/>)
+    /// (<see cref="PdfWarningKind.MissingCharacter"/>, <see cref="PdfWarningKind.ScriptNotSupported"/>, <see cref="PdfWarningKind.FontWeightNotDrawn"/>)
     /// until the result is disposed: a layout document lists them as well while it renders, and not after.
     /// </summary>
     internal IDisposable ListTextWarnings(Action<PdfWarningKind, string> listed)
@@ -38,18 +38,18 @@ public sealed partial class PdfDocument
     /// more that are written from right to left is listed too: one alone reads the same either way. Those the face
     /// lacks do not count, as nothing of them is there to be read: the message for a missing character says it of them.
     /// A mark that is drawn beside its letter (<see cref="PdfFontFace.IsBeside"/>) is listed as well, also where the letter
-    /// is in a text of its own before this one.
+    /// is in a text of its own before this one, but for the scripts that come out wrong in any font: these are listed by their name.
     /// </summary>
     internal void CheckCharacters(PdfPage page, PdfFont font, string text, bool continues = false)
     {
         var face = font.Face;
         if (face.HasAscii && System.Text.Ascii.IsValid(text)) return;
         if (Fonts.JoinedCharacters.HasMarks(text)) { CheckWithMarks(page, font, text, continues); return; }
-        int rightToLeft = 0, first = 0;
+        int rightToLeft = 0;
         foreach (var rune in text.EnumerateRunes())
             if (face.Missing(rune.Value) is int missing and >= 0) CharacterMissing(page, font, missing);
-            else if (IsRightToLeft(rune.Value) && rightToLeft++ == 0) first = rune.Value;
-        if (rightToLeft > 1) ReadsBackwards(page, text, first);
+            else if (IsRightToLeft(rune.Value)) rightToLeft++;
+        if (rightToLeft > 1) ReadsBackwards(page, face, text);
     }
 
     /// <summary>
@@ -59,12 +59,18 @@ public sealed partial class PdfDocument
     private void CheckWithMarks(PdfPage page, PdfFont font, string text, bool continues)
     {
         var face = font.Face;
-        int before = continues ? 0 : -1, rightToLeft = 0, first = 0;
+        int before = continues ? 0 : -1, rightToLeft = 0, last = 0, letter = 0;
         foreach (var rune in text.EnumerateRunes())
-            if (face.IsBeside(rune.Value, ref before)) CharacterMissing(page, font, rune.Value, before);
+        {
+            bool listed = rune.Value is >= 0x900 and <= 0x17FF && IsOfScriptNotDrawnRight(page, face, text, letter, last, rune.Value);
+            last = rune.Value;
+            // A mark above a letter goes by the letter, also where a vowel sign of Thai or Lao is beneath it.
+            if (last is not ((>= 0xE38 and <= 0xE3A) or (>= 0xEB8 and <= 0xEBA) or 0xEBC)) letter = last;
+            if (face.IsBeside(rune.Value, ref before)) { if (!listed) CharacterMissing(page, font, rune.Value, before); }
             else if (face.Missing(rune.Value) is int missing and >= 0) CharacterMissing(page, font, missing);
-            else if (IsRightToLeft(rune.Value) && rightToLeft++ == 0) first = rune.Value;
-        if (rightToLeft > 1) ReadsBackwards(page, text, first);
+            else if (IsRightToLeft(rune.Value)) rightToLeft++;
+        }
+        if (rightToLeft > 1) ReadsBackwards(page, face, text);
     }
 
     private void CharacterMissing(PdfPage page, PdfFont font, int codePoint, int letter = -1)

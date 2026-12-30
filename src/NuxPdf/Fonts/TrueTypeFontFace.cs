@@ -253,6 +253,14 @@ internal sealed class TrueTypeFontFace : PdfFontFace
         return BoxOf(gid) is { } box && box.XMin + box.XMax > -0.3 * _unitsPerEm;
     }
 
+    internal override bool? MarkMeets(int letter, int mark)
+    {
+        int under = GlyphFor(letter), over = GlyphFor(mark);
+        if (under == 0 || over == 0 || BoxOf(under) is not { } a || BoxOf(over) is not { } b) return null;
+        int at = GlyphAdvanceUnits(under);
+        return at + b.XMin < a.XMax && at + b.XMax > a.XMin && b.YMin < a.YMax && b.YMax > a.YMin;
+    }
+
     /// <summary>What a glyph lies in, or null where it has no outline or one in CFF, which is not read.</summary>
     private (int XMin, int YMin, int XMax, int YMax)? BoxOf(int gid)
     {

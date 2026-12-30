@@ -79,16 +79,28 @@ Good to know:
 - Many of these fonts are one `.ttf` file with all weights in it. That file is enough: see
   [One file with all weights](#one-file-with-all-weights).
 
-**Not working yet,** whatever the font:
+**Not working yet,** whatever the font. A `ScriptNotSupported` warning names the script and says what is wrong:
 
-- **Hebrew, Arabic, Persian and Urdu** [read backwards](#text-written-from-right-to-left), and the letters of the last three are
-  not joined.
-- **Hindi, Bengali and Tamil** have vowel signs on the wrong side, and letters that should be joined are not. For Tamil no warning
-  says so.
-- **Thai** can be read, but tone marks run into vowels, and a line breaks inside a word unless you put a zero-width space (U+200B)
-  between the words.
-- **Not tried, and not to be expected to work,** as their scripts need the same: Marathi, Nepali, Telugu, Gujarati, Kannada,
-  Malayalam, Punjabi, Burmese, Khmer, Sinhala and Lao.
+- **From right to left:** Hebrew and Yiddish, Arabic, Persian and Urdu, Syriac, Dhivehi, and the Manden languages in N'Ko letters
+  [read backwards](#text-written-from-right-to-left). The letters of all but Hebrew, Yiddish and Dhivehi are not joined either.
+- **Letters in the wrong place or not joined:** Hindi, Marathi, Nepali, Bengali, Assamese, Punjabi, Gujarati, Odia, Tamil, Telugu, Kannada,
+  Malayalam, Sinhala, Burmese, Khmer, Tibetan and Dzongkha. Vowel signs stand on the wrong side of a letter or beside it, marks above and under a letter are not fitted to it, and letters that should be joined or stand
+  under one another are not. Hindi, Bengali and Tamil were tried; what is said of the others comes from the Unicode Standard.
+- **Thai** can be read, but tone marks run into the vowels above a letter, marks above the tall letters ป, ฝ, ฟ and ฬ run into the letter, and
+  so do vowels under ญ, ฎ, ฏ and ฐ. A line breaks inside a word unless you put a zero-width space (U+200B) between the words. The warning is
+  for the marks: a text without such a place has none, and neither has a font with room for them. **Lao** has the same faults with tone marks and tall letters, by
+  the way it is written; it was not tried.
+
+About the warning:
+
+- It is in `PdfDocument.Warnings`, and for a `Document` also in `Document.Warnings` after it is rendered.
+- It is given once for each script, however many texts are in it, with the page and the beginning of the first one.
+- It is given where a text comes out wrong: a Hindi text without marks has none, and neither has one whose vowel signs
+  all stand after their letter, as in का.
+- A program that treats every warning as an error stops on such a text. Up to Preview 6 there was no warning for Tamil, for example.
+- Characters the font does not have give a `MissingCharacter` warning instead. Another font takes that away, and the script is still not right.
+- To show such a text right, put it in as a picture, with the text as its `AltText`.
+- A script that is not named on this page, such as Mongolian or Javanese, was not tried, and no warning says how it comes out.
 
 ## A font of your own
 
@@ -568,18 +580,13 @@ For text that is drawn, give the two faces: `new PdfFont(bold, 12).WithFallback(
 
 NuxPdf draws every text from left to right, so Hebrew, Arabic, Syriac, Thaana, N'Ko and the other scripts
 written from right to left read backwards. Arimo, Tinos and Cousine have the Hebrew letters, so what is drawn
-looks like Hebrew. A `RightToLeftText` warning says so, in `PdfDocument.Warnings`, and for a `Document` also in
-`Document.Warnings` after it is rendered.
+looks like Hebrew. A [`ScriptNotSupported` warning](#languages) says so, once for each script.
 
-- The warning has the page and how the text begins. It is given for the first such text of each page, and not
-  again for one that begins alike, such as a header, for the first 100. Numbers do not count in that, so a
-  footer with the page number is listed once. After the first 100, one more then says there are more.
 - Characters the font does not have give a `MissingCharacter` warning instead, which says this of them too.
 - The marks of these scripts, such as the points of Hebrew, are drawn beside their letters in Arimo, Tinos and
   Cousine. No warning of their own says so.
 - One such character alone reads the same either way and gives no warning. Neither do the digits of these
   scripts, nor the invisible marks of direction, such as U+200F.
-- To show such a text right, put it in as a picture, with the text as its `AltText`.
 - A program that has put the characters of each line in the order they are shown in gets the warning too, and
   can leave it. A search in the file then finds the text only backwards.
 - A form field with such a value is not drawn: see [What Flatten refuses](forms.md#what-flatten-refuses).
@@ -610,7 +617,7 @@ NuxPdf draws and measures both as the one character, where the font has it:
 - Chinese, Japanese, Korean, Armenian, Georgian and Amharic text needs a font file of your own that has those characters. See [Languages](#languages).
 - [Text written from right to left](#text-written-from-right-to-left), such as Hebrew and Arabic: it is drawn
   from left to right and warned about.
-- Scripts that need shaping, such as Arabic and the Indic scripts.
+- Scripts whose letters have to be put together, such as Arabic, Hindi and Tamil: they [come out wrong](#languages), with a warning.
 - A letter and a mark that the font has no one character for are not put together from the two glyphs.
 - Korean text whose syllables are in separate letters (jamo), as in file names on macOS, is not joined:
   call `string.Normalize()` on it.

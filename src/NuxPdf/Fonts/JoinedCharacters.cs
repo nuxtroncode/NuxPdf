@@ -43,7 +43,7 @@ internal static partial class JoinedCharacters
     internal static bool IsMark(char c) => c >= 0x300
         && CharUnicodeInfo.GetUnicodeCategory(c) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark;
 
-    /// <summary>Whether a text has a mark: most have none, and then there is nothing to ask about their characters.</summary>
+    /// <summary>Whether a text has a mark, or one of the two vowel signs with a mark in them, U+0E33 and U+0EB3: most have none, and then there is nothing to ask about their characters.</summary>
     internal static bool HasMarks(string text)
     {
         int at = text.AsSpan().IndexOfAnyExcept(BeforeMarks);
@@ -53,7 +53,7 @@ internal static partial class JoinedCharacters
         if (other < 0) return false;
         for (at += other; at < text.Length; at++)
             // Half of a surrogate pair may be of a mark.
-            if (text[at] >= '\u0300' && (IsMark(text[at]) || char.IsSurrogate(text[at]))) return true;
+            if (text[at] >= '\u0300' && (IsMark(text[at]) || text[at] is '\u0E33' or '\u0EB3' || char.IsSurrogate(text[at]))) return true;
         return false;
     }
 

@@ -755,8 +755,8 @@ Repair, TrailerRepaired: The file has no trailer that could be read, which is wh
   [an XFA form](forms.md#a-form-that-is-also-an-xfa-form); when you filled in its form and a value
   [has no room in its field](forms.md#a-value-that-has-no-room-in-its-field) or
   [cannot be drawn](forms.md#a-value-the-font-cannot-write); when a text you drew has
-  [a character its font cannot show](fonts.md#a-character-the-font-does-not-have) or is one that is read from
-  right to left; and when something of the pages you imported could not come along. Otherwise a file with
+  [a character its font cannot show](fonts.md#a-character-the-font-does-not-have) or is in
+  [a script that NuxPdf cannot write yet](fonts.md#languages); and when something of the pages you imported could not come along. Otherwise a file with
   nothing wrong has no warnings, and neither has a document you made yourself.
 - When the table of a file is lost, its objects are found by reading through the whole file, those that are
   packed together in object streams too, as NuxPdf writes them by default. Where the file has an object

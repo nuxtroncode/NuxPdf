@@ -239,15 +239,14 @@ public enum PdfWarningKind
     /// </summary>
     FieldValueCut,
     /// <summary>
-    /// A text was drawn into the document with characters of a script that is written from right to left, such as
-    /// Hebrew or Arabic. NuxPdf draws every text from left to right, so they read backwards, unless the program has put
-    /// them in the order they are shown in. The message says how the text begins and which page it is on. Listed for
-    /// the first such text of each page, and not again for one that begins alike apart from its numbers, as a footer with
-    /// the page number does, for the first 100; one more warning of this kind then says there are more. One such character
-    /// alone reads the same either way and gives no warning, and those the font cannot show give a
-    /// <see cref="MissingCharacter"/> warning instead, which says so of them. It is not about the file, so a document opened with <see cref="PdfOpenOptions.Strict"/> lists it too.
+    /// A text was drawn into the document in a script that NuxPdf cannot write yet. Hebrew, Arabic and the others that are written from right to
+    /// left are drawn from left to right and read backwards. In Arabic, Hindi, Bengali, Tamil and related scripts, letters that belong
+    /// together are not put together, and in Thai and Lao a mark can run into another one or into its letter. The message names the script and says what is
+    /// wrong with it, how the first such text begins and which page it is on. Listed once for each script, however many texts are in it, and only where
+    /// it comes out wrong: a Hindi text whose vowel signs all stand after their letters gives none, and neither does one Hebrew letter alone. Characters the font cannot show give a
+    /// <see cref="MissingCharacter"/> warning instead. It is not about the file, so a document opened with <see cref="PdfOpenOptions.Strict"/> lists it too.
     /// </summary>
-    RightToLeftText,
+    ScriptNotSupported,
     /// <summary>
     /// <see cref="PdfFormField.SetValue"/> stored a value that it could not draw, neither in the field's own font nor in
     /// a built-in one, and left the field to the viewer: the file asks viewers to draw its fields
@@ -380,8 +379,8 @@ public enum PdfWarningKind
 /// <summary>
 /// Something that was wrong with a PDF file and did not stop it from being read: NuxPdf repaired it, or went on
 /// without the part it could not read. Or a character drawn into the document that its font cannot show
-/// (<see cref="PdfWarningKind.MissingCharacter"/>), or a text that reads backwards
-/// (<see cref="PdfWarningKind.RightToLeftText"/>), or files that an import left behind
+/// (<see cref="PdfWarningKind.MissingCharacter"/>), or a script that it cannot write yet
+/// (<see cref="PdfWarningKind.ScriptNotSupported"/>), or files that an import left behind
 /// (<see cref="PdfWarningKind.AttachmentsNotImported"/>), or stamps and fields of a page that was drawn on another
 /// (<see cref="PdfWarningKind.AnnotationsNotDrawn"/>), or an XFA form that NuxPdf does not read or took out
 /// (<see cref="PdfWarningKind.XfaFormNotRead"/>, <see cref="PdfWarningKind.XfaFormRemoved"/>), or usage rights that

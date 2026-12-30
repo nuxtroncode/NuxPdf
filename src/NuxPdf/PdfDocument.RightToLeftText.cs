@@ -1,48 +1,11 @@
 using System.Globalization;
 using System.Text;
-using static NuxPdf.PdfWarningLog;
 
 namespace NuxPdf;
 
-// Text of a script written from right to left, which is drawn from left to right (NUXPDF-128).
+// Which characters are written from right to left (NUXPDF-128). PdfDocument.Scripts.cs lists a text with them.
 public sealed partial class PdfDocument
 {
-    /// <summary>How many texts written from right to left a document lists. One more warning then says there are more.</summary>
-    internal const int MostRightToLeftTexts = 100;
-
-    // The first letters of each listed text, so that a header or a footer is not listed again on every page, whatever page
-    // number is in it; and when the list is full, one more.
-    private HashSet<string>? _rightToLeftTexts;
-
-    /// <summary>
-    /// Lists a text with characters of a script written from right to left that its font shows: the first of each
-    /// page, and not one that begins as a text already listed does. Digits and spaces do not count in that.
-    /// </summary>
-    private void ReadsBackwards(PdfPage page, string text, int codePoint)
-    {
-        var listed = _rightToLeftTexts ??= new();
-        if (page.ListedRightToLeft || listed.Count > MostRightToLeftTexts) return;
-        Span<char> letters = stackalloc char[30];
-        int count = 0;
-        foreach (char c in text)
-        {
-            if (count == letters.Length) break;
-            if (!char.IsWhiteSpace(c) && char.GetUnicodeCategory(c) is not (UnicodeCategory.DecimalDigitNumber or UnicodeCategory.Format or UnicodeCategory.Control)) letters[count++] = c;
-        }
-        // No string is made for a text that is in the list, as every line of a page may be.
-        if (!listed.GetAlternateLookup<ReadOnlySpan<char>>().Add(letters[..count])) return;
-        string beginning = Beginning(text);
-        page.ListedRightToLeft = true;
-        int number = NumberOf(page);
-        string where = number > 0 ? Say($"on page {number}") : "on a page that is not in the document";
-        string message = listed.Count > MostRightToLeftTexts
-            ? Say($"More than {MostRightToLeftTexts} texts of this document have characters of a script written from right to left, which NuxPdf draws from left to right. The first {MostRightToLeftTexts} are listed, and the others are not.")
-            : Say($"The text that begins \"{beginning}\" {where} has characters of a script written from right to left (the first is U+{codePoint:X4}), and NuxPdf draws it from left to right, so they read backwards. ")
-                + $"Put such a text in as a picture ({nameof(PdfImage)}): NuxPdf does not lay out text from right to left. Where the program has put the characters in the order they are shown in, there is nothing to do.";
-        _log.Note(PdfWarningKind.RightToLeftText, message);
-        _textWarningListed?.Invoke(PdfWarningKind.RightToLeftText, message);
-    }
-
     /// <summary>
     /// How a text begins, for a message: about 30 characters, without line ends and without the characters that
     /// steer the direction, which would turn the rest of the message round.

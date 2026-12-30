@@ -78,14 +78,11 @@ public enum LayoutWarningKind
     /// </summary>
     MissingBookmark,
     /// <summary>
-    /// A text has characters of a script that is written from right to left, such as Hebrew or Arabic. NuxPdf draws
-    /// every text from left to right, so they read backwards. The message says how the text begins and which page it is
-    /// on, as the <see cref="PdfWarningKind.RightToLeftText"/> warning of the document that was made does. Listed for the
-    /// first such text of each page, and not again for one that begins alike apart from its numbers, as a footer with the
-    /// page number does, for the first 100; one more warning of this kind then says there are more. Characters the
-    /// font cannot show give a <see cref="MissingCharacter"/> warning instead.
+    /// A text is in a script that NuxPdf cannot write yet, such as Hebrew, Arabic, Hindi or Tamil, and comes out wrong. The message names the script and says what is
+    /// wrong with it, how the first such text begins and which page it is on, as the <see cref="PdfWarningKind.ScriptNotSupported"/> warning of the
+    /// document that was made does. Listed once for each script. Characters the font cannot show give a <see cref="MissingCharacter"/> warning instead.
     /// </summary>
-    RightToLeftText,
+    ScriptNotSupported,
     /// <summary>
     /// The content of a text frame with a height (<see cref="TextFrame.Height"/>) is taller than the frame and runs past
     /// its bottom edge, and off the page where there is much of it: it is not cut off and not carried on to another page.
@@ -224,7 +221,7 @@ public sealed class LayoutWarning : IEquatable<LayoutWarning>
     /// <see cref="LayoutWarningKind.ImageIncomplete"/> the <see cref="ImageBlock"/>, for
     /// <see cref="LayoutWarningKind.MarkdownLeftOut"/> the <see cref="BlockContainer"/> that the text was added to, for
     /// <see cref="LayoutWarningKind.FootnoteOnLaterPage"/> the <see cref="Paragraph"/> with the mark. For
-    /// <see cref="LayoutWarningKind.MissingCharacter"/>, <see cref="LayoutWarningKind.RightToLeftText"/>, <see cref="LayoutWarningKind.FontWeightNotDrawn"/> and
+    /// <see cref="LayoutWarningKind.MissingCharacter"/>, <see cref="LayoutWarningKind.ScriptNotSupported"/>, <see cref="LayoutWarningKind.FontWeightNotDrawn"/> and
     /// <see cref="LayoutWarningKind.MissingBookmark"/> it is null.
     /// </summary>
     public object? Source { get; }

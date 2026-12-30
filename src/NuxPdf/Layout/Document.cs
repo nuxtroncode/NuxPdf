@@ -803,7 +803,7 @@ public sealed class Document
         using var listed = pdf.ListTextWarnings((kind, message) => rc.Warnings.Add(new LayoutWarning(
             kind switch
             {
-                PdfWarningKind.RightToLeftText => LayoutWarningKind.RightToLeftText,
+                PdfWarningKind.ScriptNotSupported => LayoutWarningKind.ScriptNotSupported,
                 PdfWarningKind.FontWeightNotDrawn => LayoutWarningKind.FontWeightNotDrawn,
                 _ => LayoutWarningKind.MissingCharacter,
             }, message, rc.PageNumber, null)));

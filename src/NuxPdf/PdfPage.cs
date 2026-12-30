@@ -769,9 +769,6 @@ public sealed class PdfPage
     /// <summary>Whether the page was in the file when the document was opened.</summary>
     internal bool CameWithTheFile;
 
-    /// <summary>Whether a text of the page that is written from right to left was listed as a warning.</summary>
-    internal bool ListedRightToLeft;
-
     /// <summary>Drops links whose target page was not brought along.</summary>
     internal void RemoveDanglingLinks()
     {

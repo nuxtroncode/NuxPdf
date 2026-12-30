@@ -326,6 +326,9 @@ public abstract class PdfFontFace
     /// <summary>Whether the face has a glyph for a mark that stands beside the character drawn before it, and not on it.</summary>
     internal virtual bool PlacesBeside(int mark) => false;
 
+    /// <summary>Whether a mark lies in the same place as a part of the letter it is drawn after, or null where the face cannot tell. The boxes of the two are compared.</summary>
+    internal virtual bool? MarkMeets(int letter, int mark) => null;
+
     /// <summary>Whether the file of this face has its bold one too, as a font with all weights in one file has.</summary>
     internal virtual bool HasBoldInFile => false;
     /// <summary>That bold face, made when it is first asked for; this face where there is none.</summary>

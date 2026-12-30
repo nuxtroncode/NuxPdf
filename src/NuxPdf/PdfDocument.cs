@@ -713,8 +713,8 @@ public sealed partial class PdfDocument : IDisposable
     /// </para>
     /// <para>
     /// <b>Drawn text.</b> A character drawn that its font cannot show is listed too, as a
-    /// <see cref="PdfWarningKind.MissingCharacter"/> warning, when it is drawn, and so is a text
-    /// written from right to left, as <see cref="PdfWarningKind.RightToLeftText"/>: also for a document that was made
+    /// <see cref="PdfWarningKind.MissingCharacter"/> warning, when it is drawn, and so is a script
+    /// that NuxPdf cannot write yet, as <see cref="PdfWarningKind.ScriptNotSupported"/>: also for a document that was made
     /// here, and also for one opened with <see cref="PdfOpenOptions.Strict"/>.
     /// </para>
     /// <para>
