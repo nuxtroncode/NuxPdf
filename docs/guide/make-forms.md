@@ -49,7 +49,8 @@ foreach (var warning in doc.Warnings) Console.WriteLine(warning);
 - The same names after `AddParagraph` put the field in the line of text and return the paragraph. A text field or a drop-down
   without a `width` takes what is left of the line, and several share it. For more than a width, use `AddField` with an object of your own.
 - **The name** is what a program finds the value by. It is not shown on the page. Upper and lower case differ, and a dot makes a group, such as `address.city`.
-- `Lines = 3` makes a text field of three lines, in which the Enter key starts a new one. `MaxLength` is the greatest number of
+- `Lines = 3` makes a text field of three lines, in which the Enter key starts a new one
+  ([with Thai in it, Adobe Reader may show such a field empty](forms.md#names-in-japanese-thai-and-other-scripts)). `MaxLength` is the greatest number of
   characters. `Value` is what the field starts with, `IsChecked` for a check box and a radio button.
 - `ReadOnly = true` keeps people from changing a field. A program still can.
 - `Required = true` tells the viewer that the field has to be filled in. Many show such a field with a red border. Nothing on the page says it: put a star in the label.

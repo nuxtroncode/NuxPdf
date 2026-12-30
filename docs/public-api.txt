@@ -1080,6 +1080,7 @@ NuxPdf.PdfWarningKind.CommentTextCut = 34
 NuxPdf.PdfWarningKind.ConformanceMarkRemoved = 28
 NuxPdf.PdfWarningKind.CrossReferenceRebuilt = 1
 NuxPdf.PdfWarningKind.EntryLost = 25
+NuxPdf.PdfWarningKind.FieldMayShowEmpty = 36
 NuxPdf.PdfWarningKind.FieldNotDrawn = 22
 NuxPdf.PdfWarningKind.FieldValueCut = 20
 NuxPdf.PdfWarningKind.FieldValueNotAllowed = 23

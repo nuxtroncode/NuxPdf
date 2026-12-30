@@ -40,6 +40,7 @@ public static class WarningIsRepairTests
         [PdfWarningKind.ScriptNotSupported] = Answer.Note,
         [PdfWarningKind.FieldNotDrawn] = Answer.Note,
         [PdfWarningKind.FieldValueNotAllowed] = Answer.Note,
+        [PdfWarningKind.FieldMayShowEmpty] = Answer.Note,
         [PdfWarningKind.AnnotationsNotDrawn] = Answer.Note,
         [PdfWarningKind.EntryLost] = Answer.Repair,
         [PdfWarningKind.BarcodeTooSmall] = Answer.Note,
@@ -121,6 +122,12 @@ public static class WarningIsRepairTests
         [PdfWarningKind.CommentTextCut] = () => { var doc = new PdfDocument(); doc.AddPage().AddComment(new PdfRect(0, 0, 20, 8), new PdfComment(PdfCommentKind.Stamp, "Approved by all of us")); return doc; },
         [PdfWarningKind.FieldNotDrawn] = () => Set(Form("/FT /Tx"), "漢"),
         [PdfWarningKind.FieldValueNotAllowed] = () => Set(Form("/FT /Ch /Opt [(a)]"), "b"),
+        [PdfWarningKind.FieldMayShowEmpty] = () =>
+        {
+            var doc = Form("/FT /Tx /Ff 4096");
+            doc.Form.Font = new PdfFontFamily(PdfFontFace.FromBytes(TestFonts.WithCharacters(TestFonts.BuiltIn("Arimo-Regular"), "Siam", "นา")));
+            return Set(doc, "นา");
+        },
         [PdfWarningKind.AnnotationsNotDrawn] = () => { var doc = new PdfDocument(); doc.AddPage().Graphics.DrawPage(Form("/FT /Tx /V (filled in)").Pages[0], 0, 0, 100); return doc; },
         [PdfWarningKind.ChartIncomplete] = () => { var doc = new PdfDocument(); doc.AddPage().Graphics.DrawChart(NuxPdf.Layout.Chart.Pie(null, new[] { -1, 2 }, i => i, i => i), 0, 0, 200, 200); return doc; },
         [PdfWarningKind.Gs1ContentAsText] = () => { var doc = new PdfDocument(); doc.AddPage().Graphics.DrawQrCode("(10)A1234(21)5", 0, 0, 90); return doc; },

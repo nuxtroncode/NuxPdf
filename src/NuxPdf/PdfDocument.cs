@@ -41,10 +41,11 @@ public sealed partial class PdfDocument : IDisposable
     internal FormAsRead? FormAsRead => _form;
 
     /// <summary>
-    /// The fields whose value does not show in full, and those that were set to a value the form does not allow them.
+    /// The fields whose value does not show in full, those that were set to a value the form does not allow them, and those that a viewer may show empty.
     /// Kept here, as importing pages makes the form anew.
     /// </summary>
-    internal readonly FormAsRead.FieldWarnings CutValues = new(PdfWarningKind.FieldValueCut), ValuesNotAllowed = new(PdfWarningKind.FieldValueNotAllowed), CutComments = new(PdfWarningKind.CommentTextCut);
+    internal readonly FormAsRead.FieldWarnings CutValues = new(PdfWarningKind.FieldValueCut), ValuesNotAllowed = new(PdfWarningKind.FieldValueNotAllowed), CutComments = new(PdfWarningKind.CommentTextCut),
+        MayShowEmpty = new(PdfWarningKind.FieldMayShowEmpty);
 
     /// <summary>The places of fields whose value could not be drawn when it was set.</summary>
     internal readonly FormAsRead.FieldWarnings ValuesNotDrawn = new(PdfWarningKind.FieldNotDrawn);
@@ -770,7 +771,7 @@ public sealed partial class PdfDocument : IDisposable
     {
         if (_removedPages.Count == 0) return;
         // After an import the form is read anew when it is asked for.
-        var form = _form ?? (ValuesNotDrawn.None && CutValues.None && ValuesNotAllowed.None ? null : OwnForm);
+        var form = _form ?? (ValuesNotDrawn.None && CutValues.None && ValuesNotAllowed.None && MayShowEmpty.None ? null : OwnForm);
         form?.Follow();
     }
 

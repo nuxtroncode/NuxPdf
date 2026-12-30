@@ -68,6 +68,7 @@ public static class GuideExceptionTests
         ("forms 2723709E", nameof(Forms_AReadOnlyFieldIsSetWithoutAnException)),
         ("forms 24DA0DFC", nameof(Forms_AValueThatTheFormDoesNotAllowIsSetWithAWarning)),
         ("forms 1B1DED68", nameof(Forms_AValueThatCannotBeDrawnIsSetWithAWarning)),
+        ("forms 323E1039", nameof(Forms_ThaiInAFieldOfSeveralLinesIsSetWithAWarning)),
         ("forms DED0AB27", nameof(Forms_AValueThatHasNoRoomIsSetWithAWarning)),
         ("forms 008D370C", nameof(Forms_FlattenRefusesAFormWithAFieldItCannotDrawAndChangesNothing)),
         ("forms BB12622D", nameof(Forms_FlattenRefusesADrawingThatWouldBePlacedWithANumberBeyondTheLimitAndChangesNothing)),
@@ -128,6 +129,18 @@ public static class GuideExceptionTests
         Assert.Equal(PdfWarningKind.FieldNotDrawn, Assert.Single(pdf.Warnings).Kind);
         pdf.Form.Font = new PdfFontFamily(PdfFontFace.FromBytes(TestFonts.WithCharacters(TestFonts.BuiltIn("Arimo-Regular"), "Test", "山田")));
         pdf.Form["comments"].SetValue("山田");
+        Assert.Empty(pdf.Warnings);
+    }
+
+    [Fact]
+    public static void Forms_ThaiInAFieldOfSeveralLinesIsSetWithAWarning()
+    {
+        var pdf = PdfDocument.Open(TestSupport.Asset("form-multiline.pdf"));
+        pdf.Form.Font = new PdfFontFamily(PdfFontFace.FromBytes(TestFonts.WithCharacters(TestFonts.BuiltIn("Arimo-Regular"), "Test", "นา")));
+        pdf.Form["comments"].SetValue("นา");
+        Assert.Equal("นา", pdf.Form["comments"].Value);
+        Assert.Equal(PdfWarningKind.FieldMayShowEmpty, Assert.Single(pdf.Warnings).Kind);
+        pdf.Form.Flatten();
         Assert.Empty(pdf.Warnings);
     }
 

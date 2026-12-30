@@ -394,6 +394,15 @@ public enum PdfWarningKind
     /// page, and how a text is kept as it is. Listed once. It is not about a file, so a document opened with <see cref="PdfOpenOptions.Strict"/> lists it too.
     /// </summary>
     TextLooksReversed = 35,
+    /// <summary>
+    /// <see cref="PdfFormField.SetValue"/> put a value with Thai letters into a field of several lines. It is stored and drawn, but Adobe Reader may show the field empty,
+    /// as it did where this was tried, on a computer without its font package for Thai. It showed the same value in a field of one line. Where nobody has to type in the form any more,
+    /// <see cref="PdfForm.Flatten"/> makes the value part of the page, and Adobe Reader showed that. The message names the field and never gives the value. Listed once for a field,
+    /// however many places it has, and no longer once it is set to a value without Thai letters, went with a removed page, or was flattened. A field that NuxPdf makes with such
+    /// a value has the warning too. Not listed for a value that was in the file, nor for one that could not be drawn (<see cref="FieldNotDrawn"/>). It is no damage of the
+    /// file, so a document opened with <see cref="PdfOpenOptions.Strict"/> lists it too.
+    /// </summary>
+    FieldMayShowEmpty = 36,
 }
 
 /// <summary>

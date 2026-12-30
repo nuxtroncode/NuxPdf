@@ -571,6 +571,13 @@ internal sealed partial class FormAsRead
     /// </summary>
     internal void Allowed(PdfFormField field, string? whyNot) => _doc.ValuesNotAllowed.Say(_doc.Log, field.Dict, whyNot);
 
+    /// <summary>Warns of a field of several lines that shows Thai, once for the field, and withdraws it when it does no longer.</summary>
+    internal void MayShowEmpty(PdfFormField field, bool may) =>
+        _doc.MayShowEmpty.Say(_doc.Log, field.Dict, !may ? null : $"The field '{Cut(field.Name)}' has several lines, and its value has Thai letters. Adobe Reader may show such a field empty, as it did where this was tried, on a computer without its font package for Thai. If nobody has to type in the form any more, call {nameof(Flatten)}: the value is then part of the page, and Adobe Reader showed it.");
+
+    /// <summary>Whether that warning stands.</summary>
+    internal bool MayShowEmptyNow(PdfFormField field) => _doc.MayShowEmpty.Has(field.Dict);
+
     /// <summary>
     /// The fields, or the places of fields, that have a warning of one kind that goes again when the field is set anew, each with its message. Two
     /// fields can have the same message, as a long name is cut in it: it then stays while either has it.
@@ -1112,6 +1119,7 @@ internal sealed partial class FormAsRead
         Flattened = true;
         // No field is left for a viewer to draw.
         _doc.ValuesNotDrawn.Clear(_doc.Log);
+        _doc.MayShowEmpty.Clear(_doc.Log);
         // No field is left that a person could type in.
         foreach (var one in _standIns.Values) one.Binding.ForTyping = false;
         _doc.RemoveForm();
@@ -1724,6 +1732,8 @@ public sealed class PdfFormField
         // What an entry shows is read once for all its widgets: its value is set, and drawing changes none of it.
         (PdfFormField? Entry, Choice? Read) read = default;
         bool cut = only is not null && _form.IsCutNow(this);
+        // Adobe Reader was seen to leave out a field of several lines with one Thai letter in it. The digits and the sign of the currency were not tried.
+        bool thai = value.AsSpan().ContainsAnyInRange('\u0E01', '\u0E3A') || value.AsSpan().ContainsAnyInRange('\u0E40', '\u0E4E'), empties = only is not null && _form.MayShowEmptyNow(this);
         foreach (var (entry, w) in places)
         {
             if (!ReferenceEquals(read.Entry, entry)) read = (entry, Type == PdfFieldType.Choice ? entry.ReadChoice(options) : null);
@@ -1744,10 +1754,12 @@ public sealed class PdfFormField
             _form.LeaveToTheViewer(w, left);
             if (asked) _form.WasSet(w, left is null, wereLeft?.Contains(w) == true);
             cut |= ap is not null && entry.IsCut && !FormAsRead.Hidden(w);
+            empties |= thai && ap is not null && entry.HasSeveralLines && !FormAsRead.Hidden(w);
         }
         _form.AskNoLonger();
         _form.Shown(this, cut);
         _form.Allowed(this, whyNot);
+        _form.MayShowEmpty(this, empties);
     }
 
     /// <summary>
@@ -1938,10 +1950,13 @@ public sealed class PdfFormField
     private const int LongestDrawn = 1_000_000, MostRows = 10_000;
     private static readonly string TooOften = PdfWarningLog.Say($"its text is long and shown in so many places that they come to more than {DrawnTexts.MostAgain:N0} characters, and {DrawnTexts.MoreForEachEntry:N0} for each field");
 
+    /// <summary>Whether it is a text field that is marked as one of several lines.</summary>
+    private bool HasSeveralLines => Type == PdfFieldType.Text && (Flags & 1 << 12) != 0;
+
     private PdfRef? WriteAppearanceOf(PdfDictionary widget, out string? why, bool bare, ref Choice? read, bool builtIn, bool takeOver, bool setting)
     {
         const int Multiline = 1 << 12, Password = 1 << 13, FileSelect = 1 << 20, Comb = 1 << 24;
-        bool text = Type == PdfFieldType.Text, multiline = text && (Flags & Multiline) != 0, list = IsList;
+        bool text = Type == PdfFieldType.Text, multiline = HasSeveralLines, list = IsList;
         why = "its widget has no rectangle";
         if (widget.GetArray("Rect") is not { Count: >= 4 } rect) return null;
         double w = Math.Abs(rect.Number(2) - rect.Number(0)), h = Math.Abs(rect.Number(3) - rect.Number(1));

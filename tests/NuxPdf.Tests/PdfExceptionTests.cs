@@ -172,6 +172,7 @@ public static partial class PdfExceptionTests
     [
         ("*", new(@"^\s*public override (long|int|void) (Length|Position|Read|Seek|SetLength|Write)\b.*throw new NotSupportedException\(\);")),   // a stream that is only read or only written
         ("PdfDocument.cs", new("private static NotSupportedException ReadOnly\\(\\) => new\\(\\$\"The pages of a document are changed through the document")),
+        ("PdfFont.cs", new(@"public virtual void Encode\(Fonts\.LetterWithMarks\.Glyph glyph, StringBuilder sb\) => throw new NotSupportedException\(\);")),   // a font that has no such letters is never asked
         ("LayoutEngine.cs", new("default: throw new NotSupportedException\\(\\$\"Unknown block type ")),
         ("PdfForm.cs", new(@"internal override FontBinding Bind\(PdfDocument doc\) => throw new NotSupportedException\(\);")),
         ("FontsOfTheProgram.cs", new(@"internal override FontBinding Bind\(PdfDocument doc\) => throw new NotSupportedException\(\);")),
@@ -202,7 +203,7 @@ public static partial class PdfExceptionTests
         }
         True(wrong.Count == 0, "NotSupportedException without Pdf, where PdfNotSupportedException is probably meant: " + string.Join(" | ", wrong));
         for (int i = 0; i < used.Length; i++) True(used[i] > 0, $"a line of {OfDotNet[i].File} is still like {OfDotNet[i].Line}");
-        Equal("1 1 1 1 4 2", string.Join(' ', used[1..]), "how many lines of each kind there are, streams apart;");
+        Equal("1 1 1 1 1 1 4 2", string.Join(' ', used[1..]), "how many lines of each kind there are, streams apart;");
     }
 
     [Fact]

@@ -172,7 +172,7 @@ internal sealed partial class FormAsRead
         var before = field.Dict;
         bool stays = field.LeaveOutWhatWent(_entries, all);
         if (stays && field.Dict == before) return;
-        foreach (var warnings in new[] { _doc.CutValues, _doc.ValuesNotAllowed })
+        foreach (var warnings in new[] { _doc.CutValues, _doc.ValuesNotAllowed, _doc.MayShowEmpty })
         {
             string? said = warnings.Of(before);
             warnings.Say(_doc.Log, before, null);
