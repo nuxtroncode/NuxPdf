@@ -215,6 +215,29 @@ public static class ReadRightToLeftTests
         Equal(null, PdfDocument.Merge().Language);
     }
 
+    /// <summary>A Hebrew paragraph with one line in each of two columns, at the same height: the first column is read first, in a document in Hebrew the right one.</summary>
+    [Theory]
+    [InlineData("en-GB")]
+    [InlineData("he")]
+    public static void AParagraphOfOneLineInEachColumnIsReadColumnByColumn(string language)
+    {
+        const string Text = "אלף שלום בית גינה דלת הר ורד זית חלון טבע יום כלב לילה מים נהר סוס";
+        var doc = new Document { Title = "Test", Language = language, FontSize = 11, PageSetup = new PageSetup { Size = new PageSize(500, 95), Margins = new Margins(40) } };
+        doc.AddSection().AddColumns(2).AddParagraph(Text);
+        Equal(Text, RoundTrip(doc.Render()).Pages[0].ReadText().Text.Replace('\n', ' '));
+    }
+
+    /// <summary>Words that are far apart in a justified line are no columns.</summary>
+    [Fact]
+    public static void AJustifiedLineWithWideSpacesIsOneLine()
+    {
+        var doc = new Document { Title = "Test", Language = "en-GB", PageSetup = new PageSetup { Size = new PageSize(200, 200), Margins = new Margins(40) } };
+        doc.AddSection().AddParagraph("שלום עולם גינותיהםמלאותורדים").Alignment = TextAlignment.Justify;
+        var lines = RoundTrip(doc.Render()).Pages[0].ReadText().Lines;
+        Equal("שלום עולם", lines[0].Text);
+        True(lines[0].Words[0].Area.X - lines[0].Words[1].Area.Right > 24, "the space is wide");
+    }
+
     [Fact]
     public static void LongParagraphsComeBackWhole()
     {
