@@ -18,8 +18,9 @@ public sealed class TextStyle
     /// <summary>
     /// The font size in points; null inherits it. Superscript and subscript are drawn at 0.62 of it.
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is below 0, larger than 2,147,483,647 or not a number.</exception>
-    public double? FontSize { get => _size; set => _size = GivenNumber.Size(value, "The size of text", nameof(value)); }
+    /// <exception cref="ArgumentOutOfRangeException">The value is not above 0, is larger than 14,400 (200 inches, the longest page that every viewer shows) or is not a number.</exception>
+    public double? FontSize { get => _size; set => _size = CheckFontSize(value); }
+    internal static double? CheckFontSize(double? size) => size is { } given ? GivenNumber.OfText(given, "The size of text", "value") : null;
 
     /// <summary>The old name of <see cref="FontSize"/>, with the same value. Version 1.0.0 no longer has it.</summary>
     [Obsolete("Size is now called FontSize, as on Document. Write FontSize: version 1.0.0 no longer has Size.")]
@@ -130,7 +131,7 @@ internal sealed record ResolvedStyle(PdfFontFamily Font, double Size, PdfColor C
 /// <param name="Bottom">The bottom margin in points. A footer that reaches further up makes the page's text end
 /// higher.</param>
 /// <param name="Left">The left margin in points.</param>
-/// <exception cref="ArgumentOutOfRangeException">A margin is beyond 2,147,483,647 either way, or not a number.</exception>
+/// <exception cref="ArgumentOutOfRangeException">A margin is below 0, larger than 2,147,483,647 or not a number.</exception>
 public readonly record struct Margins(double Top, double Right, double Bottom, double Left)
 {
     private readonly double _top = Check(Top, nameof(Top));
@@ -138,24 +139,24 @@ public readonly record struct Margins(double Top, double Right, double Bottom, d
     private readonly double _bottom = Check(Bottom, nameof(Bottom));
     private readonly double _left = Check(Left, nameof(Left));
 
-    private static double Check(double margin, string side) => GivenNumber.Place(margin, $"The {side} margin", side);
+    private static double Check(double margin, string side) => GivenNumber.Size(margin, $"The {side} margin", side);
 
     /// <summary>The top margin in points. A header that reaches further down moves the text down.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is beyond 2,147,483,647 either way, or not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is below 0, larger than 2,147,483,647 or not a number.</exception>
     public double Top { get => _top; init => _top = Check(value, nameof(Top)); }
     /// <summary>The right margin in points.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is beyond 2,147,483,647 either way, or not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is below 0, larger than 2,147,483,647 or not a number.</exception>
     public double Right { get => _right; init => _right = Check(value, nameof(Right)); }
     /// <summary>The bottom margin in points. A footer that reaches further up makes the page's text end higher.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is beyond 2,147,483,647 either way, or not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is below 0, larger than 2,147,483,647 or not a number.</exception>
     public double Bottom { get => _bottom; init => _bottom = Check(value, nameof(Bottom)); }
     /// <summary>The left margin in points.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is beyond 2,147,483,647 either way, or not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is below 0, larger than 2,147,483,647 or not a number.</exception>
     public double Left { get => _left; init => _left = Check(value, nameof(Left)); }
 
     /// <summary>Makes four margins of the same width, in points.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The width is beyond 2,147,483,647 either way, or not a number.</exception>
-    public Margins(double all) : this(GivenNumber.Place(all, "The margin", nameof(all)), all, all, all) { }
+    /// <exception cref="ArgumentOutOfRangeException">The width is below 0, larger than 2,147,483,647 or not a number.</exception>
+    public Margins(double all) : this(GivenNumber.Size(all, "The margin", nameof(all)), all, all, all) { }
 
     /// <summary>The margins as text, with a decimal point in every language.</summary>
     public override string ToString() => string.Create(System.Globalization.CultureInfo.InvariantCulture,
@@ -704,14 +705,14 @@ public sealed class Paragraph : Block
     /// Setting null says that the paragraph has no fixed distance, also when its named style has one. A
     /// paragraph that did not set it reads the distance of its named style, and null when that has none.
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is larger than 2,147,483,647 or not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not above 0, is larger than 14,400 (200 inches, the longest page that every viewer shows) or is not a number. Null is for no fixed distance.</exception>
     public double? LineHeight
     {
         // A style says "no fixed distance" with 0, which is null here, as it is for the layout.
         get => LineHeightSet ? OwnLineHeight : FromStyle(static style => style.LineHeight) is { } ofStyle && ofStyle > 0 ? ofStyle : null;
         set { OwnLineHeight = CheckLineHeight(value); LineHeightSet = true; }
     }
-    internal static double? CheckLineHeight(double? height) => height is { } given ? GivenNumber.AtMost(given, "The line height of a paragraph", "value") : null;
+    internal static double? CheckLineHeight(double? height) => height is { } given ? GivenNumber.OfText(given, "The line height of a paragraph", "value", ", or null for no fixed one") : null;
     /// <summary>How far the lines start from the left edge of the text area, in points, or from the right one where the text runs from right to left. The default is 0.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is beyond 2,147,483,647 either way, or not a number.</exception>
     public double LeftIndent { get => OwnLeftIndent ?? FromStyle(static style => style.LeftIndent) ?? 0; set => OwnLeftIndent = CheckLeftIndent(value); }
@@ -1420,8 +1421,9 @@ public partial class BlockContainer
 
     /// <summary>
     /// Adds a heading: a bookmark in the viewer, an entry of a contents list and a heading for a screen reader.
-    /// Level 1 is the highest and 6 the lowest; other numbers count as the nearest of them.
+    /// Level 1 is the highest and 6 the lowest.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="level"/> is not 1 to 6.</exception>
     /// <remarks>
     /// <para>
     /// The heading is a paragraph in the heading style of its level, "Heading1" to "Heading6", which
@@ -1444,7 +1446,8 @@ public partial class BlockContainer
     /// </remarks>
     public Paragraph AddHeading(string text, int level = 1)
     {
-        level = Math.Clamp(level, 1, ParagraphStyleCollection.HeadingLevels);
+        if (level is < 1 or > ParagraphStyleCollection.HeadingLevels)
+            throw new ArgumentOutOfRangeException(nameof(level), level, "The level of a heading is 1, the highest, to 6.");
         return Add(new Paragraph(text) { Style = ParagraphStyleCollection.HeadingName(level) });
     }
 
@@ -1454,8 +1457,9 @@ public partial class BlockContainer
     /// <param name="text">The text of the point.</param>
     /// <param name="level">How deep the point is nested, from 0: the text is indented by 18 points, and by 18 more
     /// for each level. Set <see cref="Paragraph.LeftIndent"/> of what is returned for another indent.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="level"/> is not 0 to 19.</exception>
     public Paragraph AddBullet(string text, int level = 0) =>
-        Add(new Paragraph(text) { ListMarker = "•", LeftIndent = 18 * (level + 1), SpaceAfter = 3 });
+        Add(new Paragraph(text) { ListMarker = "•", LeftIndent = 18 * (GivenNumber.LevelOfItem(level, nameof(level)) + 1), SpaceAfter = 3 });
 
     /// <summary>
     /// Adds a paragraph with a number and a dot in front of it and returns it. NuxPdf does not count: each point of a
@@ -1465,6 +1469,7 @@ public partial class BlockContainer
     /// <param name="text">The text of the point.</param>
     /// <param name="level">How deep the point is nested, from 0: the text is indented by 18 points, and by 18 more
     /// for each level.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="level"/> is not 0 to 19.</exception>
     /// <remarks>
     /// Where the number is wider than the indent, the first line of the text starts after it, further right than the
     /// other lines: from 100 on in an indent of 18 points at the usual size of 11, from 10 on in text above 12 points.
@@ -1482,7 +1487,7 @@ public partial class BlockContainer
     /// </code>
     /// </example>
     public Paragraph AddNumbered(int number, string text, int level = 0) =>
-        Add(new Paragraph(text) { ListMarker = number.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".", LeftIndent = 18 * (level + 1), SpaceAfter = 3 });
+        Add(new Paragraph(text) { ListMarker = number.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".", LeftIndent = 18 * (GivenNumber.LevelOfItem(level, nameof(level)) + 1), SpaceAfter = 3 });
 
     /// <summary>
     /// Adds an empty table and returns it, to be given columns and rows. It has thin gray lines and 4 points of

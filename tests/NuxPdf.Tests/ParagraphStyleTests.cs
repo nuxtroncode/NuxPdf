@@ -1465,23 +1465,6 @@ public static class ParagraphStyleTests
         Equal($"Helvetica-Bold {size}", $"{run.Font} {run.Size}", "bold, in the size of its level");
     }
 
-    [Theory]
-    [InlineData(-3, 1)]
-    [InlineData(0, 1)]
-    [InlineData(7, 6)]
-    [InlineData(40, 6)]
-    public static void ALevelOutsideOneToSixCountsAsTheNearest(int given, int used)
-    {
-        var doc = NewDocument();
-        var heading = doc.AddSection().AddHeading("Heading", given);
-        Equal("Heading" + used, heading.Style);
-        Equal(used, heading.OutlineLevel);
-        Equal("H" + used, heading.StructureType);
-        var other = NewDocument();
-        other.AddSection().Add(HeadingByHand("Heading", used));
-        SamePages(other, doc, "the heading");
-    }
-
     [Fact]
     public static void ChangingAHeadingStyleRestylesEveryHeadingOfThatLevelAndNoOther()
     {

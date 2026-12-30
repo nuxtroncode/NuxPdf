@@ -26,6 +26,9 @@ public static class TinySizeTests
         _ => ordinary,
     };
 
+    /// <summary>The same for a size of text or a height of lines, which cannot be nothing: the least there is stands for it.</summary>
+    private static double Least(Random r, double ordinary) => Math.Max(double.Epsilon, Tiny(r, ordinary));
+
     private static string Words(Random r)
     {
         var sb = new StringBuilder();
@@ -37,10 +40,10 @@ public static class TinySizeTests
     {
         var p = r.Next(8) == 0 ? c.AddHeading(Words(r), 1 + r.Next(3)) : c.AddParagraph();
         for (int k = 1 + r.Next(3); k > 0; k--)
-            p.AddText(Words(r), new TextStyle { FontSize = r.Next(3) == 0 ? null : Tiny(r, 11), Bold = r.Next(3) == 0, Superscript = r.Next(8) == 0 ? true : null });
+            p.AddText(Words(r), new TextStyle { FontSize = r.Next(3) == 0 ? null : Least(r, 11), Bold = r.Next(3) == 0, Superscript = r.Next(8) == 0 ? true : null });
         p.Alignment = r.Next(2) == 0 ? TextAlignment.Justify : (TextAlignment)r.Next(4);
         p.LineSpacing = Tiny(r, 1.2);
-        if (r.Next(3) == 0) p.LineHeight = Tiny(r, 14);
+        if (r.Next(3) == 0) p.LineHeight = Least(r, 14);
         p.LeftIndent = Tiny(r, 10);
         p.FirstLineIndent = Tiny(r, 10);
         p.SpaceBefore = Tiny(r, 4);
@@ -50,7 +53,7 @@ public static class TinySizeTests
             // Leaders too: in text of almost no size they would be more dots than memory holds.
             p.TabStops.Add(new TabStop(Tiny(r, 100), (TabAlignment)r.Next(3), (TabLeader)r.Next(2)));
             if (r.Next(2) == 0) p.TabStops.Add(TabStop.RightEdge(TabLeader.Dots));
-            p.AddTab().AddText("x", new TextStyle { FontSize = Tiny(r, 11) }).AddTab().AddPageNumber();
+            p.AddTab().AddText("x", new TextStyle { FontSize = Least(r, 11) }).AddTab().AddPageNumber();
         }
         if (r.Next(5) == 0) p.ListMarker = "•";
         // A kept paragraph of more lines than one is divided between pages as a paragraph with borders is (NUXPDF-70).
@@ -107,7 +110,7 @@ public static class TinySizeTests
                 for (int k = 50 + r.Next(150); k > 0; k--)
                 {
                     var p = c.AddParagraph();
-                    p.TextStyle = new TextStyle { FontSize = r.Next(3) switch { 0 => 0.18, 1 => 0.3, _ => Tiny(r, 11) } };
+                    p.TextStyle = new TextStyle { FontSize = r.Next(3) switch { 0 => 0.18, 1 => 0.3, _ => Least(r, 11) } };
                     p.TabStops.Add(TabStop.RightEdge(TabLeader.Dots));
                     p.AddText("x").AddTab().AddText("y");
                 }
@@ -124,7 +127,7 @@ public static class TinySizeTests
 
     private static Document Create(Random r, PdfImage image)
     {
-        var doc = new Document { FontSize = Tiny(r, 11), Tagged = r.Next(2) == 0 };
+        var doc = new Document { FontSize = Least(r, 11), Tagged = r.Next(2) == 0 };
         var section = doc.AddSection();
         section.PageSetup = new PageSetup
         {
@@ -260,13 +263,13 @@ public static class TinySizeTests
     }
 
     [Fact]
-    public static void AJustifiedLineOfTextOfSizeNothingIsDrawn()
+    public static void AJustifiedLineOfTextOfNearlyNoSizeIsDrawn()
     {
-        // The space a justified line adds is in thousandths of the font size, which is nothing here.
+        // The space a justified line adds is in thousandths of the font size, which is next to nothing here.
         var doc = new Document { Font = PdfFontFamily.Helvetica };
         var p = doc.AddSection().AddParagraph();
         p.Alignment = TextAlignment.Justify;
-        p.AddText("a b c ", new TextStyle { FontSize = 0 });
+        p.AddText("a b c ", new TextStyle { FontSize = double.Epsilon });
         p.AddText(string.Join(" ", Enumerable.Repeat("word", 60)));
         var content = ContentOf(RoundTrip(doc.Render()).Pages[0]);
         True(content.Contains("(word") && content.Contains("TJ"), "the paragraph is drawn, justified: " + content);

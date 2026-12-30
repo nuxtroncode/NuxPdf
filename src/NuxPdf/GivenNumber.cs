@@ -22,6 +22,27 @@ internal static class GivenNumber
     /// <inheritdoc cref="Size(double, string, string)"/>
     public static double? Size(double? value, string what, string parameter) => value is { } given ? Size(given, what, parameter) : null;
 
+    /// <summary>
+    /// The most that text and its lines can measure, in points: 200 inches, the longest side of a page that every viewer shows (ISO 32000-1, annex C). One line
+    /// of such text is as tall as that page.
+    /// </summary>
+    internal const double MostOfText = 14_400;
+
+    /// <summary>The size of text or the height of a line that a program sets: above 0, as nothing is seen of any other, and at most <see cref="MostOfText"/>.</summary>
+    /// <param name="value">The number given.</param>
+    /// <param name="what">What it is, for the start of the message.</param>
+    /// <param name="parameter">The name of the parameter that gave it.</param>
+    /// <param name="orNone">What says that there is none, for the end of the message, or null.</param>
+    public static double OfText(double value, string what, string parameter, string? orNone = null) =>
+        value > 0 && value <= MostOfText ? value : throw Refuse(value, what, parameter, "a number above 0 and at most 14,400 points" + orNone);
+
+    /// <summary>How deep an item of a list can be: as deep as the lists of a Markdown text are read.</summary>
+    internal const int DeepestItem = 19;
+
+    /// <summary>The level of an item of a list: 0 to <see cref="DeepestItem"/>.</summary>
+    public static int LevelOfItem(int level, string parameter) => level is >= 0 and <= DeepestItem ? level
+        : throw new ArgumentOutOfRangeException(parameter, level, "The level of an item of a list is 0, for the outer list, to 19.");
+
     /// <summary>A size or a share of which a very large number may be meant, as "all there is": 0 or more, and neither infinite nor NaN.</summary>
     public static double AnySize(double value, string what, string parameter) =>
         value >= 0 && double.IsFinite(value) ? value : throw Refuse(value, what, parameter, "a number from 0 up");

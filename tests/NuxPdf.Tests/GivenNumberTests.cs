@@ -13,7 +13,7 @@ public static class GivenNumberTests
     private const double Nan = double.NaN, Inf = double.PositiveInfinity;
     // The largest number of a page, and of a file (NUXPDF-218): one beyond it was taken, and saving failed or wrote what strict mode refuses.
     private const double Most = int.MaxValue, MostInFile = 6.81e38, Beyond = 2147483648;
-    private static readonly double[] NoSize = [-1, -0.001, Nan, Inf, -Inf, Beyond], NoWidth = [-1, -0.001, Nan, Inf, -Inf], NoSizeOrEndless = [-1, -0.001, Nan, -Inf], NotFinite = [Nan, Inf, -Inf],
+    private static readonly double[] NoSize = [-1, -0.001, Nan, Inf, -Inf, Beyond], NoText = [0, -1, -0.001, Nan, Inf, -Inf, 14_400.5, Beyond], NoWidth = [-1, -0.001, Nan, Inf, -Inf], NoSizeOrEndless = [-1, -0.001, Nan, -Inf], NotFinite = [Nan, Inf, -Inf],
         NoPlace = [Nan, Inf, -Inf, Beyond, -Beyond], NoSpace = [Nan, -Inf, -Beyond], NoHeight = [Nan, Beyond, 1e300], NotInFile = [Nan, Inf, -Inf, 1e300, -1e300, 6.82e38, -6.82e38], NotANumber = [Nan];
 
     /// <summary>One place that takes a number: what it is given, what it holds afterwards, what it refuses and what it takes.</summary>
@@ -28,9 +28,9 @@ public static class GivenNumberTests
 
     private static readonly Dictionary<string, Func<Place>> Places = new()
     {
-        ["Document.FontSize"] = () => Set("The size of text", new Document(), (d, n) => d.FontSize = n, d => d.FontSize, NoSize, 0, 0.001, 11, Most),
-        ["TextStyle.FontSize"] = () => Set("The size of text", new TextStyle(), (s, n) => s.FontSize = n, s => s.FontSize, NoSize, 0, 0.001, 11, Most),
-        ["ParagraphStyle.FontSize"] = () => Set("The size of text", new Document().Styles.Add("Own"), (s, n) => s.FontSize = n, s => s.FontSize, NoSize, 0, 0.001, 11, Most),
+        ["Document.FontSize"] = () => Set("The size of text", new Document(), (d, n) => d.FontSize = n, d => d.FontSize, NoText, 0.001, 11, 14_400),
+        ["TextStyle.FontSize"] = () => Set("The size of text", new TextStyle(), (s, n) => s.FontSize = n, s => s.FontSize, NoText, 0.001, 11, 14_400),
+        ["ParagraphStyle.FontSize"] = () => Set("The size of text", new Document().Styles.Add("Own"), (s, n) => s.FontSize = n, s => s.FontSize, NoText, 0.001, 11, 14_400),
         ["PdfFont"] = () => Made("The size of text", "size", n => new PdfFont(Face, n).Size, NoSize, 0, 0.001, 11, Most),
         ["PdfPen"] = () => Made("The width of a pen", "Width", n => new PdfPen(PdfColor.Red, n).Width, NoSize, 0, 0.001, 3, Most),
         ["PdfPen.Black"] = () => Made("The width of a pen", "width", n => PdfPen.Black(n).Width, NoSize, 0, 3, Most),
@@ -77,8 +77,8 @@ public static class GivenNumberTests
         ["TableRow.Height"] = () => Set("The height of a table row", new TableRow(), (r, n) => r.Height = n, r => r.Height, NoHeight, 0, -5, 20, Most, Inf),
         ["Paragraph.LineSpacing"] = () => Set("The line spacing of a paragraph", new Paragraph(), (p, n) => p.LineSpacing = n, p => p.LineSpacing, NoSize, 0, 1.5, Most),
         ["ParagraphStyle.LineSpacing"] = () => Set("The line spacing of a paragraph", new Document().Styles.Add("Own"), (p, n) => p.LineSpacing = n, p => p.LineSpacing, NoSize, 0, 1.5, Most),
-        ["Paragraph.LineHeight"] = () => Set("The line height of a paragraph", new Paragraph(), (p, n) => p.LineHeight = n, p => p.LineHeight, [Nan, Inf, Beyond], 0, -5, 14, Most),
-        ["ParagraphStyle.LineHeight"] = () => Set("The line height of a paragraph", new Document().Styles.Add("Own"), (p, n) => p.LineHeight = n, p => p.LineHeight, [Nan, Inf, Beyond], 0, -5, 14, Most),
+        ["Paragraph.LineHeight"] = () => Set("The line height of a paragraph", new Paragraph(), (p, n) => p.LineHeight = n, p => p.LineHeight, NoText, 0.001, 14, 14_400),
+        ["ParagraphStyle.LineHeight"] = () => Set("The line height of a paragraph", new Document().Styles.Add("Own"), (p, n) => p.LineHeight = n, p => p.LineHeight, [-1, -0.001, Nan, Inf, 14_400.5, Beyond], 0, 14, 14_400),
         ["Paragraph.RightIndent"] = () => Set("The right indent of a paragraph", new Paragraph(), (p, n) => p.RightIndent = n, p => p.RightIndent, NotFinite, 0, -20, 14),
         ["ParagraphStyle.RightIndent"] = () => Set("The right indent of a paragraph", new Document().Styles.Add("Own"), (p, n) => p.RightIndent = n, p => p.RightIndent, NotFinite, 0, -20, 14),
         ["Paragraph.Padding"] = () => Set("The padding of a paragraph", new Paragraph(), (p, n) => p.Padding = n, p => p.Padding, [Nan, Inf, -Inf, Beyond], 0, -8, 14),
@@ -111,15 +111,15 @@ public static class GivenNumberTests
         ["TableRow.MinHeight"] = () => Set("The least height of a table row", new TableRow(), (o, n) => o.MinHeight = n, o => o.MinHeight, [Nan, Inf, -Inf, Beyond], 0, -5, 20),
         ["PageSetup.HeaderDistance"] = () => Set("The distance of the header", new PageSetup(), (o, n) => o.HeaderDistance = n, o => o.HeaderDistance, NoPlace, 0, -5, 20, Most, -Most),
         ["PageSetup.FooterDistance"] = () => Set("The distance of the footer", new PageSetup(), (o, n) => o.FooterDistance = n, o => o.FooterDistance, NoPlace, 0, -5, 20, Most, -Most),
-        ["Margins, all"] = () => Made("The margin", "all", n => new Margins(n).Left, NoPlace, 0, -20, 14, Most, -Most),
+        ["Margins, all"] = () => Made("The margin", "all", n => new Margins(n).Left, NoSize, 0, 14, Most),
         ["AddTextFrame left"] = () => Made("The place of a text frame from the left", "left", n => new Document().AddSection().AddTextFrame(n, 1).Left, NoPlace, 0, -5, Most, -Most),
         ["AddTextFrame top"] = () => Made("The place of a text frame from the top", "top", n => new Document().AddSection().AddTextFrame(1, n).Top, NoPlace, 0, -5, Most, -Most),
         ["AddTextFrame width"] = () => Made("The width of a text frame", "width", n => new Document().AddSection().AddTextFrame(1, 1, n).Width, NoWidth, 0, 20, 1e300),
         ["AddImage width"] = () => Made("The width of an image", "width", n => new Document().AddSection().AddImage(PdfImage.FromFile(Asset("logo.png")), n).Width, NoSizeOrEndless, 0, 20, Inf),
-        ["Margins.Top"] = () => Made("The Top margin", "Top", n => new Margins(n, 1, 1, 1).Top, NoPlace, 0, -20, 14, Most, -Most),
-        ["Margins.Right"] = () => Made("The Right margin", "Right", n => new Margins(1, n, 1, 1).Right, NoPlace, 0, -20, 14, Most, -Most),
-        ["Margins.Bottom"] = () => Made("The Bottom margin", "Bottom", n => new Margins(1, 1, n, 1).Bottom, NoPlace, 0, -20, 14, Most, -Most),
-        ["Margins.Left"] = () => Made("The Left margin", "Left", n => (new Margins(1) with { Left = n }).Left, NoPlace, 0, -20, 14, Most, -Most),
+        ["Margins.Top"] = () => Made("The Top margin", "Top", n => new Margins(n, 1, 1, 1).Top, NoSize, 0, 14, Most),
+        ["Margins.Right"] = () => Made("The Right margin", "Right", n => new Margins(1, n, 1, 1).Right, NoSize, 0, 14, Most),
+        ["Margins.Bottom"] = () => Made("The Bottom margin", "Bottom", n => new Margins(1, 1, n, 1).Bottom, NoSize, 0, 14, Most),
+        ["Margins.Left"] = () => Made("The Left margin", "Left", n => (new Margins(1) with { Left = n }).Left, NoSize, 0, 14, Most),
         ["TabStop"] = () => Made("The position of a tab stop", "Position", n => new TabStop(n).Position, NotANumber, 0, -5, 100, Inf),
         ["TabStop with"] = () => Made("The position of a tab stop", "Position", n => (new TabStop(5) with { Position = n }).Position, NotANumber, 0, -5, 100, Inf),
         ["AddLink x"] = () => Made("A number of the area of a link", "area", n => LinkOf(new PdfRect(n, 0, 1, 1), 0), NotInFile, 0, -5, 1e17, MostInFile, -MostInFile),
@@ -201,7 +201,7 @@ public static class GivenNumberTests
     {
         var place = Places[name]();
         foreach (double number in place.Taken)
-            if (place.Give(number) is { } kept && !(name == "Paragraph.LineHeight" && number <= 0)) Equal(number, kept, name);
+            if (place.Give(number) is { } kept) Equal(number, kept, name);
     }
 
     [Fact]
@@ -242,5 +242,41 @@ public static class GivenNumberTests
     {
         var fonts = new PdfFontCollection().AddFile(Asset("DejaVuSans.ttf"));
         Equal("size", Assert.Throws<ArgumentOutOfRangeException>(() => fonts.GetFont("DejaVu Sans", -12)).ParamName);
+    }
+
+    /// <summary>The level of a heading was moved to the nearest of 1 to 6, and an item of a list was put beside the paper (NUXPDF-315).</summary>
+    [Theory]
+    [InlineData("heading", 1, 6)]
+    [InlineData("bullet", 0, 19)]
+    [InlineData("number", 0, 19)]
+    public static void ALevelThatThereIsNotIsRefusedAndNothingIsAdded(string what, int first, int last)
+    {
+        var section = new Document().AddSection();
+        Paragraph Add(int level) => what switch { "heading" => section.AddHeading("a", level), "bullet" => section.AddBullet("a", level), _ => section.AddNumbered(1, "a", level) };
+        foreach (int level in new[] { int.MinValue, first - 1, last + 1, int.MaxValue })
+        {
+            var refused = Assert.Throws<ArgumentOutOfRangeException>(() => Add(level));
+            Equal("level", refused.ParamName);
+            True(refused.Message.Contains($"{first}, ") && refused.Message.Contains($" to {last}."), "the range is named: " + refused.Message);
+        }
+        Equal(0, section.Blocks.Count);
+        Add(first);
+        Add(last);
+        Equal(2, section.Blocks.Count);
+    }
+
+    /// <summary>What a text of strangers holds, and a level that goes on from a heading of level 6, is no error of the program.</summary>
+    [Fact]
+    public static void MarkdownIsNeverRefusedForItsLevels()
+    {
+        var text = new System.Text.StringBuilder("####### a\n\n###### b\n\n# c\n\n###### d\n\n");
+        for (int i = 0; i < 60; i++) text.Append(' ', 2 * i).Append("- item\n");
+        text.Append('\n').Append('>', 60).Append(" quoted\n\n999999999. last\n");
+        foreach (int level in new[] { -3, 1, 6, 7 })
+        {
+            var doc = new Document();
+            doc.AddSection().AddMarkdown(text.ToString(), headingLevel: level);
+            True(doc.ToArray().Length > 0 && doc.ToRtf().Length > 0, "it is laid out");
+        }
     }
 }
