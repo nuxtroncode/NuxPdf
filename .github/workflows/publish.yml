@@ -122,7 +122,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
           RUN_ID: ${{ steps.run.outputs.id }}
         # What a person looked at before starting this run is the release. So the release has to
-        # hold the eight files the run built, byte for byte, and nothing else. GitHub lets several
+        # hold the files the run built, byte for byte, and nothing else. GitHub lets several
         # draft releases carry one tag name; then nothing says which one was looked at.
         run: |
           releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.tag_name == env.TAG) | .id')
@@ -135,7 +135,9 @@ jobs:
             echo "::error title=More than one release::There are $count releases for $TAG. Run $RUN_ID made one of them, and its summary gives that one's address. Delete the others. docs/releasing.md, 'When a step fails'."
             exit 1
           fi
-          expected=("NuxPdf.$VERSION.nupkg" "NuxPdf.$VERSION.snupkg" "NuxPdf.Fonts.$VERSION.nupkg" "NuxPdf.Fonts.$VERSION.snupkg" "NuxPdf.Signing.$VERSION.nupkg" "NuxPdf.Signing.$VERSION.snupkg" "NuxPdf.Hyphenation.$VERSION.nupkg" "NuxPdf.Hyphenation.$VERSION.snupkg")
+          # The list is that of the branch this run was started on, as this workflow is.
+          expected=()
+          while read -r id; do expected+=("$id.$VERSION.nupkg" "$id.$VERSION.snupkg"); done < tools/packages.txt
           mkdir "$RUNNER_TEMP/draft"
           problems=0
           gh api --paginate "repos/$GITHUB_REPOSITORY/releases/$releases/assets?per_page=100" --jq '.[] | "\(.id) \(.name)"' > "$RUNNER_TEMP/assets"
@@ -161,10 +163,10 @@ jobs:
             fi
           done
           if [ "$problems" -ne 0 ]; then
-            echo "::error title=The release is not what was built::Nothing is published. The release for $TAG has to hold the eight files that run $RUN_ID built, unchanged, and no other file. docs/releasing.md, 'When a step fails'."
+            echo "::error title=The release is not what was built::Nothing is published. The release for $TAG has to hold the files that run $RUN_ID built, unchanged, and no other file. docs/releasing.md, 'When a step fails'."
             exit 1
           fi
-          echo "The release for $TAG holds the eight files that run $RUN_ID built, byte for byte, and nothing else."
+          echo "The release for $TAG holds the files that run $RUN_ID built, byte for byte, and nothing else."
       - name: Check the packages against the tag
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -175,7 +177,7 @@ jobs:
           {
             echo "### Checked for publishing: $TAG"
             echo
-            echo "NuxPdf.Fonts $VERSION, NuxPdf $VERSION, NuxPdf.Signing $VERSION and NuxPdf.Hyphenation $VERSION, built from commit $COMMIT by [run $RUN_ID]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN_ID) of the Release workflow. The release for $TAG holds the same eight files."
+            echo "NuxPdf.Fonts $VERSION, NuxPdf $VERSION, NuxPdf.Signing $VERSION, NuxPdf.Hyphenation $VERSION and NuxPdf.Fonts.MoreLanguages $VERSION, built from commit $COMMIT by [run $RUN_ID]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN_ID) of the Release workflow. The release for $TAG holds the same files."
             echo
             echo '```'
             (cd packages && sha256sum -- *.nupkg *.snupkg)
@@ -199,13 +201,14 @@ jobs:
             exit 1
           fi
       - name: Hand the packages to the publish job
-        # With them goes the one script that job runs, so that it has to check nothing out.
+        # With them go the one script that job runs and the list of the packages, so that it has to check nothing out.
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages-to-publish
           path: |
             packages/
             tools/publish-plan.sh
+            tools/packages.txt
           if-no-files-found: error
 
   switched-off:
@@ -235,7 +238,7 @@ jobs:
       VERSION: ${{ needs.check.outputs.version }}
       DOTNET_NOLOGO: 'true'
     # This job checks nothing out and uses one action, the one that signs in. Beside it, it runs gh, curl,
-    # perl and dotnet, which the runner has, and the one script the first job hands over.
+    # perl and dotnet, which the runner has, and the one script and the list that the first job hands over.
     steps:
       - name: Get the packages that were checked
         env:
@@ -248,10 +251,10 @@ jobs:
         # version is published, and the run fails, before it signs in anywhere.
         run: |
           status=0
-          bash tools/publish-plan.sh "$VERSION" NuxPdf.Fonts NuxPdf NuxPdf.Signing NuxPdf.Hyphenation > "$RUNNER_TEMP/plan" 2> "$RUNNER_TEMP/plan-said" || status=$?
+          bash tools/publish-plan.sh "$VERSION" $(cat tools/packages.txt) > "$RUNNER_TEMP/plan" 2> "$RUNNER_TEMP/plan-said" || status=$?
           cat "$RUNNER_TEMP/plan-said"
           if [ "$status" -eq 1 ]; then
-            echo "::error title=Already published::NuxPdf.Fonts $VERSION, NuxPdf $VERSION, NuxPdf.Signing $VERSION and NuxPdf.Hyphenation $VERSION are all on nuget.org already. Nothing was pushed, and a version there is never replaced."
+            echo "::error title=Already published::NuxPdf.Fonts $VERSION, NuxPdf $VERSION, NuxPdf.Signing $VERSION, NuxPdf.Hyphenation $VERSION and NuxPdf.Fonts.MoreLanguages $VERSION are all on nuget.org already. Nothing was pushed, and a version there is never replaced."
             exit 1
           elif [ "$status" -ne 0 ]; then
             echo "::error title=nuget.org could not be asked::$(tr '\n' ' ' < "$RUNNER_TEMP/plan-said") Nothing was pushed."
@@ -266,6 +269,7 @@ jobs:
                 NuxPdf) echo "main=$what" >> "$GITHUB_OUTPUT" ;;
                 NuxPdf.Signing) echo "signing=$what" >> "$GITHUB_OUTPUT" ;;
                 NuxPdf.Hyphenation) echo "hyphenation=$what" >> "$GITHUB_OUTPUT" ;;
+                NuxPdf.Fonts.MoreLanguages) echo "languages=$what" >> "$GITHUB_OUTPUT" ;;
               esac
               case "$what" in
                 there) echo "- $id $VERSION was on nuget.org already. It is left as it is." ;;
@@ -280,7 +284,7 @@ jobs:
         uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         with:
           user: ${{ secrets.NUGET_USER }}
-      # NuxPdf depends on NuxPdf.Fonts of the same version, and NuxPdf.Signing and NuxPdf.Hyphenation on NuxPdf, so they go in that order. Each push takes
+      # NuxPdf depends on NuxPdf.Fonts of the same version, and the others on NuxPdf, so they go in that order, which is that of tools/packages.txt. Each push takes
       # the symbols package beside the package with it. A push of a version that is there already
       # fails: nothing is passed over in silence.
       - name: Push NuxPdf.Fonts
@@ -311,3 +315,10 @@ jobs:
         run: |
           dotnet nuget push "packages/NuxPdf.Hyphenation.$VERSION.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json
           echo "- **Pushed** NuxPdf.Hyphenation $VERSION, with its symbols." >> "$GITHUB_STEP_SUMMARY"
+      - name: Push NuxPdf.Fonts.MoreLanguages
+        if: steps.plan.outputs.languages == 'push'
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: |
+          dotnet nuget push "packages/NuxPdf.Fonts.MoreLanguages.$VERSION.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json
+          echo "- **Pushed** NuxPdf.Fonts.MoreLanguages $VERSION, with its symbols." >> "$GITHUB_STEP_SUMMARY"

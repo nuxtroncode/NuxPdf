@@ -1,4 +1,4 @@
-// Checks the four NuGet packages and their four symbols packages. tools/check-packages.sh runs this
+// Checks the NuGet packages of a release, five of them, and the symbols package of each. tools/check-packages.sh runs this
 // and says what its arguments are; tools/test-check-packages.sh tests it in CI.
 //
 // A package is read here with the readers NuGet itself reads it with: the list of its files with
@@ -36,7 +36,7 @@ catch (Exception problem) when (problem is IOException or UnauthorizedAccessExce
 /// <summary>The packages are not what a release may go out with; the message says why.</summary>
 sealed class Refused(string message) : Exception(message);
 
-/// <summary>One of the eight files, read and found to be shaped as its kind of package is.</summary>
+/// <summary>One of the files of a release, read and found to be shaped as its kind of package is.</summary>
 sealed record Package(string File, string Id, bool Symbols, IReadOnlyDictionary<string, byte[]> Entries, string Version, string Commit, IReadOnlyList<IReadOnlyDictionary<string, string>> Dependencies);
 
 static class Checker
@@ -46,6 +46,11 @@ static class Checker
     const string Fonts = "NuxPdf.Fonts";
     const string Signing = "NuxPdf.Signing";
     const string Hyphenation = "NuxPdf.Hyphenation";
+    const string MoreLanguages = "NuxPdf.Fonts.MoreLanguages";
+
+    // Every package, in the order in which a mistake in them is named. tools/packages.txt has them too, for the scripts; this program does not
+    // read it, so that a line lost there is found here.
+    static readonly string[] Ids = [Core, Fonts, Signing, Hyphenation, MoreLanguages];
 
     // The one package of others that a package here may ask for, and the lowest version of it: NuxPdf.Signing uses it, and
     // earlier versions have known faults (docs/working-agreement.md, "Dependencies").
@@ -54,12 +59,13 @@ static class Checker
 
     // The builds each package holds. NuxPdf has one for each version of .NET it names, so that Visual Studio and
     // nuget.org show them all. NuxPdf.Fonts has one, which every later .NET takes: a second would double its size.
-    // NuxPdf.Signing and NuxPdf.Hyphenation have one as well.
+    // The other packages have one as well.
     static readonly string[] CoreFrameworks = ["net10.0", "net11.0"];
     static readonly string[] OneFramework = ["net10.0"];
     const string ProjectUrl = "https://github.com/nuxtroncode/NuxPdf";
     const int LargestFile = 100_000_000;
     static readonly string[] FontFamilies = ["Arimo", "Cousine", "Tinos"];
+    static readonly string[] MoreFontFamilies = ["NotoSansArmenian", "NotoSansEthiopic", "NotoSansGeorgian"];
 
     // The pattern files in NuxPdf.Hyphenation.dll. Each has its notice in the package, and all notices are in its LICENSE.
     static readonly string[] PatternFiles =
@@ -88,7 +94,7 @@ static class Checker
     static readonly string[] GuidePages =
     [
         "accessibility", "ai-assistants", "barcodes", "blazor-webassembly", "charts", "describe-your-pdf", "drawing", "existing-pdfs", "fonts", "forms", "getting-started", "good-documents", "how-nuxpdf-works", "images",
-        "index", "labels-and-fixed-positions", "make-forms", "markdown", "page-setup", "password-protection", "payment-codes", "pdf-a", "rebuild-from-an-example", "saving", "signing", "tables", "text-and-paragraphs",
+        "index", "labels-and-fixed-positions", "languages", "make-forms", "markdown", "page-setup", "password-protection", "payment-codes", "pdf-a", "rebuild-from-an-example", "saving", "signing", "tables", "text-and-paragraphs",
     ];
 
     // The one file whose name NuGet chooses: the properties every package of this format carries.
@@ -131,48 +137,42 @@ static class Checker
         // Everything in the folder, hidden files and folders too.
         var names = Directory.EnumerateFileSystemEntries(folder, "*", new EnumerationOptions { AttributesToSkip = 0 })
             .Select(path => Path.GetFileName(path)!).Order(StringComparer.Ordinal).ToList();
-        var coreFiles = names.Where(name => Regex.IsMatch(name, @"^NuxPdf\.[0-9].*\.nupkg\z")).ToList();
-        var fontsFiles = names.Where(name => Regex.IsMatch(name, @"^NuxPdf\.Fonts\.[0-9].*\.nupkg\z")).ToList();
-        var signingFiles = names.Where(name => Regex.IsMatch(name, @"^NuxPdf\.Signing\.[0-9].*\.nupkg\z")).ToList();
-        var hyphenationFiles = names.Where(name => Regex.IsMatch(name, @"^NuxPdf\.Hyphenation\.[0-9].*\.nupkg\z")).ToList();
-        if (coreFiles.Count != 1) throw new Refused($"expected one NuxPdf package in {folder}, found {coreFiles.Count}");
-        if (fontsFiles.Count != 1) throw new Refused($"expected one NuxPdf.Fonts package in {folder}, found {fontsFiles.Count}");
-        if (signingFiles.Count != 1) throw new Refused($"expected one NuxPdf.Signing package in {folder}, found {signingFiles.Count}");
-        if (hyphenationFiles.Count != 1) throw new Refused($"expected one NuxPdf.Hyphenation package in {folder}, found {hyphenationFiles.Count}");
+        var files = Ids.Select(id => names.Where(name => Regex.IsMatch(name, $@"^{Regex.Escape(id)}\.[0-9].*\.nupkg\z")).ToList()).ToList();
+        foreach (var (id, found) in Ids.Zip(files))
+        {
+            if (found.Count != 1) throw new Refused($"expected one {id} package in {folder}, found {found.Count}");
+        }
 
         // What a package is, is written in the .nuspec inside it: nuget.org goes by the id and the
         // version there, whatever the file is called. So both are read from inside, and the file
         // name has to agree.
-        var core = Read(folder, coreFiles[0], Core, symbols: false);
-        var fonts = Read(folder, fontsFiles[0], Fonts, symbols: false);
-        var signing = Read(folder, signingFiles[0], Signing, symbols: false);
-        var hyphenation = Read(folder, hyphenationFiles[0], Hyphenation, symbols: false);
-        if (core.Version != fonts.Version || core.Version != signing.Version || core.Version != hyphenation.Version)
-            throw new Refused($"the packages have different versions: NuxPdf '{core.Version}', NuxPdf.Fonts '{fonts.Version}', NuxPdf.Signing '{signing.Version}', NuxPdf.Hyphenation '{hyphenation.Version}'");
+        var released = Ids.Zip(files, (id, found) => Read(folder, found[0], id, symbols: false)).ToArray();
+        Package core = released[0], fonts = released[1], signing = released[2], hyphenation = released[3], moreLanguages = released[4];
+        if (released.Any(package => package.Version != core.Version))
+            throw new Refused($"the packages have different versions: {string.Join(", ", released.Select(package => $"{package.Id} '{package.Version}'"))}");
         var version = core.Version;
         if (expectedVersion != null && version != expectedVersion)
             throw new Refused($"the packages have version '{version}', expected '{expectedVersion}'");
         // A package is pushed by its file name, so the name has to say what is inside.
-        foreach (var package in new[] { core, fonts, signing, hyphenation })
+        foreach (var package in released)
         {
             if (package.File != $"{package.Id}.{version}.nupkg")
                 throw new Refused($"{package.File} holds version '{version}'; its name must be {package.Id}.{version}.nupkg");
         }
-        DependsOnWhatItWasBuiltWith(core);
-        DependsOnWhatItWasBuiltWith(signing);
-        DependsOnWhatItWasBuiltWith(hyphenation);
+        foreach (var package in released) DependsOnWhatItWasBuiltWith(package);
 
-        // The fonts and their licence texts must be inside the assembly itself, not only beside it.
+        // The fonts must be inside the assembly itself. Their licence texts are too: see further down.
         var assembly = fonts.Entries[$"lib/{OneFramework[0]}/{Fonts}.dll"];
-        if (assembly.Length < 5_000_000)
-            throw new Refused($"NuxPdf.Fonts.dll is only {assembly.Length} bytes; the font files are not embedded");
-        var licences = Count(assembly, "SIL OPEN FONT LICENSE Version 1.1"u8);
-        if (licences != 3) throw new Refused($"NuxPdf.Fonts.dll holds {licences} licence texts, expected 3");
+        foreach (var (package, least) in new[] { (fonts, 5_000_000), (moreLanguages, 680_000) })
+        {
+            var size = package.Entries[$"lib/{OneFramework[0]}/{package.Id}.dll"].Length;
+            if (size < least) throw new Refused($"{package.Id}.dll is only {size} bytes; the font files are not embedded");
+        }
 
         // Each package has a symbols package of the same version beside it. nuget.org takes the two
         // together, and a debugger gets the source files through the links in the symbols.
-        var packages = new List<Package> { core, fonts, signing, hyphenation };
-        foreach (var package in new[] { core, fonts, signing, hyphenation })
+        var packages = new List<Package>(released);
+        foreach (var package in released)
         {
             var file = $"{package.Id}.{version}.snupkg";
             if (!File.Exists(Path.Combine(folder, file)))
@@ -212,11 +212,11 @@ static class Checker
             foreach (var package in packages) SameAsBuilt(package, repository);
         }
 
-        // The folder is what gets published, so it holds these eight files and nothing beside them.
+        // The folder is what gets published, so it holds these files and nothing beside them.
         foreach (var name in names)
         {
             if (!packages.Any(package => package.File == name))
-                throw new Refused($"{name} does not belong in {folder}: the folder must hold the four packages of version {version}, their four symbols packages and nothing else");
+                throw new Refused($"{name} does not belong in {folder}: the folder must hold the {Ids.Length} packages of version {version}, the symbols package of each and nothing else");
         }
 
         // NuxPdf.dll holds the licence and the notices as well: a program is shipped with it and not with the package.
@@ -228,13 +228,21 @@ static class Checker
                     throw new Refused($"NuxPdf.dll for {framework} does not hold {text} as it is in {core.File}");
             }
         }
-        foreach (var package in new[] { fonts, signing })
+        foreach (var package in new[] { fonts, signing, moreLanguages })
         {
             if (Hash(core.Entries[Licence]) != Hash(package.Entries[Licence]))
                 throw new Refused($"{Licence} in {package.File} is not the one in {core.File}");
         }
         if (Count(signing.Entries[$"lib/{OneFramework[0]}/{Signing}.dll"], signing.Entries[Licence]) != 1)
             throw new Refused($"NuxPdf.Signing.dll does not hold {Licence} as it is in {signing.File}");
+
+        foreach (var package in new[] { fonts, moreLanguages })
+        {
+            foreach (var (name, text) in package.Entries.Where(entry => entry.Key.StartsWith("licenses/", StringComparison.Ordinal)))
+            {
+                if (Count(package.Entries[$"lib/{OneFramework[0]}/{package.Id}.dll"], text) != 1) throw new Refused($"{package.Id}.dll does not hold {name} as it is in {package.File}");
+            }
+        }
 
         // The patterns have licences of their makers. The one file that NuGet shows holds that of the code and every notice, word for word, and so does the assembly.
         var licence = hyphenation.Entries[Licence];
@@ -247,7 +255,7 @@ static class Checker
             throw new Refused($"NuxPdf.Hyphenation.dll does not hold {Licence} as it is in {hyphenation.File}");
 
         // Each assembly is the build for the folder it lies in. The compiler writes the framework into it.
-        foreach (var package in new[] { core, fonts, signing, hyphenation })
+        foreach (var package in released)
         {
             foreach (var framework in Frameworks(package.Id))
             {
@@ -261,6 +269,7 @@ static class Checker
         // Of Microsoft's package nothing is public here, so it is not needed to read this one.
         DescribesWhatIsPublic(signing, OneFramework[0], assembly, core.Entries[$"lib/{OneFramework[0]}/{Core}.dll"]);
         DescribesWhatIsPublic(hyphenation, OneFramework[0], assembly, core.Entries[$"lib/{OneFramework[0]}/{Core}.dll"]);
+        DescribesWhatIsPublic(moreLanguages, OneFramework[0], assembly, core.Entries[$"lib/{OneFramework[0]}/{Core}.dll"]);
         // Each file names all that is public in its build, so builds with the same file have the same public names.
         var described = core.Entries[$"lib/{CoreFrameworks[0]}/{Core}.xml"];
         foreach (var framework in CoreFrameworks[1..])
@@ -269,7 +278,7 @@ static class Checker
                 throw new Refused($"lib/{framework}/{Core}.xml in {core.File} is not the same as for {CoreFrameworks[0]}: every build has the same public names and descriptions");
         }
 
-        return $"Packages OK: NuxPdf {version} (MIT) depends on exactly NuxPdf.Fonts {version} (OFL-1.1 AND MIT), NuxPdf.Signing {version} (MIT) on exactly NuxPdf {version} and on {Cms}, NuxPdf.Hyphenation {version} (licences in a file) on exactly NuxPdf {version}, all with symbols"
+        return $"Packages OK: NuxPdf {version} (MIT) depends on exactly NuxPdf.Fonts {version} (OFL-1.1 AND MIT), NuxPdf.Signing {version} (MIT) on exactly NuxPdf {version} and on {Cms}, NuxPdf.Hyphenation {version} (licences in a file) on exactly NuxPdf {version}, NuxPdf.Fonts.MoreLanguages {version} (OFL-1.1 AND MIT) on exactly NuxPdf {version}, all with symbols"
             + $", NuxPdf has a build for {string.Join(" and one for ", CoreFrameworks)}"
             + $", and NuxPdf holds the {GuidePages.Length} pages of the guide"
             + (expectedCommit != null ? $", built from commit {expectedCommit}" : "")
@@ -296,11 +305,11 @@ static class Checker
         }
     }
 
-    /// <summary>What NuxPdf asks of NuxPdf.Fonts, and NuxPdf.Signing and NuxPdf.Hyphenation of NuxPdf, in the package and in its symbols package alike.</summary>
+    /// <summary>What NuxPdf asks of NuxPdf.Fonts, and the three packages beside it of NuxPdf, in the package and in its symbols package alike.</summary>
     static void DependsOnWhatItWasBuiltWith(Package package)
     {
         var version = package.Version;
-        var needed = package.Id is Signing or Hyphenation ? Core : Fonts;
+        var needed = package.Id == Core ? Fonts : Core;
         foreach (var asked in package.Dependencies) // none in NuxPdf.Fonts, which asks for nothing
         {
             if (package.Id == Signing && asked["id"] == Cms)
@@ -340,9 +349,10 @@ static class Checker
                 names.Add(Notices);
                 names.AddRange(GuidePages.Select(page => $"{Guide}{page}.md"));
             }
-            if (id is Signing or Hyphenation) names.Add($"lib/{OneFramework[0]}/{id}.xml");
+            if (id is Signing or Hyphenation or MoreLanguages) names.Add($"lib/{OneFramework[0]}/{id}.xml");
             if (id == Hyphenation) names.AddRange(PatternFiles.Select(file => $"licenses/{file}.txt"));
             if (id == Fonts) names.AddRange(FontFamilies.Select(family => $"licenses/OFL-{family}.txt"));
+            if (id == MoreLanguages) names.AddRange(MoreFontFamilies.Select(family => $"licenses/OFL-{family}.txt"));
         }
         return [.. names];
     }
@@ -399,7 +409,7 @@ static class Checker
             throw new Refused($"{what}: the project is at '{parts["projectUrl"].Value}', expected '{ProjectUrl}'");
 
         // The fonts and the patterns belong to others, who stand before the one for the few lines of code.
-        var ofOthers = id is Fonts or Hyphenation;
+        var ofOthers = id is Fonts or Hyphenation or MoreLanguages;
         var copyright = parts["copyright"].Value;
         if (!ofOthers ? copyright != Copyright : !copyright.EndsWith($" Code: {Copyright}.", StringComparison.Ordinal))
             throw new Refused($"{what}: the copyright is '{copyright}', expected '{Copyright}'{(!ofOthers ? "" : " for the code, at the end")}");
@@ -413,7 +423,7 @@ static class Checker
         }
         else
         {
-            var expression = id != Fonts ? "MIT" : "OFL-1.1 AND MIT";
+            var expression = id is Fonts or MoreLanguages ? "OFL-1.1 AND MIT" : "MIT";
             var license = parts["license"];
             // NuGet takes a name of a licence or a file. The patterns have licences without a standard name, so theirs is a file.
             if (id == Hyphenation)
@@ -423,9 +433,9 @@ static class Checker
             }
             else if (Attributes(what, license, "type")["type"] != "expression" || license.HasElements || license.Value != expression)
             {
-                throw new Refused(id != Fonts
+                throw new Refused(expression == "MIT"
                     ? $"the {id} package must be licensed MIT and nothing else"
-                    : "the NuxPdf.Fonts package must be licensed 'OFL-1.1 AND MIT'");
+                    : $"the {id} package must be licensed '{expression}'");
             }
             // The second is what dotnet pack writes for a file: NuGet shows the file then.
             var address = id != Hyphenation ? "https://licenses.nuget.org/" + Uri.EscapeDataString(expression) : "https://aka.ms/deprecateLicenseUrl";
@@ -451,8 +461,8 @@ static class Checker
         // NuxPdf.Fonts it was built with: [1.2.3] in the package. A plain 1.2.3 would mean "1.2.3
         // or later". Nothing else may be asked for, and nothing may be held back from the fonts:
         // exclude="Build,Analyzers" is what dotnet pack writes, and an include or another exclude
-        // could keep the fonts away from the projects that use NuxPdf. NuxPdf.Signing and NuxPdf.Hyphenation ask for exactly their NuxPdf
-        // in the same way, the first for Microsoft's package too. DependsOnWhatItWasBuiltWith looks at what is asked for.
+        // could keep the fonts away from the projects that use NuxPdf. The other packages ask for exactly their NuxPdf
+        // in the same way, NuxPdf.Signing for Microsoft's package too. DependsOnWhatItWasBuiltWith looks at what is asked for.
         var dependencies = parts["dependencies"];
         Attributes(what, dependencies);
         // One group for each build and no other: these groups are what Visual Studio and nuget.org show as the
@@ -469,7 +479,7 @@ static class Checker
             var count = group.Descendants().Count(element => element.Name.LocalName == "dependency");
             if (id == Fonts && count != 0) throw new Refused("the NuxPdf.Fonts package must have no dependencies");
             if (id == Core && count != 1) throw new Refused($"the NuxPdf package must have exactly one dependency for {framework}, found {count}");
-            if (id == Hyphenation && count != 1) throw new Refused($"the NuxPdf.Hyphenation package must have exactly one dependency, NuxPdf, found {count}");
+            if (id is Hyphenation or MoreLanguages && count != 1) throw new Refused($"the {id} package must have exactly one dependency, NuxPdf, found {count}");
             if (id == Signing && count != 2) throw new Refused($"the NuxPdf.Signing package must have exactly two dependencies, NuxPdf and {Cms}, found {count}");
             if (id == Signing)
             {

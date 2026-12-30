@@ -47,7 +47,7 @@ public sealed partial class PdfDocument
         if (Fonts.JoinedCharacters.HasMarks(text)) { CheckWithMarks(page, font, text, continues); return; }
         int rightToLeft = 0;
         foreach (var rune in text.EnumerateRunes())
-            if (face.Missing(rune.Value) is int missing and >= 0) CharacterMissing(page, font, missing);
+            if (face.Missing(rune.Value) is int missing and >= 0) CharacterMissing(page, font, text, missing);
             else if (IsRightToLeft(rune.Value)) rightToLeft++;
         if (rightToLeft > 1) ReadsBackwards(page, face, text);
     }
@@ -66,18 +66,45 @@ public sealed partial class PdfDocument
             last = rune.Value;
             // A mark above a letter goes by the letter, also where a vowel sign of Thai or Lao is beneath it.
             if (last is not ((>= 0xE38 and <= 0xE3A) or (>= 0xEB8 and <= 0xEBA) or 0xEBC)) letter = last;
-            if (face.IsBeside(rune.Value, ref before)) { if (!listed) CharacterMissing(page, font, rune.Value, before); }
-            else if (face.Missing(rune.Value) is int missing and >= 0) CharacterMissing(page, font, missing);
+            if (face.IsBeside(rune.Value, ref before)) { if (!listed) CharacterMissing(page, font, text, rune.Value, before); }
+            else if (face.Missing(rune.Value) is int missing and >= 0) CharacterMissing(page, font, text, missing);
             else if (IsRightToLeft(rune.Value)) rightToLeft++;
         }
         if (rightToLeft > 1) ReadsBackwards(page, face, text);
     }
 
-    private void CharacterMissing(PdfPage page, PdfFont font, int codePoint, int letter = -1)
+    /// <summary>A script whose letters none of the built-in fonts has, and the fonts of the package NuxPdf.Fonts.MoreLanguages have all of (NUXPDF-286).</summary>
+    /// <param name="Name">What its letters are called, and the family of the package.</param>
+    /// <param name="Letter">Its first letter: a font without it does not have the script.</param>
+    /// <param name="At">Its characters, each stretch with its last one.</param>
+    private sealed record ScriptOfThePackage(string Name, int Letter, params (int First, int Last)[] At)
+    {
+        public bool Has(int codePoint)
+        {
+            foreach (var (first, last) in At) if (codePoint >= first && codePoint <= last) return true;
+            return false;
+        }
+    }
+
+    private static readonly ScriptOfThePackage[] ScriptsOfThePackage =
+    [
+        new("Georgian", 0x10D0, (0x10A0, 0x10FF), (0x1C90, 0x1CBF), (0x2D00, 0x2D2F)),
+        new("Armenian", 0x561, (0x530, 0x58F), (0xFB13, 0xFB17)),
+        new("Ethiopic", 0x1200, (0x1200, 0x139F), (0x2D80, 0x2DDF), (0xAB00, 0xAB2F), (0x1E7E0, 0x1E7FF)),
+    ];
+
+    // One bit for each of them that was listed.
+    private int _packageScriptsListed;
+
+    private void CharacterMissing(PdfPage page, PdfFont font, string text, int codePoint, int letter = -1)
     {
         var face = font.Face;
         // A mark beside its letter is a character that the font has.
-        if (letter < 0) page.LacksCharacterOf ??= face.Name;
+        if (letter < 0)
+        {
+            page.LacksCharacterOf ??= face.Name;
+            if (IsOfScriptOfThePackage(page, font, text, codePoint)) return;
+        }
         var listed = _missingCharacters ??= new();
         if (listed.Count > MostMissingCharacters || !listed.Add((face is Fonts.StandardFontFace, face.Name, codePoint))) return;
         string message = listed.Count > MostMissingCharacters
@@ -86,6 +113,39 @@ public sealed partial class PdfDocument
             : MissingCharacterMessage(face, codePoint, NumberOf(page), font.FallbackFaces());
         _log.Note(PdfWarningKind.MissingCharacter, message);
         _textWarningListed?.Invoke(PdfWarningKind.MissingCharacter, message);
+    }
+
+    /// <summary>
+    /// Whether a missing character is of a script that the package has fonts for and this font and its others have no letters of. The script is then listed, once
+    /// for the document: a warning for each letter would say thirty times what one line of the program puts right. A font with the script that lacks one
+    /// character of it is another matter, and the character is listed as any other.
+    /// </summary>
+    private bool IsOfScriptOfThePackage(PdfPage page, PdfFont font, string text, int codePoint)
+    {
+        int at = 0;
+        while (!ScriptsOfThePackage[at].Has(codePoint)) if (++at == ScriptsOfThePackage.Length) return false;
+        var (name, first, _) = ScriptsOfThePackage[at];
+        var others = font.FallbackFaces() ?? [];
+        if (font.Face.Missing(first) < 0 || Array.Exists(others, other => other.Missing(first) < 0)) return false;
+        if ((_packageScriptsListed & 1 << at) != 0) return true;
+        _packageScriptsListed |= 1 << at;
+        int number = NumberOf(page);
+        string nor = others.Length switch
+        {
+            0 => "",
+            1 => $", and neither has its fallback font {others[0].Name}",
+            _ => $", and neither has any of its fallback fonts {string.Join(", ", others[..^1].Select(other => other.Name))} and {others[^1].Name}",
+        };
+        // Not of the sign of a currency after an amount.
+        string letters = System.Text.Rune.IsLetter(new(codePoint)) ? "letters" : "characters";
+        string message = $"The font {font.Face.Name} has no {name} {letters}{(name == "Ethiopic" ? ", which Amharic is written in" : "")}{nor}. The text that begins \"{Beginning(text)}\" {(number > 0 ? Say($"on page {number}") : "on a page that is not in the document")} has them, and each is drawn as "
+            + (font.Face is Fonts.StandardFontFace ? "'?'. " : "the font's box for a missing character, and a reader of the file gets no text for it. ")
+            + $"Add the package NuxPdf.Fonts.MoreLanguages, and put its fonts behind yours: doc.Font = {nameof(PdfFontFamily)}.{nameof(PdfFontFamily.Arimo)}.{nameof(PdfFontFamily.WithFallback)}(LanguageFonts.All), "
+            + $"or {nameof(PdfFont)}.{nameof(PdfFont.WithFallback)}(LanguageFonts.{name}.Regular) for text that is drawn. Another font that has the {letters} does as well. "
+            + "This is said once for each script, however many texts are in it.";
+        _log.Note(PdfWarningKind.MissingCharacter, message);
+        _textWarningListed?.Invoke(PdfWarningKind.MissingCharacter, message);
+        return true;
     }
 
     /// <summary>The message for a mark a face draws beside its letter, which is 0 where it is in a text before the one with the mark.</summary>

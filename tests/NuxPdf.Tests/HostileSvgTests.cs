@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 using NuxPdf;
+using NuxPdf.Imaging.Vector;
 using Xunit;
 using static SvgTests;
 using static TestSupport;
@@ -123,41 +124,58 @@ public static class HostileSvgTests
         { Many("<svg width=\"9\" height=\"9\" overflow=\"visible\">", 98) + Rect + Many("</svg>", 98) },
     };
 
-    /// <summary>A program ends without a word where its stack does, so a thread with little of it must get an exception that can be caught. Without the look at the stack, this ends the run of the tests.</summary>
+    /// <summary>
+    /// A program ends without a word where its stack does: without the look at the stack, this ends the run of the tests. And whether a picture is taken, and what is said of one that
+    /// is not, is the same on every thread (NUXPDF-271).
+    /// </summary>
     [Theory]
     [MemberData(nameof(Deep), DisableDiscoveryEnumeration = true)]
-    public static void AThreadWithASmallStackGetsAnException(string body)
+    public static void AThreadWithASmallStackGetsTheSameAnswer(string body)
     {
         byte[] file = Svg("<clipPath id=\"c\" clipPathUnits=\"objectBoundingBox\"><rect width=\"1\" height=\"1\"/></clipPath>" + body);
         PdfImage? loaded = null;
-        try { loaded = PdfImage.FromBytes(file); }
-        catch (PdfNotSupportedException) { }
+        string answer = "";
+        Assert.Null(On(SvgReader.StackOfItsOwn / 1024, () => answer = Answer(file, out loaded)));
         foreach (int size in new[] { 64, 128, 160, 192, 256, 320, 400, 512 })
         {
-            Assert.Null(On(size, () => Drawn(PdfImage.FromBytes(file)).ToArray()));
+            string here = "";
+            Assert.Null(On(size, () => here = Answer(file, out _)));
+            Equal(answer, here, $"with {size} KB of stack:");
             // Loaded elsewhere, and only drawn there: that needs little, and what was loaded does not fail later.
-            if (loaded is not null) Assert.Null(On(size, () => Drawn(loaded).ToArray(), refused: false));
+            if (loaded is not null) Assert.Null(On(size, () => Drawn(loaded).ToArray()));
         }
     }
 
-    [Fact]
-    public static void APictureAsMostAreNeedsNoLargeStack()
+    /// <summary>What a program gets for a picture: the reason why it is refused, or what is drawn.</summary>
+    private static string Answer(byte[] file, out PdfImage? loaded)
     {
-        foreach (string file in Directory.GetFiles(Asset("svg"), "*.svg")) Assert.Null(On(256, () => Assert.NotNull(PdfImage.FromFile(file)), refused: false));
-        string? message = null;
-        // Less than .NET itself wants to be left, so the first look at the stack says no. With more, it depends on the run which limit is met first: code that .NET has compiled anew after many calls takes less of the stack.
-        On(64, () => message = Assert.Throws<PdfNotSupportedException>(() => PdfImage.FromBytes(Svg(Many("<g opacity=\".9\" transform=\"rotate(1)\" style=\"transform-box:fill-box\">", 15) + Many("<g transform=\"rotate(1)\" style=\"transform-box:fill-box\">", 80) + Rect + Many("</g>", 95)))).Message);
-        Assert.StartsWith("The SVG picture needs more room on the stack than the thread that NuxPdf runs on has left.", message);
+        loaded = null;
+        try { loaded = PdfImage.FromBytes(file); }
+        catch (PdfNotSupportedException e) { return e.Message; }
+        return "drawn: " + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Drawn(loaded).ToArray()));
     }
 
-    /// <summary>Does something on a thread with a stack of some kilobytes, and gives what went wrong, or null. That NuxPdf refuses the picture is nothing wrong.</summary>
-    private static Exception? On(int kilobytes, Action work, bool refused = true)
+    /// <summary>Of a picture that is refused, the reason is the limit that is counted, whatever the thread has: how much stack is left differs from run to run.</summary>
+    [Fact]
+    public static void TheReasonDoesNotDependOnTheThread()
+    {
+        foreach (string file in Directory.GetFiles(Asset("svg"), "*.svg")) Assert.Null(On(256, () => Assert.NotNull(PdfImage.FromFile(file))));
+        byte[] deep = Svg(Many("<g opacity=\".9\" transform=\"rotate(1)\" style=\"transform-box:fill-box\">", 15) + Many("<g transform=\"rotate(1)\" style=\"transform-box:fill-box\">", 80) + Rect + Many("</g>", 95));
+        foreach (int size in new[] { 64, 160, 256, 1024, SvgReader.StackOfItsOwn / 1024 })
+        {
+            string? message = null;
+            Assert.Null(On(size, () => message = Assert.Throws<PdfNotSupportedException>(() => PdfImage.FromBytes(deep)).Message));
+            True(message!.StartsWith("The SVG picture draws more than 200,000 shapes", StringComparison.Ordinal), $"with {size} KB of stack: {message}");
+        }
+    }
+
+    /// <summary>Does something on a thread with a stack of some kilobytes, and gives what went wrong, or null.</summary>
+    private static Exception? On(int kilobytes, Action work)
     {
         Exception? wrong = null;
         var thread = new Thread(() =>
         {
             try { work(); }
-            catch (PdfNotSupportedException) when (refused) { }
             catch (Exception e) { wrong = e; }
         }, kilobytes * 1024);
         thread.Start();

@@ -23,6 +23,22 @@ public static class FontSamples
         #endregion
     }
 
+    public static void FontsForMoreLanguages()
+    {
+        #region Sample: FontsForMoreLanguages
+        var doc = new Document { Title = "Invoices", Language = "en-GB" };
+        // From the package NuxPdf.Fonts.MoreLanguages, behind the font of the document.
+        doc.Font = PdfFontFamily.Arimo.WithFallback(LanguageFonts.All);
+
+        var table = doc.AddSection().AddTable();
+        table.AddHeaderRow("Language", "Word");
+        table.AddRow("Georgian", "ინვოისი");
+        table.AddRow("Armenian", "Հաշիվ");
+        table.AddRow("Amharic", "ደረሰኝ");
+        doc.Save("invoices-in-three-languages.pdf");
+        #endregion
+    }
+
     public static void ASignThatTheBoldFaceLacks()
     {
         #region Sample: ASignThatTheBoldFaceLacks

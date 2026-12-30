@@ -188,12 +188,20 @@ internal sealed partial class SvgFile
     public SvgElement? Find(string? reference) => reference is ['#', .. var id] ? _ids.GetValueOrDefault(id) : null;
 
     /// <summary>
-    /// Called wherever something is in itself again. A program that has no stack left ends without a word, and threads can have a small one: such a picture is refused there.
+    /// Called wherever something is in itself again. A program that has no stack left ends without a word, and threads can have a small one: there the picture is read
+    /// anew on a thread of its own (<see cref="SvgReader.Read(byte[], PdfImageOptions)"/>).
     /// </summary>
+    /// <exception cref="NoRoomException">The thread has too little stack left.</exception>
     public static void HasRoom()
     {
-        if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
-            throw new PdfNotSupportedException("The SVG picture needs more room on the stack than the thread that NuxPdf runs on has left. Load it on a thread with a larger stack, such as new Thread(work, maxStackSize: 1024 * 1024), or take groups out of one another in a drawing program.");
+        if (!RuntimeHelpers.TryEnsureSufficientExecutionStack()) throw new NoRoomException();
+    }
+
+    /// <summary>It says nothing of the picture: how much stack is left depends on the thread, and on how .NET has compiled the code by then.</summary>
+    internal sealed class NoRoomException : Exception
+    {
+        /// <summary>For a program that cannot have another thread, as in a browser.</summary>
+        public PdfNotSupportedException ForTheCaller() => new("The SVG picture needs more room on the stack than the thread that NuxPdf runs on has left. Load it on a thread with a larger stack, such as new Thread(work, maxStackSize: 1024 * 1024), or take groups out of one another in a drawing program.");
     }
 
     /// <summary>Called before something is gone through that can be gone through again.</summary>

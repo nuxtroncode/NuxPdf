@@ -17,6 +17,7 @@
     <ProjectReference Include="../../src/NuxPdf/NuxPdf.csproj" />
     <ProjectReference Include="../../src/NuxPdf.Signing/NuxPdf.Signing.csproj" />
     <ProjectReference Include="../../src/NuxPdf.Hyphenation/NuxPdf.Hyphenation.csproj" />
+    <ProjectReference Include="../../src/NuxPdf.Fonts.MoreLanguages/NuxPdf.Fonts.MoreLanguages.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!--

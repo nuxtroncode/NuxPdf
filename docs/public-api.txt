@@ -1,4 +1,4 @@
-# Everything that a program can use of the packages NuxPdf, NuxPdf.Signing, NuxPdf.Hyphenation and NuxPdf.Fonts: one type, member or value a line, sorted.
+# Everything that a program can use of the packages NuxPdf, NuxPdf.Signing, NuxPdf.Hyphenation, NuxPdf.Fonts.MoreLanguages and NuxPdf.Fonts: one type, member or value a line, sorted.
 # NuxPdf.Fonts holds the built-in fonts for NuxPdf, and has nothing a program can use.
 # [Experimental] at the end of a line: the name can change in any version. [Obsolete]: it will go.
 # A test fails when this list and the code differ. To write the list anew: run the tests once with NUXPDF_UPDATE_API=1.
@@ -16,6 +16,11 @@ NuxPdf.InvoiceProfile.Extended = 4
 NuxPdf.InvoiceProfile.Minimum = 0
 NuxPdf.InvoiceProfile.XRechnung = 5
 NuxPdf.InvoiceProfile: enum of int, in NuxPdf
+NuxPdf.LanguageFonts.All: static PdfFontFamily[] { get; }
+NuxPdf.LanguageFonts.Armenian: static PdfFontFamily { get; }
+NuxPdf.LanguageFonts.Ethiopic: static PdfFontFamily { get; }
+NuxPdf.LanguageFonts.Georgian: static PdfFontFamily { get; }
+NuxPdf.LanguageFonts: static class, in NuxPdf.Fonts.MoreLanguages
 NuxPdf.Layout.BarcodeBlock.Alignment: TextAlignment { get; set; }
 NuxPdf.Layout.BarcodeBlock.AltText: string? { get; set; }
 NuxPdf.Layout.BarcodeBlock.Height: double? { get; set; }

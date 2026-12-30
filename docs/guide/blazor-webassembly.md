@@ -97,7 +97,8 @@ Put the font into the folder `wwwroot/fonts` of the app and the picture into `ww
 - Methods that take a path, such as `Save("a.pdf")`, use files that the browser keeps in memory. Nobody sees them, and they are
   gone when the page is loaded again. Use `ToArray()`.
 - NuxPdf added about 2.6 MB to the download of a small app, compressed, more than half of it the built-in fonts.
-  The package `NuxPdf.Hyphenation`, which [divides words](text-and-paragraphs.md#divide-words-at-the-end-of-a-line), adds about 0.3 MB more, with the patterns of all its languages.
+  The package `NuxPdf.Hyphenation`, which [divides words](text-and-paragraphs.md#divide-words-at-the-end-of-a-line), adds about 0.3 MB more, with the patterns of all its languages, and
+  `NuxPdf.Fonts.MoreLanguages`, with [fonts for Georgian, Armenian and Amharic](fonts.md#fonts-for-more-languages), about the same.
 
 ## Dates and numbers in other languages
 
