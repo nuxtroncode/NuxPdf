@@ -883,7 +883,7 @@ public static class PdfSignatureCheckerTests
         string catalog = CatalogOf(file)[..^2] + " /DSS <</Certs [50 0 R]>>>>";
         byte[] With(string data) => Saved(file, [(Catalog, catalog), (50, RawPdf.Stream("", Encoding.Latin1.GetBytes(data)))]);
         // As three protected files had it.
-        foreach (string data in new[] { "\xb1s\xf9\x13.O5obj\x1a\x13\xc4\xef71\xf9", "\xc1\x89\xc3\x0f\x8b]9obj\t\xc4L\xd9\xd4\xdc", "\x02\xb3{1\xec\n\x178obj\xb2\xe9\x00h\x824 ", "7obj7", "7obj<\x80", "7obj", "obj", "2 objects", "obj<<", "x\nobj<<" })
+        foreach (string data in new[] { "\xb1s\xf9\x13.O5obj\x1a\x13\xc4\xef71\xf9", "\xc1\x89\xc3\x0f\x8b]9obj\t\xc4L\xd9\xd4\xdc", "\x02\xb3{1\xec\n\x178obj\xb2\xe9\x00h\x824 ", "7obj7", "7obj<\x81", "7obj", "obj", "2 objects", "obj<<", "x\nobj<<" })
             Good(With(data), data);
 
         // What a program could take for an object that looks for them by itself, wherever they stand.
@@ -893,6 +893,27 @@ public static class PdfSignatureCheckerTests
                 Bad(With("\x80\n" + header + value), header + value, "is hidden");
         // Two numbers, or white space behind one, are told whatever follows: an object that cannot be read takes the place of one that can.
         foreach (string two in new[] { "4 0 obj\x1a", "4 0obj\x80\x80", "4 % x\n0obj\x80", "4\n0 obj", "4 % x\n0 obj\x1a", "4 0 objx", "0 obj\x1a", "4,0 obj" }) Bad(With("\x80\n" + two), two, "is hidden");
+        // Four more bytes are white space to some programs. No other byte is one, or packed data would be refused for nothing.
+        for (int b = 0; b < 256; b++)
+        {
+            string white = ((char)b).ToString();
+            string[] headers = [$"4{white}0{white}obj", $"4{white}0obj", $"0{white}obj"];
+            if (b is 0 or 9 or 10 or 12 or 13 or 32 or 0x0B or 0x80 or 0xA0 or 0xFF)
+            {
+                foreach (string header in headers)
+                    foreach (string rest in new[] { "<</A 1>>", "\x1a" }) Bad(With("x\x1a" + header + rest), $"{b:X2}: {header}{rest}", "is hidden");
+                foreach (string value in new[] { "<</A 1>>", "[1]", "7", "true" }) Bad(With("x\x1a" + "0obj" + white + value), $"{b:X2} behind the word: {value}", "is hidden");
+                Bad(With("x\x1a" + "0obj<" + white + "78>"), $"{b:X2} in a text", "is hidden");
+                foreach (string line in new[] { $"4 % x\n{white}0obj\x1a", $"4 % x\n{white}\n0obj\x1a" }) Bad(With(line), $"{b:X2} behind a comment", "is hidden");
+                Good(With($"x\x1a" + $"0obj{white}\x1a"), $"{b:X2} and no value");
+                Bad(Saved(file, [(Note, NoteBody.Replace("(A note)", $"(A 4{white}0{white}objx note)"))]), $"{b:X2} in a text outside of data", "is hidden");
+            }
+            else if (!char.IsAsciiDigit((char)b))
+            {
+                Good(With("x\x1a" + headers[2] + "\x1a"), $"{b:X2} is no white space before the word");
+                if ("([</%".IndexOf((char)b) < 0) Good(With("x\x1a" + "0obj" + white + "[1]"), $"{b:X2} is no white space behind the word");
+            }
+        }
         Bad(With("x endobj"), "the end of one", "is hidden");
         // At the very beginning of the data, and in the second stream of a save.
         Bad(With("4 0 obj" + Content), "at the beginning", "is hidden");

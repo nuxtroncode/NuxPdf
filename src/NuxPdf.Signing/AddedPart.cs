@@ -317,13 +317,13 @@ internal sealed class AddedPart(byte[] d, PdfReader reader)
             int one = at;
             bool number = Number(ref one);
             int two = one;
-            return at > start && PdfParser.IsWs(d[at - 1]) && AfterANumber(at) || number && (Number(ref two) || Comment(one)) || (number || Comment(at)) && AValueAt(at + 3);
+            return at > start && IsWhiteToSome(d[at - 1]) && AfterANumber(at) || number && (Number(ref two) || Comment(one)) || (number || Comment(at)) && AValueAt(at + 3);
 
             // A number, and the white space behind it. Two have white space between them, or they are one.
             bool Number(ref int i)
             {
                 int stop = i;
-                while (i > start && PdfParser.IsWs(d[i - 1])) i--;
+                while (i > start && IsWhiteToSome(d[i - 1])) i--;
                 if (stop < at && i == stop) return false;
                 int digits = i;
                 while (i > start && char.IsAsciiDigit((char)d[i - 1])) i--;
@@ -333,9 +333,9 @@ internal sealed class AddedPart(byte[] d, PdfReader reader)
             // Whether the line before this one has a comment, behind which an object can go on.
             bool Comment(int i)
             {
-                while (i > start && d[i - 1] is not ((byte)'\n' or (byte)'\r') && PdfParser.IsWs(d[i - 1])) i--;
+                while (i > start && d[i - 1] is not ((byte)'\n' or (byte)'\r') && IsWhiteToSome(d[i - 1])) i--;
                 if (i == start || d[i - 1] is not ((byte)'\n' or (byte)'\r')) return false;
-                while (i > start && PdfParser.IsWs(d[i - 1])) i--;
+                while (i > start && IsWhiteToSome(d[i - 1])) i--;
                 int line = d.AsSpan(start, i - start).LastIndexOfAny((byte)'\n', (byte)'\r');
                 return d.AsSpan(start + line + 1, i - start - line - 1).Contains((byte)'%');
             }
@@ -345,11 +345,12 @@ internal sealed class AddedPart(byte[] d, PdfReader reader)
         {
             if (Is(at, "true"u8) || Is(at, "false"u8) || Is(at, "null"u8)) return true;
             int first = at;
-            if (!White(ref at)) return false;
+            while (at < d.Length && IsWhiteToSome(d[at])) at++;
+            if (at >= d.Length) return false;
             return d[at] switch
             {
                 (byte)'(' or (byte)'[' or (byte)'/' or (byte)'%' => true,
-                (byte)'<' => at + 1 < d.Length && (d[at + 1] is (byte)'<' or (byte)'>' || PdfParser.IsWs(d[at + 1]) || char.IsAsciiHexDigit((char)d[at + 1])),
+                (byte)'<' => at + 1 < d.Length && (d[at + 1] is (byte)'<' or (byte)'>' || IsWhiteToSome(d[at + 1]) || char.IsAsciiHexDigit((char)d[at + 1])),
                 // Right behind the word they would belong to it, as in "obj7".
                 (byte)'+' or (byte)'-' or (byte)'.' or (>= (byte)'0' and <= (byte)'9') => at > first,
                 (byte)'t' or (byte)'f' or (byte)'n' => Is(at, "true"u8) || Is(at, "false"u8) || Is(at, "null"u8),
@@ -361,16 +362,22 @@ internal sealed class AddedPart(byte[] d, PdfReader reader)
         bool AfterANumber(int at)
         {
             int i = at;
-            while (i > from && PdfParser.IsWs(d[i - 1])) i--;
+            while (i > from && IsWhiteToSome(d[i - 1])) i--;
             int digits = i;
             while (i > from && char.IsAsciiDigit((char)d[i - 1])) i--;
             if (i == digits) return false;
             if (!char.IsAsciiLetter((char)d[at + 3]) || Is(at + 3, "true"u8) || Is(at + 3, "false"u8) || Is(at + 3, "null"u8)) return true;
             int space = i;
-            while (i > from && PdfParser.IsWs(d[i - 1])) i--;
+            while (i > from && IsWhiteToSome(d[i - 1])) i--;
             return i < space && i > from && char.IsAsciiDigit((char)d[i - 1]);
         }
     }
+
+    /// <summary>
+    /// White space, and the four other bytes that some program takes for it when it looks for objects by itself. Found by trying every byte but the printable characters: with 80 or FF the hidden object
+    /// takes the place of the right one, with 0B or A0 the right one is gone.
+    /// </summary>
+    private static bool IsWhiteToSome(byte b) => PdfParser.IsWs(b) || b is 0x0B or 0x80 or 0xA0 or 0xFF;
 
     private static PdfFormatException Hidden(int at) => No(N($"at byte {at} something is hidden that another program can take for a part of the file"));
 
