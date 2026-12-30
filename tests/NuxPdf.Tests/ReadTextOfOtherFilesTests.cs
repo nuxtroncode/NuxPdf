@@ -594,6 +594,19 @@ public static class ReadTextOfOtherFilesTests
         Equal("\uFFFDBCD", Font("1 beginbfchar <41> <FFFF> endbfchar 1 beginbfrange <0042> <0044> <0042> endbfrange"));
     }
 
+    /// <summary>A mark that is drawn above the line is no line of its own where the file says what it stands for together with its letter (NUXPDF-279).</summary>
+    [Fact]
+    public static void AMarkGoesWithItsLetterWhereTheFileTellsTheText()
+    {
+        string Shown(string actual, string drawn) => Read(File($"BT /F 12 Tf 72 700 Td (a) Tj /Span <</ActualText <FEFF{actual}>>> BDC {drawn} EMC (z) Tj ET")).Text;
+        Equal("ax\u0301z", Shown("00780301", "(x) Tj 3 Ts [300 (')] TJ 0 Ts"), "one letter, and the glyph of the mark says nothing of it:");
+        Equal("ax\u0301yz", Shown("007803010079", "(xy) Tj"), "a mark that has no glyph of its own is shared out:");
+        // As before: nothing here says which glyphs are marks.
+        Equal("aricz", Shown("007200690063", "(k-) Tj"));
+        Equal("\u00E1z", Shown("0301", "(') Tj"));
+        Equal("az", Shown("", "(x) Tj"));
+    }
+
     [Fact]
     public static void AnActualTextWithoutLettersStandsWhereItIsDrawn()
     {

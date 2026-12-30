@@ -279,6 +279,53 @@ public static class LettersWithMarksTests
         Assert.Empty(layout.Warnings);
     }
 
+    private const string Latin = "x\u0301y \u0254\u0303 \u0119\u0301 i\u0307\u0300 M\u0304 q\u0303 \u1EB9\u0300 j\u0301 Avx\u0301A m\u0303, \u0430\u0301 \u03B5\u0304";
+    private const string OfThai = "\u0E1B\u0E49\u0E33 \u0E19\u0E49\u0E33 \u0E1B\u0E33 \u0E17\u0E35\u0E48 \u0E1B\u0E39\u0E48\u0E19 \u0E19\u0E33 \u0E1B\u0E48\u0E33";
+
+    /// <summary>NuxPdf reads such a text from its own pages as it was written, and finds each word of it where it stands: also slanted, turned, with letters set apart, in Hebrew text and in a paragraph.</summary>
+    [Theory]
+    [InlineData("DejaVu", Latin)]
+    [InlineData("Arimo", Latin)]
+    [InlineData("Tinos", Latin)]
+    [InlineData("Cousine", Latin)]
+    [InlineData("Thai", OfThai)]
+    public static void SuchATextIsReadBackAsItWasWritten(string name, string text)
+    {
+        var face = Face(name);
+        PdfFont font = new(face, 12), slanted = name is "Arimo" or "Tinos" ? new((name == "Arimo" ? PdfFontFamily.Arimo : PdfFontFamily.Tinos).BoldItalic!, 12) : font;
+        void Is(string how, PdfPage page, string expected)
+        {
+            var read = page.ReadText();
+            Equal(expected.Normalize(), read.Text, $"{name}, {how}:");
+            foreach (string word in expected.Split(' '))
+            {
+                var found = read.Find(word);
+                True(found.Count > 0, $"{name}, {how}: {word} is found");
+                True(found.All(one => one.Areas.Count == 1), $"{name}, {how}: {word} is in one place");
+            }
+        }
+        void Draws(string how, string expected, Action<PdfGraphics> draw)
+        {
+            var pdf = new PdfDocument();
+            draw(pdf.AddPage(PageSize.A4).Graphics);
+            Is(how, PdfDocument.Open(TestOutput.Record(pdf.ToArray())).Pages[0], expected);
+        }
+        Draws("drawn", text, g => g.DrawString(text, font, PdfColor.Black, 50, 100));
+        Draws("slanted", text, g => g.DrawString(text, slanted, PdfColor.Black, 50, 100));
+        Draws("large", text, g => g.DrawString(text, new PdfFont(face, 30), PdfColor.Black, 20, 100));
+        Draws("apart", text, g => g.DrawString(text, new PdfFont(face, 12) { LetterSpacing = 3 }, PdfColor.Black, 50, 100));
+        Draws("a little apart", text, g => g.DrawString(text, new PdfFont(face, 12) { LetterSpacing = 0.4 }, PdfColor.Black, 50, 100));
+        foreach (int degrees in new[] { 90, 180, 270, 30 })
+            Draws($"turned by {degrees}", text, g => { g.Rotate(degrees, 300, 400); g.DrawString(text, font, PdfColor.Black, 200, 400); });
+        if (name == "DejaVu") Draws("beside Hebrew", "\u05E9\u05DC\u05D5\u05DD x\u0301y q\u0303 \u05E2\u05D5\u05DC\u05DD", g => g.DrawString("\u05E9\u05DC\u05D5\u05DD x\u0301y q\u0303 \u05E2\u05D5\u05DC\u05DD", font, PdfColor.Black, 50, 100));
+        foreach (bool tagged in new[] { true, false })
+        {
+            var doc = new Document { Font = new PdfFontFamily(face), Tagged = tagged };
+            doc.AddSection().AddParagraph(text);
+            Is($"a paragraph, tags {tagged}", PdfDocument.Open(TestOutput.Record(doc.ToArray())).Pages[0], text);
+        }
+    }
+
     /// <summary>What follows a letter with marks stands where it would without them, also where the line is stretched or its letters are moved apart.</summary>
     [Fact]
     public static void WhatFollowsStaysWhereItIs()
