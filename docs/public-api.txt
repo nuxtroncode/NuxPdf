@@ -290,13 +290,13 @@ NuxPdf.Layout.Paragraph.AddDropDown(string name, IEnumerable<string> options): P
 NuxPdf.Layout.Paragraph.AddField(FormField field): Paragraph
 NuxPdf.Layout.Paragraph.AddFootnote(Paragraph note): Paragraph
 NuxPdf.Layout.Paragraph.AddFootnote(string text): Paragraph
-NuxPdf.Layout.Paragraph.AddInternalLink(string text, string bookmark, TextStyle? textStyle = null): Paragraph
+NuxPdf.Layout.Paragraph.AddInternalLink(string text, string anchor, TextStyle? textStyle = null): Paragraph
 NuxPdf.Layout.Paragraph.AddItalic(string text): Paragraph
 NuxPdf.Layout.Paragraph.AddLineBreak(): Paragraph
 NuxPdf.Layout.Paragraph.AddLink(string text, string url, TextStyle? textStyle = null): Paragraph
 NuxPdf.Layout.Paragraph.AddPageCount(TextStyle? textStyle = null): Paragraph
 NuxPdf.Layout.Paragraph.AddPageNumber(TextStyle? textStyle = null): Paragraph
-NuxPdf.Layout.Paragraph.AddPageReference(string bookmark, TextStyle? textStyle = null): Paragraph
+NuxPdf.Layout.Paragraph.AddPageReference(string anchor, TextStyle? textStyle = null): Paragraph
 NuxPdf.Layout.Paragraph.AddRadioButton(string name, string value, bool isChecked = false): Paragraph
 NuxPdf.Layout.Paragraph.AddTab(): Paragraph
 NuxPdf.Layout.Paragraph.AddText(string text, TextStyle? textStyle = null): Paragraph

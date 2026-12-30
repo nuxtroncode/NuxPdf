@@ -1123,12 +1123,12 @@ public sealed class Paragraph : Block
     /// Text that jumps to the paragraph carrying the given <see cref="Anchor"/> name. Where there is none it leads
     /// nowhere, and <see cref="Document.Warnings"/> says so (<see cref="LayoutWarningKind.MissingAnchor"/>).
     /// </summary>
-    /// <exception cref="ArgumentNullException"><paramref name="text"/> or <paramref name="bookmark"/> is null.</exception>
-    public Paragraph AddInternalLink(string text, string bookmark, TextStyle? textStyle = null)
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> or <paramref name="anchor"/> is null.</exception>
+    public Paragraph AddInternalLink(string text, string anchor, TextStyle? textStyle = null)
     {
         ArgumentNullException.ThrowIfNull(text);
-        ArgumentNullException.ThrowIfNull(bookmark);
-        Inlines.Add(new Inline(InlineKind.Text, text, textStyle ?? new TextStyle { Color = PdfColor.Blue, Underline = true }, null, bookmark));
+        ArgumentNullException.ThrowIfNull(anchor);
+        Inlines.Add(new Inline(InlineKind.Text, text, textStyle ?? new TextStyle { Color = PdfColor.Blue, Underline = true }, null, anchor));
         return this;
     }
 
@@ -1137,11 +1137,11 @@ public sealed class Paragraph : Block
     /// <see cref="AddPageNumber"/> writes it on that page. Where there is none it
     /// is 0, and <see cref="Document.Warnings"/> says so (<see cref="LayoutWarningKind.MissingAnchor"/>).
     /// </summary>
-    /// <exception cref="ArgumentNullException"><paramref name="bookmark"/> is null.</exception>
-    public Paragraph AddPageReference(string bookmark, TextStyle? textStyle = null)
+    /// <exception cref="ArgumentNullException"><paramref name="anchor"/> is null.</exception>
+    public Paragraph AddPageReference(string anchor, TextStyle? textStyle = null)
     {
-        ArgumentNullException.ThrowIfNull(bookmark);
-        Inlines.Add(new Inline(InlineKind.PageReference, "", textStyle, null, bookmark));
+        ArgumentNullException.ThrowIfNull(anchor);
+        Inlines.Add(new Inline(InlineKind.PageReference, "", textStyle, null, anchor));
         return this;
     }
 
