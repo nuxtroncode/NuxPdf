@@ -17,7 +17,8 @@ public static class LabelSamples
 
         // A table of one cell that fills the page, with what it holds in its middle.
         var table = doc.AddSection().AddTable();
-        table.Border = null;
+        table.Border = new PdfPen(PdfColor.FromHex("#1F4E79"), 4);    // the frame
+        table.TextStyle = new TextStyle { Size = 16 };
         table.CellPadding = 0;
         table.AddColumn();
         var row = table.AddRow();
@@ -28,11 +29,15 @@ public static class LabelSamples
 
         // On one line whatever its length: 60 points, or less for a name that would be too wide.
         double at60 = new PdfFont(PdfFontFamily.Arimo.Bold, 60).MeasureWidth(name);
-        double size = Math.Min(60, 60 * 0.99 * width / at60);
+        double size = Math.Min(60, 60 * 0.95 * width / at60);
 
         cell.AddParagraph("This certifies that");
-        cell.AddParagraph(name).TextStyle = new TextStyle { Bold = true, Size = size };
-        cell.AddParagraph("took part in the course.");
+        cell.AddParagraph(name).TextStyle = new TextStyle { Bold = true, Size = size, Color = PdfColor.FromHex("#1F4E79") };
+        cell.AddParagraph("took part in the course Safety on the Water on 12 June 2027.");
+
+        // A line to sign on, and who signs.
+        cell.AddParagraph("______________________________").SpaceBefore = 70;
+        cell.AddParagraph("Eva Lindgren, head of the harbour school");
 
         doc.Save("attendance.pdf");
         #endregion

@@ -1275,10 +1275,10 @@ public static class GuideTests
             var page = run.Open("attendance.pdf").Pages.Single();
             Close(PageSize.A4.Height, page.Width, 0.01, "A4 across");
             var lines = PageContent.Of(page).Texts.GroupBy(text => Math.Round(text.Y, 1)).OrderBy(line => line.Key).ToList();
-            Equal(3, lines.Count, "the lines of the certificate: the long name takes one;");
+            Equal(5, lines.Count, "the lines of the certificate: the long name takes one;");
             foreach (var line in lines) Close(page.Width / 2, (line.Min(text => text.X) + line.Max(text => text.ShownRight)) / 2, 1, "the middle of a line");
-            True(lines[1].Max(text => text.ShownRight) - lines[1].Min(text => text.X) > 0.97 * (page.Width - PdfUnit.Mm(40)), "the name is as wide as the room between the margins");
-            True(lines[0].Key > page.Height * 0.4 && lines[2].Key < page.Height * 0.6, "the three lines are in the middle of the page");
+            True((lines[1].Max(text => text.ShownRight) - lines[1].Min(text => text.X)) / (page.Width - PdfUnit.Mm(40)) is > 0.93 and < 0.97, "the name is nearly as wide as the frame");
+            Close(page.Height / 2, (lines[0].Key + lines[4].Key) / 2, 20, "the lines are in the middle of the page");
         },
         ["StampEveryPage"] = run =>
         {
@@ -2017,7 +2017,7 @@ public static class GuideTests
     [InlineData("side-bar.pdf", 2, "PRICES", "Item Price", "Anchor chain, 60 m 570.00")]
     [InlineData("guests.pdf", null, "Ada Winter", "Գրիգոր")]
     [InlineData("stamped-corner.pdf", 3, "Copy for the archive", "Harbour report, page 3")]
-    [InlineData("attendance.pdf", null, "This certifies that Dr. Maximiliane Featherstonehaugh-Winterbottom took part in the course.")]
+    [InlineData("attendance.pdf", null, "This certifies that Dr. Maximiliane Featherstonehaugh-Winterbottom took part in the course Safety on the Water on 12 June 2027.", "Eva Lindgren, head of the harbour school")]
     [InlineData("mailing-labels.pdf", null, "To the tenants of flat 1 Mill House, 7 High Street Springfield", "To the tenants of flat 30 Mill House, 7 High Street Springfield")]
     [InlineData("pass.pdf", null, "VISITOR", "Rosa Winter", "Valid until 17:00", "Wear this pass", "hand it back when you leave.")]
     [InlineData("board-papers.pdf", 1, "Board papers, March 2027")]
