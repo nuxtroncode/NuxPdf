@@ -680,10 +680,13 @@ internal sealed class RtfWriter
         if (list) { sb.Append('{'); RunFormat(sb, style); sb.Append(EscapeLine(p.ListMarker!)).Append("\\tab }"); }
         bool returned = false; // the text before ended with a carriage return, which is not written yet
         var last = BreakAtEnd(p);
+        // A word processor breaks the lines itself, and has no such rule: no-break spaces say it.
+        var texts = _doc.KeepOneLetterWordsWithNext && LineBreaks.IsForOneLetterWords(format.Language ?? _doc.Language) ? LineBreaks.WithHeldLetters(p.Inlines) : null;
         for (int n = 0; n < p.Inlines.Count; n++)
         {
             var inline = p.Inlines[n];
-            string text = n == last.Inline ? inline.Text.Remove(last.At, last.Length) : inline.Text;
+            string text = texts?[n] ?? inline.Text;
+            if (n == last.Inline) text = text.Remove(last.At, last.Length);
             var s = inline.Kind == InlineKind.Footnote ? p.StyleOfMark(n, style) : inline.Style?.ApplyTo(style) ?? style;
             if (inline is { Kind: not InlineKind.Text } or { Text.Length: > 0 })
             {

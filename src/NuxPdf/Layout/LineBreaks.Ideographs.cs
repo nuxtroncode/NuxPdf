@@ -105,11 +105,40 @@ internal static partial class LineBreaks
     private static bool IsFirstQuote(int c) => Rune.IsValid(c) && Rune.GetUnicodeCategory(new Rune(c)) == System.Globalization.UnicodeCategory.InitialQuotePunctuation;
     private static bool IsLastQuote(int c) => Rune.IsValid(c) && Rune.GetUnicodeCategory(new Rune(c)) == System.Globalization.UnicodeCategory.FinalQuotePunctuation;
 
-    /// <summary>Whether a word stays on the line of the word before it, though a space is between them: a Chinese or Japanese closing mark starts it.</summary>
-    public static bool StaysWithBefore(string word) => word[0] >= '\u3001' && IsIdeographic(word[0]) && ClassOf(new Rune(word[0])) is Class.Close or Class.Exclamation;
+    private static readonly SearchValues<char> Holding = SearchValues.Create("?!:;\u00AB\u00BB\u2039\u203A");
 
-    /// <summary>Whether the word after a word stays on its line: the word ends with a Chinese or Japanese opening mark.</summary>
-    public static bool KeepsNext(string word) => word[^1] >= '\u3001' && !char.IsSurrogate(word[^1]) && IsIdeographic(word[^1]) && ClassOf(new Rune(word[^1])) == Class.Open;
+    /// <summary>Whether a text has a mark that <see cref="StaysWithBefore"/> or <see cref="KeepsNext"/> can speak of, after a space or at its start. Most have none.</summary>
+    public static bool MayHoldWords(string text)
+    {
+        for (int at = 0; text.AsSpan(at).IndexOfAny(Holding) is >= 0 and var next; at++)
+        {
+            at += next;
+            if (at == 0 || text[at - 1] == ' ' || text[at] is '\u00AB' or '\u2039') return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Whether a word stays on the line of the word before it, though a space is between them: marks that stand alone, as
+    /// in the French "Où est-il ?" and "« oui »", or a word that a Chinese or Japanese closing mark starts. A mark that
+    /// more text follows, as in " ?page=2" or " :8080", is a word of its own.
+    /// </summary>
+    public static bool StaysWithBefore(string word)
+    {
+        char c = word[0];
+        if (c is >= 'A' and <= 'z') return false;   // most words
+        if (c is '?' or '!' or ':' or ';' or '\u00BB' or '\u203A') return word.Length == 1 || word.AsSpan().IndexOfAnyExcept("?!:;\u00BB\u203A.,)]\u2026\u201D\u2019\"") < 0;
+        return c >= '\u3001' && IsIdeographic(c) && ClassOf(new Rune(c)) is Class.Close or Class.Exclamation;
+    }
+
+    /// <summary>Whether the word after a word stays on its line: it is an opening mark that stands alone, as in "« oui »", or ends with a Chinese or Japanese one.</summary>
+    public static bool KeepsNext(string word)
+    {
+        char c = word[^1];
+        if (c < '\u00AB') return false;     // most words
+        if (c is '\u00AB' or '\u2039') return word.Length == 1 || word.AsSpan().IndexOfAnyExcept("\u00AB\u2039([\u201C\u2018\"") < 0;
+        return c >= '\u3001' && !char.IsSurrogate(c) && IsIdeographic(c) && ClassOf(new Rune(c)) == Class.Open;
+    }
 
     /// <summary>Whether one of the two characters beside a place is written with Chinese and Japanese. Marks belong to the letter before them.</summary>
     private static bool IsBesideIdeograph(string text, int place)
@@ -162,4 +191,54 @@ internal static partial class LineBreaks
         }
         return parts;
     }
+
+    /// <summary>
+    /// The text of each inline of a paragraph with no-break spaces after the words of one letter, for a program that breaks the
+    /// lines itself. What <paramref name="inlines"/> has besides text ends a word, or is one that is no letter.
+    /// </summary>
+    public static string[] WithHeldLetters(List<Inline> inlines)
+    {
+        var texts = new string[inlines.Count];
+        var all = new StringBuilder();
+        foreach (var inline in inlines)
+            all.Append(inline.Kind switch
+            {
+                InlineKind.Text => inline.IsCode ? new string('0', inline.Text.Length) : inline.Text,
+                InlineKind.LineBreak or InlineKind.Tab or InlineKind.Field => "\n",
+                _ => "0",
+            });
+        string text = all.ToString();
+        for (int at = 0; at < text.Length;)
+        {
+            int end = at;
+            while (end < text.Length && !EndsWord(text[end])) end++;
+            int next = end;
+            while (next < text.Length && text[next] == ' ') next++;
+            if (end > at && next > end && next < text.Length && !EndsWord(text[next]) && IsOneLetter(text[at..end]))
+                for (int i = end; i < next; i++) all[i] = '\u00A0';
+            at = Math.Max(next, at + 1);
+        }
+        int start = 0;
+        for (int n = 0; n < texts.Length; n++)
+        {
+            int length = inlines[n].Kind == InlineKind.Text ? inlines[n].Text.Length : 1;
+            texts[n] = inlines[n].Kind != InlineKind.Text || inlines[n].IsCode ? inlines[n].Text : all.ToString(start, length);
+            start += length;
+        }
+        return texts;
+
+        static bool EndsWord(char c) => c is ' ' or '\t' or '\n' or '\r' or LineSeparator or ParagraphSeparator;
+    }
+
+    /// <summary>Whether a word is a single letter, with or without an opening bracket or quotation mark: "w", "(z".</summary>
+    public static bool IsOneLetter(string word)
+    {
+        int at = 0;
+        while (at < word.Length - 1 && word[at] is '(' or '[' or '"' or '\u201E' or '\u201C' or '\u00AB') at++;
+        return at == word.Length - 1 && char.IsLetter(word[at]);
+    }
+
+    /// <summary>Whether a one-letter word is not left at the end of a line in the language: Polish, Czech and Slovak.</summary>
+    public static bool IsForOneLetterWords(string? language) =>
+        language is { Length: >= 2 } && (language.Length == 2 || language[2] == '-') && language[..2].ToLowerInvariant() is "pl" or "cs" or "sk";
 }

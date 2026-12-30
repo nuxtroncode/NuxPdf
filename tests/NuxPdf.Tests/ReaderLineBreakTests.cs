@@ -3,7 +3,8 @@ using NuxPdf.Layout;
 using Xunit;
 
 /// <summary>
-/// Lines that break where readers expect it: Chinese and Japanese (NUXPDF-274).
+/// Lines that break where readers expect it: Chinese and Japanese (NUXPDF-274), French marks after a space, and Polish and
+/// Czech words of one letter (NUXPDF-277).
 /// </summary>
 public static class ReaderLineBreakTests
 {
@@ -67,10 +68,51 @@ public static class ReaderLineBreakTests
     public static void ChineseGoesOnAfterALatinWord() => Assert.Equal("编号 INV-42 已经|开具。", Lines("编号 INV-42 已经开具。", "编号 INV-42 已经"));
 
     [Theory]
+    [InlineData("Où est-il ? Ici.", "Où est-il", "Où est-|il ? Ici.")]
+    [InlineData("Le prix : dix", "Le prix", "Le|prix :|dix")]
+    [InlineData("Il dit « oui » ici", "Il dit « oui", "Il dit|« oui » ici")]
+    [InlineData("Il dit « oui » ici", "Il dit « ", "Il dit «|oui »|ici")]
+    [InlineData("Et il a dit « oui » ici", "Et il a dit «", "Et il a dit|« oui » ici")]
+    // What more text follows is a word of its own, and no other mark is held.
+    [InlineData("beaucoup ?page=2", "beaucoup ?", "beaucoup|?page=2")]
+    [InlineData("taux 100 % net", "taux 100", "taux 100|% net")]
+    [InlineData("prix 12 € net", "prix 12", "prix 12|€ net")]
+    // A soft hyphen before the space is no place to part them.
+    [InlineData("aa bbbb\u00AD ? c", "aa bbbb-", "aa|bbbb~ ? c")]
+    // Where the word and its mark have no room on a line of their own, they part as before.
+    [InlineData("a remboursement ?", "remboursement", "a|remboursement|?")]
+    [InlineData("dit « remboursement", "remboursement", "dit «|remboursement")]
     [InlineData("合計金額 。です", "合計金額", "合計金|額 。で|す")]
     [InlineData("金額（ 税込）です", "金額（", "金額|（ 税|込）で|す")]
     [InlineData("My Total 。Net", "My Total", "My|Total 。|Net")]
     public static void MarksAfterASpaceStayOnTheLine(string text, string fits, string expected) => Assert.Equal(expected, Lines(text, fits));
+
+    [Fact]
+    public static void MarksInCodeStayAsTheyWere()
+    {
+        var doc = new Document();
+        doc.AddSection().AddMarkdown("`bb aaa ? b`");
+        var p = doc.Sections[0].Blocks.OfType<Paragraph>().Single();
+        double wide = Laid(new Paragraph { Inlines = { p.Inlines[0] with { Text = "bb aaa" } } }, 500, doc)[0].Pieces.Sum(piece => piece.Width);
+        Assert.Equal("bb aaa|? b", Lines(p, wide + 0.5, doc));
+    }
+
+    [Fact]
+    public static void AWordOfOneLetterGoesWithTheNextWhereTheProgramAsksForIt()
+    {
+        const string text = "Praca w domu i z psem";
+        Document In(string language, bool on = true) => new() { Language = language, KeepOneLetterWordsWithNext = on };
+        Assert.Equal("Praca w|domu i|z psem", Lines(text, "Praca w", In("pl", on: false)));
+        Assert.Equal("Praca w|domu i|z psem", Lines(text, "Praca w", In("en-US")));
+        foreach (string language in new[] { "pl", "PL", "cs-CZ", "sk" })
+            Assert.Equal("Praca|w domu|i z|psem", Lines(text, "Praca w", In(language)));
+        // The language of a paragraph counts before that of the document.
+        Assert.Equal("Praca|w domu|i z|psem", Lines(new Paragraph(text) { Language = "cs" }, Wide("Praca w"), In("en")));
+        // A row of them that is wider than the line parts where the line is full.
+        Assert.Equal("Praca w i z|a o u|domu", Lines("Praca w i z a o u domu", "Praca w i z", In("pl")));
+        Assert.Equal("Praca|w i z a|o u|domu", Lines("Praca w i z a o u domu", "w i z a", In("pl")));
+        Assert.Equal("Ala|(w domu)", Lines("Ala (w domu)", "Ala (w do", In("pl")));
+    }
 
     [Theory]
     [InlineData("Donaudampfschiff😀")]
@@ -118,6 +160,7 @@ public static class ReaderLineBreakTests
     {
         Assert.Equal("Net| sales| in| state-of-the-art| shops", Parted(" Net sales  in state-of-the-art\nshops "));
         Assert.Equal("销|售| INV-42| 总|额|（万|元） 。|年", Parted("销售 INV-42 总额（万元） 。年"));
+        Assert.Equal("Le| prix :| « dix »| net| ?page", Parted("Le prix : « dix » net ?page"));
         Assert.Equal("", Parted(" "));
         // Korean and pictures do not make other words part.
         Assert.Equal("서울-부산| 매출", Parted("서울-부산 매출"));
@@ -154,9 +197,43 @@ public static class ReaderLineBreakTests
     }
 
     [Fact]
+    public static void AMarkInATitleOfAChartGoesWithItsWord()
+    {
+        const string word = "Remboursement";
+        double wide = new PdfFont(PdfFontFamily.Arimo.Bold, 10).MeasureWidth(word);
+        Assert.True(wide < 200);
+        // Whatever the size of the title, one of these lengths has room for the word and none for its mark.
+        for (int n = 1; n < 40; n++)
+            Assert.DoesNotContain(TitleOf(new string('i', n) + " " + string.Concat(Enumerable.Repeat("in ", 5)) + word + " ? " + word + " ?"), line => line.StartsWith('?'));
+    }
+
+    private static string Rtf(Paragraph p, string language = "pl", bool on = true)
+    {
+        var doc = new Document { Language = language, KeepOneLetterWordsWithNext = on };
+        doc.AddSection().Blocks.Add(p);
+        return doc.ToRtf();
+    }
+
+    [Fact]
+    public static void AnRtfFileHoldsWordsOfOneLetterWithNoBreakSpaces()
+    {
+        Assert.Contains("Praca w\\u160?domu i\\u160?z\\u160?psem", Rtf(new Paragraph("Praca w domu i z psem")));
+        Assert.Contains("Praca w domu i z psem", Rtf(new Paragraph("Praca w domu i z psem"), on: false));
+        Assert.Contains("Praca w domu i z psem", Rtf(new Paragraph("Praca w domu i z psem"), "en"));
+        Assert.Contains("Praca w\\u160?domu", Rtf(new Paragraph("Praca w domu") { Language = "cs" }, "en"));
+        // The word, the space and the next word in formatting of their own, and a line end after the space.
+        string parts = Rtf(new Paragraph("Praca ").AddText("w", new TextStyle { Bold = true }).AddText(" ").AddText("domu z").AddText(" \nx"));
+        Assert.Contains("\\u160?}", parts);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(parts, "u160"));
+        // The end of a longer word in formatting of its own is no word, and a number is none either.
+        Assert.DoesNotContain("u160", Rtf(new Paragraph("Kra").AddText("k", new TextStyle { Bold = true }).AddText(" jest 5 lat ")));
+    }
+
+    [Fact]
     public static void AColumnOfOneSignEnds()
     {
         Assert.Equal("（|税|込|）|で|す|。", Lines(new Paragraph("（税込）です。"), 1));
+        Assert.Equal("O|u|i|?|«|a|»", Lines(new Paragraph("Oui ? « a »"), 1));
     }
 
     [Fact]
@@ -177,7 +254,7 @@ public static class ReaderLineBreakTests
         for (int n = 0; n < 4000; n++)
         {
             string text = string.Concat(Enumerable.Range(0, random.Next(1, 40)).Select(_ => parts[random.Next(parts.Length)]));
-            var doc = new Document { Language = "pl" };
+            var doc = new Document { Language = "pl", KeepOneLetterWordsWithNext = n % 2 == 0 };
             double width = random.Next(1, 120);
             var lines = Laid(new Paragraph(text), width, doc, inCell: n % 3 == 0);
             static string Bare(string s) => s.Replace(" ", "");
@@ -193,8 +270,8 @@ public static class ReaderLineBreakTests
     public static void MarksInARowCostNoMoreThanTheirLength()
     {
         var time = System.Diagnostics.Stopwatch.StartNew();
-        foreach (string text in new[] { "。 ", "中（ " })
-            Assert.NotEmpty(Laid(new Paragraph(string.Concat(Enumerable.Repeat(text, 20_000))), 30));
-        TestSupport.InTime(time.Elapsed.TotalSeconds < 10, $"Two texts of 40,000 and 60,000 characters took {time.Elapsed.TotalSeconds:F1} s");
+        foreach (string text in new[] { "? ", "« ", "w ", "。 ", "中（ " })
+            Assert.NotEmpty(Laid(new Paragraph(string.Concat(Enumerable.Repeat(text, 20_000))), 30, new Document { Language = "pl", KeepOneLetterWordsWithNext = true }));
+        TestSupport.InTime(time.Elapsed.TotalSeconds < 10, $"Five texts of 40,000 to 60,000 characters took {time.Elapsed.TotalSeconds:F1} s");
     }
 }

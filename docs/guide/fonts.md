@@ -61,9 +61,9 @@ Good to know:
 - Cousine lacks six money signs: ₹, ₽, ₺, ₸, ₼ and ₾. Take them from Arimo: `PdfFontFamily.Cousine.WithFallback(PdfFontFamily.Arimo)`.
   A sign from Arimo can be wider or narrower than the characters of Cousine, so what follows it in the line may not stand exactly
   beneath the line above.
-- French has a space before `?`, `!`, `:`, `;` and `»`. Write it as a no-break space (U+00A0), or the mark can start a line. The
-  same holds for a space inside an amount, as in `1 250,00 €`, and for a word of one letter, such as the Polish `w`, that should
-  not end a line.
+- French has a space before `?`, `!`, `:`, `;` and `»`. The mark [stays on the line of its word](text-and-paragraphs.md#where-a-line-breaks), also after
+  an ordinary space. Words of one letter, such as the Polish `w`, go to the next line with the word after them once `doc.KeepOneLetterWordsWithNext` is `true`.
+  A space inside an amount, as in `1 250,00 €`, has to be a no-break space (U+00A0), or the line can break there.
 - Serbian and Macedonian in Cyrillic letters have the shapes that are usual in Russian. In italic text, readers there expect
   others for some letters, such as г, д, п and т.
 - Azerbaijani `ə` and Kazakh `ә` are one glyph in these fonts. In a document that has both, copied text has the one that was drawn

@@ -3413,6 +3413,7 @@ internal static partial class LayoutEngine
         Piece? space = null;                // the space after the group, until it is known what follows it
         List<Piece>? moreSpaces = null;     // those after that one, where the formatting changes between two spaces
         int spacesHeld = 0;                 // how many runs of spaces in the group hold its words together
+        bool oneLetterWords = ctx.Document is { KeepOneLetterWordsWithNext: true } owner && LineBreaks.IsForOneLetterWords(format.Language ?? owner.Language);
         bool groupMayBreak = false, groupIsCode = false; // a token that is marked as code keeps its word whole, in any font
         List<int>? places = null;
         (bool Known, bool? Is) address = default;    // not looked at
@@ -3784,7 +3785,7 @@ internal static partial class LayoutEngine
         {
             var end = group[^1];
             bool stays = LineBreaks.StaysWithBefore(next.Text);
-            if (!stays && !LineBreaks.KeepsNext(end.Text)) return false;
+            if (!stays && !LineBreaks.KeepsNext(end.Text) && !(oneLetterWords && LineBreaks.IsOneLetter(end.Text))) return false;
             return (stays || StartsWord()) && !next.IsCode && !groupIsCode && !end.IsSpace && end.Target is not Footnote && spacesHeld < LineBreaks.MostHeld;
         }
 
@@ -4170,14 +4171,18 @@ internal static partial class LayoutEngine
         }
 
         // Asked once for all of the text, which costs less than for each word. A carried value is not in it.
-        bool ideographs = false;
-        foreach (var inline in p.Inlines) ideographs |= inline.Kind == InlineKind.CarriedValue || LineBreaks.MayHaveIdeographs(inline.Text);
+        bool ideographs = false, holds = oneLetterWords;    // holds: whether a space may hold two words together
+        foreach (var inline in p.Inlines)
+        {
+            ideographs |= inline.Kind == InlineKind.CarriedValue || LineBreaks.MayHaveIdeographs(inline.Text);
+            holds |= ideographs || LineBreaks.MayHoldWords(inline.Text);
+        }
         foreach (var t in Tokenize(p, ctx, style))
         {
             if (space != null && t.Kind != TokenKind.Space) PlaceSpaces(t);
             switch (t.Kind)
             {
-                case TokenKind.Space when !ideographs: PlaceGroup(); pendingSpaces.Add(MakePiece(t.Text, t.Style, true, t.LinkOf)); break;
+                case TokenKind.Space when !holds: PlaceGroup(); pendingSpaces.Add(MakePiece(t.Text, t.Style, true, t.LinkOf)); break;
                 case TokenKind.Space:
                     var made = MakePiece(t.Text, t.Style, true, t.LinkOf);
                     if (space is null) space = made; else (moreSpaces ??= new()).Add(made);

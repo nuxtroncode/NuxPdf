@@ -174,7 +174,11 @@ keep text together:
    `——`. A number stays with its sign, as in `￥3,500` and `15％`. The rules are those of Unicode (Standard Annex 14).
    A space before such a closing mark or after such an opening one is no place either, unless the two have no room on one line.
    Korean text breaks at its spaces.
-11. Everything else stays together: digits beside a hyphen or slash, a hyphen that starts a word, two
+11. Not at the spaces before `?`, `!`, `:`, `;`, `»` or `›` that stands alone, as in the French "Où est-il ?", nor after a
+   `«` or `‹` that stands alone. Where the word and its mark are wider than the line, it breaks there after all.
+12. With `doc.KeepOneLetterWordsWithNext = true`, not after a word of one letter in Polish, Czech or Slovak text (`Language`), as
+   in "w domu", unless a row of such words is wider than the line. It is off until you set it.
+13. Everything else stays together: digits beside a hyphen or slash, a hyphen that starts a word, two
    slashes, a dash before a closing mark.
 
 What that means in practice:
@@ -1021,6 +1025,7 @@ borders, tables with spans and borders, images, footnotes, links and bookmarks. 
 - **Divided words.** Where the document has patterns, the RTF asks the word processor to divide words itself, with its own dictionary for the language, so
   words can be divided elsewhere than in the PDF. It is not asked where RTF has no number for the language, nor in a program with `InvariantGlobalization`,
   as .NET does not know those numbers then. It can divide a name in code that stands within a line of a Markdown text, but not a block of code.
+- **Where lines break** is for the word processor to say. With `KeepOneLetterWordsWithNext` the RTF has no-break spaces after the words of one letter.
 - **Warnings.** Writing RTF adds nothing to `doc.Warnings`: only laying out the PDF does. A bookmark that two
   paragraphs have is written once, where links lead in the PDF.
 - **Footnotes** are footnotes of the word processor, which numbers and places them. LibreOffice shows the numbers in

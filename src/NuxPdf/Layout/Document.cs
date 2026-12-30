@@ -105,6 +105,13 @@ public sealed class Document
     public Collection<HyphenationPatterns> Hyphenation => _hyphenation ??= new();
     private Collection<HyphenationPatterns>? _hyphenation;
 
+    /// <summary>
+    /// Whether a word of one letter, such as "w" or "z", goes to the next line with the word after it in Polish, Czech and Slovak text, as readers there
+    /// expect. False until it is set. The language is that of <see cref="Language"/>, or of <see cref="Paragraph.Language"/>; other text stays as it is.
+    /// An RTF file has no-break spaces there. The titles and names of a chart are not changed.
+    /// </summary>
+    public bool KeepOneLetterWordsWithNext { get; set; }
+
     /// <summary>Whether there are patterns at all.</summary>
     internal bool Hyphenates => _hyphenation is { Count: > 0 };
 
