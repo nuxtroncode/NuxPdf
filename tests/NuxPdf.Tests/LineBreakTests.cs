@@ -443,7 +443,7 @@ public static class LineBreakTests
                 for (int k = random.Next(80); k > 0; k--) text.Append(Alphabet[random.Next(Alphabet.Length - (render ? 1 : 0))]);
                 if (text.Length == 0) continue;
                 input.Append(text.ToString().Replace("E\u0301", "\u00C9"));   // drawn as the one character
-                var style = new TextStyle { Bold = random.Next(2) == 0, Italic = random.Next(3) == 0, Underline = random.Next(4) == 0, Size = 6 + random.Next(14) };
+                var style = new TextStyle { Bold = random.Next(2) == 0, Italic = random.Next(3) == 0, Underline = random.Next(4) == 0, FontSize = 6 + random.Next(14) };
                 if (random.Next(6) == 0) paragraph.AddLink(text.ToString(), "https://example.org/", style); else paragraph.AddText(text.ToString(), style);
                 if (random.Next(8) == 0) { paragraph.AddPageNumber(); input.Append('1'); }
             }

@@ -29,8 +29,8 @@ public static class GivenNumberTests
     private static readonly Dictionary<string, Func<Place>> Places = new()
     {
         ["Document.FontSize"] = () => Set("The size of text", new Document(), (d, n) => d.FontSize = n, d => d.FontSize, NoSize, 0, 0.001, 11, Most),
-        ["TextStyle.Size"] = () => Set("The size of text", new TextStyle(), (s, n) => s.Size = n, s => s.Size, NoSize, 0, 0.001, 11, Most),
-        ["ParagraphStyle.Size"] = () => Set("The size of text", new Document().Styles.Add("Own"), (s, n) => s.Size = n, s => s.Size, NoSize, 0, 0.001, 11, Most),
+        ["TextStyle.FontSize"] = () => Set("The size of text", new TextStyle(), (s, n) => s.FontSize = n, s => s.FontSize, NoSize, 0, 0.001, 11, Most),
+        ["ParagraphStyle.FontSize"] = () => Set("The size of text", new Document().Styles.Add("Own"), (s, n) => s.FontSize = n, s => s.FontSize, NoSize, 0, 0.001, 11, Most),
         ["PdfFont"] = () => Made("The size of text", "size", n => new PdfFont(Face, n).Size, NoSize, 0, 0.001, 11, Most),
         ["PdfPen"] = () => Made("The width of a pen", "Width", n => new PdfPen(PdfColor.Red, n).Width, NoSize, 0, 0.001, 3, Most),
         ["PdfPen.Black"] = () => Made("The width of a pen", "width", n => PdfPen.Black(n).Width, NoSize, 0, 3, Most),
@@ -216,9 +216,9 @@ public static class GivenNumberTests
         row.Height = null;
         Equal<double?>(null, row.Height);
         // Null takes the value of what is around it, as before.
-        var style = new TextStyle { Size = 5 };
-        style.Size = null;
-        Equal<double?>(null, style.Size);
+        var style = new TextStyle { FontSize = 5 };
+        style.FontSize = null;
+        Equal<double?>(null, style.FontSize);
     }
 
     [Fact]

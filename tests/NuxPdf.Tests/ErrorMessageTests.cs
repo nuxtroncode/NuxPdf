@@ -500,7 +500,7 @@ public static class ErrorMessageTests
         table.AddColumn();
         var first = table.AddRow();
         first.AddCell("joined", rowSpan: 2);
-        first.AddCell("x").TextStyle.Size = 900;
+        first.AddCell("x").TextStyle.FontSize = 900;
         table.AddRow("y");
         doc.Render();
         Assert.Contains(doc.Warnings, w => w.Message.Contains("is joined to other rows") && w.Message.EndsWith("Give the page more room, or put less into the row.", StringComparison.Ordinal));

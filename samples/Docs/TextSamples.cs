@@ -20,7 +20,7 @@ public static class TextSamples
         var paragraph = section.AddParagraph();
         paragraph.AddText("Mix ").AddBold("bold").AddText(", ").AddItalic("italic");
         paragraph.AddText(" and ");
-        var styled = new TextStyle { Color = PdfColor.Red, Underline = true, Size = 14 };
+        var styled = new TextStyle { Color = PdfColor.Red, Underline = true, FontSize = 14 };
         paragraph.AddText("styled", styled);
         paragraph.AddText(" text in one paragraph. Water is H");
         paragraph.AddText("2", new TextStyle { Subscript = true }).AddText("O.");
@@ -34,7 +34,7 @@ public static class TextSamples
         #region Sample: MarkedText
         var doc = new Document { Title = "Offer" };
         var kicker = doc.Styles.Add("Kicker");
-        kicker.Size = 9;
+        kicker.FontSize = 9;
         kicker.LetterSpacing = 2;           // points added after each letter
         doc.PageSetup.Size = new PageSize(612, 264);    // a third of a Letter sheet
         var section = doc.AddSection();
@@ -138,7 +138,7 @@ public static class TextSamples
         justified.LineSpacing = 1.5;
 
         var small = section.AddParagraph("Small grey text for a whole paragraph.");
-        small.TextStyle = new TextStyle { Size = 9, Color = PdfColor.Gray };
+        small.TextStyle = new TextStyle { FontSize = 9, Color = PdfColor.Gray };
 
         section.AddPageBreak();
         section.AddParagraph("This paragraph starts the second page.");
@@ -345,8 +345,8 @@ public static class TextSamples
 
         // Every document has the styles Normal and Heading1 to Heading6. Normal
         // is the base style: what it sets holds for the whole document.
-        doc.Styles.Normal.Size = 10;
-        doc.Styles.Heading1.Size = 18;
+        doc.Styles.Normal.FontSize = 10;
+        doc.Styles.Heading1.FontSize = 18;
         doc.Styles.Heading1.Color = PdfColor.FromRgb(0, 70, 140);
 
         // A style of your own, for the text beneath the headings.
@@ -397,16 +397,16 @@ public static class TextSamples
         var doc = new Document { Title = "Handbook" };
 
         // The look of all headings of a level is in the style of that level.
-        doc.Styles.Heading1.Size = 16;
+        doc.Styles.Heading1.FontSize = 16;
 
         doc.PageSetup.Size = PageSize.A5;
         var section = doc.AddSection();
         // One heading larger than the rest: set the size on that heading.
         // It stays bold, as its style says. The size of the others is
         // read from their style. A heading's own TextStyle holds only what
-        // was set on that heading: title.TextStyle.Size is null before this.
+        // was set on that heading: title.TextStyle.FontSize is null before this.
         var title = section.AddHeading("Handbook");
-        title.TextStyle.Size = doc.Styles.Heading1.Size + 12;
+        title.TextStyle.FontSize = doc.Styles.Heading1.FontSize + 12;
 
         // What is set on a heading adds to its style, a whole TextStyle
         // too: this heading is italic, and still bold and 16 points.

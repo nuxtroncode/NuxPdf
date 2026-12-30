@@ -12,7 +12,7 @@ public static class StyleSamples
         var accent = PdfColor.FromHex("#1F5F3B");
         var quiet = PdfColor.FromHex("#595959");
         var hairline = new PdfPen(PdfColor.FromHex("#D0D5D8"), 0.5);
-        var label = new TextStyle { Size = 8.5, Color = quiet };
+        var label = new TextStyle { FontSize = 8.5, Color = quiet };
         var culture = CultureInfo.GetCultureInfo("en-GB");
 
         var work = new List<(string What, string Detail, decimal Hours, decimal Rate)>
@@ -24,8 +24,8 @@ public static class StyleSamples
 
         var doc = new Document { Title = "Repair order R-1042", Language = "en-GB" };
         doc.PageSetup = new PageSetup { Size = PageSize.A4, Margins = new Margins(PdfUnit.Mm(20)) };
-        doc.Styles.Normal.Size = 10;
-        doc.Styles.Heading1.Size = 24;
+        doc.Styles.Normal.FontSize = 10;
+        doc.Styles.Heading1.FontSize = 24;
         doc.Styles.Heading1.Color = accent;
         var section = doc.AddSection();
 
@@ -37,7 +37,7 @@ public static class StyleSamples
         head.AddColumn(200, TextAlignment.Right);
         var top = head.AddRow();
         if (File.Exists("logo.png")) top[0].AddImage(PdfImage.FromFile("logo.png"), width: 90, altText: "Example Cycles");
-        else top[0].AddParagraph("Example Cycles").TextStyle = new TextStyle { Bold = true, Size = 16, Color = accent };
+        else top[0].AddParagraph("Example Cycles").TextStyle = new TextStyle { Bold = true, FontSize = 16, Color = accent };
         top[1].AddParagraph("12 Harbour Road\nSpringfield\nrepairs@example.com").TextStyle = label;
 
         section.AddHeading("Repair order").SpaceBefore = 28;
@@ -55,7 +55,7 @@ public static class StyleSamples
             var small = cell.AddParagraph(name);
             small.TextStyle = label;
             small.SpaceAfter = 2;
-            cell.AddParagraph(value).TextStyle = new TextStyle { Bold = true, Size = 11 };
+            cell.AddParagraph(value).TextStyle = new TextStyle { Bold = true, FontSize = 11 };
         }
 
         // No boxes: a colored header row, a thin line beneath each row, and room around the text.
@@ -79,7 +79,7 @@ public static class StyleSamples
         var total = table.AddRow();
         total.AddCell("Total", columnSpan: 3).Alignment = TextAlignment.Right;
         total.AddCell(Money(work.Sum(line => line.Hours * line.Rate)));
-        total.TextStyle = new TextStyle { Bold = true, Size = 12, Color = accent };
+        total.TextStyle = new TextStyle { Bold = true, FontSize = 12, Color = accent };
 
         // At the foot of every page, small and gray.
         var foot = section.Footer.AddParagraph();
@@ -111,7 +111,7 @@ public static class StyleSamples
 
             var doc = new Document { Title = title, Language = "en-US" };
             doc.PageSetup = new PageSetup { Size = PageSize.Letter, Margins = new Margins(54) };
-            doc.Styles.Normal.Size = 10.5;
+            doc.Styles.Normal.FontSize = 10.5;
             doc.Styles.Normal.LineSpacing = 1.25;
             doc.Styles.Heading2.Color = accent;
             doc.Styles.Heading2.SpaceBefore = 18;
@@ -125,7 +125,7 @@ public static class StyleSamples
             band.Padding = edge;
             band.TextStyle = new TextStyle { Color = PdfColor.White };
             var heading = band.Content.AddHeading(title);
-            heading.TextStyle = new TextStyle { Size = 28, Color = PdfColor.White };
+            heading.TextStyle = new TextStyle { FontSize = 28, Color = PdfColor.White };
             heading.SpaceBefore = 0;
             heading.SpaceAfter = 8;
             band.AddParagraph(period).SpaceAfter = 0;
@@ -150,7 +150,7 @@ public static class StyleSamples
                 var card = row.AddCell("");
                 card.Background = pale;
                 var large = card.AddParagraph(figure.ToString("N0", culture));
-                large.TextStyle = new TextStyle { Bold = true, Size = 22, Color = accent };
+                large.TextStyle = new TextStyle { Bold = true, FontSize = 22, Color = accent };
                 large.SpaceAfter = 0;
                 card.AddParagraph(name).SpaceAfter = 0;
             }
@@ -186,7 +186,7 @@ public static class StyleSamples
             if (visits.Count == 0) table.AddRow().AddCell("No visits were counted", columnSpan: 3);
 
             var foot = section.Footer.AddParagraph();
-            foot.TextStyle = new TextStyle { Size = 8.5, Color = PdfColor.FromHex("#595959") };
+            foot.TextStyle = new TextStyle { FontSize = 8.5, Color = PdfColor.FromHex("#595959") };
             foot.TabStops.Add(TabStop.RightEdge());
             foot.AddText(title).AddTab().AddPageNumber().AddText(" / ").AddPageCount();
 
@@ -218,11 +218,11 @@ public static class StyleSamples
             var doc = new Document { Title = "An evening of chamber music", Language = "en-GB" };
             doc.PageSetup = new PageSetup { Size = PageSize.A5, Margins = new Margins(PdfUnit.Mm(20)) };
             doc.Font = PdfFontFamily.Tinos;     // the serif family that comes with NuxPdf
-            doc.Styles.Normal.Size = 11.5;
-            doc.Styles.Heading1.Size = 22;
+            doc.Styles.Normal.FontSize = 11.5;
+            doc.Styles.Heading1.FontSize = 22;
             doc.Styles.Heading1.Color = accent;
             doc.Styles.Heading1.Alignment = TextAlignment.Center;
-            doc.Styles.Heading2.Size = 14;
+            doc.Styles.Heading2.FontSize = 14;
             doc.Styles.Heading2.Color = accent;
             doc.Styles.Heading2.Alignment = TextAlignment.Center;
             doc.Styles.Heading2.SpaceBefore = 20;
@@ -236,7 +236,7 @@ public static class StyleSamples
             frame.Height = PageSize.A5.Height - 2 * edge;
             frame.Border = new PdfPen(accent, 0.75);
 
-            Centered("Example Valley Music Society", new TextStyle { Size = 10, Color = quiet }).SpaceBefore = 14;
+            Centered("Example Valley Music Society", new TextStyle { FontSize = 10, Color = quiet }).SpaceBefore = 14;
             section.AddHeading("An evening of chamber music");
             var when = Centered("Saturday, 20 March 2027, in the Old Mill", new TextStyle { Italic = true });
             // A rule beneath, shorter than the text is wide.
@@ -258,7 +258,7 @@ public static class StyleSamples
                     if (about == "") continue;
                     line.KeepWithNext = true;
                     var note = section.AddParagraph(about);
-                    note.TextStyle = new TextStyle { Italic = true, Size = 10, Color = quiet };
+                    note.TextStyle = new TextStyle { Italic = true, FontSize = 10, Color = quiet };
                     note.SpaceAfter = 10;
                 }
             }

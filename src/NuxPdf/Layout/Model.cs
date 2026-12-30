@@ -19,7 +19,11 @@ public sealed class TextStyle
     /// The font size in points; null inherits it. Superscript and subscript are drawn at 0.62 of it.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is below 0, larger than 2,147,483,647 or not a number.</exception>
-    public double? Size { get => _size; set => _size = GivenNumber.Size(value, "The size of text", nameof(value)); }
+    public double? FontSize { get => _size; set => _size = GivenNumber.Size(value, "The size of text", nameof(value)); }
+
+    /// <summary>The old name of <see cref="FontSize"/>, with the same value. Version 1.0.0 no longer has it.</summary>
+    [Obsolete("Size is now called FontSize, as on Document. Write FontSize: version 1.0.0 no longer has Size.")]
+    public double? Size { get => FontSize; set => FontSize = value; }
     private double? _size;
     /// <summary>The color of the text and of its underline; null inherits it.</summary>
     public PdfColor? Color { get; set; }
@@ -66,11 +70,11 @@ public sealed class TextStyle
     internal ResolvedStyle ApplyTo(ResolvedStyle s)
     {
         // Most cells, rows and tables say nothing of their text, and share the style of what they are in.
-        if (Font is null && Size is null && Color is null && Bold is null && Italic is null && Underline is null && Superscript is null && Subscript is null
+        if (Font is null && FontSize is null && Color is null && Bold is null && Italic is null && Underline is null && Superscript is null && Subscript is null
             && Strikethrough is null && Highlight is null && LetterSpacing is null && _language is null) return s;
         // Setting either property decides the position; leaving both unset inherits it.
         sbyte shift = Superscript == true ? (sbyte)1 : Subscript == true ? (sbyte)-1 : Superscript.HasValue || Subscript.HasValue ? (sbyte)0 : s.Shift;
-        return new(Font ?? s.Font, Size ?? s.Size, Color ?? s.Color, Bold ?? s.Bold, Italic ?? s.Italic, Underline ?? s.Underline, shift,
+        return new(Font ?? s.Font, FontSize ?? s.Size, Color ?? s.Color, Bold ?? s.Bold, Italic ?? s.Italic, Underline ?? s.Underline, shift,
             TextExtras.Over(s.Extras, Strikethrough, Highlight, LetterSpacing, _language));
     }
 }
@@ -600,9 +604,9 @@ public sealed class Paragraph : Block
     /// </summary>
     /// <remarks>
     /// <para>
-    /// So the look of a heading is not in this property. <c>section.AddHeading("Scope").TextStyle.Size</c> reads
-    /// null: the size of a heading is that of its style, <c>document.Styles.Heading1.Size</c>, where it is
-    /// changed for every heading of the level. <c>heading.TextStyle.Size = 24</c> makes one heading larger than
+    /// So the look of a heading is not in this property. <c>section.AddHeading("Scope").TextStyle.FontSize</c> reads
+    /// null: the size of a heading is that of its style, <c>document.Styles.Heading1.FontSize</c>, where it is
+    /// changed for every heading of the level. <c>heading.TextStyle.FontSize = 24</c> makes one heading larger than
     /// the rest and leaves it bold.
     /// </para>
     /// <para>
@@ -1212,7 +1216,7 @@ public sealed class Paragraph : Block
     /// <param name="language">Its language, and whether its words may be divided (<see cref="ParagraphStyleCollection.LanguageOf"/>).</param>
     internal Paragraph AsFootnote(string number, double size, int digits, (string? Language, bool? Hyphenate) language)
     {
-        double indent = (TextStyle.Size ?? size) * (0.6 + 0.4 * digits);
+        double indent = (TextStyle.FontSize ?? size) * (0.6 + 0.4 * digits);
         var shown = (Paragraph)MemberwiseClone();
         (shown.OwnKeepWithNext, shown.OwnPageBreakBefore, shown.OwnOutlineLevel, shown.BordersSet, shown.OwnBorders, shown.ListMarker) = (false, false, 0, true, null, null);
         bool plain = OwnStyle is null && OwnStyleName is null, hangs = plain && OwnLeftIndent is null && OwnFirstLineIndent is null && OwnAlignment is null or TextAlignment.Left or TextAlignment.Justify;
@@ -1419,8 +1423,8 @@ public partial class BlockContainer
     /// The heading is a paragraph in the heading style of its level, "Heading1" to "Heading6", which
     /// <see cref="Document.Styles"/> holds: bold, larger for the higher levels, and kept on the same page as
     /// the block after it. Change that style to change every heading of the level:
-    /// <c>document.Styles.Heading1.Size = 18</c>. Change the heading itself to change one:
-    /// <c>heading.TextStyle.Size = 24</c>, <c>heading.SpaceBefore += 10</c>.
+    /// <c>document.Styles.Heading1.FontSize = 18</c>. Change the heading itself to change one:
+    /// <c>heading.TextStyle.FontSize = 24</c>, <c>heading.SpaceBefore += 10</c>.
     /// </para>
     /// <para>
     /// It is the style that makes the paragraph a heading, through its

@@ -54,7 +54,7 @@ public sealed class Document
     }
     /// <summary>The size in points of text that does not name one. The default is 11.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is below 0, larger than 2,147,483,647 or not a number.</exception>
-    public double FontSize { get => Styles.Normal.Size ?? DefaultFontSize; set => Styles.Normal.Size = value; }
+    public double FontSize { get => Styles.Normal.FontSize ?? DefaultFontSize; set => Styles.Normal.FontSize = value; }
     /// <summary>The colour of text that does not name one. The default is black.</summary>
     public PdfColor TextColor { get => Styles.Normal.Color ?? PdfColor.Black; set => Styles.Normal.Color = value; }
     private const double DefaultFontSize = 11;
@@ -68,7 +68,7 @@ public sealed class Document
     /// <remarks>
     /// <para>
     /// <see cref="Font"/>, <see cref="FontSize"/> and <see cref="TextColor"/> are the font, size and colour of
-    /// the base style: <c>document.FontSize = 10</c> and <c>document.Styles.Normal.Size = 10</c> set the same
+    /// the base style: <c>document.FontSize = 10</c> and <c>document.Styles.Normal.FontSize = 10</c> set the same
     /// value.
     /// </para>
     /// <para>

@@ -333,6 +333,7 @@ NuxPdf.Layout.ParagraphStyle.ClearTabStops(): void
 NuxPdf.Layout.ParagraphStyle.Color: PdfColor? { get; set; }
 NuxPdf.Layout.ParagraphStyle.FirstLineIndent: double? { get; set; }
 NuxPdf.Layout.ParagraphStyle.Font: PdfFontFamily? { get; set; }
+NuxPdf.Layout.ParagraphStyle.FontSize: double? { get; set; }
 NuxPdf.Layout.ParagraphStyle.Highlight: PdfColor? { get; set; }
 NuxPdf.Layout.ParagraphStyle.Hyphenate: bool? { get; set; }
 NuxPdf.Layout.ParagraphStyle.Italic: bool? { get; set; }
@@ -348,7 +349,7 @@ NuxPdf.Layout.ParagraphStyle.OutlineLevel: int? { get; set; }
 NuxPdf.Layout.ParagraphStyle.Padding: double? { get; set; }
 NuxPdf.Layout.ParagraphStyle.PageBreakBefore: bool? { get; set; }
 NuxPdf.Layout.ParagraphStyle.RightIndent: double? { get; set; }
-NuxPdf.Layout.ParagraphStyle.Size: double? { get; set; }
+NuxPdf.Layout.ParagraphStyle.Size: double? { get; set; } [Obsolete]
 NuxPdf.Layout.ParagraphStyle.SpaceAfter: double? { get; set; }
 NuxPdf.Layout.ParagraphStyle.SpaceBefore: double? { get; set; }
 NuxPdf.Layout.ParagraphStyle.Strikethrough: bool? { get; set; }
@@ -528,11 +529,12 @@ NuxPdf.Layout.TextFrame: sealed class : Block, in NuxPdf
 NuxPdf.Layout.TextStyle.Bold: bool? { get; set; }
 NuxPdf.Layout.TextStyle.Color: PdfColor? { get; set; }
 NuxPdf.Layout.TextStyle.Font: PdfFontFamily? { get; set; }
+NuxPdf.Layout.TextStyle.FontSize: double? { get; set; }
 NuxPdf.Layout.TextStyle.Highlight: PdfColor? { get; set; }
 NuxPdf.Layout.TextStyle.Italic: bool? { get; set; }
 NuxPdf.Layout.TextStyle.Language: string? { get; set; }
 NuxPdf.Layout.TextStyle.LetterSpacing: double? { get; set; }
-NuxPdf.Layout.TextStyle.Size: double? { get; set; }
+NuxPdf.Layout.TextStyle.Size: double? { get; set; } [Obsolete]
 NuxPdf.Layout.TextStyle.Strikethrough: bool? { get; set; }
 NuxPdf.Layout.TextStyle.Subscript: bool? { get; set; }
 NuxPdf.Layout.TextStyle.Superscript: bool? { get; set; }

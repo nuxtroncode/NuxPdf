@@ -139,7 +139,7 @@ public static class CarriedRowsTests
             one.AddCell("a");
             one.CarriedValues.Add("=a");
             var two = table.AddRow();
-            two.AddCell("bb").TextStyle.Size = 40;
+            two.AddCell("bb").TextStyle.FontSize = 40;
             ((Paragraph)two.Cells[0].Blocks[0]).LineHeight = 40;
             two.CarriedValues.Add("=b");
             table.Rows(2, from: 9);

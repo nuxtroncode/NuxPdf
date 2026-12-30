@@ -12,7 +12,7 @@ static class ChangeAnswer
     public static void Write(List<Article> articles, string path, Func<string, bool> @is)
     {
         var (navy, rose) = (PdfColor.FromHex(@is("other-header-color") ? "#8090A0" : "#1F3A5F"), PdfColor.FromHex("#F8D0D0"));
-        var grey = new TextStyle { Size = 8, Color = PdfColor.Gray };
+        var grey = new TextStyle { FontSize = 8, Color = PdfColor.Gray };
         var doc = new Document { Title = @is("title-lost") ? "" : "Stock list March 2027", Author = "Harbour Supplies", Language = @is("language-lost") ? "en-US" : "en-GB" };
         doc.FontSize = @is("smaller-letters") ? 7 : 9;
         if (@is("other-font")) doc.Font = PdfFontFamily.Tinos;
@@ -30,7 +30,7 @@ static class ChangeAnswer
         if (!@is("page-numbers-lost")) footer.AddText("Page ").AddPageNumber().AddText(" of ").AddPageCount();
 
         var heading = section.AddHeading("Stock list March 2027");
-        heading.TextStyle = new TextStyle { Size = 18, Color = navy };
+        heading.TextStyle = new TextStyle { FontSize = 18, Color = navy };
         section.AddParagraph("Counted on 31 March 2027. Rows with a shaded background are below the minimum.").SpaceAfter = 10;
 
         var table = section.AddTable();

@@ -54,11 +54,11 @@ Directory.CreateDirectory(output);
 {
     var doc = new Document { Title = "Enrollment report", Author = "NuxPdf demo" };
     var s = doc.AddSection();
-    s.Header.AddParagraph("Enrollment report").TextStyle = new TextStyle { Color = PdfColor.Gray, Size = 9 };
+    s.Header.AddParagraph("Enrollment report").TextStyle = new TextStyle { Color = PdfColor.Gray, FontSize = 9 };
     s.Header.AddHorizontalLine();
     var footer = s.Footer.AddParagraph();
     footer.Alignment = TextAlignment.Right;
-    footer.TextStyle.Size = 9;
+    footer.TextStyle.FontSize = 9;
     footer.AddText("Page ").AddPageNumber().AddText(" of ").AddPageCount();
 
     s.AddHeading("Enrollment report");
@@ -138,7 +138,7 @@ foreach (var name in new[] { "form.pdf", "form-objstm.pdf" })
     var s = doc.AddSection();
     var foot = s.Footer.AddParagraph();
     foot.TabStops.Add(TabStop.RightEdge());
-    foot.TextStyle.Size = 8;
+    foot.TextStyle.FontSize = 8;
     foot.AddText("Annual summary").AddTab().AddText("Page ").AddPageNumber().AddText(" of ").AddPageCount();
 
     s.AddHeading("Annual summary");
@@ -196,7 +196,7 @@ foreach (var name in new[] { "form.pdf", "form-objstm.pdf" })
     var fees = s.AddHeading("Fee schedule", 2);
     fees.Bookmark = "fees";
     var serif = new PdfFontFamily(PdfFontFace.FromFile(Path.Combine(assets, "lmroman10-regular.otf")));
-    s.AddParagraph("This paragraph is set in an OpenType font with CFF outlines (Latin Modern Roman). AVATAR, To, Wave.").TextStyle = new TextStyle { Font = serif, Size = 12 };
+    s.AddParagraph("This paragraph is set in an OpenType font with CFF outlines (Latin Modern Roman). AVATAR, To, Wave.").TextStyle = new TextStyle { Font = serif, FontSize = 12 };
     s.AddHeading("Details", 3);
     for (int i = 0; i < 9; i++)
         s.AddParagraph("Widow and orphan control keeps at least two lines of a paragraph together on either side of a page break. " +
@@ -245,7 +245,7 @@ foreach (var name in new[] { "form.pdf", "form-objstm.pdf" })
     {
         var para = tt.AddRow()[0].AddParagraph(text);
         para.Alignment = TextAlignment.Center; para.SpaceAfter = 0;
-        para.TextStyle = new TextStyle { Bold = true, Size = 14, Color = green };
+        para.TextStyle = new TextStyle { Bold = true, FontSize = 14, Color = green };
     }
     var box = s.AddTextFrame(36, 72, 135);
     box.VerticalReference = FrameReference.Page;
@@ -254,7 +254,7 @@ foreach (var name in new[] { "form.pdf", "form-objstm.pdf" })
     box.AddParagraph("Received: ________").SpaceAfter = 0;
     var corner = s.AddTextFrame(430, 36, 110);
     corner.HorizontalReference = FrameReference.Page; corner.VerticalReference = FrameReference.Page;
-    corner.AddParagraph("Page corner, measured from the page edges").TextStyle = new TextStyle { Size = 8, Italic = true };
+    corner.AddParagraph("Page corner, measured from the page edges").TextStyle = new TextStyle { FontSize = 8, Italic = true };
 
     s.AddSpacer(130);
     var body = s.AddParagraph("The frames above take no room in the flow, so this paragraph is placed by a spacer. Due on the 1");
@@ -274,9 +274,9 @@ foreach (var name in new[] { "form.pdf", "form-objstm.pdf" })
         {
             var cell = row[c];
             var name = cell.AddParagraph($"Recipient {r * 3 + c + 1}");
-            name.TextStyle = new TextStyle { Bold = true, Size = 11 }; name.LineHeight = 14; name.SpaceAfter = 0;
+            name.TextStyle = new TextStyle { Bold = true, FontSize = 11 }; name.LineHeight = 14; name.SpaceAfter = 0;
             var addr = cell.AddParagraph("100 Example Street\nSpringfield, PA 16000");
-            addr.TextStyle.Size = 10; addr.LineHeight = 12; addr.SpaceAfter = 0;
+            addr.TextStyle.FontSize = 10; addr.LineHeight = 12; addr.SpaceAfter = 0;
         }
     }
 
@@ -419,7 +419,7 @@ foreach (var name in new[] { "form.pdf", "form-objstm.pdf" })
     // What a flowing document can hold.
     var doc = new Document { Title = "Annual report", Author = "NuxPdf demo", PdfA = PdfALevel.A2u };
     var section = doc.AddSection();
-    section.Header.AddParagraph("Annual report").TextStyle = new TextStyle { Color = PdfColor.Gray, Size = 9 };
+    section.Header.AddParagraph("Annual report").TextStyle = new TextStyle { Color = PdfColor.Gray, FontSize = 9 };
     section.Footer.AddParagraph("Page ").AddPageNumber().AddText(" of ").AddPageCount();
     section.AddHeading("Annual report");
     section.AddParagraph("To be kept for ten years. ").AddBold("Bold, ").AddItalic("italic").AddText(" and a ")

@@ -37,7 +37,7 @@ public static class TinySizeTests
     {
         var p = r.Next(8) == 0 ? c.AddHeading(Words(r), 1 + r.Next(3)) : c.AddParagraph();
         for (int k = 1 + r.Next(3); k > 0; k--)
-            p.AddText(Words(r), new TextStyle { Size = r.Next(3) == 0 ? null : Tiny(r, 11), Bold = r.Next(3) == 0, Superscript = r.Next(8) == 0 ? true : null });
+            p.AddText(Words(r), new TextStyle { FontSize = r.Next(3) == 0 ? null : Tiny(r, 11), Bold = r.Next(3) == 0, Superscript = r.Next(8) == 0 ? true : null });
         p.Alignment = r.Next(2) == 0 ? TextAlignment.Justify : (TextAlignment)r.Next(4);
         p.LineSpacing = Tiny(r, 1.2);
         if (r.Next(3) == 0) p.LineHeight = Tiny(r, 14);
@@ -50,7 +50,7 @@ public static class TinySizeTests
             // Leaders too: in text of almost no size they would be more dots than memory holds.
             p.TabStops.Add(new TabStop(Tiny(r, 100), (TabAlignment)r.Next(3), (TabLeader)r.Next(2)));
             if (r.Next(2) == 0) p.TabStops.Add(TabStop.RightEdge(TabLeader.Dots));
-            p.AddTab().AddText("x", new TextStyle { Size = Tiny(r, 11) }).AddTab().AddPageNumber();
+            p.AddTab().AddText("x", new TextStyle { FontSize = Tiny(r, 11) }).AddTab().AddPageNumber();
         }
         if (r.Next(5) == 0) p.ListMarker = "•";
         // A kept paragraph of more lines than one is divided between pages as a paragraph with borders is (NUXPDF-70).
@@ -107,7 +107,7 @@ public static class TinySizeTests
                 for (int k = 50 + r.Next(150); k > 0; k--)
                 {
                     var p = c.AddParagraph();
-                    p.TextStyle = new TextStyle { Size = r.Next(3) switch { 0 => 0.18, 1 => 0.3, _ => Tiny(r, 11) } };
+                    p.TextStyle = new TextStyle { FontSize = r.Next(3) switch { 0 => 0.18, 1 => 0.3, _ => Tiny(r, 11) } };
                     p.TabStops.Add(TabStop.RightEdge(TabLeader.Dots));
                     p.AddText("x").AddTab().AddText("y");
                 }
@@ -266,7 +266,7 @@ public static class TinySizeTests
         var doc = new Document { Font = PdfFontFamily.Helvetica };
         var p = doc.AddSection().AddParagraph();
         p.Alignment = TextAlignment.Justify;
-        p.AddText("a b c ", new TextStyle { Size = 0 });
+        p.AddText("a b c ", new TextStyle { FontSize = 0 });
         p.AddText(string.Join(" ", Enumerable.Repeat("word", 60)));
         var content = ContentOf(RoundTrip(doc.Render()).Pages[0]);
         True(content.Contains("(word") && content.Contains("TJ"), "the paragraph is drawn, justified: " + content);

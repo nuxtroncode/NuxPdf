@@ -554,9 +554,9 @@ public static class GuideMistakeTests
         True(ContentOf(page).Trim().Length == 0 && target.Pages.Count == 2, "AddPage makes an empty page at the end");
     }
 
-    [Fact, Row("That a frame has `AddBullet` or `AddHorizontalLine`, a style `FontSize`, that there is a `Cell`, a `PdfPoint` or a `VerticalAlignment.Middle`, or that a padding takes `Margins` and a font a family",
+    [Fact, Row("That a frame has `AddBullet` or `AddHorizontalLine`, a style `Size`, that there is a `Cell`, a `PdfPoint` or a `VerticalAlignment.Middle`, or that a padding takes `Margins` and a font a family",
         """What goes into a frame beside `AddParagraph` is added to its content: `frame.Content.AddBullet("First")`.""",
-        "The size of a style is `Size`: `new TextStyle { Size = 14 }`.",
+        "The size of a style is `FontSize`, as on the document: `new TextStyle { FontSize = 14 }`.",
         "A `TextStyle` cannot be `null`: `new TextStyle()` changes nothing.",
         "A cell is a `TableCell`, and its middle is `VerticalAlignment.Center`.",
         "A point is a pair: `g.DrawPolygon(pen, fill, (100, 200), (150, 100), (200, 200))`.",
@@ -568,7 +568,7 @@ public static class GuideMistakeTests
         var doc = new Document { Font = PdfFontFamily.Helvetica };
         var section = doc.AddSection();
         var frame = section.AddTextFrame(0, 0, 200);
-        frame.AddParagraph("Before").TextStyle = new TextStyle { Size = 14 };
+        frame.AddParagraph("Before").TextStyle = new TextStyle { FontSize = 14 };
         frame.Content.AddBullet("First");
         var table = section.AddTable();
         table.AddColumn();
@@ -595,7 +595,7 @@ public static class GuideMistakeTests
         var types = typeof(Document).Assembly.GetExportedTypes();
         True(types.All(type => type.Name is not ("Cell" or "PdfPoint")), "no type is called Cell or PdfPoint");
         True(typeof(PdfFont).GetConstructors().All(made => made.GetParameters()[0].ParameterType != typeof(PdfFontFamily)), "a font is not made from a family");
-        True(typeof(TextFrame).GetMethod("AddBullet") is null && typeof(TextFrame).GetMethod("AddHorizontalLine") is null && typeof(TextStyle).GetProperty("FontSize") is null, "a frame has no AddBullet and no AddHorizontalLine, and a style no FontSize");
+        True(typeof(TextFrame).GetMethod("AddBullet") is null && typeof(TextFrame).GetMethod("AddHorizontalLine") is null && (typeof(TextStyle).GetProperty("Size") is not { } size || size.IsDefined(typeof(ObsoleteAttribute), false)), "a frame has no AddBullet and no AddHorizontalLine, and Size of a style is only the old name");
         True(!Enum.GetNames<VerticalAlignment>().Contains("Middle"), "the middle is called Center");
         True(typeof(Table).GetProperty("CellPadding")!.PropertyType == typeof(double) && typeof(TextFrame).GetProperty("Padding")!.PropertyType == typeof(double), "a padding is one number");
         True(array.GetType().GetProperty("Item")!.SetMethod is null, "an item of a PdfArray cannot be set by its index");

@@ -32,7 +32,7 @@ public static partial class PageBreakTests
         var p = OneColumn(s).AddRow().AddCell().AddParagraph();
         (p.LineSpacing, p.WidowControl, p.KeepWithNext) = (2.54, false, keep);
         if (borders) p.Borders = Borders.All(Pen);
-        p.AddText("A001", new TextStyle { Size = 25 }).AddLineBreak().AddText("A002");
+        p.AddText("A001", new TextStyle { FontSize = 25 }).AddLineBreak().AddText("A002");
         var pages = Pages(doc);
         AllOnce(pages, 94, ("A", 2));
         Equal("A1 | A1", Where(pages, "A"));
@@ -67,7 +67,7 @@ public static partial class PageBreakTests
         var p = OneColumn(s).AddRow().AddCell().AddParagraph();
         (p.LineSpacing, p.WidowControl, p.KeepWithNext) = (1, false, keep);
         if (borders) p.Borders = Borders.All(Pen);
-        p.AddText("A001", new TextStyle { Size = 75 }).AddLineBreak().AddText("A002", new TextStyle { Size = 75 }).AddLineBreak().AddText("A003").AddLineBreak().AddText("A004");
+        p.AddText("A001", new TextStyle { FontSize = 75 }).AddLineBreak().AddText("A002", new TextStyle { FontSize = 75 }).AddLineBreak().AddText("A003").AddLineBreak().AddText("A004");
         var pages = Pages(doc);
         AllOnce(pages, 300, ("A", 4));
         Equal("A1 | A1 | A2", Where(pages, "A"));
@@ -414,7 +414,7 @@ public static partial class PageBreakTests
     public static void ALineThatIsRaisedOrLoweredAsAWholeStaysInItsPlace(bool raised)
     {
         // It is as high as a line of ordinary text as small as its letters, and they are where those would be.
-        double[] small = ThreeLines(p => p.AddText("B001", new TextStyle { Size = 20 * 0.62 }));
+        double[] small = ThreeLines(p => p.AddText("B001", new TextStyle { FontSize = 20 * 0.62 }));
         double[] moved = ThreeLines(p => p.AddText("B001", new TextStyle { Superscript = raised, Subscript = !raised }));
         for (int i = 0; i < 3; i++) Near(small[i], moved[i], $"line {i + 1}");
     }
@@ -432,13 +432,13 @@ public static partial class PageBreakTests
             s.AddParagraph().AddText("B001", style);
             return Pages(doc).Single().Texts.Where(t => t.Shown == "B001").Select(t => t.Y).ToArray();
         }
-        Near(At(new TextStyle { Size = 80 * 0.62 })[0], At(new TextStyle { Size = 80, Superscript = raised, Subscript = !raised })[0], "the letters");
+        Near(At(new TextStyle { FontSize = 80 * 0.62 })[0], At(new TextStyle { FontSize = 80, Superscript = raised, Subscript = !raised })[0], "the letters");
     }
 
     [Fact]
     public static void ALineOfRaisedAndLoweredTextHasRoomForBoth()
     {
-        double[] small = ThreeLines(p => p.AddText("B001", new TextStyle { Size = 20 * 0.62 }));
+        double[] small = ThreeLines(p => p.AddText("B001", new TextStyle { FontSize = 20 * 0.62 }));
         double[] both = ThreeLines(p => p.AddText("up", new TextStyle { Superscript = true }).AddText("down", new TextStyle { Subscript = true }));
         // Raised by 0.34 of the size and lowered by 0.14: 9.6 points apart, and the line is as much higher.
         Near(small[1], both[1], "the raised text");

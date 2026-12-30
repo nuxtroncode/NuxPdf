@@ -47,11 +47,11 @@ public static class SignaturePage
         var intro = section.AddParagraph(
             "The members of the committee of the Example Valley Residents' " +
             "Association confirm the minutes of the meeting of 12 March 2027.");
-        intro.TextStyle = new TextStyle { Size = 10 };
+        intro.TextStyle = new TextStyle { FontSize = 10 };
 
         // What the signing service looks for. A person does not see it.
-        var anchor = new TextStyle { Size = 7, Color = PdfColor.White };
-        var small = new TextStyle { Size = 8, Color = PdfColor.DarkGray };
+        var anchor = new TextStyle { FontSize = 7, Color = PdfColor.White };
+        var small = new TextStyle { FontSize = 8, Color = PdfColor.DarkGray };
 
         // Two signers side by side: a table without lines, two columns.
         var table = section.AddTable();
@@ -91,7 +91,7 @@ public static class SignaturePage
                 rule.KeepWithNext = true;
 
                 var name = cell.AddParagraph();
-                name.TextStyle = new TextStyle { Size = 9 };
+                name.TextStyle = new TextStyle { FontSize = 9 };
                 name.TabStops.Add(new TabStop(150));
                 name.AddBold(signers[number - 1].Name).AddTab().AddText("Date");
                 name.SpaceAfter = 0;

@@ -154,7 +154,7 @@ public static class MaxLinesTests
     public static void ItLooksLikeTheWordsBeforeItAndIsNoPartOfTheirLink()
     {
         var (doc, p) = Made("", 1);
-        p.AddText("Oak ").AddLink("our long page about tables of oak and other wood", "https://example.com/", new TextStyle { Bold = true, Color = PdfColor.Red, Size = 14 });
+        p.AddText("Oak ").AddLink("our long page about tables of oak and other wood", "https://example.com/", new TextStyle { Bold = true, Color = PdfColor.Red, FontSize = 14 });
         var page = Page(doc);
         var end = page.Texts[^1];
         Equal("…", end.Value);
@@ -436,7 +436,7 @@ public static class MaxLinesTests
                 (p.Alignment, p.FirstLineIndent, notes) = ((TextAlignment)r.Next(4), r.Next(3) == 0 ? 12 : 0, 0);
                 for (int i = 1 + r.Next(25); i > 0; i--)
                 {
-                    p.AddText(words[r.Next(words.Length)], r.Next(4) == 0 ? new TextStyle { Bold = r.Next(2) == 0, Size = 7 + r.Next(9), LetterSpacing = r.Next(3) } : null);
+                    p.AddText(words[r.Next(words.Length)], r.Next(4) == 0 ? new TextStyle { Bold = r.Next(2) == 0, FontSize = 7 + r.Next(9), LetterSpacing = r.Next(3) } : null);
                     if (r.Next(12) == 0) { p.AddFootnote("note"); notes++; }
                     if (r.Next(15) == 0) p.AddLineBreak(); else if (r.Next(25) == 0) p.AddTab(); else if (r.Next(10) > 0) p.AddText(" ");
                 }

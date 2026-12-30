@@ -147,7 +147,7 @@ public static class HeaderRoomTests
             }, lines: 0);
             return (doc, RoundTrip(pdf).Pages.Select(page => PageContent.Of(page)).ToArray());
         }
-        static void Heading(Section s, double size) => s.AddParagraph().AddText("BIG").TextStyle.Size = size;
+        static void Heading(Section s, double size) => s.AddParagraph().AddText("BIG").TextStyle.FontSize = size;
 
         var (doc, pages) = On100(s => { Heading(s, 20); s.AddParagraph("small"); });
         var big = Assert.Single(pages[0].Texts);
@@ -318,7 +318,7 @@ public static class HeaderRoomTests
             {
                 var lines = (footer ? s.Footer : s.Header).AddParagraph(Lines(600));
                 lines.LineHeight = 2;
-                lines.TextStyle.Size = 60;
+                lines.TextStyle.FontSize = 60;
             });
     }
 

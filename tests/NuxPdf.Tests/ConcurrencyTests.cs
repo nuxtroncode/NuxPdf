@@ -57,7 +57,7 @@ public static partial class ConcurrencyTests
         public byte[] Template { get; } = File.ReadAllBytes(Asset("form.pdf"));
 
         // Settings that can be changed, used in every document and changed by none.
-        public TextStyle Small { get; } = new() { Font = PdfFontFamily.Courier, Size = 7 };
+        public TextStyle Small { get; } = new() { Font = PdfFontFamily.Courier, FontSize = 7 };
         public PageSetup Narrow { get; } = new() { Size = PageSize.A4, Margins = new Margins(60) };
         public Borders Underlined { get; } = Borders.Horizontal(PdfPen.Black(0.25));
 
@@ -115,7 +115,7 @@ public static partial class ConcurrencyTests
         header.AddText("Statement " + word).AddTab().AddText("Page ").AddPageNumber().AddText(" of ").AddPageCount();
         section.Footer.AddParagraph()
             .AddText(Mark(person) + "std ", kit.Small)
-            .AddPageNumber(new TextStyle { Font = kit.Cousine, Size = 7 });
+            .AddPageNumber(new TextStyle { Font = kit.Cousine, FontSize = 7 });
 
         section.AddHeading("Statement for " + word);
         section.AddTableOfContents();

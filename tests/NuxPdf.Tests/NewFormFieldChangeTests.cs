@@ -561,7 +561,7 @@ public static class NewFormFieldChangeTests
                 };
                 field.Label = random.Next(2) == 0 ? Words() : null;
                 field.Width = random.Next(3) == 0 ? random.Next(700) : null;
-                if (random.Next(4) == 0) field.TextStyle.Size = 1 + random.Next(80);
+                if (random.Next(4) == 0) field.TextStyle.FontSize = 1 + random.Next(80);
                 if (random.Next(5) == 0) field.Border = random.Next(2) == 0 ? null : new PdfPen(PdfColor.Black, random.Next(12));
                 if (random.Next(5) == 0) field.SpaceBefore = random.Next(500);
                 return field;

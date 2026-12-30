@@ -36,7 +36,7 @@ public static class FilledForm
         // is 6.5 inches wide between its margins, and so is the rule.
         var owner = section.AddParagraph(
             "Example Valley Residents' Association, form M-1");
-        owner.TextStyle = new TextStyle { Size = 9, Color = PdfColor.DarkGray };
+        owner.TextStyle = new TextStyle { FontSize = 9, Color = PdfColor.DarkGray };
         owner.Borders = new Borders
         {
             Bottom = new PdfPen(PdfColor.Black, 1),
@@ -127,7 +127,7 @@ public static class FilledForm
 
         // What each line is for is written beneath it.
         var labels = section.AddParagraph();
-        labels.TextStyle = new TextStyle { Size = 9 };
+        labels.TextStyle = new TextStyle { FontSize = 9 };
         labels.TabStops.Add(new TabStop(300));
         labels.AddText("Signature of the member").AddTab().AddText("Date");
 

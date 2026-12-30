@@ -562,7 +562,7 @@ public static class RightToLeftLayoutTests
             {
                 case 0 or 1:
                     var p = to.AddParagraph(Words(30));
-                    if (r.Next(2) == 0) p.AddText(" " + Words(6), new TextStyle { Underline = r.Next(2) == 0, Highlight = r.Next(2) == 0 ? PdfColor.LightGray : null, Strikethrough = r.Next(2) == 0, Size = r.Next(3) == 0 ? 14 : null });
+                    if (r.Next(2) == 0) p.AddText(" " + Words(6), new TextStyle { Underline = r.Next(2) == 0, Highlight = r.Next(2) == 0 ? PdfColor.LightGray : null, Strikethrough = r.Next(2) == 0, FontSize = r.Next(3) == 0 ? 14 : null });
                     // A paragraph that is set to the left in a cell has the alignment of its column, in any document.
                     if (r.Next(2) == 0) p.Alignment = depth > 0 ? r.Next(2) == 0 ? TextAlignment.Center : TextAlignment.Justify : Side((TextAlignment)r.Next(4));
                     if (r.Next(3) == 0) p.LeftIndent = r.Next(60);

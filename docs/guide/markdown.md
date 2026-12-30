@@ -209,7 +209,7 @@ quote.Italic = true;
 quote.LeftIndent = 24;
 var code = doc.Styles.Add("Code");
 code.Font = PdfFontFamily.Cousine;
-code.Size = 8;
+code.FontSize = 8;
 
 // The pictures you allow, by the names that the text uses for them.
 var pictures = new Dictionary<string, PdfImage> { ["logo"] = PdfImage.FromFile("logo.png") };

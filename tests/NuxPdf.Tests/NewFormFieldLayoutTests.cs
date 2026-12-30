@@ -62,9 +62,9 @@ public static class NewFormFieldLayoutTests
     {
         var pdf = WithHelvetica((_, section) =>
         {
-            foreach (double size in new[] { 8.0, 10, 20 }) section.Add(new TextField("t" + size) { TextStyle = { Size = size } });
-            section.Add(new TextField("lines") { Lines = 4, TextStyle = { Size = 10 }, Value = "1\n2\n3\n4" });
-            section.Add(new CheckBox("box") { TextStyle = { Size = 10 } });
+            foreach (double size in new[] { 8.0, 10, 20 }) section.Add(new TextField("t" + size) { TextStyle = { FontSize = size } });
+            section.Add(new TextField("lines") { Lines = 4, TextStyle = { FontSize = 10 }, Value = "1\n2\n3\n4" });
+            section.Add(new CheckBox("box") { TextStyle = { FontSize = 10 } });
         });
         foreach (double size in new[] { 8.0, 10, 20 }) Near(size * 1.15 + 7, Places(pdf, "t" + size).Single().Height, "one line");
         Near(4 * 11.5 + 6, Places(pdf, "lines").Single().Height, "four lines");
@@ -221,8 +221,8 @@ public static class NewFormFieldLayoutTests
     {
         var pdf = WithHelvetica((_, section) =>
         {
-            section.AddParagraph("Before ").AddField(new CheckBox("tight") { TextStyle = { Size = 20 } }).AddText("after");
-            section.AddParagraph("").AddField(new CheckBox("spaced") { TextStyle = { Size = 20 } }).AddText(" then");
+            section.AddParagraph("Before ").AddField(new CheckBox("tight") { TextStyle = { FontSize = 20 } }).AddText("after");
+            section.AddParagraph("").AddField(new CheckBox("spaced") { TextStyle = { FontSize = 20 } }).AddText(" then");
         });
         var box = Places(pdf, "tight").Single();
         Near(box.X + box.Width + 8, TextAt(pdf, "after").X, "0.4 of the size");
@@ -234,7 +234,7 @@ public static class NewFormFieldLayoutTests
     [Fact]
     public static void TheLabelIsALittleSmallerThanTheText()
     {
-        var pdf = WithHelvetica((_, section) => section.Add(new TextField("a") { Label = "Label", TextStyle = { Size = 20 } }));
+        var pdf = WithHelvetica((_, section) => section.Add(new TextField("a") { Label = "Label", TextStyle = { FontSize = 20 } }));
         True(Regex.IsMatch(ContentOf(pdf.Pages[0]), @" 17\.4 Tf[^(]*\(Label\)"), ContentOf(pdf.Pages[0]));
     }
 
@@ -487,8 +487,8 @@ public static class NewFormFieldLayoutTests
             section.AddParagraph("Before");
             var paragraph = section.AddParagraph("");
             if (lineHeight > 0) paragraph.LineHeight = lineHeight;
-            if (box > 0) paragraph.AddField(new CheckBox("box") { TextStyle = { Size = box } });
-            if (size > 0) paragraph.AddField(new TextField("large") { Width = 100, TextStyle = { Size = size } });
+            if (box > 0) paragraph.AddField(new CheckBox("box") { TextStyle = { FontSize = box } });
+            if (size > 0) paragraph.AddField(new TextField("large") { Width = 100, TextStyle = { FontSize = size } });
             if (lines > 0) paragraph.AddField(new TextField("many") { Width = 100, Lines = lines });
         });
         foreach (var field in pdf.Form.Fields)
@@ -511,8 +511,8 @@ public static class NewFormFieldLayoutTests
         {
             var table = section.AddTable();
             table.AddColumn(60); table.AddColumn();
-            table.AddRow().AddCell().Add(new CheckBox("box") { Label = "Y", TextStyle = { Size = size } });
-            section.Add(new RadioButton("large", "x") { Label = "Y", TextStyle = { Size = 300 } });
+            table.AddRow().AddCell().Add(new CheckBox("box") { Label = "Y", TextStyle = { FontSize = size } });
+            section.Add(new RadioButton("large", "x") { Label = "Y", TextStyle = { FontSize = 300 } });
         });
         Near(size * 1.02, Places(pdf, "box").Single().Width);
         Near(306, Places(pdf, "large").Single().Width);
@@ -524,7 +524,7 @@ public static class NewFormFieldLayoutTests
     [InlineData(890)] // the tab behind the box reaches further down than the page has room
     public static void ABoxWithALabelThatIsLargerThanThePageStaysOnIt(double size)
     {
-        var pdf = WithHelvetica((_, section) => section.Add(new CheckBox("box") { Label = "Y", TextStyle = { Size = size } }));
+        var pdf = WithHelvetica((_, section) => section.Add(new CheckBox("box") { Label = "Y", TextStyle = { FontSize = size } }));
         var place = Places(pdf, "box").Single();
         Near(468, place.Width); Near(468, place.Height);
         True(place.X >= 71.9 && place.Y >= 71.9 && place.Y + place.Height <= 720.1, $"{place}");
@@ -541,7 +541,7 @@ public static class NewFormFieldLayoutTests
         {
             var paragraph = section.AddParagraph("");
             paragraph.Alignment = alignment;
-            paragraph.AddField(new CheckBox("box") { TextStyle = { Size = size } }).AddText("text");
+            paragraph.AddField(new CheckBox("box") { TextStyle = { FontSize = size } }).AddText("text");
         });
         var place = Places(pdf, "box").Single();
         True(place.X >= 71.9 && RightOf(place) <= Right + 0.1, $"{place}");
@@ -559,7 +559,7 @@ public static class NewFormFieldLayoutTests
         {
             var pdf = WithHelvetica((_, section) =>
             {
-                var field = new TextField("f") { Label = "N", Lines = lines, TextStyle = { Size = size } };
+                var field = new TextField("f") { Label = "N", Lines = lines, TextStyle = { FontSize = size } };
                 if (!cell) { section.Add(field); return; }
                 var table = section.AddTable();
                 table.AddColumn();
@@ -583,7 +583,7 @@ public static class NewFormFieldLayoutTests
         {
             var line = section.AddParagraph();
             line.Alignment = alignment;
-            line.AddTextField("name", 468 - size * 1.02 - 10).AddField(new CheckBox("box") { TextStyle = { Size = size } }).AddText("No");
+            line.AddTextField("name", 468 - size * 1.02 - 10).AddField(new CheckBox("box") { TextStyle = { FontSize = size } }).AddText("No");
         });
         double free = alignment switch { TextAlignment.Right => 10, TextAlignment.Center => 5, _ => 0 };
         Near(72 + free, Places(pdf, "name").Single().X);
@@ -599,7 +599,7 @@ public static class NewFormFieldLayoutTests
         {
             var line = section.AddParagraph("a\t");
             line.TabStops.Add(new TabStop(468, TabAlignment.Right));
-            line.AddField(new CheckBox("box") { TextStyle = { Size = 40 } }).AddText(new string('m', 50));
+            line.AddField(new CheckBox("box") { TextStyle = { FontSize = 40 } }).AddText(new string('m', 50));
         });
         var box = Places(pdf, "box").Single();
         Near(540, box.X + box.Width);
@@ -627,7 +627,7 @@ public static class NewFormFieldLayoutTests
         foreach (string name in new[] { "with", "without" })
             True(Places(pdf, name).Single() is var place && place.Y >= 0 && place.Height > 590, $"{name}: {place}");
         // Where even the label leaves no room there is a warning.
-        WithHelvetica((_, section) => section.AddTextFrame(0, 0, 200).Content.Add(new TextField("f") { Label = "N", TextStyle = { Size = 800 } }), LayoutWarningKind.ContentClipped);
+        WithHelvetica((_, section) => section.AddTextFrame(0, 0, 200).Content.Add(new TextField("f") { Label = "N", TextStyle = { FontSize = 800 } }), LayoutWarningKind.ContentClipped);
     }
 
     [Fact]

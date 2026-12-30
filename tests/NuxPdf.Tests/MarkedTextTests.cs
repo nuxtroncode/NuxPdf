@@ -43,7 +43,7 @@ public static class MarkedTextTests
         {
             var p = s.AddParagraph();
             p.TextStyle.Strikethrough = true;
-            p.AddText("one two ").AddText("bold ", new TextStyle { Bold = true }).AddText("large", new TextStyle { Size = 22 }).AddText(" not", new TextStyle { Strikethrough = false });
+            p.AddText("one two ").AddText("bold ", new TextStyle { Bold = true }).AddText("large", new TextStyle { FontSize = 22 }).AddText(" not", new TextStyle { Strikethrough = false });
         });
         Equal(2, page.Lines.Count, "lines:");
         var (words, large) = (page.Lines[0], page.Lines[1]);

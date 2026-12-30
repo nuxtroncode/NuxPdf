@@ -63,7 +63,7 @@ public static class SharedStateTests
         Assert.Throws<InvalidOperationException>(() => shared.Add("Mine"));
         Equal(7, shared.Count, "styles of the shared collection");
         Equal(6.0, new Paragraph("Loose").SpaceAfter, "the space after a loose paragraph, after");
-        Equal(20.0, shared.Heading1.Size, "the size of the shared heading style");
+        Equal(20.0, shared.Heading1.FontSize, "the size of the shared heading style");
 
         // The message says what to do instead.
         string message = Assert.Throws<InvalidOperationException>(() => shared.Normal.SpaceAfter = 99).Message;
@@ -76,7 +76,7 @@ public static class SharedStateTests
         doc.Styles.Add("Mine").Bold = true;
         Equal(99.0, doc.Styles.Normal.SpaceAfter, "a document's own base style");
         Equal(8, doc.Styles.Count, "a document's own styles");
-        Equal(20.0, new Document().Styles.Heading1.Size, "a new document's heading style");
+        Equal(20.0, new Document().Styles.Heading1.FontSize, "a new document's heading style");
     }
 
     // ---- the waits between tries of a rename --------------------------------------------------------

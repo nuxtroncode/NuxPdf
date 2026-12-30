@@ -123,7 +123,7 @@ public static class IndependentReaderTests
         var doc = new Document();
         var section = doc.AddSection();
         section.AddParagraph("Signed by the applicant:");
-        section.AddParagraph().AddText("/sig-applicant-1/", new TextStyle { Size = 7, Color = PdfColor.White });
+        section.AddParagraph().AddText("/sig-applicant-1/", new TextStyle { FontSize = 7, Color = PdfColor.White });
         section.AddParagraph("Date:");
 
         Assert.Equal("Signed by the applicant: /sig-applicant-1/ Date:", IndependentReader.TextOf(Saved(doc)));

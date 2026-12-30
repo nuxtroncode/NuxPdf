@@ -185,7 +185,7 @@ public abstract class FormField : Block
             return (null, line);
         }
         line.SpaceBefore = 0;
-        var style = new TextStyle { Font = TextStyle.Font, Bold = TextStyle.Bold, Italic = TextStyle.Italic, Color = TextStyle.Color, Size = size * 0.87 };
+        var style = new TextStyle { Font = TextStyle.Font, Bold = TextStyle.Bold, Italic = TextStyle.Italic, Color = TextStyle.Color, FontSize = size * 0.87 };
         return (new Paragraph(Label) { SpaceBefore = SpaceBefore ?? 0, SpaceAfter = 2, KeepWithNext = true, TextStyle = style }, line);
     }
 

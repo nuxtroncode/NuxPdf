@@ -28,7 +28,7 @@ section.AddParagraph()
     .AddText(".");
 
 foreach (var family in new[] { PdfFontFamily.Arimo, PdfFontFamily.Tinos, PdfFontFamily.Cousine })
-    section.AddParagraph("Boats, buoys and 1,204 berths").TextStyle = new TextStyle { Font = family, Size = 24 };
+    section.AddParagraph("Boats, buoys and 1,204 berths").TextStyle = new TextStyle { Font = family, FontSize = 24 };
 
 doc.Save("fonts.pdf");
 ```
@@ -208,7 +208,7 @@ section.AddParagraph()
 section.AddParagraph().AddItalic("Italic is made from the regular file.");
 
 foreach (double size in new double[] { 14, 20, 28, 36 })
-    section.AddParagraph("Boats, buoys and berths").TextStyle = new TextStyle { Size = size };
+    section.AddParagraph("Boats, buoys and berths").TextStyle = new TextStyle { FontSize = size };
 
 doc.Save("own-font.pdf");
 ```

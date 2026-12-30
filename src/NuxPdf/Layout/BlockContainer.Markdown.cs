@@ -297,7 +297,7 @@ internal sealed class MarkdownBlocks
         var text = box.AddParagraph();
         text.SpaceAfter = 0;
         if (_code != null) text.ParagraphStyle = _code;
-        else (text.TextStyle.Font, text.TextStyle.Size) = (PdfFontFamily.Cousine, 9);
+        else (text.TextStyle.Font, text.TextStyle.FontSize) = (PdfFontFamily.Cousine, 9);
         foreach (string line in code.Split('\n'))
         {
             if (text.Inlines.Count > 0) text.AddLineBreak();

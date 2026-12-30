@@ -191,7 +191,7 @@ public static class OwnHeadersAndFootersTests
             var s = doc.AddSection();
             Block(s.FirstPageHeader, 96, "LETTERHEAD");
             if (what.EndsWith("after text")) Lines(s, 1, "above");
-            if (what == "a line") s.AddParagraph("X").TextStyle = new TextStyle { Size = 70 };
+            if (what == "a line") s.AddParagraph("X").TextStyle = new TextStyle { FontSize = 70 };
             else
             {
                 if (what == "a heading kept with a row") s.AddHeading("Heading", 3).SpaceBefore = 0;
@@ -640,7 +640,7 @@ public static class OwnHeadersAndFootersTests
     public static void AHeadingAndItsGroupGoOnToAPageWithRoom()
     {
         var doc = NewDocument();
-        (doc.Styles.Heading(1).SpaceBefore, doc.Styles.Heading(1).SpaceAfter, doc.Styles.Heading(1).Size) = (0, 0, 8);
+        (doc.Styles.Heading(1).SpaceBefore, doc.Styles.Heading(1).SpaceAfter, doc.Styles.Heading(1).FontSize) = (0, 0, 8);
         var s = doc.AddSection();
         s.PageNumberFormat = "i";
         Block(s.FirstPageHeader, 86, "FIRST");
@@ -1057,7 +1057,7 @@ public static class OwnHeadersAndFootersTests
                     case 4: s.AddImage(PdfImage.FromFile(Asset("logo.png")), 20 + r.Next(300)); break;
                     case 5: if (r.Next(3) == 0) s.AddPageBreak(); else s.AddSpacer(r.Next(100)); break;
                     case 6: s.AddTextFrame(r.Next(200), r.Next(300), 100).Content.AddParagraph(Any(9)); break;
-                    case 7 when tall: s.AddParagraph("X").TextStyle = new TextStyle { Size = 20 + r.Next(300) }; break;
+                    case 7 when tall: s.AddParagraph("X").TextStyle = new TextStyle { FontSize = 20 + r.Next(300) }; break;
                     default:
                         var text = s.AddParagraph(Counted(r.Next(70)));
                         (text.KeepWithNext, text.WidowControl, text.PageBreakBefore) = (r.Next(5) == 0, r.Next(3) > 0, r.Next(20) == 0);

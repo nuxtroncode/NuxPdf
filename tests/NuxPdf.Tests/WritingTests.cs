@@ -47,7 +47,7 @@ public static class WritingTests
             var doc = new Document { FontSize = 10.5, Tagged = false };
             var s = doc.AddSection();
             s.PageSetup = new PageSetup { Margins = new Margins(36.25) };
-            s.AddParagraph("Istanbul İi é 1,5 2.5").TextStyle.Size = 9.75;
+            s.AddParagraph("Istanbul İi é 1,5 2.5").TextStyle.FontSize = 9.75;
             s.AddTable().AddRow("a", "b");
             var pdf = doc.Render();
             pdf.Pages[0].Graphics.DrawLine(new PdfPen(PdfColor.FromHex("#3366cc"), 0.75) { DashPattern = new[] { 1.5, 2.25 } }, 10.125, 20.5, 30.875, 40.0625);

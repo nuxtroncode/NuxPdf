@@ -211,7 +211,7 @@ public static class PageNumberInTableTests
         var third = header.AddCell();
         Add(third, "Missing \u0416 ").AddText(" \u0416");
         var boxed = Add(third, "Box ", p => p.Alignment = TextAlignment.Right);
-        boxed.AddText(" x", new TextStyle { Bold = true, Size = 14 });
+        boxed.AddText(" x", new TextStyle { Bold = true, FontSize = 14 });
         boxed.Borders = Borders.All(Pen);
         var fourth = header.AddCell();
         fourth.AddBullet("item ").AddText("n");

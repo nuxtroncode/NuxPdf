@@ -88,8 +88,8 @@ public static class FootnoteTests
     public static void TheMarkHasTheLookOfTheTextBeforeIt()
     {
         var (doc, section) = Small(tagged: true, height: 400);
-        section.AddParagraph().AddFootnote("a").AddText("Large", new TextStyle { Size = 40, Bold = true, Color = PdfColor.Red, Underline = true }).AddFootnote("b").AddFootnote("c");
-        section.AddParagraph().AddText("small", new TextStyle { Size = 5, Italic = true }).AddFootnote("d").AddLineBreak().AddFootnote("e");
+        section.AddParagraph().AddFootnote("a").AddText("Large", new TextStyle { FontSize = 40, Bold = true, Color = PdfColor.Red, Underline = true }).AddFootnote("b").AddFootnote("c");
+        section.AddParagraph().AddText("small", new TextStyle { FontSize = 5, Italic = true }).AddFootnote("d").AddLineBreak().AddFootnote("e");
         section.AddParagraph("See ").AddLink("site", "https://example.com/").AddFootnote("f");
         var page = PagesOf(doc)[0];
         var marks = page.Texts.Where(run => run.Tag == "Link" && run.Shown is [>= '1' and <= '6']).ToDictionary(run => run.Shown);
@@ -130,7 +130,7 @@ public static class FootnoteTests
     {
         var (doc, section) = Small(height: 400);
         for (int i = 1; i <= 100; i++) section.AddParagraph("text").AddFootnote("note");
-        section.AddParagraph("last").AddFootnote(new Paragraph("first\nsecond") { TextStyle = { Size = 24 } });
+        section.AddParagraph("last").AddFootnote(new Paragraph("first\nsecond") { TextStyle = { FontSize = 24 } });
         var page = PagesOf(doc)[^1];
         Near(page.Find("second").X, page.Find("first").X, "where the lines start:");
         True(page.Find("first").X > page.Texts.Single(run => run.Shown == "101" && run.Y > page.Find("last").Y).Right, "the number is before the text");
@@ -823,8 +823,8 @@ public static class FootnoteTests
         Assert.Contains("{\\*\\bkmkstart ", rtf);
         Equal(rtf.Count(c => c == '{'), rtf.Count(c => c == '}'));
         // LibreOffice loses the formatting of a note that names its style. Two marks beside one another have a comma between them, and the look of the text before.
-        doc.Styles.Add("Foot").Size = 6;
-        section.AddParagraph().AddText("Large", new TextStyle { Size = 40 }).AddFootnote(new Paragraph("styled") { Style = "Foot" }).AddFootnote("last");
+        doc.Styles.Add("Foot").FontSize = 6;
+        section.AddParagraph().AddText("Large", new TextStyle { FontSize = 40 }).AddFootnote(new Paragraph("styled") { Style = "Foot" }).AddFootnote("last");
         rtf = doc.ToRtf();
         string note = rtf[rtf.LastIndexOf("{\\footnote", rtf.IndexOf("styled", StringComparison.Ordinal), StringComparison.Ordinal)..rtf.IndexOf("styled", StringComparison.Ordinal)];
         Assert.DoesNotMatch(@"\\s\d", note);

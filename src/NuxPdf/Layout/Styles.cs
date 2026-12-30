@@ -181,7 +181,11 @@ public sealed class ParagraphStyle
     public PdfFontFamily? Font { get => _font; set => _font = Changed(value); }
     /// <summary>The font size in points. Null (the default) takes it from the style this one is based on.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is below 0, larger than 2,147,483,647 or not a number.</exception>
-    public double? Size { get => _size; set => _size = GivenNumber.Size(Changed(value), "The size of text", nameof(value)); }
+    public double? FontSize { get => _size; set => _size = GivenNumber.Size(Changed(value), "The size of text", nameof(value)); }
+
+    /// <summary>The old name of <see cref="FontSize"/>, with the same value. Version 1.0.0 no longer has it.</summary>
+    [Obsolete("Size is now called FontSize, as on Document. Write FontSize: version 1.0.0 no longer has Size.")]
+    public double? Size { get => FontSize; set => FontSize = value; }
     /// <summary>The colour of the text. Null (the default) takes it from the style this one is based on.</summary>
     public PdfColor? Color { get => _color; set => _color = Changed(value); }
     /// <summary>Bold text. False takes away the bold of the style this one is based on; null (the default) keeps it.</summary>
@@ -329,7 +333,7 @@ public sealed class ParagraphStyle
 /// </summary>
 /// <remarks>
 /// <code>
-/// document.Styles.Normal.Size = 10;                   // all text of the document
+/// document.Styles.Normal.FontSize = 10;               // all text of the document
 /// document.Styles.Heading1.Color = PdfColor.Blue;     // every heading of level 1
 /// var label = document.Styles.Add("Label");           // a style of the document's own
 /// label.Bold = true;
@@ -401,7 +405,7 @@ public sealed class ParagraphStyleCollection : IReadOnlyCollection<ParagraphStyl
             heading.Bold = true;
             heading.KeepWithNext = true;
             heading.Hyphenate = false;
-            (heading.Size, heading.SpaceBefore, heading.SpaceAfter) = level switch { 1 => (20, 14, 8), 2 => (15, 12, 6), 3 => (12, 10, 4), _ => (11, 8, 4) };
+            (heading.FontSize, heading.SpaceBefore, heading.SpaceAfter) = level switch { 1 => (20, 14, 8), 2 => (15, 12, 6), 3 => (12, 10, 4), _ => (11, 8, 4) };
         }
     }
 
@@ -431,7 +435,7 @@ public sealed class ParagraphStyleCollection : IReadOnlyCollection<ParagraphStyl
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Its <see cref="ParagraphStyle.Font"/>, <see cref="ParagraphStyle.Size"/> and
+    /// Its <see cref="ParagraphStyle.Font"/>, <see cref="ParagraphStyle.FontSize"/> and
     /// <see cref="ParagraphStyle.Color"/> are the document's <see cref="Document.Font"/>,
     /// <see cref="Document.FontSize"/> and <see cref="Document.TextColor"/>: the same three values under two
     /// names. Setting either sets both. While none is set they read null here, and the document's properties
@@ -771,7 +775,7 @@ public sealed class ParagraphStyleCollection : IReadOnlyCollection<ParagraphStyl
             Language ??= style.Language;
             if (!text) return;
             Font ??= style.Font;
-            Size ??= style.Size;
+            Size ??= style.FontSize;
             Color ??= style.Color;
             Bold ??= style.Bold;
             Italic ??= style.Italic;

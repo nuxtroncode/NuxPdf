@@ -245,7 +245,7 @@ public static class HyphenationTests
         // A style of the note itself says more than the paragraph does.
         doc.Styles.Add("Note").Language = "qaa";
         doc.Styles["Note"].Hyphenate = true;
-        doc.Styles["Note"].Size = 8;
+        doc.Styles["Note"].FontSize = 8;
         note.Style = "Note";
         Assert.Contains("talomike- | rusa", Seen(doc));
         Assert.Contains("\\lang", doc.ToRtf());
@@ -395,7 +395,7 @@ public static class HyphenationTests
         True(p.Hyphenate && doc.Styles.Normal.Hyphenate is null, "and other text");
         doc.Sections[0].Blocks.Clear();
         var title = doc.Sections[0].AddHeading("sa ne talomikerusa sa", 3);
-        title.TextStyle.Size = 11;
+        title.TextStyle.FontSize = 11;
         title.TextStyle.Bold = false;
         Equal("sa ne | talomikerusa | sa", Seen(doc));
         doc.Styles.Heading3.Hyphenate = true;
@@ -426,8 +426,8 @@ public static class HyphenationTests
         }
         Equal("sa ne talomi- | kerusa sa", With(at => at.AddText("talomikerusa")), "text");
         Equal("sa ne | talomikerusa | sa", With(at => at.AddLink("talomikerusa", "https://example.com")), "a link");
-        Equal("sa ne | talomikeru sa", With(at => at.AddText("talomikeru", new TextStyle { Font = PdfFontFamily.Cousine, Size = 8 })), "code");
-        Equal("sa ne | talomikeru sa", With(at => at.AddText("talomikeru", new TextStyle { Font = PdfFontFamily.Courier, Size = 8 })), "code in a standard font");
+        Equal("sa ne | talomikeru sa", With(at => at.AddText("talomikeru", new TextStyle { Font = PdfFontFamily.Cousine, FontSize = 8 })), "code");
+        Equal("sa ne | talomikeru sa", With(at => at.AddText("talomikeru", new TextStyle { Font = PdfFontFamily.Courier, FontSize = 8 })), "code in a standard font");
         // Two kinds of formatting in one word are no hindrance.
         Equal("sa ne talomi- | kerusa sa", With(at => { at.AddText("tal", new TextStyle { Underline = true }); at.AddText("omikerusa"); }), "two kinds");
         // Nor is the mark of a footnote, though it is a number and a link.
@@ -439,7 +439,7 @@ public static class HyphenationTests
     {
         var (doc, p) = Made("", "sa ne talomi-");
         p.TextStyle.Font = PdfFontFamily.Cousine;
-        p.TextStyle.Size = 8;
+        p.TextStyle.FontSize = 8;
         p.AddText("sa ne talomikerusa");
         p.AddText(" sa");
         Equal("sa ne | talomikerusa | sa", Seen(doc));
@@ -449,7 +449,7 @@ public static class HyphenationTests
         p = doc.Sections[0].AddParagraph("sa ne talomikerusa sa", "Typed");
         doc.Sections[0].Blocks.RemoveAt(0);
         p.TextStyle.Font = PdfFontFamily.Cousine;
-        p.TextStyle.Size = 8;
+        p.TextStyle.FontSize = 8;
         Equal("sa ne talomi- | kerusa sa", Seen(doc), "asked for in its style");
         doc.Styles["Typed"].Hyphenate = null;
         Equal("sa ne | talomikerusa | sa", Seen(doc), "asked for nowhere");
@@ -492,7 +492,7 @@ public static class HyphenationTests
         {
             var (doc, _) = Made("", fits);
             doc.Sections[0].Blocks.Clear();
-            doc.Styles.Heading1.Size = 11;
+            doc.Styles.Heading1.FontSize = 11;
             doc.Styles.Heading1.Bold = false;
             add(doc.Sections[0]);
             return Seen(doc);
@@ -825,7 +825,7 @@ public static class HyphenationTests
                         case 2: p.AddLineBreak(); break;
                         case 3: p.AddPageNumber(); break;
                         case 4: p.AddPageCount(); break;
-                        case 5: p.AddText(word[..1], new TextStyle { Bold = true, Size = 7 + random.Next(10) }).AddText(word[1..]); break;
+                        case 5: p.AddText(word[..1], new TextStyle { Bold = true, FontSize = 7 + random.Next(10) }).AddText(word[1..]); break;
                         case 6 when place == section: p.AddText(word).AddFootnote(word); expected.Append(word); break;
                         default: p.AddText(word + " "); break;
                     }

@@ -26,7 +26,7 @@ section.AddParagraph("Keep to the marked path. The birds on the cliff breed unti
 var paragraph = section.AddParagraph();
 paragraph.AddText("Mix ").AddBold("bold").AddText(", ").AddItalic("italic");
 paragraph.AddText(" and ");
-var styled = new TextStyle { Color = PdfColor.Red, Underline = true, Size = 14 };
+var styled = new TextStyle { Color = PdfColor.Red, Underline = true, FontSize = 14 };
 paragraph.AddText("styled", styled);
 paragraph.AddText(" text in one paragraph. Water is H");
 paragraph.AddText("2", new TextStyle { Subscript = true }).AddText("O.");
@@ -40,11 +40,13 @@ doc.Save("text.pdf");
   of its level, `doc.Styles.Heading1` to `Heading6`, which you can change: see
   [Headings and their styles](#headings-and-their-styles).
 - `AddText`, `AddBold` and `AddItalic` return the paragraph, so they can be chained.
-- A `TextStyle` can set `Font`, `Size`, `Color`, `Bold`, `Italic`, `Underline`, `Superscript`,
+- A `TextStyle` can set `Font`, `FontSize`, `Color`, `Bold`, `Italic`, `Underline`, `Superscript`,
   `Subscript`, and the three of [Text that is struck through, marked or spaced out](#text-that-is-struck-through-marked-or-spaced-out). What it leaves unset comes from the paragraph's `TextStyle`, then from the named style of
   the paragraph if it has one, then from the `TextStyle` of the table cell, the row and the table or of
   the text frame that the paragraph is in, and in the end from the document's `Font`, `FontSize` and
   `TextColor`.
+- `FontSize` of a `TextStyle` and of a named style was called `Size` up to the eighth preview. The old name still sets the same value, with a
+  warning of the compiler. Version 1.0.0 no longer has it.
 - `Superscript` and `Subscript` do not change the height of a line, unless a whole line is raised or lowered and has
   both, or sizes that differ: then it is as high as its letters need. Such a line has no other text to be above or
   beneath, so it is placed as a line of small letters.
@@ -67,7 +69,7 @@ using NuxPdf.Layout;
 
 var doc = new Document { Title = "Offer" };
 var kicker = doc.Styles.Add("Kicker");
-kicker.Size = 9;
+kicker.FontSize = 9;
 kicker.LetterSpacing = 2;           // points added after each letter
 doc.PageSetup.Size = new PageSize(612, 264);    // a third of a Letter sheet
 var section = doc.AddSection();
@@ -324,7 +326,7 @@ justified.FirstLineIndent = 18;
 justified.LineSpacing = 1.5;
 
 var small = section.AddParagraph("Small grey text for a whole paragraph.");
-small.TextStyle = new TextStyle { Size = 9, Color = PdfColor.Gray };
+small.TextStyle = new TextStyle { FontSize = 9, Color = PdfColor.Gray };
 
 section.AddPageBreak();
 section.AddParagraph("This paragraph starts the second page.");
@@ -878,8 +880,8 @@ var doc = new Document { Title = "Trail notes" };
 
 // Every document has the styles Normal and Heading1 to Heading6. Normal
 // is the base style: what it sets holds for the whole document.
-doc.Styles.Normal.Size = 10;
-doc.Styles.Heading1.Size = 18;
+doc.Styles.Normal.FontSize = 10;
+doc.Styles.Heading1.FontSize = 18;
 doc.Styles.Heading1.Color = PdfColor.FromRgb(0, 70, 140);
 
 // A style of your own, for the text beneath the headings.
@@ -938,7 +940,7 @@ doc.Save("styles.pdf");
 - What is set on a paragraph itself wins over its style, value by value. The `TextStyle` of a run of
   text inside the paragraph wins over both.
 - `Normal` holds for the whole document: text in tables, headers, footers and text frames as well. Its
-  `Font`, `Size` and `Color` are the document's `Font`, `FontSize` and `TextColor` under another name.
+  `Font`, `FontSize` and `Color` are the document's `Font`, `FontSize` and `TextColor`.
   Set either and you have set both.
 - Styles are read when the document is saved, by `Save`, `Render` and `ToRtf`. So the order does not
   matter: a style that you change after its paragraphs were added still applies to all of them, and a
@@ -951,7 +953,7 @@ doc.Save("styles.pdf");
 
 | Property of a style | What it sets |
 |---|---|
-| `Font`, `Size`, `Color`, `Bold`, `Italic`, `Underline`, `Strikethrough`, `Highlight`, `LetterSpacing` | The text of the paragraph |
+| `Font`, `FontSize`, `Color`, `Bold`, `Italic`, `Underline`, `Strikethrough`, `Highlight`, `LetterSpacing` | The text of the paragraph |
 | `Alignment`, `SpaceBefore`, `SpaceAfter`, `LineSpacing`, `LineHeight` | As on a paragraph |
 | `LeftIndent`, `RightIndent`, `FirstLineIndent` | As on a paragraph |
 | `KeepWithNext`, `PageBreakBefore`, `WidowControl`, `MaxLines`, `Language`, `Hyphenate` | As on a paragraph |
@@ -1025,16 +1027,16 @@ using NuxPdf.Layout;
 var doc = new Document { Title = "Handbook" };
 
 // The look of all headings of a level is in the style of that level.
-doc.Styles.Heading1.Size = 16;
+doc.Styles.Heading1.FontSize = 16;
 
 doc.PageSetup.Size = PageSize.A5;
 var section = doc.AddSection();
 // One heading larger than the rest: set the size on that heading.
 // It stays bold, as its style says. The size of the others is
 // read from their style. A heading's own TextStyle holds only what
-// was set on that heading: title.TextStyle.Size is null before this.
+// was set on that heading: title.TextStyle.FontSize is null before this.
 var title = section.AddHeading("Handbook");
-title.TextStyle.Size = doc.Styles.Heading1.Size + 12;
+title.TextStyle.FontSize = doc.Styles.Heading1.FontSize + 12;
 
 // What is set on a heading adds to its style, a whole TextStyle
 // too: this heading is italic, and still bold and 16 points.
@@ -1066,15 +1068,15 @@ doc.Save("heading-styles.pdf");
   heading styles have an `OutlineLevel` of 1 to 6, and a paragraph in a style with such a level is a
   heading, however it got the style.
 - To change all headings of a level, change their style: `doc.Styles.Heading2.Color = PdfColor.Gray`.
-- To change one heading, set the value on that heading: `heading.TextStyle.Size = 28`,
+- To change one heading, set the value on that heading: `heading.TextStyle.FontSize = 28`,
   `heading.SpaceBefore += 10`. What you do not set stays as the style has it. A whole `TextStyle`
   given to a heading adds to its style in the same way, value by value: in the sample,
   `hours.TextStyle = new TextStyle { Italic = true }` makes that heading italic and leaves it bold and 16
   points.
 - The look of a heading is in its style, and the heading's own `TextStyle` holds only what your code set on
-  that heading: on a new heading `heading.TextStyle.Size` reads `null`, and `other.TextStyle = heading.TextStyle`
+  that heading: on a new heading `heading.TextStyle.FontSize` reads `null`, and `other.TextStyle = heading.TextStyle`
   gives the other paragraph what was set on the heading and not the look of a heading. Read or change
-  the look through the style of the document, as the sample does with `doc.Styles.Heading1.Size`, and
+  the look through the style of the document, as the sample does with `doc.Styles.Heading1.FontSize`, and
   give a paragraph the look of a heading without making it one through a style that is based on the
   heading style and has the outline level 0, as the sample does with `Banner`.
 - A style that is based on a heading style makes headings too:

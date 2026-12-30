@@ -17,7 +17,7 @@ public static class KeepTogetherTests
     {
         var doc = new Document { PageSetup = new PageSetup { Size = new PageSize(300, Bottom + 20), Margins = new Margins(20) } };
         (doc.Styles.Normal.LineHeight, doc.Styles.Normal.SpaceAfter) = (LineHeight, 0);
-        for (int level = 1; level <= 6; level++) (doc.Styles.Heading(level).SpaceBefore, doc.Styles.Heading(level).SpaceAfter, doc.Styles.Heading(level).Size) = (0, 0, 11);
+        for (int level = 1; level <= 6; level++) (doc.Styles.Heading(level).SpaceBefore, doc.Styles.Heading(level).SpaceAfter, doc.Styles.Heading(level).FontSize) = (0, 0, 11);
         section = doc.AddSection();
         return doc;
     }

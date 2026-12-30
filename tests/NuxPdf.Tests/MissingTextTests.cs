@@ -354,7 +354,7 @@ public static class MissingTextTests
         table.AllowRowsToSplit = !keepRowsTogether;
         var cell = table.AddRow().AddCell();
         cell.AddSpacer(125);
-        cell.AddParagraph(string.Join("\n", Enumerable.Range(1, lines).Select(i => $"Sign{i:00}"))).TextStyle.Size = 14;
+        cell.AddParagraph(string.Join("\n", Enumerable.Range(1, lines).Select(i => $"Sign{i:00}"))).TextStyle.FontSize = 14;
         var pages = PageContent.OfAll(doc.Render().ToArray());
         int signOnFirst = pages[0].Texts.Count(text => text.Value.StartsWith("Sign", StringComparison.Ordinal));
         KnownDefect.Expect("NUXPDF-95", "no line of the paragraph is alone at the foot of a page", () =>

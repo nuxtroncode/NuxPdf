@@ -598,7 +598,7 @@ public static partial class PageBreakTests
         var doc = new Document { Font = PdfFontFamily.Helvetica, FontSize = 6 };
         doc.PageSetup = new PageSetup { Size = new PageSize(200, 86), Margins = new Margins(20, 20, 5, 20), FooterDistance = 5 };
         var s = doc.AddSection();
-        var large = new TextStyle { Size = 30 };
+        var large = new TextStyle { FontSize = 30 };
         s.Footer.AddParagraph().AddPageNumber(large).AddText(" MMMMM", large);
         var t = s.AddTable();
         for (int i = 0; i < 3; i++) t.AddColumn();

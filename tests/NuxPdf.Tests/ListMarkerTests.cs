@@ -424,7 +424,7 @@ public static class ListMarkerTests
             doc.PageSetup.Margins = new Margins(5);
             s.Header.AddParagraph("1\n2\n3\n4\n5\n6\n7\n8\n9");
             var p = s.AddParagraph(text);
-            (p.ListMarker, p.TextStyle.Size) = (marker, 40);
+            (p.ListMarker, p.TextStyle.FontSize) = (marker, 40);
             return Pages(doc)[0].Texts.Single(t => t.Shown == marker).Y;
         }
         double beside = Marker("Text", "1."), alone = Marker("Text", "WWWWWWWW");

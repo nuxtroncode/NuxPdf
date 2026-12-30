@@ -338,7 +338,7 @@ public static partial class TextColumnsWithAllOfItTests
             Doc.Hyphenation.Add(Patterns(language, before: 8));
             Doc.Tagged = true;
             if (_r.Next(3) > 0) Doc.MaxImageResolution = 50 + _r.Next(100);
-            foreach (var style in new[] { Doc.Styles.Heading1, Doc.Styles.Heading2, Doc.Styles.Heading3, Doc.Styles.Heading4, Doc.Styles.Heading5, Doc.Styles.Heading6 }) style.Size = 8;
+            foreach (var style in new[] { Doc.Styles.Heading1, Doc.Styles.Heading2, Doc.Styles.Heading3, Doc.Styles.Heading4, Doc.Styles.Heading5, Doc.Styles.Heading6 }) style.FontSize = 8;
             _notes = _r.Next(3) == 0;
             for (int s = 1 + _r.Next(2); s > 0; s--)
             {

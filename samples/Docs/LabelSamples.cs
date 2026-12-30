@@ -17,7 +17,7 @@ public static class LabelSamples
             // A table of one cell that fills the page, with what it holds in its middle.
             var table = doc.AddSection().AddTable();
             table.Border = new PdfPen(blue, 4);    // the frame
-            table.TextStyle = new TextStyle { Size = 16 };
+            table.TextStyle = new TextStyle { FontSize = 16 };
             table.CellPadding = 0;
             table.AddColumn();
             var row = table.AddRow();
@@ -31,7 +31,7 @@ public static class LabelSamples
             double size = Math.Min(60, 60 * 0.95 * width / at60);
 
             cell.AddParagraph("This certifies that");
-            cell.AddParagraph(name).TextStyle = new TextStyle { Bold = true, Size = size, Color = blue };
+            cell.AddParagraph(name).TextStyle = new TextStyle { Bold = true, FontSize = size, Color = blue };
             cell.AddParagraph("took part in the course Safety on the Water on 12 June 2027.");
 
             // A line to sign on, and who signs.
@@ -97,7 +97,7 @@ public static class LabelSamples
                 name.SpaceAfter = 0;
 
                 var address = cell.AddParagraph("100 Example Street\nSpringfield, PA 16000");
-                address.TextStyle = new TextStyle { Size = 10 };
+                address.TextStyle = new TextStyle { FontSize = 10 };
                 address.LineHeight = 12;
                 address.SpaceAfter = 0;
             }
@@ -121,7 +121,7 @@ public static class LabelSamples
         office.Border = new PdfPen(PdfColor.Gray, 0.75);
         office.Background = PdfColor.FromGray(0.95);
         office.Padding = 6;
-        office.TextStyle = new TextStyle { Size = 9 };
+        office.TextStyle = new TextStyle { FontSize = 9 };
         office.AddParagraph("Office use only").TextStyle = new TextStyle { Bold = true };
         office.AddParagraph("Received: ________");
 

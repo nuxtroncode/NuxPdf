@@ -113,7 +113,7 @@ public static class ParagraphStyleTests
         for (int level = 1; level <= 6; level++)
         {
             var heading = styles.Heading(level);
-            Equal(look[level - 1].Size, heading.Size, $"size of level {level}");
+            Equal(look[level - 1].Size, heading.FontSize, $"size of level {level}");
             Equal(look[level - 1].Before, heading.SpaceBefore, $"space before level {level}");
             Equal(look[level - 1].After, heading.SpaceAfter, $"space after level {level}");
             Equal(true, heading.Bold, $"level {level} is bold");
@@ -319,7 +319,7 @@ public static class ParagraphStyleTests
         {
             var doc = NewDocument();
             var style = doc.Styles.Add(added);
-            style.Size = 17;
+            style.FontSize = 17;
             True(style.Name == added, "a style keeps its name as it was given");
 
             // The other way of storing the name is the same name: it cannot be added again, in any case of letters.
@@ -358,7 +358,7 @@ public static class ParagraphStyleTests
         var borders = Borders.All(Red);
         var first = doc.Styles.Add("First");
         first.Font = PdfFontFamily.Times;
-        first.Size = 14;
+        first.FontSize = 14;
         first.Color = PdfColor.Red;
         first.Underline = true;
         first.SpaceAfter = 20;
@@ -419,7 +419,7 @@ public static class ParagraphStyleTests
     {
         var doc = NewDocument();
         var first = doc.Styles.Add("First");
-        first.Size = 14;
+        first.FontSize = 14;
         first.LeftIndent = 30;
         first.SpaceAfter = 20;
         var second = doc.Styles.Add("Second", basedOn: "First");
@@ -471,7 +471,7 @@ public static class ParagraphStyleTests
 
         // Nothing changed, and the document is laid out as before.
         True(ReferenceEquals(doc.Styles.Normal, a.BasedOn) && ReferenceEquals(a, b.BasedOn) && ReferenceEquals(b, c.BasedOn), "the chain is what it was");
-        a.Size = 17;
+        a.FontSize = 17;
         Equal(17, FormatOf(doc, doc.AddSection().AddParagraph("Text", c)).Text.Size, "the third style still takes its size from the first");
         Equal(1, doc.Render().Pages.Count);
 
@@ -529,7 +529,7 @@ public static class ParagraphStyleTests
         var doc = NewDocument();
         var chain = new List<ParagraphStyle> { doc.Styles.Add("Style 1") };
         for (int i = 2; i <= 100; i++) chain.Add(doc.Styles.Add("Style " + i, basedOn: chain[^1]));
-        chain[0].Size = 17;
+        chain[0].FontSize = 17;
         Equal(17, FormatOf(doc, new Paragraph("Text") { ParagraphStyle = chain[^1] }).Text.Size, "the hundredth style takes its size from the first");
 
         // One more is refused when it is added, and is not added.
@@ -591,7 +591,7 @@ public static class ParagraphStyleTests
     {
         var doc = new Document();
         // Not set: the document's properties read the defaults, as they always did.
-        True(doc.Styles.Normal.Size is null && doc.Styles.Normal.Color is null && doc.Styles.Normal.Font is null, "a new base style sets nothing");
+        True(doc.Styles.Normal.FontSize is null && doc.Styles.Normal.Color is null && doc.Styles.Normal.Font is null, "a new base style sets nothing");
         Equal(11, doc.FontSize);
         Equal(PdfColor.Black, doc.TextColor);
         True(ReferenceEquals(PdfFontFamily.Arimo, doc.Font), "the default font");
@@ -600,12 +600,12 @@ public static class ParagraphStyleTests
         doc.FontSize = 9;
         doc.TextColor = PdfColor.DarkGray;
         doc.Font = PdfFontFamily.Times;
-        Equal(9, doc.Styles.Normal.Size);
+        Equal(9, doc.Styles.Normal.FontSize);
         Equal(PdfColor.DarkGray, doc.Styles.Normal.Color);
         True(ReferenceEquals(PdfFontFamily.Times, doc.Styles.Normal.Font), "the font");
 
         // Set on the base style: the document has it.
-        doc.Styles.Normal.Size = 12.5;
+        doc.Styles.Normal.FontSize = 12.5;
         doc.Styles.Normal.Color = PdfColor.Blue;
         doc.Styles.Normal.Font = PdfFontFamily.Courier;
         Equal(12.5, doc.FontSize);
@@ -613,7 +613,7 @@ public static class ParagraphStyleTests
         True(ReferenceEquals(PdfFontFamily.Courier, doc.Font), "the font");
 
         // Taken back: the defaults again.
-        doc.Styles.Normal.Size = null;
+        doc.Styles.Normal.FontSize = null;
         doc.Styles.Normal.Color = null;
         doc.Styles.Normal.Font = null;
         Equal(11, doc.FontSize);
@@ -639,7 +639,7 @@ public static class ParagraphStyleTests
             return doc;
         }
         var byDocument = Build(doc => { doc.Font = PdfFontFamily.Helvetica; doc.FontSize = 9; doc.TextColor = PdfColor.Blue; });
-        var byStyle = Build(doc => { doc.Styles.Normal.Font = PdfFontFamily.Helvetica; doc.Styles.Normal.Size = 9; doc.Styles.Normal.Color = PdfColor.Blue; });
+        var byStyle = Build(doc => { doc.Styles.Normal.Font = PdfFontFamily.Helvetica; doc.Styles.Normal.FontSize = 9; doc.Styles.Normal.Color = PdfColor.Blue; });
         SamePages(byDocument, byStyle, "set on the base style");
         Equal(byDocument.ToRtf(), byStyle.ToRtf(), "the RTF");
         var runs = Runs(byStyle);
@@ -709,14 +709,14 @@ public static class ParagraphStyleTests
     public static void ATableRowStillSetsTheTextOfItsParagraphsOverTheBaseStyle()
     {
         var doc = NewDocument();
-        doc.Styles.Normal.Size = 10;
+        doc.Styles.Normal.FontSize = 10;
         var large = doc.Styles.Add("Large");
-        large.Size = 16;
+        large.FontSize = 16;
         var bold = doc.Styles.Add("Bold only");
         bold.Bold = true;
         var s = doc.AddSection();
         var row = s.AddTable().AddRow();
-        row.TextStyle.Size = 8;
+        row.TextStyle.FontSize = 8;
         row.TextStyle.Color = PdfColor.Blue;
         var cell = row.AddCell();
         cell.AddParagraph("Plain in the row");
@@ -745,7 +745,7 @@ public static class ParagraphStyleTests
             var doc = NewDocument();
             var label = doc.Styles.Add("Label");
             label.Bold = true;
-            label.Size = 9;
+            label.FontSize = 9;
             label.SpaceAfter = 1;
             label.LeftIndent = 12;
             var s = doc.AddSection();
@@ -781,7 +781,7 @@ public static class ParagraphStyleTests
                     inFrame = frame.AddParagraph("In a frame");
                     foreach (var p in new[] { inSection, inCell, inFrame })
                     {
-                        p.TextStyle = new TextStyle { Bold = true, Size = 9 };
+                        p.TextStyle = new TextStyle { Bold = true, FontSize = 9 };
                         p.SpaceAfter = 1;
                         p.LeftIndent = 12;
                     }
@@ -803,7 +803,7 @@ public static class ParagraphStyleTests
     public static void AnEmptyParagraphInAStyleGetsItsTextAfterwards()
     {
         var doc = NewDocument();
-        doc.Styles.Add("Label").Size = 9;
+        doc.Styles.Add("Label").FontSize = 9;
         var s = doc.AddSection();
         s.AddParagraph("", "Label").AddText("Name: ").AddBold("Ada");
         s.AddParagraph("", doc.Styles["Label"]).AddText("Second");
@@ -820,9 +820,9 @@ public static class ParagraphStyleTests
     {
         var doc = NewDocument();
         var label = doc.Styles.Add("Label");
-        label.Size = 9;
+        label.FontSize = 9;
         var note = doc.Styles.Add("Note");
-        note.Size = 13;
+        note.FontSize = 13;
         var p = doc.AddSection().AddParagraph("Text");
         True(p.ParagraphStyle is null && p.Style is null, "a new paragraph has no style");
 
@@ -876,7 +876,7 @@ public static class ParagraphStyleTests
     private static readonly Value[] Values =
     [
         new("Font", s => s.Font = PdfFontFamily.Times, p => p.TextStyle.Font = PdfFontFamily.Times, p => p.TextStyle.Font = PdfFontFamily.Courier, f => f.Text.Font.Name),
-        new("Size", s => s.Size = 15, p => p.TextStyle.Size = 15, p => p.TextStyle.Size = 11, f => f.Text.Size),
+        new("FontSize", s => s.FontSize = 15, p => p.TextStyle.FontSize = 15, p => p.TextStyle.FontSize = 11, f => f.Text.Size),
         new("Color", s => s.Color = PdfColor.Red, p => p.TextStyle.Color = PdfColor.Red, p => p.TextStyle.Color = PdfColor.Black, f => f.Text.Color),
         new("Bold", s => s.Bold = true, p => p.TextStyle.Bold = true, p => p.TextStyle.Bold = false, f => f.Text.Bold),
         new("Italic", s => s.Italic = true, p => p.TextStyle.Italic = true, p => p.TextStyle.Italic = false, f => f.Text.Italic),
@@ -911,7 +911,8 @@ public static class ParagraphStyleTests
     {
         // A value added to the class has to be added to the tests of this file as well.
         // The outline level is not in the list: it changes no page, and the tests of headings have it.
-        var tested = Values.Select(value => value.Name).Append("BasedOn").Append("OutlineLevel").Order().ToList();
+        // Nor is Size, the old name of FontSize: OldNameOfFontSizeTests has it.
+        var tested = Values.Select(value => value.Name).Append("BasedOn").Append("OutlineLevel").Append("Size").Order().ToList();
         Equal(string.Join(",", tested), string.Join(",", WritableMembers(typeof(ParagraphStyle)).Append("TabStops").Order()), "what can be set on a style");
     }
 
@@ -1086,7 +1087,7 @@ public static class ParagraphStyleTests
         var style = doc.Styles.Add("Styled");
         style.Bold = true;
         style.Color = PdfColor.Red;
-        style.Size = 14;
+        style.FontSize = 14;
         style.Italic = true;
         var p = doc.AddSection().AddParagraph("", style);
         // The paragraph sets the colour over its style, and takes the italic away.
@@ -1094,7 +1095,7 @@ public static class ParagraphStyleTests
         p.TextStyle.Italic = false;
         p.AddText("styled ");
         // The run sets the size over the style, and takes the bold away.
-        p.AddText("run", new TextStyle { Bold = false, Size = 8 });
+        p.AddText("run", new TextStyle { Bold = false, FontSize = 8 });
         p.AddText(" green", new TextStyle { Color = PdfColor.Green });
         p.AddBold(" bold");
         var runs = Runs(doc);
@@ -1127,10 +1128,10 @@ public static class ParagraphStyleTests
 
         var later = doc.Styles.Add("Added later", basedOn: label);
         later.Italic = true;
-        label.Size = 16;
+        label.FontSize = 16;
         label.LeftIndent = 40;
         doc.Styles.Heading2.Color = PdfColor.Red;
-        doc.Styles.Normal.Size = 10;
+        doc.Styles.Normal.FontSize = 10;
         var runs = Runs(doc);
         Equal("16,16,15,10", string.Join(",", runs.Select(run => run.Size)), "sizes");
         Near(Left + 40, RunOf(runs, "First").X, "the indent set after the paragraph was added");
@@ -1138,7 +1139,7 @@ public static class ParagraphStyleTests
         Equal(PdfColor.Red, RunOf(runs, "Heading").Color, "the heading style changed after the heading was added");
 
         // Changed again after the document was laid out: the next layout has the new values, and so has the RTF.
-        label.Size = 8;
+        label.FontSize = 8;
         label.LeftIndent = null;
         later.BasedOn = null;
         doc.Styles.Heading2.Color = null;
@@ -1147,7 +1148,7 @@ public static class ParagraphStyleTests
         Near(Left, RunOf(runs, "First").X, "the indent taken back");
         Equal(PdfColor.Black, RunOf(runs, "Heading").Color);
         Assert.Contains("\\fs16\\cf1 First", doc.ToRtf());
-        label.Size = 30;
+        label.FontSize = 30;
         Assert.Contains("\\fs60\\cf1 First", doc.ToRtf());
     }
 
@@ -1167,7 +1168,7 @@ public static class ParagraphStyleTests
     private const string AsWithoutAStyle = "Left before 0 after 6 spacing 1 height  indents 0 0 0 keep False break False widows True borders null padding 0 lines  divided True  level 0 P";
 
     /// <summary>The values of the paragraph formatting that a paragraph reads; its text and its tab stops it reads as its own.</summary>
-    public static TheoryData<string> ValuesThatAreRead => new(Values.Select(value => value.Name).Where(name => name is not ("Font" or "Size" or "Color" or "Bold" or "Italic" or "Underline" or "Strikethrough" or "Highlight" or "LetterSpacing" or "TabStops")));
+    public static TheoryData<string> ValuesThatAreRead => new(Values.Select(value => value.Name).Where(name => name is not ("Font" or "FontSize" or "Color" or "Bold" or "Italic" or "Underline" or "Strikethrough" or "Highlight" or "LetterSpacing" or "TabStops")));
 
     [Theory]
     [MemberData(nameof(ValuesThatAreRead))]
@@ -1245,10 +1246,10 @@ public static class ParagraphStyleTests
             Equal("H" + level, heading.StructureType, "structure type");
             True(heading.Alignment == TextAlignment.Left && heading.LineSpacing == 1 && heading.LineHeight is null && heading.WidowControl && !heading.PageBreakBefore && heading.Borders is null, "the rest is as for any paragraph");
             // The text formatting of the paragraph itself is null where nothing was set, as everywhere: the look is in the style.
-            True(heading.TextStyle.Size is null && heading.TextStyle.Bold is null, "the heading sets no text formatting of its own");
+            True(heading.TextStyle.FontSize is null && heading.TextStyle.Bold is null, "the heading sets no text formatting of its own");
             Equal("Heading" + level, heading.Style);
         }
-        Equal(size, doc.Styles.Heading(level).Size, "the size of the heading is that of its style");
+        Equal(size, doc.Styles.Heading(level).FontSize, "the size of the heading is that of its style");
         True(ReferenceEquals(doc.Styles.Heading(level), s.Blocks.OfType<Paragraph>().Single().ParagraphStyle), "which the heading gives as an object");
         True(((Paragraph)places[4].Blocks[0]).ParagraphStyle is null, "where the heading is in a document");
 
@@ -1406,7 +1407,7 @@ public static class ParagraphStyleTests
         heading.StructureType = "H" + level;
         heading.KeepWithNext = true;
         heading.TextStyle.Bold = true;
-        (heading.TextStyle.Size, heading.SpaceBefore, heading.SpaceAfter) = level switch { <= 1 => (20, 14, 8), 2 => (15, 12, 6), 3 => (12, 10, 4), _ => (11, 8, 4) };
+        (heading.TextStyle.FontSize, heading.SpaceBefore, heading.SpaceAfter) = level switch { <= 1 => (20, 14, 8), 2 => (15, 12, 6), 3 => (12, 10, 4), _ => (11, 8, 4) };
     }
 
     [Theory]
@@ -1496,7 +1497,7 @@ public static class ParagraphStyleTests
         s.AddTextFrame(250, 300, 200).Content.AddHeading("H1 in a frame");
         s.AddParagraph("Body");
 
-        doc.Styles.Heading1.Size = 18;
+        doc.Styles.Heading1.FontSize = 18;
         doc.Styles.Heading1.Color = PdfColor.Blue;
         doc.Styles.Heading1.Bold = false;
         doc.Styles.Heading1.Italic = true;
@@ -1533,18 +1534,18 @@ public static class ParagraphStyleTests
         // The look of a heading is in the style of its level. Its own TextStyle starts with nothing set.
         var heading = s.AddHeading("Heading");
         var own = heading.TextStyle;
-        True(own.Font is null && own.Size is null && own.Color is null && own.Bold is null && own.Italic is null && own.Underline is null, "no value is set on a new heading");
+        True(own.Font is null && own.FontSize is null && own.Color is null && own.Bold is null && own.Italic is null && own.Underline is null, "no value is set on a new heading");
         foreach (var made in new[] { s.AddHeading("Level 3", 3), s.AddParagraph("By name", "Heading2"), s.AddParagraph("By object", doc.Styles.Heading4) })
-            True(made.TextStyle.Size is null && made.TextStyle.Bold is null, "nor on a heading of another level, or one that was added in its style");
-        True(doc.Styles.Heading1.Size == 20 && doc.Styles.Heading1.Bold == true, "the size and the bold are read from the style");
+            True(made.TextStyle.FontSize is null && made.TextStyle.Bold is null, "nor on a heading of another level, or one that was added in its style");
+        True(doc.Styles.Heading1.FontSize == 20 && doc.Styles.Heading1.Bold == true, "the size and the bold are read from the style");
         // So code that reads the size of a heading from the heading finds none, and changes nothing.
-        if (heading.TextStyle.Size is { } found) heading.TextStyle.Size = found + 4;
-        True(heading.TextStyle.Size is null, "nothing was found");
+        if (heading.TextStyle.FontSize is { } found) heading.TextStyle.FontSize = found + 4;
+        True(heading.TextStyle.FontSize is null, "nothing was found");
         Equal("Helvetica-Bold 20", Look("Heading"));
 
         // Setting one value sets that value alone: the heading stays bold.
-        heading.TextStyle.Size = 24;
-        True(heading.TextStyle.Size == 24 && heading.TextStyle.Bold is null && heading.TextStyle.Font is null, "one value is set");
+        heading.TextStyle.FontSize = 24;
+        True(heading.TextStyle.FontSize == 24 && heading.TextStyle.Bold is null && heading.TextStyle.Font is null, "one value is set");
         Equal("Helvetica-Bold 24", Look("Heading"));
 
         // Its TextStyle given to another paragraph takes along what was set on the heading, and not the look of a heading.
@@ -1556,7 +1557,7 @@ public static class ParagraphStyleTests
         Equal("Helvetica 11", Look("Copy of nothing"), "nothing was set on that heading, so nothing is taken along");
 
         // The two ways that do what was meant. The look is read and changed through the style of the level:
-        doc.Styles.Heading2.Size += 4;
+        doc.Styles.Heading2.FontSize += 4;
         Equal("Helvetica-Bold 19", Look("Untouched"), "four points more than the 15 of the style");
         // and a paragraph gets the look of a heading, without being one, from a style that is based on the
         // heading style and has the outline level 0.
@@ -1572,12 +1573,12 @@ public static class ParagraphStyleTests
     public static void AHeadingKeepsWhatWasSetOnItself()
     {
         var doc = NewDocument();
-        doc.Styles.Heading1.Size = 18;
+        doc.Styles.Heading1.FontSize = 18;
         doc.Styles.Heading1.Color = PdfColor.Blue;
         doc.Styles.Heading1.Alignment = TextAlignment.Center;
         var s = doc.AddSection();
         var larger = s.AddHeading("Larger");
-        larger.TextStyle.Size = 30;
+        larger.TextStyle.FontSize = 30;
         larger.Alignment = TextAlignment.Left;
         var plain = s.AddHeading("Not bold");
         plain.TextStyle.Bold = false;
@@ -1735,8 +1736,8 @@ public static class ParagraphStyleTests
             ("a new TextStyle", p => p.TextStyle = new TextStyle { Italic = true, Color = PdfColor.Red }),
             ("a TextStyle that other paragraphs have too", p => p.TextStyle = shared),
             ("a TextStyle that sets nothing", p => p.TextStyle = new TextStyle()),
-            ("a TextStyle that says not bold, and a size set on it afterwards", p => { p.TextStyle = new TextStyle { Bold = false }; p.TextStyle.Size = 13; }),
-            ("one TextStyle and then another", p => { p.TextStyle = new TextStyle { Size = 30 }; p.TextStyle = new TextStyle { Font = PdfFontFamily.Times }; }),
+            ("a TextStyle that says not bold, and a size set on it afterwards", p => { p.TextStyle = new TextStyle { Bold = false }; p.TextStyle.FontSize = 13; }),
+            ("one TextStyle and then another", p => { p.TextStyle = new TextStyle { FontSize = 30 }; p.TextStyle = new TextStyle { Font = PdfFontFamily.Times }; }),
         ];
         foreach (var (what, assign) in assignments)
             foreach (bool tagged in new[] { false, true })
@@ -1771,7 +1772,7 @@ public static class ParagraphStyleTests
     {
         var doc = NewDocument(tagged: true);
         var chapter = doc.Styles.Add("Chapter", basedOn: doc.Styles.Heading1);
-        chapter.Size = 26;
+        chapter.FontSize = 26;
         chapter.PageBreakBefore = true;
         // Two steps from the heading style, and a style that is no heading style at all.
         var appendix = doc.Styles.Add("Appendix", basedOn: "Chapter");
@@ -1926,7 +1927,7 @@ public static class ParagraphStyleTests
         ["LeftIndent += 20"] = p => p.LeftIndent += 20,
         ["Padding and Borders"] = p => { p.Padding += 2; p.Borders ??= Borders.All(new PdfPen(PdfColor.Red, 1)); },
         ["Borders = Borders"] = p => p.Borders = p.Borders,
-        ["TextStyle.Size = 24"] = p => p.TextStyle.Size = 24,
+        ["TextStyle.FontSize = 24"] = p => p.TextStyle.FontSize = 24,
         ["TextStyle.Bold = false"] = p => p.TextStyle.Bold = false,
         ["no heading at all"] = p => { p.OutlineLevel = 0; p.StructureType = null; },
         ["Bookmark"] = p => p.Bookmark = "here",
@@ -2016,7 +2017,7 @@ public static class ParagraphStyleTests
         Equal(0, doc.Warnings.Count, "a layout that failed leaves no warnings");
 
         // Once the document has the style, it is laid out.
-        doc.Styles.Add("Lable").Size = 7;
+        doc.Styles.Add("Lable").FontSize = 7;
         Equal(7, RunOf(Runs(doc), "Total due on the first day of the month after delivery").Size);
         Assert.Contains("Total due", doc.ToRtf());
     }
@@ -2075,7 +2076,7 @@ public static class ParagraphStyleTests
         var first = NewDocument();
         var second = NewDocument();
         var label = first.Styles.Add("Label");
-        label.Size = 9;
+        label.FontSize = 9;
         first.AddSection().AddParagraph("In the first", label);
         var misplaced = second.AddSection().AddParagraph("In the second document", label);
 
@@ -2094,7 +2095,7 @@ public static class ParagraphStyleTests
         // By name the paragraph takes the style of the document it is in, which has a look of its own there.
         misplaced.Style = "Label";
         Assert.Throws<KeyNotFoundException>(() => second.Render());
-        second.Styles.Add("Label").Size = 14;
+        second.Styles.Add("Label").FontSize = 14;
         Equal(14, RunOf(Runs(second), "In the second document").Size);
         // One paragraph in two documents: each formats it with its own style of that name.
         first.Sections[0].Add(misplaced);
@@ -2108,7 +2109,7 @@ public static class ParagraphStyleTests
         // Text drawn on a page directly, and a paragraph the tests lay out themselves, belong to no document.
         var changed = new Document();
         changed.Styles.Normal.SpaceAfter = 50;
-        changed.Styles.Heading1.Size = 40;
+        changed.Styles.Heading1.FontSize = 40;
         var plain = new ResolvedStyle(PdfFontFamily.Helvetica, 11, PdfColor.Black, false, false, false);
         var body = Assert.IsType<LineFragment>(LayoutEngine.LayoutParagraph(new Paragraph("Text"), 400, new LayoutContext(), plain).Single());
         Near(LineHeight + 6, body.Height, "a line and the 6 points after a paragraph");
@@ -2150,7 +2151,7 @@ public static class ParagraphStyleTests
         }));
         Equal(string.Join("|", plain), string.Join("|", formatted), "the entries of the contents list");
         // Its text is the text of the document.
-        var sized = Entries(Build(doc => { doc.Styles.Normal.Size = 8; doc.Styles.Normal.Color = PdfColor.Blue; }));
+        var sized = Entries(Build(doc => { doc.Styles.Normal.FontSize = 8; doc.Styles.Normal.Color = PdfColor.Blue; }));
         Equal("8 blue", string.Join(", ", sized.Select(run => $"{run.Size} {(run.Color == PdfColor.Blue ? "blue" : "another colour")}").Distinct()), "the entries have the size and colour of the base style");
     }
 
@@ -2241,10 +2242,10 @@ public static class ParagraphStyleTests
     public static void TheTextOfAParagraphIsItsOwnThenItsStylesThenWhatItIsInThenTheBaseStyles(string container)
     {
         var doc = NewDocument();
-        doc.Styles.Normal.Size = 10;
+        doc.Styles.Normal.FontSize = 10;
         doc.Styles.Normal.Italic = true;
         var large = doc.Styles.Add("Large");
-        large.Size = 16;
+        large.FontSize = 16;
         doc.Styles.Add("Based on large", basedOn: large);
         doc.Styles.Add("Says nothing");
         var s = doc.AddSection();
@@ -2262,15 +2263,15 @@ public static class ParagraphStyleTests
             var cell = row.AddCell();
             (place, ofContainer) = (cell, container == "table" ? table.TextStyle : container == "row" ? row.TextStyle : cell.TextStyle);
         }
-        ofContainer.Size = 8;
+        ofContainer.FontSize = 8;
         ofContainer.Italic = false;
         place.AddParagraph("Nothing said");
         place.AddParagraph("A style that says nothing", "Says nothing");
         place.AddParagraph("The base style by name", "Normal");
         place.AddParagraph("In a style", large);
         place.AddParagraph("In a style based on it", "Based on large");
-        place.AddParagraph("Its own", large).TextStyle.Size = 20;
-        place.AddParagraph("").AddText("A run", new TextStyle { Size = 24 });
+        place.AddParagraph("Its own", large).TextStyle.FontSize = 20;
+        place.AddParagraph("").AddText("A run", new TextStyle { FontSize = 24 });
         s.AddParagraph("Outside");
 
         var sizes = Runs(doc).ToDictionary(run => run.Text, run => (run.Size, Italic: run.Font.EndsWith("Oblique")));
@@ -2362,7 +2363,7 @@ public static class ParagraphStyleTests
     public static void RtfOfADocumentWithoutStylesOfItsOwnHasTheStyleSheetItAlwaysHad()
     {
         var doc = NewDocument();
-        doc.Styles.Heading1.Size = 18;
+        doc.Styles.Heading1.FontSize = 18;
         doc.Styles.Normal.SpaceAfter = 4;
         var s = doc.AddSection();
         s.AddHeading("Heading");
@@ -2404,7 +2405,7 @@ public static class ParagraphStyleTests
         var doc = NewDocument();
         var label = doc.Styles.Add("Label");
         label.Bold = true;
-        label.Size = 9;
+        label.FontSize = 9;
         label.Color = PdfColor.FromRgb(10, 20, 30);
         label.SpaceBefore = 3;
         label.SpaceAfter = 2;
@@ -2479,7 +2480,7 @@ public static class ParagraphStyleTests
         True(balanced && depth == 0, "braces are balanced");
 
         // A style that is changed is written as it is then, and so is a style whose base changed.
-        label.Size = 12;
+        label.FontSize = 12;
         doc.Styles.Normal.SpaceAfter = 0;
         rtf = doc.ToRtf();
         Assert.Contains($"\\f0\\fs24\\cf{ink}\\b Label;}}", rtf);
@@ -2726,7 +2727,7 @@ public static class ParagraphStyleTests
         /// <summary>Gives a new document the styles of the house. Every document calls it for itself.</summary>
         public void Define(Document doc, int person)
         {
-            doc.Styles.Normal.Size = 9 + person % 3;
+            doc.Styles.Normal.FontSize = 9 + person % 3;
             doc.Styles.Normal.SpaceAfter = 4;
             doc.Styles.Heading1.Font = Serif;
             doc.Styles.Heading1.Borders = Rule;

@@ -94,7 +94,7 @@ public static class LayoutTests
     public static void ExactLineHeightIgnoresFontSize()
     {
         var p = new Paragraph("one\ntwo\nthree") { LineHeight = 12, SpaceAfter = 0 };
-        p.TextStyle.Size = 20;
+        p.TextStyle.FontSize = 20;
         var lines = LayoutEngine.LayoutParagraph(p, 400, new LayoutContext(), Plain).OfType<LineFragment>().ToList();
         Equal(3, lines.Count);
         True(lines.All(l => Math.Abs(l.Height - 12) < 0.001), "every line is exactly 12 points");

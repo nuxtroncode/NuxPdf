@@ -260,7 +260,7 @@ public static class FallbackFontTests
     public static void AnotherFontChangesNeitherTheHeightOfALineNorItsBaseline()
     {
         const string Latin = "Words of Latin text that go on for some lines of the page. ";
-        foreach (var style in new[] { new TextStyle(), new TextStyle { Bold = true }, new TextStyle { Superscript = true }, new TextStyle { Size = 20 } })
+        foreach (var style in new[] { new TextStyle(), new TextStyle { Bold = true }, new TextStyle { Superscript = true }, new TextStyle { FontSize = 20 } })
         {
             void Add(Section s, string word)
             {
@@ -637,7 +637,7 @@ public static class FallbackFontTests
                     {
                         string text = string.Concat(Enumerable.Range(0, r.Next(1, 14)).Select(_ => pieces[r.Next(pieces.Length)]));
                         written.Append(text);
-                        var style = new TextStyle { Bold = r.Next(3) == 0, Underline = r.Next(3) == 0, Size = r.Next(4) == 0 ? 7 + r.Next(12) : null };
+                        var style = new TextStyle { Bold = r.Next(3) == 0, Underline = r.Next(3) == 0, FontSize = r.Next(4) == 0 ? 7 + r.Next(12) : null };
                         if (r.Next(4) == 0) p.AddLink(text, "https://example.org/"); else p.AddText(text, style);
                     }
                 }
