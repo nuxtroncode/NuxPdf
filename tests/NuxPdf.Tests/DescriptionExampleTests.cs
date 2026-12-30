@@ -113,7 +113,7 @@ public static class DescriptionExampleTests
         [nameof(DescriptionExamples.AddQrCode)] = ("parcel.pdf", "", pdf => ContentOf(pdf.Pages.Single()).Contains(" 71.04 71.04 re f 0 g 1.92 0 0 1.92 79.68 ")),
         // 18 squares and the border of one at each side, 0.5 mm each.
         [nameof(DescriptionExamples.AddDataMatrix)] = ("part.pdf", "", pdf => PageContent.Of(pdf.Pages.Single()).Fills.Any(fill => fill.Color == PdfColor.White && Math.Abs(fill.Area.Width - 20 * 4 * 72 / 203.0) < 0.001)),
-        [nameof(DescriptionExamples.AddBarcode)] = ("delivery-note.pdf", "", pdf => Texts(pdf).Skip(1).Select(text => text.Value).SequenceEqual(["DN-2027-00410", "4", "006381", "333931"])),
+        [nameof(DescriptionExamples.AddBarcode)] = ("delivery-note.pdf", "", pdf => Texts(pdf).Skip(1).Select(text => text.Value).SequenceEqual(["DN-2027-00410", "9", "521234", "000013"])),
         [nameof(DescriptionExamples.AddBarChart)] = ("sales.pdf", "", pdf => Texts(pdf).Select(text => text.Value).SequenceEqual(["Sales in 2027, in euros", "41,200", "38,900", "45,100", "January", "February", "March"])),
         [nameof(DescriptionExamples.AddGanttChart)] = ("plan.pdf", "", pdf => string.Join("|", Texts(pdf).Select(text => text.Value).Order(StringComparer.Ordinal)) == "2027|Apr|Build|Design|Feb|Jan|Mar|Plan" && PageContent.Of(pdf.Pages.Single()).Fills.Count == 2),
         [nameof(DescriptionExamples.NewSideBySide)] = ("side-by-side.pdf", "", pdf => TagTree.Of(pdf) == "Document[Div[P[\"Ann Example 1 Mill Lane Springfield\"]] Div[P[\"Invoice 42 13 January 2027\"]]]"),

@@ -44,8 +44,8 @@ using NuxPdf.Layout;
 
 var parts = new List<Part>
 {
-    new("Brake cable", "4006381333931", "A-07"),
-    new("Saddle, black", "4006381333948", "C-12"),
+    new("Brake cable", "9521234000013", "A-07"),
+    new("Saddle, black", "9521234000020", "C-12"),
 };
 
 var doc = new Document { Title = "Stock", Language = "en-GB" };
@@ -66,7 +66,7 @@ public record Part(string Name, string Ean, string Shelf);
 ## GS1 content for shops and warehouses
 
 GS1 is the organization behind the numbers of products and pallets. Its codes hold several values, each after a number that says what the
-value is: (01) a product, (10) a lot, (17) an expiry date. Companies get the numbers of their products and pallets from GS1, usually for a fee; those in the examples below are made up. Write it as people read it, with those numbers in brackets:
+value is: (01) a product, (10) a lot, (17) an expiry date. Companies get the numbers of their products and pallets from GS1, usually for a fee; those in the examples on this page are made up, in the range that GS1 keeps for examples. Write it as people read it, with those numbers in brackets:
 
 ```csharp sample=ALabelForAPallet
 using System.Globalization;
@@ -101,7 +101,7 @@ beneath. For a QR code and a Data Matrix, say `gs1: true`: `section.AddQrCode("(
 - **Do not forget `gs1: true`.** Without it the code holds the brackets as plain text, which a scanner in a shop does not understand. `doc.Warnings` then has a warning of the kind
   `Gs1ContentAsText`, and for `DrawQrCode`, `DrawDataMatrix` and `DrawBarcode` it is in `pdf.Warnings`. A barcode that is given
   `(01)...` without `BarcodeType.Gs1_128` is an ordinary Code 128 with the brackets in it, and has the same warning.
-  It is for text that begins with (00), (01) or (02), or with two numbers in brackets, each with a value that is right for it. A telephone number such as `(713)555-1234` has none.
+  It is for text that begins with (00), (01) or (02), or with two numbers in brackets, each with a value that is right for it. A telephone number such as `(713)555-0123` has none.
 - **What is checked:** that GS1 has the number in brackets (all 541 of January 2026), the length and the characters of each value, check digits, dates and times. A date is year, month and
   day, two digits each. Letters, digits and the signs ``! " % & ' * + , - . / : ; < = > ? _`` are allowed, and no spaces.
 - **Refuse `(` in a value that comes from outside**, such as a lot number that somebody typed. GS1 allows brackets in a value, and NuxPdf does not: a `(` always begins the next number. So a lot of
@@ -143,7 +143,7 @@ var culture = CultureInfo.InvariantCulture;
 var doc = new Document { Title = "Labels", Language = "en-GB", PrintScaling = false };
 doc.PageSetup = new PageSetup { Size = new PageSize(PdfUnit.Mm(105), PdfUnit.Mm(100)), Margins = new Margins(PdfUnit.Mm(6)) };
 var section = doc.AddSection();
-section.AddHeading("Exampril 10 mm");
+section.AddHeading("Exampril 10 mg");
 
 // The code, and the same facts beside it for people.
 var row = section.AddTable();

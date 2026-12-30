@@ -449,7 +449,7 @@ foreach (var name in new[] { "form.pdf", "form-objstm.pdf" })
     g.DrawEllipse(null, PdfColor.Blue, 60, 60, 300, 500);
     var second = pdf.AddPage(PageSize.A4);
     second.Graphics.DrawPage(doc.Render().Pages[0], 50, 50, 300, 424);
-    second.Graphics.DrawBarcode("4006381333931", BarcodeType.Ean13, 380, 60, 120, 60);
+    second.Graphics.DrawBarcode("9521234000013", BarcodeType.Ean13, 380, 60, 120, 60);
     pdf.Pages[0].AddLink(new PdfRect(300, 700, 100, 20), second);
     pdf.Outline.Add("The second page", second);
     pdf.AttachFile("numbers.csv", "item;amount\n1;10\n"u8.ToArray(), "text/csv", PdfAttachmentRelationship.Data, "Numbers", new DateTimeOffset(2027, 1, 13, 9, 30, 0, TimeSpan.Zero));
@@ -575,7 +575,7 @@ foreach (var name in new[] { "form.pdf", "form-objstm.pdf" })
 
     var medicine = doc.AddSection();
     medicine.PageSetup = new PageSetup { Size = new PageSize(PdfUnit.Mm(105), PdfUnit.Mm(60)), Margins = new Margins(PdfUnit.Mm(6)) };
-    medicine.AddHeading("Exampril 10 mm");
+    medicine.AddHeading("Exampril 10 mg");
     var facts = medicine.AddTable();
     facts.Border = null;
     facts.AddColumn(PdfUnit.Mm(20));

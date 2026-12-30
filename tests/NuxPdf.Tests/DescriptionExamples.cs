@@ -349,7 +349,7 @@ public static class DescriptionExamples
         var section = doc.AddSection();
         section.AddHeading("Delivery note DN-2027-00410");
         section.AddBarcode("DN-2027-00410");
-        section.AddBarcode("4006381333931", BarcodeType.Ean13);
+        section.AddBarcode("9521234000013", BarcodeType.Ean13);
         doc.Save("delivery-note.pdf");
         #endregion
     }

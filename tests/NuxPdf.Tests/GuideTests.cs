@@ -921,7 +921,7 @@ public static class GuideTests
             Equal(4, codes.Count, "two codes in each row");
             Close(113 * 3 * 72 / 203.0, codes[0].Width, 0.01, "a barcode has its usual width in its column");
             Close(29 * 1.92, codes[1].Width, 0.01, "a QR code has its usual width too");
-            Equal("4006381333931|SHELF:A-07|4006381333948|SHELF:C-12", TextsOfCodes(run, "stock.pdf", [.. codes]));
+            Equal("9521234000013|SHELF:A-07|9521234000020|SHELF:C-12", TextsOfCodes(run, "stock.pdf", [.. codes]));
         },
         ["ALabelForAPallet"] = run =>
         {

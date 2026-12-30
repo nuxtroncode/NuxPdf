@@ -57,7 +57,7 @@ internal static class Gs1Text
 
     /// <summary>
     /// Whether a text that was given as plain text is most likely GS1 content. It begins with the number of a pallet or of a product, (00), (01) or (02), or with two identifiers, each with a value that
-    /// is right for it. One other identifier is not enough: "(713)555-1234" is a telephone number, and would be a right value for (713). What comes later can be wrong: it is refused, with the
+    /// is right for it. One other identifier is not enough: "(713)555-0123" is a telephone number, and would be a right value for (713). What comes later can be wrong: it is refused, with the
     /// reason, when the code is made as one of GS1.
     /// </summary>
     public static bool IsContent(string text)

@@ -9,8 +9,8 @@ public static class BarcodeSamples
         #region Sample: BarcodesInATable
         var parts = new List<Part>
         {
-            new("Brake cable", "4006381333931", "A-07"),
-            new("Saddle, black", "4006381333948", "C-12"),
+            new("Brake cable", "9521234000013", "A-07"),
+            new("Saddle, black", "9521234000020", "C-12"),
         };
 
         var doc = new Document { Title = "Stock", Language = "en-GB" };
@@ -68,7 +68,7 @@ public static class BarcodeSamples
         var doc = new Document { Title = "Labels", Language = "en-GB", PrintScaling = false };
         doc.PageSetup = new PageSetup { Size = new PageSize(PdfUnit.Mm(105), PdfUnit.Mm(100)), Margins = new Margins(PdfUnit.Mm(6)) };
         var section = doc.AddSection();
-        section.AddHeading("Exampril 10 mm");
+        section.AddHeading("Exampril 10 mg");
 
         // The code, and the same facts beside it for people.
         var row = section.AddTable();

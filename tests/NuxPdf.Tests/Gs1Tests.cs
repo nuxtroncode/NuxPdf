@@ -376,7 +376,7 @@ public static class Gs1Tests
 
     [Theory]
     [InlineData("(A) 12")]
-    [InlineData("(713)555-1234")]                 // telephone numbers, each a right value for an identifier that GS1 has
+    [InlineData("(713)555-0123")]                 // telephone numbers, each a right value for an identifier that GS1 has
     [InlineData("(425)5551234")]
     [InlineData("(240)5551234")]
     [InlineData("(240)12-A")]
