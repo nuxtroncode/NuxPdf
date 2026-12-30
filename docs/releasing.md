@@ -162,14 +162,15 @@ The push starts [release.yml](../.github/workflows/release.yml). Watch it under 
    with `NuxPdf.Signing`, and signs a document twice, and
    [tools/test-installed-hyphenation.sh](../tools/test-installed-hyphenation.sh) with `NuxPdf.Hyphenation`, and divides words, and
    [tools/test-installed-languages.sh](../tools/test-installed-languages.sh) with `NuxPdf.Fonts.MoreLanguages`, and writes Georgian, Armenian and Amharic. The job keeps the ten files on the run, as the artifact
-   `nuget-package`. Nothing is packed a second time. The jobs of the tests build the same commit with
+   `nuget-package`. It also writes, for each package, the list of what is inside it
+   (an SBOM, SPDX 2.3) with [tools/sbom.py](../tools/sbom.py), and keeps the five lists as the artifact `sbom`. Nothing is packed a second time. The jobs of the tests build the same commit with
    the same version, each for itself, and test that; two such builds give the same bytes, as said below.
-3. **Draft release.** It takes the ten files from the run and checks them against the tag once
+3. **Draft release.** It takes the ten files and the five lists from the run and checks them against the tag once
    more: each file holds the package its name says, in the tag's version; `NuxPdf` depends on
    exactly that version of `NuxPdf.Fonts`, and `NuxPdf.Signing`, `NuxPdf.Hyphenation` and `NuxPdf.Fonts.MoreLanguages` on that of `NuxPdf`; the symbols packages are there; and each package
    records the tagged commit, with source links that lead to the files of that commit. This job
    has the packages and not the build, so it does not compare their files with it again. Then it
-   makes a draft release for the tag. The draft holds the ten files, and its notes list the
+   makes a draft release for the tag. The draft holds the ten files and the five lists, and its notes list the
    commits since the release before this one: the nearest release tag on an earlier commit. A
    version with a label is marked as a pre-release. If any release, draft or not, has the tag's
    name already, the job stops and changes nothing.
@@ -191,8 +192,8 @@ every `@`.
 
 Open Releases on GitHub. Only people who can write to the repository see a draft.
 
-- It holds ten files: `NuxPdf.1.2.3.nupkg`, `NuxPdf.Fonts.1.2.3.nupkg`, `NuxPdf.Signing.1.2.3.nupkg`, `NuxPdf.Hyphenation.1.2.3.nupkg`,
-  `NuxPdf.Fonts.MoreLanguages.1.2.3.nupkg`, and beside each the same name with `.snupkg`. **Leave the files as they are.** Step 4 compares them with
+- It holds fifteen files: `NuxPdf.1.2.3.nupkg`, `NuxPdf.Fonts.1.2.3.nupkg`, `NuxPdf.Signing.1.2.3.nupkg`, `NuxPdf.Hyphenation.1.2.3.nupkg`,
+  `NuxPdf.Fonts.MoreLanguages.1.2.3.nupkg`, and beside each the same name with `.snupkg` and with `.spdx.json`. **Leave the files as they are.** Step 4 compares them with
   what the run built, byte for byte, and publishes nothing if one was replaced, added or taken
   away.
 - Its notes name the commit you tagged and link to the run that built it. Rewrite the notes for
@@ -211,6 +212,9 @@ Start [publish.yml](../.github/workflows/publish.yml) from `main`: under Actions
 
     gh workflow run publish.yml --ref refs/heads/main -f tag=v1.2.3
 
+A tag whose run made no lists of what is inside, one from before the workflows made them, is not published by this
+workflow: tag again with the next version.
+
 Merge nothing that changes what a package may hold, such as a new guide page, between the tag and
 this step: the check of the packages here is the one on `main`, not the one at the tag, and it would
 refuse the packages.
@@ -226,8 +230,8 @@ stops at the first thing that is not so:
 3. The tag exists, and `main` itself was at the commit it names: the rule of step 2, asked of the
    whole history again.
 4. The Release workflow has exactly one run that succeeded for this tag on this commit, and
-   GitHub still keeps that run's packages. The job takes the ten files from that run.
-5. There is exactly one release with the tag's name, and it holds the same ten files, byte for
+   GitHub still keeps that run's packages. The job takes the ten files and the five lists from that run.
+5. There is exactly one release with the tag's name, and it holds the same fifteen files, byte for
    byte, and no other file. So what you looked at in step 3 is what is published.
 6. The packages pass [tools/check-packages.sh](../tools/check-packages.sh) for the tag's version
    and commit: each holds the files of its kind and no other, and says about itself what it

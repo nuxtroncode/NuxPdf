@@ -18,6 +18,10 @@ dotnet add package NuxPdf --prerelease
 
 That is all: no licence key and no setup. `--prerelease` takes the newest version, pre-releases included.
 
+For a security review: the [release of this version on GitHub](https://github.com/nuxtroncode/NuxPdf/releases) holds the packages and a
+list of what is inside each (an SBOM, SPDX 2.3), and [RemoveNuGetSignature.cs](https://github.com/nuxtroncode/NuxPdf/blob/main/tools/RemoveNuGetSignature.cs)
+takes nuget.org's signature off a downloaded package, which leaves the file on the release, byte for byte.
+
 The package brings its own guide for assistants. So that yours finds it, copy this line into your project, once:
 
 ```text

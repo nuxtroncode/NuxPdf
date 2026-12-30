@@ -86,7 +86,10 @@ jobs:
       - name: Get the packages that were built and tested
         # The artifact "nuget-package" of this run. When the run was run again, GitHub keeps the
         # newest one under that name.
-        run: gh run download "$GITHUB_RUN_ID" --name nuget-package --dir packages
+        run: |
+          gh run download "$GITHUB_RUN_ID" --name nuget-package --dir packages
+          # The list of what is inside each package, made where the packages were packed.
+          gh run download "$GITHUB_RUN_ID" --name sbom --dir sbom
       - name: Find the tagged commit
         # A tag made with "git tag -a" is an object of its own; this is the commit it names. The
         # tag is named in full, and show-ref --verify looks for exactly that ref: nothing named like
@@ -124,7 +127,7 @@ jobs:
           options=(--draft --verify-tag --target "$COMMIT" --title "NuxPdf $VERSION" --notes-file "$RUNNER_TEMP/notes.md")
           case "$VERSION" in *-*) options+=(--prerelease) ;; esac
           files=()
-          while read -r id; do files+=("packages/$id.$VERSION.nupkg" "packages/$id.$VERSION.snupkg"); done < tools/packages.txt
+          while read -r id; do files+=("packages/$id.$VERSION.nupkg" "packages/$id.$VERSION.snupkg" "sbom/$id.$VERSION.spdx.json"); done < tools/packages.txt
           url=$(gh release create "$TAG" "${options[@]}" "${files[@]}")
           {
             echo "### Draft release for $TAG"
@@ -135,5 +138,6 @@ jobs:
             echo
             echo '```'
             (cd packages && sha256sum -- *.nupkg *.snupkg)
+            (cd sbom && sha256sum -- *.spdx.json)
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
