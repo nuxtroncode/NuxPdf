@@ -166,7 +166,7 @@ set, means saving the file anew, and that breaks what is signed.
 
 About the fields:
 
-- `FieldName` is the name that the field was made with. If it is spelled another way, the signature goes into a new field that shows nowhere.
+- `FieldName` is the name that the field was made with. If it is spelled another way, signing throws an `ArgumentException` that names the empty signature fields of the file.
 - The people can sign in any order. PDF has no rule for it, so your program asks them in the order it wants.
 - `LocksForm` closes the other fields once this one is signed. Signature fields that are still empty stay open. Set it for the one who signs last, or for all.
 - A field has its `Label` above it. `Description` is what a screen reader says and what shows under the mouse; without one it is the label. `Width`, `Height`
@@ -238,8 +238,8 @@ File.WriteAllBytes("agreement-signed-by-both.pdf", signed);
 
 ## Sign a field that is in the file
 
-`FieldName = "tenant"` signs the empty signature field of that name, where it lies on its page: one made with `AddSignatureField`, or one that a file from somebody else has. If the file has no such field, a new one with that
-name is made: check the spelling. Without a name, NuxPdf makes a new field with a name that is free.
+`FieldName = "tenant"` signs the empty signature field of that name, where it lies on its page: one made with `AddSignatureField`, or one that a file from somebody else has. If the file has empty signature fields and none has that name,
+signing throws an `ArgumentException` that lists them. If it has no empty one at all, a new one with that name is made. Without a name, NuxPdf makes a new field with a name that is free.
 
 A field can say which other fields its signature locks. NuxPdf makes those read-only when it signs, except push buttons, other signature fields and
 what an earlier signature has locked already.
@@ -308,6 +308,7 @@ certificate choose P-256, or RSA with 3,072 bits: European guidance phases out s
 | A signature in the file allows no other, or only in a field that is there | `PdfNotSupportedException` | Set `FieldName` to an empty field, if there is one. |
 | A part of the file that signing reads or writes again has an entry twice, or a certification does not say what it allows | `PdfNotSupportedException` | Without a signature in it: open it, save it, look at it, sign the saved file. |
 | The password is missing or wrong, or the file does not permit signing | `PdfPasswordException` | Set `Password`, if need be to the owner password. |
+| The file has empty signature fields, and none has the name in `FieldName` | `ArgumentException` | The message lists their names. Give one of them, or leave `FieldName` out for a new field. |
 | The field is signed or no signature field, the box is not on the page, the font of the box lacks a letter of the name | `InvalidOperationException` | Change the setting. For the letters, draw the box yourself with a font that has them. |
 | The certificate has run out or is for something else, its file holds the private key of another one, or the function returned a wrong signature | `InvalidOperationException` | The message says which. |
 | What came back as the time stamp does not fit, is too long, or is a web page | `InvalidOperationException` | The message says what is wrong. Check the address, the type `application/timestamp-query`, and the clock of your computer. |

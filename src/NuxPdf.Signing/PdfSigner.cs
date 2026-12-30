@@ -90,7 +90,8 @@ public sealed class PdfSigner
     public string? Location { get; set; }
 
     /// <summary>
-    /// The full name of the signature field to sign: an empty one that the file has, or, where it has no field of that name, a new one.
+    /// The full name of the signature field to sign: an empty one that the file has, or, where it has no empty one at all, a new one.
+    /// Where it has empty ones and none of that name, signing throws <see cref="ArgumentException"/>, which names them.
     /// Null for a new one with a name that is free. In a certified file only the fields that it has can be signed.
     /// </summary>
     public string? FieldName { get; set; }
@@ -127,6 +128,7 @@ public sealed class PdfSigner
     /// <exception cref="PdfFormatException">The file is damaged at a place that signing needs. A signature can be added only to a file that is in order.</exception>
     /// <exception cref="PdfPasswordException">The password is missing or wrong, or the file does not permit signing without its owner password.</exception>
     /// <exception cref="PdfNotSupportedException">The file cannot be signed as it is: a signature that it has forbids another, or viewers would show it differently afterwards.</exception>
+    /// <exception cref="ArgumentException">The file has empty signature fields, and none is called <see cref="FieldName"/>.</exception>
     /// <exception cref="InvalidOperationException">
     /// The settings do not fit the file, such as a field that is signed or a box that is not on the page. Or the certificate is not valid today
     /// or not for signing. Or the key is outside of the program, or there is a <see cref="Timestamp"/> to get: call <see cref="SignAsync"/>.
@@ -149,6 +151,7 @@ public sealed class PdfSigner
     /// <exception cref="PdfFormatException">See <see cref="Sign(byte[])"/>.</exception>
     /// <exception cref="PdfPasswordException">See <see cref="Sign(byte[])"/>.</exception>
     /// <exception cref="PdfNotSupportedException">See <see cref="Sign(byte[])"/>.</exception>
+    /// <exception cref="ArgumentException">See <see cref="Sign(byte[])"/>.</exception>
     /// <exception cref="InvalidOperationException">See <see cref="Sign(byte[])"/>.</exception>
     /// <exception cref="System.Security.Cryptography.CryptographicException">See <see cref="Sign(byte[])"/>.</exception>
     public void Sign(string path, string signedPath)
@@ -164,6 +167,7 @@ public sealed class PdfSigner
     /// <exception cref="PdfFormatException">See <see cref="Sign(byte[])"/>.</exception>
     /// <exception cref="PdfPasswordException">See <see cref="Sign(byte[])"/>.</exception>
     /// <exception cref="PdfNotSupportedException">See <see cref="Sign(byte[])"/>.</exception>
+    /// <exception cref="ArgumentException">See <see cref="Sign(byte[])"/>.</exception>
     /// <exception cref="InvalidOperationException">See <see cref="Sign(byte[])"/>. Or the function returned something else than the signature of the hash by the key of the certificate, or <see cref="Timestamp"/> something else than a time stamp for it.</exception>
     /// <exception cref="System.Security.Cryptography.CryptographicException">See <see cref="Sign(byte[])"/>. What the functions throw comes through as it is.</exception>
     /// <exception cref="OperationCanceledException">The work was cancelled.</exception>
