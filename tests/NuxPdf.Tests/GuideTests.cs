@@ -133,6 +133,10 @@ public static class GuideTests
         Directory.CreateDirectory(Path.Combine(folder, "fonts"));
         Copy("DejaVuSans.ttf", Path.Combine("fonts", "DejaVuSans.ttf"));
         Copy("DejaVuSans-Bold.ttf", Path.Combine("fonts", "DejaVuSans-Bold.ttf"));
+        // For the page on languages: DejaVu Sans with the characters of its program, under the name of the file that the page says to download, which is not in the repository.
+        Directory.CreateDirectory(Path.Combine(folder, "noto"));
+        File.WriteAllBytes(Path.Combine(folder, "noto", "NotoSansJP[wght].ttf"), HostileFiles.WithTable(File.ReadAllBytes(Asset("DejaVuSans.ttf")), "cmap",
+            HostileFiles.CharacterMapOfGroups([(0x20u, 0x7Eu, 3u), (0x4E2Du, 0x4E2Du, 100u), (0x592Au, 0x592Au, 101u), (0x7530u, 0x7530u, 102u), (0x90CEu, 0x90CEu, 103u)])));
         File.WriteAllBytes(Path.Combine(folder, "a.pdf"), Numbered("A", 3));
         File.WriteAllBytes(Path.Combine(folder, "b.pdf"), Numbered("B", 2));
         File.WriteAllBytes(Path.Combine(folder, "received.pdf"), Received());
@@ -1586,6 +1590,28 @@ public static class GuideTests
             var pages = run.Open("badges.pdf").Pages.Select(PageContent.Of).ToList();
             Equal("Arimo-Bold:Ada Winter|DejaVuSans-Bold:Գրիգոր ✓", string.Join("|", pages.SelectMany(page => page.Texts).Select(text => text.Font + ":" + text.Value)));
             foreach (var page in pages) Near(page.Width / 2, (page.Texts[0].X + page.Texts[^1].Right) / 2, "the name is in the middle");
+        },
+        ["ALetterInPolish"] = run =>
+        {
+            var pdf = run.Open("faktura.pdf");
+            Equal("pl-PL", ((PdfString)pdf.Catalog.Get("Lang")!).ToText());
+            string text = string.Concat(PageContent.Of(pdf.Pages.Single()).Texts.Select(one => one.Value));
+            // A no-break space and a space are one glyph in the font, so the file has the one that was drawn first for both.
+            Assert.Contains("Prosimy o zapłatę kwoty 1 250,00 zł do 31 marca 2027.", text.Replace('\u00A0', ' '));
+        },
+        ["AnInvoiceInGeorgian"] = run =>
+        {
+            Equal("", run.Printed["AnInvoiceInGeorgian"], "no warning");
+            var pdf = run.Open("georgian.pdf");
+            Equal("ka-GE", ((PdfString)pdf.Catalog.Get("Lang")!).ToText());
+            Assert.Contains("სულ: 1 250,00 ₾", string.Concat(PageContent.Of(pdf.Pages.Single()).Texts.Select(one => one.Value)).Replace('\u00A0', ' '));
+        },
+        ["NamesFromManyCountries"] = run =>
+        {
+            Equal("", run.Printed["NamesFromManyCountries"], "no warning");
+            var texts = PageContent.Of(run.Open("guests-from-everywhere.pdf").Pages.Single()).Texts;
+            Equal("გიორგი ბერიძე|田中 太郎", string.Join("|", texts.Where(text => text.Font == "DejaVuSans" || text.Font == "NotoSansGeorgian-Regular").Select(text => text.Value)), "only what Arimo lacks comes from the others");
+            Assert.Contains("Zoë Müller", string.Join("|", texts.Where(text => text.Font.StartsWith("Arimo", StringComparison.Ordinal)).Select(text => text.Value)));
         },
         ["WithoutTags"] = run => True(run.Open("untagged.pdf").Catalog.GetDict("StructTreeRoot") is null, "the file is not tagged"),
 

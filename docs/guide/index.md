@@ -22,6 +22,7 @@ One page for each task. Every program on these pages is whole, and the tests of 
 - [Payment codes on invoices](payment-codes.md): a QR code from which a banking app fills in a transfer in euro (SEPA), and references with check digits.
 - [Charts](charts.md): bar charts, line charts, areas, pies, rings, waterfalls, Gantt charts, heat maps and progress bars from a list of your own objects, also in the rows of a table.
 - [Fonts](fonts.md): the three font families that come with NuxPdf, the languages they work with, your own fonts by name, characters from another font, and what happens when a font is not there.
+- [Documents in your language](languages.md): for each language, whether it works, which free font it needs and where from, a short program, and what does not work yet.
 - [Labels and fixed positions](labels-and-fixed-positions.md): a sheet of labels printed at exact size, boxes of text at fixed positions on a page, and a certificate with its text in the middle of the page.
 - [Drawing on a page](drawing.md): text, lines, shapes and pictures at exact positions, measuring text, links and bookmarks.
 - [Merge, split and stamp existing PDFs](existing-pdfs.md): open PDF files, merge them, take pages out, remove and move pages, take hidden data out before you pass a file on, stamp every page, and open a file you do not trust.

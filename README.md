@@ -124,7 +124,7 @@ from Arimo: ₹, ₽, ₺, ₸, ₼ and ₾. [Fonts](https://www.nuxpdf.com/docs
 - **Not yet:** Hebrew, Arabic, Persian and Urdu read backwards. Hindi, Bengali, Tamil and related scripts come out with letters in the
   wrong place. In Thai, some marks run into one another or into a letter, and lines break inside words. A warning names the script.
 
-The guide [has the details](https://www.nuxpdf.com/docs/fonts#languages).
+The guide [says for each language what to do](https://www.nuxpdf.com/docs/languages).
 
 ## Where to read on
 
@@ -139,6 +139,7 @@ Each page of the guide is about one task, with whole programs that the tests run
 | Make a PDF in the browser with Blazor WebAssembly | [Blazor WebAssembly](https://www.nuxpdf.com/docs/blazor-webassembly) |
 | Write text, lists, links and styles, text in columns, mark or shorten text | [Text and paragraphs](https://www.nuxpdf.com/docs/text-and-paragraphs) |
 | Divide words at the end of a line: the package `NuxPdf.Hyphenation` | [Divide words](https://www.nuxpdf.com/docs/text-and-paragraphs#divide-words-at-the-end-of-a-line) |
+| See whether NuxPdf can write your language, and with which font | [Documents in your language](https://www.nuxpdf.com/docs/languages) |
 | Write Georgian, Armenian or Amharic: the package `NuxPdf.Fonts.MoreLanguages` | [Fonts for more languages](https://www.nuxpdf.com/docs/fonts#fonts-for-more-languages) |
 | Put a Markdown text into a document: the answer of an AI model, a customer's note | [Markdown](https://www.nuxpdf.com/docs/markdown) |
 | Make a table from a list of objects, or over many pages, or put boxes side by side | [Tables](https://www.nuxpdf.com/docs/tables) |

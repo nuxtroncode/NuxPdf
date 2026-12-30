@@ -46,6 +46,8 @@ doc.Save("fonts.pdf");
 
 ## Languages
 
+[Documents in your language](languages.md) says for each language what to do, with programs. This is what the fonts have.
+
 Arimo, Tinos and Cousine work with these 49 languages: Afrikaans, Albanian, Azerbaijani, Basque, Belarusian, Bosnian, Bulgarian,
 Catalan, Croatian, Czech, Danish, Dutch, English, Estonian, Filipino, Finnish, French, Galician, German, Greek, Hausa, Hungarian,
 Icelandic, Indonesian, Irish, Italian, Kazakh, Latvian, Lithuanian, Macedonian, Malay, Maltese, Mongolian, Norwegian, Polish,

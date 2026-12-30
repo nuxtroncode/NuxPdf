@@ -94,7 +94,7 @@ static class Checker
     static readonly string[] GuidePages =
     [
         "accessibility", "ai-assistants", "barcodes", "blazor-webassembly", "charts", "describe-your-pdf", "drawing", "existing-pdfs", "fonts", "forms", "getting-started", "good-documents", "how-nuxpdf-works", "images",
-        "index", "labels-and-fixed-positions", "make-forms", "markdown", "page-setup", "password-protection", "payment-codes", "pdf-a", "rebuild-from-an-example", "saving", "signing", "tables", "text-and-paragraphs",
+        "index", "labels-and-fixed-positions", "languages", "make-forms", "markdown", "page-setup", "password-protection", "payment-codes", "pdf-a", "rebuild-from-an-example", "saving", "signing", "tables", "text-and-paragraphs",
     ];
 
     // The one file whose name NuGet chooses: the properties every package of this format carries.
