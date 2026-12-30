@@ -31,7 +31,7 @@ internal static class MessageCheck
     };
 
     /// <summary>Says something against a signature.</summary>
-    private static PdfFinding Say(PdfSignatureCheck to, PdfFinding finding, string why)
+    private static PdfFinding Say(PdfCheckedSignature to, PdfFinding finding, string why)
     {
         to.Found.Add(why);
         return finding;
@@ -46,7 +46,7 @@ internal static class MessageCheck
         return hash.GetHashAndReset();
     }
 
-    public static void Check(PdfSignatureCheck to, string? format, byte[] held, byte[] file, int gap, int after, int end, PdfSignatureChecker by)
+    public static void Check(PdfCheckedSignature to, string? format, byte[] held, byte[] file, int gap, int after, int end, PdfSignatureChecker by)
     {
         try { Read(to, format, held, file, gap, after, end, by); }
         // .NET reads some parts of a message only when they are asked for, and throws then.
@@ -57,7 +57,7 @@ internal static class MessageCheck
         }
     }
 
-    private static void Read(PdfSignatureCheck to, string? format, byte[] held, byte[] file, int gap, int after, int end, PdfSignatureChecker by)
+    private static void Read(PdfCheckedSignature to, string? format, byte[] held, byte[] file, int gap, int after, int end, PdfSignatureChecker by)
     {
         to.FitsTheBytes = PdfFinding.Unknown;
         if (format is not ("adbe.pkcs7.detached" or "ETSI.CAdES.detached" or "adbe.pkcs7.sha1" or "ETSI.RFC3161"))
@@ -141,19 +141,19 @@ internal static class MessageCheck
         if (stamps.Count > 1) to.Found.Add("The signature has more than one time stamp, and NuxPdf reads one.");
         else if (stamps.Count == 1)
         {
-            var judged = new PdfSignatureCheck("");
+            var judged = new PdfCheckedSignature("");
             byte[] signature = signer.GetSignature();
             var (fits, time, why) = Stamp(judged, stamps[0].RawData, algorithm => CryptographicOperations.HashData(algorithm, signature), by);
             if (fits != PdfFinding.Yes) to.Found.Add("The time stamp of the signature proves nothing: " + why);
             else if (judged is { Trusted: PdfFinding.Yes, StrongAlgorithms: PdfFinding.Yes }) to.ProvenTime = time;
             // Without roots for time stamps the program has not asked for a proven time, and ProvenTime is null.
-            else if (by.TimeStampRoots.Count > 0) to.Found.Add("The time stamp of the signature is not relied on: " + string.Join(" ", judged.Found));
+            else if (by.TimestampRoots.Count > 0) to.Found.Add("The time stamp of the signature is not relied on: " + string.Join(" ", judged.Found));
         }
         to.Trusted = Trust(to, certificate, message.Certificates, by.TrustedRoots, to.ProvenTime, forStamps: false);
     }
 
     /// <summary>Checks a time stamp (RFC 3161), and puts what is to say of its certificate where it belongs.</summary>
-    private static (PdfFinding Fits, DateTimeOffset Time, string? Why) Stamp(PdfSignatureCheck to, byte[] bytes, Func<HashAlgorithmName, byte[]> hash, PdfSignatureChecker by)
+    private static (PdfFinding Fits, DateTimeOffset Time, string? Why) Stamp(PdfCheckedSignature to, byte[] bytes, Func<HashAlgorithmName, byte[]> hash, PdfSignatureChecker by)
     {
         if (!Rfc3161TimestampToken.TryDecode(bytes, out var token, out int read) || read != bytes.Length) return (PdfFinding.No, default, "It is damaged or none.");
         var info = token.TokenInfo;
@@ -167,13 +167,13 @@ internal static class MessageCheck
         to.StrongAlgorithms = PdfFinding.Yes;
         if (name == HashAlgorithmName.SHA1 || HashOf(message.SignerInfos[0].DigestAlgorithm.Value) is not { } own || own == HashAlgorithmName.SHA1) to.StrongAlgorithms = Say(to, PdfFinding.No, "The time stamp is made with a hash that is weak or not known.");
         Strength(to, server);
-        to.Trusted = Trust(to, server, message.Certificates, by.TimeStampRoots, null, forStamps: true);
+        to.Trusted = Trust(to, server, message.Certificates, by.TimestampRoots, null, forStamps: true);
         return (PdfFinding.Yes, info.Timestamp, null);
     }
 
     // ---- certificates ----
 
-    private static void Strength(PdfSignatureCheck to, X509Certificate2 certificate)
+    private static void Strength(PdfCheckedSignature to, X509Certificate2 certificate)
     {
         using var rsa = certificate.GetRSAPublicKey();
         using var ec = certificate.GetECDsaPublicKey();
@@ -183,7 +183,7 @@ internal static class MessageCheck
 
     private static string NameOf(X509Certificate2 certificate) => certificate.GetNameInfo(X509NameType.SimpleName, false) is { Length: > 0 } name ? name.Length > 80 ? name[..80] : name : "without a name";
 
-    private static PdfFinding Trust(PdfSignatureCheck to, X509Certificate2 certificate, X509Certificate2Collection others, X509Certificate2Collection roots, DateTimeOffset? proven, bool forStamps)
+    private static PdfFinding Trust(PdfCheckedSignature to, X509Certificate2 certificate, X509Certificate2Collection others, X509Certificate2Collection roots, DateTimeOffset? proven, bool forStamps)
     {
         string who = $"The certificate \"{NameOf(certificate)}\"";
         if (!forStamps)

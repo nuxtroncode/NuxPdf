@@ -150,7 +150,7 @@ internal sealed class RevisionComparison
             item.Resolve() is PdfDictionary one && one.Entries.Values.All(value => value.Resolve() is PdfName or PdfNumber or PdfString)));
 
     /// <summary>Whether a signature is a time stamp for the whole file. Its type and its format both say so or neither does; null where they do not agree. Nothing else decides it.</summary>
-    public static bool? IsTimeStamp(PdfDictionary signature)
+    public static bool? IsTimestamp(PdfDictionary signature)
     {
         bool stamp = signature.GetName("SubFilter") == "ETSI.RFC3161";
         return signature.Get("Type") switch { null or PdfNull or PdfName { Value: "Sig" } when !stamp => false, PdfName { Value: "DocTimeStamp" } when stamp => true, _ => null };
@@ -294,7 +294,7 @@ internal sealed class RevisionComparison
     /// <summary>A new field is harmless only as what holds a further signature, or a time stamp that shows nowhere.</summary>
     private void Added(PdfDictionary field, PdfArray? before)
     {
-        bool? stamp = field.GetDict("V") is { } value ? IsTimeStamp(value) : false;
+        bool? stamp = field.GetDict("V") is { } value ? IsTimestamp(value) : false;
         string? name = field.GetText("T");
         if (field.GetName("FT") != "Sig" || !Holds(field, field.GetDict("V")) || field.ContainsKey("Kids") || field.ContainsKey("Parent") || field.ContainsKey("A") || field.ContainsKey("AA")
             || string.IsNullOrEmpty(name) || field.GetName("Subtype") is not (null or "Widget"))
@@ -336,7 +336,7 @@ internal sealed class RevisionComparison
             case "Sig":
                 if (field.ValueWas is not (null or PdfNull)) Differs($"The signature field {shown}, which was signed already");
                 else if (field.ValueNow is not PdfDictionary value || !Holds(field.HasValue, value) || !different.IsSubsetOf(["V", "AP", "M"])) Differs($"The signature field {shown}, without a signature in it");
-                else if (IsTimeStamp(value) != false) Differs($"The signature field {shown}, which holds a time stamp now, or what may be one");
+                else if (IsTimestamp(value) != false) Differs($"The signature field {shown}, which holds a time stamp now, or what may be one");
                 else Changes |= PdfSignatureChanges.Signatures;
                 break;
             case "Tx" or "Ch" when different.IsSubsetOf(["V", "AP", "I", "RV", "M"]) && field.Filled:

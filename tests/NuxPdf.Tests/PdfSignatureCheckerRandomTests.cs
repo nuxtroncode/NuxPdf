@@ -70,7 +70,7 @@ public static class PdfSignatureCheckerRandomTests
         TestContext.Current.TestOutputHelper?.WriteLine($"{done} files, {passed} without a problem, {wrong.Count} wrong, the slowest took {slowest} ms");
         True(wrong.IsEmpty, string.Join("\n", wrong.Take(5)));
 
-        PdfSignatureReport Check(byte[] file) => new PdfSignatureChecker([Root]) { AcceptUnknownRevocation = true, AcceptedChanges = All, TimeStampRoots = { Root } }.Check(file);
+        PdfSignatureReport Check(byte[] file) => new PdfSignatureChecker([Root]) { AcceptUnknownRevocation = true, AcceptedChanges = All, TimestampRoots = { Root } }.Check(file);
     }
 
     /// <summary>Each field says its font, and one says a font that the form does not have, so that adding it changes how the field is drawn.</summary>
@@ -203,7 +203,7 @@ public static class PdfSignatureCheckerRandomTests
         {
             // Only the room for the last signature of a part is not signed by it.
             int length = one.SignedLength;
-            if (length > file.Length && !one.IsTimeStamp && one.Certificate!.Subject.Contains("Anna", StringComparison.Ordinal)) return "Anna signed more than she did";
+            if (length > file.Length && !one.IsTimestamp && one.Certificate!.Subject.Contains("Anna", StringComparison.Ordinal)) return "Anna signed more than she did";
             if (length > file.Length) continue;
             var was = file.AsSpan(0, length);
             var now = changed.AsSpan(0, length);

@@ -38,7 +38,7 @@ public sealed class PdfSignatureChecker
     internal X509Certificate2Collection TrustedRoots { get; }
 
     /// <summary>The roots of the time stamp servers whose clock you trust. With none of them no time is proven.</summary>
-    public X509Certificate2Collection TimeStampRoots { get; } = [];
+    public X509Certificate2Collection TimestampRoots { get; } = [];
 
     /// <summary>
     /// What may have been added after a signature without being a problem, where the signature does not forbid it. Further signatures and proofs, unless you set
@@ -71,7 +71,7 @@ public sealed class PdfSignatureChecker
     {
         ArgumentNullException.ThrowIfNull(pdf);
         var problems = new List<string>();
-        var checks = new List<PdfSignatureCheck>();
+        var checks = new List<PdfCheckedSignature>();
         try
         {
             var file = Open(pdf);
@@ -83,13 +83,13 @@ public sealed class PdfSignatureChecker
             else foreach (var (name, value) in found) checks.Add(One(pdf, file, name, value, values, work));
             if (found.Count > MostSignatures) { }
             else if (checks.Count == 0) problems.Add("The file has no signature.");
-            else if (checks.All(check => check.IsTimeStamp)) problems.Add("Nobody signed the file: it has a time stamp and no signature.");
+            else if (checks.All(check => check.IsTimestamp)) problems.Add("Nobody signed the file: it has a time stamp and no signature.");
         }
         catch (PdfPasswordException) { throw; }
         catch (PdfException e) { problems.Add("The file is not in order, so what it shows cannot be compared with what was signed. " + Why(e)); }
         checks = [.. checks.OrderBy(check => check.SignedLength)];
         foreach (var check in checks)
-            problems.AddRange(check.Problems.Select(problem => $"{(check.IsTimeStamp ? "Time stamp" : "Signature")} \"{PdfForm.Cut(check.FieldName)}\": {problem}"));
+            problems.AddRange(check.Problems.Select(problem => $"{(check.IsTimestamp ? "Time stamp" : "Signature")} \"{PdfForm.Cut(check.FieldName)}\": {problem}"));
         return new PdfSignatureReport(checks, problems);
     }
 
@@ -125,9 +125,9 @@ public sealed class PdfSignatureChecker
         return [.. PreparedSignature.Signatures(file, catalog, fields).Select(one => (fields.Find(field => ReferenceEquals(field.Value, one.Value))?.Name ?? "", one.Value))];
     }
 
-    private PdfSignatureCheck One(byte[] pdf, PdfReader file, string name, PdfDictionary value, List<PdfDictionary> all, Work work)
+    private PdfCheckedSignature One(byte[] pdf, PdfReader file, string name, PdfDictionary value, List<PdfDictionary> all, Work work)
     {
-        var check = new PdfSignatureCheck(name) { IsTimeStamp = RevisionComparison.IsTimeStamp(value) == true };
+        var check = new PdfCheckedSignature(name) { IsTimestamp = RevisionComparison.IsTimestamp(value) == true };
         var (gap, after, end, number, why) = Range(pdf, file, value);
         if (why is not null)
         {
@@ -160,7 +160,7 @@ public sealed class PdfSignatureChecker
             return check;
         }
         check.SignedLength = end;
-        if (RevisionComparison.IsTimeStamp(its) is null) check.Found.Add("It says that it is a signature and a time stamp at once (/Type and /SubFilter), so what it stands for is not known.");
+        if (RevisionComparison.IsTimestamp(its) is null) check.Found.Add("It says that it is a signature and a time stamp at once (/Type and /SubFilter), so what it stands for is not known.");
         else MessageCheck.Check(check, its.GetName("SubFilter"), ((PdfString)its.Get("Contents")!).Bytes, pdf, gap, after, end, this);
         check.StatedTime ??= PdfDocumentInfo.ParseDate(its.GetText("M"));
         Since(check, pdf, signed, file, its, all, work);
@@ -201,7 +201,7 @@ public sealed class PdfSignatureChecker
 
     // ---- what was added since ----
 
-    private void Since(PdfSignatureCheck check, byte[] pdf, PdfReader signed, PdfReader file, PdfDictionary its, List<PdfDictionary> all, Work work)
+    private void Since(PdfCheckedSignature check, byte[] pdf, PdfReader signed, PdfReader file, PdfDictionary its, List<PdfDictionary> all, Work work)
     {
         check.ChangesPermitted = PdfFinding.Yes;
         if (check.SignedLength == pdf.Length) return;

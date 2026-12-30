@@ -175,7 +175,7 @@ public static class SigningSamples
 
         byte[] file = File.ReadAllBytes("received-signed.pdf");
         var report = checker.Check(file);
-        var signers = report.Signatures.Where(one => !one.IsTimeStamp)
+        var signers = report.Signatures.Where(one => !one.IsTimestamp)
             .Select(one => one.Certificate?.GetNameInfo(X509NameType.SimpleName, false)).ToList();
 
         if (report.Problems.Count > 0)

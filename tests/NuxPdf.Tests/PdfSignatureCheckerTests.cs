@@ -20,7 +20,7 @@ public static class PdfSignatureCheckerTests
     private static PdfSignatureReport Check(byte[] file, PdfSignatureChanges accepted = Usual, X509Certificate2? root = null, X509Certificate2? clock = null)
     {
         var checker = new PdfSignatureChecker([root ?? Root]) { AcceptUnknownRevocation = true, AcceptedChanges = accepted };
-        if (clock is not null) checker.TimeStampRoots.Add(clock);
+        if (clock is not null) checker.TimestampRoots.Add(clock);
         return checker.Check(file);
     }
 
@@ -475,7 +475,7 @@ public static class PdfSignatureCheckerTests
         byte[] file = Stamped(ByHand(Unsigned(), new Wanted(Anna), [(AnnaField, FieldOfAnna())]), clock);
         Good(file, "a time stamp for the file", clock: Root);
         var stamp = Check(file, clock: Root).Signatures[1];
-        True(stamp.IsTimeStamp && stamp.ProvenTime is not null, "the time is proven");
+        True(stamp.IsTimestamp && stamp.ProvenTime is not null, "the time is proven");
         True(Check(file).Signatures[1] is { ProvenTime: null, Trusted: PdfFinding.Unknown }, "a clock that the program does not name proves nothing");
         Assert.Contains("Nobody signed", string.Join(' ', Check(Stamped(Unsigned(), clock), clock: Root).Problems));
         Bad(Stamped(ByHand(Unsigned(), new Wanted(Anna), [(AnnaField, FieldOfAnna())]), clock, "20 250 200 280", " /AP <</N 12 0 R>>"), "a time stamp with a picture over the text", "time stamp that shows");
@@ -938,7 +938,7 @@ public static class PdfSignatureCheckerTests
             {
                 var report = With(Stamped(anna, clock, rect, more, type));
                 True(report.Signatures[0].Problems.Count > 0 && report.Signatures[0].Changes.HasFlag(PdfSignatureChanges.Other), $"{type}, {rect}: Anna's signature says it: {string.Join(" | ", report.Problems)}");
-                True(report.Signatures[1] is { IsTimeStamp: false, ProvenTime: null } && report.Signatures[1].Problems[0].Contains("a signature and a time stamp at once", StringComparison.Ordinal), $"{type}, {rect}: and so does the other");
+                True(report.Signatures[1] is { IsTimestamp: false, ProvenTime: null } && report.Signatures[1].Problems[0].Contains("a signature and a time stamp at once", StringComparison.Ordinal), $"{type}, {rect}: and so does the other");
             }
         // The reverse: Ben signs, and it is said to be a time stamp, which is always permitted, and has no signer.
         foreach (string format in new[] { "ETSI.CAdES.detached", "adbe.pkcs7.detached", "adbe.pkcs7.sha1", "Other" })
@@ -946,7 +946,7 @@ public static class PdfSignatureCheckerTests
             {
                 var report = With(Stamped(file, clock, format: format, catalog: its, stamps: false));
                 True(report.Signatures[0].ChangesPermitted == PdfFinding.No && report.Signatures[0].Problems.Count > 0, $"{format}: Anna's signature says it");
-                True(report.Signatures[1] is { IsTimeStamp: false } && report.Signatures[1].Problems.Count > 0, $"{format}: Ben's is no time stamp");
+                True(report.Signatures[1] is { IsTimestamp: false } && report.Signatures[1].Problems.Count > 0, $"{format}: Ben's is no time stamp");
             }
         // A field that is there already, and empty.
         foreach (var (type, format) in new[] { ("DocTimeStamp", "ETSI.RFC3161"), ("Sig", "ETSI.RFC3161"), ("DocTimeStamp", "ETSI.CAdES.detached") })
@@ -1083,6 +1083,6 @@ public static class PdfSignatureCheckerTests
         True(wrong.Count == 0, $"{wrong.Count} of {tried} changes are not noticed: {string.Join("; ", wrong.Take(8))}");
 
         static string Facts(PdfSignatureReport report) => string.Join('\n', report.Signatures.Select(one =>
-            $"{one.FieldName} {one.IsTimeStamp} {one.FitsTheBytes} {one.SignedLength} {one.Changes} {one.ChangesPermitted} {one.Certificate!.Thumbprint} {one.Trusted} {one.StrongAlgorithms} {one.StatedTime:O} {one.ProvenTime:O}"));
+            $"{one.FieldName} {one.IsTimestamp} {one.FitsTheBytes} {one.SignedLength} {one.Changes} {one.ChangesPermitted} {one.Certificate!.Thumbprint} {one.Trusted} {one.StrongAlgorithms} {one.StatedTime:O} {one.ProvenTime:O}"));
     }
 }

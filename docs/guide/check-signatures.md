@@ -34,7 +34,7 @@ var checker = new PdfSignatureChecker([root])
 
 byte[] file = File.ReadAllBytes("received-signed.pdf");
 var report = checker.Check(file);
-var signers = report.Signatures.Where(one => !one.IsTimeStamp)
+var signers = report.Signatures.Where(one => !one.IsTimestamp)
     .Select(one => one.Certificate?.GetNameInfo(X509NameType.SimpleName, false)).ToList();
 
 if (report.Problems.Count > 0)
@@ -71,7 +71,7 @@ else
 | `StrongAlgorithms` | No for SHA-1, for RSA keys under 2,048 bits and for elliptic curves under 256. |
 | `StatedTime` | What the clock of the signer said. Nobody vouches for it. |
 | `ProvenTime` | The time of a time stamp that fits, from a server you trust. |
-| `IsTimeStamp` | True for a time stamp for the whole file: it says when, and not who. |
+| `IsTimestamp` | True for a time stamp for the whole file: it says when, and not who. |
 
 ## Whom to trust
 
@@ -80,7 +80,7 @@ else
 - The issuers that the computer trusts are a list of .NET: open an `X509Store` with `StoreName.Root` and give its `Certificates` to the checker. Then everybody who ever got a certificate from one
   of more than a hundred issuers has no problem, so comparing the name matters even more. Windows fetches some of these roots only when they are needed, so one can be missing.
 - A name can be given twice. Where that matters, compare `Certificate.Thumbprint` with the one that you know.
-- Time stamp servers have a list of their own, `checker.TimeStampRoots`. A signature with a time stamp is good without it, and its time is then not proven. A time stamp for the whole file is
+- Time stamp servers have a list of their own, `checker.TimestampRoots`. A signature with a time stamp is good without it, and its time is then not proven. A time stamp for the whole file is
   a problem without it.
 
 ## Time, and certificates that ran out

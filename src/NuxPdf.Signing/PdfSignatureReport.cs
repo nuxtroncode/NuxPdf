@@ -37,16 +37,16 @@ public enum PdfSignatureChanges
 }
 
 /// <summary>What was found out about one signature of a file, or about one time stamp for a whole file.</summary>
-public sealed class PdfSignatureCheck
+public sealed class PdfCheckedSignature
 {
-    internal PdfSignatureCheck(string fieldName) => FieldName = fieldName;
+    internal PdfCheckedSignature(string fieldName) => FieldName = fieldName;
     internal readonly List<string> Found = [];
 
     /// <summary>The full name of the signature field. Empty for a signature that no field of the form has.</summary>
     public string FieldName { get; }
 
     /// <summary>Whether this is a time stamp for the whole file (DocTimeStamp). It says when the file existed, and nothing about who agreed to it.</summary>
-    public bool IsTimeStamp { get; internal set; }
+    public bool IsTimestamp { get; internal set; }
 
     /// <summary>
     /// Whether the signature fits the bytes that it is for, and these are the file from its first byte to <see cref="SignedLength"/> without a gap other
@@ -81,7 +81,7 @@ public sealed class PdfSignatureCheck
     /// <summary>The time that the signer's own computer stated. Nobody vouches for it. Null where there is none.</summary>
     public DateTimeOffset? StatedTime { get; internal set; }
 
-    /// <summary>The time of a time stamp that fits and that the program trusts (<see cref="PdfSignatureChecker.TimeStampRoots"/>). Null in every other case.</summary>
+    /// <summary>The time of a time stamp that fits and that the program trusts (<see cref="PdfSignatureChecker.TimestampRoots"/>). Null in every other case.</summary>
     public DateTimeOffset? ProvenTime { get; internal set; }
 
     /// <summary>Why this signature is not to be relied on, in words. Empty where there is nothing to say against it.</summary>
@@ -90,14 +90,14 @@ public sealed class PdfSignatureCheck
 
 /// <summary>
 /// What was found out about the signatures of a file. <see cref="Problems"/> is empty only for a file that has a signature and where nothing speaks against any of them.
-/// Then look at who signed: <see cref="PdfSignatureCheck.Certificate"/>.
+/// Then look at who signed: <see cref="PdfCheckedSignature.Certificate"/>.
 /// </summary>
 public sealed class PdfSignatureReport
 {
-    internal PdfSignatureReport(IReadOnlyList<PdfSignatureCheck> signatures, IReadOnlyList<string> problems) => (Signatures, Problems) = (signatures, problems);
+    internal PdfSignatureReport(IReadOnlyList<PdfCheckedSignature> signatures, IReadOnlyList<string> problems) => (Signatures, Problems) = (signatures, problems);
 
     /// <summary>The signatures and the time stamps for the whole file, in the order they were made.</summary>
-    public IReadOnlyList<PdfSignatureCheck> Signatures { get; }
+    public IReadOnlyList<PdfCheckedSignature> Signatures { get; }
 
     /// <summary>Everything that speaks against relying on the file, those of each signature too. A file without a signature has a problem.</summary>
     public IReadOnlyList<string> Problems { get; }
