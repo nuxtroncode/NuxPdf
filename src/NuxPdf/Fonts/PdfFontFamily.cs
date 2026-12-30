@@ -163,7 +163,7 @@ public sealed class PdfFontFamily
     /// otherwise in this font. The others are asked in the order they are given. This family stays as it is.
     /// </summary>
     /// <remarks>
-    /// <para>A character that this family has stays in it. One that it lacks, or whose accent it cannot place, is
+    /// <para>A character that this family has stays in it, but for the six signs that <see cref="Cousine"/> has from Arimo: the others are asked for these first. One that it lacks, or whose accent it cannot place, is
     /// taken from the first of the others that has all of it: with its accents, and an emoji as a whole. Only a joined emoji that none has as a whole is drawn as its parts, each from the first that has it. A space or a punctuation mark between two characters of one
     /// of the others is taken from that font too, and so is a bracket whose partner is.
     /// Where none has a character, it is drawn as without them, and the
@@ -239,7 +239,7 @@ public sealed class PdfFontFamily
     public static PdfFontFamily Tinos => BundledTinos.Value;
     /// <summary>
     /// Cousine: a monospaced font with the character widths of Courier New. Embedded in the PDF.
-    /// Covers Latin, Greek, Cyrillic and Vietnamese.
+    /// Covers Latin, Greek, Cyrillic and Vietnamese. Its signs for the currencies ₸, ₹, ₺, ₼, ₽ and ₾ are those of Arimo, made as wide as its other characters.
     /// </summary>
     /// <exception cref="InvalidOperationException">NuxPdf.Fonts.dll is not deployed with the application.</exception>
     public static PdfFontFamily Cousine => BundledCousine.Value;
@@ -319,7 +319,7 @@ public sealed class PdfFontFamily
     // names a type from it, so that has to happen inside a call that Bundled can catch.
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     internal static PdfFontFace BundledFace(string family, string style) =>
-        PdfFontFace.FromOwnedBytes(Fonts.BundledFontFiles.Read($"{family}-{style}"));   // Read gives a new array; the face keeps it
+        new Fonts.TrueTypeFontFace(Fonts.BundledFontFiles.Read($"{family}-{style}"), 0, Fonts.CousineSigns.For($"{family}-{style}"));   // Read gives a new array; the face keeps it
 
     /// <summary>The standard Helvetica faces. Not embedded: the viewer draws them with a font of its own.</summary>
     public static PdfFontFamily Helvetica { get; } = new(PdfFontFace.Helvetica, PdfFontFace.HelveticaBold, PdfFontFace.HelveticaOblique, PdfFontFace.HelveticaBoldOblique);

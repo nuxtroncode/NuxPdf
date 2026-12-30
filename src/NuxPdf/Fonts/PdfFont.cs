@@ -278,6 +278,20 @@ public abstract class PdfFontFace
     }
 
     /// <summary>
+    /// Whether the face has every character of a text by itself. The built-in Cousine has six signs of money from Arimo (NUXPDF-298): <see cref="CanDisplay"/> says yes to them, and
+    /// where a program names other fonts for what is missing, these are asked first.
+    /// </summary>
+    internal bool HasItself(string text)
+    {
+        if (!CanDisplay(text)) return false;
+        foreach (var rune in text.EnumerateRunes()) if (IsBorrowed(rune.Value)) return false;
+        return true;
+    }
+
+    /// <summary>Whether a character of the face is from another font.</summary>
+    internal virtual bool IsBorrowed(int codePoint) => false;
+
+    /// <summary>
     /// The text as this face draws it: with each letter and the marks after it as one character, where the face has that
     /// character. Everything that measures or draws a text takes it from here, so that the two agree.
     /// </summary>
@@ -553,5 +567,5 @@ public sealed class PdfFont
 
     // The width of a text that is drawn in several fonts; null where all of it is in the one face. (A method of its own, so that text
     // in a font without fallback is measured as fast as ever: most of the time of a layout goes into measuring.)
-    private double? WidthInParts(string text) => Face.CanDisplay(text) ? null : Parts(text).Sum(part => part.Font.MeasureWidth(part.Text));
+    private double? WidthInParts(string text) => Face.HasItself(text) ? null : Parts(text).Sum(part => part.Font.MeasureWidth(part.Text));
 }

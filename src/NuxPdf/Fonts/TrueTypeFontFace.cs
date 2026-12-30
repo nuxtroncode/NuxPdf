@@ -44,11 +44,13 @@ internal sealed class TrueTypeFontFace : PdfFontFace
 
     /// <param name="data">The font file. The face keeps this array, so the caller must not hold on to it.</param>
     /// <param name="faceIndex">Which font of a collection to load.</param>
+    /// <param name="borrowed">Characters the file lacks, each with an outline of another font as a TrueType font has one. The file has a width for each of its glyphs then, and all characters have one width.</param>
     /// <exception cref="PdfNotSupportedException">The file is not a font that can be used. The message is the reason.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The file has no font of that index: a collection has the indexes from 0 on, a file of one font the index 0 only.</exception>
-    public TrueTypeFontFace(byte[] data, int faceIndex = 0)
+    public TrueTypeFontFace(byte[] data, int faceIndex = 0, IReadOnlyList<(int Character, byte[] Glyph)>? borrowed = null)
     {
         _data = data;
+        _borrowed = borrowed ?? [];
         // The structure of the file is read by the code that reads it when a font is registered in a
         // PdfFontCollection, so that the two refuse the same files.
         var bytes = new FontBytes.InMemory(data);
@@ -131,8 +133,13 @@ internal sealed class TrueTypeFontFace : PdfFontFace
     private int GlyphInFile(int codePoint)
     {
         int glyph = _cmap.GlyphOf(codePoint);
+        if (glyph == 0) for (int i = 0; i < _borrowed.Count; i++) if (_borrowed[i].Character == codePoint) return _numGlyphs + i;
         return glyph == 0 && _symbol && codePoint < 256 ? _cmap.GlyphOf(0xF000 + codePoint) : glyph;
     }
+
+    // Empty for every font but the built-in Cousine. Their glyphs have the numbers after those of the file.
+    private readonly IReadOnlyList<(int Character, byte[] Glyph)> _borrowed;
+    internal override bool IsBorrowed(int codePoint) => _borrowed.Count > 0 && GlyphInFile(codePoint) >= _numGlyphs;
 
     internal override bool HasOnlyInColor(int codePoint) => _colored && IsOnlyInColor(GlyphInFile(codePoint), codePoint);
 
@@ -159,6 +166,7 @@ internal sealed class TrueTypeFontFace : PdfFontFace
 
     internal int GlyphAdvanceUnits(int gid)
     {
+        if (gid >= _numGlyphs && _borrowed.Count > 0) gid = _cmap.GlyphOf('0');
         int hmtx = _tables["hmtx"].Offset;
         return U16(hmtx + Math.Min(gid, _numHMetrics - 1) * 4);
     }
@@ -200,7 +208,8 @@ internal sealed class TrueTypeFontFace : PdfFontFace
 
     private (int Offset, int Length) GlyphLocation(int gid) => Program.GlyphLocation(gid);
 
-    private FontProgram Program => new(_data, _tables, _numGlyphs, _longGlyphIndex);
+    private FontProgram Program => _borrowed.Count == 0 ? new(_data, _tables, _numGlyphs, _longGlyphIndex)
+        : new(_data, _tables, _numGlyphs, _longGlyphIndex, [.. _borrowed.Select(one => one.Glyph)], GlyphAdvanceUnits(_numGlyphs));
 
     internal byte[] BuildSubset(IEnumerable<int> usedGlyphs) => Program.Subset(usedGlyphs);
 

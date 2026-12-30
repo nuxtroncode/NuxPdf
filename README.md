@@ -114,8 +114,8 @@ Galician, German, Greek, Hausa, Hungarian, Icelandic, Indonesian, Irish, Italian
 Maltese, Mongolian, Norwegian, Polish, Portuguese, Romanian, Russian, Serbian, Slovak, Slovenian, Spanish, Swahili, Swedish,
 Turkish, Ukrainian, Vietnamese, Welsh and Zulu.
 
-Text in them can be searched and copied. There is nothing to set up. Only Cousine, the monospaced font, lacks six money signs: ₹, ₽,
-₺, ₸, ₼ and ₾. It can [take them from Arimo](https://www.nuxpdf.com/docs/fonts#languages).
+Text in them can be searched and copied. There is nothing to set up. Cousine, the monospaced font, has six money signs
+from Arimo: ₹, ₽, ₺, ₸, ₼ and ₾. [Fonts](https://www.nuxpdf.com/docs/fonts#languages) says more.
 
 - **With a font file of your own:** Chinese, Japanese, Korean, Armenian, Georgian and Amharic.
 - **Not yet:** Hebrew, Arabic, Persian and Urdu read backwards. Hindi, Bengali and Tamil come out with letters in the wrong place.

@@ -58,9 +58,8 @@ reader has checked the texts.** Set `Language` to the language of the document, 
 
 Good to know:
 
-- Cousine lacks six money signs: ₹, ₽, ₺, ₸, ₼ and ₾. Take them from Arimo: `PdfFontFamily.Cousine.WithFallback(PdfFontFamily.Arimo)`.
-  A sign from Arimo can be wider or narrower than the characters of Cousine, so what follows it in the line may not stand exactly
-  beneath the line above.
+- Cousine has six money signs from Arimo: ₹, ₽, ₺, ₸, ₼ and ₾. They are made as wide as its other characters, so amounts beneath each
+  other stay in line. [Fonts that you name](#characters-from-another-font) for missing characters are asked for these signs first.
 - French has a space before `?`, `!`, `:`, `;` and `»`. The mark [stays on the line of its word](text-and-paragraphs.md#where-a-line-breaks), also after
   an ordinary space. Words of one letter, such as the Polish `w`, go to the next line with the word after them once `doc.KeepOneLetterWordsWithNext` is `true`.
   A space inside an amount, as in `1 250,00 €`, has to be a no-break space (U+00A0), or the line can break there.

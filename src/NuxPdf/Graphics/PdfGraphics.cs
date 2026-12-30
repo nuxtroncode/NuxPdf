@@ -696,7 +696,7 @@ public sealed class PdfGraphics : IDisposable
     /// <exception cref="ArgumentNullException"><paramref name="text"/> or <paramref name="font"/> is null. Nothing is drawn.</exception>
     public void DrawString(string text, PdfFont font, PdfColor color, double x, double y)
     {
-        if (font?.Fallback is not null && text is not null && !font.Face.CanDisplay(text)) DrawInParts(text, font, color, x, y);
+        if (font?.Fallback is not null && text is not null && !font.Face.HasItself(text)) DrawInParts(text, font, color, x, y);
         else DrawSpacedString(font is null || text is null ? text! : font.Face.Joined(text), font!, color, x, y, 0, 0);
     }
 
