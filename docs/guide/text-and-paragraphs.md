@@ -799,7 +799,8 @@ doc.Save("garden-letter.pdf");
 - The columns are filled to the foot of the page and go on on the next. Where the text ends they are made about equally high. A heading stays with
   its text, and pictures, charts and what is in `AddKeepTogether()` are not divided, so with many of these the columns end less evenly.
   Blocks in `AddKeepTogether()` that are higher than a column are divided, and `doc.Warnings` says so (`KeepTogetherDivided`).
-- `Gap` is the space between two columns, 18 points unless you set it. `Line` draws a line in the middle of it.
+- `Gap` is the space between two columns, 18 points unless you set it. `Line` draws a line in the middle of it. Columns that the gaps leave less than 1 point
+  of width are refused: `Render`, `Save` and `ToRtf` throw `InvalidOperationException`, which says to use fewer columns or a smaller `Gap`.
 - `AddColumnBreak()` starts the next column, and in the last column the next page. `AddPageBreak()` starts a page.
   `AddPageBreak(unlessRoomFor: 200)` does nothing in columns.
 - A table goes on in the next column beneath its header rows. A picture or a chart that is wider than its column is made as narrow as the column; none goes over two.
@@ -851,7 +852,7 @@ foreach (var warning in doc.Warnings) Console.WriteLine(warning.Message);
   line above footnotes, and new form fields. Charts have their titles at the right; their bars, lines and scales run from the left as always.
 - **`TextAlignment.Left` and `Right` are sides of the paper.** Leave `Alignment` alone, and text begins where its language does. Set to `Left`, it stands at the left. One case is different:
   `AddColumn(80, TextAlignment.Left)` is the same as `AddColumn(80)`, and begins at the right. For a column at the left, write `table.AddColumn(80).Alignment = TextAlignment.Left`.
-- **`LeftIndent`, `Borders.Left` and `TabStop.Left` count from where the text begins**, so that they are at the right here.
+- **`LeftIndent`, `Borders.Left` and a tab stop with `TabAlignment.Left` count from where the text begins**, so that they are at the right here.
 - **Mixed lines:** Latin words, amounts, dates, telephone numbers and brackets come in the order that Unicode sets for them (UAX 9). A plus or a minus stays in front of its
   number, `-12.50`, also where a browser puts it behind. A paragraph with Latin letters only, such as an address in English, keeps its order and stands at the right.
 - Beside a Latin name that begins or ends with a sign, as ".NET" and "C#" do, write the invisible mark U+200E on the side of the sign, or the sign goes to the other side of the name.

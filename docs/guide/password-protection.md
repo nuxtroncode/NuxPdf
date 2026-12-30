@@ -88,7 +88,8 @@ pdf.Security.Encrypt(
 pdf.Save("protected-again.pdf");
 ```
 
-- A file opened with only its user password can be read, but copying its pages throws, and so does
+- A file opened with only its user password opens, and its form fields can be read. The text of its pages can be read
+  where the file permits copying. Copying its pages throws, and so does
   saving it, with one exception: a file that permits filling in its form is saved with fields filled
   in and nothing else changed, under the protection it has. See
   [A form that its publisher has locked](forms.md#a-form-that-its-publisher-has-locked). Open the file
@@ -109,7 +110,8 @@ pdf.Save("protected-again.pdf");
   is encrypted. An older kind is kept as it is when the file is saved, never changed without a word.
   RC4 no longer keeps a file secret: call `Encrypt` to move such a file to AES-256.
 - For other programs the permissions are a request. NuxPdf keeps to those about changing and copying in
-  a file that it was not given the owner password for: reading its text takes `CopyContent`, and setting
+  a file that it was not given the owner password for: [reading its text](read-text.md#when-it-cannot-be-read) takes `CopyContent`
+  (`ExtractForAccessibility` alone is not enough), and setting
   the values of its fields `FillForms` or `Annotate`, whichever way it was opened. Copying its pages and
   other changes take the owner password, or, in a file that opens without a password, the permissions in
   the next section. Printing is left to the program that prints.

@@ -305,9 +305,10 @@ else on the computer, and leave no program.
 - **This works:** filling in the fields of a form, adding text, lines and pictures to a page, merging files,
   taking out, moving and turning pages, protecting a file with a password. See
   [Merge, split and stamp existing PDFs](existing-pdfs.md) and [Fill in PDF forms](forms.md).
-- **This does not:** changing or deleting text that is on a page already, or reading it. What is drawn over old
+- **This does not:** changing or deleting text that is on a page already. What is drawn over old
   text hides it from the eye only: it is still in the file. Say where to write by its place on the page, such as
-  "20 mm from the top", since the program cannot look for a word.
+  "20 mm from the top", or by words that are there, such as "beside `Signature:`": a program can
+  [look for them](read-text.md) and learns where they stand.
 
 ## Check the result
 

@@ -179,7 +179,7 @@ merged.ImportPages(cover.Render());
 merged.ImportPages(PdfDocument.Open("a.pdf"));                        // every page of it
 merged.ImportPages(PdfDocument.Open("b.pdf"), start: 0, count: 1);    // the first page only: pages are counted from 0
 
-// A merged file has no title and no language until you give it them.
+// A merged file has no title until you give it one, and a language only where all its parts have the same.
 merged.Info.Title = "Board papers";
 merged.Language = "en-US";
 merged.Save("board-papers.pdf");

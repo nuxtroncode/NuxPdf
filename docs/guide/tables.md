@@ -83,6 +83,7 @@ When the rows come from a list of your own objects, such as the lines of an invo
 header, the value it shows of an object, and how that value is written.
 
 ```csharp sample=TableFromObjects
+using System.Data;
 using System.Globalization;
 using NuxPdf;
 using NuxPdf.Layout;
@@ -145,9 +146,50 @@ public record OrderLine(string Sku, string Description, int Quantity, decimal Pr
   number and the column by its header, and has the first exception as its `InnerException`. An object that is `null` throws
   `ArgumentNullException`, and an `OperationCanceledException` comes through as it is. The table is then as it was before the call.
 
+### Rows from a database
+
+With objects of your own from the database, the table is made as above. For a `DataTable`, the object is a `DataRow`:
+
+```csharp sample=TableFromADatabase
+using System.Data;
+using System.Globalization;
+using NuxPdf;
+using NuxPdf.Layout;
+
+// What a database gives, for example with DataTable.Load(command.ExecuteReader()). An empty value is DBNull.
+var stock = new DataTable();
+stock.Columns.Add("name", typeof(string));
+stock.Columns.Add("pieces", typeof(int));
+stock.Columns.Add("worth", typeof(decimal));
+stock.Columns.Add("counted", typeof(DateTime));
+stock.Rows.Add("Park bench, oak", 4, 1558.00m, new DateTime(2027, 3, 1));
+stock.Rows.Add("Hedge plants, hornbeam", 250, 337.50m, DBNull.Value);
+
+var doc = new Document { Title = "Stock", Language = "en-GB" };
+doc.PageSetup.Size = new PageSize(595, 281);    // a third of an A4 sheet
+var section = doc.AddSection();
+section.AddHeading("Stock");
+var table = section.AddTable<DataRow>(CultureInfo.GetCultureInfo("en-GB"));
+// Name the type of each column. With row["pieces"], which is an object, the numbers would stand at the left.
+table.AddColumn("Article", row => row.Field<string>("name"));
+table.AddColumn("Pieces", row => row.Field<int>("pieces"), "N0", width: 60);
+table.AddColumn("Worth", row => row.Field<decimal>("worth"), "N2", width: 75);
+// The ? is for a column that can be empty in the database: it leaves the cell empty.
+table.AddColumn("Counted", row => row.Field<DateTime?>("counted"), "d MMM yyyy", width: 75);
+table.AddRows(stock.AsEnumerable(), "Nothing in stock.");
+table.AddTotalRow("Total", stock.AsEnumerable().Sum(row => row.Field<decimal>("worth")), null);
+
+doc.Save("stock-from-a-database.pdf");
+```
+
+- `row => row["worth"]` gives an `object`. Its numbers stand at the left unless you give an `alignment`, and `AddTotalRow` refuses a number under it.
+- `Field<int>` throws for an empty value, and `AddRows` then names the row and the column. Write `Field<int?>` where the column can be empty.
+- NuxPdf does not talk to a database. Read the rows first, sorted as they are to be shown.
+
 ### Groups, totals, and cells that depend on the object
 
 ```csharp sample=TableGroupsFromObjects
+using System.Data;
 using System.Globalization;
 using NuxPdf;
 using NuxPdf.Layout;

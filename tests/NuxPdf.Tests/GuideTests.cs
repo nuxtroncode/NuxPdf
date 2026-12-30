@@ -744,6 +744,14 @@ public static class GuideTests
             foreach (var text in texts.Where(text => text.Value is "Amount" or "1,558.00" or "337.50" or "1,895.50")) Close(519.28, text.Right, 0.01, text.Value);
             Close(76, texts.Single(text => text.Value == "Total").X, 0.01, "Total");
         },
+        ["TableFromADatabase"] = run =>
+        {
+            var texts = PageContent.OfAll(run.Bytes("stock-from-a-database.pdf")).Single().Texts;
+            Equal("Stock|Article|Pieces|Worth|Counted|Park bench, oak|4|1,558.00|1 Mar 2027|Hedge plants, hornbeam|250|337.50|Total|1,895.50",
+                string.Join("|", texts.Select(text => text.Value)), "the texts, with an empty cell where the database has no date");
+            // The margin at the right is at 523; the column of the dates is 75 wide, and the padding 4.
+            foreach (var text in texts.Where(text => text.Value is "Worth" or "1,558.00" or "337.50" or "1,895.50")) Close(523 - 75 - 4, text.Right, 0.01, text.Value);
+        },
         ["TableGroupsFromObjects"] = run =>
         {
             var pdf = run.Open("deals.pdf");
@@ -855,6 +863,22 @@ public static class GuideTests
             Assert.StartsWith("Tillerby Traders, quotation 2027-0113", pages[1]);
             Assert.EndsWith("after delivery.Page 2 of 2", pages[1]);
             Assert.DoesNotContain("Terms", pages[0]);
+        },
+        ["LetterForAWindowEnvelope"] = run =>
+        {
+            var page = run.Open("window-letter.pdf").Pages.Single();
+            Close(841.89, page.Height, 0.01, "A4");
+            var texts = PageContent.Of(page).Texts;
+            var address = texts.Where(text => text.Value.TrimEnd() is "Ada Winter" or "1 Quay Street" or "Littleport" or "CB6 1AA").ToList();
+            Equal(4, address.Count, "the lines of the address");
+            foreach (var line in address)
+            {
+                Close(PdfUnit.Mm(25), line.X, 0.01, line.Value);
+                True(line.Y > PdfUnit.Mm(50) && line.Y < PdfUnit.Mm(80), $"{line.Value} is in the window: {line.Y}");
+            }
+            var date = texts.Single(text => text.Value == "1 March 2027");
+            True(date.Y > PdfUnit.Mm(95) && date.Y < PdfUnit.Mm(95) + 12, $"the text starts 95 mm beneath the edge: {date.Y}");
+            Equal("", run.Printed["LetterForAWindowEnvelope"], "no warning");
         },
         ["LeftAndRightPages"] = run =>
         {

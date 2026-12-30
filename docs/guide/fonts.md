@@ -673,7 +673,6 @@ A mark that is not joined is a glyph of its own, and NuxPdf puts it where it bel
 - Chinese, Japanese and Korean text needs a font file of your own that has those characters; Georgian, Armenian and Amharic text too, or
   [the package with fonts for them](#fonts-for-more-languages). See [Languages](#languages).
 - Scripts whose letters have to be put together, such as Arabic, Hindi and Tamil: they [come out wrong](#languages), with a warning.
-- A letter and a mark that the font has no one character for are not put together from the two glyphs.
 - Korean text whose syllables are in separate letters (jamo), as in file names on macOS, is not joined:
   call `string.Normalize()` on it.
 - Two characters that share one glyph in a font with CFF outlines, which most `.otf` files have. In a document that uses both,
