@@ -159,4 +159,39 @@ public static class SigningSamples
         }
         #endregion
     }
+
+    public static void CheckASignedFile()
+    {
+        #region Sample: CheckASignedFile
+        // The issuer whose word you take for who signed. It comes from the issuer
+        // itself or from your own company, never from the file that is checked.
+        using var root = X509CertificateLoader.LoadCertificateFromFile("company-root.cer");
+        var checker = new PdfSignatureChecker([root])
+        {
+            // NuxPdf never goes online, so it cannot tell whether a certificate was
+            // withdrawn. Without this line that is a problem of every signature.
+            AcceptUnknownRevocation = true,
+        };
+
+        byte[] file = File.ReadAllBytes("received-signed.pdf");
+        var report = checker.Check(file);
+        var signers = report.Signatures.Where(one => !one.IsTimestamp)
+            .Select(one => one.Certificate?.GetNameInfo(X509NameType.SimpleName, false)).ToList();
+
+        if (report.Problems.Count > 0)
+        {
+            Console.WriteLine("Not accepted:");
+            foreach (string problem in report.Problems) Console.WriteLine("- " + problem);
+        }
+        // Who signed is half of the check: anybody with a certificate of this issuer can sign,
+        // and the box of a further signature can cover the text. So it has to be all of them, and nobody else.
+        else if (!signers.ToHashSet().SetEquals(["Anna Example"]))
+            Console.WriteLine("Not signed by Anna alone, but by " + string.Join(", ", signers));
+        else
+            Console.WriteLine("Signed by " + string.Join(", ", signers));
+
+        // Worth knowing, and no reason to refuse the file: that it was saved again after signing, for one.
+        foreach (string note in report.Notes) Console.WriteLine("Note: " + note);
+        #endregion
+    }
 }

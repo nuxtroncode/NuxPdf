@@ -164,6 +164,7 @@ all of them. A file holds more that its reader may not be meant to have: see [Be
 
 - **Merged:** comments, answers and their tags come along with their pages. A script that a comment of another program has comes along too.
 - **Signed:** adding, answering or removing breaks the signature, as every `Save` does, and `pdf.Warnings` says so. Add the comments before you [sign](signing.md).
+  Whether others added some to a signed file is said by [the check of its signatures](check-signatures.md).
 - **PDF/A** ([`PdfA`](pdf-a.md)) has only comments that are printed: saving refuses `Prints = false`.
 - **For screen readers** ([`PdfUA`](accessibility.md)): set it before you add the comments, and give each a text. Saving refuses one without.
 - **A file that was opened** and says it is PDF/A or PDF/UA does not say so any more once a comment was added, and `pdf.Warnings` tells you. In a file with tags of its own, a new comment has no tag.

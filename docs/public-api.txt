@@ -1115,11 +1115,47 @@ NuxPdf.QrErrorCorrection.Low = 0
 NuxPdf.QrErrorCorrection.Medium = 1
 NuxPdf.QrErrorCorrection.Quartile = 2
 NuxPdf.QrErrorCorrection: enum of int, in NuxPdf
+NuxPdf.Signing.PdfCheckedSignature.Certificate: X509Certificate2? { get; }
+NuxPdf.Signing.PdfCheckedSignature.Changes: PdfSignatureChanges { get; }
+NuxPdf.Signing.PdfCheckedSignature.ChangesPermitted: PdfFinding { get; }
+NuxPdf.Signing.PdfCheckedSignature.FieldName: string { get; }
+NuxPdf.Signing.PdfCheckedSignature.FitsTheBytes: PdfFinding { get; }
+NuxPdf.Signing.PdfCheckedSignature.IsTimestamp: bool { get; }
+NuxPdf.Signing.PdfCheckedSignature.Problems: IReadOnlyList<string> { get; }
+NuxPdf.Signing.PdfCheckedSignature.ProvenTime: DateTimeOffset? { get; }
+NuxPdf.Signing.PdfCheckedSignature.SignedLength: int { get; }
+NuxPdf.Signing.PdfCheckedSignature.StatedTime: DateTimeOffset? { get; }
+NuxPdf.Signing.PdfCheckedSignature.StrongAlgorithms: PdfFinding { get; }
+NuxPdf.Signing.PdfCheckedSignature.Trusted: PdfFinding { get; }
+NuxPdf.Signing.PdfCheckedSignature: sealed class, in NuxPdf.Signing
+NuxPdf.Signing.PdfFinding.No = 2
+NuxPdf.Signing.PdfFinding.Unknown = 0
+NuxPdf.Signing.PdfFinding.Yes = 1
+NuxPdf.Signing.PdfFinding: enum of int, in NuxPdf.Signing
 NuxPdf.Signing.PdfSignatureBox.Area: PdfRect { get; }
 NuxPdf.Signing.PdfSignatureBox.Draw: Action<PdfGraphics, PdfSize>? { get; init; }
 NuxPdf.Signing.PdfSignatureBox.PageIndex: int { get; }
 NuxPdf.Signing.PdfSignatureBox.new(int pageIndex, PdfRect area)
 NuxPdf.Signing.PdfSignatureBox: sealed class, in NuxPdf.Signing
+NuxPdf.Signing.PdfSignatureChanges.Comments = 8
+NuxPdf.Signing.PdfSignatureChanges.Fields = 4
+NuxPdf.Signing.PdfSignatureChanges.None = 0
+NuxPdf.Signing.PdfSignatureChanges.Other = 32
+NuxPdf.Signing.PdfSignatureChanges.Proofs = 2
+NuxPdf.Signing.PdfSignatureChanges.Properties = 16
+NuxPdf.Signing.PdfSignatureChanges.Signatures = 1
+NuxPdf.Signing.PdfSignatureChanges: flags enum of int, in NuxPdf.Signing
+NuxPdf.Signing.PdfSignatureChecker.AcceptUnknownRevocation: bool { get; set; }
+NuxPdf.Signing.PdfSignatureChecker.AcceptedChanges: PdfSignatureChanges { get; set; }
+NuxPdf.Signing.PdfSignatureChecker.Check(byte[] pdf): PdfSignatureReport
+NuxPdf.Signing.PdfSignatureChecker.Password: string? { get; set; }
+NuxPdf.Signing.PdfSignatureChecker.TimestampRoots: X509Certificate2Collection { get; }
+NuxPdf.Signing.PdfSignatureChecker.new(X509Certificate2Collection trustedRoots)
+NuxPdf.Signing.PdfSignatureChecker: sealed class, in NuxPdf.Signing
+NuxPdf.Signing.PdfSignatureReport.Notes: IReadOnlyList<string> { get; }
+NuxPdf.Signing.PdfSignatureReport.Problems: IReadOnlyList<string> { get; }
+NuxPdf.Signing.PdfSignatureReport.Signatures: IReadOnlyList<PdfCheckedSignature> { get; }
+NuxPdf.Signing.PdfSignatureReport: sealed class, in NuxPdf.Signing
 NuxPdf.Signing.PdfSigner.Box: PdfSignatureBox? { get; set; }
 NuxPdf.Signing.PdfSigner.FieldName: string? { get; set; }
 NuxPdf.Signing.PdfSigner.Location: string? { get; set; }

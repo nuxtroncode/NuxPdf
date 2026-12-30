@@ -1,6 +1,6 @@
 # NuxPdf.Signing
 
-Signs PDF files with a certificate, in C#. An addition to [NuxPdf](https://www.nuxpdf.com), always in the same version.
+Signs PDF files with a certificate, and checks signed ones, in C#. An addition to [NuxPdf](https://www.nuxpdf.com), always in the same version.
 
 ```text
 dotnet add package NuxPdf.Signing --prerelease
@@ -26,10 +26,23 @@ the clock of the signing computer said, and once the certificate has run out, a 
 the proofs about the certificates are not put into the file.
 NuxPdf promises nothing about its effect in law.
 
-It does not check signatures that are in a file, and does not work in a browser (Blazor WebAssembly): sign on a server.
+## Check a signed file
 
-The guide has whole programs, all limits and what to do when a file is refused: [Sign PDFs](https://www.nuxpdf.com/docs/signing), or
-`docs/guide/signing.md` in the folder of the `NuxPdf` package.
+```csharp
+var checker = new PdfSignatureChecker([root]) { AcceptUnknownRevocation = true };
+var report = checker.Check(File.ReadAllBytes("contract-signed.pdf"));
+foreach (string problem in report.Problems) Console.WriteLine(problem);
+```
+
+Rely on a file only where `Problems` is empty, **and everybody who signed is somebody you expect**: the box of a further signature can cover the text. `report.Signatures` has the certificate, the time and what was added since. You say which issuers to trust (`root`).
+What is not known is a problem until you accept it, as here: NuxPdf never goes online, so it does not know whether a certificate was withdrawn. `report.Notes` has things worth knowing that are no reason to refuse a file.
+
+## More
+
+It does not work in a browser (Blazor WebAssembly): sign and check on a server.
+
+The guide has whole programs, all limits and what to do when a file is refused: [Sign PDFs](https://www.nuxpdf.com/docs/signing) and [Check signed PDFs](https://www.nuxpdf.com/docs/check-signatures), or
+`docs/guide/signing.md` and `docs/guide/check-signatures.md` in the folder of the `NuxPdf` package.
 
 ## Licence
 

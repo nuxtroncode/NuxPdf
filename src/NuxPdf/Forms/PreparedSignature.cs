@@ -32,7 +32,8 @@ internal sealed record SignatureWanted(string Name, int Room)
 /// </remarks>
 internal sealed class PreparedSignature
 {
-    private const string SaveFirst = " If the file has no signature yet: open it with PdfDocument.Open, save it, look at it, and sign the saved file.";
+    internal const string SaveFirst = " If the file has no signature yet: open it with PdfDocument.Open, save it, look at it, and sign the saved file.";
+    internal const string CannotSign = " So the file cannot be signed as it is.";
     private const string FlattenFirst = " If the file has no signature yet: open it with PdfDocument.Open, make its fields part of the pages with Form.Flatten, save it, and sign the saved file.";
     private const int RangeLength = 40;
 
@@ -289,7 +290,7 @@ internal sealed class PreparedSignature
     }
 
     /// <summary>The fields that signatures lock, all together. A name stands for the fields beneath it as well.</summary>
-    private sealed class Locks
+    internal sealed class Locks
     {
         private readonly HashSet<string> _included = new(StringComparer.Ordinal);
         // How many of the locks "all but these" leave a name out. One that not all of them leave out is locked.
@@ -506,7 +507,7 @@ internal sealed class PreparedSignature
     /// The signatures of the file, each once: those of the fields, a certification that no field has, and those that a page shows and
     /// the form does not list, which some viewers show as signatures too.
     /// </summary>
-    private static List<(string By, PdfDictionary Value)> Signatures(PdfReader file, PdfDictionary catalog, List<Field> fields)
+    internal static List<(string By, PdfDictionary Value)> Signatures(PdfReader file, PdfDictionary catalog, List<Field> fields)
     {
         Once(file, catalog, "The catalog");
         if (catalog.GetDict("Perms") is { } permissions) Once(file, permissions, "The list of permissions (/Perms)");
@@ -560,7 +561,7 @@ internal sealed class PreparedSignature
             if (node.GetArray("Annots") is not { } shown || !met.Add(shown)) continue;
             foreach (var item in shown.Items)
             {
-                if (++looked > FieldWalk.Most) throw new PdfNotSupportedException("The pages of the file have more annotations than NuxPdf looks through to sign it.");
+                if (++looked > FieldWalk.Most) throw new PdfNotSupportedException("The pages of the file have more annotations than NuxPdf looks through.");
                 if (item.Resolve() is not PdfDictionary widget) continue;
                 // Before it is asked what it is: that can be the key that is there twice.
                 Once(file, widget, "An annotation that a page shows");
@@ -630,7 +631,7 @@ internal sealed class PreparedSignature
     private static void Once(PdfReader file, PdfDictionary dict, string what)
     {
         if (file.KeysTwice is { } twice && twice.TryGetValue(dict, out string? key))
-            throw new PdfNotSupportedException($"{what} has the entry /{PdfForm.Cut(key)} twice, and which of the two counts is not known, so the file cannot be signed as it is." + SaveFirst);
+            throw new PdfNotSupportedException($"{what} has the entry /{PdfForm.Cut(key)} twice, and which of the two counts is not known." + CannotSign + SaveFirst);
     }
 
     // ---- the finished file -----------------------------------------------------------------------------------
@@ -711,14 +712,14 @@ internal sealed class PreparedSignature
 
     // ---- reading ---------------------------------------------------------------------------------------------
 
-    private sealed record Field(string Name, string? Type, PdfRef Ref, PdfDictionary Dict, PdfDictionary? Value, int Flags);
+    internal sealed record Field(string Name, string? Type, PdfRef Ref, PdfDictionary Dict, PdfDictionary? Value, int Flags);
 
     /// <summary>
     /// The fields of a form at the ends of its tree. In a hostile file a field can be beneath many others, so that a few
     /// stand for billions, and one long list or name can be shared by all: each field is met once, and there is a limit
     /// to the entries that are looked at and to the names.
     /// </summary>
-    private sealed class FieldWalk
+    internal sealed class FieldWalk
     {
         public const int Most = 150_000;
         public const long MostNames = 50_000_000;
@@ -728,8 +729,8 @@ internal sealed class PreparedSignature
 
         public List<Field> Fields { get; } = [];
 
-        public static PdfNotSupportedException TooMany() => new("The form of the file, with the signatures in it, has more entries than NuxPdf looks through to sign it.");
-        public static PdfNotSupportedException TooLong() => new("The names of the fields of the form are longer together than NuxPdf reads to sign it.");
+        public static PdfNotSupportedException TooMany() => new("The form of the file, with the signatures in it, has more entries than NuxPdf looks through.");
+        public static PdfNotSupportedException TooLong() => new("The names of the fields of the form are longer together than NuxPdf reads.");
 
         private readonly PdfReader _of;
 
@@ -798,7 +799,7 @@ internal sealed class PreparedSignature
         value.Resolve() as PdfDictionary ?? throw new PdfFormatException($"In the file {what} is not what it has to be.");
 
     /// <summary>The object that a reference leads to, by the last reference to it; null for what is written in place.</summary>
-    private static PdfRef? Last(PdfObject value)
+    internal static PdfRef? Last(PdfObject value)
     {
         PdfRef? last = null;
         for (int guard = 0; value is PdfRef next && guard < PdfObject.LongestChain; guard++) (last, value) = (next, next.Value);

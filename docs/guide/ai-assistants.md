@@ -294,5 +294,5 @@ without a form (`pdf.Form` is `null`), and a `/` in a file name made from a name
 | A form to fill in on screen: text fields, check boxes, radio buttons, drop-downs; list, fill in and flatten the fields of a PDF form, where a field stands, its size of text | [Make PDF forms](make-forms.md), [Fill in PDF forms](forms.md) |
 | Protect a PDF with a password, open a protected PDF | [Password protection](password-protection.md) |
 | A file to be kept for years (PDF/A) and what stands in its way, a file attached to a PDF (`AttachFile`), an electronic invoice (Factur-X, ZUGFeRD, XRechnung) from its XML: `pdf.AttachInvoice(xml)`, on what `doc.Render()` returns | [PDF/A and electronic invoices](pdf-a.md) |
-| Sign a PDF with a certificate, make empty signature fields, get a time stamp (the package `NuxPdf.Signing`) | [Sign PDFs](signing.md) |
+| Sign a PDF with a certificate, make empty signature fields, get a time stamp (the package `NuxPdf.Signing`). Check who signed a file with `PdfSignatureChecker` there: accept it only where `report.Problems` is empty **and** every signer is one you expect | [Sign PDFs](signing.md), [Check signed PDFs](check-signatures.md) |
 | What makes a PDF readable with a screen reader, saving as PDF/UA, what only a person can check | [Accessibility](accessibility.md) |

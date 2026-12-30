@@ -33,6 +33,7 @@ One page for each task. Every program on these pages is whole, and the tests of 
 - [Password protection](password-protection.md): protect a PDF with a password and permissions, open a protected PDF, and handle a wrong password.
 - [PDF/A and electronic invoices](pdf-a.md): save a document as PDF/A for an archive, see all that stands in the way at once, attach files, and make an electronic invoice (Factur-X, ZUGFeRD, XRechnung).
 - [Sign PDFs](signing.md): with a certificate, visibly or not, with a key in the program or in a key service, empty signature fields, time stamps, a second signature, and what a signature does not show.
+- [Check signed PDFs](check-signatures.md): who signed a file, whether it was changed since, whom to trust, and what no check can find.
 - [Accessibility](accessibility.md): what NuxPdf does to make a PDF readable with a screen reader, how to save as PDF/UA, and what only a person can check.
 - [Saving](saving.md): save to a file, a stream or bytes, return a PDF from a web application, get the same bytes every time, and what happens to a file that is there already.
 - [Blazor WebAssembly](blazor-webassembly.md): make a PDF in the browser and offer it as a download, fonts and pictures as bytes, dates in other languages, and what does not work there.

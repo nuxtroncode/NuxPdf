@@ -1357,5 +1357,4 @@ document information and in the XMP.
   with the [low-level objects](#good-to-know), which can change in any version.
 - Replacing a picture. One drawn over it hides the old one, which is still in the file. `g.DrawImage(image, x, y, width)`,
   without a height, keeps the proportions of the new one.
-- Checking a signature. To make one, see [Sign PDFs](signing.md).
 - Files larger than 2 GB.
