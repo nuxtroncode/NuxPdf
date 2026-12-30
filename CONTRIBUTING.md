@@ -177,7 +177,8 @@ an AI assistant read first, often instead of the guide.
 ## The list of public names
 
 `docs/public-api.txt` lists every public type, member and value of all packages, one a line. From 1.0.0 on, what
-is in it stays as it is until the next major version, so `PublicApiTests` fails when the code and the list differ, and says
+is in it stays as it is until the next major version. Names can be added, and so can the values of an enum, each with a number of its
+own: the description of an enum that is likely to get more says so. `PublicApiTests` fails when the code and the list differ, and says
 which lines are gone and which are new. A line that ends with `[Experimental NUXPDF001]` is a name that may change in any
 version, also after 1.0.0: the low-level objects of a PDF. `[Obsolete]` marks a name that will go in a later major version.
 

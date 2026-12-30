@@ -4,7 +4,7 @@ using static NuxPdf.PdfWarningLog;
 
 namespace NuxPdf;
 
-/// <summary>The profile of an electronic invoice, Factur-X or ZUGFeRD: how much of the invoice its XML holds. See <see cref="PdfDocument.AttachInvoice"/>.</summary>
+/// <summary>The profile of an electronic invoice, Factur-X or ZUGFeRD: how much of the invoice its XML holds. See <see cref="PdfDocument.AttachInvoice"/>. Later versions may have more: give a <c>switch</c> a default.</summary>
 public enum InvoiceProfile
 {
     /// <summary>MINIMUM: the totals alone. In Germany it is no electronic invoice.</summary>

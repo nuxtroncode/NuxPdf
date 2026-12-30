@@ -1,6 +1,6 @@
 namespace NuxPdf.Layout;
 
-/// <summary>What a <see cref="LayoutWarning"/> is about.</summary>
+/// <summary>What a <see cref="LayoutWarning"/> is about. Later versions may have more: give a <c>switch</c> a default.</summary>
 public enum LayoutWarningKind
 {
     /// <summary>

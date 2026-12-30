@@ -5,7 +5,7 @@ using NuxPdf.Objects;
 
 namespace NuxPdf;
 
-/// <summary>What a <see cref="PdfComment"/> looks like on its page.</summary>
+/// <summary>What a <see cref="PdfComment"/> looks like on its page. Later versions may have more: give a <c>switch</c> a default.</summary>
 public enum PdfCommentKind
 {
     /// <summary>Anything else that lies on a page of a file and is neither a link nor a form field, such as an arrow, a drawing by hand or an attached file. It can be read and removed, and not made.</summary>

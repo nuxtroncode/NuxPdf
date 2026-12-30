@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace NuxPdf;
 
-/// <summary>What a <see cref="PdfWarning"/> is about.</summary>
+/// <summary>What a <see cref="PdfWarning"/> is about. Later versions may have more: give a <c>switch</c> a default.</summary>
 public enum PdfWarningKind
 {
     /// <summary>

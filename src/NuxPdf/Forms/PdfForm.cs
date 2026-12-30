@@ -9,7 +9,7 @@ namespace NuxPdf;
 
 /// <summary>
 /// What kind of form field a <see cref="PdfFormField"/> is, which decides what <see cref="PdfFormField.SetValue"/>
-/// takes.
+/// takes. Later versions may have more: give a <c>switch</c> a default.
 /// </summary>
 public enum PdfFieldType
 {
