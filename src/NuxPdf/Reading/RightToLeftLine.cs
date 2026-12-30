@@ -40,7 +40,7 @@ internal static class RightToLeftLine
         {
             if (notes.Contains(i))
             {
-                // Its first figure stays while the rest is put in order: 7. with a note behind the point is written like 7.1, and without it the point would stand at the left.
+                // Its first figure stays while the rest is put in order: 2026. with a note behind the point is written like 2026.1, and without it the point would stand at the left.
                 if (Bidi.Of(units[^1].Text[0]) is Bidi.Kind.EN or Bidi.Kind.ET or Bidi.Kind.CS or Bidi.Kind.ES) units.Add(words[i][0] with { Word = i });
                 continue;
             }
