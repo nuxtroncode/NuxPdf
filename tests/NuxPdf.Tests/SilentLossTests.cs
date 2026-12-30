@@ -492,8 +492,8 @@ public static class SilentLossTests
     public static void ABookmarkThatIsNullIsRefusedAndNothingIsAdded()
     {
         var paragraph = new Paragraph("Text");
-        Equal("bookmark", Assert.Throws<ArgumentNullException>(() => paragraph.AddPageReference(null!)).ParamName);
-        Equal("bookmark", Assert.Throws<ArgumentNullException>(() => paragraph.AddInternalLink("text", null!)).ParamName);
+        Equal("anchor", Assert.Throws<ArgumentNullException>(() => paragraph.AddPageReference(null!)).ParamName);
+        Equal("anchor", Assert.Throws<ArgumentNullException>(() => paragraph.AddInternalLink("text", null!)).ParamName);
         var doc = new Document();
         doc.AddSection().Add(paragraph);
         Equal("Text", Reference(doc));
