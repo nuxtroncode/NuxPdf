@@ -6,7 +6,7 @@ A free, MIT-licensed PDF library for .NET 10 and .NET 11. **Describe the PDF to 
 or write it by hand. Tried with Claude and OpenAI Codex.
 
 ```text
-dotnet add package NuxPdf
+dotnet add package NuxPdf --prerelease
 ```
 
 - **Free:** MIT, no licence key.
@@ -14,7 +14,7 @@ dotnet add package NuxPdf
 - **More than 40 languages** out of the box.
 - **Accessible PDFs:** makes PDF/UA files, checked with veraPDF. Whether descriptions and reading order make sense is for you to check.
 - **PDF/A and electronic invoices** (Factur-X, ZUGFeRD), from XML that your program makes. Signs PDFs with the package `NuxPdf.Signing`.
-- **Trust the package:** each release has an SBOM (SPDX 2.3) and a signed statement of origin, which `gh attestation verify` checks.
+- **Trust the package:** each new release has an SBOM (SPDX 2.3) and a signed statement of origin, which `gh attestation verify` checks.
 
 NuxPdf makes documents with paragraphs, tables, charts, barcodes and QR codes, tagged for
 screen readers, and merges, splits, stamps, fills in, protects and reads the text of PDFs that exist.
