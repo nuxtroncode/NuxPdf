@@ -52,7 +52,8 @@ namespace NuxPdf;
 /// then one of the four its font lists under the family name, then the one that was registered first. A
 /// style the family has no face for is imitated, as it is for any <see cref="PdfFontFamily"/>: bold by
 /// thickening, italic by slanting. A face that is semi-bold or heavier, with nothing heavier beside it, is
-/// its own bold face and is not thickened.
+/// its own bold face and is not thickened. A font with all weights in one file (a variable font) is a regular face of the
+/// weight 400 and a bold one of 700, or the nearest to these that it has.
 /// </para>
 /// <para>
 /// <b>The other faces</b> of a family with more than four, such as Light, Medium, Black or Condensed, are
@@ -628,10 +629,15 @@ public sealed class PdfFontCollection
 
     /// <summary>
     /// The bold face that goes with a regular one. A regular face that is semi-bold or heavier itself, with
-    /// nothing heavier beside it, is its own bold face, so that it is not thickened.
+    /// nothing heavier beside it, is its own bold face, so that it is not thickened. So is one whose file has the
+    /// bold weight too, unless another face is nearer.
     /// </summary>
-    private static RegisteredFace? BoldFor(RegisteredFace regular, IEnumerable<RegisteredFace> faces, int weight) =>
-        Nearest(faces.Where(face => IsBoldBeside(face, regular)), weight) ?? (regular.Font.Weight >= 600 ? regular : null);
+    private static RegisteredFace? BoldFor(RegisteredFace regular, IEnumerable<RegisteredFace> faces, int weight)
+    {
+        var nearest = Nearest(faces.Where(face => IsBoldBeside(face, regular)), weight);
+        if (regular.HasBold && (nearest is null || Math.Abs(regular.Font.Bold - weight) <= Math.Abs(nearest.Font.Weight - weight))) return regular;
+        return nearest ?? (regular.Font.Weight >= 600 ? regular : null);
+    }
 
     // ---- the name that is not there ------------------------------------------------------------
 
@@ -1053,6 +1059,7 @@ public sealed class PdfFontCollection
         private PdfFontFace? _face;
         private PdfFontFamily? _alone;
 
+        public override bool HasBold => font.Bold > 0;
         public FontDescription Font => font;
         public FontSource Source => source;
         /// <summary>The place in the order of registration.</summary>

@@ -10,9 +10,9 @@
     <WarningsAsErrors>$(WarningsAsErrors);CS1591</WarningsAsErrors>
     <NoWarn>$(NoWarn);NUXPDF001</NoWarn>
     <PackageId>NuxPdf.Signing</PackageId>
-    <Description>Signs PDF files with a certificate, for .NET 10 and .NET 11: visibly or invisibly, with a key in the program or in a key service, and without breaking the signatures a file has. An addition to NuxPdf, MIT-licensed.</Description>
+    <Description>Signs PDF files with a certificate, for .NET 10 and .NET 11: visibly or invisibly, with a key in the program or in a key service, with a time stamp from a server you choose, and without breaking the signatures a file has. An addition to NuxPdf, MIT-licensed.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <PackageTags>pdf;signature;signing;pades;certificate;nuxpdf</PackageTags>
+    <PackageTags>pdf;signature;signing;pades;certificate;timestamp;nuxpdf</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
   <ItemGroup>

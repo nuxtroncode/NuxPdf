@@ -59,17 +59,26 @@ public sealed class PdfFontFamily
     /// <exception cref="PdfNotSupportedException">The same, and the file is damaged.</exception>
     public PdfFontFace BoldItalic => (_boldItalic ?? _bold ?? _italic ?? _regular).Face;
 
-    /// <summary>Missing variants fall back to the closest face that was supplied.</summary>
+    /// <summary>
+    /// Missing variants fall back to the closest face that was supplied. The file of a face can have the bold one too, as a font with all weights
+    /// in one file has: that is the bold face, or the bold italic one, where none is given.
+    /// </summary>
     public PdfFontFamily(PdfFontFace regular, PdfFontFace? bold = null, PdfFontFace? italic = null, PdfFontFace? boldItalic = null)
         : this(new FaceSource.Given(regular ?? throw new ArgumentNullException(nameof(regular))), Given(bold), Given(italic), Given(boldItalic)) { }
 
     /// <summary>A family whose faces may not be loaded yet.</summary>
-    internal PdfFontFamily(FaceSource regular, FaceSource? bold, FaceSource? italic, FaceSource? boldItalic)
+    /// <param name="regular">The regular face.</param>
+    /// <param name="bold">The bold face, or null for the one in the file of the regular one, where that has it.</param>
+    /// <param name="italic">The italic face, or null.</param>
+    /// <param name="boldItalic">The bold italic face, or null for the one in the file of the italic one, where that has it.</param>
+    /// <param name="asGiven">Whether the family has these faces and no others: what the files have besides is not looked for.</param>
+    internal PdfFontFamily(FaceSource regular, FaceSource? bold, FaceSource? italic, FaceSource? boldItalic, bool asGiven = false)
     {
-        _regular = regular;
-        _bold = bold;
-        _italic = italic;
-        _boldItalic = boldItalic;
+        (_regular, _bold, _italic, _boldItalic) = (regular, bold, italic, boldItalic);
+        if (asGiven) return;
+        // A file with all weights is its own bold face, also where a program gives it twice.
+        _bold = bold is null ? regular.Bold : bold.Bold ?? bold;
+        _boldItalic = boldItalic is null ? italic?.Bold : boldItalic.Bold ?? boldItalic;
     }
 
     private static FaceSource? Given(PdfFontFace? face) => face is null ? null : new FaceSource.Given(face);
@@ -77,7 +86,8 @@ public sealed class PdfFontFamily
     /// <summary>
     /// Loads a family from its font files, which are embedded in the PDF: of a font with TrueType outlines only the
     /// characters that are used, a font with CFF outlines (most .otf files) whole. Load the family once and share it
-    /// between documents. A style without a file is imitated from the others.
+    /// between documents. A style without a file is imitated from the others. Of a font with all weights in one file (a variable font), that
+    /// one file is enough: normal text gets its regular weight and bold text its own bold.
     /// </summary>
     /// <param name="regular">The font file of the regular face: .ttf, .otf, or .ttc, of which the first font is
     /// taken.</param>
@@ -198,15 +208,18 @@ public sealed class PdfFontFamily
         }
         if (families.Length == 0) return this;
         var others = new PdfFontFamily[all.Count];
-        var made = new PdfFontFamily(_regular, _bold, _italic, _boldItalic) { _name = _name, RtfSubstitute = RtfSubstitute, Fallback = others };
+        var made = new PdfFontFamily(_regular, _bold, _italic, _boldItalic, asGiven: true) { _name = _name, RtfSubstitute = RtfSubstitute, Fallback = others };
         // Nobody else has seen them yet: from here on neither the family nor these change.
         for (int i = 0; i < others.Length; i++)
-            others[i] = new PdfFontFamily(all[i]._regular, all[i]._bold, all[i]._italic, all[i]._boldItalic) { _name = all[i]._name, RtfSubstitute = all[i].RtfSubstitute, Asked = made };
+            others[i] = new PdfFontFamily(all[i]._regular, all[i]._bold, all[i]._italic, all[i]._boldItalic, asGiven: true) { _name = all[i]._name, RtfSubstitute = all[i].RtfSubstitute, Asked = made };
         return made;
     }
 
     /// <summary>A family of one face, with the fallback families of a font (<see cref="PdfFont.WithFallback"/>).</summary>
-    internal static PdfFontFamily Of(PdfFont font) => font.Fallback is { } others ? new PdfFontFamily(font.Face).WithFallback(others) : new PdfFontFamily(font.Face);
+    internal static PdfFontFamily Of(PdfFont font) => font.Fallback is { } others ? OfFace(font.Face).WithFallback(others) : OfFace(font.Face);
+
+    /// <summary>A family of one face and no other, for text that is drawn: there nothing looks for a bold face, and bold is imitated only where the font says so.</summary>
+    internal static PdfFontFamily OfFace(PdfFontFace face) => new(new FaceSource.Given(face), null, null, null, asGiven: true);
 
     private bool HasBold => _bold is not null;
     private bool HasItalic => _italic is not null;

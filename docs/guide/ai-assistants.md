@@ -185,7 +185,7 @@ merged.Language = "en-US";
 merged.Save("board-papers.pdf");
 ```
 
-`PdfDocument.Merge(first, second)` does the same for whole documents. Imported pages lose their tags and their bookmarks.
+`PdfDocument.Merge(first, second)` does the same for whole documents. Imported pages keep their bookmarks and their tags.
 
 ### 5. A picture and a font of your own
 
@@ -215,7 +215,7 @@ section.AddParagraph().AddText("Member number ").AddText("EV-0042", code);
 doc.Save("welcome.pdf");
 ```
 
-`PdfFontFamily.Arimo` (sans-serif, the default), `Tinos` (serif) and `Cousine` (monospaced) need no files. They work with 49 languages in Latin, Greek and Cyrillic letters, Vietnamese included. Korean, Chinese, Japanese, Armenian, Georgian and Amharic need a font file of the user's; Hebrew, Arabic, Hindi and Thai do not come out right yet, so say so before you write the program ("Languages" in [Fonts](fonts.md)). For names in another script and for signs such as ✓, give a font file that has them: `doc.Font = PdfFontFamily.Arimo.WithFallback(fonts.GetFamily("DejaVu Sans"))`; for a sign that its bold face lacks, add `new PdfFontFamily(fonts.GetFace("DejaVu Sans"))` as the last; see "Characters from another font" in [Fonts](fonts.md).
+`PdfFontFamily.Arimo` (sans-serif, the default), `Tinos` (serif) and `Cousine` (monospaced) need no files. They work with 49 languages in Latin, Greek and Cyrillic letters, Vietnamese included. Korean, Chinese, Japanese, Armenian, Georgian and Amharic need a font file of the user's, and one `.ttf` file that holds all weights gives regular and bold; Hebrew, Arabic, Hindi, Tamil, Thai and related scripts do not come out right yet, which a `ScriptNotSupported` warning says for each script, so say so before you write the program ("Languages" in [Fonts](fonts.md)). For names in another script and for signs such as ✓, give a font file that has them: `doc.Font = PdfFontFamily.Arimo.WithFallback(fonts.GetFamily("DejaVu Sans"))`; for a sign that its bold face lacks, add `new PdfFontFamily(fonts.GetFace("DejaVu Sans"))` as the last; see "Characters from another font" in [Fonts](fonts.md).
 
 ## From a description to a program
 
@@ -295,5 +295,5 @@ without a form (`pdf.Form` is `null`), and a `/` in a file name made from a name
 | List, fill in and flatten the fields of a PDF form, where a field stands, its size of text | [Fill in PDF forms](forms.md) |
 | Protect a PDF with a password, open a protected PDF | [Password protection](password-protection.md) |
 | A file to be kept for years (PDF/A) and what stands in its way, a file attached to a PDF (`AttachFile`), an electronic invoice (Factur-X, ZUGFeRD, XRechnung) from its XML: `pdf.AttachInvoice(xml)`, on what `doc.Render()` returns | [PDF/A and electronic invoices](pdf-a.md) |
-| Sign a PDF with a certificate (the package `NuxPdf.Signing`) | [Sign PDFs](signing.md) |
+| Sign a PDF with a certificate, make empty signature fields, get a time stamp (the package `NuxPdf.Signing`) | [Sign PDFs](signing.md) |
 | What makes a PDF readable with a screen reader, saving as PDF/UA, what only a person can check | [Accessibility](accessibility.md) |

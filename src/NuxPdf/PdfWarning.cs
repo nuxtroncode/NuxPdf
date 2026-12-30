@@ -92,7 +92,7 @@ public enum PdfWarningKind
     /// has a fault, so that the field is left to the viewer (see <see cref="PdfFormField.SetValue"/>).
     /// Or, when pages with layers are imported: the settings that say how layers are shown are damaged, which both
     /// documents list, or not all of them could be carried over, which the document the pages come into lists, also
-    /// when the source was opened with <see cref="PdfOpenOptions.Strict"/>. See <see cref="PdfDocument.ImportPages"/>.
+    /// when the source was opened with <see cref="PdfOpenOptions.Strict"/>. See <see cref="PdfDocument.ImportPages(PdfDocument, int, int)"/>.
     /// Or one entry of a dictionary could not be read and was left out, so that the other entries are not lost with it;
     /// where that entry is one that changes what a page, the catalog, the form or a form field shows or holds, the warning is an <see cref="EntryLost"/> instead.
     /// Or the list of an object stream gives one place for a group of pages and for another object, and the
@@ -188,9 +188,9 @@ public enum PdfWarningKind
     MissingCharacter,
     /// <summary>
     /// Pages were imported from a document that has files attached to it as a whole, and the files stayed behind:
-    /// <see cref="PdfDocument.ImportPages"/> and <see cref="PdfDocument.Merge"/> copy pages. The warning is in the
+    /// <see cref="PdfDocument.ImportPages(PdfDocument, int, int)"/> and <see cref="PdfDocument.Merge(PdfDocument[])"/> copy pages. The warning is in the
     /// document that received the pages, once for each document they came from, and says how many files there are.
-    /// To keep them, open the file that has them and import the pages of the others into it. It is not about damage,
+    /// To keep them, import all pages of the document in one call with <see cref="PdfImportOptions.AttachedFiles"/> set to true. The kind is also that of a file that was asked for and holds nothing that can be copied. It is not about damage,
     /// so a document opened with <see cref="PdfOpenOptions.Strict"/> lists it too.
     /// </summary>
     AttachmentsNotImported,
@@ -239,15 +239,14 @@ public enum PdfWarningKind
     /// </summary>
     FieldValueCut,
     /// <summary>
-    /// A text was drawn into the document with characters of a script that is written from right to left, such as
-    /// Hebrew or Arabic. NuxPdf draws every text from left to right, so they read backwards, unless the program has put
-    /// them in the order they are shown in. The message says how the text begins and which page it is on. Listed for
-    /// the first such text of each page, and not again for one that begins alike apart from its numbers, as a footer with
-    /// the page number does, for the first 100; one more warning of this kind then says there are more. One such character
-    /// alone reads the same either way and gives no warning, and those the font cannot show give a
-    /// <see cref="MissingCharacter"/> warning instead, which says so of them. It is not about the file, so a document opened with <see cref="PdfOpenOptions.Strict"/> lists it too.
+    /// A text was drawn into the document in a script that NuxPdf cannot write yet. Hebrew, Arabic and the others that are written from right to
+    /// left are drawn from left to right and read backwards. In Arabic, Hindi, Bengali, Tamil and related scripts, letters that belong
+    /// together are not put together, and in Thai and Lao a mark can run into another one or into its letter. The message names the script and says what is
+    /// wrong with it, how the first such text begins and which page it is on. Listed once for each script, however many texts are in it, and only where
+    /// it comes out wrong: a Hindi text whose vowel signs all stand after their letters gives none, and neither does one Hebrew letter alone. Characters the font cannot show give a
+    /// <see cref="MissingCharacter"/> warning instead. It is not about the file, so a document opened with <see cref="PdfOpenOptions.Strict"/> lists it too.
     /// </summary>
-    RightToLeftText,
+    ScriptNotSupported,
     /// <summary>
     /// <see cref="PdfFormField.SetValue"/> stored a value that it could not draw, neither in the field's own font nor in
     /// a built-in one, and left the field to the viewer: the file asks viewers to draw its fields
@@ -272,7 +271,7 @@ public enum PdfWarningKind
     /// <summary>
     /// <see cref="PdfGraphics.DrawPage(PdfPage, double, double, double, double)"/> drew a page without something that a
     /// viewer shows on it: a stamp, a comment or a shape, or a form field that shows a value. They lie on top of a page and are no part
-    /// of its content. <see cref="PdfForm.Flatten"/> makes the fields part of it, and <see cref="PdfDocument.ImportPages"/> copies
+    /// of its content. <see cref="PdfForm.Flatten"/> makes the fields part of it, and <see cref="PdfDocument.ImportPages(PdfDocument, int, int)"/> copies
     /// a page with all of them. Listed once for each document that pages come from, in the document that is drawn on,
     /// and not for links, whose frame is not drawn either, or for anything that is hidden. It is no damage of a file, so a document opened with
     /// <see cref="PdfOpenOptions.Strict"/> lists it too.
@@ -368,13 +367,27 @@ public enum PdfWarningKind
     /// document has a <see cref="Layout.LayoutWarningKind.Gs1ContentAsText"/> warning there instead. It is no damage of a file, so a document opened with <see cref="PdfOpenOptions.Strict"/> lists it too.
     /// </summary>
     Gs1ContentAsText,
+    /// <summary>
+    /// A font with all weights in one file (a variable font) is drawn in the weight its outlines are stored in, often the thinnest: the whole font, because what the file has for
+    /// its weights cannot be read, or single characters of it. The message names the font and says what was found and what to use instead. Listed once for a font: when it is first used, or, for
+    /// single characters, when the document is saved. Such a font that can be read gives no warning: normal text has its regular weight, and bold text its bold one. It is no damage of a
+    /// PDF file, so a document opened with <see cref="PdfOpenOptions.Strict"/> lists it too.
+    /// </summary>
+    FontWeightNotDrawn,
+    /// <summary>
+    /// Some pages have tags for screen readers and others have none, since pages were imported: with <see cref="PdfDocument.ImportPages(PdfDocument, int, int)"/> or <see cref="PdfDocument.Merge(PdfDocument[])"/>
+    /// from a document without tags, or into one. Somebody who has the file read aloud may not be told what is on such a page. Or the tags of a source were left behind, as there are
+    /// more than NuxPdf reads or they are too damaged: the message says which. The warning is in the document that received the pages. Where all documents are to be accessible, tag each
+    /// before they are merged. Listed when the pages come, or when the document is saved if it is seen only then. It is no repair; a source opened with <see cref="PdfOpenOptions.Strict"/> whose tags cannot be read refuses the import instead.
+    /// </summary>
+    TagsIncomplete,
 }
 
 /// <summary>
 /// Something that was wrong with a PDF file and did not stop it from being read: NuxPdf repaired it, or went on
 /// without the part it could not read. Or a character drawn into the document that its font cannot show
-/// (<see cref="PdfWarningKind.MissingCharacter"/>), or a text that reads backwards
-/// (<see cref="PdfWarningKind.RightToLeftText"/>), or files that an import left behind
+/// (<see cref="PdfWarningKind.MissingCharacter"/>), or a script that it cannot write yet
+/// (<see cref="PdfWarningKind.ScriptNotSupported"/>), or files that an import left behind
 /// (<see cref="PdfWarningKind.AttachmentsNotImported"/>), or stamps and fields of a page that was drawn on another
 /// (<see cref="PdfWarningKind.AnnotationsNotDrawn"/>), or an XFA form that NuxPdf does not read or took out
 /// (<see cref="PdfWarningKind.XfaFormNotRead"/>, <see cref="PdfWarningKind.XfaFormRemoved"/>), or usage rights that

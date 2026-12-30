@@ -79,8 +79,11 @@ internal sealed class NewFields(PdfDocument doc)
             made.PagesGone = doc.PagesRemoved.Count;
         }
         another = made is not null && !made.Sources.Contains(field) && !(field is RadioButton button && made.First is RadioButton && !made.States.Contains(button.Value));
+        if (known is not null && (field is SignatureField || made is null && known.Type == PdfFieldType.Signature))
+            throw new InvalidOperationException($"The form of the document has a field \"{shown}\" already, and a signature field is the only one of its name and has one place. Give each field an object and a name of its own.");
         if (known is not null) RequireSameField(made, known, field, shown, refuseAnother && another);
         else if (there?.WhyNoNew(field.Name) is { } why) throw new InvalidOperationException($"A form field cannot be named \"{shown}\": {why}. Give it another name.");
+        if (field is SignatureField signs) return PlaceSignature(page, area, signs, says);
         // What a font file can still refuse is asked for before anything is changed.
         var font = field.IsButton ? default : FontFor(style);
 
@@ -146,6 +149,30 @@ internal sealed class NewFields(PdfDocument doc)
         if (field.Start.Length > 0 && field.Start != made.Start && Now(made, known).Length == 0) made.Start = made.NewValue = field.Start;
         if (made.Undrawn.Count == 0) _unfinished.Add(made);
         made.Undrawn.Add(widget);
+        return reference;
+    }
+
+    /// <summary>Puts an empty signature field on a page. It is one object with its place there: some viewers find no signature where they are two.</summary>
+    private PdfRef PlaceSignature(PdfPage page, PdfRect area, SignatureField field, string? says)
+    {
+        var form = doc.FormForNewFields();
+        doc.BeforeSignatureField();
+        var widget = Widget(page, area, field);
+        var reference = new PdfRef(widget);
+        widget.Set("FT", "Sig");
+        widget.Set("F", 132L); // printed, and not to be moved
+        if (field.Required) widget.Set("Ff", 2L);
+        widget.SetText("TU", says ?? field.Name);
+        var rect = widget.GetArray("Rect")!;
+        widget["AP"] = new PdfDictionary { ["N"] = Look(field, rect.Number(2) - rect.Number(0), rect.Number(3) - rect.Number(1), false, page.Rotation) };
+        form.Add(reference, field.Name);
+        page.AddAnnotation(reference);
+        doc.FieldTreeChanges++;
+        page.HasNewFields = true;
+        if (says is null) page.FieldWithoutWords ??= field;
+        // The file has signature fields (ISO 32000-1, table 219). That it may only be added to is said once one is signed.
+        form.Dictionary.Set("SigFlags", form.Dictionary.GetInt("SigFlags") | 1);
+        if (doc.AfterSignatureField(field.Name, field.LocksForm) is { } locks) widget["Lock"] = locks;
         return reference;
     }
 
@@ -229,7 +256,7 @@ internal sealed class NewFields(PdfDocument doc)
         widget["P"] = page.Ref;
         var look = new PdfDictionary();
         if (page.Rotation != 0) look.Set("R", (long)page.Rotation);
-        if (field is TextField or DropDown && field.Background is { } back) look["BG"] = ColorOf(back);
+        if (field is TextField or DropDown or SignatureField && field.Background is { } back) look["BG"] = ColorOf(back);
         // Viewers that draw the border themselves draw a square one, also around a radio button: its ring is in its drawing and on the page.
         var border = field is RadioButton ? null : field.Border;
         var style = new PdfDictionary();
@@ -270,7 +297,17 @@ internal sealed class NewFields(PdfDocument doc)
         var face = style.ToFont().Face.Loaded;
         if (face is not (Fonts.StandardFontFace or Fonts.TrueTypeFontFace { CanBeTypedIn: true })) face = PdfFontFamily.Arimo.Get(style.Bold, style.Italic).Loaded;
         if (!_fonts.TryGetValue(face, out var known))
-            _fonts[face] = known = (new string(face.Name.Where(char.IsAsciiLetterOrDigit).ToArray()), face is Fonts.TrueTypeFontFace own ? new PdfRef(own.ForTyping()) : doc.BindFace(face).Ref);
+        {
+            PdfRef font;
+            if (face is Fonts.TrueTypeFontFace own)
+            {
+                font = new PdfRef(own.ForTyping(out int left));
+                doc.CheckWeight(own);
+                doc.LeftForTyping(own, left);
+            }
+            else font = doc.BindFace(face).Ref;
+            _fonts[face] = known = (new string(face.Name.Where(char.IsAsciiLetterOrDigit).ToArray()), font);
+        }
         return (face, known.Name, known.Font);
     }
 
@@ -320,6 +357,7 @@ internal sealed class NewFields(PdfDocument doc)
         if (pen is not null) sb.Append($"{N(pen.Color.R)} {N(pen.Color.G)} {N(pen.Color.B)} RG {N(line)} w ");
         if (pen?.Dashes.Length > 0) sb.Append('[').Append(string.Join(' ', pen.Dashes.ToArray().Select(N))).Append("] 0 d ");
         if (field is RadioButton) Circle((s - line) / 2);
+        else if (field is SignatureField) sb.Append($"{N(line / 2)} {N(line / 2)} {N(w - line)} {N(h - line)} re");
         else sb.Append($"{N(x + line / 2)} {N(y + line / 2)} {N(s - line)} {N(s - line)} re");
         sb.Append((field.Background, pen) switch { (null, null) => " n ", (null, _) => " S ", (_, null) => " f ", _ => " B " });
         if (pen?.Dashes.Length > 0) sb.Append("[] 0 d ");

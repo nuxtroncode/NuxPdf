@@ -20,7 +20,7 @@ public sealed partial class PdfDocument
     /// transparency, a palette, 16 bits, or fewer than 8; SVG pictures with the photos inside them; and pictures of files that were opened. A damaged photo is left as it is too, and <see cref="Warnings"/> says so
     /// (<see cref="PdfWarningKind.ImageIncomplete"/>).</para>
     /// <para>Do not set it where the reader has to zoom in, as into the photos of an inspection or a claim, drawings and screenshots: what is taken out is gone from the file.</para>
-    /// <para>The <see cref="PdfImage"/> itself does not change, so the document can be saved again with another value. <see cref="Merge"/> keeps the value where all documents have the same.</para>
+    /// <para>The <see cref="PdfImage"/> itself does not change, so the document can be saved again with another value. <see cref="Merge(PdfDocument[])"/> keeps the value where all documents have the same.</para>
     /// </remarks>
     /// <example>
     /// <code>

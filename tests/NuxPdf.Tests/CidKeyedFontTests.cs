@@ -429,7 +429,7 @@ public static class CidKeyedFontTests
         Refused(Changed((dicts + 7, 0x7F)), "'CFF ' table");
         foreach (int length in new[] { 0, 1, 3, 5, 12, 30, 60 }) Refused(good.File(good.Cff().Table[..length]), "'CFF ' table is cut short or damaged");
         // Outlines of the second version of the format, which have a table of another name.
-        Refused(HostileFiles.WithTableInPlaceOf(good.File(), "CFF ", "CFF2", good.Cff().Table), "missing the required 'CFF ' table");
+        Refused(HostileFiles.WithTableInPlaceOf(good.File(), "CFF ", "CFF2", good.Cff().Table), "with PostScript outlines (CFF2), which NuxPdf does not read.");
     }
 
     /// <summary>The CIDs a charset gives, read the plain way. Null when it does not give every glyph one of its own.</summary>

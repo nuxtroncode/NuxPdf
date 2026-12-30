@@ -146,6 +146,14 @@ public static class GuideTests
         body.AddPageBreak();
         body.AddHeading("Chapter 2");
         File.WriteAllBytes(Path.Combine(folder, "chapters.pdf"), chapters.Render().ToArray());
+        foreach (string region in new[] { "north", "south" })
+        {
+            var sales = new Document { Title = region };
+            sales.AddSection().AddParagraph(region);
+            var made = sales.Render();
+            made.AttachFile("sales.csv", Encoding.UTF8.GetBytes("region;" + region), "text/csv", PdfAttachmentRelationship.Data);
+            made.Save(Path.Combine(folder, region + ".pdf"));
+        }
         File.WriteAllText(Path.Combine(folder, "members.json"), Members);
         File.WriteAllText(Path.Combine(folder, "upload.pdf"), "This is a text file that somebody named upload.pdf.");
         // A PNG file of a hundred bytes whose header claims 30,000 by 30,000 pixels, and a font with eleven
@@ -324,6 +332,12 @@ public static class GuideTests
         var run = new Run(folder, new(), new());
         string before = Directory.GetCurrentDirectory();
         var console = Console.Out;
+        // The samples do not go online: the time stamp server is one of the tests, and it sees what a real one would.
+        HttpClient.Server = async request =>
+        {
+            Equal("POST https://timestamp.example.com/ application/timestamp-query", $"{request.Method} {request.RequestUri} {request.Content!.Headers.ContentType}");
+            return new HttpResponseMessage { Content = new ByteArrayContent(new TestTimeStampServer().Answer(await request.Content.ReadAsByteArrayAsync())) };
+        };
         try
         {
             Directory.SetCurrentDirectory(folder);
@@ -1071,7 +1085,7 @@ public static class GuideTests
             var pdf = run.Open("advising-forms.pdf");
             Equal(3, pdf.Pages.Count);
             Equal("Advising forms", pdf.Info.Title);
-            True(pdf.Catalog.GetDict("StructTreeRoot") is null, "the page says imported pages lose their tags. When that changes, change the page.");
+            True(pdf.Catalog.GetDict("StructTreeRoot") is not null, "the page says imported pages keep their tags. When that changes, change the page.");
         },
         ["BuildInParallelAndMerge"] = run =>
         {
@@ -1106,12 +1120,20 @@ public static class GuideTests
             string first = IndependentReader.Name is null ? "" : IndependentReader.TextOf(run.Bytes("draft-and-b.pdf"), page: 1);
             True(IndependentReader.Name is null || first.Contains("DRAFT") && first.Contains("A, page 2"), "the stamp is on what was the second page: " + first);
         },
-        ["KeepBookmarksWhenMerging"] = run =>
+        ["MergeWithAttachedFiles"] = run =>
+        {
+            var pdf = run.Open("both-regions.pdf");
+            Equal(2, pdf.Pages.Count);
+            var files = pdf.Catalog.GetDict("Names")!.GetDict("EmbeddedFiles")!.GetArray("Names")!;
+            Equal("sales.csv, sales_2.csv", string.Join(", ", files.Items.Select(file => file.Resolve()).OfType<NuxPdf.Objects.PdfDictionary>().Select(file => file.GetText("UF"))));
+            Equal("region;north region;south", string.Join(" ", files.Items.Select(file => file.Resolve()).OfType<NuxPdf.Objects.PdfDictionary>().Select(file => Encoding.UTF8.GetString(((NuxPdf.Objects.PdfStream)file.GetDict("EF")!.Get("F")!).Decode()))));
+        },
+        ["ABookmarkForEachFile"] = run =>
         {
             var pdf = run.Open("merged-with-bookmarks.pdf");
             Equal(2 + 3, pdf.Pages.Count, "the two pages of chapters.pdf and the three of a.pdf, which has no bookmarks");
-            Equal("Chapter 1 [Section 1.1], Chapter 2", string.Join(", ", pdf.Outline.Items.Select(item => item.Title + (item.Children.Count > 0 ? $" [{item.Children[0].Title}]" : ""))));
-            True(ReferenceEquals(pdf.Pages[1], pdf.Outline.Items[1].Page), "a bookmark leads to the copy of its page");
+            Equal("chapters [Chapter 1, Chapter 2], a []", string.Join(", ", pdf.Outline.Items.Select(item => $"{item.Title} [{string.Join(", ", item.Children.Select(child => child.Title))}]")));
+            True(ReferenceEquals(pdf.Pages[0], pdf.Outline.Items[0].Page) && ReferenceEquals(pdf.Pages[1], pdf.Outline.Items[0].Children[1].Page) && ReferenceEquals(pdf.Pages[2], pdf.Outline.Items[1].Page), "each leads to the copy of its page");
         },
         ["AddANewPage"] = run =>
         {
@@ -1362,6 +1384,14 @@ public static class GuideTests
         {
             True(run.Bytes("agreement-signed-by-both.pdf").AsSpan().StartsWith(run.Bytes("agreement.pdf")), "the file that was signed is not changed");
             Equal("valid part, valid whole", SignedAs(run, "agreement-signed-by-both.pdf", "Anna Example, Ben Example"));
+        },
+        ["SignInFieldsWithATimeStamp"] = run =>
+        {
+            Equal("valid part, valid whole", SignedAs(run, "lease-2.pdf", "Anna Example, Ben Example"));
+            var before = run.Open("lease.pdf").Form!;
+            Equal("start Text, landlord Signature, tenant Signature", string.Join(", ", before.Fields.Select(field => field.Name + " " + field.Type)));
+            Equal((false, false, true), (before["start"].IsReadOnly, run.Open("lease-1.pdf").Form!["start"].IsReadOnly, run.Open("lease-2.pdf").Form!["start"].IsReadOnly), "the start can be changed until Ben has signed");
+            Equal(2, TimeStampTests.StampsIn(run.Bytes("lease-2.pdf")), "time stamps");
         },
         ["AWrongPassword"] = run => Equal("That is not the password.\n", run.Printed["AWrongPassword"]),
         ["MergeAProtectedFile"] = run =>
@@ -1638,8 +1668,8 @@ public static class GuideTests
             Equal(1 + 3 + 1, pdf.Pages.Count, "the cover, the three pages of a.pdf and the first of b.pdf");
             Equal("Board papers", pdf.Info.Title);
             Equal("en-US", pdf.Language);
-            True(pdf.Catalog.GetDict("StructTreeRoot") is null && pdf.Catalog.Get("Outlines") is null,
-                "the page says imported pages lose their tags and their bookmarks. When that changes, change the page.");
+            Equal("Board papers, March 2027", string.Join(", ", pdf.Outline.Items.Select(item => item.Title)), "the bookmarks come along:");
+            True(pdf.Catalog.GetDict("StructTreeRoot") is not null, "the page says imported pages keep their tags. When that changes, change the page.");
         },
         ["APictureAndAFontOfYourOwn"] = run =>
         {

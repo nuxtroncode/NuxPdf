@@ -801,7 +801,12 @@ public sealed class Document
         var rc = new RenderContext { Pdf = pdf, Tagged = tagged, KnownPages = landed, CutLines = cutLines, KeptPieces = kept, LeftOut = leftOut };
         // Only for this render: what is drawn on the document afterwards is listed in its own warnings alone.
         using var listed = pdf.ListTextWarnings((kind, message) => rc.Warnings.Add(new LayoutWarning(
-            kind == PdfWarningKind.RightToLeftText ? LayoutWarningKind.RightToLeftText : LayoutWarningKind.MissingCharacter, message, rc.PageNumber, null)));
+            kind switch
+            {
+                PdfWarningKind.ScriptNotSupported => LayoutWarningKind.ScriptNotSupported,
+                PdfWarningKind.FontWeightNotDrawn => LayoutWarningKind.FontWeightNotDrawn,
+                _ => LayoutWarningKind.MissingCharacter,
+            }, message, rc.PageNumber, null)));
         if (notInALanguage)
             rc.Warnings.Add(new LayoutWarning(LayoutWarningKind.NoHyphenation,
                 $"No text is in a language that {nameof(Hyphenation)} has patterns for, so no word was divided: the patterns are for {string.Join(" and ", Hyphenation.Where(patterns => patterns != null).Select(patterns => $"\"{patterns.Language}\"").Distinct())}, and the document has {(string.IsNullOrEmpty(Language) ? "no language" : $"the language \"{PdfForm.Cut(Language)}\"")}. Set {nameof(Language)}, or add the patterns of that language: the package NuxPdf.Hyphenation has those of some.", 1, null));
@@ -922,12 +927,13 @@ public sealed class Document
             rc.Warnings.AddRange(others[next..]);
         }
         if (saves)
-            // The save finds the pictures made. Each warning goes behind those of its page.
+        {
+            // The save finds the pictures and the fonts made. Each warning goes behind those of its page.
+            void Behind(LayoutWarning late) => rc.Warnings.Insert(rc.Warnings.FindLastIndex(warning => warning.PageNumber <= late.PageNumber) + 1, late);
             foreach (var (image, page, message) in pdf.MakeImagesSmaller().NotRead)
-            {
-                int behind = rc.Warnings.FindLastIndex(warning => warning.PageNumber <= page) + 1;
-                rc.Warnings.Insert(behind, new LayoutWarning(LayoutWarningKind.ImageIncomplete, message, page, rc.Images.GetValueOrDefault(image)));
-            }
+                Behind(new LayoutWarning(LayoutWarningKind.ImageIncomplete, message, page, rc.Images.GetValueOrDefault(image)));
+            foreach (var (_, page, message) in pdf.GlyphsLeftAsStored()) Behind(new LayoutWarning(LayoutWarningKind.FontWeightNotDrawn, message, page, null));
+        }
         if (rc.Warnings.Count > 0) warnings = rc.Warnings.AsReadOnly();
         // What was handed out so far went to the layout: the program has not had the document yet.
         pdf.HandedOut = false;

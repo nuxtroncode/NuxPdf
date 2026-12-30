@@ -200,7 +200,7 @@ public static class AttachFileTests
     {
         var pdf = Made(PdfALevel.A2u);
         pdf.AttachFile("a.txt", []);
-        Assert.EndsWith("This is in the way:\n1. The document has 1 attached file, and PDF/A-2 takes only files that are PDF/A themselves, which NuxPdf does not check. Use PdfALevel.A3u, which takes any.",
+        Assert.EndsWith("This is in the way:\n1. The document has 1 attached file, and PDF/A-2 takes only files that are PDF/A themselves, which NuxPdf does not check. Use PdfALevel.A3u, which takes any, or import without PdfImportOptions.AttachedFiles where they came with pages.",
             Assert.Throws<InvalidOperationException>(() => pdf.ToArray()).Message);
         pdf.AttachFile("b.txt", []);
         Assert.Contains(" has 2 attached files,", Assert.Throws<InvalidOperationException>(() => pdf.ToArray()).Message);

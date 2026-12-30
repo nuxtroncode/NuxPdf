@@ -54,8 +54,11 @@ public static class ImportedTagNumberTests
     private static List<string> Numbers(PdfDocument saved)
     {
         var parents = new Dictionary<int, PdfObject>();
-        if (saved.Catalog.GetDict("StructTreeRoot")?.GetDict("ParentTree")?.GetArray("Nums") is { } nums)
-            for (int i = 0; i < nums.Count; i += 2) parents.Add((int)nums.Number(i), nums[i + 1].Resolve());
+        // The numbers of the pages that were imported into a file are in a part of the tree of their own.
+        var tree = saved.Catalog.GetDict("StructTreeRoot")?.GetDict("ParentTree");
+        foreach (var node in new[] { tree }.Concat(tree?.GetArray("Kids")?.Items.Select(kid => kid.Resolve() as PdfDictionary) ?? []))
+            if (node?.GetArray("Nums") is { } nums)
+                for (int i = 0; i < nums.Count; i += 2) parents.Add((int)nums.Number(i), nums[i + 1].Resolve());
         bool tagged = saved.Catalog.ContainsKey("StructTreeRoot");
         var found = new List<string>();
         var used = new HashSet<int>();
@@ -153,16 +156,18 @@ public static class ImportedTagNumberTests
         Equal("", string.Join(", ", Numbers(PdfDocument.Open(target.ToArray()))));
     }
 
-    /// <summary>The tags of a file that pages are imported into, before and after, lead to its own links and to nothing else.</summary>
+    /// <summary>The tags of a file that pages are imported into, before and after, lead to its own links. Those of the imported pages have numbers after them.</summary>
     [Theory, InlineData(false), InlineData(true)]
     public static void TheTagsOfAFileStayItsOwn(bool raw)
     {
         var target = Letter(3);
         string before = Of(target);
         target.ImportPages(raw ? PdfDocument.Open(Tagged()) : Letter(3));
-        Equal(before + (raw ? ", " + Private : ""), Of(target));
+        string both = Of(target);
+        if (raw) Equal(before + ", " + Private, both); else foreach (string own in before.Split(", ")) Assert.Contains(own, both.Split(", "));
+        Equal(raw ? before.Split(", ").Length + 1 : 2 * before.Split(", ").Length, both.Split(", ").Length, both);
         // Saved again it is the same.
-        Equal(before + (raw ? ", " + Private : ""), Of(RoundTrip(target)));
+        Equal(both, Of(RoundTrip(target)));
         // And with the pages gone.
         while (target.Pages.Count > 3) target.RemovePage(3);
         Equal(before, Of(target));

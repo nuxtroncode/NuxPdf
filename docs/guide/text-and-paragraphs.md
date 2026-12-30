@@ -1064,9 +1064,9 @@ borders, tables with spans and borders, images, footnotes, links and bookmarks. 
 ## Not supported
 
 - Text written from right to left, such as Hebrew and Arabic. It is drawn from left to right, so it reads
-  backwards, and `doc.Warnings` has a warning of the kind `RightToLeftText`: see
-  [Fonts](fonts.md#text-written-from-right-to-left).
-- Scripts that need shaping, such as Arabic and the Indic scripts.
+  backwards: see [Fonts](fonts.md#text-written-from-right-to-left).
+- Scripts whose letters have to be put together, such as Arabic, Hindi and Tamil. For each of these scripts, and for those written from right to
+  left, `doc.Warnings` has a warning of the kind `ScriptNotSupported`: see [Languages](fonts.md#languages).
 - Ligatures.
 - Patterns for hyphenation in NuxPdf itself: [a package beside it](#divide-words-at-the-end-of-a-line) has them for some languages. Words that change where they are divided,
   as "Schiffahrt" did in the old German spelling, are divided without the change.

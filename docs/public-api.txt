@@ -55,6 +55,7 @@ NuxPdf.Layout.BlockContainer.AddQrCode(string text, double? width = null, string
 NuxPdf.Layout.BlockContainer.AddQrCode(string text, double? width, string? altText, QrErrorCorrection errorCorrection): QrCodeBlock
 NuxPdf.Layout.BlockContainer.AddRadioButton(string name, string value, string? label = null): RadioButton
 NuxPdf.Layout.BlockContainer.AddSideBySide(): SideBySide
+NuxPdf.Layout.BlockContainer.AddSignatureField(string name, string? label = null): SignatureField
 NuxPdf.Layout.BlockContainer.AddSpacer(double height): Spacer
 NuxPdf.Layout.BlockContainer.AddTable(): Table
 NuxPdf.Layout.BlockContainer.AddTable<T>(CultureInfo culture): Table<T>
@@ -227,6 +228,7 @@ NuxPdf.Layout.LayoutWarningKind.ColumnWithoutRoom = 6
 NuxPdf.Layout.LayoutWarningKind.ContentClipped = 0
 NuxPdf.Layout.LayoutWarningKind.DuplicateBookmark = 7
 NuxPdf.Layout.LayoutWarningKind.DuplicateFieldName = 13
+NuxPdf.Layout.LayoutWarningKind.FontWeightNotDrawn = 22
 NuxPdf.Layout.LayoutWarningKind.FootnoteOnLaterPage = 14
 NuxPdf.Layout.LayoutWarningKind.Gs1ContentAsText = 21
 NuxPdf.Layout.LayoutWarningKind.HeaderOrFooterTooTall = 5
@@ -236,8 +238,8 @@ NuxPdf.Layout.LayoutWarningKind.MarkdownLeftOut = 19
 NuxPdf.Layout.LayoutWarningKind.MissingBookmark = 8
 NuxPdf.Layout.LayoutWarningKind.MissingCharacter = 3
 NuxPdf.Layout.LayoutWarningKind.NoHyphenation = 20
-NuxPdf.Layout.LayoutWarningKind.RightToLeftText = 9
 NuxPdf.Layout.LayoutWarningKind.RowTallerThanPage = 1
+NuxPdf.Layout.LayoutWarningKind.ScriptNotSupported = 9
 NuxPdf.Layout.LayoutWarningKind.SpanTallerThanPage = 2
 NuxPdf.Layout.LayoutWarningKind.TableMadeNarrower = 4
 NuxPdf.Layout.LayoutWarningKind.TextFrameTooSmall = 10
@@ -400,6 +402,10 @@ NuxPdf.Layout.SideBySide.SpaceAfter: double { get; set; }
 NuxPdf.Layout.SideBySide.SpaceBefore: double { get; set; }
 NuxPdf.Layout.SideBySide.new()
 NuxPdf.Layout.SideBySide: sealed class : Block, in NuxPdf
+NuxPdf.Layout.SignatureField.Height: double { get; set; }
+NuxPdf.Layout.SignatureField.LocksForm: bool { get; set; }
+NuxPdf.Layout.SignatureField.new(string name)
+NuxPdf.Layout.SignatureField: sealed class : FormField, in NuxPdf
 NuxPdf.Layout.Spacer.Height: double { get; set; }
 NuxPdf.Layout.Spacer.new(double height)
 NuxPdf.Layout.Spacer: sealed class : Block, in NuxPdf
@@ -664,11 +670,13 @@ NuxPdf.PdfDocument.Catalog: PdfDictionary { get; } [Experimental NUXPDF001]
 NuxPdf.PdfDocument.CompressObjects: bool { get; set; }
 NuxPdf.PdfDocument.Dispose(): void
 NuxPdf.PdfDocument.Form: PdfForm? { get; }
+NuxPdf.PdfDocument.ImportPages(PdfDocument source, PdfImportOptions options, int start = 0, int count = -1): IReadOnlyList<PdfPage>
 NuxPdf.PdfDocument.ImportPages(PdfDocument source, int start = 0, int count = -1): IReadOnlyList<PdfPage>
 NuxPdf.PdfDocument.Info: PdfDocumentInfo { get; }
 NuxPdf.PdfDocument.InsertPage(int index, PageSize size): PdfPage
 NuxPdf.PdfDocument.Language: string? { get; set; }
 NuxPdf.PdfDocument.MaxImageResolution: double? { get; set; }
+NuxPdf.PdfDocument.Merge(PdfImportOptions options, params PdfDocument[] documents): static PdfDocument
 NuxPdf.PdfDocument.Merge(params PdfDocument[] documents): static PdfDocument
 NuxPdf.PdfDocument.MovePage(int from, int to): void
 NuxPdf.PdfDocument.Open(Stream stream, PdfOpenOptions options): static PdfDocument
@@ -863,6 +871,11 @@ NuxPdf.PdfImageOptions.MaxDecodedSize: long { get; init; }
 NuxPdf.PdfImageOptions.MaxPixels: long { get; init; }
 NuxPdf.PdfImageOptions.new()
 NuxPdf.PdfImageOptions: sealed class, in NuxPdf
+NuxPdf.PdfImportOptions.AttachedFiles: bool { get; init; }
+NuxPdf.PdfImportOptions.BookmarkTitle: string? { get; init; }
+NuxPdf.PdfImportOptions.Bookmarks: bool { get; init; }
+NuxPdf.PdfImportOptions.new()
+NuxPdf.PdfImportOptions: sealed class, in NuxPdf
 NuxPdf.PdfNotSupportedException.new(string message)
 NuxPdf.PdfNotSupportedException.new(string message, Exception inner)
 NuxPdf.PdfNotSupportedException: sealed class : PdfException, ISerializable, in NuxPdf
@@ -1011,6 +1024,7 @@ NuxPdf.PdfWarningKind.EntryLost = 25
 NuxPdf.PdfWarningKind.FieldNotDrawn = 22
 NuxPdf.PdfWarningKind.FieldValueCut = 20
 NuxPdf.PdfWarningKind.FieldValueNotAllowed = 23
+NuxPdf.PdfWarningKind.FontWeightNotDrawn = 32
 NuxPdf.PdfWarningKind.Gs1ContentAsText = 31
 NuxPdf.PdfWarningKind.HeaderMisplaced = 0
 NuxPdf.PdfWarningKind.ImageIncomplete = 30
@@ -1024,10 +1038,11 @@ NuxPdf.PdfWarningKind.OutlineRepaired = 12
 NuxPdf.PdfWarningKind.PageRotationAssumed = 10
 NuxPdf.PdfWarningKind.PageSizeAssumed = 9
 NuxPdf.PdfWarningKind.PageTreeNodeSkipped = 8
-NuxPdf.PdfWarningKind.RightToLeftText = 21
+NuxPdf.PdfWarningKind.ScriptNotSupported = 21
 NuxPdf.PdfWarningKind.SignatureBroken = 29
 NuxPdf.PdfWarningKind.StreamLengthRepaired = 6
 NuxPdf.PdfWarningKind.StreamNotDecoded = 7
+NuxPdf.PdfWarningKind.TagsIncomplete = 33
 NuxPdf.PdfWarningKind.TrailerRepaired = 2
 NuxPdf.PdfWarningKind.UsageRightsRemoved = 19
 NuxPdf.PdfWarningKind.WarningsOmitted = 14
@@ -1053,6 +1068,7 @@ NuxPdf.Signing.PdfSigner.Reason: string? { get; set; }
 NuxPdf.Signing.PdfSigner.Sign(byte[] pdf): byte[]
 NuxPdf.Signing.PdfSigner.Sign(string path, string signedPath): void
 NuxPdf.Signing.PdfSigner.SignAsync(byte[] pdf, CancellationToken cancellationToken = default): Task<byte[]>
+NuxPdf.Signing.PdfSigner.TimeStamp: Func<ReadOnlyMemory<byte>, CancellationToken, Task<byte[]>>? { get; set; }
 NuxPdf.Signing.PdfSigner.new(X509Certificate2 certificate)
 NuxPdf.Signing.PdfSigner.new(X509Certificate2 certificate, Func<ReadOnlyMemory<byte>, CancellationToken, Task<byte[]>> signHash)
 NuxPdf.Signing.PdfSigner: sealed class, in NuxPdf.Signing

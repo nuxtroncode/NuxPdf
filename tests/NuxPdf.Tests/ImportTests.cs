@@ -980,7 +980,7 @@ public static class ImportTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public static void NamedDestinationsAreNotCopiedSoALinkThatNamesOneKeepsTheNameOnEveryCopy(bool opened)
+    public static void ALinkToANameLeadsToTheCopyOfItsPageAndTheNamesStayBehind(bool opened)
     {
         var made = new PdfDocument();
         var first = made.AddPage();
@@ -1009,11 +1009,9 @@ public static class ImportTests
         var copies = back.Pages.Select(AnnotationsOf).ToList();
         for (int i = 0; i < 2; i++)
         {
-            // The links are still there, each with the name it had, which no table of the target explains.
-            Equal(3, copies[i].Count);
-            Equal("old-style", (copies[i][0].Get("Dest") as PdfName)?.Value);
-            Equal("to-first", (copies[i][1].Get("Dest") as PdfString)?.ToText());
-            Equal("to-second", (copies[i][2].GetDict("A")!.Get("D") as PdfString)?.ToText());
+            // Since NUXPDF-253 a link by name is as one that names the page itself: it leads to the copy, and goes when its page did not come.
+            Equal(2, copies[i].Count);
+            foreach (var link in copies[i]) True(link.GetArray("Dest") is { Count: 2 } place && ReferenceEquals(place[0], back.Pages[i].Dictionary), "the link leads to its own copy of the page");
             foreach (var link in copies[i]) Equal(i, PageThatLists(back, link), "the link is on page");
         }
     }

@@ -11,7 +11,7 @@ namespace NuxPdf;
 /// <remarks>
 /// <para>The methods named Open and OpenAsync of <see cref="PdfDocument"/> throw it when the file does not open with the
 /// password. Ask for the password again.</para>
-/// <para>The Save methods, <see cref="PdfDocument.ToArray"/>, <see cref="PdfDocument.ImportPages"/> and
+/// <para>The Save methods, <see cref="PdfDocument.ToArray"/>, <see cref="PdfDocument.ImportPages(PdfDocument, int, int)"/> and
 /// <see cref="PdfDocument.Merge(PdfDocument[])"/> throw it when the file did open, with its user password or with none,
 /// and the owner password is needed. <see cref="PdfSecurity.HasOwnerAccess"/> is false for such a document, so a
 /// program can ask as soon as it has opened the file. A form that the file permits to fill in is saved without it,
@@ -88,7 +88,7 @@ public enum PdfEncryptionAlgorithm
 /// called.</para>
 /// <para>Protection belongs to the document that is saved, never to pages. A document that received pages of a
 /// protected file that its own protection does not cover is not saved until <see cref="Encrypt"/> or
-/// <see cref="RemoveEncryption"/> is called: see <see cref="PdfDocument.ImportPages"/>.</para>
+/// <see cref="RemoveEncryption"/> is called: see <see cref="PdfDocument.ImportPages(PdfDocument, int, int)"/>.</para>
 /// <para>The permissions are a request to viewers. NuxPdf enforces none of them: it only refuses to copy the
 /// pages of a document that was opened without its owner password, and to save one, with one exception.</para>
 /// <para><b>Filling in a form without the owner password.</b> Many forms are published so that everybody can

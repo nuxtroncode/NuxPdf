@@ -326,6 +326,16 @@ public abstract class PdfFontFace
     /// <summary>Whether the face has a glyph for a mark that stands beside the character drawn before it, and not on it.</summary>
     internal virtual bool PlacesBeside(int mark) => false;
 
+    /// <summary>Whether a mark lies in the same place as a part of the letter it is drawn after, or null where the face cannot tell. The boxes of the two are compared.</summary>
+    internal virtual bool? MarkMeets(int letter, int mark) => null;
+
+    /// <summary>Whether the file of this face has its bold one too, as a font with all weights in one file has.</summary>
+    internal virtual bool HasBoldInFile => false;
+    /// <summary>That bold face, made when it is first asked for; this face where there is none.</summary>
+    internal virtual PdfFontFace BoldInFile => this;
+    /// <summary>Why the font is drawn in the weight its outlines are stored in, where that is not what was wanted; or null.</summary>
+    internal virtual string? WeightProblem => null;
+
     /// <summary>Whether the face has a glyph for every printable ASCII character, so that a text of ASCII alone lacks nothing.</summary>
     internal virtual bool HasAscii => false;
 
@@ -362,7 +372,19 @@ internal abstract class FaceSource
     public sealed class Given(PdfFontFace face) : FaceSource
     {
         public override PdfFontFace Face => face;
+        public override bool HasBold => face.HasBoldInFile;
     }
+
+    /// <summary>The bold face in the file of another one, for a font with all weights in one file.</summary>
+    public sealed class BoldOf(FaceSource regular) : FaceSource
+    {
+        public override PdfFontFace Face => regular.Face.BoldInFile;
+    }
+
+    /// <summary>Whether the file of the face has the bold one too, known without loading it.</summary>
+    public virtual bool HasBold => false;
+    /// <summary>The bold face in the same file, or null.</summary>
+    public FaceSource? Bold => HasBold ? new BoldOf(this) : null;
 }
 
 /// <summary>Per-document state of a font face: its resource and the text encoder.</summary>
@@ -402,6 +424,10 @@ internal abstract class FontBinding
     /// default appearance of a form field, by which a viewer draws the field anew when its value is edited.
     /// </summary>
     public bool ForTyping { get; set; }
+    /// <summary>How many glyphs of a font with all weights in one file are saved as they are stored, as what the file has for their weight cannot be read. The outlines are made for it.</summary>
+    public virtual int LeftAsStored => 0;
+    /// <summary>The page the font was first used on.</summary>
+    public PdfPage? FirstOn { get; set; }
 }
 
 /// <summary>A font face at a specific size. It does not change after it is made, so documents and threads can share one.</summary>
@@ -476,7 +502,7 @@ public sealed class PdfFont
         ArgumentNullException.ThrowIfNull(faces);
         foreach (var face in faces) ArgumentNullException.ThrowIfNull(face, nameof(faces));
         return faces.Length == 0 ? this
-            : new PdfFont(this, Line, [.. Fallback ?? [], .. faces.Select(face => new PdfFontFamily(face))], Fallback is null ? SyntheticBold : _with!.Bold, Fallback is null ? SyntheticItalic : _with!.Italic);
+            : new PdfFont(this, Line, [.. Fallback ?? [], .. faces.Select(PdfFontFamily.OfFace)], Fallback is null ? SyntheticBold : _with!.Bold, Fallback is null ? SyntheticItalic : _with!.Italic);
     }
 
     /// <summary>The same font at another size.</summary>

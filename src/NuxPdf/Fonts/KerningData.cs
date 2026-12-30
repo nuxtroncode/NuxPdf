@@ -30,8 +30,9 @@ internal sealed class KerningData
     /// <param name="FirstClasses">Format 2: where the classes of the first glyphs start in the file.</param>
     /// <param name="SecondClasses">Format 2: where the classes of the second glyphs start in the file.</param>
     /// <param name="ValueSize">The bytes of the two values of one pair.</param>
+    /// <param name="ChangeAt">Where in the first value the place of what the weight changes in it is; -1 for none.</param>
     /// <param name="AdvanceAt">Where in the first value the change of the advance width is.</param>
-    private readonly record struct PairSubtable(int At, int Format, int Coverage, int First, int Second, int FirstClasses, int SecondClasses, int ValueSize, int AdvanceAt);
+    private readonly record struct PairSubtable(int At, int Format, int Coverage, int First, int Second, int FirstClasses, int SecondClasses, int ValueSize, int AdvanceAt, int ChangeAt);
 
     private static readonly PairSubtable[][] NoLookups = [];
 
@@ -42,6 +43,8 @@ internal sealed class KerningData
     internal const int MostSubtables = 1024;
 
     private readonly byte[] _d;
+    private readonly FontVariations? _weight;
+    private readonly int _gposEnd;
     private readonly PairSubtable[][] _lookups = NoLookups;
     // The pairs of a legacy table in ascending order, the first glyph in the upper 16 bits, and the value of each. They
     // are searched in halves: a font can choose its pairs so that a hash table has all of them in one place.
@@ -63,10 +66,13 @@ internal sealed class KerningData
     /// <param name="data">The font file.</param>
     /// <param name="gpos">Where the GPOS table is in the file, if the font has one.</param>
     /// <param name="kern">Where the kern table is in the file, if the font has one. It is read only when GPOS has no kerning.</param>
+    /// <param name="weight">What the weight the font is drawn in changes, or null.</param>
     /// <exception cref="PdfNotSupportedException">A kerning table is damaged.</exception>
-    public KerningData(byte[] data, (int Offset, int Length)? gpos, (int Offset, int Length)? kern)
+    public KerningData(byte[] data, (int Offset, int Length)? gpos, (int Offset, int Length)? kern, FontVariations? weight = null)
     {
         _d = data;
+        _weight = weight;
+        _gposEnd = gpos is { } end ? end.Offset + end.Length : 0;
         if (gpos is { } g) _lookups = ReadGpos(data.AsSpan(g.Offset, g.Length), g.Offset);
         if (_lookups.Length == 0 && kern is { } k)
         {
@@ -135,7 +141,7 @@ internal sealed class KerningData
                     continue;
                 }
                 int c1 = ClassOf(st.FirstClasses, left), c2 = ClassOf(st.SecondClasses, right);
-                if (c1 < st.First && c2 < st.Second) total += S16(st.At + 16 + (c1 * st.Second + c2) * st.ValueSize + st.AdvanceAt);
+                if (c1 < st.First && c2 < st.Second) total += ValueAt(st, st.At + 16 + (c1 * st.Second + c2) * st.ValueSize, st.At);
                 break;
             }
         }
@@ -204,12 +210,22 @@ internal sealed class KerningData
         while (low <= high)
         {
             int middle = (low + high) / 2, record = at + 2 + middle * size, found = U16(record);
-            if (found == second) return S16(record + 2 + st.AdvanceAt);
+            if (found == second) return ValueAt(st, record + 2, at);
             if (found < second) low = middle + 1; else high = middle - 1;
         }
         return null;
     }
 
+    /// <summary>The change of the width in a value record, with what the weight of the font adds to it. Its place is counted from the set or the subtable the record is in.</summary>
+    private int ValueAt(in PairSubtable st, int record, int parent)
+    {
+        int value = S16(record + st.AdvanceAt);
+        if (_weight is null || st.ChangeAt < 0 || U16(record + st.ChangeAt) is not (> 0 and var place)) return value;
+        int at = parent + place;
+        return at + 6 > _gposEnd || U16(at + 4) != 0x8000 ? value : value + _weight.Layout(U16(at), U16(at + 2));
+    }
+
+    private static int ChangeOffset(int format) => (format & 0x40) == 0 ? -1 : 2 * System.Numerics.BitOperations.PopCount((uint)(format & 0x3F));
     private static int ValueSize(int format) => 2 * System.Numerics.BitOperations.PopCount((uint)format);
     private static int AdvanceOffset(int format) => 2 * System.Numerics.BitOperations.PopCount((uint)(format & 0x3));
 
@@ -315,7 +331,7 @@ internal sealed class KerningData
                 long set = sub + table.U16(sub + 10 + i * 2);
                 table.Holds(set + 2, table.U16(set), 2 + valueSize, "kerning pairs");
             }
-            return new PairSubtable(tableAt + (int)sub, 1, tableAt + (int)coverage, sets, 0, 0, 0, valueSize, advanceAt);
+            return new PairSubtable(tableAt + (int)sub, 1, tableAt + (int)coverage, sets, 0, 0, 0, valueSize, advanceAt, ChangeOffset(valueFormat1));
         }
         if (format == 2)
         {
@@ -328,7 +344,7 @@ internal sealed class KerningData
             if (sub + 16 > table.Length || (long)first * second > (table.Length - (sub + 16)) / valueSize)
                 throw table.Damaged($"a kerning subtable claims {FontTable.Number(first)} by {FontTable.Number(second)} classes of glyphs with {valueSize} bytes for each pair of classes, " +
                     $"{FontTable.Number((long)first * second * valueSize)} bytes, and the table is {FontTable.Number(table.Length)} bytes long.");
-            return new PairSubtable(tableAt + (int)sub, 2, tableAt + (int)coverage, first, second, tableAt + (int)firstClasses, tableAt + (int)secondClasses, valueSize, advanceAt);
+            return new PairSubtable(tableAt + (int)sub, 2, tableAt + (int)coverage, first, second, tableAt + (int)firstClasses, tableAt + (int)secondClasses, valueSize, advanceAt, ChangeOffset(valueFormat1));
         }
         return null;
     }

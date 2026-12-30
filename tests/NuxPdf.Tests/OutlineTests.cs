@@ -976,16 +976,16 @@ public static partial class OutlineTests
     }
 
     [Fact]
-    public static void ABookmarkFollowsItsPageWhenThePageIsMovedAndImportedPagesBringNoBookmarks()
+    public static void ABookmarkFollowsItsPageWhenThePageIsMovedAndImportedPagesBringTheirOwn()
     {
         var doc = PdfDocument.Open(File(Top(new B("One", To(1)), new B("Three", To(3)))));
         var third = doc.Outline.Items[1].Page;
         doc.MovePage(2, 0);
         True(ReferenceEquals(third, doc.Outline.Items[1].Page) && ReferenceEquals(third, doc.Pages[0]), "the bookmark leads to the page it led to");
         var copies = doc.ImportPages(PdfDocument.Open(File(Top(new B("Of the source", To(1))))));
-        Equal("One@2, Three@1", Shown(doc.Outline.Items));
-        Equal("One@2, Three@1", new Saved(doc).Tree);
-        Equal(0, PdfDocument.Merge(doc, PdfDocument.Open(File(Top(Three())))).Outline.Items.Count, "bookmarks of a merged document:");
+        // Since NUXPDF-253 the bookmarks of the source follow those that are there.
+        Equal("One@2, Three@1, Of the source@4", Shown(doc.Outline.Items));
+        Equal("One@2, Three@1, Of the source@4", new Saved(doc).Tree);
 
         // A bookmark leads to a page of its own document. The message says how to get one.
         var other = new PdfDocument().AddPage();
@@ -995,8 +995,8 @@ public static partial class OutlineTests
         Assert.Throws<ArgumentException>(() => doc.Outline.Items[0].Add("Wrong", other));
         Assert.Throws<ArgumentException>(() => doc.Outline.Items[0].Page = other);
         doc.Outline.Add("Copy", copies[0]);
-        Equal("One@2, Three@1, Copy@4", Shown(doc.Outline.Items));
-        Equal("One@2, Three@1, Copy@4", new Saved(doc).Tree);
+        Equal("One@2, Three@1, Of the source@4, Copy@4", Shown(doc.Outline.Items));
+        Equal("One@2, Three@1, Of the source@4, Copy@4", new Saved(doc).Tree);
     }
 
     [Fact]

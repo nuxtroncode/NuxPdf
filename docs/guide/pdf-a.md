@@ -308,5 +308,7 @@ description of them, without which a validator refuses the file. An opened docum
 - A font file whose own tables disagree about the widths of its letters is not noticed. A validator names rule 6.2.11.5 then. Such fonts are rare.
 - It does not list, read or take out the files that are attached to a PDF, except all of them: see
   [Before you pass a file on](existing-pdfs.md#before-you-pass-a-file-on).
-- `ImportPages` and `Merge` leave attached files behind, with a warning.
+- `ImportPages` and `Merge` leave attached files behind, with a warning, unless you ask for them: see [What is attached to a file](existing-pdfs.md#what-is-attached-to-a-file).
+- Merged electronic invoices are no electronic invoice, also with their XML attached: a file can have one, and a program that reads it books the first and misses the
+  others. Keep each invoice as a file of its own, or attach the whole files to a new document with `AttachFile`.
 - Whether the licence of a font allows you to put it into a file is for you to look up.

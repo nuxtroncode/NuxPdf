@@ -178,7 +178,9 @@ public static class OtherDocumentTests
             .Order(StringComparer.Ordinal);
         Assert.Equal([
             "PdfDocument.ImportPages",              // copies the pages of another document
+            "PdfDocument.ImportPages",              // with a say in what comes along
             "PdfDocument.Merge",                    // the same
+            "PdfDocument.Merge",
             "PdfGraphics.BeginMarkedContent",
             "PdfGraphics.DrawPage",                 // copies what the page is drawn with: PlacedPageTests
             "PdfGraphics.DrawPage",

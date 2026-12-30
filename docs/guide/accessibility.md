@@ -79,7 +79,7 @@ message names everything at once, for both standards, each with the first page t
 | A link made with `page.AddLink`; a tag the standard does not have, or a part of a table or list outside of one; a figure without a description | Yes |
 | Text in a standard font such as Helvetica; a character the font lacks | Yes |
 | Protection without `PdfPermissions.ExtractForAccessibility` | Yes |
-| A file that was opened, pages imported from another document, low-level objects that were asked for | In part. NuxPdf does not check them |
+| A file that was opened, pages imported from one or from a document without tags, low-level objects that were asked for | In part. NuxPdf does not check them |
 
 And this is left to you. No program tells you of it:
 
@@ -94,8 +94,23 @@ And this is left to you. No program tells you of it:
 | Decoration is decoration | Headers, footers and lines are | A notice that is only in a header is not read, but in that of the first page it is |
 | Links say where they lead | The address is the description | Texts such as "click here" |
 
-`PdfDocument.Merge` keeps the setting where all documents have it, and the result is refused, as the tags of the pages do not come along: make one `Document`
-of all, or save the merged file without it. A file that is saved as PDF/UA can be [signed](signing.md) afterwards and stays PDF/UA.
+`PdfDocument.Merge` keeps the setting where all documents have it: give the merged file a title, and it is PDF/UA too. Pages of a file that was opened are refused. A file that is saved as PDF/UA can be [signed](signing.md) afterwards and stays PDF/UA.
+
+## Merge accessible documents
+
+`PdfDocument.Merge` and `ImportPages` bring the tags of the pages along, also from files that another program tagged. The parts follow one another, each with the tags it had
+and in its own language. Three things to look at:
+
+- **A part without tags.** `Warnings` then has one of the kind `TagsIncomplete`, and a file made with `Merge` does not say that all of it is tagged. Tag every part.
+- **The title and the language** of the whole. Set `Info.Title`. `Merge` sets `Language` where all parts have the same.
+- **Pages taken out of a document.** Of a table that goes over two pages, the second page comes without the header row, which is on the first. And the first heading that is left can be
+  one of level 2. A tag that also holds something on a page that stays behind comes without its words, such as the description of a picture or the summary of
+  a table: they can tell what is on that page.
+- **Marks with very high numbers.** The list of the tags of a page is as long as the highest number of a mark on it. NuxPdf fills up such lists with at most 4,000,000 empty places in one
+  document, except where the file has them itself. Tags beyond that stay behind, and `Warnings` says so.
+
+What you draw on an imported page that has tags is decoration, such as a page number or a stamp, and is not read aloud. To have it read, use the
+`Structure` of the merged document, as on a page of your own. The tags of a file can lead to one another (`/Ref`), and these links are not kept.
 
 ## What NuxPdf does
 
@@ -231,6 +246,4 @@ checked the new file, say it again as above. A program that calls `AddMetadata` 
   whose `Structure` you have used is saved with tags, even when nothing in it got one. The element has to
   come from the `Structure` of the document you draw on: one of another document throws
   `ArgumentException`. Elements can be in one another 500 deep.
-- Tags of pages imported from another PDF are not carried over, nor are those of the links and form fields on them. The
-  document that receives the pages keeps its own tags as they are. What you draw on such a page with
-  `g.BeginMarkedContent` gets its tag, and the text that was there stays without one.
+- Tags of pages imported from another PDF come along: see [Merge accessible documents](#merge-accessible-documents).

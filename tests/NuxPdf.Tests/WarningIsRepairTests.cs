@@ -32,11 +32,12 @@ public static class WarningIsRepairTests
         [PdfWarningKind.WarningsOmitted] = Answer.Either,
         [PdfWarningKind.MissingCharacter] = Answer.Note,
         [PdfWarningKind.AttachmentsNotImported] = Answer.Note,
+        [PdfWarningKind.TagsIncomplete] = Answer.Note,
         [PdfWarningKind.XfaFormNotRead] = Answer.Note,
         [PdfWarningKind.XfaFormRemoved] = Answer.Note,
         [PdfWarningKind.UsageRightsRemoved] = Answer.Note,
         [PdfWarningKind.FieldValueCut] = Answer.Note,
-        [PdfWarningKind.RightToLeftText] = Answer.Note,
+        [PdfWarningKind.ScriptNotSupported] = Answer.Note,
         [PdfWarningKind.FieldNotDrawn] = Answer.Note,
         [PdfWarningKind.FieldValueNotAllowed] = Answer.Note,
         [PdfWarningKind.AnnotationsNotDrawn] = Answer.Note,
@@ -47,6 +48,7 @@ public static class WarningIsRepairTests
         [PdfWarningKind.SignatureBroken] = Answer.Note,
         [PdfWarningKind.ImageIncomplete] = Answer.Note,
         [PdfWarningKind.Gs1ContentAsText] = Answer.Note,
+        [PdfWarningKind.FontWeightNotDrawn] = Answer.Note,
     };
 
     private const string Pages = "<</Type /Pages /Kids [3 0 R] /Count 1>>";
@@ -95,7 +97,15 @@ public static class WarningIsRepairTests
     private static readonly Dictionary<PdfWarningKind, Func<PdfDocument>> Notes = new()
     {
         [PdfWarningKind.MissingCharacter] = () => Drawn("漢"),
-        [PdfWarningKind.RightToLeftText] = () => { var doc = new PdfDocument(); doc.AddPage().Graphics.DrawString("שלום", new PdfFont(PdfFontFace.FromFile(Asset("DejaVuSans.ttf")), 10), PdfColor.Black, 10, 10); return doc; },
+        [PdfWarningKind.ScriptNotSupported] = () => { var doc = new PdfDocument(); doc.AddPage().Graphics.DrawString("שלום", new PdfFont(PdfFontFace.FromFile(Asset("DejaVuSans.ttf")), 10), PdfColor.Black, 10, 10); return doc; },
+        [PdfWarningKind.TagsIncomplete] = () =>
+        {
+            var (tagged, plain) = (new PdfDocument(), new PdfDocument());
+            tagged.AddPage();
+            _ = tagged.Structure;
+            plain.AddPage();
+            return PdfDocument.Merge(tagged, plain);
+        },
         [PdfWarningKind.AttachmentsNotImported] = () =>
         {
             var source = PdfDocument.Open(RawPdf.Build("/Root 1 0 R", "<</Type /Catalog /Pages 2 0 R /Names <</EmbeddedFiles <</Names [(a) <</Type /Filespec /F (a.txt) /EF <</F 4 0 R>>>>]>>>>>>", Pages, "<</Type /Page /Parent 2 0 R /MediaBox [0 0 9 9]>>", RawPdf.Stream("/Type /EmbeddedFile", "text"u8.ToArray())));
@@ -111,6 +121,7 @@ public static class WarningIsRepairTests
         [PdfWarningKind.AnnotationsNotDrawn] = () => { var doc = new PdfDocument(); doc.AddPage().Graphics.DrawPage(Form("/FT /Tx /V (filled in)").Pages[0], 0, 0, 100); return doc; },
         [PdfWarningKind.ChartIncomplete] = () => { var doc = new PdfDocument(); doc.AddPage().Graphics.DrawChart(NuxPdf.Layout.Chart.Pie(null, new[] { -1, 2 }, i => i, i => i), 0, 0, 200, 200); return doc; },
         [PdfWarningKind.Gs1ContentAsText] = () => { var doc = new PdfDocument(); doc.AddPage().Graphics.DrawQrCode("(10)A1234(21)5", 0, 0, 90); return doc; },
+        [PdfWarningKind.FontWeightNotDrawn] = () => { var doc = new PdfDocument(); doc.AddPage().Graphics.DrawString("AV", new PdfFont(PdfFontFace.FromBytes(VariableFont.With("gvar", _ => null)), 10), PdfColor.Black, 10, 10); return doc; },
         [PdfWarningKind.ImageIncomplete] = () =>
         {
             var doc = new PdfDocument { MaxImageResolution = 72 };

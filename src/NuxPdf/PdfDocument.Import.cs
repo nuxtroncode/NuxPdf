@@ -453,6 +453,7 @@ public sealed partial class PdfDocument
         {
             if (_known.TryGetValue(node.Dict, out var field)) return field;
             var parent = node.Parent is null ? null : TakeUp(node.Parent);
+            NoteSignature(node.Dict);
             _known[node.Dict] = field = new Field { Dict = node.Dict, Item = node.Item, Parent = parent, Index = node.Index, KidCount = node.KidCount, Order = node.Order, Listed = true, Cut = node.Cut };
             InOrder(_fields, field);
             InOrder(parent is null ? _roots : parent.Kids, field);
@@ -1238,6 +1239,9 @@ public sealed partial class PdfDocument
                 // Of what is no stream, a Type 3 font draws with resources.
                 var entry = key == "Resources" && d.ContainsKey("CharProcs") ? WhatIsUsed(given, d) : given;
                 if (key == "Resources" && d.ContainsKey("CharProcs")) Got(_cut, nd);
+                // A place that is given by its name is one of the source: the copy names the place itself (NUXPDF-253).
+                if (_stays is null && (key == "Dest" && d.GetName("Subtype") == "Link" || key == "D" && d.GetName("S") == "GoTo")
+                    && _source.PlaceNamed(given) is { } place) entry = place;
                 if (_stays is null) nd[key] = Copy(entry);
                 else if (WhatDraws(d, key, entry) is { } drawn) nd[key] = drawn;
             }
@@ -1247,7 +1251,7 @@ public sealed partial class PdfDocument
 
         /// <summary>
         /// Whether an entry is the number under which the tag tree of the source has the tag of what holds it (ISO 32000-1,
-        /// 14.7.4.4). Tags do not come along, and in the target the number is that of something else, or of nothing.
+        /// 14.7.4.4). In the target the number is that of something else, or of nothing: a save gives those whose tags came along new ones.
         /// </summary>
         private static bool IsTagNumber(PdfObject value)
         {
@@ -1461,6 +1465,7 @@ public sealed partial class PdfDocument
                 // Of a form that was read once, every field was walked: the ones it lists, and the ones met here before.
                 if (item.Resolve() is not PdfDictionary dict || (_form is null ? !_walked.Add(dict) : IsKnown(dict))) continue;
                 bool met = _known.TryGetValue(dict, out var field);
+                if (!met) NoteSignature(dict);
                 if (!met) _known[dict] = field = new Field { Dict = dict, Item = item, Order = _form is null ? 0 : _form.Nodes.Count + _unlisted++ };
                 field!.Parent = parent;
                 field.Index = index;

@@ -627,14 +627,14 @@ public static partial class DamagedFileTests
     public static void EveryKindOfWarningHasATestHere()
     {
         // A kind that is added gets a test with a damaged file, like the ones in this class, and is named there.
-        // MissingCharacter and RightToLeftText are about drawn text, not a damaged file: MissingCharacterTests and
-        // RightToLeftTextTests have their tests.
+        // MissingCharacter and ScriptNotSupported are about drawn text, not a damaged file: MissingCharacterTests and
+        // ScriptTests have their tests.
         // Nor is AttachmentsNotImported, which is about sound files: AttachmentImportTests has its tests. Nor AnnotationsNotDrawn: PlacedPageTests.
         // The two kinds of an XFA form are no damage either, nor is a field that was not drawn, or not in full: XfaFormTests,
-        // NamesTheFontLacksTests and CutFormValueTests have theirs, and a value the form does not allow: FieldOptionTests. Usage rights that a save took out are none: UsageRightsTests. Nor is a signature that a save broke: BrokenSignatureTests. Nor is a code drawn too small: QrCodeTests, or one with GS1 content as plain text: Gs1Tests. Nor a chart with names that have no room: ChartTests. Nor is a file that no longer says that it is PDF/A: PdfAMarkTests. Nor is a photo that was not made smaller, whose damage is its own: MaxImageResolutionTests.
+        // NamesTheFontLacksTests and CutFormValueTests have theirs, and a value the form does not allow: FieldOptionTests. Usage rights that a save took out are none: UsageRightsTests. Nor is a signature that a save broke: BrokenSignatureTests. Nor is a code drawn too small: QrCodeTests, or one with GS1 content as plain text: Gs1Tests. Nor a chart with names that have no room: ChartTests. Nor are pages without tags beside others: ImportTagsTests. Nor is a file that no longer says that it is PDF/A: PdfAMarkTests. Nor is a photo that was not made smaller, whose damage is its own: MaxImageResolutionTests. Nor a font whose weights cannot be read: FontWeightTests.
         string source = string.Concat(Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "..", "..", ".."), "DamagedFileTests*.cs").Select(File.ReadAllText));
         foreach (var kind in Enum.GetValues<PdfWarningKind>())
-            True(source.Contains("W(PdfWarningKind." + kind + ",", StringComparison.Ordinal) || kind is PdfWarningKind.WarningsOmitted or PdfWarningKind.MissingCharacter or PdfWarningKind.RightToLeftText or PdfWarningKind.AttachmentsNotImported or PdfWarningKind.XfaFormNotRead or PdfWarningKind.XfaFormRemoved or PdfWarningKind.UsageRightsRemoved or PdfWarningKind.FieldValueCut or PdfWarningKind.FieldNotDrawn or PdfWarningKind.FieldValueNotAllowed or PdfWarningKind.AnnotationsNotDrawn or PdfWarningKind.BarcodeTooSmall or PdfWarningKind.ChartIncomplete or PdfWarningKind.ConformanceMarkRemoved or PdfWarningKind.SignatureBroken or PdfWarningKind.ImageIncomplete or PdfWarningKind.Gs1ContentAsText,
+            True(source.Contains("W(PdfWarningKind." + kind + ",", StringComparison.Ordinal) || kind is PdfWarningKind.WarningsOmitted or PdfWarningKind.MissingCharacter or PdfWarningKind.ScriptNotSupported or PdfWarningKind.AttachmentsNotImported or PdfWarningKind.XfaFormNotRead or PdfWarningKind.XfaFormRemoved or PdfWarningKind.UsageRightsRemoved or PdfWarningKind.FieldValueCut or PdfWarningKind.FieldNotDrawn or PdfWarningKind.FieldValueNotAllowed or PdfWarningKind.AnnotationsNotDrawn or PdfWarningKind.BarcodeTooSmall or PdfWarningKind.ChartIncomplete or PdfWarningKind.ConformanceMarkRemoved or PdfWarningKind.SignatureBroken or PdfWarningKind.ImageIncomplete or PdfWarningKind.Gs1ContentAsText or PdfWarningKind.FontWeightNotDrawn or PdfWarningKind.TagsIncomplete,
                 $"a test above damages a file so that it gives a {kind} warning");
     }
 
@@ -1056,7 +1056,7 @@ public static partial class DamagedFileTests
         Equal("stream", Assert.Throws<ArgumentNullException>(() => doc.Save((Stream)null!)).ParamName);
         Equal("path", Assert.Throws<ArgumentNullException>(() => doc.Save((string)null!)).ParamName);
         Equal("source", Assert.Throws<ArgumentNullException>(() => doc.ImportPages(null!)).ParamName);
-        Equal("documents", Assert.Throws<ArgumentNullException>(() => PdfDocument.Merge(null!)).ParamName);
+        Equal("documents", Assert.Throws<ArgumentNullException>(() => PdfDocument.Merge((PdfDocument[])null!)).ParamName);
         Equal("documents", Assert.Throws<ArgumentNullException>(() => PdfDocument.Merge(doc, null!)).ParamName);
         // A file that is not there is not a damaged file either.
         Assert.Throws<FileNotFoundException>(() => PdfDocument.Open("no-such-file.pdf"));

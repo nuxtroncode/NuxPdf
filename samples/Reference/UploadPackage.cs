@@ -49,13 +49,14 @@ public static class UploadPackage
             var file = Checked(upload, () => Open(upload));
             anyProtected |= file.Security.WasEncrypted;
 
-            var cover = package.ImportPages(CoverSheet(upload, i + 1, uploads.Count, file.Pages.Count));
+            // One bookmark for each upload leads the reader to its cover sheet.
+            // Those that the sheet and the file have of their own stay behind.
+            package.ImportPages(CoverSheet(upload, i + 1, uploads.Count, file.Pages.Count),
+                new PdfImportOptions { BookmarkTitle = upload.FileName, Bookmarks = false });
             // Copying a page reads what the page names as its content, so
-            // this can refuse an upload too.
-            Checked(upload, () => package.ImportPages(file));
-            // Imported pages bring no bookmarks. One for each cover sheet leads
-            // the reader to each upload.
-            package.Outline.Add(upload.FileName, cover[0]);
+            // this can refuse an upload too. Files that are attached to an
+            // upload stay behind, as AttachedFiles is false: no page shows them.
+            Checked(upload, () => package.ImportPages(file, new PdfImportOptions { Bookmarks = false }));
         }
 
         // The protection of an upload does not come along with its pages, and

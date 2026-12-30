@@ -117,9 +117,10 @@ Turkish, Ukrainian, Vietnamese, Welsh and Zulu.
 Text in them can be searched and copied. There is nothing to set up. Cousine, the monospaced font, has six money signs
 from Arimo: ₹, ₽, ₺, ₸, ₼ and ₾. [Fonts](https://www.nuxpdf.com/docs/fonts#languages) says more.
 
-- **With a font file of your own:** Chinese, Japanese, Korean, Armenian, Georgian and Amharic.
-- **Not yet:** Hebrew, Arabic, Persian and Urdu read backwards. Hindi, Bengali and Tamil come out with letters in the wrong place.
-  In Thai, tone marks run into vowels, and lines break inside words.
+- **With a font file of your own:** Chinese, Japanese, Korean, Armenian, Georgian and Amharic. One `.ttf` file that holds all weights
+  gives regular and bold.
+- **Not yet:** Hebrew, Arabic, Persian and Urdu read backwards. Hindi, Bengali, Tamil and related scripts come out with letters in the
+  wrong place. In Thai, some marks run into one another or into a letter, and lines break inside words. A warning names the script.
 
 The guide [has the details](https://www.nuxpdf.com/docs/fonts#languages).
 
@@ -149,7 +150,7 @@ Each page of the guide is about one task, with whole programs that the tests run
 | Make a form that people fill in on screen | [Make forms](https://www.nuxpdf.com/docs/make-forms) |
 | Fill in a form, or protect a file | [Forms](https://www.nuxpdf.com/docs/forms), [Passwords](https://www.nuxpdf.com/docs/password-protection) |
 | Save as PDF/A, attach a file, make an electronic invoice (Factur-X, ZUGFeRD, XRechnung) from its XML | [PDF/A and electronic invoices](https://www.nuxpdf.com/docs/pdf-a) |
-| Sign a PDF with a certificate: the package `NuxPdf.Signing` | [Sign PDFs](https://www.nuxpdf.com/docs/signing) |
+| Sign a PDF with a certificate and a time stamp, or make empty signature fields: the package `NuxPdf.Signing` | [Sign PDFs](https://www.nuxpdf.com/docs/signing) |
 | Make a PDF that a screen reader can read | [Accessibility](https://www.nuxpdf.com/docs/accessibility) |
 
 ## Known limits
@@ -160,7 +161,7 @@ charts other than bars, lines, areas, pies, rings, waterfalls, Gantt charts, hea
 **Text**
 
 - Hebrew, Arabic and other scripts written from right to left are drawn from left to right, so they read backwards.
-  `doc.Warnings` says where. Scripts that need shaping, such as Arabic and the Indic scripts, come out wrong, and Thai has faults.
+  Scripts whose letters have to be put together, such as Arabic, Hindi and Tamil, come out wrong, and Thai has faults. `doc.Warnings` names each script and says what is wrong.
 - Chinese, Japanese, Korean, Armenian, Georgian and Amharic need a font file of yours that has the characters.
 - Serbian and Macedonian in italic Cyrillic letters have the shapes that are usual in Russian.
 - A character the font does not have is drawn as a box or `?`, and `doc.Warnings` names it. Another font is tried only where you
@@ -184,10 +185,9 @@ charts other than bars, lines, areas, pies, rings, waterfalls, Gantt charts, hea
 
 **Existing files**
 
-- Merging leaves out bookmarks, accessibility tags, page labels and attached files. Only the attached files give a
-  warning. The guide has a program that
-  [copies the bookmarks](https://www.nuxpdf.com/docs/existing-pdfs#bookmarks-of-a-file). A file made with
-  `PdfDocument.Merge` has no title and no language until you set them.
+- Merging keeps [bookmarks](https://www.nuxpdf.com/docs/existing-pdfs#bookmarks-of-a-file) , page labels and accessibility tags.
+  When some of the documents have no tags, `pdf.Warnings` says so. Attached files stay behind with a warning, unless `PdfImportOptions.AttachedFiles` is true.
+  A file made with `PdfDocument.Merge` has no title until you set it.
 - Saving a signed PDF makes its signature invalid, and `pdf.Warnings` says so (`SignatureBroken`). Usage rights, a signature that lets Adobe Reader offer more for a
   form, are taken out when a file is saved, and `pdf.Warnings` says so (`UsageRightsRemoved`): the list is not empty for
   every file that is in order, and `IsRepair` tells a repair of a damaged file from a note.

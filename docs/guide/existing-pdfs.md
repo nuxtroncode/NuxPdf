@@ -79,22 +79,19 @@ stays small:
   All fonts keep theirs when any content that is saved has an inline image or is not well formed beyond
   question, because another viewer could read it differently.
 
-Imported pages lose their tags for screen readers and their bookmarks: neither is carried over.
-[Bookmarks of a file](#bookmarks-of-a-file) has a loop that makes the bookmarks anew. A
-file made only of imported pages is not tagged at all, even when every document it came from was. See
-[Accessible PDFs](accessibility.md).
-Links, form fields and comments come along without a tag as well. In a tagged file that you import into, the tags
-stay those of its own pages, and a checker such as veraPDF names the imported links as links without a tag.
+Imported pages keep their [bookmarks](#bookmarks-of-a-file) and their page labels, the numbers such as "iv" that a viewer shows
+in its page box. A page of a file without labels then has its place in that file as its label, so two pages can have the same one. When no file has labels, none are made.
 
-Files that are attached to a document are not carried over either. The document that receives the pages
-then has a warning of the kind `AttachmentsNotImported` in its `Warnings`, once for each document that has
-such files, with their number. To keep them, open the file that has them and import the others into it:
-`PdfDocument.Open("with-attachments.pdf").ImportPages(other)`. That keeps the attached files of one
-document. A file that belongs to a page, as in a note with a paper clip, comes along with the page.
+Imported pages keep their tags for screen readers, with those of their links and form fields. A file made of tagged documents is
+tagged, and so is a tagged file that you import tagged pages into. When some of the pages have no tags, `Warnings` has one of the kind `TagsIncomplete`: somebody who has the
+file read aloud may not hear what is on those pages. See [Accessible PDFs](accessibility.md#merge-accessible-documents).
 
-Page labels, the language, the scripts and the output intents (`/OutputIntents`) of a document stay behind
-too, and no warning says so. A document that you opened, or rendered from a `Document`, and import into keeps its own.
-A file made with `Merge` has no title and no language: set `Info.Title` and `Language` before you save it.
+Files that are attached to a document are not carried over either, with a warning, unless you ask for them: see
+[What is attached to a file](#what-is-attached-to-a-file).
+
+The scripts and the output intents (`/OutputIntents`) of a document stay behind
+too, and no warning says so. A document that you opened, or rendered from a `Document`, and import into keeps its own, and its title and language.
+A file made with `Merge` has no title: set `Info.Title` before you save it. It has a language when all its documents are tagged and have the same one. Set `Language` otherwise.
 
 So do the parts of a print job (`/DPart`): a file for a printer can divide its pages into parts, one for each
 recipient, with a record of whom each is for (`/DPM`). A page that names its part would bring the records of all,
@@ -121,9 +118,8 @@ var section = doc.AddSection();
 section.AddHeading("Changes");
 section.AddParagraph("Chapter 2 was written anew in March 2027.");
 
-// The new pages come last. ImportPages returns them, for a bookmark for example.
-var added = pdf.ImportPages(doc.Render());
-pdf.Outline.Add("Changes", added[0]);
+// The new pages come last, and the heading becomes the last bookmark.
+pdf.ImportPages(doc.Render());
 
 pdf.Save("chapters-and-changes.pdf");
 ```
@@ -370,7 +366,8 @@ document that are not tied to a page are not edited: the document's metadata, at
 the titles of article threads and the names a file gives to named pages can still say something about a
 page that was removed, and so can the XFA form of a file that has
 [no fields beside it](forms.md#a-form-that-is-also-an-xfa-form). Page labels, the page numbers a viewer shows in
-place of 1, 2, 3, are not renumbered when a page is removed, moved or inserted, and keep their text.
+place of 1, 2, 3, are not renumbered when a page is removed, moved or inserted, and keep their text. Once labels came along with
+imported pages, each page keeps its own when pages are removed or moved.
 
 ## Before you pass a file on
 
@@ -504,44 +501,30 @@ pdf.Outline.Items[1].Add("Section 2.1", last, 200);
 pdf.Save("more-bookmarks.pdf");
 ```
 
-`ImportPages` and `Merge` copy pages and no bookmarks. This loop makes the bookmarks of each file anew
-for the copies of its pages:
+`ImportPages` and `Merge` bring the bookmarks of the pages along, after those that are there. With
+`PdfImportOptions` those of a file go beneath one with a name you give, and `Bookmarks = false` leaves them out:
 
-```csharp sample=KeepBookmarksWhenMerging
+```csharp sample=ABookmarkForEachFile
 using NuxPdf;
 using NuxPdf.Layout;
 
 var merged = new PdfDocument();
 foreach (string name in new[] { "chapters.pdf", "a.pdf" })
 {
-    var file = PdfDocument.Open(name);
-    var copies = merged.ImportPages(file);
-    var copyOf = new Dictionary<PdfPage, PdfPage>();
-    for (int i = 0; i < copies.Count; i++) copyOf[file.Pages[i]] = copies[i];
-
-    // A bookmark leads to a page of its own document, so each one is made anew for the copy of its page.
-    void Copy(IEnumerable<PdfOutlineItem> from, ICollection<PdfOutlineItem> to)
-    {
-        foreach (PdfOutlineItem item in from)
-        {
-            // No page: the target is given by name, or is not in this file. What is beneath it moves up.
-            if (item.Page is null) { Copy(item.Children, to); continue; }
-            var copy = new PdfOutlineItem(item.Title, copyOf[item.Page], item.Top) { Expanded = item.Expanded };
-            to.Add(copy);
-            Copy(item.Children, copy.Children);
-        }
-    }
-    Copy(file.Outline.Items, merged.Outline.Items);
+    // One bookmark with the name of the file, and those of the file beneath it.
+    merged.ImportPages(PdfDocument.Open(name), new PdfImportOptions { BookmarkTitle = Path.GetFileNameWithoutExtension(name) });
 }
 merged.Save("merged-with-bookmarks.pdf");
 ```
 
+- Do not add the bookmarks of an imported file yourself: they would be there twice.
+- Of pages taken out of a file, the bookmarks that lead to them come. Those beneath one that stays behind move up. A bookmark that
+  is only a heading comes with one beneath it. One that opens a web address or another file comes when the whole file does. Scripts never come.
 - A bookmark leads to a page of its own document. `Add` with a page of another document throws
   `ArgumentException`: give it the copy that `ImportPages` returned.
 - `Page` is null where a bookmark leads to no page that NuxPdf can name: its target is given by name,
   it leads to a web address or to another file, or it is only a heading for the bookmarks beneath it.
-  In its own file such a bookmark is kept as it is. The loop above has no page to give its copy, so it
-  moves the bookmarks beneath it up.
+  In its own file such a bookmark is kept as it is. When its page is imported, a target given by name becomes the page itself.
 - The bookmarks are read when `Outline` is first used or when the document is saved, and not by
   `Open`, so that is when their warnings appear. With `Strict` they are read by `Open`, which refuses
   a file whose bookmarks need repair.
@@ -556,6 +539,30 @@ merged.Save("merged-with-bookmarks.pdf");
   `Add` or through `Items` or `Children`, throws `InvalidOperationException` and changes nothing: the
   bookmarks beyond that number would be left out when the saved file is opened.
 
+## What is attached to a file
+
+A PDF can have files attached to it, such as the spreadsheet behind a report. `ImportPages` and `Merge` leave them behind. The
+document that receives the pages then has a warning of the kind `AttachmentsNotImported` in its `Warnings`, once for each document
+that has such files, with their number. This keeps them:
+
+```csharp sample=MergeWithAttachedFiles
+using NuxPdf;
+using NuxPdf.Layout;
+
+// Both have a file named sales.csv attached.
+var merged = PdfDocument.Merge(new PdfImportOptions { AttachedFiles = true },
+    PdfDocument.Open("north.pdf"), PdfDocument.Open("south.pdf"));
+
+merged.Save("both-regions.pdf");
+```
+
+- They come only when all pages of a document are imported in one call. One page that you take out of a file does not take them along.
+- A file whose name is taken is renamed: the second `sales.csv` is `sales_2.csv`.
+- **Leave this out for files from people you do not know,** such as uploads. No page shows an attached file, and NuxPdf does not look into it: it can be a
+  program, or data that nobody meant to pass on.
+- A file that belongs to a page, as in a note with a paper clip, comes along with the page in any case.
+- Merged electronic invoices are no electronic invoice: see [PDF/A](pdf-a.md#what-it-does-not-do).
+
 ## What comes along with imported pages
 
 `ImportPages` and `Merge` copy the pages when they are called. What is done to the source afterwards
@@ -564,9 +571,9 @@ brought along are removed. When a page has been imported more than once, a link 
 copy made in the same call as the link's own page, or else to the copy made last, or, when there is
 none yet, to the copy that is made next. That holds whatever copy the link is on: when the first page
 is imported twice and then the second page twice, in a call each, the link to the first page on the
-first copy of the second page leads to the second copy of the first page, which was made last. Named
-destinations are not copied, so a link that gives its target by name keeps the name and leads
-nowhere. An annotation of a page that was not brought along is not copied either, even when a button
+first copy of the second page leads to the second copy of the first page, which was made last. A link
+that gives its target by name leads to the page itself in the copy, also when two files use the same name. The names
+are not copied, so a link from another file, such as `all.pdf#chapter-2`, leads nowhere. An annotation of a page that was not brought along is not copied either, even when a button
 on an imported page names it. Form fields come along with the pages they are shown on:
 
 - a field shown on several pages comes with its widgets on the imported pages. A field shown on none
@@ -755,8 +762,8 @@ Repair, TrailerRepaired: The file has no trailer that could be read, which is wh
   [an XFA form](forms.md#a-form-that-is-also-an-xfa-form); when you filled in its form and a value
   [has no room in its field](forms.md#a-value-that-has-no-room-in-its-field) or
   [cannot be drawn](forms.md#a-value-the-font-cannot-write); when a text you drew has
-  [a character its font cannot show](fonts.md#a-character-the-font-does-not-have) or is one that is read from
-  right to left; and when something of the pages you imported could not come along. Otherwise a file with
+  [a character its font cannot show](fonts.md#a-character-the-font-does-not-have) or is in
+  [a script that NuxPdf cannot write yet](fonts.md#languages); and when something of the pages you imported could not come along. Otherwise a file with
   nothing wrong has no warnings, and neither has a document you made yourself.
 - When the table of a file is lost, its objects are found by reading through the whole file, those that are
   packed together in object streams too, as NuxPdf writes them by default. Where the file has an object
@@ -1169,6 +1176,8 @@ protected.pdf needs a password.
   a page without unpacking it, so damage in there would go into the merged file unseen.
   `UnpackEverything` finds data that does not unpack, at the price of the time that takes. It uses the
   low-level objects of the file, which the line with `NUXPDF001` allows: see [Good to know](#good-to-know).
+- What is attached to an upload stays behind, as `PdfImportOptions.AttachedFiles` is false. Leave it so: nobody sees such a file on the pages. One in a note with
+  a paper clip does come along with its page.
 - `ImportPages` is inside the `try` as well. It reads what each page names as its content, and refuses
   a page that names something other than a stream or an array of streams.
 - That is not a proof that a file is sound. Damage inside a JPEG picture, and inside the other

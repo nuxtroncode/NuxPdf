@@ -625,6 +625,7 @@ public static class ImportCostTests
             if (type == typeof(Stream)) return new MemoryStream();
             if (type == typeof(PageSize)) return PageSize.A4;
             if (type == typeof(PdfRect)) return new PdfRect(1, 1, 5, 5);
+            if (type == typeof(PdfImportOptions)) return new PdfImportOptions();
             if (type == typeof(NuxPdf.Layout.FormField)) return new NuxPdf.Layout.TextField("field");
             if (type.IsValueType) return Activator.CreateInstance(type);
             throw new InvalidOperationException($"{member.DeclaringType!.Name}.{member.Name} takes a {type.Name} ({p.Name}): say here what to call it with.");

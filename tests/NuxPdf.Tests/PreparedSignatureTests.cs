@@ -81,6 +81,22 @@ public static class PreparedSignatureTests
         True(added.Contains("6 0 obj") && !added.Contains("\n1 0 obj") && !added.StartsWith("1 0 obj") && !added.Contains("3 0 obj"), added);
     }
 
+    /// <summary>NUXPDF-254. PDF 2.0 has these signatures itself, and the entry "shall not be used" there (ETSI EN 319 142-1 V1.3.1, 5.6.2).</summary>
+    [Fact]
+    public static void AFileOfPdf2GetsNoExtension()
+    {
+        byte[] Of(string header, string catalog)
+        {
+            byte[] file = Form([Field("a")], catalog: catalog);
+            Encoding.ASCII.GetBytes(header).CopyTo(file, 0);
+            return Finished(file, Plain with { FieldName = "a" });
+        }
+        True(Catalog(Of("%PDF-1.7", "")).GetDict("Extensions") is not null, "1.7");
+        True(Catalog(Of("%PDF-1.4", " /Version /1.7")).GetDict("Extensions") is not null, "1.7 in the catalog");
+        True(Catalog(Of("%PDF-2.0", "")).GetDict("Extensions") is null, "2.0");
+        True(Catalog(Of("%PDF-1.7", " /Version /2.0")).GetDict("Extensions") is null, "2.0 in the catalog");
+    }
+
     [Fact]
     public static void ANewFieldGetsANameThatIsFreeAndComesAfterTheOthers()
     {

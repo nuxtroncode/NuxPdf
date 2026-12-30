@@ -163,8 +163,8 @@ public sealed partial class PdfDocument
         bool archive = PdfA != PdfALevel.None;
         string standard = archive ? "PDF/A" : "PDF/UA", setting = archive ? nameof(PdfA) : nameof(PdfUA);
         if (archive && Security.WillEncrypt) found.Add($"The document is protected with a password, which PDF/A does not allow. Leave out {nameof(Security)}.{nameof(PdfSecurity.Encrypt)}.");
-        if (PdfA == PdfALevel.A2u && _attached is { Count: var entries })
-            found.Add(Say($"The document has {entries / 2} attached file{(entries == 2 ? "" : "s")}, and PDF/A-2 takes only files that are PDF/A themselves, which NuxPdf does not check. Use {nameof(PdfALevel)}.{nameof(PdfALevel.A3u)}, which takes any."));
+        if (PdfA == PdfALevel.A2u && (_attached?.Count ?? 0) / 2 + _filesOfTags is > 0 and var files)
+            found.Add(Say($"The document has {files} attached file{(files == 1 ? "" : "s")}, and PDF/A-2 takes only files that are PDF/A themselves, which NuxPdf does not check. Use {nameof(PdfALevel)}.{nameof(PdfALevel.A3u)}, which takes any, or import without {nameof(PdfImportOptions)}.{nameof(PdfImportOptions.AttachedFiles)} where they came with pages."));
         if (_file is not null)
             found.Add($"The document was opened from a file. NuxPdf saves as {standard} only what it made itself, as it does not check what is in a file. Save it with {setting} left at {(archive ? nameof(PdfALevel) : nameof(PdfUALevel))}.None.");
         else if (HandedOut)

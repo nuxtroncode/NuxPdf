@@ -79,7 +79,7 @@ public sealed class PdfGraphics : IDisposable
         _sb.Append("cm\n");
         // Content added to a PDF that someone else tagged is not part of its structure; mark it as an
         // artifact so the file stays consistent for assistive technology.
-        if (page.DrawnFor is null && page.Document.HasForeignStructure) { _sb.Append("/Artifact BMC\n"); _foreignArtifact = true; }
+        if (page.DrawnFor is null && page.Document.StampsAreDecoration(page)) { _sb.Append("/Artifact BMC\n"); _foreignArtifact = true; }
     }
 
     /// <summary>
@@ -99,7 +99,8 @@ public sealed class PdfGraphics : IDisposable
 
     // ---- tagging --------------------------------------------------------------------------
 
-    private readonly bool _foreignArtifact;
+    // All that is drawn is decoration, until a tag is given on a page whose document can take one.
+    private bool _foreignArtifact;
     private PdfStructureElement? _openTag;
     private int _artifactDepth;
 
@@ -124,7 +125,14 @@ public sealed class PdfGraphics : IDisposable
         ArgumentNullException.ThrowIfNull(element);
         if (!ReferenceEquals(element.Document, _page.Document))
             throw new ArgumentException($"The structure element does not belong to the document that is drawn on. Make one in the structure of this document, for example with {nameof(Page)}.{nameof(PdfPage.Document)}.{nameof(PdfDocument.Structure)}.{nameof(PdfStructureTree.Root)}.{nameof(PdfStructureElement.AddChild)}(\"P\"), and draw for that.", nameof(element));
-        if (_foreignArtifact || _artifactDepth > 0) return;
+        if (_artifactDepth > 0 || _foreignArtifact && _page.Document.HasForeignStructure) return;
+        if (_foreignArtifact)
+        {
+            // Pages that came with their tags, and the program asked for those of the document only after it began to draw.
+            const string opened = "/Artifact BMC\n";
+            if (_undo is null && _sb.Length >= opened.Length && _sb.ToString(_sb.Length - opened.Length, opened.Length) == opened) _sb.Length -= opened.Length; else Op("EMC");
+            _foreignArtifact = false;
+        }
         int mcid = _page.TakeMcid();
         CloseTag();
         if (_undo is null) element.AddContent(_page, mcid);
@@ -300,7 +308,7 @@ public sealed class PdfGraphics : IDisposable
     {
         using var turn = Begin();
         int mark = _sb.Length, registered = _page.Registered.Count, artifactDepth = _artifactDepth, mcid = _page.NextMcid;
-        var (openTag, changed, saved) = (_openTag, _changed, _saved);
+        var (openTag, changed, saved, foreign) = (_openTag, _changed, _saved, _foreignArtifact);
         bool outermost = _undo is null;
         var undo = _undo ??= new List<Action>();
         int undone = undo.Count;
@@ -319,7 +327,7 @@ public sealed class PdfGraphics : IDisposable
                 _page.TakeBackResources(registered);
                 for (int i = undo.Count - 1; i >= undone; i--) undo[i]();
                 undo.RemoveRange(undone, undo.Count - undone);
-                (_changed, _saved, _artifactDepth, _openTag, _page.NextMcid) = (changed, saved, artifactDepth, openTag, mcid);
+                (_changed, _saved, _artifactDepth, _openTag, _foreignArtifact, _page.NextMcid) = (changed, saved, artifactDepth, openTag, foreign, mcid);
             }
             if (outermost) _undo = null;
         }
@@ -483,7 +491,7 @@ public sealed class PdfGraphics : IDisposable
     /// <summary>Called by all that leaves a mark on the page.</summary>
     private void Drawn()
     {
-        if (_openTag is null && _artifactDepth == 0) _page.DrawnWithoutTag = true;
+        if (_openTag is null && _artifactDepth == 0 && !_foreignArtifact) _page.DrawnWithoutTag = true;
     }
 
     private void Paint(PdfPen? pen, PdfColor? fill)
@@ -1256,14 +1264,14 @@ public sealed class PdfGraphics : IDisposable
     /// <para>Only what is on the page is drawn. Its links, comments, stamps and form fields are not, nor its tags and
     /// their reading order. When something that can be seen is left out, a stamp or the value of a field,
     /// <see cref="PdfDocument.Warnings"/> of the document that is drawn on says so once for each document that pages
-    /// come from (<see cref="PdfWarningKind.AnnotationsNotDrawn"/>). <see cref="PdfDocument.ImportPages"/> copies a page
+    /// come from (<see cref="PdfWarningKind.AnnotationsNotDrawn"/>). <see cref="PdfDocument.ImportPages(PdfDocument, int, int)"/> copies a page
     /// with all of them, and <see cref="PdfForm.Flatten"/> makes fields part of the page first. A page that states a
     /// unit of its own (<c>/UserUnit</c>) has the size that <see cref="PdfPage.Width"/> gives, as everywhere in NuxPdf.</para>
     /// <para>Screen readers skip it, unless it is drawn between <see cref="BeginMarkedContent"/> and
     /// <see cref="EndMarkedContent"/>: for a figure with <see cref="PdfStructureElement.AltText"/> it is one picture
     /// with that text.</para>
     /// <para>A page of a protected document has to be allowed out, and the document that is drawn on asks when it is
-    /// saved how it is to be protected, both as with <see cref="PdfDocument.ImportPages"/>.</para>
+    /// saved how it is to be protected, both as with <see cref="PdfDocument.ImportPages(PdfDocument, int, int)"/>.</para>
     /// </remarks>
     /// <param name="page">The page to draw. It is not changed, but that a box no page can be drawn by is put right, as <see cref="PdfPage.CreateGraphics"/> does.</param>
     /// <param name="x">The left edge, in points from the left.</param>
@@ -1274,7 +1282,7 @@ public sealed class PdfGraphics : IDisposable
     /// <exception cref="ArgumentException"><paramref name="page"/> is the page that is drawn on.</exception>
     /// <exception cref="PdfPasswordException">The page is of a protected document that was opened without its owner password.</exception>
     /// <exception cref="PdfNotSupportedException">
-    /// The content of the page cannot be unpacked, or is more than 64 MB. <see cref="PdfDocument.ImportPages"/> copies such a page as it is.
+    /// The content of the page cannot be unpacked, or is more than 64 MB. <see cref="PdfDocument.ImportPages(PdfDocument, int, int)"/> copies such a page as it is.
     /// </exception>
     /// <exception cref="PdfFormatException">
     /// The document of the page was opened with <see cref="PdfOpenOptions.Strict"/> and what the page needs is damaged, or
