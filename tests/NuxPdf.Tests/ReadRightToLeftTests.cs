@@ -225,6 +225,18 @@ public static class ReadRightToLeftTests
             Equal("והד גבא", TaggedHebrew($"/P <</MCID 0>> BDC /ReversedChars BMC BT /F 12 Tf 50 700 Td {shown} ET EMC EMC", language), language);
     }
 
+    /// <summary>One raised letter of a file can stand for text with a space, and is then part of two words: the number of a note and what follows it.</summary>
+    [Fact]
+    public static void ARaisedLetterThatStandsForTwoWordsIsRead()
+    {
+        // # is "1 x", by the map of the font or by what the file says that it is.
+        foreach (string raised in new[] { "(#) Tj", "/Span <</ActualText (1 x)>> BDC (#) Tj EMC", "/Span <</ActualText (1 x)>> BDC (1) Tj EMC" })
+        {
+            string text = TaggedHebrew($"/P <</MCID 0>> BDC BT /F 20 Tf 50 700 Td (abc 10) Tj /F 10 Tf 8 Ts {raised} ET EMC", "");
+            foreach (string word in new[] { "גבא", "10", "1", "x" }) True(text.Split(' ').Contains(word), $"{word} in {text}");
+        }
+    }
+
     // A tagged page whose font has the letters a to j as those of Hebrew.
     private static string TaggedHebrew(string content, string language) => PdfDocument.Open(ReadTextOfOtherFilesTests.File(content, "<</Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 6 0 R>>", page: "/StructParents 0",
         catalog: $"{language} /MarkInfo <</Marked true>> /StructTreeRoot 7 0 R", others:

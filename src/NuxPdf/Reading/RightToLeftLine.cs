@@ -16,7 +16,8 @@ internal static class RightToLeftLine
     /// <param name="Area">Its place.</param>
     /// <param name="Order">When the file draws it.</param>
     /// <param name="Tag">Where the tags have it, or -1.</param>
-    internal readonly record struct Unit(string Text, PdfRect Area, int Order, int Tag);
+    /// <param name="Word">Which of the words of the line it is in, as they stand from left to right. One letter of the file can be in two of them, when its text has a space.</param>
+    internal readonly record struct Unit(string Text, PdfRect Area, int Order, int Tag, int Word = -1);
 
     /// <summary>The words in the order in which they are read, and their letters too.</summary>
     /// <param name="words">The words as they stand from left to right.</param>
@@ -31,11 +32,11 @@ internal static class RightToLeftLine
             if (notes.Contains(i))
             {
                 // Its first figure stays while the rest is put in order: 7. with a note behind the point is written like 7.1, and without it the point would stand at the left.
-                if (Bidi.Of(units[^1].Text[0]) is Bidi.Kind.EN or Bidi.Kind.ET or Bidi.Kind.CS or Bidi.Kind.ES) units.Add(words[i][0]);
+                if (Bidi.Of(units[^1].Text[0]) is Bidi.Kind.EN or Bidi.Kind.ET or Bidi.Kind.CS or Bidi.Kind.ES) units.Add(words[i][0] with { Word = i });
                 continue;
             }
             if (units.Count > 0) units.Add(new Unit(" ", default, -1, -1));
-            units.AddRange(words[i]);
+            foreach (var one in words[i]) units.Add(one with { Word = i });
         }
         var read = new List<List<Unit>> { new() };
         foreach (var one in InOrder(units, isRight, work, null))
@@ -49,18 +50,18 @@ internal static class RightToLeftLine
 
     private static List<List<Unit>> WithNotes(List<List<Unit>> read, List<List<Unit>> words, HashSet<int> notes)
     {
-        var figures = notes.Select(i => words[i][0].Order).ToHashSet();
-        foreach (var word in read) word.RemoveAll(one => figures.Contains(one.Order));
+        foreach (var word in read) word.RemoveAll(one => notes.Contains(one.Word));
         read.RemoveAll(word => word.Count == 0);
-        // The word that each letter is in now.
-        var places = new Dictionary<int, int>();
-        for (int i = 0; i < read.Count; i++) foreach (var one in read[i]) places[one.Order] = i;
+        // The last of the words read now that has a letter of each word.
+        var places = new int[words.Count];
+        Array.Fill(places, -1);
+        for (int i = 0; i < read.Count; i++) foreach (var one in read[i]) places[one.Word] = i;
         var behind = new List<List<Unit>>?[read.Count];
         int at = 0;
         for (int i = 0; i < words.Count; i++)
         {
             if (notes.Contains(i)) (behind[at] ??= []).Add(words[i]);
-            else at = words[i].Max(one => places[one.Order]);
+            else if (places[i] >= 0) at = places[i];
         }
         var all = new List<List<Unit>>(words.Count);
         for (int i = 0; i < read.Count; i++)
