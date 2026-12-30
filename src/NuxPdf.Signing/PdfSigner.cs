@@ -6,7 +6,7 @@ namespace NuxPdf.Signing;
 
 /// <summary>
 /// Signs PDF files with a certificate. The signature is added to the end of the file and no byte of the file changes, so
-/// the signatures that it has stay valid. It is of the kind PAdES B-B, and with a <see cref="TimeStamp"/> B-T (ETSI EN 319 142-1).
+/// the signatures that it has stay valid. It is of the kind PAdES B-B, and with a <see cref="Timestamp"/> B-T (ETSI EN 319 142-1).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -15,7 +15,7 @@ namespace NuxPdf.Signing;
 /// </para>
 /// <para>
 /// <b>What a signature shows.</b> That the file was not changed since, and which certificate signed it. Without a
-/// <see cref="TimeStamp"/> the date is what the clock of this computer said, and nobody vouches for it: once the certificate has run out or
+/// <see cref="Timestamp"/> the date is what the clock of this computer said, and nobody vouches for it: once the certificate has run out or
 /// was withdrawn, a viewer can no longer tell whether it was good on the day, and may stop calling the signature
 /// valid. With a time stamp the server vouches for the time, to those who trust it. It does not hold the proofs about the certificates, which a viewer still has to find years later. Whether a signature binds anybody is a question of law and of the certificate, and NuxPdf says nothing about it.
 /// </para>
@@ -119,7 +119,7 @@ public sealed class PdfSigner
     /// </para>
     /// <para>The date that a <see cref="Box"/> shows is that of this computer all the same: it is drawn before the server is asked.</para>
     /// </remarks>
-    public Func<ReadOnlyMemory<byte>, CancellationToken, Task<byte[]>>? TimeStamp { get; set; }
+    public Func<ReadOnlyMemory<byte>, CancellationToken, Task<byte[]>>? Timestamp { get; set; }
 
     /// <summary>Signs a file that is in memory.</summary>
     /// <param name="pdf">The file. The array is not changed.</param>
@@ -129,14 +129,14 @@ public sealed class PdfSigner
     /// <exception cref="PdfNotSupportedException">The file cannot be signed as it is: a signature that it has forbids another, or viewers would show it differently afterwards.</exception>
     /// <exception cref="InvalidOperationException">
     /// The settings do not fit the file, such as a field that is signed or a box that is not on the page. Or the certificate is not valid today
-    /// or not for signing. Or the key is outside of the program, or there is a <see cref="TimeStamp"/> to get: call <see cref="SignAsync"/>.
+    /// or not for signing. Or the key is outside of the program, or there is a <see cref="Timestamp"/> to get: call <see cref="SignAsync"/>.
     /// </exception>
     /// <exception cref="System.Security.Cryptography.CryptographicException">The key could not be used: what holds it, such as a card or the store of the system, failed or refused, or would have to ask for a PIN.</exception>
     public byte[] Sign(byte[] pdf)
     {
         ArgumentNullException.ThrowIfNull(pdf);
         if (_signHash is not null) throw new InvalidOperationException($"The key of this signer is outside of the program, and to wait for it takes {nameof(SignAsync)}.");
-        if (TimeStamp is not null) throw new InvalidOperationException($"The signer gets a time stamp ({nameof(TimeStamp)}), and to wait for it takes {nameof(SignAsync)}.");
+        if (Timestamp is not null) throw new InvalidOperationException($"The signer gets a time stamp ({nameof(Timestamp)}), and to wait for it takes {nameof(SignAsync)}.");
         var (prepared, message) = Prepare(pdf);
         return prepared.Finish(message.Make(prepared.Content), message.Verify);
     }
@@ -159,12 +159,12 @@ public sealed class PdfSigner
 
     /// <summary>Signs a file that is in memory, with a key that can be outside of the program.</summary>
     /// <param name="pdf">The file. The array is not changed, and must not be until the task has ended.</param>
-    /// <param name="cancellationToken">Ends the work. It is passed on to the function that signs and to <see cref="TimeStamp"/>.</param>
+    /// <param name="cancellationToken">Ends the work. It is passed on to the function that signs and to <see cref="Timestamp"/>.</param>
     /// <returns>The signed file: the bytes that were given, and the signature after them.</returns>
     /// <exception cref="PdfFormatException">See <see cref="Sign(byte[])"/>.</exception>
     /// <exception cref="PdfPasswordException">See <see cref="Sign(byte[])"/>.</exception>
     /// <exception cref="PdfNotSupportedException">See <see cref="Sign(byte[])"/>.</exception>
-    /// <exception cref="InvalidOperationException">See <see cref="Sign(byte[])"/>. Or the function returned something else than the signature of the hash by the key of the certificate, or <see cref="TimeStamp"/> something else than a time stamp for it.</exception>
+    /// <exception cref="InvalidOperationException">See <see cref="Sign(byte[])"/>. Or the function returned something else than the signature of the hash by the key of the certificate, or <see cref="Timestamp"/> something else than a time stamp for it.</exception>
     /// <exception cref="System.Security.Cryptography.CryptographicException">See <see cref="Sign(byte[])"/>. What the functions throw comes through as it is.</exception>
     /// <exception cref="OperationCanceledException">The work was cancelled.</exception>
     public Task<byte[]> SignAsync(byte[] pdf, CancellationToken cancellationToken = default)
@@ -175,7 +175,7 @@ public sealed class PdfSigner
         async Task<byte[]> Core()
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var stamp = TimeStamp;
+            var stamp = Timestamp;
             var (prepared, message) = Prepare(pdf);
             byte[] made = _signHash is null ? message.Make(prepared.Content) : await message.MakeAsync(prepared.Content, _signHash, cancellationToken).ConfigureAwait(false);
             if (stamp is not null) made = await message.StampAsync(made, stamp, cancellationToken).ConfigureAwait(false);
@@ -190,7 +190,7 @@ public sealed class PdfSigner
         var message = new SignatureMessage(_certificate, OtherCertificates);
         message.RequireUsable(DateTime.Now);
         string name = _certificate.GetNameInfo(X509NameType.SimpleName, forIssuer: false);
-        return (new PreparedSignature(pdf, new SignatureWanted(name.Length > 0 ? name : _certificate.Subject, message.Room + (TimeStamp is null ? 0 : TimeStampAnswer.Room))
+        return (new PreparedSignature(pdf, new SignatureWanted(name.Length > 0 ? name : _certificate.Subject, message.Room + (Timestamp is null ? 0 : TimeStampAnswer.Room))
         {
             Password = Password, Reason = Reason, Location = Location, FieldName = FieldName,
             PageIndex = Box?.PageIndex ?? 0, Area = Box?.Area, Draw = Box?.Draw,

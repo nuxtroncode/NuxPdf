@@ -262,7 +262,7 @@ internal static class DamagedPdfs
                 var merged = new PdfDocument();
                 // Pages of a protected file are saved without protection only when that is asked for (NUXPDF-81).
                 merged.Security.RemoveEncryption();
-                merged.ImportPages(doc, new PdfImportOptions { AttachedFiles = variant >= 2, BookmarkTitle = variant == 3 ? "Part" : null });
+                merged.ImportPages(doc, new PdfImportOptions { AttachedFiles = variant >= 2, OutlineTitle = variant == 3 ? "Part" : null });
                 // What describes the pages comes in parts too, and goes with them.
                 if (variant is 1 or 3)
                 {

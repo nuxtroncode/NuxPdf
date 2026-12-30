@@ -493,7 +493,7 @@ pdf.Save("more-bookmarks.pdf");
 ```
 
 `ImportPages` and `Merge` bring the bookmarks of the pages along, after those that are there. With
-`PdfImportOptions` those of a file go beneath one with a name you give, and `Bookmarks = false` leaves them out:
+`PdfImportOptions` those of a file go beneath one with a name you give, and `Outline = false` leaves them out:
 
 ```csharp sample=ABookmarkForEachFile
 using NuxPdf;
@@ -503,7 +503,7 @@ var merged = new PdfDocument();
 foreach (string name in new[] { "chapters.pdf", "a.pdf" })
 {
     // One bookmark with the name of the file, and those of the file beneath it.
-    merged.ImportPages(PdfDocument.Open(name), new PdfImportOptions { BookmarkTitle = Path.GetFileNameWithoutExtension(name) });
+    merged.ImportPages(PdfDocument.Open(name), new PdfImportOptions { OutlineTitle = Path.GetFileNameWithoutExtension(name) });
 }
 merged.Save("merged-with-bookmarks.pdf");
 ```

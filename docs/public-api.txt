@@ -674,7 +674,7 @@ NuxPdf.PdfComment.Kind: PdfCommentKind { get; }
 NuxPdf.PdfComment.Prints: bool { get; init; }
 NuxPdf.PdfComment.Remove(): void
 NuxPdf.PdfComment.Replies: IReadOnlyList<PdfComment> { get; }
-NuxPdf.PdfComment.Reply(string text, string? author = null, PdfCommentStatus status = PdfCommentStatus.None): void
+NuxPdf.PdfComment.Reply(string text, string? author = null, PdfCommentStatus status = PdfCommentStatus.None): PdfComment
 NuxPdf.PdfComment.Status: PdfCommentStatus { get; }
 NuxPdf.PdfComment.Text: string { get; }
 NuxPdf.PdfComment.new(PdfCommentKind kind, string text)
@@ -908,8 +908,8 @@ NuxPdf.PdfImageOptions.MaxPixels: long { get; init; }
 NuxPdf.PdfImageOptions.new()
 NuxPdf.PdfImageOptions: sealed class, in NuxPdf
 NuxPdf.PdfImportOptions.AttachedFiles: bool { get; init; }
-NuxPdf.PdfImportOptions.BookmarkTitle: string? { get; init; }
-NuxPdf.PdfImportOptions.Bookmarks: bool { get; init; }
+NuxPdf.PdfImportOptions.Outline: bool { get; init; }
+NuxPdf.PdfImportOptions.OutlineTitle: string? { get; init; }
 NuxPdf.PdfImportOptions.new()
 NuxPdf.PdfImportOptions: sealed class, in NuxPdf
 NuxPdf.PdfNotSupportedException.new(string message)
@@ -1109,7 +1109,7 @@ NuxPdf.Signing.PdfSigner.Reason: string? { get; set; }
 NuxPdf.Signing.PdfSigner.Sign(byte[] pdf): byte[]
 NuxPdf.Signing.PdfSigner.Sign(string path, string signedPath): void
 NuxPdf.Signing.PdfSigner.SignAsync(byte[] pdf, CancellationToken cancellationToken = default): Task<byte[]>
-NuxPdf.Signing.PdfSigner.TimeStamp: Func<ReadOnlyMemory<byte>, CancellationToken, Task<byte[]>>? { get; set; }
+NuxPdf.Signing.PdfSigner.Timestamp: Func<ReadOnlyMemory<byte>, CancellationToken, Task<byte[]>>? { get; set; }
 NuxPdf.Signing.PdfSigner.new(X509Certificate2 certificate)
 NuxPdf.Signing.PdfSigner.new(X509Certificate2 certificate, Func<ReadOnlyMemory<byte>, CancellationToken, Task<byte[]>> signHash)
 NuxPdf.Signing.PdfSigner: sealed class, in NuxPdf.Signing

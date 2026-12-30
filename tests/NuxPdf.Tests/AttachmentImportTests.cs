@@ -234,7 +234,7 @@ public static class AttachmentImportTests
         part.ImportPages(source);
         Equal("a.csv Data text/csv \"SECRET\"", Attached(part));
         var none = new PdfDocument();
-        none.ImportPages(source, new PdfImportOptions { Bookmarks = false });
+        none.ImportPages(source, new PdfImportOptions { Outline = false });
         Equal(1, Said(none).Length);
         var nothing = PdfDocument.Merge(Bring, With(null));
         True(!nothing.Catalog.ContainsKey("AF") && !nothing.Catalog.ContainsKey("Names"), "a source without files leaves no trace");

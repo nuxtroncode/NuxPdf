@@ -55,7 +55,7 @@ public static class MergedThenSignedTests
         if (fromFiles) parts = [.. parts.Select(part => PdfDocument.Open(part.ToArray(), new PdfOpenOptions { Strict = true }))];
         var merged = new PdfDocument();
         merged.Info.Title = "Both";
-        for (int i = 0; i < 2; i++) merged.ImportPages(parts[i], new PdfImportOptions { BookmarkTitle = $"Part {i + 1}", AttachedFiles = true });
+        for (int i = 0; i < 2; i++) merged.ImportPages(parts[i], new PdfImportOptions { OutlineTitle = $"Part {i + 1}", AttachedFiles = true });
         merged.Language = "de-DE";
         if (!fromFiles) (merged.PdfUA, merged.PdfA) = (PdfUALevel.UA1, PdfALevel.A3u);
         byte[] file = TestOutput.Record(merged.ToArray());

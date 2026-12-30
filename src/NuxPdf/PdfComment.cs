@@ -383,6 +383,11 @@ public sealed class PdfComment
     /// <param name="text">What the answer says. Empty for a <paramref name="status"/> alone.</param>
     /// <param name="author">Who answers, or null.</param>
     /// <param name="status">What was decided about the comment, or <see cref="PdfCommentStatus.None"/> to leave that as it is.</param>
+    /// <returns>
+    /// The answer as it is on the page, to answer or remove it. For a <paramref name="status"/> alone, what was decided, which is not in <see cref="Replies"/>.
+    /// Removing one leaves the lists that were read before as they are: <see cref="PdfPage.Comments"/> reads them anew. An answer with a text and a status is two entries
+    /// in the file, and to remove the answer leaves the status.
+    /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
     /// <exception cref="ArgumentException">Both the text and the status say nothing.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="status"/> is not one of the values there are.</exception>
@@ -396,7 +401,7 @@ public sealed class PdfComment
     /// pdf.Save("offer-answered.pdf");
     /// </code>
     /// </example>
-    public void Reply(string text, string? author = null, PdfCommentStatus status = PdfCommentStatus.None)
+    public PdfComment Reply(string text, string? author = null, PdfCommentStatus status = PdfCommentStatus.None)
     {
         ArgumentNullException.ThrowIfNull(text);
         GivenNumber.OneOf(status, "The status of a comment", nameof(status));
@@ -406,11 +411,13 @@ public sealed class PdfComment
         _ = _page.Dict;   // an answer can have gone with what it answers
         if (_page.IsLeaving(_dict!)) throw new InvalidOperationException("The comment was removed, and cannot be answered.");
         RequireOnItsPage(_page);
-        if (text.Length > 0) _replies.Add(Answer(text, author, null));
-        if (status == PdfCommentStatus.None) return;
+        PdfComment? answer = null;
+        if (text.Length > 0) _replies.Add(answer = Answer(text, author, null));
+        if (status == PdfCommentStatus.None) return answer!;
         // Viewers show the words where they do not know the entries.
-        Answer(author is null ? status.ToString() : $"{status} by {author}", author, status);
+        var decision = Answer(author is null ? status.ToString() : $"{status} by {author}", author, status);
         Status = status;
+        return answer ?? decision;
     }
 
     private PdfComment Answer(string says, string? author, PdfCommentStatus? decided)

@@ -13,7 +13,7 @@ public enum LayoutWarningKind
     /// one with a description that goes over the edge by more than a quarter of an inch and not across the whole page, or any that is off the paper altogether.
     /// A background, a border or a line over the edge gives none. Given once for a frame, on the first page this happens on.
     /// </summary>
-    ContentClipped,
+    ContentClipped = 0,
     /// <summary>
     /// A table row with an exact height (<see cref="TableRow.Height"/>) is taller than the room an empty page
     /// has for it. It is not divided and not made shorter, so it runs over the bottom margin. Or a row without an exact
@@ -21,7 +21,7 @@ public enum LayoutWarningKind
     /// or the margins leave a line no room on so low a page. The message says what to change. Given once for a row.
     /// It is given for boxes side by side too, and <see cref="LayoutWarning.Source"/> is the <see cref="SideBySide"/> then.
     /// </summary>
-    RowTallerThanPage,
+    RowTallerThanPage = 1,
     /// <summary>
     /// A cell that spans table rows is taller than the room the page has beneath the top of the cell, and its
     /// rows cannot be divided there: they are header rows, repeated whole at the top of each page, or the margins
@@ -30,7 +30,7 @@ public enum LayoutWarningKind
     /// the page has too little room for the start of what is in it, a line of text for example, so that this runs
     /// over the bottom margin.
     /// </summary>
-    SpanTallerThanPage,
+    SpanTallerThanPage = 2,
     /// <summary>
     /// A text has a character its font cannot show: it is drawn as the font's box for a missing character, or as
     /// '?' in a standard font. Or a mark, such as U+0301, is drawn beside its letter instead of on it, because the font has
@@ -41,13 +41,13 @@ public enum LayoutWarningKind
     /// letters, in a font that has none of the script, there is one warning for the script instead, which names the package with fonts for them.
     /// <see cref="PdfFontFace.CanDisplay"/> tells beforehand.
     /// </summary>
-    MissingCharacter,
+    MissingCharacter = 3,
     /// <summary>
     /// The columns of a table are wider together (<see cref="TableColumn.Width"/>) than the room the table has, so
     /// each of them was made narrower in proportion. The message has both widths. Given once for a table, on the
     /// first page it is on. It is given for boxes side by side too (<see cref="SideBySide"/>), and names them.
     /// </summary>
-    TableMadeNarrower,
+    TableMadeNarrower = 4,
     /// <summary>
     /// The header or the footer of a section, with its distance from the edge of the page, leaves the text less height
     /// than a line at <see cref="Document.FontSize"/> takes, or less than its first line, picture or table row needs to
@@ -55,14 +55,14 @@ public enum LayoutWarningKind
     /// what has no room. Where the margins alone leave less than a line, the message says so. Listed once for each
     /// section, or for each of its headers and footers where some of its pages have their own.
     /// </summary>
-    HeaderOrFooterTooTall,
+    HeaderOrFooterTooTall = 5,
     /// <summary>
     /// A column of a table that has no width (<see cref="TableColumn.Width"/>) has content and no room for it: the
     /// columns that have a width take all the room of the table, or all but a few points. The content runs over the
     /// edge of the column, off the page where it is the last one. Given once for a table, for the first such column.
     /// It is given too for a box (<see cref="SideBySide"/>) without a width, and for one whose padding takes all of it.
     /// </summary>
-    ColumnWithoutRoom,
+    ColumnWithoutRoom = 6,
     /// <summary>
     /// Two or more paragraphs of the document have the same bookmark (<see cref="Paragraph.Bookmark"/>). Links and page
     /// references lead to one of them: the last in the text, or, where only headers and footers have it, the first.
@@ -70,27 +70,27 @@ public enum LayoutWarningKind
     /// for a bookmark, on the page of the second such paragraph. One paragraph that is shown on several pages, as in a
     /// header or a repeated header row, is no reason for it. <see cref="LayoutWarning.Source"/> is null.
     /// </summary>
-    DuplicateBookmark,
+    DuplicateBookmark = 7,
     /// <summary>
     /// A link (<see cref="Paragraph.AddInternalLink"/>) or a page reference (<see cref="Paragraph.AddPageReference"/>)
     /// names a bookmark that no paragraph of the document has (<see cref="Paragraph.Bookmark"/>). The link leads
     /// nowhere and the page reference shows 0. The message names the bookmark. Given once for a bookmark, on the first
     /// page that refers to it.
     /// </summary>
-    MissingBookmark,
+    MissingBookmark = 8,
     /// <summary>
     /// A text is in a script that NuxPdf cannot write yet, such as Arabic, Hindi or Tamil, and comes out wrong. The message names the script and says what is
     /// wrong with it, how the first such text begins and which page it is on, as the <see cref="PdfWarningKind.ScriptNotSupported"/> warning of the
     /// document that was made does. Listed once for each script. Characters the font cannot show give a <see cref="MissingCharacter"/> warning instead.
     /// </summary>
-    ScriptNotSupported,
+    ScriptNotSupported = 9,
     /// <summary>
     /// The content of a text frame with a height (<see cref="TextFrame.Height"/>) is taller than the frame and runs past
     /// its bottom edge, and off the page where there is much of it: it is not cut off and not carried on to another page.
     /// The message has the height the frame has and the height it needs. Content that reaches into the padding at the
     /// bottom, but not past the edge, gives no warning. Given once for a frame, on the first page it is too small on.
     /// </summary>
-    TextFrameTooSmall,
+    TextFrameTooSmall = 10,
     /// <summary>
     /// A word or a number in a cell of a table is wider than the cell and was cut in two: it goes on in the next line, so
     /// that an amount such as 1,234,567.00 can be read as two. The message names the word, where it was cut, the page, the
@@ -102,7 +102,7 @@ public enum LayoutWarningKind
     /// than 60, and between the characters of a script without spaces, such as Chinese. It is given for a box of a <see cref="SideBySide"/> too,
     /// and once for text in two or more columns (<see cref="TextColumns"/>).
     /// </summary>
-    ColumnTooNarrow,
+    ColumnTooNarrow = 11,
     /// <summary>
     /// A QR code, a Data Matrix or a barcode is drawn so small that many scanners and phones cannot read it, because the cell, the frame, the page or
     /// the size it was given is too small for what it holds: the squares of a QR code are narrower than 0.34 mm, those of a Data Matrix or the narrowest bar
@@ -110,7 +110,7 @@ public enum LayoutWarningKind
     /// same. The message has its size and the size it needs. A code on a page whose margins, header and footer leave no height at all
     /// is listed too, with a message that says so. Given once for a code, on the first page it is on.
     /// </summary>
-    BarcodeTooSmall,
+    BarcodeTooSmall = 12,
     /// <summary>
     /// Two objects of form fields (<see cref="FormField"/>) have the same name, as easily happens in a loop. A form has one field for a
     /// name, so they were made one field that shows in two places: what is typed into one shows in both. The message has the name and the pages. Radio buttons

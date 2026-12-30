@@ -6,7 +6,7 @@ namespace NuxPdf;
 /// Page labels, the numbers such as "iv" that a viewer shows for the pages, and the tags for screen readers come in any case.
 /// </summary>
 /// <remarks>
-/// The options are set when the object is made, <c>new PdfImportOptions { BookmarkTitle = "Report" }</c>, and do not change after that.
+/// The options are set when the object is made, <c>new PdfImportOptions { OutlineTitle = "Report" }</c>, and do not change after that.
 /// So one object can be used for any number of calls, on any number of threads at the same time.
 /// </remarks>
 public sealed class PdfImportOptions
@@ -15,15 +15,15 @@ public sealed class PdfImportOptions
 
     /// <summary>
     /// The title of a bookmark for the source, which leads to the first of the pages that come and has the bookmarks of the source beneath it. It is made for a
-    /// source without bookmarks too, and where <see cref="Bookmarks"/> is false. Null, the default, makes none: the bookmarks of the source follow those that are there.
+    /// source without bookmarks too, and where <see cref="Outline"/> is false. Null, the default, makes none: the bookmarks of the source follow those that are there.
     /// </summary>
     /// <remarks>Each call makes one. <see cref="PdfDocument.Merge(PdfImportOptions, PdfDocument[])"/> makes one for each document, all with this title: to give each its own, import them one by one.</remarks>
-    public string? BookmarkTitle { get; init; }
+    public string? OutlineTitle { get; init; }
 
     /// <summary>
     /// Whether the bookmarks that lead to the imported pages come along. True by default. Set it to false where the program makes bookmarks of its own for these pages.
     /// </summary>
-    public bool Bookmarks { get; init; } = true;
+    public bool Outline { get; init; } = true;
 
     /// <summary>
     /// Whether the files that are attached to the source as a whole come along. False by default: they stay behind, and

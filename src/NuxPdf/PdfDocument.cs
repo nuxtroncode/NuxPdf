@@ -839,7 +839,7 @@ public sealed partial class PdfDocument : IDisposable
     /// <see cref="PdfOpenOptions.Strict"/> has its bookmarks read by <c>Open</c>, which refuses the file if they
     /// need repair.</para>
     /// <para><see cref="ImportPages(PdfDocument, int, int)"/> and <see cref="Merge(PdfDocument[])"/> bring the bookmarks of the source along, unless
-    /// <see cref="PdfImportOptions.Bookmarks"/> is false. A bookmark leads to a page of its own document: for one of your own, give the copy of the page.</para>
+    /// <see cref="PdfImportOptions.Outline"/> is false. A bookmark leads to a page of its own document: for one of your own, give the copy of the page.</para>
     /// </remarks>
     /// <exception cref="PdfFormatException">The document was opened with <see cref="PdfOpenOptions.Strict"/>, /Outlines of the catalog was replaced since, and what it names now needs repair.</exception>
     /// <exception cref="PdfNotSupportedException">A bookmark of the file is kept in a way NuxPdf cannot read, such as a packing it does not have.</exception>
@@ -1600,8 +1600,8 @@ public sealed partial class PdfDocument : IDisposable
     /// <code>
     /// // using NuxPdf;
     /// var merged = new PdfDocument();
-    /// merged.ImportPages(PdfDocument.Open("a.pdf"), new PdfImportOptions { BookmarkTitle = "Contract" });
-    /// merged.ImportPages(PdfDocument.Open("b.pdf"), new PdfImportOptions { BookmarkTitle = "Terms" });
+    /// merged.ImportPages(PdfDocument.Open("a.pdf"), new PdfImportOptions { OutlineTitle = "Contract" });
+    /// merged.ImportPages(PdfDocument.Open("b.pdf"), new PdfImportOptions { OutlineTitle = "Terms" });
     /// merged.Save("merged.pdf");
     /// </code>
     /// </example>

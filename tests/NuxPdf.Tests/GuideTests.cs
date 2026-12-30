@@ -1394,7 +1394,7 @@ public static class GuideTests
             True(run.Bytes("agreement-signed-by-both.pdf").AsSpan().StartsWith(run.Bytes("agreement.pdf")), "the file that was signed is not changed");
             Equal("valid part, valid whole", SignedAs(run, "agreement-signed-by-both.pdf", "Anna Example, Ben Example"));
         },
-        ["SignInFieldsWithATimeStamp"] = run =>
+        ["SignInFieldsWithATimestamp"] = run =>
         {
             Equal("valid part, valid whole", SignedAs(run, "lease-2.pdf", "Anna Example, Ben Example"));
             var before = run.Open("lease.pdf").Form!;

@@ -88,7 +88,7 @@ pdf.Save("offer-answered.pdf");
 ```
 
 `Reply` takes a text, a status or both: `comment.Reply("", "Jon Birch", PdfCommentStatus.Accepted)` says only that somebody agrees. The comment that
-`AddComment` returns can be answered as well.
+`AddComment` returns can be answered as well. `Reply` returns the answer, which can be answered and removed too.
 
 ## List the comments of a file
 

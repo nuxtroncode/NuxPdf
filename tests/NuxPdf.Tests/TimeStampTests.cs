@@ -57,7 +57,7 @@ public static class TimeStampTests
             {
                 var signer = new PdfSigner(TestCertificates.Of("Anna Example", key))
                 {
-                    TimeStamp = async (question, cancel) =>
+                    Timestamp = async (question, cancel) =>
                     {
                         using var body = new ReadOnlyMemoryContent(question);
                         body.Headers.ContentType = new MediaTypeHeaderValue("application/timestamp-query");
@@ -78,9 +78,9 @@ public static class TimeStampTests
     public static async Task WithAKeyElsewhereAndASecondSignatureToo()
     {
         var certificate = TestCertificates.Of("Anna Example");
-        var outside = new PdfSigner(TestCertificates.PublicPart(certificate), (hash, _) => Task.FromResult(TestCertificates.SignHash(certificate, hash.Span))) { TimeStamp = new TestTimeStampServer().Ask };
+        var outside = new PdfSigner(TestCertificates.PublicPart(certificate), (hash, _) => Task.FromResult(TestCertificates.SignHash(certificate, hash.Span))) { Timestamp = new TestTimeStampServer().Ask };
         byte[] first = await outside.SignAsync(File(), Cancel);
-        byte[] second = await new PdfSigner(TestCertificates.Of("Ben Example")) { TimeStamp = new TestTimeStampServer().Ask }.SignAsync(first, Cancel);
+        byte[] second = await new PdfSigner(TestCertificates.Of("Ben Example")) { Timestamp = new TestTimeStampServer().Ask }.SignAsync(first, Cancel);
         StampOf(first);
         StampOf(second);
         True(second.AsSpan().StartsWith(first), "the bytes before");
@@ -120,7 +120,7 @@ public static class TimeStampTests
     [Theory, MemberData(nameof(Wrong))]
     public static async Task AWrongAnswerMakesNoFile(string kind)
     {
-        var signer = new PdfSigner(TestCertificates.Of("Anna Example")) { TimeStamp = (question, _) => Task.FromResult(Answers[kind](question)!) };
+        var signer = new PdfSigner(TestCertificates.Of("Anna Example")) { Timestamp = (question, _) => Task.FromResult(Answers[kind](question)!) };
         var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => signer.SignAsync(File(), Cancel));
         True(refused.Message.StartsWith("What came back as the time stamp cannot be used: ", StringComparison.Ordinal), refused.Message);
         // Refused before it is read, and not because of what is in it.
@@ -224,7 +224,7 @@ public static class TimeStampTests
         X509Certificate2 Issuer(int number) => new CertificateRequest("CN=Issuer " + number, key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1).CreateSelfSigned(DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddDays(30));
         var server = new TestTimeStampServer { Certificate = TestTimeStampServer.CertificateFor(key: "RSA 4096"), Chain = [.. Enumerable.Range(0, 5).Select(Issuer)] };
         int length = 0;
-        var signer = new PdfSigner(TestCertificates.Of("Anna Example")) { TimeStamp = (question, _) => { byte[] answer = server.Answer(question); length = answer.Length; return Task.FromResult(answer); } };
+        var signer = new PdfSigner(TestCertificates.Of("Anna Example")) { Timestamp = (question, _) => { byte[] answer = server.Answer(question); length = answer.Length; return Task.FromResult(answer); } };
         byte[] file = await signer.SignAsync(File(), Cancel);
         True(length > 7600, $"it is as large as the largest that were seen: {length}");
         StampOf(file);
@@ -234,7 +234,7 @@ public static class TimeStampTests
     public static async Task AnOldAnswerIsRefused()
     {
         byte[]? old = null;
-        var signer = new PdfSigner(TestCertificates.Of("Anna Example", "RSA 2048")) { TimeStamp = (question, _) => Task.FromResult(old ??= new TestTimeStampServer().Answer(question)) };
+        var signer = new PdfSigner(TestCertificates.Of("Anna Example", "RSA 2048")) { Timestamp = (question, _) => Task.FromResult(old ??= new TestTimeStampServer().Answer(question)) };
         byte[] file = File();
         await signer.SignAsync(file, Cancel);
         await Assert.ThrowsAsync<InvalidOperationException>(() => signer.SignAsync(file, Cancel));
@@ -243,7 +243,7 @@ public static class TimeStampTests
     [Fact]
     public static async Task ItTakesSignAsyncAndCanBeCancelled()
     {
-        var signer = new PdfSigner(TestCertificates.Of("Anna Example")) { TimeStamp = async (_, cancel) => { await Task.Delay(Timeout.Infinite, cancel); return []; } };
+        var signer = new PdfSigner(TestCertificates.Of("Anna Example")) { Timestamp = async (_, cancel) => { await Task.Delay(Timeout.Infinite, cancel); return []; } };
         True(Assert.Throws<InvalidOperationException>(() => signer.Sign(File())).Message.Contains("SignAsync"), "says what to call");
         using var soon = new CancellationTokenSource(100);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => signer.SignAsync(File(), soon.Token));

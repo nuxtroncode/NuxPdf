@@ -148,6 +148,26 @@ public static class CommentTests
     }
 
     [Fact]
+    public static void WhatReplyReturnsIsAnsweredAndRemoved()
+    {
+        var pdf = new PdfDocument();
+        var page = pdf.AddPage(PageSize.A4);
+        var comment = page.AddComment(new PdfRect(60, 80, 90, 25), Made(PdfCommentKind.Note, "Question"));
+        var both = comment.Reply("One", "Jon", PdfCommentStatus.Rejected);
+        Equal("One Jon", $"{both.Text} {both.Author}");
+        True(ReferenceEquals(both, comment.Replies.Single()), "it is in the list");
+        both.Reply("Two");
+        Equal("Note:Question=Rejected[Note:One Note:Two]", Said(RoundTrip(pdf).Pages[0]));
+        both.Remove();
+        Equal("Note:Question=Rejected", Said(RoundTrip(pdf).Pages[0]), "the status is an entry of its own");
+        // A status alone is no answer in the list, and can be taken back.
+        var decision = comment.Reply("", "Eva", PdfCommentStatus.Accepted);
+        Equal("Note:Question=Accepted", Said(RoundTrip(pdf).Pages[0]));
+        decision.Remove();
+        Equal("Note:Question=Rejected", Said(RoundTrip(pdf).Pages[0]), "what was decided before");
+    }
+
+    [Fact]
     public static void WhatOtherProgramsWriteIsRead()
     {
         var pdf = PdfDocument.Open(Listed(
