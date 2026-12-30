@@ -318,6 +318,21 @@ jobs:
         with:
           name: nuget-package
           path: artifacts/*
+      - name: Put the PDFs of the guide's samples into one file
+        if: matrix.part == 'packages'
+        # The website shows each one beside its sample (tests/NuxPdf.Tests/GuideExamples.cs).
+        env:
+          NUXPDF_EXAMPLES: ${{ github.workspace }}/examples/NuxPdf.${{ env.PACKAGE_VERSION }}.examples.zip
+        run: |
+          mkdir examples
+          dotnet run --project tests/NuxPdf.Tests -c Release --no-build -- -method GuideTests.ThePdfsOfTheSamplesGoIntoOneFileForTheWebsite
+      - name: Upload the PDFs of the samples
+        if: matrix.part == 'packages'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: examples
+          path: examples/*
+          if-no-files-found: error
       - name: Upload the lists of what is inside
         if: matrix.part == 'packages'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

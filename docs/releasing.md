@@ -163,9 +163,10 @@ The push starts [release.yml](../.github/workflows/release.yml). Watch it under 
    [tools/test-installed-hyphenation.sh](../tools/test-installed-hyphenation.sh) with `NuxPdf.Hyphenation`, and divides words, and
    [tools/test-installed-languages.sh](../tools/test-installed-languages.sh) with `NuxPdf.Fonts.MoreLanguages`, and writes Georgian, Armenian and Amharic. The job keeps the ten files on the run, as the artifact
    `nuget-package`. It also writes, for each package, the list of what is inside it
-   (an SBOM, SPDX 2.3) with [tools/sbom.py](../tools/sbom.py), and keeps the five lists as the artifact `sbom`. Nothing is packed a second time. The jobs of the tests build the same commit with
+   (an SBOM, SPDX 2.3) with [tools/sbom.py](../tools/sbom.py), and keeps the five lists as the artifact `sbom`.
+   And it puts the PDFs that the samples of the guide make into one file, `NuxPdf.1.2.3.examples.zip`, for the website: the artifact `examples`. Nothing is packed a second time. The jobs of the tests build the same commit with
    the same version, each for itself, and test that; two such builds give the same bytes, as said below.
-   Then the job **Sign what was built** makes GitHub's build provenance for the ten files and the five lists
+   Then the job **Sign what was built** makes GitHub's build provenance for the ten files, the five lists and the PDFs of the samples
    ([actions/attest](https://github.com/actions/attest)): a signed statement that this workflow, on this tag and commit,
    made files with these checksums. It runs no file of the repository.
 3. **Draft release.** It takes the ten files and the five lists from the run and checks them against the tag once
@@ -173,7 +174,7 @@ The push starts [release.yml](../.github/workflows/release.yml). Watch it under 
    exactly that version of `NuxPdf.Fonts`, and `NuxPdf.Signing`, `NuxPdf.Hyphenation` and `NuxPdf.Fonts.MoreLanguages` on that of `NuxPdf`; the symbols packages are there; and each package
    records the tagged commit, with source links that lead to the files of that commit. This job
    has the packages and not the build, so it does not compare their files with it again. Then it
-   makes a draft release for the tag. The draft holds the ten files and the five lists, and its notes list the
+   makes a draft release for the tag. The draft holds the ten files, the five lists, the build provenance and the PDFs of the samples, and its notes list the
    commits since the release before this one: the nearest release tag on an earlier commit. A
    version with a label is marked as a pre-release. If any release, draft or not, has the tag's
    name already, the job stops and changes nothing.
@@ -195,7 +196,7 @@ every `@`.
 
 Open Releases on GitHub. Only people who can write to the repository see a draft.
 
-- It holds sixteen files: the build provenance `NuxPdf.1.2.3.intoto.jsonl`, `NuxPdf.1.2.3.nupkg`, `NuxPdf.Fonts.1.2.3.nupkg`, `NuxPdf.Signing.1.2.3.nupkg`, `NuxPdf.Hyphenation.1.2.3.nupkg`,
+- It holds seventeen files: the build provenance `NuxPdf.1.2.3.intoto.jsonl`, the PDFs of the guide's samples `NuxPdf.1.2.3.examples.zip`, `NuxPdf.1.2.3.nupkg`, `NuxPdf.Fonts.1.2.3.nupkg`, `NuxPdf.Signing.1.2.3.nupkg`, `NuxPdf.Hyphenation.1.2.3.nupkg`,
   `NuxPdf.Fonts.MoreLanguages.1.2.3.nupkg`, and beside each the same name with `.snupkg` and with `.spdx.json`. **Leave the files as they are.** Step 4 compares them with
   what the run built, byte for byte, and publishes nothing if one was replaced, added or taken
   away.
@@ -233,8 +234,8 @@ stops at the first thing that is not so:
 3. The tag exists, and `main` itself was at the commit it names: the rule of step 2, asked of the
    whole history again.
 4. The Release workflow has exactly one run that succeeded for this tag on this commit, and
-   GitHub still keeps that run's packages. The job takes the ten files and the five lists from that run.
-5. There is exactly one release with the tag's name, and it holds the same sixteen files, byte for
+   GitHub still keeps that run's packages. The job takes all the files of a release from that run.
+5. There is exactly one release with the tag's name, and it holds the same seventeen files, byte for
    byte, and no other file. So what you looked at in step 3 is what is published.
 6. The packages pass [tools/check-packages.sh](../tools/check-packages.sh) for the tag's version
    and commit: each holds the files of its kind and no other, and says about itself what it
@@ -305,8 +306,9 @@ before the tag, and a test refuses a page that says the package cannot be instal
 The README links to pages of https://www.nuxpdf.com. A guide page that is new in this version is not
 there until the website shows this version, and its link on nuget.org leads nowhere until then. The
 website takes the guide out of the package on nuget.org by itself, within a day. To have it at once,
-start the workflow "Azure Static Web Apps CI/CD" of the website's repository by hand on `main` as soon as
-nuget.org lists the package.
+start the workflow "Azure Static Web Apps CI/CD" of the website's repository by hand on `main`. Do that after this
+step and not before: the website takes the PDFs beside the samples from the GitHub release, which nobody can read while it
+is a draft. A website built too early has no links to them until the workflow is started by hand again.
 
 ## When a step fails
 
