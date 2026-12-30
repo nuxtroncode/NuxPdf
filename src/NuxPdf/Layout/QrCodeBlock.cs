@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using NuxPdf.Barcodes;
 
 namespace NuxPdf.Layout;
@@ -80,12 +79,6 @@ public sealed class QrCodeBlock : Block
         Code = new QrCode(text, errorCorrection, nameof(text), nameof(errorCorrection), gs1);
         (Text, _errorCorrection, Gs1) = (text, errorCorrection, gs1);
     }
-
-    /// <summary>Makes a block that shows a QR code. This is the constructor without the choice of GS1 content, for programs that were built with Preview 5 or earlier.</summary>
-    /// <param name="text">What the code holds.</param>
-    /// <param name="errorCorrection">How much of the code can be damaged and still be read.</param>
-    [EditorBrowsable(EditorBrowsableState.Never)]
-    public QrCodeBlock(string text, QrErrorCorrection errorCorrection) : this(text, errorCorrection, gs1: false) { }
 
     internal QrCode Code { get; private set; }
     /// <summary>The light border, in squares of the code.</summary>

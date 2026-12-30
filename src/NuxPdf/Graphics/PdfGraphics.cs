@@ -1,6 +1,5 @@
 using NuxPdf.Fonts;
 using System.Collections.Immutable;
-using System.ComponentModel;
 using System.Text;
 using NuxPdf.Barcodes;
 using NuxPdf.Charts;
@@ -1081,15 +1080,6 @@ public sealed partial class PdfGraphics : IDisposable
         if (CodeSize.TooSmall(code, QrCode.QuietZone, width) is { } message) _page.Document.CodeIsTooSmall(_page, message);
         if (!gs1 && Gs1Text.Forgotten("QR code", "GS1 QR Code", text) is { } forgotten) _page.Document.CodeHasGs1AsText(_page, forgotten);
     }
-
-    /// <summary>Draws a QR code. This is the call without the choice of GS1 content, for programs that were built with Preview 5 or earlier.</summary>
-    /// <param name="text">What the code holds.</param>
-    /// <param name="x">The left edge of the square.</param>
-    /// <param name="y">The top edge of the square.</param>
-    /// <param name="width">How wide and high the square is.</param>
-    /// <param name="errorCorrection">How much of the code can be damaged and still be read.</param>
-    [EditorBrowsable(EditorBrowsableState.Never)]
-    public void DrawQrCode(string text, double x, double y, double width, QrErrorCorrection errorCorrection) => DrawQrCode(text, x, y, width, errorCorrection, gs1: false);
 
     /// <summary>Draws a QR code with a light border of so many squares, all of it in a square of the width.</summary>
     internal void DrawCode(QrCode code, double x, double y, double width, int border)

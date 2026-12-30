@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 
 namespace NuxPdf.Layout;
@@ -1575,13 +1574,6 @@ public partial class BlockContainer
     /// <paramref name="errorCorrection"/> is not one of <see cref="QrErrorCorrection"/>. Nothing is added.</exception>
     public QrCodeBlock AddQrCode(string text, double? width = null, string? altText = null, QrErrorCorrection errorCorrection = QrErrorCorrection.Medium, bool gs1 = false) =>
         Add(new QrCodeBlock(text, errorCorrection, gs1) { Width = QrCodeBlock.CheckWidth(width, nameof(width)), AltText = altText });
-    /// <summary>Adds a QR code. This is the call without the choice of GS1 content, for programs that were built with Preview 5 or earlier.</summary>
-    /// <param name="text">What the code holds.</param>
-    /// <param name="width">How wide and high it is in points, or null.</param>
-    /// <param name="altText">What screen readers say, or null.</param>
-    /// <param name="errorCorrection">How much of the code can be damaged and still be read.</param>
-    [EditorBrowsable(EditorBrowsableState.Never)]
-    public QrCodeBlock AddQrCode(string text, double? width, string? altText, QrErrorCorrection errorCorrection) => AddQrCode(text, width, altText, errorCorrection, gs1: false);
     /// <summary>
     /// Adds a Data Matrix beneath what was added before and returns its block: the small code of squares on parts, medicine and labels, which takes less room than a QR code.
     /// </summary>
@@ -1898,13 +1890,6 @@ public sealed class TextFrame : Block
     /// <paramref name="errorCorrection"/> is not one of <see cref="QrErrorCorrection"/>.</exception>
     public QrCodeBlock AddQrCode(string text, double? width = null, string? altText = null, QrErrorCorrection errorCorrection = QrErrorCorrection.Medium, bool gs1 = false) =>
         Content.AddQrCode(text, width, altText, errorCorrection, gs1);
-    /// <summary>Adds a QR code. This is the call without the choice of GS1 content, for programs that were built with Preview 5 or earlier.</summary>
-    /// <param name="text">What the code holds.</param>
-    /// <param name="width">How wide and high it is in points, or null.</param>
-    /// <param name="altText">What screen readers say, or null.</param>
-    /// <param name="errorCorrection">How much of the code can be damaged and still be read.</param>
-    [EditorBrowsable(EditorBrowsableState.Never)]
-    public QrCodeBlock AddQrCode(string text, double? width, string? altText, QrErrorCorrection errorCorrection) => AddQrCode(text, width, altText, errorCorrection, gs1: false);
     /// <summary>
     /// Adds a Data Matrix to the frame and returns its block, as <see cref="BlockContainer.AddDataMatrix"/> does.
     /// </summary>
