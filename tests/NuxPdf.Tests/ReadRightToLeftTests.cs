@@ -128,6 +128,38 @@ public static class ReadRightToLeftTests
             }
     }
 
+    /// <summary>With tags, each cell and what stands behind the sign of a list is a text of its own, with the mark at its end where it was written, whatever the language of the document.</summary>
+    [Theory]
+    [InlineData("שלום עולם!")]
+    [InlineData("כמה?")]
+    [InlineData("מחיר:")]
+    [InlineData("סכום 10%.")]
+    [InlineData("(שלום)")]
+    [InlineData("5 (חמישה)")]
+    [InlineData("שלום ABC.")]
+    public static void HebrewBesideOtherTextOfATaggedFileKeepsItsMarks(string text)
+    {
+        foreach (string language in new[] { "en-GB", "he" })
+        {
+            void Same(string expected, Action<Section> add)
+            {
+                var doc = new Document { Title = "Test", Language = language };
+                add(doc.AddSection());
+                var read = RoundTrip(doc.Render()).Pages[0].ReadText();
+                Equal(expected, read.Text, language);
+                Equal(1, read.Find(text).Count, $"{language}: {expected}");
+            }
+            Same("• " + text, to => to.AddBullet(text));
+            Same("1. " + text, to => to.AddNumbered(1, text));
+            foreach (string other in new[] { "Peace", "Peace and quiet at home", "No. 5!", "12", "42.50 2026" })
+            {
+                Same($"{text} {other}", to => to.AddTable().AddRow(text, other));
+                Same($"{other} {text} {other}", to => to.AddTable().AddRow(other, text, other));
+            }
+            Same($"{text} שלום?", to => to.AddTable().AddRow(text, "שלום?"));
+        }
+    }
+
     [Fact]
     public static void LongParagraphsComeBackWhole()
     {

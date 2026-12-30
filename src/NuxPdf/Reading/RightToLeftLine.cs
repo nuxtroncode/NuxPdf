@@ -104,19 +104,35 @@ internal static class RightToLeftLine
                 var against = Against(units, shown, order, levels, mirrored, drawnInOrder);
                 if (against.CompareTo(least) < 0) (best, least) = ((order, mirrored), against);
             }
-        // The tags know which part comes first. No one text may do it: in a row of a table each cell is a text of its own.
-        if (least.Item1 > 0 && direction is null && ByTags(units, likely, work) is { } byTags) return byTags;
         var read = new List<Unit>(units.Count);
         foreach (int i in best!.Value.Order)
         {
             var one = units[i];
             read.Add(best.Value.Mirrored[i] && one.Text.Length == 1 && one.Text != " " ? one with { Text = ((char)Bidi.Mirror(one.Text[0])).ToString() } : one);
         }
+        // The tags know which part comes first. No one text may do it: in a row of a table each cell is a text of its own, and so are the sign of a list and what stands behind it.
+        if (direction is null && (least.Item1 > 0 || least.Item2 > 0) && ByTags(units, likely, isRight, work) is { } byTags && (least.Item1 > 0 || Odd(byTags) < Odd(read))) return byTags;
         return read;
     }
 
+    // How many words of a text begin with a mark that ends one, and how many brackets have no other half.
+    private static int Odd(List<Unit> read)
+    {
+        int odd = 0, open = 0;
+        for (int i = 0; i < read.Count; i++)
+        {
+            char c = read[i].Text[0];
+            if (IsEnd(c) && (i == 0 || read[i - 1].Text == " " || Bracket(read[i - 1].Text[0]) > 0)) odd++;
+            open += Bracket(c);
+            if (open < 0) { odd++; open = 0; }
+        }
+        return odd + open;
+    }
+
+    private static bool IsEnd(char c) => c is '.' or ',' or ':' or ';' or '?' or '!';
+
     /// <summary>The parts with a tag of their own, one after the other as the tags have them. Null where some have none, or all have the same.</summary>
-    private static List<Unit>? ByTags(List<Unit> units, int direction, ReadingWork work)
+    private static List<Unit>? ByTags(List<Unit> units, int direction, bool isRight, ReadingWork work)
     {
         var parts = new SortedDictionary<int, (List<Unit> Units, int From, int To)>();
         for (int i = 0; i < units.Count; i++)
@@ -133,6 +149,7 @@ internal static class RightToLeftLine
         var each = parts.Values.ToArray();
         // -1 for Latin letters, 1 for Hebrew ones and numbers, 0 for a part of signs alone, which goes by those around it.
         var sides = Array.ConvertAll(each, part => Side(part.Units));
+        var rights = Array.ConvertAll(each, part => part.Units.Exists(one => Bidi.Of(char.IsSurrogatePair(one.Text, 0) ? char.ConvertToUtf32(one.Text[0], one.Text[1]) : one.Text[0]) is Bidi.Kind.R or Bidi.Kind.AL));
         var read = new List<Unit>(units.Count);
         (int From, int To)? before = null;
         for (int i = 0; i < each.Length; i++)
@@ -140,7 +157,10 @@ internal static class RightToLeftLine
             var (all, from, to) = each[i];
             // Parts that touch are one word: a bracket and what is in it.
             if (before is { } last && from != last.To + 1 && to != last.From - 1) read.Add(new Unit(" ", default, -1, -1));
-            int its = sides[i] == 0 && i > 0 && i + 1 < each.Length && sides[i - 1] == 1 && sides[i + 1] == 1 ? 1 : direction;
+            // A part that has Hebrew and no Latin letter is written from the right, whatever stands beside it.
+            int its = sides[i] == 1 && rights[i] || sides[i] == 0 && i > 0 && i + 1 < each.Length && sides[i - 1] == 1 && sides[i + 1] == 1 ? 1 : direction;
+            // Numbers alone with a space between them are a cell of their own, and run as the document does. Without one they can be a piece of a text in Hebrew.
+            if (sides[i] == 1 && !rights[i] && !isRight && all.Exists(one => one.Text == " ")) its = 0;
             read.AddRange(InOrder(all, false, work, its));
             before = (from, to);
         }
@@ -298,7 +318,7 @@ internal static class RightToLeftLine
             char previous = i > 0 ? shown[order[i - 1]] : ' ';
             // After a space or a bracket that opens.
             bool begins = previous == ' ' || Bracket(previous) == (mirrored[order[i - 1]] ? -1 : 1);
-            if (begins && c is '.' or ',' or ':' or ';' or '?' or '!') odd++;
+            if (begins && IsEnd(c)) odd++;
             if (char.IsLetterOrDigit(c) && char.IsLetterOrDigit(previous) && word[order[i]] != word[order[i - 1]]) odd++;
             open += mirrored[order[i]] ? -Bracket(c) : Bracket(c);
             if (open < 0) { odd++; open = 0; }
