@@ -156,22 +156,8 @@ public static class GuideTests
         File.WriteAllBytes(Path.Combine(corners, "our-letter.pdf"), Numbered("A", 3));
         File.WriteAllBytes(Path.Combine(corners, "letterhead.pdf"), CornerPages(90));
         File.WriteAllBytes(Path.Combine(corners, "slides.pdf"), CornerPages(0, 90, 180, 270));
-        // A file with bookmarks: each heading of a document is one.
-        var chapters = new Document();
-        var body = chapters.AddSection();
-        body.AddHeading("Chapter 1");
-        body.AddHeading("Section 1.1", level: 2);
-        body.AddPageBreak();
-        body.AddHeading("Chapter 2");
-        File.WriteAllBytes(Path.Combine(folder, "chapters.pdf"), chapters.Render().ToArray());
-        foreach (string region in new[] { "north", "south" })
-        {
-            var sales = new Document { Title = region };
-            sales.AddSection().AddParagraph(region);
-            var made = sales.Render();
-            made.AttachFile("sales.csv", Encoding.UTF8.GetBytes("region;" + region), "text/csv", PdfAttachmentRelationship.Data);
-            made.Save(Path.Combine(folder, region + ".pdf"));
-        }
+        Write("chapters.pdf", GuideInputs.Handbook());
+        foreach (string region in new[] { "north", "south" }) Write(region + ".pdf", GuideInputs.Region(region));
         File.WriteAllText(Path.Combine(folder, "members.json"), Members);
         File.WriteAllText(Path.Combine(folder, "upload.pdf"), "This is a text file that somebody named upload.pdf.");
         // A PNG file of a hundred bytes whose header claims 30,000 by 30,000 pixels, and a font with eleven
@@ -200,11 +186,7 @@ public static class GuideTests
 
         // Contracts to search: one with the words over the end of a line, one that is a picture, and one that forbids copying.
         Directory.CreateDirectory(Path.Combine(folder, "contracts"));
-        var lease = new Document { Title = "Lease" };
-        lease.AddSection().AddParagraph("The notice\nperiod is three months.");
-        lease.Sections[0].AddPageBreak();
-        lease.Sections[0].AddParagraph("A shorter Notice Period needs both signatures.");
-        lease.Render().Save(Path.Combine(folder, "contracts", "lease.pdf"));
+        Write(Path.Combine("contracts", "lease.pdf"), GuideInputs.Lease());
         var scan = new PdfDocument();
         var sheet = scan.AddPage(PageSize.A4);
         sheet.Graphics.DrawImage(PdfImage.FromFile(Asset("photo.jpg")), 0, 0, sheet.Width, sheet.Height);
@@ -346,18 +328,18 @@ public static class GuideTests
         var page = made.AddPage(PageSize.Letter);
         PdfFont bold = new(PdfFontFamily.Arimo.Bold, 20), regular = new(PdfFontFamily.Arimo.Regular, 10);
         page.Graphics.DrawString("Order a rain jacket", bold, PdfColor.FromHex("#0B3C5D"), 72, 60);
-        foreach (var (caption, y) in new[] { ("Country", 88), ("Size", 128), ("Postcode", 168) })
+        foreach (var (caption, y) in new[] { ("Country", 88), ("Size", 128), ("Postcode", 178) })
         {
             page.Graphics.DrawString(caption, regular, PdfColor.Black, 72, y);
-            page.Graphics.DrawRectangle(new PdfPen(PdfColor.Gray, 0.75), null, 72, y + 4, 200, 20);
+            page.Graphics.DrawRectangle(new PdfPen(PdfColor.Gray, 0.75), null, 72, y + 4, 200, caption == "Size" ? 30 : 20);
         }
-        page.Graphics.DrawString("We send it within three days. The jacket costs 48.00 with the postage.", regular, PdfColor.Black, 72, 230);
+        page.Graphics.DrawString("We send it within three days. The jacket costs 48.00 with the postage.", regular, PdfColor.Black, 72, 240);
         PdfRef Field(string name, string type, int flags, double top)
         {
             var field = new PdfDictionary
             {
                 ["Type"] = new PdfName("Annot"), ["Subtype"] = new PdfName("Widget"), ["P"] = page.Ref, ["F"] = new PdfNumber(4),
-                ["Rect"] = new PdfArray(72, top - 20, 272, top), ["FT"] = new PdfName(type), ["T"] = Text(name), ["Ff"] = new PdfNumber(flags),
+                ["Rect"] = new PdfArray(72, top - (name == "size" ? 30 : 20), 272, top), ["FT"] = new PdfName(type), ["T"] = Text(name), ["Ff"] = new PdfNumber(flags),
             };
             return new PdfRef(field);
         }
@@ -366,7 +348,7 @@ public static class GuideTests
         var size = Field("size", "Ch", 0, 660);
         ((PdfDictionary)size.Value)["Opt"] = new PdfArray(new PdfObject[] { Text("Small"), Text("Large") });
         // The greatest length stands on the group that the field is in.
-        var postcode = Field("postcode", "Tx", 0, 620);
+        var postcode = Field("postcode", "Tx", 0, 610);
         var address = new PdfRef(new PdfDictionary { ["T"] = Text("address"), ["MaxLen"] = new PdfNumber(5), ["Kids"] = new PdfArray(new PdfObject[] { postcode }) });
         ((PdfDictionary)postcode.Value)["Parent"] = address;
         page.Dictionary["Annots"] = new PdfArray(new PdfObject[] { country, size, postcode });
