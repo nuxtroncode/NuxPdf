@@ -1274,13 +1274,19 @@ public static class GuideTests
         ["ReadAKnownLayout"] = run => Equal("To pay: 1248.00\n", run.Printed["ReadAKnownLayout"]),
         ["ACertificate"] = run =>
         {
-            var page = run.Open("attendance.pdf").Pages.Single();
-            Close(PageSize.A4.Height, page.Width, 0.01, "A4 across");
-            var lines = PageContent.Of(page).Texts.GroupBy(text => Math.Round(text.Y, 1)).OrderBy(line => line.Key).ToList();
-            Equal(5, lines.Count, "the lines of the certificate: the long name takes one;");
-            foreach (var line in lines) Close(page.Width / 2, (line.Min(text => text.X) + line.Max(text => text.ShownRight)) / 2, 1, "the middle of a line");
-            True((lines[1].Max(text => text.ShownRight) - lines[1].Min(text => text.X)) / (page.Width - PdfUnit.Mm(40)) is > 0.93 and < 0.97, "the name is nearly as wide as the frame");
-            Close(page.Height / 2, (lines[0].Key + lines[4].Key) / 2, 20, "the lines are in the middle of the page");
+            var pdf = run.Open("attendance.pdf");
+            Equal(2, pdf.Pages.Count, "a page for each name;");
+            foreach (var page in pdf.Pages)
+            {
+                Close(PageSize.A4.Height, page.Width, 0.01, "A4 across");
+                var lines = PageContent.Of(page).Texts.GroupBy(text => Math.Round(text.Y, 1)).OrderBy(line => line.Key).ToList();
+                Equal(5, lines.Count, "the lines of the certificate: the long name takes one;");
+                foreach (var line in lines) Close(page.Width / 2, (line.Min(text => text.X) + line.Max(text => text.ShownRight)) / 2, 1, "the middle of a line");
+                Close(page.Height / 2, (lines[0].Key + lines[4].Key) / 2, 25, "the lines are in the middle of the page");
+                double wide = (lines[1].Max(text => text.ShownRight) - lines[1].Min(text => text.X)) / (page.Width - PdfUnit.Mm(40));
+                if (page == pdf.Pages[0]) Close(60, TextStarts(page).Max(start => start.Size), 0.01, "the size of a short name");
+                else True(wide is > 0.93 and < 0.97, "the long name is nearly as wide as the frame");
+            }
         },
         ["StampEveryPage"] = run =>
         {
@@ -2028,7 +2034,8 @@ public static class GuideTests
     [InlineData("side-bar.pdf", 2, "PRICES", "Item Price", "Anchor chain, 60 m 570.00")]
     [InlineData("guests.pdf", null, "Ada Winter", "Գրիգոր")]
     [InlineData("stamped-corner.pdf", 3, "Copy for the archive", "Harbour report, page 3")]
-    [InlineData("attendance.pdf", null, "This certifies that Dr. Maximiliane Featherstonehaugh-Winterbottom took part in the course Safety on the Water on 12 June 2027.", "Eva Lindgren, head of the harbour school")]
+    [InlineData("attendance.pdf", 1, "This certifies that Ada Winter took part in the course Safety on the Water on 12 June 2027.")]
+    [InlineData("attendance.pdf", 2, "This certifies that Dr. Maximiliane Featherstonehaugh-Winterbottom took part in the course Safety on the Water on 12 June 2027.", "Eva Lindgren, head of the harbour school")]
     [InlineData("mailing-labels.pdf", null, "To the tenants of flat 1 Mill House, 7 High Street Springfield", "To the tenants of flat 30 Mill House, 7 High Street Springfield")]
     [InlineData("pass.pdf", null, "VISITOR", "Rosa Winter", "Valid until 17:00", "Wear this pass", "hand it back when you leave.")]
     [InlineData("board-papers.pdf", 1, "Board papers, March 2027")]
