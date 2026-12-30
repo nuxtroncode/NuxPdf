@@ -66,9 +66,46 @@ jobs:
     with:
       version: ${{ needs.version.outputs.version }}
 
+  attest:
+    name: Sign what was built
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    # This job checks nothing out and runs no file of the repository: it takes what the build left and signs its checksums.
+    permissions:
+      id-token: write # the short-lived identity token that the signing certificate is made for
+      attestations: write # to keep the proof with the repository
+      actions: read # to take the packages from this run
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Get the packages and their lists
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name nuget-package --dir packages
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name sbom --dir sbom
+      - name: Make the build provenance
+        id: attest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            packages/*.nupkg
+            packages/*.snupkg
+            sbom/*.spdx.json
+      - name: Keep the proof for the release
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          mkdir provenance
+          cp "$BUNDLE" "provenance/NuxPdf.$VERSION.intoto.jsonl"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: provenance
+          path: provenance/*
+          if-no-files-found: error
+
   draft-release:
     name: Draft release
-    needs: [version, build]
+    needs: [version, build, attest]
     runs-on: ubuntu-latest
     permissions:
       contents: write # to make the draft release and attach the packages to it
@@ -90,6 +127,7 @@ jobs:
           gh run download "$GITHUB_RUN_ID" --name nuget-package --dir packages
           # The list of what is inside each package, made where the packages were packed.
           gh run download "$GITHUB_RUN_ID" --name sbom --dir sbom
+          gh run download "$GITHUB_RUN_ID" --name provenance --dir provenance
       - name: Find the tagged commit
         # A tag made with "git tag -a" is an object of its own; this is the commit it names. The
         # tag is named in full, and show-ref --verify looks for exactly that ref: nothing named like
@@ -128,6 +166,7 @@ jobs:
           case "$VERSION" in *-*) options+=(--prerelease) ;; esac
           files=()
           while read -r id; do files+=("packages/$id.$VERSION.nupkg" "packages/$id.$VERSION.snupkg" "sbom/$id.$VERSION.spdx.json"); done < tools/packages.txt
+          files+=("provenance/NuxPdf.$VERSION.intoto.jsonl")
           url=$(gh release create "$TAG" "${options[@]}" "${files[@]}")
           {
             echo "### Draft release for $TAG"

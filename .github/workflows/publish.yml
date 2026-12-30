@@ -119,6 +119,7 @@ jobs:
         run: |
           gh run download "$RUN_ID" --name nuget-package --dir packages
           gh run download "$RUN_ID" --name sbom --dir sbom
+          gh run download "$RUN_ID" --name provenance --dir provenance
       - name: The draft release must hold the same files
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -140,6 +141,7 @@ jobs:
           # The list is that of the branch this run was started on, as this workflow is.
           expected=()
           while read -r id; do expected+=("$id.$VERSION.nupkg" "$id.$VERSION.snupkg" "$id.$VERSION.spdx.json"); done < tools/packages.txt
+          expected+=("NuxPdf.$VERSION.intoto.jsonl")
           mkdir "$RUNNER_TEMP/draft"
           problems=0
           gh api --paginate "repos/$GITHUB_REPOSITORY/releases/$releases/assets?per_page=100" --jq '.[] | "\(.id) \(.name)"' > "$RUNNER_TEMP/assets"
@@ -157,7 +159,7 @@ jobs:
           done < "$RUNNER_TEMP/assets"
           for file in "${expected[@]}"; do
             # The packages and the lists of what is inside them are two artifacts of the run.
-            case "$file" in *.spdx.json) built=sbom/$file ;; *) built=packages/$file ;; esac
+            case "$file" in *.spdx.json) built=sbom/$file ;; *.intoto.jsonl) built=provenance/$file ;; *) built=packages/$file ;; esac
             if [ ! -f "$RUNNER_TEMP/draft/$file" ]; then
               echo "::error::The release for $TAG does not hold $file."
               problems=$((problems + 1))
