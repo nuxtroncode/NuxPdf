@@ -63,6 +63,8 @@ internal sealed class AddedPart(byte[] d, PdfReader reader)
     {
         public readonly HashSet<int> Words = [];
         public readonly List<(int Start, int End)> Data = [];
+        /// <summary>The data of streams alone, in the order of the file.</summary>
+        public readonly List<(int Start, int End)> Streams = [];
         public readonly Dictionary<int, (int End, string Kind)> Kinds = [];
     }
 
@@ -172,6 +174,7 @@ internal sealed class AddedPart(byte[] d, PdfReader reader)
         {
             if (p.Data is not { } data || d[data.Start - 1] != '\n') throw No(N($"the stream of object {number} does not begin or end where it says"));
             known.Data.Add(data);
+            known.Streams.Add(data);
             int end = data.End;
             White(ref end);
             known.Words.Add(end);
@@ -278,8 +281,15 @@ internal sealed class AddedPart(byte[] d, PdfReader reader)
     private void NothingHidden(int from, int to, Belongs known)
     {
         NoComment(from, to, known.Data);
+        int stream = 0;
         foreach (int at in Places("obj", from, to))
-            if (!known.Words.Contains(at) && (d.AsSpan(from, at - from).EndsWith("end"u8) || AfterANumber(at))) throw Hidden(at);
+        {
+            if (known.Words.Contains(at)) continue;
+            while (stream < known.Streams.Count && known.Streams[stream].End <= at) stream++;
+            var data = stream < known.Streams.Count ? known.Streams[stream] : (to, to);
+            bool inData = at >= data.Item1 && at + 3 <= data.Item2;
+            if (d.AsSpan(from, at - from).EndsWith("end"u8) || (inData ? BeginsAnObject(data.Item1, at) : AfterANumber(at))) throw Hidden(at);
+        }
         foreach (int at in Places("xref", from, to))
             if (!known.Words.Contains(at) && (d.AsSpan(from, at - from).EndsWith("start"u8) || at + 4 is var next && PdfParser.IsWs(d[next]) && White(ref next) && char.IsAsciiDigit((char)d[next]))) throw Hidden(at);
         foreach (int at in Places("endstream", from, to))
@@ -297,6 +307,54 @@ internal sealed class AddedPart(byte[] d, PdfReader reader)
             foreach (var (start, (stop, its)) in known.Kinds)
                 if (its == kind && places.RemoveAll(at => at >= start && at < stop) != 1) throw No(N($"the object at byte {start} does not say plainly what it is"));
             if (places.Count > 0) throw Hidden(places[0]);
+        }
+
+        // In the data of a stream, which is as long as it says and which the table leads to, only a program that puts the file together anew looks for objects. Data that is packed
+        // or encrypted is as good as random, and has a digit right before these three letters once in 500 MB. That alone is no object. Everything still counts that such a program
+        // could take for one: a number and white space before the word, two numbers, or a number or a comment and behind the word what a value begins with.
+        bool BeginsAnObject(int start, int at)
+        {
+            int one = at;
+            bool number = Number(ref one);
+            int two = one;
+            return at > start && PdfParser.IsWs(d[at - 1]) && AfterANumber(at) || number && (Number(ref two) || Comment(one)) || (number || Comment(at)) && AValueAt(at + 3);
+
+            // A number, and the white space behind it. Two have white space between them, or they are one.
+            bool Number(ref int i)
+            {
+                int stop = i;
+                while (i > start && PdfParser.IsWs(d[i - 1])) i--;
+                if (stop < at && i == stop) return false;
+                int digits = i;
+                while (i > start && char.IsAsciiDigit((char)d[i - 1])) i--;
+                return i < digits;
+            }
+
+            // Whether the line before this one has a comment, behind which an object can go on.
+            bool Comment(int i)
+            {
+                while (i > start && d[i - 1] is not ((byte)'\n' or (byte)'\r') && PdfParser.IsWs(d[i - 1])) i--;
+                if (i == start || d[i - 1] is not ((byte)'\n' or (byte)'\r')) return false;
+                while (i > start && PdfParser.IsWs(d[i - 1])) i--;
+                int line = d.AsSpan(start, i - start).LastIndexOfAny((byte)'\n', (byte)'\r');
+                return d.AsSpan(start + line + 1, i - start - line - 1).Contains((byte)'%');
+            }
+        }
+
+        bool AValueAt(int at)
+        {
+            if (Is(at, "true"u8) || Is(at, "false"u8) || Is(at, "null"u8)) return true;
+            int first = at;
+            if (!White(ref at)) return false;
+            return d[at] switch
+            {
+                (byte)'(' or (byte)'[' or (byte)'/' or (byte)'%' => true,
+                (byte)'<' => at + 1 < d.Length && (d[at + 1] is (byte)'<' or (byte)'>' || PdfParser.IsWs(d[at + 1]) || char.IsAsciiHexDigit((char)d[at + 1])),
+                // Right behind the word they would belong to it, as in "obj7".
+                (byte)'+' or (byte)'-' or (byte)'.' or (>= (byte)'0' and <= (byte)'9') => at > first,
+                (byte)'t' or (byte)'f' or (byte)'n' => Is(at, "true"u8) || Is(at, "false"u8) || Is(at, "null"u8),
+                _ => false,
+            };
         }
 
         // Two numbers stand before the word where an object begins. One is enough, whatever stands before that, unless the word goes on, as in "2 objects".

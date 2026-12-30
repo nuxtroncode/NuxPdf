@@ -875,6 +875,32 @@ public static class PdfSignatureCheckerTests
         Is(Put(Saved(file, [(Catalog, proofs), (50, RawPdf.Stream("", "abc"u8.ToArray()))]), file.Length, "stream\nabc", "stream\rabc"), "data that not every program begins at the same byte", "does not begin or end where it says");
     }
 
+    /// <summary>Data that is packed or encrypted is as good as random, and has a digit before the letters "obj" now and then. That is no object, and an honest file must not be refused for it.</summary>
+    [Fact]
+    public static void ADigitBeforeTheLettersObjInDataIsNoObject()
+    {
+        byte[] file = ByAnna();
+        string catalog = CatalogOf(file)[..^2] + " /DSS <</Certs [50 0 R]>>>>";
+        byte[] With(string data) => Saved(file, [(Catalog, catalog), (50, RawPdf.Stream("", Encoding.Latin1.GetBytes(data)))]);
+        // As three protected files had it.
+        foreach (string data in new[] { "\xb1s\xf9\x13.O5obj\x1a\x13\xc4\xef71\xf9", "\xc1\x89\xc3\x0f\x8b]9obj\t\xc4L\xd9\xd4\xdc", "\x02\xb3{1\xec\n\x178obj\xb2\xe9\x00h\x824 ", "7obj7", "7obj<\x80", "7obj", "obj", "2 objects", "obj<<", "x\nobj<<" })
+            Good(With(data), data);
+
+        // What a program could take for an object that looks for them by itself, wherever they stand.
+        const string Content = "<</Length 3>>stream\n0 g\nendstream\nendobj";
+        foreach (string header in new[] { "4 0 obj", "4 0obj", "4\n0\nobj", "4\0" + "0\tobj", "4 00000 obj", "x4 0 obj", "4 % x\n0 obj", "4 0 % x\nobj", "4 % x\r% y\r0 obj", "4 0 % x\n  obj", "4 /X 0 obj", "4(x)0 obj", "\x80 0 obj", "4 \x80 0obj", "4 /X 0obj" })
+            foreach (string value in new[] { Content, "\n" + Content, "<</A 1>>", "% x\n[1]", "[1]", "(x)", "/X", "<78>", "< 78>", " 7", "\n-7", " .7", "true", " true", " false", " null" })
+                Bad(With("\x80\n" + header + value), header + value, "is hidden");
+        // Two numbers, or white space behind one, are told whatever follows: an object that cannot be read takes the place of one that can.
+        foreach (string two in new[] { "4 0 obj\x1a", "4 0obj\x80\x80", "4 % x\n0obj\x80", "4\n0 obj", "4 % x\n0 obj\x1a", "4 0 objx", "0 obj\x1a", "4,0 obj" }) Bad(With("\x80\n" + two), two, "is hidden");
+        Bad(With("x endobj"), "the end of one", "is hidden");
+        // At the very beginning of the data, and in the second stream of a save.
+        Bad(With("4 0 obj" + Content), "at the beginning", "is hidden");
+        Bad(Saved(file, [(Catalog, catalog.Replace("50 0 R", "50 0 R 51 0 R")), (50, RawPdf.Stream("", "5obj\x1a"u8.ToArray())), (51, RawPdf.Stream("", "4 0 obj<<>>"u8.ToArray()))]), "in the second one", "is hidden");
+        // Outside of the data of a stream one number is enough, as before.
+        Bad(Saved(file, [(Note, NoteBody.Replace("(A note)", "(A 5obj\x1a note)"))]), "in a text", "is hidden");
+    }
+
     [Fact]
     public static void PackedObjectsAreWhatTheTableSays()
     {
