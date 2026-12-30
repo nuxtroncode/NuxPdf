@@ -20,7 +20,7 @@ internal sealed class RevisionComparison
     private readonly long _mostPairs;
     private readonly PdfReader _now;
     // Comparing so many bytes takes about as long as comparing two numbers.
-    private const int BytesForAStep = 256, StepsForAByteOfXml = 4;
+    private const int MostOfAnEmptyDrawing = 10_000, BytesForAStep = 256, StepsForAByteOfXml = 4;
     // Those that comment on a page. Not Redact, which takes content away, and none that plays or runs something.
     private static readonly HashSet<string> Comments = ["Text", "FreeText", "Line", "Square", "Circle", "Polygon", "PolyLine", "Highlight", "Underline", "Squiggly", "StrikeOut", "Stamp", "Caret", "Ink", "Popup"];
 
@@ -307,9 +307,18 @@ internal sealed class RevisionComparison
     private static readonly HashSet<string> OfABox = ["Type", "Subtype", "FT", "T", "TU", "TM", "V", "DV", "F", "Ff", "Rect", "P", "AP", "AS", "MK", "BS", "Border", "C", "H", "M", "NM", "Q", "DA", "DR", "Lock", "SV", "Contents", "Lang", "StructParent"];
 
     /// <summary>Whether a new field shows anything on a page: it has a place there, or a drawing.</summary>
-    private static bool Shows(PdfDictionary field) =>
+    private bool Shows(PdfDictionary field) =>
         field.Get("Rect") is { } place and not PdfNull && !(place is PdfArray { Count: 4 } sides && sides.Items.All(side => side.Resolve() is PdfNumber { Value: 0 }))
-        || field.Get("AP") is { } looks and not PdfNull && !(looks is PdfDictionary { Entries.Count: 1 } one && one.Get("N") is PdfStream drawing && !drawing.Decode().AsSpan().ContainsAnyExcept("\0\t\n\f\r "u8));
+        || field.Get("AP") is { } looks and not PdfNull && !(looks is PdfDictionary { Entries.Count: 1 } one && one.Get("N") is PdfStream drawing && Empty(drawing));
+
+    /// <summary>Whether a drawing has nothing in it. One that is long, or cannot be read, is not taken for an empty one.</summary>
+    private bool Empty(PdfStream drawing)
+    {
+        Step(MostOfAnEmptyDrawing / BytesForAStep);
+        if (drawing.RawData.Length > MostOfAnEmptyDrawing) return false;
+        try { return !Unpacking.Unpack(drawing, MostOfAnEmptyDrawing).AsSpan().ContainsAnyExcept("\0\t\n\f\r "u8); }
+        catch (PdfException) { return false; }
+    }
 
     /// <summary>A new field is harmless only as what holds a further signature, or a time stamp that shows nowhere.</summary>
     private void Added(PdfDictionary field, PdfArray? before)

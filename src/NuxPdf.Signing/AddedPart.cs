@@ -20,6 +20,8 @@ internal sealed class AddedPart(byte[] d, PdfReader reader)
 
     // Each signature is followed by the saves of those after it. A save is read once for all of them.
     private readonly Dictionary<(int, long, long), (OneSave? Read, PdfException? Fault)> _read = [];
+    // For the packed objects and tables of all saves together. Text packs to a fifth or a tenth of its size.
+    private readonly Unpacking _unpacking = new(Math.Max(20_000_000, 10L * d.Length));
 
     /// <summary>The saves from a place on.</summary>
     /// <exception cref="PdfFormatException">The part is made in another way.</exception>
@@ -186,7 +188,7 @@ internal sealed class AddedPart(byte[] d, PdfReader reader)
     {
         PdfFormatException Wrong() => No(N($"packed object {number} is not made of the objects that it lists"));
         if (pack.Dictionary.ContainsKey("Extends")) throw Wrong();
-        byte[] data = pack.Decode();
+        byte[] data = _unpacking.Unpack(pack);
         if (pack.Dictionary["N"] is not PdfNumber { IsInteger: true, AsLong: >= 0 and var count } || pack.Dictionary["First"] is not PdfNumber { IsInteger: true, AsLong: >= 0 and var first } || first > data.Length || count > first) throw Wrong();
         var list = new (int Number, long Offset)[count];
         var inside = new AddedPart(data, reader);
@@ -237,9 +239,9 @@ internal sealed class AddedPart(byte[] d, PdfReader reader)
         return at < d.Length ? list : throw NoTable();
     }
 
-    private static List<Row> Packed(PdfStream table)
+    private List<Row> Packed(PdfStream table)
     {
-        byte[] data = table.Decode();
+        byte[] data = _unpacking.Unpack(table);
         if (table.Dictionary.GetArray("W") is not { Count: 3 } widths || widths.Items.Any(item => item is not PdfNumber { IsInteger: true, AsLong: >= 0 and <= 8 })) throw NoTable();
         int[] w = [.. widths.Items.Select(item => ((PdfNumber)item).AsInt)];
         var index = table.Dictionary.GetArray("Index") ?? new PdfArray(0, table.Dictionary.GetInt("Size"));

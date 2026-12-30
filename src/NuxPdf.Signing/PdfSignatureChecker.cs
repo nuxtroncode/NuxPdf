@@ -23,6 +23,7 @@ public sealed class PdfSignatureChecker
 {
     // As many as there are saves that are looked through: each signature is a save of its own.
     private const int MostSignatures = 64;
+    private const string TooMuch = "To read the file as it was at each signature takes far more than its size accounts for.";
     private PdfSignatureChanges _accepted = PdfSignatureChanges.Signatures | PdfSignatureChanges.Proofs;
 
     /// <summary>A checker that trusts the issuers you name.</summary>
@@ -72,12 +73,13 @@ public sealed class PdfSignatureChecker
         ArgumentNullException.ThrowIfNull(pdf);
         var problems = new List<string>();
         var checks = new List<PdfCheckedSignature>();
+        Work? work = null;
         try
         {
             var file = Open(pdf);
             var found = Find(file);
             var values = found.Select(one => one.Value).ToList();
-            var work = new Work(new AddedPart(pdf, file), file, values);
+            work = new Work(new AddedPart(pdf, file), file, values, Math.Max(1_000_000_000, 200L * pdf.Length));
             // Each is checked against the whole file, so a file could be made to keep a server busy with very many of them.
             if (found.Count > MostSignatures) problems.Add(FormattableString.Invariant($"The file has {found.Count} signatures. NuxPdf checks {MostSignatures} at most, so none was checked."));
             else foreach (var (name, value) in found) checks.Add(One(pdf, file, name, value, values, work));
@@ -87,6 +89,7 @@ public sealed class PdfSignatureChecker
         }
         catch (PdfPasswordException) { throw; }
         catch (PdfException e) { problems.Add("The file is not in order, so what it shows cannot be compared with what was signed. " + Why(e) + (checks.Count == 0 && Hints(pdf) ? " Its bytes hold what looks like a signature (/ByteRange), and none was checked." : "")); }
+        finally { work?.Dispose(); }
         checks = [.. checks.OrderBy(check => check.SignedLength)];
         var notes = new List<string>();
         foreach (var check in checks)
@@ -103,8 +106,17 @@ public sealed class PdfSignatureChecker
         e.Message.Replace(PdfWarningLog.StrictAdvice, "", StringComparison.Ordinal).Replace(PreparedSignature.CannotSign + PreparedSignature.SaveFirst, "", StringComparison.Ordinal);
 
     /// <summary>What one call has done so far. A file can have many signatures, and what is found for one of them serves the others.</summary>
-    private sealed class Work(AddedPart added, PdfReader file, List<PdfDictionary> signatures)
+    private sealed class Work(AddedPart added, PdfReader file, List<PdfDictionary> signatures, long most) : IDisposable
     {
+        private readonly List<PdfReader> _earlier = [];
+        /// <summary>Counts what is unpacked for the file as it was at an earlier time. It can be all of the file, for each signature and each save again.</summary>
+        public PdfReader Keep(PdfReader earlier)
+        {
+            _earlier.Add(earlier);
+            return earlier;
+        }
+        /// <summary>Whether that is more than can have a reason.</summary>
+        public bool IsTooMuch => _earlier.Sum(one => one.UnpackedBytes) > most;
         private X509Certificate2Collection? _certificates;
         /// <summary>The certificates that the file has anywhere: in its signatures and time stamps, and in its store of proofs. Whoever made the file chose them.</summary>
         public X509Certificate2Collection Certificates() => _certificates ??= CertificatesOf(file, signatures);
@@ -115,6 +127,11 @@ public sealed class PdfSignatureChecker
         public Dictionary<int, List<(string Name, string Value)>> Shown { get; } = [];
         /// <summary>How many values have been compared.</summary>
         public long Steps;
+
+        public void Dispose()
+        {
+            foreach (var one in _certificates ?? []) one.Dispose();
+        }
     }
 
     /// <summary>Whether bytes look as if there were a signature in them.</summary>
@@ -127,11 +144,13 @@ public sealed class PdfSignatureChecker
         void Add(X509Certificate2 one)
         {
             if (all.Count < MessageCheck.MostHelpers && met.Add(one.Thumbprint)) all.Add(one);
+            else one.Dispose();
         }
-        foreach (var one in signatures)
-            if (all.Count < MessageCheck.MostHelpers && one.Get("Contents") is PdfString held) MessageCheck.Collect(held.Bytes, Add);
-        foreach (var item in Catalog(file).GetDict("DSS")?.GetArray("Certs")?.Items.Take(MessageCheck.MostHelpers) ?? [])
-            try { if (item.Resolve() is PdfStream { RawData.Length: <= MessageCheck.LongestHelper } stream) Add(X509CertificateLoader.LoadCertificate(stream.Decode())); }
+        // The same value or stream can be named very many times. Each is read once.
+        foreach (var held in signatures.Select(one => one.Get("Contents")).OfType<PdfString>().Distinct(ReferenceEqualityComparer.Instance).Cast<PdfString>())
+            if (all.Count < MessageCheck.MostHelpers) MessageCheck.Collect(held.Bytes, Add);
+        foreach (var stream in (Catalog(file).GetDict("DSS")?.GetArray("Certs")?.Items.Take(MessageCheck.MostHelpers) ?? []).Select(item => item.Resolve()).OfType<PdfStream>().Distinct(ReferenceEqualityComparer.Instance).Cast<PdfStream>())
+            try { if (stream.RawData.Length <= MessageCheck.LongestHelper) Add(X509CertificateLoader.LoadCertificate(Unpacking.Unpack(stream, MessageCheck.LongestHelper))); }
             catch (Exception e) when (e is PdfException or System.Security.Cryptography.CryptographicException) { }
         return all;
     }
@@ -163,13 +182,19 @@ public sealed class PdfSignatureChecker
             check.Found.Add("The signature is not for the file from its first byte on: " + why + ".");
             return check;
         }
+        if (end != pdf.Length && work.IsTooMuch)
+        {
+            check.Changes = PdfSignatureChanges.Other;
+            check.Found.Add(TooMuch + " This signature was not checked.");
+            return check;
+        }
         // The document that was signed has to be one by itself, with this signature in it.
         PdfReader signed;
         PdfDictionary its;
         try
         {
             byte[] whole = end == pdf.Length ? pdf : pdf[..end];
-            signed = end == pdf.Length ? file : Open(whole);
+            signed = end == pdf.Length ? file : work.Keep(Open(whole));
             if (PlaceOf(signed, number) != PlaceOf(file, number) || SignatureIn(signed.GetRef(number)) is not { } same)
                 throw new PdfFormatException("The signature is not one of the document that it is for.");
             var shown = Find(signed);
@@ -317,7 +342,8 @@ public sealed class PdfSignatureChecker
             bool last = end == saves[^1].End, known = work.Shown.TryGetValue(end, out var shown);
             if (!work.Whole.Contains(end) || !last && !known)
             {
-                var then = last ? file : Open(pdf[..end]);
+                if (!last && work.IsTooMuch) throw new PdfFormatException(TooMuch);
+                var then = last ? file : work.Keep(Open(pdf[..end]));
                 RequireUsed(then, save.Numbers, work);
                 work.Whole.Add(end);
                 if (!last && !known) work.Shown[end] = shown = [.. Find(then).Select(one => (one.Name, ValueOf(one.Value)))];

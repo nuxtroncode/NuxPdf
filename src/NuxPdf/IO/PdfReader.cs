@@ -2119,6 +2119,9 @@ internal sealed partial class PdfReader
     // What the cross-reference streams listed so far, every save counted, and what they unpacked to.
     private long _listed, _listedBytes;
 
+    /// <summary>What the tables and the packed objects that were read so far unpacked to.</summary>
+    internal long UnpackedBytes => _listedBytes + _objectStreamBytes;
+
     private void ReadXrefStream(PdfStream s, int offset, HashSet<int>? hidden)
     {
         var data = Filters.Decode(s);

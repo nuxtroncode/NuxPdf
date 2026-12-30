@@ -45,8 +45,8 @@ internal static class PropertiesComparison
         byte[] bytes;
         try
         {
-            bytes = Filters.Decode(packet, new DecodeLimit(MostBytes, () => new PdfFormatException("The properties are too long.")), out string? damage, out string? passedOver);
-            if (bytes.Length > MostBytes || damage is not null || passedOver is not null) return null;
+            bytes = Unpacking.Unpack(packet, MostBytes);
+            if (bytes.Length > MostBytes) return null;
         }
         catch (PdfException) { return null; }
         count(bytes.Length);

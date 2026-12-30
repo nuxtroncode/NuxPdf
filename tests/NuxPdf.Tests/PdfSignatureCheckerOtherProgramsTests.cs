@@ -267,6 +267,44 @@ public static class PdfSignatureCheckerOtherProgramsTests
     }
 
     [Fact]
+    public static void AnIssuerInTheStoreOfProofsCanBePacked()
+    {
+        using var middle = Middle("Middle", Root);
+        using var carla = Issued("Carla Example", by: middle);
+        byte[] file = By(new Wanted(carla));
+        byte[] Packed(int times, string more = "")
+        {
+            byte[] data = middle.RawData;
+            for (int i = 0; i < times; i++)
+            {
+                using var packed = new MemoryStream();
+                using (var zip = new System.IO.Compression.ZLibStream(packed, System.IO.Compression.CompressionLevel.Optimal)) zip.Write(data);
+                data = packed.ToArray();
+            }
+            return Saved(file, [(Catalog, CatalogOf(file)[..^2] + " /DSS <</Certs [50 0 R]>>>>"), (50, RawPdf.Stream($"/Filter [{string.Concat(Enumerable.Repeat("/FlateDecode ", times))}]{more}", data))]);
+        }
+        Good(Packed(1), "packed once");
+        Good(Packed(4), "packed four times");
+        Bad(Check(Packed(5)), "packed more often than anybody does", "neither in the file");
+        Bad(Check(Packed(1, " /F (other.cer)")), "its data is in another file", "neither in the file");
+    }
+
+    [Fact]
+    public static void ATimeStampWithAnEmptyDrawingShowsNothing()
+    {
+        using var clock = Issued("Clock", use: TestTimeStampServer.ForTimeStamps);
+        var server = new TestTimeStampServer { Certificate = clock };
+        PdfSignatureReport With(string entries, string drawing) =>
+            Check(Stamped(ByHand(Saved(Unsigned(), [(50, RawPdf.Stream("/Type /XObject /Subtype /Form /BBox [0 0 9 9] " + entries, Encoding.ASCII.GetBytes(drawing)))]), new Wanted(Anna), [(AnnaField, FieldOfAnna())]), server, more: " /AP <</N 50 0 R>>"), Root);
+        const string Shows = "A time stamp that shows something";
+        True(With("", " \n").Problems.Count == 0, Told(With("", " \n").Problems));
+        Bad(With("", "0 0 9 9 re f"), "a drawing", Shows);
+        Bad(With("", new string(' ', 10_001)), "a long one", Shows);
+        Bad(With("/Filter /ASCIIHexDecode", string.Concat(Enumerable.Repeat("20", 4_000)) + "zz>"), "a damaged one", Shows);
+        Bad(With("/F (other.pdf)", ""), "one in another file", Shows);
+    }
+
+    [Fact]
     public static void AnIssuerFromTheFileIsNeverTrustedForItself()
     {
         void No(byte[] file, string what, string reason) => Equal(PdfFinding.No, Bad(Check(file), what, reason).Signatures[0].Trusted, what);

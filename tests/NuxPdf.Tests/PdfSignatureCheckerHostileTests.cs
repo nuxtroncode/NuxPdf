@@ -163,4 +163,86 @@ public static class PdfSignatureCheckerHostileTests
         string table = $"\n71 0 obj\n{RawPdf.Stream($"/Type /XRef /Size 80000000 /W [1 2 1] /Root 1 0 R /Info 13 0 R /Filter /FlateDecode /Prev {before}", packed.ToArray())}\nendobj\nstartxref\n{file.Length + 1}\n%%EOF\n";
         Assert.NotEmpty(Within([.. file, .. Encoding.Latin1.GetBytes(table)], "a table of 300 MB", megabytes: 1500).Problems);
     }
+
+    // ---- a little that unpacks to very much ----
+
+    private const string Twice = "/Filter [/FlateDecode /FlateDecode] ";
+
+    /// <summary>Data that begins as given and goes on with one byte for 250 MB, packed twice: a thousand bytes or so. One stream of a file may unpack to that much.</summary>
+    private static byte[] Much(string begin = "", byte with = (byte)' ', string end = "", int megabytes = 250)
+    {
+        byte[] part = new byte[1_000_000], data = Encoding.Latin1.GetBytes(begin);
+        part.AsSpan().Fill(with);
+        using var once = new MemoryStream();
+        using (var zip = new System.IO.Compression.ZLibStream(once, System.IO.Compression.CompressionLevel.SmallestSize))
+        {
+            zip.Write(data);
+            for (int i = 0; i < megabytes; i++) zip.Write(part);
+            zip.Write(Encoding.Latin1.GetBytes(end));
+        }
+        using var twice = new MemoryStream();
+        using (var zip = new System.IO.Compression.ZLibStream(twice, System.IO.Compression.CompressionLevel.SmallestSize)) zip.Write(once.ToArray());
+        return twice.ToArray();
+    }
+
+    private static string Proofs(byte[] file, string certificates) => $"{CatalogOf(file)[..^2]} /DSS <</Certs [{certificates}]>>>>";
+
+    [Fact]
+    public static void CertificatesInTheFileAreNotUnpackedWithoutEnd()
+    {
+        // By somebody whom no root vouches for, so that an issuer is looked for in the whole file.
+        byte[] file = ByHand(Unsigned(), new Wanted(Stranger), [(AnnaField, FieldOfAnna())]);
+        string much = RawPdf.Stream(Twice, Much(with: 0));
+        Refused(Saved(file, [(Catalog, Proofs(file, string.Concat(Enumerable.Repeat("50 0 R ", 100)))), (50, much)]), "one certificate of 250 MB, named 100 times", "does not lead to a root", megabytes: 60);
+        Refused(Saved(file, [(Catalog, Proofs(file, string.Concat(Enumerable.Range(100, 100).Select(i => i + " 0 R ")))), .. Enumerable.Range(100, 100).Select(i => (i, much))], size: 300), "100 certificates of 250 MB", "does not lead to a root", megabytes: 60);
+    }
+
+    [Fact]
+    public static void PackedObjectsOfASaveAreNotUnpackedWithoutEnd()
+    {
+        // Each lists no object, and nothing in the file leads to any of them.
+        byte[] file = ByAnna();
+        string much = RawPdf.Stream(Twice + "/Type /ObjStm /N 0 /First 0", Much());
+        Refused(Saved(file, [.. Enumerable.Range(100, 30).Select(i => (i, much))], size: 200), "30 packed objects of 250 MB", "", megabytes: 400);
+        // Each by itself is less than what is unpacked at most.
+        much = RawPdf.Stream(Twice + "/Type /ObjStm /N 0 /First 0", Much(megabytes: 15));
+        Refused(Saved(file, [.. Enumerable.Range(100, 30).Select(i => (i, much))], size: 200), "30 packed objects of 15 MB", "unpacks to more than NuxPdf looks through", megabytes: 150);
+    }
+
+    [Fact]
+    public static void ATableOfVeryManyRowsIsNotKept()
+    {
+        byte[] file = ByAnna();
+        string table = $"\n71 0 obj\n{RawPdf.Stream($"/Type /XRef /Size 250000000 /W [1 0 0] /Index [0 250000000] /Root 1 0 R /Info 13 0 R {Twice}/Prev {new PdfReader(file).LastTableAt}", Much(with: 0))}\nendobj\nstartxref\n{file.Length + 1}\n%%EOF\n";
+        Refused([.. file, .. Encoding.Latin1.GetBytes(table)], "a table of 250 million rows", "", megabytes: 1500);
+    }
+
+    [Fact]
+    public static void TheDrawingsOfTimeStampsAreNotUnpackedWithoutEnd()
+    {
+        // Whether a time stamp shows something is looked up in its drawing. All of these have the same one, and it is empty as far as anybody looks.
+        byte[] file = ByAnna();
+        const int Many = 60;
+        string fields = string.Concat(Enumerable.Range(100, Many).Select(i => i + " 0 R "));
+        var stamps = Enumerable.Range(100, Many).Select(i => (i, $"<</Type /Annot /Subtype /Widget /FT /Sig /T (s{i}) /Rect [0 0 0 0] /P 3 0 R /AP <</N 50 0 R>> /V <</Type /DocTimeStamp /SubFilter /ETSI.RFC3161>>>>"));
+        byte[] later = Saved(file, [(Catalog, CatalogOf(file).Replace("9 0 R]", $"9 0 R {fields}]")), (50, RawPdf.Stream(Twice + "/Type /XObject /Subtype /Form /BBox [0 0 1 1]", Much())), .. stamps], size: 300);
+        Refused(later, "60 time stamps with one drawing of 250 MB", "", megabytes: 400);
+    }
+
+    [Fact]
+    public static void ADocumentThatUnpacksToVeryMuchIsNotReadAgainForEverySignature()
+    {
+        // The document has its catalog in a packed object of 250 MB. For each signature the document is read as it was then.
+        string catalog = Contract()[0].Replace("9 0 R]", "9 0 R " + string.Concat(Enumerable.Range(16, 12).Select(i => i + " 0 R ")) + "]");
+        byte[] plain = Unsigned();
+        string pack = $"\n56 0 obj\n{RawPdf.Stream($"{Twice}/Type /ObjStm /N 1 /First 4", Much("1 0 " + catalog))}\nendobj\n";
+        int at = plain.Length + pack.Length;
+        byte[] rows = [2, 0, 0, 0, 56, 0, 0, 1, .. Place(plain.Length + 1), 0, 0, 1, .. Place(at), 0, 0];
+        string table = $"57 0 obj\n{RawPdf.Stream($"/Type /XRef /Size 60 /W [1 4 2] /Index [1 1 56 2] /Root 1 0 R /Info 13 0 R /Prev {new PdfReader(plain).LastTableAt}", rows)}\nendobj\nstartxref\n{at}\n%%EOF\n";
+        byte[] file = [.. plain, .. Encoding.Latin1.GetBytes(pack + table)];
+        for (int i = 0; i < 12; i++) file = ByHand(file, new Wanted(Anna), [(16 + i, FieldOfAnna(30 + i).Replace("(anna)", $"(s{i})"))], number: 30 + i, room: 4000);
+        Refused(file, "12 signatures", "takes far more than its size accounts for", megabytes: 3500);
+
+        static byte[] Place(int at) => [(byte)(at >> 24), (byte)(at >> 16), (byte)(at >> 8), (byte)at];
+    }
 }
