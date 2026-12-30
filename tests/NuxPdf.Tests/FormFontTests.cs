@@ -179,6 +179,50 @@ public static class FormFontTests
         }
     }
 
+    /// <summary>The built-in font takes no composite font's place by itself, but it is the last of several: also where the text begins in it, and where it has all of it.</summary>
+    [Theory]
+    [InlineData("Łukasz 田中", "Arimo: Łukasz | Japan:  田中")]
+    [InlineData("田中 Łukasz", "Japan: 田中  | Arimo: Łukasz")]
+    [InlineData("Ł", "Arimo: Ł")]
+    public static void AFormWithACompositeFontHasTheBuiltInFontForWhatTheProgramsLacks(string value, string shown)
+    {
+        var doc = Open(Japan, Form(font: "/Subtype /Type0 /BaseFont /KozMinPro-Regular-Acro /Encoding /UniJIS-UCS2-H"));
+        doc.Form["f"].SetValue(Tanaka);
+        doc.Form["f"].SetValue(value);
+        Equal((value, shown, 0), (doc.Form["f"].Value, Shown(doc), doc.Warnings.Count));
+        // A viewer finds the font that the text begins in when somebody changes it.
+        string key = Regex.Match(Da(doc)!, @"/(\S+) \S+ Tf").Groups[1].Value;
+        Equal(shown.Split(':')[0], NameOf(FormFonts(RoundTrip(doc))!.GetDict(key)!));
+        // And with another value the font goes, as it does from any form.
+        doc.Form["f"].SetValue("");
+        Equal("F", string.Join(' ', FormFonts(doc)!.Entries.Select(entry => entry.Key)));
+        doc.Form["f"].SetValue(value);
+        doc.Form.Flatten();
+        Equal(shown, string.Join(' ', Stamps(RoundTrip(doc)).Select(Read)));
+    }
+
+    /// <summary>A font of a collection is read when it is first needed. Where its file has gone by then, SetValue throws, and the field has the value and the drawing it had.</summary>
+    [Fact]
+    public static void AFontThatCannotBeReadAnyMoreChangesNothing()
+    {
+        string file = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName() + ".ttf");
+        try
+        {
+            File.WriteAllBytes(file, TestFonts.WithCharacters(TestFonts.BuiltIn("Arimo-Regular"), "Gone", Tanaka));
+            var doc = Open(null);
+            doc.Form["f"].SetValue("Ann");
+            string? before = Drawn(doc);
+            doc.Form.Font = new PdfFontCollection().AddFile(file).GetFamily("Gone");
+            File.Delete(file);
+            Throws<IOException>(() => doc.Form["f"].SetValue(Tanaka));
+            Equal(("Ann", before, 0), (doc.Form["f"].Value, Drawn(doc), doc.Warnings.Count));
+            doc.Form.Font = Japan;
+            doc.Form["f"].SetValue(Tanaka);
+            Equal("Japan: 田中", Shown(doc));
+        }
+        finally { File.Delete(file); }
+    }
+
     [Fact]
     public static void AFontThatForbidsEditingIsUsedByFlattenAlone()
     {
