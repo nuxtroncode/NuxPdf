@@ -315,6 +315,29 @@ public static class NewFormFieldTests
         True(pdf.Warnings.Any(warning => warning.Message.Contains("'narrow'")), "a very narrow one is reported");
     }
 
+    [Theory]
+    [InlineData(1, "Oslo", 100)]
+    [InlineData(2, "Oslo", 100)]
+    [InlineData(1, "Ireland and Wales", 94)] // in the middle of the field it would reach under the arrow
+    [InlineData(2, "Ireland and Wales", 100)]
+    [InlineData(2, "\u05D0\u05D1\u05D2\u05D3", 100)]
+    public static void AChoiceInTheMiddleOrAtTheRightEndsBeforeTheArrow(int quadding, string value, double width)
+    {
+        var pdf = new PdfDocument();
+        pdf.AddPage().AddField(new PdfRect(100, 100, width, 18.5), new DropDown("d", [value]));
+        pdf = RoundTrip(pdf);
+        WidgetsOn(pdf.Pages[0]).Single()["Q"] = new PdfNumber(quadding);
+        Field(pdf, "d").SetValue(value);
+        string drawing = Drawing(WidgetsOn(pdf.Pages[0]).Single());
+        double Number(string pattern) => double.Parse(Regex.Match(drawing, pattern).Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        double start = Number(@"1 0 0 1 (\S+) \S+ Tm"), wide = new PdfFont(PdfFontFamily.Arimo.Regular, 10).MeasureWidth(value), arrow = Number(@" (\S+) \S+ cm /DropDownArrow Do");
+        True(start >= 2 && start + wide <= arrow - 1.9, $"from {start} to {start + wide}, and the arrow starts at {arrow}");
+        // Where it has room, it stands in the middle of the field, or right before the arrow.
+        if (quadding == 2) True(start + wide > arrow - 4, $"it ends at {start + wide}, far from the arrow at {arrow}");
+        else if (value.Length < 9) True(Math.Abs(start + wide / 2 - width / 2) < 0.1, $"its middle is at {start + wide / 2}");
+        Equal(0, pdf.Warnings.Count, "nothing is cut");
+    }
+
     [Fact]
     public static void ANameThatIsBlankAndAListWithoutOptionsAreRefused()
     {

@@ -1985,7 +1985,7 @@ public sealed class PdfFormField
             {
                 double widest = lines.Max(measure.MeasureWidth);
                 if (border > 1) beside = Math.Clamp((w - widest) / 2, 2, border + 1);
-                double start = StartOfLine(quadding, w, beside, widest);
+                double start = StartOfLine(quadding, w, textEnd, beside, widest);
                 sides = Math.Min(start, w - start - widest) - Apart;
             }
             else
@@ -2014,11 +2014,11 @@ public sealed class PdfFormField
                 double wide = new PdfFont(f.Face, size).MeasureWidth(line);
                 int stands = list && right ? QuaddingGiven(widget) ?? 2 : quadding;
                 // What has no room is cut where the text ends: at the left where it begins at the right. A drop-down has its arrow there.
-                double x = right ? Math.Min(textEnd - 2, stands switch { 1 => (w + wide) / 2, 2 => textEnd - beside, _ => beside + wide }) - wide : StartOfLine(stands, w, beside, wide);
+                double x = right ? Math.Min(textEnd - 2, stands switch { 1 => (w + wide) / 2, 2 => textEnd - beside, _ => beside + wide }) - wide : StartOfLine(stands, w, textEnd, beside, wide);
                 ShowText(sb, f, AsSeen(line, right ? 1 : 0), x, y);
                 end = right ? textEnd - x : x + wide;
             }
-            else end = ShowLine(sb, f, size, quadding, w, beside, line, y);
+            else end = ShowLine(sb, f, size, quadding, w, textEnd, beside, line, y);
             if (ofValue && !IsCut) IsCut = CutOff(f, size, line, end, y, textEnd, h, edge);
         }
         // Of a list, only the chosen options are its value: that others are cut, or are further up or down, loses nothing.
@@ -2833,10 +2833,10 @@ public sealed class PdfFormField
     }
 
     /// <summary>One line of text with its baseline at <paramref name="y"/>, placed as the field's quadding says, so far from the sides. Gives where it ends.</summary>
-    private static double ShowLine(StringBuilder sb, FieldFont f, double size, int quadding, double width, double beside, string line, double y)
+    private static double ShowLine(StringBuilder sb, FieldFont f, double size, int quadding, double width, double textEnd, double beside, string line, double y)
     {
         double textWidth = new PdfFont(f.Face, size).MeasureWidth(line);
-        double x = StartOfLine(quadding, width, beside, textWidth);
+        double x = StartOfLine(quadding, width, textEnd, beside, textWidth);
         ShowText(sb, f, line, x, y);
         return x + textWidth;
     }
@@ -2855,8 +2855,9 @@ public sealed class PdfFormField
         return seen.ToString();
     }
 
-    private static double StartOfLine(int quadding, double width, double beside, double textWidth)
-        => Math.Max(2, quadding switch { 1 => (width - textWidth) / 2, 2 => width - textWidth - beside, _ => beside });
+    // A drop-down has its arrow at the right: there the text ends before it.
+    private static double StartOfLine(int quadding, double width, double textEnd, double beside, double textWidth)
+        => Math.Max(2, quadding switch { 1 => Math.Min((width - textWidth) / 2, textEnd - textWidth - 2), 2 => textEnd - textWidth - beside, _ => beside });
 
     /// <summary>A text in one piece that starts at a point.</summary>
     private static void ShowText(StringBuilder sb, FieldFont f, string line, double x, double y)
