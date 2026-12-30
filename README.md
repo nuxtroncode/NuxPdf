@@ -25,9 +25,9 @@ An assistant starts with `docs/guide/ai-assistants.md`
 ([the same page on the website](https://www.nuxpdf.com/docs/ai-assistants)), which also says how to find that
 folder on any machine. It leaves the program that makes the PDF in the project, unless the user wants otherwise.
 
-**Status: new.** What this page describes is implemented and covered by tests, and has not been used in
-production yet. Below version 1.0, names of classes and methods can change from one version to the next. Read
-[Known limits](#known-limits) first.
+**Status: release candidate.** What this page describes is implemented and covered by tests, and has not been used in
+production yet. The names of classes and methods are meant to stay, and only faults are cured until 1.0.0. Names that the compiler
+already calls obsolete go in 1.0.0. Read [Known limits](#known-limits) and [what can change after version 1](#what-can-change-after-version-1) first.
 
 ## Describe your PDF
 
@@ -265,6 +265,19 @@ Most pages of the guide end with the limits of their subject.
 **RTF export is experimental.** `doc.SaveRtf("report.rtf")` writes a flowing document as Rich Text Format. It has
 been checked in LibreOffice Writer, and only briefly in Microsoft Word. The guide has the
 [limits](https://www.nuxpdf.com/docs/text-and-paragraphs#rtf-output-is-experimental).
+
+## What can change after version 1
+
+From 1.0.0 on, NuxPdf follows [semantic versioning](https://semver.org). A new third number cures faults, a new second number adds something, and code that
+was written against 1.0.0 goes on working with both. Only a new first number, such as 2.0.0, may take away or change a public name.
+
+These can change in any version:
+
+- **The low-level objects** in `NuxPdf.Objects`, and the properties that give them. Using one is the compiler error `NUXPDF001` until you allow it.
+- **RTF export,** which is experimental.
+- **How a document comes out:** where a line or a page breaks, the bytes and the size of the file, and the text of `doc.GetLayout()`. A cured
+  fault can move a line. If your program needs the same pages, stay on one version, and look at the PDF before you take a new one.
+- **Warnings:** a new version can warn of something that an earlier one did not see, and say it in other words. Go by `Kind`, not by the text.
 
 ## How it is checked
 

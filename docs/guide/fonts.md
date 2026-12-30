@@ -106,7 +106,7 @@ About the warning:
 - It is given once for each script, however many texts are in it, with the page and the beginning of the first one.
 - It is given where a text comes out wrong: a Hindi text without marks has none, and neither has one whose vowel signs
   all stand after their letter, as in का.
-- A program that treats every warning as an error stops on such a text. Up to Preview 6 there was no warning for Tamil, for example.
+- A program that treats every warning as an error stops on such a text.
 - Characters the font does not have give a `MissingCharacter` warning instead. Another font takes that away, and the script is still not right.
 - To show such a text right, put it in as a picture, with the text as its `AltText`.
 - A script that is not named on this page, such as Mongolian or Javanese, was not tried, and no warning says how it comes out.

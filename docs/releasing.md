@@ -70,8 +70,8 @@ The tag is the version. Nothing else in the repository holds it.
 Choosing the version:
 
 - Follow [Semantic Versioning](https://semver.org): the first number for a change that breaks
-  code written against the last release, the second for new features, the third for fixes. Below
-  `1.0.0` anything may change between versions.
+  code written against the last release, the second for new features, the third for fixes. From
+  the release candidate `1.0.0-rc.1` to `1.0.0` only faults are cured, and the names marked `[Obsolete]` go in `1.0.0`. The README says what may change after that.
 - Number pre-releases after a dot: `1.0.0-preview.9` comes before `1.0.0-preview.10`, but
   `preview9` would come after `preview10`.
 - A version is used once. nuget.org never lets a version be replaced or used again, even when it

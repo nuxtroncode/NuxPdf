@@ -859,7 +859,7 @@ foreach (var warning in doc.Warnings) Console.WriteLine(warning.Message);
 - Beside a Latin name that begins or ends with a sign, as ".NET" and "C#" do, write the invisible mark U+200E on the side of the sign, or the sign goes to the other side of the name.
 - **In a document in another language**, Hebrew words are put in their order without a setting, and the paragraph stays at the left.
 - **Vowel points** (niqqud) stand at their letters in Arimo, Tinos, Cousine, and in fonts of yours whose table `GPOS` places them.
-- **Do not turn the text around yourself.** A program that did so for older versions gets it turned a second time. Where a Hebrew word begins with a letter that only ends words
+- **Do not turn the text around yourself.** A text that your program has turned is turned a second time. Where a Hebrew word begins with a letter that only ends words
   (ם, ן, ך, ף or ץ), `doc.Warnings` says so (`TextLooksReversed`). To keep such a text as it is, put U+202D before it and U+202C behind it.
 - A screen reader gets the text in the order of reading. Words without vowel points are found when a reader searches for them; words with points are not found in every viewer. Some viewers
   copy a line with both directions in another order, or with its brackets the wrong way round.
