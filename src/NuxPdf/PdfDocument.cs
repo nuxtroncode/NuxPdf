@@ -982,7 +982,7 @@ public sealed partial class PdfDocument : IDisposable
         return Read(ReadToEnd(stream), password, strict: false);
     }
 
-    /// <summary>Opens a PDF from its bytes. The array is not copied: do not change it while the document is in use. See <see cref="Open(string, string)"/>.</summary>
+    /// <summary>Opens a PDF from its bytes. The array is not copied: do not change it while the document, or another that took pages from it, is still to be saved or read. See <see cref="Open(string, string)"/>.</summary>
     /// <param name="data">The bytes of the file.</param>
     /// <param name="password">User or owner password of a protected file. Null or empty for a file that needs none.</param>
     /// <exception cref="ArgumentNullException">The data is null.</exception>
@@ -1041,7 +1041,7 @@ public sealed partial class PdfDocument : IDisposable
         return Read(ReadToEnd(stream), options.Password, options.Strict, options.MaxDecodedSize, options.AsInABrowser);
     }
 
-    /// <summary>Opens a PDF from its bytes, with options. The array is not copied: do not change it while the document is in use. See <see cref="Open(string, PdfOpenOptions)"/>.</summary>
+    /// <summary>Opens a PDF from its bytes, with options. The array is not copied: do not change it while the document, or another that took pages from it, is still to be saved or read. See <see cref="Open(string, PdfOpenOptions)"/>.</summary>
     /// <param name="data">The bytes of the file.</param>
     /// <param name="options">How to open it.</param>
     /// <exception cref="ArgumentNullException">The data or the options are null.</exception>

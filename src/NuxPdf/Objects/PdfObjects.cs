@@ -523,6 +523,7 @@ public sealed class PdfStream : PdfObject
     /// unpacks to. The data is taken to be your own. Do not put compressed bytes from someone you do not know
     /// into such a stream and unpack them: a few kilobytes can unpack to gigabytes. Bytes that came in a PDF
     /// file are read with <see cref="PdfDocument.Open(byte[], PdfOpenOptions)"/>, which sets a limit.
+    /// An array is not copied: see <see cref="RawData"/>.
     /// </remarks>
     public PdfStream(PdfDictionary dict, ReadOnlyMemory<byte> rawData)
     {
@@ -551,6 +552,8 @@ public sealed class PdfStream : PdfObject
     /// <remarks>
     /// The stream belongs to no file that was opened, so <see cref="Decode"/> gives the bytes back whatever
     /// their number: no <see cref="PdfOpenOptions.MaxDecodedSize"/> holds for data you supplied yourself.
+    /// Data that is compressed here is copied by that. Without <paramref name="compress"/> the array is kept as
+    /// it is: do not change it until the document is saved.
     /// </remarks>
     public static PdfStream Create(byte[] data, bool compress = true, PdfDictionary? dict = null)
     {
