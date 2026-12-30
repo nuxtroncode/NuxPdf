@@ -4,7 +4,7 @@
 
 A free, MIT-licensed PDF library for .NET 10, .NET 11 and later. Describe the PDF you want to the AI coding assistant in your project,
 and it writes the C# with NuxPdf; or write it by hand. NuxPdf makes documents with paragraphs, tables, charts, barcodes and QR codes, tagged for
-screen readers, and merges, splits, stamps, fills in and protects PDFs that exist. It has no third-party dependencies.
+screen readers, and merges, splits, stamps, fills in, protects and reads the text of PDFs that exist. It has no third-party dependencies.
 
 The guide ships inside the NuGet package, so it matches the version you install and needs no
 network: every page is in the `docs/guide` folder of the package, for people and for AI assistants.
@@ -153,6 +153,7 @@ Each page of the guide is about one task, with whole programs that the tests run
 | Merge, split and stamp, or open a file you do not trust | [Existing PDFs](https://www.nuxpdf.com/docs/existing-pdfs) |
 | Put comments on a PDF, such as notes, highlighted passages and stamps, and read or answer those it has | [Comments](https://www.nuxpdf.com/docs/comments) |
 | Take comments, attached files and hidden data out of a file | [Before you pass a file on](https://www.nuxpdf.com/docs/existing-pdfs#before-you-pass-a-file-on) |
+| Search PDF files, or test what your own PDF says | [Read the text of a PDF](https://www.nuxpdf.com/docs/read-text) |
 | Make a form that people fill in on screen | [Make forms](https://www.nuxpdf.com/docs/make-forms) |
 | Fill in a form, or protect a file | [Forms](https://www.nuxpdf.com/docs/forms), [Passwords](https://www.nuxpdf.com/docs/password-protection) |
 | Save as PDF/A, attach a file, make an electronic invoice (Factur-X, ZUGFeRD, XRechnung) from its XML | [PDF/A and electronic invoices](https://www.nuxpdf.com/docs/pdf-a) |
@@ -161,7 +162,7 @@ Each page of the guide is about one task, with whole programs that the tests run
 
 ## Known limits
 
-**Not in NuxPdf:** HTML to PDF, reading the text of a PDF, turning a page into a picture, checking digital signatures,
+**Not in NuxPdf:** HTML to PDF, reading scanned pages (OCR), tables out of a PDF, turning a page into a picture, checking digital signatures,
 charts other than bars, lines, areas, pies, rings, waterfalls, Gantt charts, heat maps and progress bars, and barcodes other than QR code, Data Matrix, Code 128, GS1-128, EAN-13 and UPC-A.
 
 **Text**

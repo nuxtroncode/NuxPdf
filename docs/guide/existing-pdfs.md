@@ -1352,7 +1352,7 @@ document information and in the XMP.
 
 ## Not supported
 
-- Reading the text of a page, and turning a page into a picture.
+- Turning a page into a picture. To read its text, see [Read the text of a PDF](read-text.md).
 - Changing text that is on a page already. Make the document again from its data. In simple files a program can change it
   with the [low-level objects](#good-to-know), which can change in any version.
 - Replacing a picture. One drawn over it hides the old one, which is still in the file. `g.DrawImage(image, x, y, width)`,

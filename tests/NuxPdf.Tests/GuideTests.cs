@@ -185,6 +185,26 @@ public static class GuideTests
 
         TwoPlaces().Save(Path.Combine(folder, "two-places.pdf"));
 
+        // Contracts to search: one with the words over the end of a line, one that is a picture, and one that forbids copying.
+        Directory.CreateDirectory(Path.Combine(folder, "contracts"));
+        var lease = new Document { Title = "Lease" };
+        lease.AddSection().AddParagraph("The notice\nperiod is three months.");
+        lease.Sections[0].AddPageBreak();
+        lease.Sections[0].AddParagraph("A shorter Notice Period needs both signatures.");
+        lease.Render().Save(Path.Combine(folder, "contracts", "lease.pdf"));
+        var scan = new PdfDocument();
+        var sheet = scan.AddPage(PageSize.A4);
+        sheet.Graphics.DrawImage(PdfImage.FromFile(Asset("photo.jpg")), 0, 0, sheet.Width, sheet.Height);
+        scan.Save(Path.Combine(folder, "contracts", "scan.pdf"));
+        var closed = PdfDocument.Open(Numbered("notice period", 1));
+        closed.Security.Encrypt("", "the-author", PdfPermissions.Print);
+        closed.Save(Path.Combine(folder, "contracts", "sealed.pdf"));
+        // A bill as a supplier sends it.
+        var bill = new Document { Title = "Bill", Language = "en-GB" };
+        var rows = bill.AddSection().AddTable();
+        foreach (string[] row in new string[][] { ["Item", "Amount"], ["Work", "1,000.00"], ["Net", "1,040.00"], ["VAT 20%", "208.00"], ["Total", "1,248.00"] }) rows.AddRow(row);
+        bill.Render().Save(Path.Combine(folder, "bill.pdf"));
+
         // A form as many are published: anyone opens it, it permits filling in, and only the publisher can change it.
         var locked = PdfDocument.Open(Asset("form.pdf"));
         locked.Security.Encrypt("", "the-publisher", PdfPermissions.Print | PdfPermissions.FillForms);
@@ -1206,6 +1226,21 @@ public static class GuideTests
         },
         // The sample checks what it makes itself, and throws when something is not as it says.
         ["TestYourPdf"] = _ => { },
+        ["TestTheTextOfYourPdf"] = _ => { },
+        ["SearchFiles"] = run =>
+        {
+            var lines = run.Printed["SearchFiles"].TrimEnd('\n').Replace('\\', '/').Split('\n');
+            Equal(4, lines.Length, run.Printed["SearchFiles"]);
+            Equal("contracts/lease.pdf, page 1: notice period|contracts/lease.pdf, page 2: Notice Period|contracts/scan.pdf, page 1: a picture, not searched", string.Join('|', lines.Take(3)));
+            True(lines[3].StartsWith("contracts/sealed.pdf: not searched. This document is protected", StringComparison.Ordinal), lines[3]);
+        },
+        ["MarkWhatWasFound"] = run =>
+        {
+            var pdf = run.Open("marked.pdf");
+            // The first is on two lines, so it has two frames.
+            Equal("2, 1", string.Join(", ", pdf.Pages.Select(page => Regex.Matches(ContentOf(page), @" re\b[^\n]*\n?\s*S\b").Count)));
+        },
+        ["ReadAKnownLayout"] = run => Equal("To pay: 1248.00\n", run.Printed["ReadAKnownLayout"]),
         ["ACertificate"] = run =>
         {
             var page = run.Open("attendance.pdf").Pages.Single();

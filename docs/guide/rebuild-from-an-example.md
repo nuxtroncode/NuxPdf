@@ -31,7 +31,7 @@ The rest of this page is for the assistant.
 | Company name, headings, terms that are not in the class | Constants, together in one place |
 | A box, a mark or a color that depends on a value | A condition. Think of the other case: nothing to pay, no discount |
 
-NuxPdf cannot read the text of a PDF. Take places, sizes, colors and fonts from the file with what the computer has, and
+`page.ReadText()` gives the words of a PDF and [where each stands](read-text.md). Take colors and fonts from the file with what the computer has, and
 look at a picture of the page too. From a picture:
 
 - Height by width of 1.414 is A4 (595.3 by 841.9 points), and 1.294 is Letter (612 by 792). For another shape, take a

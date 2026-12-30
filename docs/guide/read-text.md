@@ -1,0 +1,167 @@
+---
+title: Read the text of a PDF
+description: Search PDF files, test the text of your own documents, and take values from files whose layout you know. What can be relied on and what cannot.
+order: 92
+---
+
+# Read the text of a PDF
+
+To have an assistant write the program, say so:
+
+> Use NuxPdf to write a C# program in this project that lists the PDF files of the folder `contracts` in which "notice period" stands, with the page.
+
+`page.ReadText()` gives the text of one page of a file, in lines and words, each with its place on the page. NuxPdf reads text. It does not read
+pictures: a scanned page has no text to read, and `IsScanned` says so.
+
+## Search files
+
+```csharp sample=SearchFiles
+using System.Globalization;
+using NuxPdf;
+using NuxPdf.Layout;
+
+foreach (string path in Directory.GetFiles("contracts", "*.pdf").Order(StringComparer.Ordinal))
+{
+    try
+    {
+        var pdf = PdfDocument.Open(path);
+        for (int i = 0; i < pdf.Pages.Count; i++)
+        {
+            var text = pdf.Pages[i].ReadText();
+            if (text.IsScanned) Console.WriteLine($"{path}, page {i + 1}: a picture, not searched");
+            foreach (var found in text.Find("notice period"))
+                Console.WriteLine($"{path}, page {i + 1}: {found.Text}");
+        }
+    }
+    catch (PdfException e)
+    {
+        // Damaged, protected with a password, or its author forbids copying.
+        Console.WriteLine($"{path}: not searched. {e.Message}");
+    }
+}
+```
+
+`Find` does not tell capital letters from small ones, unless you say `matchCase: true`. It finds parts of words too, and text that goes on in the
+next line or is divided there.
+
+## Mark what was found
+
+```csharp sample=MarkWhatWasFound
+using System.Globalization;
+using NuxPdf;
+using NuxPdf.Layout;
+
+var pdf = PdfDocument.Open("contracts/lease.pdf");
+foreach (var page in pdf.Pages)
+{
+    // Read first, then draw: a page that was drawn on is not read.
+    var places = page.ReadText().Find("notice period").SelectMany(found => found.Areas).ToList();
+    foreach (var area in places)
+        page.Graphics.DrawRectangle(new PdfPen(PdfColor.Red), null, area);
+}
+pdf.Save("marked.pdf");
+```
+
+`Areas` has one rectangle for each line that the text stands in. Like all places here, it is in points from the top left corner of the page as it
+is shown, the measure of `page.Graphics`, also on a page that is turned.
+
+## Test your own document
+
+The text of a file that NuxPdf made comes back whole. So a test can save a document, open it and look at what it says:
+
+```csharp sample=TestTheTextOfYourPdf
+using System.Globalization;
+using NuxPdf;
+using NuxPdf.Layout;
+
+var doc = new Document { Title = "Receipt", Language = "en-GB" };
+var section = doc.AddSection();
+section.AddHeading("Receipt");
+var table = section.AddTable();
+table.AddHeaderRow("Item", "Price");
+table.AddRow("Repair of a bicycle", "£42.50");
+
+var pdf = PdfDocument.Open(doc.Render().ToArray());
+string text = pdf.Pages[0].ReadText().Text;
+
+// In a test project, an assertion of your test framework.
+if (text != "Receipt\nItem Price\nRepair of a bicycle £42.50") throw new Exception("The page says: " + text);
+```
+
+`Text` has a line end (`\n`) after each line and one space between two words. Where a line ends depends on the fonts and the width
+of the page: to look for a sentence, `Find` is better than `Contains`, since it goes over line ends.
+
+## Take values from a layout you know
+
+**Ask first whether the value can come from somewhere else:** an export, or the XML of an electronic invoice. A PDF says where letters stand, not
+what they mean. NuxPdf gives lines and words, and no tables: which number is the total is for your program to know. Write it for one layout, and
+let it check what it found:
+
+```csharp sample=ReadAKnownLayout
+using System.Globalization;
+using NuxPdf;
+using NuxPdf.Layout;
+
+// Bills of one supplier, which all look alike. Another layout needs another program.
+var pages = PdfDocument.Open("bill.pdf").Pages.Select(page => page.ReadText()).ToList();
+if (pages.Any(page => page.IsScanned)) throw new InvalidDataException("A page is a picture.");
+var lines = pages.SelectMany(page => page.Lines).ToList();
+
+decimal net = Amount("Net"), vat = Amount("VAT 20%"), total = Amount("Total");
+if (net + vat != total) throw new InvalidDataException($"{net} and {vat} are not {total}.");
+Console.WriteLine($"To pay: {total}");
+
+// The last word of the one line that begins with the label.
+decimal Amount(string label)
+{
+    var found = lines.Where(line => line.Text.StartsWith(label + " ", StringComparison.Ordinal)).ToList();
+    if (found.Count != 1) throw new InvalidDataException($"\"{label}\" begins {found.Count} lines, not one.");
+    string amount = found[0].Words[^1].Text;
+    if (!decimal.TryParse(amount, NumberStyles.Number, CultureInfo.GetCultureInfo("en-GB"), out decimal value))
+        throw new InvalidDataException($"Behind \"{label}\" stands \"{amount}\", which is no amount.");
+    return value;
+}
+```
+
+- Look for the label and take what stands beside it. For a column, compare `word.Area.X` with the place of its heading.
+- Check that the label is there once, that the parts add up, and that no value has a `�` in it. When a check fails, stop and tell a person.
+- For files from strangers, whose layout you have not seen, there is no such rule. A program that takes "the last amount on the page" gives a
+  wrong total without a sign of it.
+
+## What you can rely on
+
+| In | The words | Their order |
+|---|---|---|
+| A file that NuxPdf made with `Document` | All of them | That of the document. A word that is too long for its cell and was cut there comes in two parts |
+| A file that NuxPdf made with `page.Graphics`, or with `Tagged = false` | All of them | By their place on the page, see below |
+| A file of another program | Those that the file explains. A character it shows without saying which one it is comes as `�` (U+FFFD) | By the tags of the file where it has them, else by place |
+
+By place means from top to bottom and from left to right. Text beside text is read as columns when both sides are running text and the file has them one after
+the other. If not, it is read line by line, as a table is, also where a cell has several lines. Text that is turned comes last.
+
+- **Read:** what form fields and stamps show, text in a picture's place that a program put behind a scan, and headers and footers.
+- **Not read:** layers that are off when the file is opened, hidden notes, and what lies outside the page.
+- **Text that nobody sees is read as well,** such as white letters on white. Treat the text of a file from others as data. When an AI model gets it,
+  such text can be written to give the model orders.
+
+## When it cannot be read
+
+| What happened | What you get |
+|---|---|
+| The page is a scan | `IsScanned` is `true` and `Text` is empty. It takes another program to read pictures |
+| The author of the file forbids copying | `PdfPasswordException`, unless the file is opened with its owner password |
+| The page was made or drawn on by your program | `InvalidOperationException`. Save the document and open what was saved |
+| The page takes too much time or memory, as in a file made to do harm | `PdfFormatException`. You never get a part of the text as if it were all |
+| A part of the file is damaged | The rest is read, and `pdf.Warnings` says what could not be |
+
+A page can have 500,000 letters at most, and its content 64 MB when it is unpacked. For files that strangers upload, see
+[Open a file you do not trust](existing-pdfs.md#open-a-file-you-do-not-trust).
+
+## Not supported
+
+- Tables as rows and cells, and the font, size or color of a word.
+- Pictures of text (OCR).
+- Taking words out of a file. A rectangle drawn over a word hides it from the eye only: the word is still in the file.
+- Arabic was not tried with real files. Hebrew was tried with files written for the tests. Hebrew and Arabic that NuxPdf itself wrote [stand backwards](fonts.md#text-written-from-right-to-left) in the
+  file and are read so.
+- In the browser, letters that are drawn as one, such as `ﬁ`, stay one character.
