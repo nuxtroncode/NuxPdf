@@ -627,7 +627,7 @@ public static class PageTests
         var s = flow.AddSection();
         s.AddParagraph().AddText("See ").AddInternalLink("the next page", "target").AddText(".");
         s.AddPageBreak();
-        s.AddParagraph("Target").Bookmark = "target";
+        s.AddParagraph("Target").Anchor = "target";
         var doc = flow.Render();
         Equal(1, LinkAnnotations(doc.ToArray()), "control: the link is there while its target is");
         doc.RemovePage(1);

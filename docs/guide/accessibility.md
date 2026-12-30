@@ -120,7 +120,7 @@ What you draw on an imported page that has tags is decoration, such as a page nu
   [form fields](make-forms.md) and a table of contents are tagged, in reading order.
 - A link has one tag, which holds all of its text: also where the link runs over several lines or on to the next page,
   and where it has more than one formatting. Texts that you add one after the other with `AddLink` for the same address, or
-  with `AddInternalLink` and `AddPageReference` for the same bookmark, are one link. With anything between them that is
+  with `AddInternalLink` and `AddPageReference` for the same anchor, are one link. With anything between them that is
   shown, or a tab or a line break that you add, they are two.
 - A [footnote](text-and-paragraphs.md#footnotes) has a tag of its own (`Note`) in that of the paragraph with its number, so it is read
   after the text the paragraph has on that page. The number is a link to it. Where a header row is repeated, its note is read once.

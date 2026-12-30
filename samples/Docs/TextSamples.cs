@@ -191,7 +191,7 @@ public static class TextSamples
             .AddLink("nuxpdf.com", "https://www.nuxpdf.com")
             .AddText(".");
 
-        // A link inside the document leads to the paragraph that has the bookmark.
+        // A link inside the document leads to the paragraph that has the anchor.
         section.AddParagraph()
             .AddInternalLink("Jump to the appendix", "appendix")
             .AddText(", which is on page ")
@@ -199,7 +199,7 @@ public static class TextSamples
             .AddText(".");
 
         section.AddPageBreak();
-        section.AddHeading("Appendix", level: 2).Bookmark = "appendix";
+        section.AddHeading("Appendix", level: 2).Anchor = "appendix";
         foreach (string rule in new[] { "Keep to the right.", "Keep clear of the ferry.", "Nobody rows alone." }) section.AddBullet(rule);
 
         doc.Save("lists-and-links.pdf");

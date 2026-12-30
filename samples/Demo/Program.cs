@@ -194,7 +194,7 @@ foreach (var name in new[] { "form.pdf", "form-objstm.pdf" })
     }
 
     var fees = s.AddHeading("Fee schedule", 2);
-    fees.Bookmark = "fees";
+    fees.Anchor = "fees";
     var serif = new PdfFontFamily(PdfFontFace.FromFile(Path.Combine(assets, "lmroman10-regular.otf")));
     s.AddParagraph("This paragraph is set in an OpenType font with CFF outlines (Latin Modern Roman). AVATAR, To, Wave.").TextStyle = new TextStyle { Font = serif, FontSize = 12 };
     s.AddHeading("Details", 3);

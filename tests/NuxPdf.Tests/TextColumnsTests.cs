@@ -362,7 +362,7 @@ public static class TextColumnsTests
             if (i is 30 or 60 or 95) columns.AddHeading($"H{i:000}");
             var p = columns.AddParagraph($"K{i:000}@").AddPageNumber();
             if (i == 10) p.AddText(">").AddPageReference("far");
-            if (i == 90) p.Bookmark = "far";
+            if (i == 90) p.Anchor = "far";
         }
         var pages = PageContent.OfAll(doc.ToArray());
         string TextOf(PageContent page) => string.Concat(page.Texts.Select(t => t.Value + " "));

@@ -231,7 +231,8 @@ NuxPdf.Layout.LayoutWarningKind.ChartIncomplete = 15
 NuxPdf.Layout.LayoutWarningKind.ColumnTooNarrow = 11
 NuxPdf.Layout.LayoutWarningKind.ColumnWithoutRoom = 6
 NuxPdf.Layout.LayoutWarningKind.ContentClipped = 0
-NuxPdf.Layout.LayoutWarningKind.DuplicateBookmark = 7
+NuxPdf.Layout.LayoutWarningKind.DuplicateAnchor = 7
+NuxPdf.Layout.LayoutWarningKind.DuplicateBookmark = 7 [Obsolete]
 NuxPdf.Layout.LayoutWarningKind.DuplicateFieldName = 13
 NuxPdf.Layout.LayoutWarningKind.FontWeightNotDrawn = 22
 NuxPdf.Layout.LayoutWarningKind.FootnoteOnLaterPage = 14
@@ -241,7 +242,8 @@ NuxPdf.Layout.LayoutWarningKind.ImageIncomplete = 18
 NuxPdf.Layout.LayoutWarningKind.KeepTogetherDivided = 17
 NuxPdf.Layout.LayoutWarningKind.LanguageMismatch = 24
 NuxPdf.Layout.LayoutWarningKind.MarkdownLeftOut = 19
-NuxPdf.Layout.LayoutWarningKind.MissingBookmark = 8
+NuxPdf.Layout.LayoutWarningKind.MissingAnchor = 8
+NuxPdf.Layout.LayoutWarningKind.MissingBookmark = 8 [Obsolete]
 NuxPdf.Layout.LayoutWarningKind.MissingCharacter = 3
 NuxPdf.Layout.LayoutWarningKind.NoHyphenation = 20
 NuxPdf.Layout.LayoutWarningKind.RowTallerThanPage = 1
@@ -298,7 +300,8 @@ NuxPdf.Layout.Paragraph.AddTab(): Paragraph
 NuxPdf.Layout.Paragraph.AddText(string text, TextStyle? textStyle = null): Paragraph
 NuxPdf.Layout.Paragraph.AddTextField(string name, double? width = null): Paragraph
 NuxPdf.Layout.Paragraph.Alignment: TextAlignment? { get; set; }
-NuxPdf.Layout.Paragraph.Bookmark: string? { get; set; }
+NuxPdf.Layout.Paragraph.Anchor: string? { get; set; }
+NuxPdf.Layout.Paragraph.Bookmark: string? { get; set; } [Obsolete]
 NuxPdf.Layout.Paragraph.Borders: Borders? { get; set; }
 NuxPdf.Layout.Paragraph.ClearTabStops(): void
 NuxPdf.Layout.Paragraph.FirstLineIndent: double { get; set; }

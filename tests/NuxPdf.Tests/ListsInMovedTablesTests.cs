@@ -125,7 +125,7 @@ public static class ListsInMovedTablesTests
                 row.AddCell().AddBullet("page ").AddPageReference("end").AddText(" of ").AddPageCount().AddText(", here ").AddPageNumber();
                 row.AddCell("z" + i);
             });
-            s.AddParagraph("the end").Bookmark = "end";
+            s.AddParagraph("the end").Anchor = "end";
         },
         ["a list longer than a page"] = (_, s) =>
         {

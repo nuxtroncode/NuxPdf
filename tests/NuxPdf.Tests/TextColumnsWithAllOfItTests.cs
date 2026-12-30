@@ -293,7 +293,7 @@ public static partial class TextColumnsWithAllOfItTests
             section.AddTableOfContents();
             var columns = section.AddColumns(2);
             for (int i = 0; i < 5 + more / 6; i++) columns.AddParagraph("sa talomikerusa " + new string('i', more % 6)).AddPageReference("to").AddText(" kerutalomine ").AddPageReference("to").AddText(" ne");
-            columns.AddHeading("Loke", 1).Bookmark = "to";
+            columns.AddHeading("Loke", 1).Anchor = "to";
             columns.AddParagraph("ta").AddFootnote("ne\nne");
             byte[] file = await Task.Run(doc.ToArray, TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
             var pages = PageContent.OfAll(TestOutput.Record(file));
@@ -427,14 +427,14 @@ public static partial class TextColumnsWithAllOfItTests
                 case < 4: Text(to, 60, depth == 0); break;
                 case 4:
                     var heading = to.AddHeading(Word(depth == 0), 1 + _r.Next(2));
-                    Headings.Add(heading.Bookmark = Words[^1]);
+                    Headings.Add(heading.Anchor = Words[^1]);
                     break;
                 case 5: Picture(to); break;
                 case 6 or 7 when depth == 0: Markdown(to); break;
                 case 8 when depth == 0:
                     var kept = to.AddKeepTogether();
                     for (int k = 1 + _r.Next(3); k > 0; k--) Text(kept, 12, ordered: true);
-                    if (_r.Next(3) == 0) Headings.Add(kept.AddHeading(Word(), 2).Bookmark = Words[^1]);
+                    if (_r.Next(3) == 0) Headings.Add(kept.AddHeading(Word(), 2).Anchor = Words[^1]);
                     break;
                 case 9 or 10 when depth == 0:
                     var side = to.AddSideBySide();

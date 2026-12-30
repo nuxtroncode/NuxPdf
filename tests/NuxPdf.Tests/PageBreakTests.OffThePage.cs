@@ -314,19 +314,19 @@ public static partial class PageBreakTests
     public static void AReferenceToABookmarkThatDoesNotExistIsReportedOnceOnItsFirstPage()
     {
         var doc = Doc(out var s, height: 300);
-        s.AddParagraph("A\u4E00").Bookmark = "here";
+        s.AddParagraph("A\u4E00").Anchor = "here";
         s.AddPageBreak();
         s.AddParagraph("See ").AddPageReference("nowhere").AddInternalLink(" there", "nowhere").AddInternalLink(" here", "here");
         s.AddPageBreak();
         s.AddParagraph("B\u4E01").AddPageReference("nowhere");
         doc.Render();
-        Equal("MissingCharacter 1, MissingBookmark 2, MissingCharacter 3", string.Join(", ", doc.Warnings.Select(w => $"{w.Kind} {w.PageNumber}")));
-        Equal("Text on page 2 refers to the bookmark \"nowhere\", and no paragraph of the document that is shown has that bookmark, so a link to it leads nowhere and a page reference shows 0.", doc.Warnings[1].Message);
+        Equal("MissingCharacter 1, MissingAnchor 2, MissingCharacter 3", string.Join(", ", doc.Warnings.Select(w => $"{w.Kind} {w.PageNumber}")));
+        Equal("Text on page 2 refers to the anchor \"nowhere\", and no paragraph of the document that is shown has that Anchor, so a link to it leads nowhere and a page reference shows 0.", doc.Warnings[1].Message);
         Assert.Null(doc.Warnings[1].Source);
     }
 
     [Fact]
-    public static void MissingBookmarksAreListedAfterTheOtherWarningsOfTheirPage()
+    public static void MissingAnchorsAreListedAfterTheOtherWarningsOfTheirPage()
     {
         var doc = Doc(out var s, height: 300);
         s.AddParagraph("A\u4E00").AddPageReference("one").AddPageReference("two").AddText("\u4E01");
@@ -338,11 +338,11 @@ public static partial class PageBreakTests
         s.AddParagraph("D\u4E03");
         doc.Render();
         Equal("1 U+4E00, 1 U+4E01, 1 one, 1 two, 2 U+4E02, 2 three, 3 four, 4 U+4E03", string.Join(", ", doc.Warnings.Select(w =>
-            $"{w.PageNumber} {(w.Kind == LayoutWarningKind.MissingBookmark ? w.Message.Split('"')[1] : System.Text.RegularExpressions.Regex.Match(w.Message, "U\\+[0-9A-F]{4}").Value)}")));
+            $"{w.PageNumber} {(w.Kind == LayoutWarningKind.MissingAnchor ? w.Message.Split('"')[1] : System.Text.RegularExpressions.Regex.Match(w.Message, "U\\+[0-9A-F]{4}").Value)}")));
     }
 
     [Fact]
-    public static void AHeadingOfTheContentsListThatIsNotShownIsNoMissingBookmark()
+    public static void AHeadingOfTheContentsListThatIsNotShownIsNoMissingAnchor()
     {
         // Its cell is left out, as it is empty and the cells above cover all columns. The entry shows 0 and leads
         // nowhere, but no name was given that could be missing.
@@ -358,12 +358,12 @@ public static partial class PageBreakTests
     }
 
     [Fact]
-    public static void ManyMissingBookmarksAreAllListedInTheOrderOfThePages()
+    public static void ManyMissingAnchorsAreAllListedInTheOrderOfThePages()
     {
         var doc = Doc(out var s, height: 300);
         for (int i = 0; i < 2000; i++) s.AddParagraph("\u4E00 ").AddPageReference($"name {i}");
         doc.Render();
-        var kinds = doc.Warnings.Where(w => w.Kind == LayoutWarningKind.MissingBookmark).ToList();
+        var kinds = doc.Warnings.Where(w => w.Kind == LayoutWarningKind.MissingAnchor).ToList();
         Equal(2000, kinds.Count);
         for (int i = 0; i < 2000; i++) Assert.Contains($"\"name {i}\"", kinds[i].Message);
         True(doc.Warnings.Zip(doc.Warnings.Skip(1)).All(pair => pair.First.PageNumber <= pair.Second.PageNumber), "the warnings are in the order of the pages");
@@ -384,14 +384,14 @@ public static partial class PageBreakTests
         second.AddParagraph("B001");
         var container = place == "header" ? second.Header : second.Footer;
         if (above > 0) container.AddParagraph(Lines("H", above));
-        container.AddParagraph("M001").Bookmark = "mark";
+        container.AddParagraph("M001").Anchor = "mark";
         if (above > 0) container.AddParagraph(Lines("K", beneath));
         s.AddPageBreak();
         s.AddParagraph("A002");
         var pages = Pages(doc);
         Equal(3, pages.Count);
         Equal("3", pages[0].Texts.First(t => t.Shown[0] != 'A').Value.Trim());
-        Equal("MissingBookmark 1" + (above > 0 ? ", HeaderOrFooterTooTall 3" : ""), string.Join(", ", doc.Warnings.Select(w => $"{w.Kind} {w.PageNumber}")));
+        Equal("MissingAnchor 1" + (above > 0 ? ", HeaderOrFooterTooTall 3" : ""), string.Join(", ", doc.Warnings.Select(w => $"{w.Kind} {w.PageNumber}")));
         Assert.Contains("\"nowhere\"", doc.Warnings[0].Message);
     }
 
@@ -513,7 +513,7 @@ public static partial class PageBreakTests
         var doc = Doc(out var s, height: 300);
         doc.Tagged = true;
         s.AddParagraph("x").AddLink(text, "https://example.com/a").AddText("y").AddInternalLink(text, "b").AddLink("z", "https://example.com/c");
-        s.AddParagraph("b").Bookmark = "b";
+        s.AddParagraph("b").Anchor = "b";
         var annotations = Annotations(TestOutput.Record(doc.Render().ToArray()));
         Assert.NotNull(annotations);
         var link = Assert.IsType<PdfDictionary>(Assert.Single(annotations).Resolve());

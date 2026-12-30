@@ -1930,7 +1930,7 @@ public static class ParagraphStyleTests
         ["TextStyle.FontSize = 24"] = p => p.TextStyle.FontSize = 24,
         ["TextStyle.Bold = false"] = p => p.TextStyle.Bold = false,
         ["no heading at all"] = p => { p.OutlineLevel = 0; p.StructureType = null; },
-        ["Bookmark"] = p => p.Bookmark = "here",
+        ["Anchor"] = p => p.Anchor = "here",
         ["ListMarker"] = p => p.ListMarker = "1.",
     };
 

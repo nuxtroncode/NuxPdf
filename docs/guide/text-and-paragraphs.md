@@ -485,7 +485,7 @@ section.AddParagraph()
     .AddLink("nuxpdf.com", "https://www.nuxpdf.com")
     .AddText(".");
 
-// A link inside the document leads to the paragraph that has the bookmark.
+// A link inside the document leads to the paragraph that has the anchor.
 section.AddParagraph()
     .AddInternalLink("Jump to the appendix", "appendix")
     .AddText(", which is on page ")
@@ -493,7 +493,7 @@ section.AddParagraph()
     .AddText(".");
 
 section.AddPageBreak();
-section.AddHeading("Appendix", level: 2).Bookmark = "appendix";
+section.AddHeading("Appendix", level: 2).Anchor = "appendix";
 foreach (string rule in new[] { "Keep to the right.", "Keep clear of the ferry.", "Nobody rows alone." }) section.AddBullet(rule);
 
 doc.Save("lists-and-links.pdf");
@@ -524,15 +524,16 @@ doc.Save("lists-and-links.pdf");
   address as given, with only those characters encoded. Every scheme is written as it is given,
   `javascript:` and `file:` too, so a program that takes an address from a user checks the scheme itself
   first, and lets through `http`, `https` and `mailto`, for example.
-- Any paragraph can have a `Bookmark`. `AddInternalLink(text, bookmark)` jumps to it, and
-  `AddPageReference(bookmark)` writes the number of the page it is on. That number is a link as well.
+- Any paragraph can have an `Anchor`, a name for its place. `AddInternalLink("Jump to it", "appendix")` jumps to the paragraph with the anchor `appendix`, and
+  `AddPageReference("appendix")` writes the number of the page it is on. An anchor does not show in the viewer's list of bookmarks: what does is a heading, or
+  a paragraph with an `OutlineLevel`. That number is a link as well.
   A number in a heading is in its bookmark and in the table of contents too.
-  A bookmark in a header or a footer is on the first page that shows it, unless a paragraph of the text has
+  An anchor in a header or a footer is on the first page that shows it, unless a paragraph of the text has
   the same one.
-  Where no paragraph has the bookmark, the link leads nowhere and the number is 0, and `doc.Warnings` has a
-  warning of the kind `MissingBookmark` that names it.
-  Give each paragraph a bookmark of its own. Where two have the same one, links and numbers lead to the last of
-  them in the text, and `doc.Warnings` has a warning of the kind `DuplicateBookmark` with the name and both pages.
+  Where no paragraph has the anchor, the link leads nowhere and the number is 0, and `doc.Warnings` has a
+  warning of the kind `MissingAnchor` that names it.
+  Give each paragraph an anchor of its own. Where two have the same one, links and numbers lead to the last of
+  them in the text, and `doc.Warnings` has a warning of the kind `DuplicateAnchor` with the name and both pages.
 - A link on spaces alone, or on characters that show nothing, is no link in the file.
 - `section.AddTableOfContents()` lists the headings of the document, down to level 3, with their page
   numbers. Set `MaxLevel` on what it returns to list more levels or fewer. Headings in table cells and
@@ -1124,7 +1125,7 @@ borders, tables with spans and borders, images, footnotes, links and bookmarks. 
   as .NET does not know those numbers then. It can divide a name in code that stands within a line of a Markdown text, but not a block of code.
 - **[Words in another language](#words-in-another-language)** have it in the RTF too, where RTF has a number for the language.
 - **Where lines break** is for the word processor to say. With `KeepOneLetterWordsWithNext` the RTF has no-break spaces after the words of one letter.
-- **Warnings.** Writing RTF adds nothing to `doc.Warnings`: only laying out the PDF does. A bookmark that two
+- **Warnings.** Writing RTF adds nothing to `doc.Warnings`: only laying out the PDF does. An anchor that two
   paragraphs have is written once, where links lead in the PDF.
 - **Footnotes** are footnotes of the word processor, which numbers and places them. LibreOffice shows the numbers in
   front of the notes in a font and size of its own, drops the alignment and the indents of notes, and shows the numbers in table

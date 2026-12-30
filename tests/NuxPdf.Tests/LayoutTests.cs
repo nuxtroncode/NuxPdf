@@ -194,7 +194,7 @@ public static class LayoutTests
         second.AddPageBreak();
         var table = second.AddTable();
         for (int i = 0; i < 60; i++) table.AddRow("Row " + i);
-        table.AddRow()[0].AddHeading("Cell on ").AddPageNumber().AddText(" of ").AddPageCount().Bookmark = "target";
+        table.AddRow()[0].AddHeading("Cell on ").AddPageNumber().AddText(" of ").AddPageCount().Anchor = "target";
         second.AddPageBreak();
         second.AddParagraph("The last page");
 
@@ -219,7 +219,7 @@ public static class LayoutTests
         s.AddPageBreak();
         s.AddPageBreak();
         s.AddHeading("Second");
-        s.AddHeading("Second child", 2).Bookmark = "target";
+        s.AddHeading("Second child", 2).Anchor = "target";
         s.AddParagraph("Body");
         var rendered = doc.Render();
         Equal(2, rendered.Outline.Items.Count, "top-level bookmarks");

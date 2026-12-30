@@ -311,7 +311,7 @@ public static class SideBySideTests
         side.AddBox().AddParagraph("left");
         var right = side.AddBox(width: 90);
         (right.Padding, right.Background) = (6, PdfColor.FromRgb(1, 2, 3));
-        right.AddHeading("right", 1).Bookmark = "here";
+        right.AddHeading("right", 1).Anchor = "here";
         var ends = right.AddParagraph("a").AddTab().AddText("b").AddInternalLink("to", "here");
         ends.TabStops.Add(TabStop.RightEdge());
         string rtf = doc.ToRtf();

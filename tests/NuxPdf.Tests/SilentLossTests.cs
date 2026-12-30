@@ -347,9 +347,9 @@ public static class SilentLossTests
         var doc = new Document();
         section = doc.AddSection();
         section.AddParagraph("See ").AddPageReference("x").AddInternalLink("there", "x");
-        section.AddParagraph("First").Bookmark = "x";
+        section.AddParagraph("First").Anchor = "x";
         between(section);
-        section.AddParagraph("Second").Bookmark = "x";
+        section.AddParagraph("Second").Anchor = "x";
         return doc;
     }
 
@@ -361,15 +361,15 @@ public static class SilentLossTests
         var doc = Two(section => section.AddPageBreak(), out var section);
         Assert.StartsWith("See 2there", Reference(doc));
         var warning = Assert.Single(doc.Warnings);
-        Equal(LayoutWarningKind.DuplicateBookmark, warning.Kind);
+        Equal(LayoutWarningKind.DuplicateAnchor, warning.Kind);
         Equal(2, warning.PageNumber);
         Assert.Null(warning.Source);
-        Equal("More than one paragraph has the bookmark \"x\": one is on page 1 and one on page 2, and links and page references lead to the one on page 2. Give each paragraph a bookmark of its own.", warning.Message);
+        Equal("More than one paragraph has the anchor \"x\": one is on page 1 and one on page 2, and links and page references lead to the one on page 2. Give each paragraph an Anchor of its own.", warning.Message);
         // The same in the next run, and one warning also for a third.
         doc.Render();
         Equal(warning, Assert.Single(doc.Warnings));
         section.AddPageBreak();
-        section.AddParagraph("Third").Bookmark = "x";
+        section.AddParagraph("Third").Anchor = "x";
         Assert.StartsWith("See 3there", Reference(doc));
         Assert.Contains("one is on page 1 and one on page 3, and links and page references lead to the one on page 3.", Assert.Single(doc.Warnings).Message);
         Equal(2, doc.Warnings[0].PageNumber);
@@ -388,17 +388,17 @@ public static class SilentLossTests
     {
         var doc = Two(section =>
         {
-            section.AddParagraph("a").Bookmark = "a";
-            section.AddParagraph("A").Bookmark = "A";
+            section.AddParagraph("a").Anchor = "a";
+            section.AddParagraph("A").Anchor = "A";
             section.AddPageBreak();
-            section.AddParagraph("a").Bookmark = "a";
+            section.AddParagraph("a").Anchor = "a";
             section.AddParagraph("").AddPageReference("none");
             section.AddPageBreak();
         }, out var section);
         section.AddPageBreak();
         section.AddParagraph("").AddPageReference("nor this");
         doc.Render();
-        Equal("2 MissingBookmark none, 2 DuplicateBookmark a, 3 DuplicateBookmark x, 4 MissingBookmark nor this",
+        Equal("2 MissingAnchor none, 2 DuplicateAnchor a, 3 DuplicateAnchor x, 4 MissingAnchor nor this",
             string.Join(", ", doc.Warnings.Select(w => $"{w.PageNumber} {w.Kind} {w.Message.Split('"')[1]}")));
     }
 
@@ -407,20 +407,20 @@ public static class SilentLossTests
     {
         var doc = new Document();
         var section = doc.AddSection();
-        section.Header.AddParagraph("Header").Bookmark = "header";
-        section.Footer.AddParagraph("Footer ").AddPageCount().Bookmark = "footer";
+        section.Header.AddParagraph("Header").Anchor = "header";
+        section.Footer.AddParagraph("Footer ").AddPageCount().Anchor = "footer";
         var twice = section.AddParagraph("Twice");
-        twice.Bookmark = "twice";
+        twice.Anchor = "twice";
         section.Add(twice);
         section.AddParagraph("Pages: ").AddPageCount().AddText(", table on ").AddPageReference("row");
         section.AddTableOfContents();
-        section.AddHeading("Heading").Bookmark = "heading";
+        section.AddHeading("Heading").Anchor = "heading";
         var table = section.AddTable();
-        table.AddHeaderRow("Head")[0].AddParagraph("marked").Bookmark = "row";
+        table.AddHeaderRow("Head")[0].AddParagraph("marked").Anchor = "row";
         for (int i = 0; i < 150; i++) table.AddRow($"Row {i}");
         // A paragraph and a row that go on over pages.
-        section.AddParagraph(string.Join(" ", Enumerable.Repeat("long", 3000))).Bookmark = "long";
-        table.AddRow()[0].AddParagraph(string.Join(" ", Enumerable.Repeat("tall", 3000))).Bookmark = "tall";
+        section.AddParagraph(string.Join(" ", Enumerable.Repeat("long", 3000))).Anchor = "long";
+        table.AddRow()[0].AddParagraph(string.Join(" ", Enumerable.Repeat("tall", 3000))).Anchor = "tall";
         var pages = Saved(doc).Pages;
         True(pages.Count > 6, "the table and the texts go over several pages");
         Assert.Empty(doc.Warnings);
@@ -441,16 +441,16 @@ public static class SilentLossTests
     {
         var doc = new Document();
         var first = doc.AddSection();
-        first.Header.AddParagraph("One").Bookmark = "x";
+        first.Header.AddParagraph("One").Anchor = "x";
         first.AddParagraph("See ").AddPageReference("x");
         var second = doc.AddSection();
-        second.Header.AddParagraph("Two").Bookmark = "x";
+        second.Header.AddParagraph("Two").Anchor = "x";
         second.AddParagraph("Text");
         Assert.EndsWith("See 1", Reference(doc));
         Assert.Contains("one is on page 2 and one on page 1, and links and page references lead to the one on page 1.", Assert.Single(doc.Warnings).Message);
 
         second.AddPageBreak();
-        second.AddParagraph("In the text").Bookmark = "x";
+        second.AddParagraph("In the text").Anchor = "x";
         second.AddPageBreak();
         second.AddParagraph("Beneath the same header");
         Assert.EndsWith("See 3", Reference(doc));
@@ -463,10 +463,10 @@ public static class SilentLossTests
         var doc = new Document();
         var section = doc.AddSection();
         section.AddParagraph("See ").AddPageReference("x");
-        section.AddParagraph("First").Bookmark = "x";
+        section.AddParagraph("First").Anchor = "x";
         section.AddPageBreak();
         var table = section.AddTable();
-        table.AddHeaderRow("Head")[0].AddParagraph("marked").Bookmark = "x";
+        table.AddHeaderRow("Head")[0].AddParagraph("marked").Anchor = "x";
         for (int i = 0; i < 150; i++) table.AddRow($"Row {i}");
         Equal("See 2First", Reference(doc));
         True(doc.Render().Pages.Count > 3, "the header row is repeated");
@@ -479,9 +479,9 @@ public static class SilentLossTests
         var doc = new Document();
         var section = doc.AddSection();
         var again = section.AddParagraph("Again");
-        again.Bookmark = "x";
+        again.Anchor = "x";
         section.AddPageBreak();
-        section.AddParagraph("Other").Bookmark = "x";
+        section.AddParagraph("Other").Anchor = "x";
         section.AddPageBreak();
         section.Add(again);
         doc.Render();

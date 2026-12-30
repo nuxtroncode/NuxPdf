@@ -800,11 +800,15 @@ public sealed class Paragraph : Block
             : throw new ArgumentOutOfRangeException(nameof(value), value, "The outline level of a paragraph can be 1 to 6 for a heading of that level, or 0 for a paragraph that is not a heading.");
     }
     /// <summary>
-    /// A name that internal links and page references can point to. Each needs a name of its own: where two paragraphs
+    /// A name for this place, which internal links and page references can point to. It does not show in the list of bookmarks of a
+    /// viewer: that is <see cref="OutlineLevel"/>. Each needs a name of its own: where two paragraphs
     /// have the same, links lead to the last one in the text, and <see cref="Document.Warnings"/> says so
-    /// (<see cref="LayoutWarningKind.DuplicateBookmark"/>).
+    /// (<see cref="LayoutWarningKind.DuplicateAnchor"/>).
     /// </summary>
-    public string? Bookmark { get; set; }
+    public string? Anchor { get; set; }
+    /// <summary>The old name of <see cref="Anchor"/>, with the same value. Version 1.0.0 no longer has it.</summary>
+    [Obsolete("Bookmark is now called Anchor, as it is no bookmark of the viewer. Write Anchor: version 1.0.0 no longer has Bookmark.")]
+    public string? Bookmark { get => Anchor; set => Anchor = value; }
     /// <summary>
     /// Structure type for tagged output. A paragraph that does not set it is "H1" to "H6" when its named
     /// style has an outline level of 1 to 6, as the heading styles have, and otherwise "P"; it reads null for
@@ -1116,8 +1120,8 @@ public sealed class Paragraph : Block
     public Paragraph AddTab() { Inlines.Add(new Inline(InlineKind.Tab, "", null, null)); return this; }
 
     /// <summary>
-    /// Text that jumps to the paragraph carrying the given <see cref="Bookmark"/> name. Where there is none it leads
-    /// nowhere, and <see cref="Document.Warnings"/> says so (<see cref="LayoutWarningKind.MissingBookmark"/>).
+    /// Text that jumps to the paragraph carrying the given <see cref="Anchor"/> name. Where there is none it leads
+    /// nowhere, and <see cref="Document.Warnings"/> says so (<see cref="LayoutWarningKind.MissingAnchor"/>).
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> or <paramref name="bookmark"/> is null.</exception>
     public Paragraph AddInternalLink(string text, string bookmark, TextStyle? textStyle = null)
@@ -1129,9 +1133,9 @@ public sealed class Paragraph : Block
     }
 
     /// <summary>
-    /// Inserts the page number of the paragraph carrying the given <see cref="Bookmark"/> name, as
+    /// Inserts the page number of the paragraph carrying the given <see cref="Anchor"/> name, as
     /// <see cref="AddPageNumber"/> writes it on that page. Where there is none it
-    /// is 0, and <see cref="Document.Warnings"/> says so (<see cref="LayoutWarningKind.MissingBookmark"/>).
+    /// is 0, and <see cref="Document.Warnings"/> says so (<see cref="LayoutWarningKind.MissingAnchor"/>).
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="bookmark"/> is null.</exception>
     public Paragraph AddPageReference(string bookmark, TextStyle? textStyle = null)
@@ -1176,7 +1180,7 @@ public sealed class Paragraph : Block
     public Paragraph AddFootnote(string text) => AddFootnote(new Paragraph(text));
 
     /// <summary>
-    /// Adds a footnote with formatting, links or a <see cref="Bookmark"/> of its own: see <see cref="AddFootnote(string)"/>. Returns this paragraph, not the note.
+    /// Adds a footnote with formatting, links or a <see cref="Anchor"/> of its own: see <see cref="AddFootnote(string)"/>. Returns this paragraph, not the note.
     /// </summary>
     /// <param name="note">
     /// The note, a paragraph that is not in the document otherwise. It keeps its text style, its named style, its alignment, indents and spacing; where it sets no

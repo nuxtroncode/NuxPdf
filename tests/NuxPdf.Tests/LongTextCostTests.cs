@@ -60,7 +60,7 @@ public static class LongTextCostTests
             var doc = new Document { Font = PdfFontFamily.Helvetica, FontSize = 10 };
             var p = doc.AddSection().AddParagraph();
             p.TabStops.Add(new TabStop(300, alignment));
-            p.Bookmark = "here";
+            p.Anchor = "here";
             for (int i = 0; i < 16_000; i++) p.AddText("a\ton page ").AddPageReference("here").AddText("\n");
             return doc;
         }

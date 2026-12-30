@@ -64,19 +64,25 @@ public enum LayoutWarningKind
     /// </summary>
     ColumnWithoutRoom = 6,
     /// <summary>
-    /// Two or more paragraphs of the document have the same bookmark (<see cref="Paragraph.Bookmark"/>). Links and page
+    /// Two or more paragraphs of the document have the same anchor (<see cref="Paragraph.Anchor"/>). Links and page
     /// references lead to one of them: the last in the text, or, where only headers and footers have it, the first.
-    /// The message names the bookmark, the page they lead to and the page of another paragraph that has it. Given once
-    /// for a bookmark, on the page of the second such paragraph. One paragraph that is shown on several pages, as in a
+    /// The message names the anchor, the page they lead to and the page of another paragraph that has it. Given once
+    /// for an anchor, on the page of the second such paragraph. One paragraph that is shown on several pages, as in a
     /// header or a repeated header row, is no reason for it. <see cref="LayoutWarning.Source"/> is null.
     /// </summary>
+    DuplicateAnchor = 7,
+    /// <summary>The old name of <see cref="DuplicateAnchor"/>, with the same value. Version 1.0.0 no longer has it.</summary>
+    [Obsolete("DuplicateBookmark is now called DuplicateAnchor. Write that: version 1.0.0 no longer has DuplicateBookmark.")]
     DuplicateBookmark = 7,
     /// <summary>
     /// A link (<see cref="Paragraph.AddInternalLink"/>) or a page reference (<see cref="Paragraph.AddPageReference"/>)
-    /// names a bookmark that no paragraph of the document has (<see cref="Paragraph.Bookmark"/>). The link leads
-    /// nowhere and the page reference shows 0. The message names the bookmark. Given once for a bookmark, on the first
+    /// names an anchor that no paragraph of the document has (<see cref="Paragraph.Anchor"/>). The link leads
+    /// nowhere and the page reference shows 0. The message names the anchor. Given once for an anchor, on the first
     /// page that refers to it.
     /// </summary>
+    MissingAnchor = 8,
+    /// <summary>The old name of <see cref="MissingAnchor"/>, with the same value. Version 1.0.0 no longer has it.</summary>
+    [Obsolete("MissingBookmark is now called MissingAnchor. Write that: version 1.0.0 no longer has MissingBookmark.")]
     MissingBookmark = 8,
     /// <summary>
     /// A text is in a script that NuxPdf cannot write yet, such as Arabic, Hindi or Tamil, and comes out wrong. The message names the script and says what is
@@ -236,7 +242,7 @@ public sealed class LayoutWarning : IEquatable<LayoutWarning>
     /// <see cref="LayoutWarningKind.MarkdownLeftOut"/> the <see cref="BlockContainer"/> that the text was added to, for
     /// <see cref="LayoutWarningKind.FootnoteOnLaterPage"/> the <see cref="Paragraph"/> with the mark. For
     /// <see cref="LayoutWarningKind.MissingCharacter"/>, <see cref="LayoutWarningKind.ScriptNotSupported"/>, <see cref="LayoutWarningKind.FontWeightNotDrawn"/> and
-    /// <see cref="LayoutWarningKind.MissingBookmark"/> it is null.
+    /// <see cref="LayoutWarningKind.MissingAnchor"/> it is null.
     /// </summary>
     public object? Source { get; }
 

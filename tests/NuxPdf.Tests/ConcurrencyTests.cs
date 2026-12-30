@@ -138,7 +138,7 @@ public static partial class ConcurrencyTests
             sample.AddText($"{name}: {word} AVATAR To Yo ").AddBold("bold ").AddItalic("italic ").AddText("both", new TextStyle { Bold = true, Italic = true });
         }
 
-        section.AddHeading("Lines", 2).Bookmark = "lines";
+        section.AddHeading("Lines", 2).Anchor = "lines";
         var table = section.AddTable();
         table.AddColumn(36, TextAlignment.Right);
         table.AddColumn();

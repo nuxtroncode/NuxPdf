@@ -71,7 +71,7 @@ public static class OneTagForALinkTests
         // Something between them, another address, or another kind of target: two links. Also when both are the same in every way.
         section.AddParagraph().AddLink("here", Address, bold).AddText(" ").AddLink("here", Address, bold);
         section.AddParagraph().AddLink("here", Address).AddLink("there", Address + "/2");
-        section.AddParagraph().AddInternalLink("above", "top").AddLink("there", Address).Bookmark = "top";
+        section.AddParagraph().AddInternalLink("above", "top").AddLink("there", Address).Anchor = "top";
         section.AddParagraph().AddInternalLink("above", "top").AddInternalLink(" and above", "top").AddText(" ").AddInternalLink("above", "top");
 
         Equal("Document[" +
@@ -100,7 +100,7 @@ public static class OneTagForALinkTests
             section.AddParagraph().AddLink("aa", Address).AddLink("", Address + "/2", bold).AddLink("bb", Address, bold);
             section.AddParagraph().AddLink("aa", Address).AddTab().AddLink("bb", Address);
             section.AddParagraph().AddLink("aa", Address).AddLineBreak().AddLink("bb", Address);
-            section.AddParagraph().AddInternalLink("Page", "top").AddPageReference("top").Bookmark = "top";
+            section.AddParagraph().AddInternalLink("Page", "top").AddPageReference("top").Anchor = "top";
             return doc;
         }
 

@@ -914,15 +914,15 @@ public sealed class Document
         {
             if (rc.Targets.TryGetValue(target, out var where)) link?.SetTarget(where.Page, Math.Max(0, where.Top - 4));
             else if (target is string name && missing.Add(name))
-                unknown.Add(new LayoutWarning(LayoutWarningKind.MissingBookmark,
-                    $"Text on page {onPage} refers to the bookmark \"{name}\", and no paragraph of the document that is shown has that bookmark, so a link to it leads nowhere and a page reference shows 0.", onPage, null));
+                unknown.Add(new LayoutWarning(LayoutWarningKind.MissingAnchor,
+                    $"Text on page {onPage} refers to the anchor \"{name}\", and no paragraph of the document that is shown has that {nameof(Paragraph.Anchor)}, so a link to it leads nowhere and a page reference shows 0.", onPage, null));
         }
         foreach (var (name, place) in rc.DuplicateBookmarks)
-            unknown.Add(new LayoutWarning(LayoutWarningKind.DuplicateBookmark,
-                $"More than one paragraph has the bookmark \"{name}\": " + (place.Page == place.OtherPage
+            unknown.Add(new LayoutWarning(LayoutWarningKind.DuplicateAnchor,
+                $"More than one paragraph has the anchor \"{name}\": " + (place.Page == place.OtherPage
                     ? $"two of them are on page {place.Page}, and links and page references lead to only one of the two."
                     : $"one is on page {place.OtherPage} and one on page {place.Page}, and links and page references lead to the one on page {place.Page}.")
-                + " Give each paragraph a bookmark of its own.", place.SecondPage, null));
+                + $" Give each paragraph an {nameof(Paragraph.Anchor)} of its own.", place.SecondPage, null));
         if (rc.DuplicateBookmarks.Count > 0 || rc.Fields.Count > 0) unknown = unknown.OrderBy(warning => warning.PageNumber).ToList();
         if (unknown.Count > 0)
         {

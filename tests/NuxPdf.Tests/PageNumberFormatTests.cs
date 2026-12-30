@@ -143,9 +143,9 @@ public static class PageNumberFormatTests
         var doc = NewDocument(tagged: true);
         var front = Add(doc, "i", null, 2);
         front.AddTableOfContents();
-        front.AddParagraph("[").AddPageReference("h").AddText("|").AddPageReference("front").AddText("]").Bookmark = "front";
+        front.AddParagraph("[").AddPageReference("h").AddText("|").AddPageReference("front").AddText("]").Anchor = "front";
         var s = Add(doc, "A-1");
-        s.AddHeading("On ").AddPageNumber().AddText("/").AddPageCount().AddText("/").AddDocumentPageNumber().AddText("/").AddDocumentPageCount().Bookmark = "h";
+        s.AddHeading("On ").AddPageNumber().AddText("/").AddPageCount().AddText("/").AddDocumentPageNumber().AddText("/").AddDocumentPageCount().Anchor = "h";
         s.AddParagraph("note").AddFootnote(new Paragraph("(").AddPageNumber().AddText("+").AddDocumentPageNumber().AddText(")"));
         s.AddTextFrame(300, 300, 100).Content.AddParagraph("{").AddPageNumber().AddText("+").AddDocumentPageNumber().AddText("}");
         var t = s.AddTable();
@@ -204,7 +204,7 @@ public static class PageNumberFormatTests
             for (int b = 10 + r.Next(150); b > 0; b--)
                 switch (r.Next(12))
                 {
-                    case 0 when bookmarks < 6: section.AddHeading(Words(3), 1).Bookmark = "b" + bookmarks++; break;
+                    case 0 when bookmarks < 6: section.AddHeading(Words(3), 1).Anchor = "b" + bookmarks++; break;
                     case 1:
                         var t = section.AddTable();
                         for (int c = 0; c < 2; c++) t.AddColumn(null, (TextAlignment)r.Next(4));
@@ -222,7 +222,7 @@ public static class PageNumberFormatTests
                         break;
                 }
         }
-        while (bookmarks < 6) doc.Sections[^1].AddParagraph("end").Bookmark = "b" + bookmarks++;
+        while (bookmarks < 6) doc.Sections[^1].AddParagraph("end").Anchor = "b" + bookmarks++;
         if (r.Next(4) == 0) doc.Sections[0].AddTableOfContents();
         return doc;
 
@@ -320,7 +320,7 @@ public static class PageNumberFormatTests
                 if (r.Next(4) == 0) to = to.AddSideBySide().AddBox();
                 for (; count > 0 && i < blocks.Count && blocks[i] is not Table { CarriedForwardRow: not null }; count--, i++)
                 {
-                    if (shortened && blocks[i] is Paragraph { Bookmark: null } text && r.Next(3) == 0) text.MaxLines = 1 + r.Next(3);
+                    if (shortened && blocks[i] is Paragraph { Anchor: null } text && r.Next(3) == 0) text.MaxLines = 1 + r.Next(3);
                     to.Blocks.Add(blocks[i]);
                 }
             }
@@ -406,7 +406,7 @@ public static class PageNumberFormatTests
         s.AddParagraph("text\ntext\ntext");
         // It has no room on the first page.
         var kept = s.AddKeepTogether();
-        kept.AddParagraph("[kept ").AddPageNumber().AddText(" ").AddDocumentPageNumber().AddText(" of ").AddPageCount().AddText("]").Bookmark = "kept";
+        kept.AddParagraph("[kept ").AddPageNumber().AddText(" ").AddDocumentPageNumber().AddText(" of ").AddPageCount().AddText("]").Anchor = "kept";
         kept.AddParagraph("text\ntext");
         var side = kept.AddSideBySide();
         side.AddBox().AddParagraph("[left ").AddPageNumber().AddText(" ").AddDocumentPageNumber().AddText(" of ").AddPageCount().AddText("]");
@@ -416,7 +416,7 @@ public static class PageNumberFormatTests
         side.AddBox().AddParagraph("text\ntext\ntext");
         var box = side.AddBox();
         box.AddParagraph(string.Join('\n', Enumerable.Repeat("text", 9)));
-        box.AddParagraph("[right ").AddPageNumber().AddText(" ").AddDocumentPageNumber().AddText(" of ").AddPageCount().AddText("]").Bookmark = "box";
+        box.AddParagraph("[right ").AddPageNumber().AddText(" ").AddDocumentPageNumber().AddText(" of ").AddPageCount().AddText("]").Anchor = "box";
         var pages = TextsOf(doc.Render());
         Equal(4, pages.Count);
         Assert.Contains("see A-ii and A-iv", pages[0]);
@@ -470,7 +470,7 @@ public static class PageNumberFormatTests
     {
         var doc = NewDocument();
         Add(doc, "i").AddParagraph("see ").AddPageReference("there");
-        Add(doc, format).AddParagraph("there").Bookmark = "there";
+        Add(doc, format).AddParagraph("there").Anchor = "there";
         Add(doc, null);
         string rtf = doc.ToRtf();
         string[] sections = Regex.Split(rtf, @"\\sectd").Skip(1).ToArray();
@@ -539,7 +539,7 @@ public static class PageNumberFormatTests
         s.Header.AddParagraph("Hn0 [").AddPageNumber().AddText("|").AddPageCount().AddText("|1|8]");
         s.AddHeading("Headm0x0e");
         s.AddPageBreak();
-        s.AddHeading("Headm0x1e").Bookmark = "there";
+        s.AddHeading("Headm0x1e").Anchor = "there";
         var t = doc.AddSection();
         (t.PageNumberFormat, t.FirstPageNumber) = ("1", 1);
         t.Header.AddParagraph("next");
@@ -583,7 +583,7 @@ public static class PageNumberFormatTests
         s.AddTableOfContents();
         s.AddHeading("Headm0x0e");
         s.AddPageBreak();
-        s.AddHeading("Headm0x1e").Bookmark = "there";
+        s.AddHeading("Headm0x1e").Anchor = "there";
         var t = doc.AddSection();
         (t.PageNumberFormat, t.FirstPageNumber) = ("1", 1);
         for (int i = 0; i < 4; i++)

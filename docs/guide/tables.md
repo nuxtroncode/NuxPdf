@@ -725,7 +725,7 @@ doc.Save("journal.pdf");
   say otherwise, and are not in `table.Rows`.
 - Page numbers and links work in them. Footnotes and cells that span rows do not, and the table has to be in the text of a section, not in a cell,
   a header, a footer or a text frame: otherwise `Render`, `Save` and `ToRtf` throw `InvalidOperationException`.
-- A heading or a bookmark in them is no target: no link, page reference or table of contents leads to it.
+- A heading or an anchor in them is no target: no link, page reference or table of contents leads to it.
 - Where a page is too low for the two rows beside what has to be there, as with a row of an exact height that fills the page,
   both are left out between those two pages, and `doc.Warnings` has a warning of the kind `ContentClipped`, one for a table.
   Every page keeps the room that the longest value needs, so one very long value makes all pages end higher.
@@ -915,7 +915,7 @@ Row 4 (header rows counted) of a table in the text of a section on page 1, the r
   table in the text of a section and for the tables inside its cells, not for one in a header, a
   footer or a text frame.
 - `doc.Warnings` reports rows with an exact height taller than a page, joined rows of which not even
-  the start fits, tables that are too wide, columns without room, references to a bookmark that does not
+  the start fits, tables that are too wide, columns without room, references to an anchor that does not
   exist, [footnotes](text-and-paragraphs.md#footnotes) without room on the page of their number, characters a font cannot show, [scripts whose
   letters are not put together](fonts.md#languages), text frames that are [too low for their
   content](labels-and-fixed-positions.md#boxes-at-fixed-positions) or run off the paper, a [header or footer that is too

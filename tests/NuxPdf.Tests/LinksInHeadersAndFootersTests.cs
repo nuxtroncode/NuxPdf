@@ -16,7 +16,7 @@ public static class LinksInHeadersAndFootersTests
         var section = doc.AddSection();
         section.Header.AddParagraph("Example Ltd ").AddLink("www.example.org", "https://www.example.org/").AddText(" ").AddLink("info@example.org", "mailto:info@example.org");
         section.Footer.AddParagraph().AddInternalLink("To the start", "start");
-        section.AddParagraph("Dear reader").Bookmark = "start";
+        section.AddParagraph("Dear reader").Anchor = "start";
         more?.Invoke(section);
         for (int i = 1; i < pages; i++) { section.AddPageBreak(); section.AddParagraph("Page"); }
         return PdfDocument.Open(TestOutput.Record(doc.Render().ToArray()));

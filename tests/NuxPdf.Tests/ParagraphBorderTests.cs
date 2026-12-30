@@ -701,7 +701,7 @@ public static class ParagraphBorderTests
         s.AddParagraph().AddText("See page ").AddPageReference("boxed").AddText(".");
         s.AddPageBreak();
         var boxed = s.AddParagraph("Boxed");
-        boxed.Bookmark = "boxed";
+        boxed.Anchor = "boxed";
         boxed.Borders = Borders.All(Red);
         var pages = Pages(doc);
         Equal(2, pages.Count, "pages");
@@ -716,7 +716,7 @@ public static class ParagraphBorderTests
         s.AddParagraph().AddInternalLink("Go to the heading", "boxed");
         s.AddPageBreak();
         var heading = s.AddHeading("Boxed heading", 1);
-        heading.Bookmark = "boxed";
+        heading.Anchor = "boxed";
         heading.Borders = Borders.All(Red);
         heading.Padding = 2;
         s.AddParagraph("Body");

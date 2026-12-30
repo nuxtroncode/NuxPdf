@@ -115,12 +115,12 @@ internal sealed partial class RtfWriter
             {
                 if (!inText) _repeated[p] = false; else if (_repeated.ContainsKey(p)) _repeated[p] = true;
                 if (inText && _prefix.Length > 0) _prefixes[p] = _prefix;
-                if (p.Bookmark is { } name && (inText || !_bookmarked.ContainsKey(name))) _bookmarked[name] = p;
+                if (p.Anchor is { } name && (inText || !_bookmarked.ContainsKey(name))) _bookmarked[name] = p;
                 if (p.HasFootnote)
                     foreach (var note in p.Inlines.Select(inline => inline.Target).OfType<Footnote>())
                     {
                         var shown = _notes[note] = note.Text.AsFootnote("", _doc.FontSize * Footnote.Scale, digits: 3, _doc.Styles.LanguageOf(note.Text, p));
-                        if (shown.Bookmark is { } its) _bookmarked[its] = shown;
+                        if (shown.Anchor is { } its) _bookmarked[its] = shown;
                     }
             }
             else if (block is TextFrame frame) FindBookmarks(frame.Content.BlockList, inText);
@@ -677,10 +677,10 @@ internal sealed partial class RtfWriter
         ParagraphFormat(sb, format, list);
         sb.Append(' ');
         // One that is in a header and in the text has its bookmarks in the text, where links lead in the PDF.
-        if ((format.OutlineLevel > 0 || p.Bookmark != null) && (_inText || !_repeated.GetValueOrDefault(p)))
+        if ((format.OutlineLevel > 0 || p.Anchor != null) && (_inText || !_repeated.GetValueOrDefault(p)))
         {
             var names = new List<string> { BookmarkFor(p) };
-            if (p.Bookmark != null && _bookmarked[p.Bookmark] == p) names.Add(BookmarkFor(p.Bookmark));
+            if (p.Anchor != null && _bookmarked[p.Anchor] == p) names.Add(BookmarkFor(p.Anchor));
             // A paragraph that is in the document twice has its bookmarks where it is first: a name is defined once.
             foreach (var n in names.Where(_bookmarksWritten.Add)) sb.Append("{\\*\\bkmkstart ").Append(n).Append("}{\\*\\bkmkend ").Append(n).Append('}');
         }
