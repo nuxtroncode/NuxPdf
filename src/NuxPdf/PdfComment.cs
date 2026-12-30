@@ -730,7 +730,11 @@ public sealed partial class PdfPage
     internal bool IsLeaving(PdfDictionary comment) => _leaving?.Contains(comment) == true || _left?.Contains(comment) == true;
 
     /// <summary>Takes a comment out of the list of annotations when somebody next asks for the dictionary of the page: many go at once then.</summary>
-    internal void Leave(PdfDictionary comment) => (_leaving ??= new(ReferenceEqualityComparer.Instance)).Add(comment);
+    internal void Leave(PdfDictionary comment)
+    {
+        (_leaving ??= new(ReferenceEqualityComparer.Instance)).Add(comment);
+        Document.CommentLeaves();
+    }
 
     private PdfDictionary SettledDict
     {

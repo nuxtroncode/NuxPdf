@@ -147,6 +147,34 @@ public static class CommentTests
         Equal("Note:Question=Accepted", Said(RoundTrip(pdf).Pages[0]));
     }
 
+    /// <summary>Counted, which no busy machine changes: a source that was changed is read anew in each call, and its pages are not gone through a second time for the comments.</summary>
+    [Fact]
+    public static void ImportingPageByPageAfterACommentWasRemovedLooksForItOnce()
+    {
+        const int count = 200;
+        // One comment, which all pages list.
+        string pages = string.Join(' ', Enumerable.Range(4, count).Select(i => $"{i} 0 R"));
+        var source = PdfDocument.Open(RawPdf.Build("/Root 1 0 R", ["<</Type /Catalog /Pages 2 0 R>>", $"<</Type /Pages /Kids [{pages}] /Count {count}>>", "<</Type /Annot /Subtype /Text /Rect [9 9 20 20] /Contents (secret)>>",
+            .. Enumerable.Repeat("<</Type /Page /Parent 2 0 R /MediaBox [0 0 90 90] /Annots [3 0 R]>>", count)]));
+        source.Pages[7].Comments.Single().Remove();
+        var target = new PdfDocument();
+        long before = 0;
+        for (int i = 0; i < count; i++)
+        {
+            target.ImportPages(source, i, 1);
+            if (i == 0) before = source.PagesAskedByImports;
+        }
+        long asked = source.PagesAskedByImports - before;
+        True(asked < (count + 3) * count, $"{asked} pages asked after the first call");
+        Equal(0, RoundTrip(target).Pages.Sum(page => page.Comments.Count), "it is on no page");
+        True(!Encoding.Latin1.GetString(target.ToArray()).Contains("secret", StringComparison.Ordinal), "nor in the file");
+        // One that leaves later is followed as well.
+        var note = source.Pages[3].AddComment(new PdfRect(9, 9, 20, 20), Made(PdfCommentKind.Note, "later"));
+        note.Remove();
+        target.ImportPages(source, 3, 1);
+        Equal(0, target.Pages[^1].Comments.Count, "nor is the later one");
+    }
+
     [Fact]
     public static void WhatReplyReturnsIsAnsweredAndRemoved()
     {

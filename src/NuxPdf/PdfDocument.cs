@@ -777,12 +777,19 @@ public sealed partial class PdfDocument : IDisposable
 
     internal void CommentRemoved(PdfDictionary gone) => _goneComments.Add(gone);
 
+    // Whether a comment was removed since the pages were last looked through.
+    private bool _isCommentLeaving;
+
+    internal void CommentLeaves() => _isCommentLeaving = true;
+
     // Pages of a file can list one comment together, or have one list.
     private void FollowRemovedComments()
     {
+        PagesAskedByImports += _pages.Count;
         // Asked first: that is when the last ones are taken out.
         foreach (var page in _pages) _ = page.Dict;
         if (_goneComments.Count > 0) foreach (var page in _pages) page.Lose(_goneComments);
+        _isCommentLeaving = false;
     }
 
     /// <summary>
@@ -1633,7 +1640,8 @@ public sealed partial class PdfDocument : IDisposable
         // What was said of a field that went with its page goes first: the request to draw the fields is not carried on for it.
         try { source.FollowRemovedPages(); }
         catch (PdfFormatException) { }
-        source.FollowRemovedComments();
+        // Not in every call, which would go through all pages of the source for each page that comes.
+        if (source._isCommentLeaving) source.FollowRemovedComments();
         // What describes the pages is read before one of them comes: a source in strict mode refuses it here.
         var comes = source.ReadWhatDescribes(options, whole: count == has);
         source.SettleLocksIfNeeded();
