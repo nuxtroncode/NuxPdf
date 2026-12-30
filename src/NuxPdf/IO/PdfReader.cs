@@ -2000,6 +2000,10 @@ internal sealed partial class PdfReader
     internal ReadOnlyMemory<byte> TheBytes => _d;
     /// <summary>The numbers of the objects that are written at a place in the file or after it.</summary>
     internal IEnumerable<int> WrittenFrom(long at) => _xref.Where(entry => entry.Value.Type == 1 && entry.Value.A >= at).Select(entry => entry.Key);
+    /// <summary>The objects that are written by themselves, each with its place in the file.</summary>
+    internal IEnumerable<(int Number, long At)> Places => _xref.Where(entry => entry.Value.Type == 1).Select(entry => (entry.Key, entry.Value.A));
+    /// <summary>An object of the file as it was read, with what the protection of the file hides.</summary>
+    internal PdfObject Decrypted(PdfObject value, int number, int generation) => _decryptor is null ? value : _decryptor.DecryptObject(value, number, generation, this);
     /// <summary>The highest number that a table of the file gives an entry.</summary>
     internal int HighestNumber => _xref.Count == 0 ? 0 : _xref.Keys.Max();
     /// <summary>The generation of an object of the file, by the object where it was read and else by the reference to it.</summary>

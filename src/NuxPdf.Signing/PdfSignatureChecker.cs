@@ -1,0 +1,326 @@
+using System.Runtime.Versioning;
+using System.Security.Cryptography.X509Certificates;
+using NuxPdf.Forms;
+using NuxPdf.IO;
+using NuxPdf.Objects;
+
+namespace NuxPdf.Signing;
+
+/// <summary>
+/// Checks the signatures of a PDF file: whether each fits the bytes of the file, what was added since, who signed, and whether the certificate leads to a root that you trust.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Rely on a file only where <see cref="PdfSignatureReport.Problems"/> is empty, and where everybody who signed is somebody you expect. A file that anybody signed has no problems either if you trust the issuer of the certificate, and the box of a further signature can cover the text.
+/// </para>
+/// <para>
+/// NuxPdf never goes online. So it does not know whether a certificate was withdrawn, and says so as a problem unless <see cref="AcceptUnknownRevocation"/> is set. It says nothing about the effect of a signature in law.
+/// The page "Check signed PDFs" of the guide has a whole program, and says what no check can find.
+/// </para>
+/// </remarks>
+[UnsupportedOSPlatform("browser")]
+public sealed class PdfSignatureChecker
+{
+    // As many as there are saves that are looked through: each signature is a save of its own.
+    private const int MostSignatures = 64;
+    private PdfSignatureChanges _accepted = PdfSignatureChanges.Signatures | PdfSignatureChanges.Proofs;
+
+    /// <summary>A checker that trusts the issuers you name.</summary>
+    /// <param name="trustedRoots">The certificates of the issuers at the top (roots) whose word you take for who signed. With none of them no signature is trusted.</param>
+    public PdfSignatureChecker(X509Certificate2Collection trustedRoots)
+    {
+        ArgumentNullException.ThrowIfNull(trustedRoots);
+        if (OperatingSystem.IsBrowser()) throw new PdfNotSupportedException("NuxPdf cannot check signatures in a browser (Blazor WebAssembly): .NET has no certificates there.");
+        SameVersion.Require();
+        TrustedRoots = [.. trustedRoots];
+    }
+
+    internal X509Certificate2Collection TrustedRoots { get; }
+
+    /// <summary>The roots of the time stamp servers whose clock you trust. With none of them no time is proven.</summary>
+    public X509Certificate2Collection TimeStampRoots { get; } = [];
+
+    /// <summary>
+    /// What may have been added after a signature without being a problem, where the signature does not forbid it. Further signatures and proofs, unless you set
+    /// something else. <see cref="PdfSignatureChanges.Other"/> cannot be accepted.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value has <see cref="PdfSignatureChanges.Other"/> in it, or is none of the values.</exception>
+    public PdfSignatureChanges AcceptedChanges
+    {
+        get => _accepted;
+        set
+        {
+            if (((int)value & ~31) != 0) throw new ArgumentOutOfRangeException(nameof(value), value, "Changes of other kinds cannot be accepted: what they do to the document is not known.");
+            _accepted = value;
+        }
+    }
+
+    /// <summary>
+    /// True to say that you know that NuxPdf cannot tell whether a certificate was withdrawn, and that it is no problem for you, or that your program asks the issuer itself.
+    /// </summary>
+    public bool AcceptUnknownRevocation { get; set; }
+
+    /// <summary>The password of a protected file.</summary>
+    public string? Password { get; set; }
+
+    /// <summary>Checks a file that is in memory.</summary>
+    /// <param name="pdf">The file. It is not changed, and must not be while it is checked.</param>
+    /// <returns>What was found out. A file that is damaged, or has no signature, has a problem that says so.</returns>
+    /// <exception cref="PdfPasswordException">The password is missing or wrong.</exception>
+    public PdfSignatureReport Check(byte[] pdf)
+    {
+        ArgumentNullException.ThrowIfNull(pdf);
+        var problems = new List<string>();
+        var checks = new List<PdfSignatureCheck>();
+        try
+        {
+            var file = Open(pdf);
+            var work = new Work(new AddedPart(pdf, file));
+            var found = Find(file);
+            var values = found.Select(one => one.Value).ToList();
+            // Each is checked against the whole file, so a file could be made to keep a server busy with very many of them.
+            if (found.Count > MostSignatures) problems.Add(FormattableString.Invariant($"The file has {found.Count} signatures. NuxPdf checks {MostSignatures} at most, so none was checked."));
+            else foreach (var (name, value) in found) checks.Add(One(pdf, file, name, value, values, work));
+            if (found.Count > MostSignatures) { }
+            else if (checks.Count == 0) problems.Add("The file has no signature.");
+            else if (checks.All(check => check.IsTimeStamp)) problems.Add("Nobody signed the file: it has a time stamp and no signature.");
+        }
+        catch (PdfPasswordException) { throw; }
+        catch (PdfException e) { problems.Add("The file is not in order, so what it shows cannot be compared with what was signed. " + Why(e)); }
+        checks = [.. checks.OrderBy(check => check.SignedLength)];
+        foreach (var check in checks)
+            problems.AddRange(check.Problems.Select(problem => $"{(check.IsTimeStamp ? "Time stamp" : "Signature")} \"{PdfForm.Cut(check.FieldName)}\": {problem}"));
+        return new PdfSignatureReport(checks, problems);
+    }
+
+    /// <summary>What went wrong, without the advice for a program that opens or signs the file.</summary>
+    private static string Why(PdfException e) =>
+        e.Message.Replace(PdfWarningLog.StrictAdvice, "", StringComparison.Ordinal).Replace(PreparedSignature.CannotSign + PreparedSignature.SaveFirst, "", StringComparison.Ordinal);
+
+    /// <summary>What one call has done so far. A file can have many signatures, and what is found for one of them serves the others.</summary>
+    private sealed class Work(AddedPart added)
+    {
+        public AddedPart Added => added;
+        /// <summary>The saves, by where they end, of which every object is known to belong to the document.</summary>
+        public HashSet<int> Whole { get; } = [];
+        /// <summary>For the state of the file after a save, by where that ends: the signatures it shows, each by its value.</summary>
+        public Dictionary<int, List<(string Name, string Value)>> Shown { get; } = [];
+        /// <summary>How many values have been compared.</summary>
+        public long Steps;
+    }
+
+    private PdfReader Open(byte[] file)
+    {
+        try { return new(file, Password ?? "", new PdfWarningLog(strict: true), noteKeysTwice: true); }
+        catch (PdfPasswordException) when (string.IsNullOrEmpty(Password)) { throw new PdfPasswordException("This PDF is password protected, and without the password it cannot be checked. Give the checker its Password."); }
+    }
+
+    private static PdfDictionary Catalog(PdfReader file) => file.Trailer.Get("Root") as PdfDictionary ?? throw new PdfFormatException("The file has no catalog.");
+
+    /// <summary>Every signature that the file has: those of its fields, a certification, and those that only a page shows.</summary>
+    private static List<(string Name, PdfDictionary Value)> Find(PdfReader file)
+    {
+        var catalog = Catalog(file);
+        var fields = new PreparedSignature.FieldWalk(file, catalog.GetDict("AcroForm")).Fields;
+        return [.. PreparedSignature.Signatures(file, catalog, fields).Select(one => (fields.Find(field => ReferenceEquals(field.Value, one.Value))?.Name ?? "", one.Value))];
+    }
+
+    private PdfSignatureCheck One(byte[] pdf, PdfReader file, string name, PdfDictionary value, List<PdfDictionary> all, Work work)
+    {
+        var check = new PdfSignatureCheck(name) { IsTimeStamp = RevisionComparison.IsTimeStamp(value) == true };
+        var (gap, after, end, number, why) = Range(pdf, file, value);
+        if (why is not null)
+        {
+            check.FitsTheBytes = PdfFinding.No;
+            check.Changes = PdfSignatureChanges.Other;
+            check.Found.Add("The signature is not for the file from its first byte on: " + why + ".");
+            return check;
+        }
+        // The document that was signed has to be one by itself, with this signature in it.
+        PdfReader signed;
+        PdfDictionary its;
+        try
+        {
+            byte[] whole = end == pdf.Length ? pdf : pdf[..end];
+            signed = end == pdf.Length ? file : Open(whole);
+            if (PlaceOf(signed, number) != PlaceOf(file, number) || SignatureIn(signed.GetRef(number)) is not { } same)
+                throw new PdfFormatException("The signature is not one of the document that it is for.");
+            var shown = Find(signed);
+            work.Shown.TryAdd(EndOf(pdf, end), [.. shown.Select(one => (one.Name, ValueOf(one.Value)))]);
+            if (!shown.Exists(one => ReferenceEquals(one.Value, same)))
+                throw new PdfFormatException("The signature is not one of the document that it is for.");
+            its = same;
+            if (!Ends(whole)) throw new PdfFormatException("It does not end where a file ends.");
+        }
+        catch (PdfException e)
+        {
+            check.FitsTheBytes = PdfFinding.No;
+            check.Changes = PdfSignatureChanges.Other;
+            check.Found.Add("What was signed is no document by itself. " + Why(e));
+            return check;
+        }
+        check.SignedLength = end;
+        if (RevisionComparison.IsTimeStamp(its) is null) check.Found.Add("It says that it is a signature and a time stamp at once (/Type and /SubFilter), so what it stands for is not known.");
+        else MessageCheck.Check(check, its.GetName("SubFilter"), ((PdfString)its.Get("Contents")!).Bytes, pdf, gap, after, end, this);
+        check.StatedTime ??= PdfDocumentInfo.ParseDate(its.GetText("M"));
+        Since(check, pdf, signed, file, its, all, work);
+        if (check.FitsTheBytes == PdfFinding.Yes && !AcceptUnknownRevocation) check.Found.Add("Whether the certificate was withdrawn is not known: NuxPdf never goes online.");
+        return check;
+    }
+
+    // ---- which bytes ----
+
+    /// <summary>The bytes that a signature is for, or why it is for none that count. The gap is from <c>Gap</c> to <c>After</c>.</summary>
+    private static (int Gap, int After, int End, int Number, string? Why) Range(byte[] pdf, PdfReader file, PdfDictionary value)
+    {
+        (int, int, int, int, string?) No(string why) => (0, 0, 0, 0, why);
+        if (file.KeysTwice!.ContainsKey(value)) return No("it has an entry twice, and which of the two counts is not known");
+        if (value.Get("ByteRange") is not PdfArray { Count: 4 } range || range.Items.Any(item => item.Resolve() is not PdfNumber { IsInteger: true, Value: >= 0 and <= int.MaxValue })) return No("it does not say which bytes it is for");
+        long first = ((PdfNumber)range[0]).AsLong, gap = ((PdfNumber)range[1]).AsLong, after = ((PdfNumber)range[2]).AsLong, end = after + ((PdfNumber)range[3]).AsLong;
+        if (first != 0 || gap <= 0 || after < gap + 2 || end <= after || end > pdf.Length) return No("the bytes it names are not two parts of the file with one gap");
+        if (value.Get("Contents") is not PdfString held) return No("it has no value");
+        var left = pdf.AsSpan((int)gap, (int)(after - gap));
+        if (left[0] != '<' || left[^1] != '>' || left[1..^1].ContainsAnyExcept("0123456789ABCDEFabcdef"u8)) return No("something else than the signature stands in the gap that it leaves");
+        if (left.Length % 2 != 0 || !Convert.FromHexString(System.Text.Encoding.ASCII.GetString(left[1..^1])).AsSpan().SequenceEqual(held.Bytes)) return No("the gap that it leaves is not its own value");
+        // The gap has to be in this very signature, not in a copy of it that stands elsewhere.
+        int number = file.Places.Where(place => place.At < gap).OrderByDescending(place => place.At).Select(place => place.Number).FirstOrDefault();
+        if (number == 0) return No("no object of the file is where it says");
+        var at = new PdfParser(pdf, file, (int)PlaceOf(file, number));
+        try { if (at.ParseIndirect(out _) != number || at.Pos < after || !ReferenceEquals(SignatureIn(file.GetRef(number)), value)) return No("the gap that it leaves is in another object"); }
+        catch (PdfException) { return No("the object it stands in cannot be read"); }
+        return ((int)gap, (int)after, (int)end, number, null);
+    }
+
+    /// <summary>The signature that an object is, or that is written into the field that it is.</summary>
+    private static PdfDictionary? SignatureIn(PdfObject value) => value.Resolve() is not PdfDictionary one ? null : one.ContainsKey("ByteRange") ? one : one["V"] as PdfDictionary;
+
+    private static long PlaceOf(PdfReader file, int number) => file.Places.FirstOrDefault(place => place.Number == number, (0, -1)).At;
+
+    /// <summary>Whether bytes end as a file does: %%EOF, and a line end or none.</summary>
+    private static bool Ends(ReadOnlySpan<byte> file) => file.TrimEnd("\r\n "u8).EndsWith("%%EOF"u8);
+
+    // ---- what was added since ----
+
+    private void Since(PdfSignatureCheck check, byte[] pdf, PdfReader signed, PdfReader file, PdfDictionary its, List<PdfDictionary> all, Work work)
+    {
+        check.ChangesPermitted = PdfFinding.Yes;
+        if (check.SignedLength == pdf.Length) return;
+        try
+        {
+            var saves = work.Added.Read(check.SignedLength, signed.LastTableAt, Math.Min(signed.Trailer.GetInt("Size"), signed.HighestNumber + 1L), Math.Max(signed.Trailer.GetInt("Size"), signed.HighestNumber + 1L));
+            if (saves.Count == 0) return;
+            var (level, locks) = Rules(signed, its);
+            // Those that were in the signed document are no further ones, this one too.
+            var since = file.WrittenFrom(check.SignedLength).Select(number => SignatureIn(file.GetRef(number))).ToHashSet(ReferenceEqualityComparer.Instance);
+            var compared = new RevisionComparison(signed, file, all.Where(since.Contains), locks, ref work.Steps);
+            check.Changes = compared.Changes;
+            if (file.KeysTwice!.Count > 0) throw new PdfFormatException("A part of the file has an entry twice, and which of the two counts is not known.");
+            RequireNoneGone(pdf, file, saves, all, work);
+            if (compared.Other.Count > 0) check.Found.Add("The document was changed after it was signed: " + string.Join("; ", compared.Other) + ".");
+            check.ChangesPermitted = Permitted(compared, level);
+            var beyond = compared.Changes & ~AcceptedChanges & ~PdfSignatureChanges.Other;
+            if (beyond != 0) check.Found.Add($"Something was added after it was signed that you did not accept: {beyond}.");
+            if (compared.Locked is { } field) check.Found.Add($"The form field \"{PdfForm.Cut(field)}\" was changed, which this signature locks.");
+            else if (check.ChangesPermitted == PdfFinding.No && compared.Other.Count == 0) check.Found.Add("Something was added after it was signed that this signature does not permit.");
+            // Of comments and properties a signature need not say anything. Then it is for the program to accept them or not.
+            else if (level is not null && compared.NewSignatureField && check.ChangesPermitted == PdfFinding.Unknown) check.Found.Add("A new signature field was added, and whether this certification permits that is not known.");
+        }
+        catch (PdfException e)
+        {
+            check.Changes |= PdfSignatureChanges.Other;
+            check.ChangesPermitted = PdfFinding.Unknown;
+            check.Found.Add("What was added after it was signed cannot be judged. " + Why(e));
+        }
+    }
+
+    private static PdfFinding Permitted(RevisionComparison compared, long? level)
+    {
+        const PdfSignatureChanges Always = PdfSignatureChanges.Proofs;
+        var changes = compared.Changes;
+        if ((changes & PdfSignatureChanges.Other) != 0 || compared.Locked is not null) return PdfFinding.No;
+        if ((changes & ~Always) == 0) return PdfFinding.Yes;
+        if (level is 1) return PdfFinding.No;
+        if (level is 2 && (changes & PdfSignatureChanges.Comments) != 0) return PdfFinding.No;
+        // No rule names these: comments where the signature says nothing, properties, and a new field in a certified document.
+        if (level is null && (changes & PdfSignatureChanges.Comments) != 0 || (changes & PdfSignatureChanges.Properties) != 0 || level is not null && compared.NewSignatureField) return PdfFinding.Unknown;
+        return PdfFinding.Yes;
+    }
+
+    /// <summary>What a signature says about later changes: 1 for none, 2 for filling in and signing, 3 for comments too, null where it says nothing; and the fields it locks.</summary>
+    private static (long? Level, PreparedSignature.Locks Locks) Rules(PdfReader signed, PdfDictionary its)
+    {
+        long? level = null;
+        var locks = new PreparedSignature.Locks();
+        bool certifies = false;
+        var references = its.Get("Reference") switch { PdfArray many => many.Items, PdfDictionary one => [one], null or PdfNull => [], _ => throw Unclear() };
+        foreach (var item in references)
+        {
+            if (item.Resolve() is not PdfDictionary reference) throw Unclear();
+            string? method = reference.GetName("TransformMethod");
+            if (method is not ("DocMDP" or "FieldMDP")) continue;
+            if (reference.Get("TransformParams") is not PdfDictionary parameters) throw Unclear();
+            if (signed.KeysTwice!.ContainsKey(reference) || signed.KeysTwice.ContainsKey(parameters)) throw Unclear();
+            certifies |= method == "DocMDP";
+            if (parameters.Get("P") is { } says and not PdfNull)
+                level = says is PdfNumber { IsInteger: true, AsLong: >= 1 and <= 3 and var stated } ? Math.Min(stated, level ?? 3) : throw Unclear();
+            else if (method == "DocMDP") level = Math.Min(2, level ?? 3);
+            if (method != "FieldMDP") continue;
+            string? action = parameters.GetName("Action");
+            if (action is not ("All" or "Include" or "Exclude")) throw Unclear();
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var name in parameters.GetArray("Fields")?.Items ?? []) names.Add((name.Resolve() as PdfString)?.ToText() ?? throw Unclear());
+            locks.Add(action, names);
+        }
+        if (!certifies && ReferenceEquals(Catalog(signed).GetDict("Perms")?.GetDict("DocMDP"), its)) throw Unclear();
+        return (level, locks);
+
+        static PdfFormatException Unclear() => new("What the signature says about later changes cannot be read.");
+    }
+
+    /// <summary>Refuses a signature that one of the later saves had and that the file no longer shows, and an object that such a save hides.</summary>
+    private void RequireNoneGone(byte[] pdf, PdfReader file, List<AddedPart.OneSave> saves, List<PdfDictionary> all, Work work)
+    {
+        var there = all.Select(ValueOf).ToHashSet();
+        foreach (var save in saves)
+        {
+            int end = save.End;
+            bool last = end == saves[^1].End, known = work.Shown.TryGetValue(end, out var shown);
+            if (!work.Whole.Contains(end) || !last && !known)
+            {
+                var then = last ? file : Open(pdf[..end]);
+                RequireUsed(then, save.Numbers, work);
+                work.Whole.Add(end);
+                if (!last && !known) work.Shown[end] = shown = [.. Find(then).Select(one => (one.Name, ValueOf(one.Value)))];
+            }
+            if (last) continue;
+            foreach (var (name, value) in shown!)
+                if (!there.Contains(value)) throw new PdfFormatException($"The signature \"{PdfForm.Cut(name)}\" was in the file and is no longer.");
+        }
+    }
+
+    /// <summary>Refuses an object that the document does not lead to, and that another program could take for a part of it.</summary>
+    private static void RequireUsed(PdfReader file, IReadOnlyList<int> numbers, Work work)
+    {
+        var wanted = numbers.ToHashSet();
+        var met = new HashSet<int>();
+        var open = new Stack<PdfObject>();
+        foreach (string key in new[] { "Root", "Info", "Encrypt" }) if (file.Trailer[key] is { } from) open.Push(from);
+        while (wanted.Count > 0 && open.TryPop(out var next))
+        {
+            RevisionComparison.Count(ref work.Steps, 1, file);
+            if (next is PdfRef to) { if (met.Add(to.Number)) { wanted.Remove(to.Number); open.Push(to.Resolve()); } }
+            else if (next is PdfArray list) foreach (var item in list.Items) open.Push(item);
+            else if (((next as PdfStream)?.Dictionary ?? next as PdfDictionary) is { } dict) foreach (var item in dict.Entries.Values) open.Push(item);
+        }
+        // Programs that fill in a form leave a font or a description of the form behind that nothing uses. What has data of its own, or could be taken for the
+        // beginning of a document or for a page, is not left behind like that.
+        foreach (int number in wanted.Order())
+            if (file.GetRef(number).Resolve() is PdfStream || file.GetRef(number).Resolve() is PdfDictionary one && (one.GetName("Type") is "Catalog" or "Pages" or "Page" or "ObjStm" or "XRef" || one.ContainsKey("MediaBox") || one.ContainsKey("Pages") || one.ContainsKey("Kids") || one.ContainsKey("Root")))
+                throw new PdfFormatException(FormattableString.Invariant($"Object {number} was added, and nothing in the document leads to it."));
+    }
+
+    private static string ValueOf(PdfDictionary signature) => signature.Get("Contents") is PdfString held ? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(held.Bytes)) : "";
+
+    /// <summary>The place behind the last %%EOF before an end, whatever white space follows it.</summary>
+    private static int EndOf(byte[] pdf, int end) => pdf.AsSpan(0, end).TrimEnd("\0\t\n\f\r "u8).Length;
+}

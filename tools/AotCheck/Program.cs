@@ -69,13 +69,18 @@ foreach (string name in new[] { "enc-rc4", "enc-aes128", "enc-aes256" })
     Save(name, opened.ToArray());
 }
 
-// Signed, with each kind of key. A signer reads every file back before it gives it out.
+// Signed, with each kind of key, and checked. A signer reads every file back before it gives it out.
 using var ec = ECDsa.Create(ECCurve.NamedCurves.nistP256);
 using var rsa = RSA.Create(2048);
 foreach (var (name, request) in new[] { ("signed-ecdsa", new CertificateRequest("CN=Test", ec, HashAlgorithmName.SHA256)), ("signed-rsa", new CertificateRequest("CN=Test", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)) })
 {
     using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddDays(1));
-    Save(name, new PdfSigner(certificate) { Box = new PdfSignatureBox(pageIndex: 0, new PdfRect(72, 200, 210, 60)) }.Sign(form.ToArray()));
+    byte[] signed = new PdfSigner(certificate) { Box = new PdfSignatureBox(pageIndex: 0, new PdfRect(72, 200, 210, 60)) }.Sign(form.ToArray());
+    Save(name, signed);
+    var checker = new PdfSignatureChecker([certificate]) { AcceptUnknownRevocation = true };
+    Require(checker.Check(signed).Problems.Count == 0 && checker.Check(new PdfSigner(certificate).Sign(signed)).Signatures.Count == 2, name + " passes the check: " + string.Join(" ", checker.Check(signed).Problems));
+    signed[signed.Length / 2] ^= 1;
+    Require(checker.Check(signed).Problems.Count > 0, name + " does not pass it when a byte is changed");
 }
 Console.WriteLine($"Native AOT OK: {saved} PDFs saved by .NET {Environment.Version}.");
 return 0;

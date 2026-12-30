@@ -56,7 +56,7 @@ File.WriteAllBytes("agreement.pdf", signer.Sign(doc.Render().ToArray()));
 - The box shows "Signed by" with the name on the certificate, the date and time of the computer, and the reason if there is one, each on a line of its own. The words "Signed by" are English in every document.
   The text is black Arimo, 12 points or as much smaller as it needs to fit, down to 4. A thin gray line goes round the box, and
   the page shows through it. `Draw` replaces all of it, the line too, with what you draw, a picture for one.
-- What the box shows proves nothing: whether the signature is valid, a viewer says beside the page.
+- What the box shows proves nothing: whether the signature is valid, a viewer says beside the page, and to a program [the check](check-signatures.md) says what speaks against it.
 - For a protected file, set `Password`. The file stays protected as it is.
 - `OtherCertificates` takes the certificates between yours and the root. Add them if your issuer gave you some, because a viewer may not find
   them otherwise. NuxPdf never goes online for them.
@@ -317,7 +317,6 @@ Every signed file is read back and checked before you get it. If something does 
 
 - Signing in a browser: see [Blazor WebAssembly](blazor-webassembly.md#passwords-and-signing).
 - What makes a signature last for many years: the proofs about the certificates in the file, and time stamps over the whole file (the levels B-LT and B-LTA).
-- Checking signatures that are in a file.
 - Certifying a document.
 - Adobe Reader was not tried with empty signature fields for others, fields that a signature locks, and time stamps. They were checked with Poppler, OpenSSL and Apache PDFBox.
 - RSA with PSS padding, Ed25519, and other kinds of keys.

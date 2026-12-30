@@ -93,7 +93,7 @@ static class Checker
     const string Guide = "docs/guide/";
     static readonly string[] GuidePages =
     [
-        "accessibility", "ai-assistants", "barcodes", "blazor-webassembly", "charts", "comments", "describe-your-pdf", "drawing", "existing-pdfs", "fonts", "forms", "getting-started", "good-documents", "how-nuxpdf-works", "images",
+        "accessibility", "ai-assistants", "barcodes", "blazor-webassembly", "charts", "check-signatures", "comments", "describe-your-pdf", "drawing", "existing-pdfs", "fonts", "forms", "getting-started", "good-documents", "how-nuxpdf-works", "images",
         "index", "labels-and-fixed-positions", "languages", "make-forms", "markdown", "page-setup", "password-protection", "payment-codes", "pdf-a", "read-text", "rebuild-from-an-example", "saving", "signing", "tables", "text-and-paragraphs",
     ];
 

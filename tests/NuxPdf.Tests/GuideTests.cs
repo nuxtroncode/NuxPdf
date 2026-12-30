@@ -140,6 +140,8 @@ public static class GuideTests
         File.WriteAllBytes(Path.Combine(folder, "a.pdf"), Numbered("A", 3));
         File.WriteAllBytes(Path.Combine(folder, "b.pdf"), Numbered("B", 2));
         File.WriteAllBytes(Path.Combine(folder, "received.pdf"), Received());
+        File.WriteAllBytes(Path.Combine(folder, "received-signed.pdf"), SignedFiles.ByAnna());
+        File.WriteAllBytes(Path.Combine(folder, "company-root.cer"), SignedFiles.Root.RawData);
         File.WriteAllBytes(Path.Combine(folder, "letterhead.pdf"), CornerPages(90));
         File.WriteAllBytes(Path.Combine(folder, "slides.pdf"), CornerPages(0, 90, 180, 270));
         // A file with bookmarks: each heading of a document is one.
@@ -378,6 +380,12 @@ public static class GuideTests
                 catch (Exception e) when (typeof(Task).IsAssignableFrom(method.ReturnType)) { run.Failed[method.Name] = e; }
                 run.Printed[method.Name] = printed.ToString().ReplaceLineEndings("\n");
             }
+            // The one that checks a file is asked about one more: a second person of the same company signed, whose box can cover the text.
+            File.WriteAllBytes("received-signed.pdf", new NuxPdf.Signing.PdfSigner(SignedFiles.Ben) { Box = new(0, new(0, 0, 300, 300)) }.Sign(SignedFiles.ByAnna()));
+            using var again = new StringWriter();
+            Console.SetOut(again);
+            SampleMethods().Single(method => method.Name == "CheckASignedFile").Invoke(null, null);
+            run.Printed["CheckASignedFile, signed by two"] = again.ToString().ReplaceLineEndings("\n");
         }
         finally
         {
@@ -1425,6 +1433,11 @@ public static class GuideTests
         {
             Equal("Signed.\n", run.Printed["SignAFileThatCameIn"]);
             Equal("valid whole", SignedAs(run, "contract-signed.pdf", "Carla Example"));
+        },
+        ["CheckASignedFile"] = run =>
+        {
+            Equal("Signed by Anna Example\n", run.Printed["CheckASignedFile"]);
+            Equal("Not signed by Anna alone, but by Anna Example, Ben Example\n", run.Printed["CheckASignedFile, signed by two"]);
         },
         ["SignWithAKeyElsewhere"] = run =>
         {
