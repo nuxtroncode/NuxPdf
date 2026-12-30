@@ -255,9 +255,9 @@ public static class RightToLeftLayoutTests
     [Fact]
     public static void AColumnKeepsTheSideThatWasSet()
     {
-        // As a parameter, left is what a column has where nothing is given.
         string Row(Action<Table> columns) => Of(s => { var t = s.AddTable(); t.CellPadding = 0; columns(t); t.AddRow("1", "2"); }, characters: 10)[0];
-        Equal("    2    1", Row(t => { t.AddColumn(30); t.AddColumn(30, TextAlignment.Left); }), "nothing said:");
+        Equal("    2    1", Row(t => { t.AddColumn(30); t.AddColumn(30); }), "nothing said:");
+        Equal("2        1", Row(t => { t.AddColumn(30); t.AddColumn(30, TextAlignment.Left); }), "left as a parameter:");
         Equal("2        1", Row(t => { t.AddColumn(30); t.AddColumn(30).Alignment = TextAlignment.Left; }), "set to left:");
         Equal("    2    1", Row(t => { t.AddColumn(30); t.AddColumn(30, TextAlignment.Right); }), "right:");
     }
@@ -580,7 +580,7 @@ public static class RightToLeftLayoutTests
                 case 4 or 5:
                     var table = to.AddTable();
                     int columns = 1 + r.Next(4);
-                    for (int c = 0; c < columns; c++) table.AddColumn(r.Next(2) == 0 ? 40 + r.Next(50) : null, r.Next(3) == 0 ? TextAlignment.Center : TextAlignment.Left);
+                    for (int c = 0; c < columns; c++) table.AddColumn(r.Next(2) == 0 ? 40 + r.Next(50) : null, r.Next(3) == 0 ? TextAlignment.Center : null);
                     for (int k = 1 + r.Next(4); k > 0; k--)
                     {
                         var row = table.AddRow();

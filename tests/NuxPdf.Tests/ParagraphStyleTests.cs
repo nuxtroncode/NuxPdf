@@ -1163,9 +1163,9 @@ public static class ParagraphStyleTests
 
     /// <summary>The same values as the layout and the RTF export have them for the paragraph.</summary>
     private static string LaidOut(ParagraphFormat f) => FormattableString.Invariant(
-        $"{f.Alignment} before {f.SpaceBefore} after {f.SpaceAfter} spacing {f.LineSpacing} height {f.LineHeight} indents {f.LeftIndent} {f.RightIndent} {f.FirstLineIndent} keep {f.KeepWithNext} break {f.PageBreakBefore} widows {f.WidowControl} borders {Sides(f.Borders)} padding {f.Padding} lines {f.MaxLines} divided {f.Hyphenate} {f.Language} level {f.OutlineLevel} {f.StructureType ?? "P"}");
+        $"{(f.AlignmentGiven ? f.Alignment : null)} before {f.SpaceBefore} after {f.SpaceAfter} spacing {f.LineSpacing} height {f.LineHeight} indents {f.LeftIndent} {f.RightIndent} {f.FirstLineIndent} keep {f.KeepWithNext} break {f.PageBreakBefore} widows {f.WidowControl} borders {Sides(f.Borders)} padding {f.Padding} lines {f.MaxLines} divided {f.Hyphenate} {f.Language} level {f.OutlineLevel} {f.StructureType ?? "P"}");
 
-    private const string AsWithoutAStyle = "Left before 0 after 6 spacing 1 height  indents 0 0 0 keep False break False widows True borders null padding 0 lines  divided True  level 0 P";
+    private const string AsWithoutAStyle = " before 0 after 6 spacing 1 height  indents 0 0 0 keep False break False widows True borders null padding 0 lines  divided True  level 0 P";
 
     /// <summary>The values of the paragraph formatting that a paragraph reads; its text and its tab stops it reads as its own.</summary>
     public static TheoryData<string> ValuesThatAreRead => new(Values.Select(value => value.Name).Where(name => name is not ("Font" or "FontSize" or "Color" or "Bold" or "Italic" or "Underline" or "Strikethrough" or "Highlight" or "LetterSpacing" or "TabStops")));
@@ -1244,7 +1244,7 @@ public static class ParagraphStyleTests
             True(heading.KeepWithNext, "a heading is kept with the next block");
             Equal(level, heading.OutlineLevel, "outline level");
             Equal("H" + level, heading.StructureType, "structure type");
-            True(heading.Alignment == TextAlignment.Left && heading.LineSpacing == 1 && heading.LineHeight is null && heading.WidowControl && !heading.PageBreakBefore && heading.Borders is null, "the rest is as for any paragraph");
+            True(heading.Alignment is null && heading.LineSpacing == 1 && heading.LineHeight is null && heading.WidowControl && !heading.PageBreakBefore && heading.Borders is null, "the rest is as for any paragraph");
             // The text formatting of the paragraph itself is null where nothing was set, as everywhere: the look is in the style.
             True(heading.TextStyle.FontSize is null && heading.TextStyle.Bold is null, "the heading sets no text formatting of its own");
             Equal("Heading" + level, heading.Style);
@@ -1306,7 +1306,7 @@ public static class ParagraphStyleTests
         var plain = new Paragraph("Text");
         Equal(AsWithoutAStyle, Read(plain));
         var heading = new Paragraph("Text") { Style = "Heading2" };
-        Equal("Left before 12 after 6 spacing 1 height  indents 0 0 0 keep True break False widows True borders null padding 0 lines  divided False  level 2 H2", Read(heading));
+        Equal(" before 12 after 6 spacing 1 height  indents 0 0 0 keep True break False widows True borders null padding 0 lines  divided False  level 2 H2", Read(heading));
         var named = new Paragraph("Text") { Style = "Label" };
         Equal(AsWithoutAStyle, Read(named));
         // A style that was given as an object is read wherever the paragraph is, with the styles it is based on.
@@ -1354,11 +1354,11 @@ public static class ParagraphStyleTests
         // in, and the document lays it out with its styles. (The list becomes one that checks: NUXPDF-44.)
         var listed = new Paragraph("Listed");
         s.Blocks.Add(listed);
-        Equal("6 Left", $"{listed.SpaceAfter} {listed.Alignment}", "read");
+        Equal("6 ", $"{listed.SpaceAfter} {listed.Alignment}", "read");
         Equal("30 Center", $"{FormatOf(doc, listed).SpaceAfter} {FormatOf(doc, listed).Alignment}", "laid out");
         // What is set on the paragraph is read, and is what it is laid out with.
         listed.SpaceAfter = 9;
-        Equal("9 Left", $"{listed.SpaceAfter} {listed.Alignment}", "read, with a value of its own");
+        Equal("9 ", $"{listed.SpaceAfter} {listed.Alignment}", "read, with a value of its own");
         Equal("9 Center", $"{FormatOf(doc, listed).SpaceAfter} {FormatOf(doc, listed).Alignment}", "laid out, with a value of its own");
 
         // Added with a method that builds the document, a paragraph reads what it is laid out with.
@@ -2193,8 +2193,8 @@ public static class ParagraphStyleTests
         right.AddParagraph("Row 5", "Based on left");                           // and so through the style it is based on
         right.AddParagraph("Row 6", "Left").Alignment = TextAlignment.Center;   // the paragraph's own value: over its style
         right.AddParagraph("Row 7", "Left").Alignment = TextAlignment.Right;
-        right.AddParagraph("Row 8").Alignment = TextAlignment.Left;             // left by itself: the column, as it always was
-        // In a column that is left-aligned because every column is from the start: the base style decides.
+        right.AddParagraph("Row 8").Alignment = TextAlignment.Left;             // left by itself: left, over the column
+        // In a column that says nothing: the base style decides.
         plain.AddParagraph("Row 1");
         plain.AddParagraph("Row 2", "Left");
         plain.AddParagraph("Row 3").Alignment = TextAlignment.Right;
@@ -2213,14 +2213,14 @@ public static class ParagraphStyleTests
         var first = runs.Where(run => run.X < Left + 150).ToList();
         var second = runs.Where(run => run.X >= Left + 150 && run.X < Left + 300).ToList();
         var third = runs.Where(run => run.X >= Left + 300).ToList();
-        Equal("right right right left left centre right right", Where(first), "the right-aligned column");
+        Equal("right right right left left centre right left", Where(first), "the right-aligned column");
         Equal("centre left right", Where(second), "the column that says nothing");
         Equal("left right", Where(third), "the cell that says left");
         Equal("Row 1,Row 2,Row 3,Row 4,Row 5,Row 6,Row 7,Row 8", string.Join(",", first.Select(run => run.Text)));
 
         // The RTF has the same alignment for each.
         var words = Regex.Matches(doc.ToRtf(), @"\\pard\\plain\\intbl(?:\\s\d+)?\\q([lcrj])").Select(m => m.Groups[1].Value);
-        Equal("rrrllcrr" + "clr" + "lr", string.Concat(words), "the alignment of each paragraph in RTF");
+        Equal("rrrllcrl" + "clr" + "lr", string.Concat(words), "the alignment of each paragraph in RTF");
 
         // What was reported: with a justified base style, a right-aligned column lost its alignment.
         doc.Styles.Normal.Alignment = TextAlignment.Justify;
@@ -2228,10 +2228,45 @@ public static class ParagraphStyleTests
         Equal(TextAlignment.Right, doc.Styles.FormatOf(ofColumn, doc.BaseTextStyle(), TextAlignment.Right).Alignment, "the column, over a justified base style");
         Equal(TextAlignment.Justify, doc.Styles.FormatOf(ofColumn, doc.BaseTextStyle()).Alignment, "the base style, where no cell says otherwise");
         Equal(TextAlignment.Left, doc.Styles.FormatOf((Paragraph)right.Blocks[3], doc.BaseTextStyle(), TextAlignment.Right).Alignment, "the paragraph's style, over the column");
-        // Without styles, a paragraph in a cell is aligned as it always was.
+        // Without styles, what a paragraph says goes before the cell.
         var before = NewDocument();
-        foreach (var (own, cell, expected) in new[] { (TextAlignment.Left, TextAlignment.Right, TextAlignment.Right), (TextAlignment.Center, TextAlignment.Right, TextAlignment.Center), (TextAlignment.Justify, TextAlignment.Center, TextAlignment.Justify) })
+        foreach (var (own, cell, expected) in new[] { (TextAlignment.Left, TextAlignment.Right, TextAlignment.Left), (TextAlignment.Center, TextAlignment.Right, TextAlignment.Center), (TextAlignment.Justify, TextAlignment.Center, TextAlignment.Justify) })
             Equal(expected, before.Styles.FormatOf(new Paragraph("Text") { Alignment = own }, before.BaseTextStyle(), cell).Alignment, $"{own} in a cell that is {cell}");
+    }
+
+    [Fact]
+    public static void LeftMeansLeftAndNullSaysNothing()
+    {
+        var doc = NewDocument();
+        doc.Styles.Normal.Alignment = TextAlignment.Center;
+        var table = doc.AddSection().AddTable();
+        Equal(null, table.AddColumn(100).Alignment, "a column that says nothing");
+        Equal(TextAlignment.Left, table.AddColumn(100, TextAlignment.Left).Alignment, "a column at the left");
+        table.AddColumn(100, TextAlignment.Right).Alignment = null;     // taken back
+        table.AddColumn(100).Alignment = TextAlignment.Left;
+        table.AddRow("Row 1", "Row 2", "Row 3", "Row 4");
+        var xs = Runs(doc).Select(run => run.X - Left).ToList();
+        True(xs[0] > 20 && Math.Abs(xs[2] - xs[0] - 200) < 0.01, "the base style centres the two that say nothing");
+        Near(100, xs[1] - table.CellPadding, "left as a parameter");
+        Near(300, xs[3] - table.CellPadding, "left as a property");
+        Equal("clcl", string.Concat(Regex.Matches(doc.ToRtf(), @"\\intbl(?:\\s\d+)?\\q([lcrj])").Select(m => m.Groups[1].Value)), "in RTF");
+
+        // What is read is what was set, by the paragraph or a style, and null where nothing was.
+        var plain = NewDocument().AddSection().AddParagraph("Text");
+        Equal(null, plain.Alignment, "nothing is set");
+        plain.Alignment = TextAlignment.Right;
+        plain.Alignment = null;
+        Equal(null, plain.Alignment, "taken back");
+        Equal(TextAlignment.Center, doc.Sections[0].AddParagraph("Text").Alignment, "from the base style");
+        // So copying it from one paragraph to another changes nothing in a cell.
+        var amounts = NewDocument();
+        var cells = amounts.AddSection().AddTable();
+        cells.AddColumn(100, TextAlignment.Right);
+        var cell = cells.AddRow().AddCell();
+        cell.AddParagraph("Row 1").Alignment = plain.Alignment;
+        cell.AddParagraph("Row 2");
+        var both = Runs(amounts);
+        Near(both[1].X, both[0].X, "a copied null");
     }
 
     [Theory]

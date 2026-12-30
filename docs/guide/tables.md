@@ -131,8 +131,8 @@ public record OrderLine(string Sku, string Description, int Quantity, decimal Pr
   A value of a class without a `ToString()` of its own is refused when its row is added: give a member, `line => line.Customer.Name`.
 - No function of a column can be `async`, also not one that fills cells: the table does not wait for it. Get the values
   first, then make the table.
-- A column whose function gives a number (`int`, `decimal`, `double` and the like) is aligned at the right, any other at
-  the left, unless you give an `alignment`. A function that makes the text itself, such as `line => $"{line.Quantity} kg"`, gives a
+- A column whose function gives a number (`int`, `decimal`, `double` and the like) is aligned at the right, any other as
+  a column of `AddColumn(width)` is, at the left as a rule, unless you give an `alignment`. A function that makes the text itself, such as `line => $"{line.Quantity} kg"`, gives a
   text, and writes its numbers as the computer does: use `line.Quantity.ToString("N0", culture)` inside it.
 - The headers are in `table.HeaderRow`, a row like the one `AddHeaderRow` adds. Give it your look:
   `table.HeaderRow.Background = accent;`, or `null` for no shading. For a table without a header row, give each column the header `""` and then take the

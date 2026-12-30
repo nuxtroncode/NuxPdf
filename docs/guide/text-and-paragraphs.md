@@ -336,7 +336,7 @@ doc.Save("paragraphs.pdf");
 
 | Property of a paragraph | What it does | Default |
 |---|---|---|
-| `Alignment` | `Left`, `Center`, `Right` or `Justify` | `Left` |
+| `Alignment` | `Left`, `Center`, `Right` or `Justify` | not set (`null`): as the style, the table cell or column, or `Normal` says, and else at the left |
 | `SpaceBefore`, `SpaceAfter` | Space above and below, in points. The space above is left out at the top of a page, and for the first block in a table cell or a text frame: `CellPadding`, or the `Padding` of the frame, sets the space there | 0 and 6 |
 | `LeftIndent`, `RightIndent`, `FirstLineIndent` | Indents, in points | 0 |
 | `LineSpacing` | A multiple of the font's own line height | 1 |
@@ -850,8 +850,8 @@ foreach (var warning in doc.Warnings) Console.WriteLine(warning.Message);
   and `table.RightToLeft` says it for one table and what is in it.
 - **What begins at the right:** text, lists with their markers, the first column of a table, text columns, boxes beside one another, pictures, indents, tab stops, the
   line above footnotes, and new form fields. Charts have their titles at the right; their bars, lines and scales run from the left as always.
-- **`TextAlignment.Left` and `Right` are sides of the paper.** Leave `Alignment` alone, and text begins where its language does. Set to `Left`, it stands at the left. One case is different:
-  `AddColumn(80, TextAlignment.Left)` is the same as `AddColumn(80)`, and begins at the right. For a column at the left, write `table.AddColumn(80).Alignment = TextAlignment.Left`.
+- **`TextAlignment.Left` and `Right` are sides of the paper.** Leave `Alignment` alone, and text begins where its language does. Set to `Left`, it stands at the left, and
+  so does a column that is added with `AddColumn(80, TextAlignment.Left)`.
 - **`LeftIndent`, `Borders.Left` and a tab stop with `TabAlignment.Left` count from where the text begins**, so that they are at the right here.
 - **Mixed lines:** Latin words, amounts, dates, telephone numbers and brackets come in the order that Unicode sets for them (UAX 9). A plus or a minus stays in front of its
   number, `-12.50`, also where a browser puts it behind. A paragraph with Latin letters only, such as an address in English, keeps its order and stands at the right.
@@ -977,10 +977,9 @@ the value decides it:
 5. What a paragraph has when nothing is set: left-aligned, 6 points beneath it, the document's font.
 
 So `doc.Styles.Normal.Alignment = TextAlignment.Justify` leaves a right-aligned column right-aligned, and
-a paragraph in a style that says `Center` is centred in that column. Two cases are
-different. A paragraph whose own `Alignment` is `Left` has the alignment of its cell. And a
-column says nothing while it is left-aligned, which every column is from the start, so `Normal` decides
-there; set `Alignment = TextAlignment.Left` on the cells to keep them left-aligned whatever `Normal` says.
+a paragraph in a style that says `Center` is centred in that column. A column says nothing until its
+alignment is given, so `Normal` decides there; add it with `AddColumn(80, TextAlignment.Left)` to keep it left-aligned
+whatever `Normal` says.
 
 - Reading a property of a paragraph that was added with one of the `Add...` methods (`AddParagraph`,
   `AddHeading`, `Add` and the others) gives the value it is laid out with: what was set on it, or else
@@ -991,13 +990,13 @@ there; set `Alignment = TextAlignment.Left` on the cells to keep them left-align
   cell or a column is not read through the paragraph either.
 - A paragraph that is in no document yet, or that was put into a list directly
   (`section.Blocks.Add(paragraph)`), does not know its document. It reads its own value or else the
-  built-in default, whatever the styles of the document say, and is laid out with the styles of the
+  built-in default (`null` for `Alignment`), whatever the styles of the document say, and is laid out with the styles of the
   document all the same: where `Normal` has a `SpaceAfter` of 30, it reads 6 and gets 30. It reads a
   heading style as every document starts with it, and other names as no style. Add paragraphs with the
   `Add...` methods, and what you read is what you get.
 - A paragraph belongs to one document. One that is added to a second document reads the styles of the
   document it was added to last.
-- A paragraph cannot set a value back to "not set". To take an exact line height or the border lines
+- A paragraph cannot set a value back to "not set", but for its `Alignment`, which `null` does that to. To take an exact line height or the border lines
   away from a paragraph whose style has them, set its `LineHeight` or its `Borders` to `null`, and to
   take the tab stops away, call its `ClearTabStops()`. In a style, `LineHeight = 0`,
   `Borders = Borders.None` and `ClearTabStops()` do the same to what the style is based on.

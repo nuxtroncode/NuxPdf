@@ -671,17 +671,17 @@ public sealed class Paragraph : Block
     }
 
     /// <summary>
-    /// How the lines are aligned. In a table cell, a paragraph that is left-aligned by this property has the
-    /// alignment of its cell or column, as it always had.
+    /// How the lines are aligned. Null, which it is unless it is set, leaves it to the paragraph's named style, the table
+    /// cell or column it is in, and the base style, in this order. Where none of them says anything, the lines begin at the
+    /// left, and at the right in a language that is written from there.
     /// </summary>
     /// <remarks>
-    /// Reading gives what the paragraph, its named style or the base style says, and
-    /// <see cref="TextAlignment.Left"/> when none of them does. The alignment that a table cell or column gives
-    /// its paragraphs is not read here: it is in <c>cell.Alignment</c> and <c>column.Alignment</c>, and comes
-    /// after the paragraph's named style and before the base style when the document is laid out.
+    /// Reading gives what the paragraph, its named style or the base style says, and null when none of them does. The
+    /// alignment that a table cell or column gives its paragraphs is not read here: it is in <c>cell.Alignment</c> and
+    /// <c>column.Alignment</c>.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="TextAlignment"/>.</exception>
-    public TextAlignment Alignment { get => OwnAlignment ?? FromStyle(static style => style.Alignment) ?? DefaultAlignment; set => OwnAlignment = CheckAlignment(value); }
+    public TextAlignment? Alignment { get => OwnAlignment ?? FromStyle(static style => style.Alignment); set => OwnAlignment = CheckAlignment(value); }
     internal static TextAlignment? CheckAlignment(TextAlignment? alignment) => GivenNumber.OneOf(alignment, "The alignment of a paragraph", "value");
     /// <summary>
     /// Space above the paragraph, in points. It is left out at the top of a page, and where the paragraph is the first
@@ -1953,14 +1953,14 @@ public sealed class TableColumn
     public double Weight { get => _weight; set => _weight = GivenNumber.AnySize(value, "The weight of a table column", nameof(value)); }
     private double _weight = 1;
     /// <summary>
-    /// How text in the column's cells is aligned; <see cref="TextAlignment.Left"/> unless it is set. The alignment of a
-    /// cell, and one other than left on a paragraph, win over it.
+    /// How text in the column's cells is aligned. Null, the default, says nothing: the base style of the document decides, and
+    /// without it lines begin at the left, or at the right in a table from right to left. The alignment of a cell, of a
+    /// paragraph and of its named style win over it.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="TextAlignment"/>.</exception>
-    public TextAlignment Alignment { get => _alignment; set => (_alignment, AlignmentGiven) = (CheckAlignment(value, nameof(value)), true); }
-    internal bool AlignmentGiven { get; private set; }
-    private TextAlignment _alignment = TextAlignment.Left;
-    internal static TextAlignment CheckAlignment(TextAlignment alignment, string parameter) => GivenNumber.OneOf(alignment, "The alignment of a table column", parameter);
+    public TextAlignment? Alignment { get => _alignment; set => _alignment = CheckAlignment(value, nameof(value)); }
+    private TextAlignment? _alignment;
+    internal static TextAlignment? CheckAlignment(TextAlignment? alignment, string parameter) => GivenNumber.OneOf(alignment, "The alignment of a table column", parameter);
 
     /// <summary>
     /// The most lines that each paragraph in the cells of this column has, where the paragraph and its style do not say: see
@@ -2063,14 +2063,13 @@ public sealed class TableCell : BlockContainer
     internal TableRow? Row;
 
     /// <summary>
-    /// The alignment that the cell sets for its paragraphs in a column: its own, or that of a column that is
-    /// centred or right-aligned. Null in a left-aligned column, which is what a column is from the start and
-    /// so says nothing: there the base style of the document decides.
+    /// The alignment that the cell sets for its paragraphs in a column: its own, or that of the column. Null where neither
+    /// is set: there the base style of the document decides.
     /// </summary>
     /// <param name="column">The column.</param>
-    /// <param name="fromRight">Whether the table runs from right to left: what says nothing begins at the right there, and a left alignment that was set says something.</param>
+    /// <param name="fromRight">Whether the table runs from right to left: what says nothing begins at the right there.</param>
     internal TextAlignment? AlignmentIn(TableColumn column, bool fromRight) =>
-        AtStart && fromRight ? TextAlignment.Right : Alignment ?? (column.Alignment == TextAlignment.Left && !(fromRight && column.AlignmentGiven) ? null : column.Alignment);
+        AtStart && fromRight ? TextAlignment.Right : Alignment ?? column.Alignment;
 
     /// <summary>Whether the text begins where a line does, whatever the column says: at the left, and at the right in a table that runs from right to left.</summary>
     internal bool AtStart { get; private set; }
@@ -2495,14 +2494,12 @@ public class Table : Block
     /// </summary>
     /// <param name="width">The width in points, or null to share what the other columns leave, by
     /// <see cref="TableColumn.Weight"/>.</param>
-    /// <param name="alignment">How text in the column is aligned. Left is where lines begin, so in a table from right to left it is the right; to have the column at the left there, set <see cref="TableColumn.Alignment"/> of what is returned.</param>
+    /// <param name="alignment">How text in the column is aligned. Null leaves it to the base style of the document; without one, lines begin at the left, or at the right in a table from right to left.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is below 0, above 2,147,483,647 or not a number, or
     /// <paramref name="alignment"/> is not one of <see cref="TextAlignment"/>.</exception>
-    public TableColumn AddColumn(double? width = null, TextAlignment alignment = TextAlignment.Left)
+    public TableColumn AddColumn(double? width = null, TextAlignment? alignment = null)
     {
-        var c = new TableColumn { Width = TableColumn.CheckWidth(width, nameof(width)) };
-        // Left is what a column has where nothing is given, so it says nothing here.
-        if (TableColumn.CheckAlignment(alignment, nameof(alignment)) != TextAlignment.Left) c.Alignment = alignment;
+        var c = new TableColumn { Width = TableColumn.CheckWidth(width, nameof(width)), Alignment = TableColumn.CheckAlignment(alignment, nameof(alignment)) };
         ColumnList.Add(c);
         return c;
     }

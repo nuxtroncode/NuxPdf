@@ -314,7 +314,7 @@ internal sealed class MarkdownBlocks
         var read = block.Cells;
         for (int c = 0; c < columns.Length; c++)
         {
-            var column = table.AddColumn(null, columns[c]);
+            var column = table.AddColumn(null, columns[c] == TextAlignment.Left ? null : columns[c]); // :--- is written out of habit, and means no more than ---
             // A column gets room by its longest cell: one of amounts little, and one of sentences much, but not all.
             column.Weight = Math.Clamp(read.Max(row => c < row.Length ? Words(row[c]).Length : 0), 6, 40);
         }

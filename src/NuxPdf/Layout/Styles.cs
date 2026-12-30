@@ -868,8 +868,8 @@ public sealed class ParagraphStyleCollection : IReadOnlyCollection<ParagraphStyl
         if (text.Extras is { Language: not null } extras) text = text with { Extras = extras.InTheLanguageAround };
 
         // The alignment is the one value that a paragraph, a style, a table cell and the base style can all
-        // set. A paragraph that is left-aligned itself has the alignment of its cell, as it always had.
-        var alignment = paragraph.OwnAlignment is { } set ? (set == TextAlignment.Left && container is { } cell ? cell : set) : values.Alignment ?? container;
+        // set.
+        var alignment = paragraph.OwnAlignment ?? values.Alignment ?? container;
         values.Alignment = null;
         if (!paragraph.OwnFormatOnly) values.Take(Normal, text: false);
 

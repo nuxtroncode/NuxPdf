@@ -297,7 +297,7 @@ NuxPdf.Layout.Paragraph.AddRadioButton(string name, string value, bool isChecked
 NuxPdf.Layout.Paragraph.AddTab(): Paragraph
 NuxPdf.Layout.Paragraph.AddText(string text, TextStyle? textStyle = null): Paragraph
 NuxPdf.Layout.Paragraph.AddTextField(string name, double? width = null): Paragraph
-NuxPdf.Layout.Paragraph.Alignment: TextAlignment { get; set; }
+NuxPdf.Layout.Paragraph.Alignment: TextAlignment? { get; set; }
 NuxPdf.Layout.Paragraph.Bookmark: string? { get; set; }
 NuxPdf.Layout.Paragraph.Borders: Borders? { get; set; }
 NuxPdf.Layout.Paragraph.ClearTabStops(): void
@@ -438,7 +438,7 @@ NuxPdf.Layout.TabStop.op_Inequality(TabStop? left, TabStop? right): static bool
 NuxPdf.Layout.TabStop: sealed record : IEquatable<TabStop>, in NuxPdf
 NuxPdf.Layout.Table.AddBroughtForwardRow(params string[] cells): TableRow
 NuxPdf.Layout.Table.AddCarriedForwardRow(params string[] cells): TableRow
-NuxPdf.Layout.Table.AddColumn(double? width = null, TextAlignment alignment = TextAlignment.Left): TableColumn
+NuxPdf.Layout.Table.AddColumn(double? width = null, TextAlignment? alignment = null): TableColumn
 NuxPdf.Layout.Table.AddHeaderRow(params string[] cells): TableRow
 NuxPdf.Layout.Table.AddRow(params string[] cells): TableRow
 NuxPdf.Layout.Table.AddSpanningRow(string text): TableRow
@@ -455,7 +455,7 @@ NuxPdf.Layout.Table.SpaceBefore: double { get; set; }
 NuxPdf.Layout.Table.TextStyle: TextStyle { get; set; }
 NuxPdf.Layout.Table.new()
 NuxPdf.Layout.Table: class : Block, in NuxPdf
-NuxPdf.Layout.Table<T>.AddColumn(string header, Action<TableCell, T> cell, double? width = null, TextAlignment alignment = TextAlignment.Left): TableColumn
+NuxPdf.Layout.Table<T>.AddColumn(string header, Action<TableCell, T> cell, double? width = null, TextAlignment? alignment = null): TableColumn
 NuxPdf.Layout.Table<T>.AddColumn<TValue>(string header, Func<T, TValue> value, string? format = null, double? width = null, TextAlignment? alignment = null, Action<TableCell, T>? cell = null): TableColumn
 NuxPdf.Layout.Table<T>.AddRow(T item): TableRow
 NuxPdf.Layout.Table<T>.AddRows(IEnumerable<T> items, string? emptyText = null): int
@@ -472,7 +472,7 @@ NuxPdf.Layout.TableCell.TextStyle: TextStyle { get; set; }
 NuxPdf.Layout.TableCell.VerticalAlignment: VerticalAlignment { get; set; }
 NuxPdf.Layout.TableCell.new()
 NuxPdf.Layout.TableCell: sealed class : BlockContainer, in NuxPdf
-NuxPdf.Layout.TableColumn.Alignment: TextAlignment { get; set; }
+NuxPdf.Layout.TableColumn.Alignment: TextAlignment? { get; set; }
 NuxPdf.Layout.TableColumn.MaxLines: int? { get; set; }
 NuxPdf.Layout.TableColumn.Weight: double { get; set; }
 NuxPdf.Layout.TableColumn.Width: double? { get; set; }
