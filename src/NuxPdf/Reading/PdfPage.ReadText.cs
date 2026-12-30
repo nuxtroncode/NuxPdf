@@ -15,7 +15,7 @@ public sealed partial class PdfPage
     /// <para>Characters come from what the file tells of its fonts. One that the file does not explain is given as U+FFFD (�). What a file
     /// tells wrongly is read wrongly, and nothing says so. The text of a comment that was added here is left out until the document was saved and opened again. Text
     /// that is hidden from the eye, white on white or beneath a picture, is read like any other.</para>
-    /// <para>NuxPdf does not read pictures: see <see cref="PdfPageText.IsScanned"/>.</para>
+    /// <para>NuxPdf does not read pictures: see <see cref="PdfPageText.LooksScanned"/>.</para>
     /// </remarks>
     /// <exception cref="PdfPasswordException">The file does not permit copying its text, and was opened without its owner password.</exception>
     /// <exception cref="PdfFormatException">

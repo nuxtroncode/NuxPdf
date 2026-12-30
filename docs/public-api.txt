@@ -953,8 +953,8 @@ NuxPdf.PdfPage.Size: PageSize { get; set; }
 NuxPdf.PdfPage.Width: double { get; }
 NuxPdf.PdfPage: sealed class, in NuxPdf
 NuxPdf.PdfPageText.Find(string text, bool matchCase = false): IReadOnlyList<PdfFoundText>
-NuxPdf.PdfPageText.IsScanned: bool { get; }
 NuxPdf.PdfPageText.Lines: IReadOnlyList<PdfTextLine> { get; }
+NuxPdf.PdfPageText.LooksScanned: bool { get; }
 NuxPdf.PdfPageText.Text: string { get; }
 NuxPdf.PdfPageText.ToString(): override string
 NuxPdf.PdfPageText: sealed class, in NuxPdf

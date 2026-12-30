@@ -39,7 +39,7 @@ public static class ReadTextTests
         var read = Read(doc);
         Equal(expected, read.Text);
         Equal(expected, read.ToString());
-        True(!read.IsScanned, "a page with text is no scan");
+        True(!read.LooksScanned, "a page with text is no scan");
         Equal("Two words 1,204.50 €", read.Lines[3].Text);
         Equal("Two|words|1,204.50|€", string.Join('|', read.Lines[3].Words));
     }
@@ -156,11 +156,11 @@ public static class ReadTextTests
     public static void APageOfAPictureIsAScanAndAnEmptyPageIsNot()
     {
         var picture = PdfImage.FromBytes(File.ReadAllBytes(Asset("photo.jpg")));
-        Equal(true, Drawn(g => g.DrawImage(picture, 0, 0, 595, 842)).Pages[0].ReadText().IsScanned);
+        Equal(true, Drawn(g => g.DrawImage(picture, 0, 0, 595, 842)).Pages[0].ReadText().LooksScanned);
         var small = Drawn(g => g.DrawImage(picture, 0, 0, 100, 100)).Pages[0].ReadText();
-        Equal((false, "", 0), (small.IsScanned, small.Text, small.Lines.Count));
-        Equal(false, Drawn(_ => { }).Pages[0].ReadText().IsScanned);
-        Equal(false, Drawn(g => { g.DrawImage(picture, 0, 0, 595, 842); g.DrawString("Seen", Font, PdfColor.Black, 72, 72); }).Pages[0].ReadText().IsScanned, "a picture with text on it:");
+        Equal((false, "", 0), (small.LooksScanned, small.Text, small.Lines.Count));
+        Equal(false, Drawn(_ => { }).Pages[0].ReadText().LooksScanned);
+        Equal(false, Drawn(g => { g.DrawImage(picture, 0, 0, 595, 842); g.DrawString("Seen", Font, PdfColor.Black, 72, 72); }).Pages[0].ReadText().LooksScanned, "a picture with text on it:");
     }
 
     [Fact]

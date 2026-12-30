@@ -11,7 +11,7 @@ To have an assistant write the program, say so:
 > Use NuxPdf to write a C# program in this project that lists the PDF files of the folder `contracts` in which "notice period" stands, with the page.
 
 `page.ReadText()` gives the text of one page of a file, in lines and words, each with its place on the page. NuxPdf reads text. It does not read
-pictures: a scanned page has no text to read, and `IsScanned` says so.
+pictures: a scanned page has no text to read, and `LooksScanned` says so.
 
 ## Search files
 
@@ -28,7 +28,7 @@ foreach (string path in Directory.GetFiles("contracts", "*.pdf").Order(StringCom
         for (int i = 0; i < pdf.Pages.Count; i++)
         {
             var text = pdf.Pages[i].ReadText();
-            if (text.IsScanned) Console.WriteLine($"{path}, page {i + 1}: a picture, not searched");
+            if (text.LooksScanned) Console.WriteLine($"{path}, page {i + 1}: a picture, not searched");
             foreach (var found in text.Find("notice period"))
                 Console.WriteLine($"{path}, page {i + 1}: {found.Text}");
         }
@@ -106,7 +106,7 @@ using NuxPdf.Layout;
 
 // Bills of one supplier, which all look alike. Another layout needs another program.
 var pages = PdfDocument.Open("bill.pdf").Pages.Select(page => page.ReadText()).ToList();
-if (pages.Any(page => page.IsScanned)) throw new InvalidDataException("A page is a picture.");
+if (pages.Any(page => page.LooksScanned)) throw new InvalidDataException("A page is a picture.");
 var lines = pages.SelectMany(page => page.Lines).ToList();
 
 decimal net = Amount("Net"), vat = Amount("VAT 20%"), total = Amount("Total");
@@ -151,7 +151,7 @@ the other. If not, it is read line by line, as a table is, also where a cell has
 
 | What happened | What you get |
 |---|---|
-| The page is a scan | `IsScanned` is `true` and `Text` is empty. It takes another program to read pictures |
+| The page is a scan | `LooksScanned` is `true` and `Text` is empty. It takes another program to read pictures |
 | The author of the file forbids copying | `PdfPasswordException`, unless the file is opened with its owner password |
 | The page was made or drawn on by your program | `InvalidOperationException`. Save the document and open what was saved |
 | The page takes too much time or memory, as in a file made to do harm | `PdfFormatException`. You never get a part of the text as if it were all |

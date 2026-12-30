@@ -5,7 +5,7 @@ namespace NuxPdf;
 /// <summary>The text of a page, as <see cref="PdfPage.ReadText"/> read it: its words and lines, with the place of each on the page.</summary>
 public sealed class PdfPageText
 {
-    internal PdfPageText(List<PdfTextLine> lines, bool isScanned) => (Lines, IsScanned) = (lines.AsReadOnly(), isScanned);
+    internal PdfPageText(List<PdfTextLine> lines, bool looksScanned) => (Lines, LooksScanned) = (lines.AsReadOnly(), looksScanned);
 
     /// <summary>The lines of the page in the order in which they are read.</summary>
     public IReadOnlyList<PdfTextLine> Lines { get; }
@@ -15,7 +15,7 @@ public sealed class PdfPageText
     private string? _text;
 
     /// <summary>True when the page has no text and pictures cover at least half of it, as on a scanned page: its words are in the picture, and NuxPdf does not read pictures.</summary>
-    public bool IsScanned { get; }
+    public bool LooksScanned { get; }
 
     private string Joined()
     {

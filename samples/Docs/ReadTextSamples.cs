@@ -15,7 +15,7 @@ public static class ReadTextSamples
                 for (int i = 0; i < pdf.Pages.Count; i++)
                 {
                     var text = pdf.Pages[i].ReadText();
-                    if (text.IsScanned) Console.WriteLine($"{path}, page {i + 1}: a picture, not searched");
+                    if (text.LooksScanned) Console.WriteLine($"{path}, page {i + 1}: a picture, not searched");
                     foreach (var found in text.Find("notice period"))
                         Console.WriteLine($"{path}, page {i + 1}: {found.Text}");
                 }
@@ -67,7 +67,7 @@ public static class ReadTextSamples
         #region Sample: ReadAKnownLayout
         // Bills of one supplier, which all look alike. Another layout needs another program.
         var pages = PdfDocument.Open("bill.pdf").Pages.Select(page => page.ReadText()).ToList();
-        if (pages.Any(page => page.IsScanned)) throw new InvalidDataException("A page is a picture.");
+        if (pages.Any(page => page.LooksScanned)) throw new InvalidDataException("A page is a picture.");
         var lines = pages.SelectMany(page => page.Lines).ToList();
 
         decimal net = Amount("Net"), vat = Amount("VAT 20%"), total = Amount("Total");
