@@ -79,8 +79,10 @@ stays small:
   All fonts keep theirs when any content that is saved has an inline image or is not well formed beyond
   question, because another viewer could read it differently.
 
-Imported pages lose their tags for screen readers and their bookmarks: neither is carried over.
-[Bookmarks of a file](#bookmarks-of-a-file) has a loop that makes the bookmarks anew. A
+Imported pages keep their [bookmarks](#bookmarks-of-a-file) and their page labels, the numbers such as "iv" that a viewer shows
+in its page box. A page of a file without labels then has its place in that file as its label, so two pages can have the same one. When no file has labels, none are made.
+
+Imported pages lose their tags for screen readers. A
 file made only of imported pages is not tagged at all, even when every document it came from was. See
 [Accessible PDFs](accessibility.md).
 Links, form fields and comments come along without a tag as well. In a tagged file that you import into, the tags
@@ -92,7 +94,7 @@ such files, with their number. To keep them, open the file that has them and imp
 `PdfDocument.Open("with-attachments.pdf").ImportPages(other)`. That keeps the attached files of one
 document. A file that belongs to a page, as in a note with a paper clip, comes along with the page.
 
-Page labels, the language, the scripts and the output intents (`/OutputIntents`) of a document stay behind
+The language, the scripts and the output intents (`/OutputIntents`) of a document stay behind
 too, and no warning says so. A document that you opened, or rendered from a `Document`, and import into keeps its own.
 A file made with `Merge` has no title and no language: set `Info.Title` and `Language` before you save it.
 
@@ -121,9 +123,8 @@ var section = doc.AddSection();
 section.AddHeading("Changes");
 section.AddParagraph("Chapter 2 was written anew in March 2027.");
 
-// The new pages come last. ImportPages returns them, for a bookmark for example.
-var added = pdf.ImportPages(doc.Render());
-pdf.Outline.Add("Changes", added[0]);
+// The new pages come last, and the heading becomes the last bookmark.
+pdf.ImportPages(doc.Render());
 
 pdf.Save("chapters-and-changes.pdf");
 ```
@@ -370,7 +371,8 @@ document that are not tied to a page are not edited: the document's metadata, at
 the titles of article threads and the names a file gives to named pages can still say something about a
 page that was removed, and so can the XFA form of a file that has
 [no fields beside it](forms.md#a-form-that-is-also-an-xfa-form). Page labels, the page numbers a viewer shows in
-place of 1, 2, 3, are not renumbered when a page is removed, moved or inserted, and keep their text.
+place of 1, 2, 3, are not renumbered when a page is removed, moved or inserted, and keep their text. Once labels came along with
+imported pages, each page keeps its own when pages are removed or moved.
 
 ## Before you pass a file on
 
@@ -504,44 +506,30 @@ pdf.Outline.Items[1].Add("Section 2.1", last, 200);
 pdf.Save("more-bookmarks.pdf");
 ```
 
-`ImportPages` and `Merge` copy pages and no bookmarks. This loop makes the bookmarks of each file anew
-for the copies of its pages:
+`ImportPages` and `Merge` bring the bookmarks of the pages along, after those that are there. With
+`PdfImportOptions` those of a file go beneath one with a name you give, and `Bookmarks = false` leaves them out:
 
-```csharp sample=KeepBookmarksWhenMerging
+```csharp sample=ABookmarkForEachFile
 using NuxPdf;
 using NuxPdf.Layout;
 
 var merged = new PdfDocument();
 foreach (string name in new[] { "chapters.pdf", "a.pdf" })
 {
-    var file = PdfDocument.Open(name);
-    var copies = merged.ImportPages(file);
-    var copyOf = new Dictionary<PdfPage, PdfPage>();
-    for (int i = 0; i < copies.Count; i++) copyOf[file.Pages[i]] = copies[i];
-
-    // A bookmark leads to a page of its own document, so each one is made anew for the copy of its page.
-    void Copy(IEnumerable<PdfOutlineItem> from, ICollection<PdfOutlineItem> to)
-    {
-        foreach (PdfOutlineItem item in from)
-        {
-            // No page: the target is given by name, or is not in this file. What is beneath it moves up.
-            if (item.Page is null) { Copy(item.Children, to); continue; }
-            var copy = new PdfOutlineItem(item.Title, copyOf[item.Page], item.Top) { Expanded = item.Expanded };
-            to.Add(copy);
-            Copy(item.Children, copy.Children);
-        }
-    }
-    Copy(file.Outline.Items, merged.Outline.Items);
+    // One bookmark with the name of the file, and those of the file beneath it.
+    merged.ImportPages(PdfDocument.Open(name), new PdfImportOptions { BookmarkTitle = Path.GetFileNameWithoutExtension(name) });
 }
 merged.Save("merged-with-bookmarks.pdf");
 ```
 
+- Do not add the bookmarks of an imported file yourself: they would be there twice.
+- Of pages taken out of a file, the bookmarks that lead to them come. Those beneath one that stays behind move up. A bookmark that
+  is only a heading comes with one beneath it. One that opens a web address or another file comes when the whole file does. Scripts never come.
 - A bookmark leads to a page of its own document. `Add` with a page of another document throws
   `ArgumentException`: give it the copy that `ImportPages` returned.
 - `Page` is null where a bookmark leads to no page that NuxPdf can name: its target is given by name,
   it leads to a web address or to another file, or it is only a heading for the bookmarks beneath it.
-  In its own file such a bookmark is kept as it is. The loop above has no page to give its copy, so it
-  moves the bookmarks beneath it up.
+  In its own file such a bookmark is kept as it is. When its page is imported, a target given by name becomes the page itself.
 - The bookmarks are read when `Outline` is first used or when the document is saved, and not by
   `Open`, so that is when their warnings appear. With `Strict` they are read by `Open`, which refuses
   a file whose bookmarks need repair.
@@ -564,9 +552,9 @@ brought along are removed. When a page has been imported more than once, a link 
 copy made in the same call as the link's own page, or else to the copy made last, or, when there is
 none yet, to the copy that is made next. That holds whatever copy the link is on: when the first page
 is imported twice and then the second page twice, in a call each, the link to the first page on the
-first copy of the second page leads to the second copy of the first page, which was made last. Named
-destinations are not copied, so a link that gives its target by name keeps the name and leads
-nowhere. An annotation of a page that was not brought along is not copied either, even when a button
+first copy of the second page leads to the second copy of the first page, which was made last. A link
+that gives its target by name leads to the page itself in the copy, also when two files use the same name. The names
+are not copied, so a link from another file, such as `all.pdf#chapter-2`, leads nowhere. An annotation of a page that was not brought along is not copied either, even when a button
 on an imported page names it. Form fields come along with the pages they are shown on:
 
 - a field shown on several pages comes with its widgets on the imported pages. A field shown on none

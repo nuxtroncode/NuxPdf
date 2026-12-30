@@ -64,6 +64,7 @@ public static class DescriptionExampleTests
             Encoding.UTF8.GetString(((NuxPdf.Objects.PdfStream)pdf.Catalog.Get("Metadata")!).Decode()).Contains(">2037-12-31</archive:KeepUntil>")),
         [nameof(DescriptionExamples.CatchPdfException)] = ("copy.pdf", "", pdf => Widths(pdf) is [100, 200, 300]),
         [nameof(DescriptionExamples.MovePage)] = ("reordered.pdf", "", pdf => Widths(pdf) is [300, 100, 200]),
+        [nameof(DescriptionExamples.ImportPagesWithOptions)] = ("merged.pdf", "", pdf => string.Join(", ", pdf.Outline.Items.Select(item => $"{item.Title} {pdf.Pages.ToList().IndexOf(item.Page!)}")) == "Contract 0, Terms 3"),
         [nameof(DescriptionExamples.ImportPages)] = ("merged.pdf", "", pdf => Widths(pdf) is [100, 200, 300, 400]),
         [nameof(DescriptionExamples.Encrypt)] = ("protected.pdf", "open-me", pdf => !pdf.Security.HasOwnerAccess
             && pdf.Security.Permissions == (PdfPermissions.Print | PdfPermissions.ExtractForAccessibility)),

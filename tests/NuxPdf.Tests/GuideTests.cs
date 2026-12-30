@@ -1112,12 +1112,12 @@ public static class GuideTests
             string first = IndependentReader.Name is null ? "" : IndependentReader.TextOf(run.Bytes("draft-and-b.pdf"), page: 1);
             True(IndependentReader.Name is null || first.Contains("DRAFT") && first.Contains("A, page 2"), "the stamp is on what was the second page: " + first);
         },
-        ["KeepBookmarksWhenMerging"] = run =>
+        ["ABookmarkForEachFile"] = run =>
         {
             var pdf = run.Open("merged-with-bookmarks.pdf");
             Equal(2 + 3, pdf.Pages.Count, "the two pages of chapters.pdf and the three of a.pdf, which has no bookmarks");
-            Equal("Chapter 1 [Section 1.1], Chapter 2", string.Join(", ", pdf.Outline.Items.Select(item => item.Title + (item.Children.Count > 0 ? $" [{item.Children[0].Title}]" : ""))));
-            True(ReferenceEquals(pdf.Pages[1], pdf.Outline.Items[1].Page), "a bookmark leads to the copy of its page");
+            Equal("chapters [Chapter 1, Chapter 2], a []", string.Join(", ", pdf.Outline.Items.Select(item => $"{item.Title} [{string.Join(", ", item.Children.Select(child => child.Title))}]")));
+            True(ReferenceEquals(pdf.Pages[0], pdf.Outline.Items[0].Page) && ReferenceEquals(pdf.Pages[1], pdf.Outline.Items[0].Children[1].Page) && ReferenceEquals(pdf.Pages[2], pdf.Outline.Items[1].Page), "each leads to the copy of its page");
         },
         ["AddANewPage"] = run =>
         {
@@ -1652,8 +1652,8 @@ public static class GuideTests
             Equal(1 + 3 + 1, pdf.Pages.Count, "the cover, the three pages of a.pdf and the first of b.pdf");
             Equal("Board papers", pdf.Info.Title);
             Equal("en-US", pdf.Language);
-            True(pdf.Catalog.GetDict("StructTreeRoot") is null && pdf.Catalog.Get("Outlines") is null,
-                "the page says imported pages lose their tags and their bookmarks. When that changes, change the page.");
+            Equal("Board papers, March 2027", string.Join(", ", pdf.Outline.Items.Select(item => item.Title)), "the bookmarks come along:");
+            True(pdf.Catalog.GetDict("StructTreeRoot") is null, "the page says imported pages lose their tags. When that changes, change the page.");
         },
         ["APictureAndAFontOfYourOwn"] = run =>
         {

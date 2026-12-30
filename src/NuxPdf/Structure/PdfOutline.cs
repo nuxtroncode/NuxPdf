@@ -365,7 +365,7 @@ public sealed class PdfOutline
     /// </summary>
     internal PdfOutline Fresh()
     {
-        if (_read && (Changed || ReferenceEquals(Document.Catalog["Outlines"], _entry))) return this;
+        if (_read && (Changed || ReferenceEquals(Document.CatalogAsItIs["Outlines"], _entry))) return this;
         // A read that strict mode refuses is not taken for done: what uses the outline next is refused as well.
         _read = false;
         Read();
@@ -409,13 +409,13 @@ public sealed class PdfOutline
     /// removed: nothing of a removed page is to be saved as a bookmark.
     /// </summary>
     private bool Foreign(PdfDictionary d) =>
-        ReferenceEquals(d, Document.Catalog) || ReferenceEquals(d, Document.Trailer.Get("Info")) || d.GetName("Type") is "Page" or "Pages" || Document.IsOrWasPage(d);
+        ReferenceEquals(d, Document.CatalogAsItIs) || ReferenceEquals(d, Document.TrailerAsItIs.Get("Info")) || d.GetName("Type") is "Page" or "Pages" || Document.IsOrWasPage(d);
 
     private void Read()
     {
         var log = Document.Log;
         ((PdfOutlineItemList)Items).Fill(Array.Empty<PdfOutlineItem>());
-        (Changed, Total, _root, _rootRef, _notAList, _entry) = (false, 0, null, null, false, Document.Catalog["Outlines"]);
+        (Changed, Total, _root, _rootRef, _notAList, _entry) = (false, 0, null, null, false, Document.CatalogAsItIs["Outlines"]);
         _leftOut.Clear();
         var named = _entry?.Resolve();
         // A reference to an object the file does not have is null by the rules of the format: no bookmarks.
@@ -424,7 +424,7 @@ public sealed class PdfOutline
         {
             _notAList = true;
             if (named is PdfDictionary listing) NotRead(listing);
-            string what = named is not PdfDictionary ? PdfDocument.KindOf(named) : ReferenceEquals(named, Document.Catalog) ? "the document catalog itself" : "the document information, a page or a group of pages";
+            string what = named is not PdfDictionary ? PdfDocument.KindOf(named) : ReferenceEquals(named, Document.CatalogAsItIs) ? "the document catalog itself" : "the document information, a page or a group of pages";
             log.Add(PdfWarningKind.OutlineItemSkipped,
                 PdfWarningLog.Say($"What the document catalog names as the bookmarks of the document (/Outlines) is {(_entry is PdfRef { Number: > 0 } r ? PdfWarningLog.Say($"object {r.Number}, which is ") : "")}{what}, not a list of bookmarks. The document was opened without bookmarks, and /Outlines is left out when it is saved."),
                 (_entry as PdfRef)?.Number is > 0 and var number ? number : null);

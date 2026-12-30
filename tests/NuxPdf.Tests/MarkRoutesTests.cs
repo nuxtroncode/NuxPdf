@@ -34,7 +34,8 @@ public static class MarkRoutesTests
         ["PdfDocument.Language"] = Get(pdf => pdf.Language),
         ["PdfDocument.MaxImageResolution"] = Get(pdf => pdf.MaxImageResolution),
         ["PdfDocument.MaxImageResolution set"] = pdf => pdf.MaxImageResolution = 200,
-        ["PdfDocument.Merge"] = pdf => PdfDocument.Merge(pdf, Other()),
+        ["PdfDocument.Merge(params"] = pdf => PdfDocument.Merge(pdf, Other()),
+        ["PdfDocument.Merge(PdfImportOptions"] = pdf => PdfDocument.Merge(new PdfImportOptions(), pdf, Other()),
         ["PdfDocument.Pages"] = Get(pdf => pdf.Pages.Count),
         ["PdfDocument.PdfA"] = Get(pdf => pdf.PdfA),
         ["PdfDocument.PdfA set"] = pdf => pdf.PdfA = PdfALevel.None,
@@ -92,7 +93,8 @@ public static class MarkRoutesTests
         ["PdfDocument.AttachFile"] = pdf => pdf.AttachFile("a.txt", []),
         ["PdfDocument.Catalog"] = pdf => pdf.Catalog.Set("Own", 1L),
         ["PdfDocument.Form"] = Get(pdf => pdf.Form),
-        ["PdfDocument.ImportPages"] = pdf => pdf.ImportPages(Other()),
+        ["PdfDocument.ImportPages(PdfDocument source, int"] = pdf => pdf.ImportPages(Other()),
+        ["PdfDocument.ImportPages(PdfDocument source, PdfImportOptions"] = pdf => pdf.ImportPages(Other(), new PdfImportOptions()),
         ["PdfDocument.InsertPage"] = pdf => pdf.InsertPage(0, PageSize.A4),
         ["PdfDocument.Language set"] = pdf => pdf.Language = "fr",
         ["PdfDocument.MovePage"] = pdf => pdf.MovePage(0, 1),
@@ -186,7 +188,7 @@ public static class MarkRoutesTests
     private static readonly HashSet<string> NotOfADocument =
     [
         "PageSize", "PaymentCode", "PdfColor", "PdfException", "PdfFont", "PdfFontCollection", "PdfFontFace", "PdfFontFamily", "PdfFontNotFoundException", "PdfFormatException", "PdfImage",
-        "PdfImageOptions", "PdfNotSupportedException", "PdfOpenOptions", "PdfPasswordException", "PdfPen", "PdfRect", "PdfSize", "PdfSkippedFontFile", "PdfUnit", "Gs1Content", "PdfWarning",
+        "PdfImageOptions", "PdfImportOptions", "PdfNotSupportedException", "PdfOpenOptions", "PdfPasswordException", "PdfPen", "PdfRect", "PdfSize", "PdfSkippedFontFile", "PdfUnit", "Gs1Content", "PdfWarning",
         // A file that has tags of its own gives no tree to change: asking for it is refused, or it is one of PdfDocument.Structure, which counts.
         "PdfStructureTree", "PdfStructureElement",
     ];

@@ -1056,7 +1056,7 @@ public static partial class DamagedFileTests
         Equal("stream", Assert.Throws<ArgumentNullException>(() => doc.Save((Stream)null!)).ParamName);
         Equal("path", Assert.Throws<ArgumentNullException>(() => doc.Save((string)null!)).ParamName);
         Equal("source", Assert.Throws<ArgumentNullException>(() => doc.ImportPages(null!)).ParamName);
-        Equal("documents", Assert.Throws<ArgumentNullException>(() => PdfDocument.Merge(null!)).ParamName);
+        Equal("documents", Assert.Throws<ArgumentNullException>(() => PdfDocument.Merge((PdfDocument[])null!)).ParamName);
         Equal("documents", Assert.Throws<ArgumentNullException>(() => PdfDocument.Merge(doc, null!)).ParamName);
         // A file that is not there is not a damaged file either.
         Assert.Throws<FileNotFoundException>(() => PdfDocument.Open("no-such-file.pdf"));

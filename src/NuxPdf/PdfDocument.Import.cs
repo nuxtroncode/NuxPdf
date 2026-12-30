@@ -1239,6 +1239,9 @@ public sealed partial class PdfDocument
                 // Of what is no stream, a Type 3 font draws with resources.
                 var entry = key == "Resources" && d.ContainsKey("CharProcs") ? WhatIsUsed(given, d) : given;
                 if (key == "Resources" && d.ContainsKey("CharProcs")) Got(_cut, nd);
+                // A place that is given by its name is one of the source: the copy names the place itself (NUXPDF-253).
+                if (_stays is null && (key == "Dest" && d.GetName("Subtype") == "Link" || key == "D" && d.GetName("S") == "GoTo")
+                    && _source.PlaceNamed(given) is { } place) entry = place;
                 if (_stays is null) nd[key] = Copy(entry);
                 else if (WhatDraws(d, key, entry) is { } drawn) nd[key] = drawn;
             }

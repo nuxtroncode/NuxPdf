@@ -114,9 +114,8 @@ public static class ExistingPdfSamples
         section.AddHeading("Changes");
         section.AddParagraph("Chapter 2 was written anew in March 2027.");
 
-        // The new pages come last. ImportPages returns them, for a bookmark for example.
-        var added = pdf.ImportPages(doc.Render());
-        pdf.Outline.Add("Changes", added[0]);
+        // The new pages come last, and the heading becomes the last bookmark.
+        pdf.ImportPages(doc.Render());
 
         pdf.Save("chapters-and-changes.pdf");
         #endregion
@@ -206,30 +205,14 @@ public static class ExistingPdfSamples
         #endregion
     }
 
-    public static void KeepBookmarksWhenMerging()
+    public static void ABookmarkForEachFile()
     {
-        #region Sample: KeepBookmarksWhenMerging
+        #region Sample: ABookmarkForEachFile
         var merged = new PdfDocument();
         foreach (string name in new[] { "chapters.pdf", "a.pdf" })
         {
-            var file = PdfDocument.Open(name);
-            var copies = merged.ImportPages(file);
-            var copyOf = new Dictionary<PdfPage, PdfPage>();
-            for (int i = 0; i < copies.Count; i++) copyOf[file.Pages[i]] = copies[i];
-
-            // A bookmark leads to a page of its own document, so each one is made anew for the copy of its page.
-            void Copy(IEnumerable<PdfOutlineItem> from, ICollection<PdfOutlineItem> to)
-            {
-                foreach (PdfOutlineItem item in from)
-                {
-                    // No page: the target is given by name, or is not in this file. What is beneath it moves up.
-                    if (item.Page is null) { Copy(item.Children, to); continue; }
-                    var copy = new PdfOutlineItem(item.Title, copyOf[item.Page], item.Top) { Expanded = item.Expanded };
-                    to.Add(copy);
-                    Copy(item.Children, copy.Children);
-                }
-            }
-            Copy(file.Outline.Items, merged.Outline.Items);
+            // One bookmark with the name of the file, and those of the file beneath it.
+            merged.ImportPages(PdfDocument.Open(name), new PdfImportOptions { BookmarkTitle = Path.GetFileNameWithoutExtension(name) });
         }
         merged.Save("merged-with-bookmarks.pdf");
         #endregion

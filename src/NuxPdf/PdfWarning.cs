@@ -92,7 +92,7 @@ public enum PdfWarningKind
     /// has a fault, so that the field is left to the viewer (see <see cref="PdfFormField.SetValue"/>).
     /// Or, when pages with layers are imported: the settings that say how layers are shown are damaged, which both
     /// documents list, or not all of them could be carried over, which the document the pages come into lists, also
-    /// when the source was opened with <see cref="PdfOpenOptions.Strict"/>. See <see cref="PdfDocument.ImportPages"/>.
+    /// when the source was opened with <see cref="PdfOpenOptions.Strict"/>. See <see cref="PdfDocument.ImportPages(PdfDocument, int, int)"/>.
     /// Or one entry of a dictionary could not be read and was left out, so that the other entries are not lost with it;
     /// where that entry is one that changes what a page, the catalog, the form or a form field shows or holds, the warning is an <see cref="EntryLost"/> instead.
     /// Or the list of an object stream gives one place for a group of pages and for another object, and the
@@ -188,7 +188,7 @@ public enum PdfWarningKind
     MissingCharacter,
     /// <summary>
     /// Pages were imported from a document that has files attached to it as a whole, and the files stayed behind:
-    /// <see cref="PdfDocument.ImportPages"/> and <see cref="PdfDocument.Merge"/> copy pages. The warning is in the
+    /// <see cref="PdfDocument.ImportPages(PdfDocument, int, int)"/> and <see cref="PdfDocument.Merge(PdfDocument[])"/> copy pages. The warning is in the
     /// document that received the pages, once for each document they came from, and says how many files there are.
     /// To keep them, open the file that has them and import the pages of the others into it. It is not about damage,
     /// so a document opened with <see cref="PdfOpenOptions.Strict"/> lists it too.
@@ -271,7 +271,7 @@ public enum PdfWarningKind
     /// <summary>
     /// <see cref="PdfGraphics.DrawPage(PdfPage, double, double, double, double)"/> drew a page without something that a
     /// viewer shows on it: a stamp, a comment or a shape, or a form field that shows a value. They lie on top of a page and are no part
-    /// of its content. <see cref="PdfForm.Flatten"/> makes the fields part of it, and <see cref="PdfDocument.ImportPages"/> copies
+    /// of its content. <see cref="PdfForm.Flatten"/> makes the fields part of it, and <see cref="PdfDocument.ImportPages(PdfDocument, int, int)"/> copies
     /// a page with all of them. Listed once for each document that pages come from, in the document that is drawn on,
     /// and not for links, whose frame is not drawn either, or for anything that is hidden. It is no damage of a file, so a document opened with
     /// <see cref="PdfOpenOptions.Strict"/> lists it too.

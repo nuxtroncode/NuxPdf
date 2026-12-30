@@ -218,7 +218,7 @@ public sealed class PdfPage
     /// gives a name that is free to the next object it draws, and a name you took out is free.</para>
     /// <para>Asking for the dictionary of a page of a file tells NuxPdf that the page may be changed, as drawing on
     /// the page, linking from or to it and setting its size or rotation do. From then on each
-    /// <see cref="PdfDocument.ImportPages"/> from that file reads all its pages again, see there.</para>
+    /// <see cref="PdfDocument.ImportPages(PdfDocument, int, int)"/> from that file reads all its pages again, see there.</para>
     /// </remarks>
     [Experimental(LowLevel.Id, Message = LowLevel.Message)]
     public PdfDictionary Dictionary { get { Document.HandsOut(); Document.Touch(); return Dict; } }
@@ -724,6 +724,9 @@ public sealed class PdfPage
     internal bool Imported => From is not null;
     /// <summary>The document it was imported from, or null.</summary>
     internal PdfDocument? From { get; init; }
+
+    /// <summary>What a viewer shows as its number, where the document has labels that came with imported pages: see <see cref="PdfDocument.PageLabel"/>.</summary>
+    internal PdfDocument.PageLabel? Label;
 
     /// <summary>For the sheet that an SVG picture is drawn on, which is no page: the page that shows the picture first. Null for a page.</summary>
     internal PdfPage? DrawnFor { get; init; }

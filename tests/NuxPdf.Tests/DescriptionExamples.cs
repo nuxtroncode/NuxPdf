@@ -59,6 +59,17 @@ public static class DescriptionExamples
         #endregion
     }
 
+    public static void ImportPagesWithOptions()
+    {
+        #region Example
+        // using NuxPdf;
+        var merged = new PdfDocument();
+        merged.ImportPages(PdfDocument.Open("a.pdf"), new PdfImportOptions { BookmarkTitle = "Contract" });
+        merged.ImportPages(PdfDocument.Open("b.pdf"), new PdfImportOptions { BookmarkTitle = "Terms" });
+        merged.Save("merged.pdf");
+        #endregion
+    }
+
     public static void Encrypt()
     {
         #region Example

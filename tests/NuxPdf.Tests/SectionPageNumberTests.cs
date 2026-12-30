@@ -381,14 +381,15 @@ public static class SectionPageNumberTests
     }
 
     [Fact]
-    public static void MergingKeepsThePrintedNumbersAndLeavesTheLabelsBehind()
+    public static void MergingKeepsThePrintedNumbersAndTheLabels()
     {
         var doc = NewDocument();
         Add(doc, 1, 2);
         Add(doc, 1, 1);
         var merged = PdfDocument.Merge(doc.Render(), doc.Render());
         Equal("1of2 2of2 1of1 1of2 2of2 1of1", Marked(merged));
-        Equal("", LabelsOf(merged));
+        // A viewer shows each page the number that is printed on it, as in the parts (NUXPDF-253).
+        Equal("0: 1, 2: 1, 3: 1, 5: 1", LabelsOf(merged));
     }
 
     /// <summary>Several hundred letters in one file, each with its count in the text and in the footer.</summary>

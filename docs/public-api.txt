@@ -670,11 +670,13 @@ NuxPdf.PdfDocument.Catalog: PdfDictionary { get; } [Experimental NUXPDF001]
 NuxPdf.PdfDocument.CompressObjects: bool { get; set; }
 NuxPdf.PdfDocument.Dispose(): void
 NuxPdf.PdfDocument.Form: PdfForm? { get; }
+NuxPdf.PdfDocument.ImportPages(PdfDocument source, PdfImportOptions options, int start = 0, int count = -1): IReadOnlyList<PdfPage>
 NuxPdf.PdfDocument.ImportPages(PdfDocument source, int start = 0, int count = -1): IReadOnlyList<PdfPage>
 NuxPdf.PdfDocument.Info: PdfDocumentInfo { get; }
 NuxPdf.PdfDocument.InsertPage(int index, PageSize size): PdfPage
 NuxPdf.PdfDocument.Language: string? { get; set; }
 NuxPdf.PdfDocument.MaxImageResolution: double? { get; set; }
+NuxPdf.PdfDocument.Merge(PdfImportOptions options, params PdfDocument[] documents): static PdfDocument
 NuxPdf.PdfDocument.Merge(params PdfDocument[] documents): static PdfDocument
 NuxPdf.PdfDocument.MovePage(int from, int to): void
 NuxPdf.PdfDocument.Open(Stream stream, PdfOpenOptions options): static PdfDocument
@@ -869,6 +871,10 @@ NuxPdf.PdfImageOptions.MaxDecodedSize: long { get; init; }
 NuxPdf.PdfImageOptions.MaxPixels: long { get; init; }
 NuxPdf.PdfImageOptions.new()
 NuxPdf.PdfImageOptions: sealed class, in NuxPdf
+NuxPdf.PdfImportOptions.BookmarkTitle: string? { get; init; }
+NuxPdf.PdfImportOptions.Bookmarks: bool { get; init; }
+NuxPdf.PdfImportOptions.new()
+NuxPdf.PdfImportOptions: sealed class, in NuxPdf
 NuxPdf.PdfNotSupportedException.new(string message)
 NuxPdf.PdfNotSupportedException.new(string message, Exception inner)
 NuxPdf.PdfNotSupportedException: sealed class : PdfException, ISerializable, in NuxPdf

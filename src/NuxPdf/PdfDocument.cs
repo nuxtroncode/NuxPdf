@@ -72,7 +72,7 @@ public sealed partial class PdfDocument : IDisposable
     /// <summary>
     /// The pages in their order, the first at index 0. The list always shows the pages as they are now and cannot be
     /// changed itself: use <see cref="AddPage()"/>, <see cref="InsertPage"/>, <see cref="RemovePage"/>,
-    /// <see cref="MovePage"/> and <see cref="ImportPages"/>.
+    /// <see cref="MovePage"/> and <see cref="ImportPages(PdfDocument, int, int)"/>.
     /// </summary>
     public IReadOnlyList<PdfPage> Pages => _pagesView ??= new PageView(_pages);
 
@@ -701,7 +701,7 @@ public sealed partial class PdfDocument : IDisposable
     /// </para>
     /// <para>
     /// <b>Imported pages.</b> A warning is listed for the document that was being read when the damage was
-    /// found. What <see cref="ImportPages"/> and <see cref="Merge"/> find while they read the pages of a
+    /// found. What <see cref="ImportPages(PdfDocument, int, int)"/> and <see cref="Merge(PdfDocument[])"/> find while they read the pages of a
     /// damaged file is listed for that file, the source: read its list after the import, it is not copied.
     /// What is found on such a page later, once it is a page of this document, is listed here: when the
     /// page is drawn on and its content turns out to be damaged, for one. The message of such a warning
@@ -802,8 +802,8 @@ public sealed partial class PdfDocument : IDisposable
     /// something is listed that is no bookmark. The bookmarks are saved put right. A file that was opened with
     /// <see cref="PdfOpenOptions.Strict"/> has its bookmarks read by <c>Open</c>, which refuses the file if they
     /// need repair.</para>
-    /// <para><see cref="ImportPages"/> and <see cref="Merge"/> do not copy bookmarks. A bookmark leads to a page
-    /// of its own document, so the bookmarks of a source are made anew, with the copies of its pages.</para>
+    /// <para><see cref="ImportPages(PdfDocument, int, int)"/> and <see cref="Merge(PdfDocument[])"/> bring the bookmarks of the source along, unless
+    /// <see cref="PdfImportOptions.Bookmarks"/> is false. A bookmark leads to a page of its own document: for one of your own, give the copy of the page.</para>
     /// </remarks>
     /// <exception cref="PdfFormatException">The document was opened with <see cref="PdfOpenOptions.Strict"/>, /Outlines of the catalog was replaced since, and what it names now needs repair.</exception>
     /// <exception cref="PdfNotSupportedException">A bookmark of the file is kept in a way NuxPdf cannot read, such as a packing it does not have.</exception>
@@ -1438,8 +1438,8 @@ public sealed partial class PdfDocument : IDisposable
     /// made next. So when the pages of a document are imported a second time in one call, the links of the second
     /// copies stay among the second copies. When the first page is imported twice and then the second page
     /// twice, in a call each, the link to the first page on the first copy of the second page leads to the second
-    /// copy of the first page, which was made last. Named destinations are not copied: a link that gives its
-    /// target by name keeps the name and leads nowhere in this document.</para>
+    /// copy of the first page, which was made last. A link that gives its target by name leads to the page itself in the
+    /// copy, also when two sources use the same name. The names are not copied: a link from another file to one of them leads nowhere.</para>
     /// <para>Layers (optional content) that the pages name come along, hidden or shown as they are when the source is
     /// opened, printed or exported. Each has a copy of its own here, also beside one of the same name. Layers that
     /// the pages do not name stay behind. The other sets of layer settings a file may have (<c>/Configs</c>) are not
@@ -1458,9 +1458,13 @@ public sealed partial class PdfDocument : IDisposable
     /// are saved with the glyphs that these pages show.</para>
     /// <para>Tags are not copied: the pages come without them, and so does what is on them, such as links and form fields. The
     /// tags of this document stay those of its own pages.</para>
-    /// <para>Bookmarks are not copied, and those of this document stay as they are. To keep the bookmarks of the
-    /// source, add them to <see cref="Outline"/> with the copies of their pages, which are returned here in the
-    /// order of the pages of the source.</para>
+    /// <para>Bookmarks that lead to the pages come along and follow those of this document. One whose page does not come stays behind,
+    /// and those beneath it move up. A bookmark without a page comes with one beneath it, and one that opens a web address or another
+    /// file when all pages come in one call. Scripts behind a bookmark never come. <see cref="PdfImportOptions"/> puts the bookmarks of the source
+    /// beneath one with a title you give, or leaves them out. When the pages of a source come in several calls and nothing else in between, its bookmarks stay one tree.</para>
+    /// <para>Page labels, the numbers such as "iv" that a viewer shows for the pages, come along: each page keeps the one it had. A page of a document
+    /// without labels has its place there as its label. When no document has labels, none are made. Once labels came, they
+    /// also stay with their pages when pages are moved or removed.</para>
     /// <para>Files that are attached to the source as a whole are not copied: <see cref="Warnings"/> of this document
     /// says so, once for each source and with their number
     /// (<see cref="PdfWarningKind.AttachmentsNotImported"/>). To keep them, open the file that has them and import the
@@ -1505,7 +1509,7 @@ public sealed partial class PdfDocument : IDisposable
     /// <param name="count">Number of pages, or -1 for all remaining pages.</param>
     /// <exception cref="ArgumentNullException">The source is null.</exception>
     /// <exception cref="PdfFormatException">
-    /// The source was opened with <see cref="PdfOpenOptions.Strict"/> and what its pages need is damaged. The
+    /// The source was opened with <see cref="PdfOpenOptions.Strict"/> and what its pages need is damaged, or its bookmarks or page labels are. No page has come then. The
     /// objects of a file are read when they are first needed, which for many of them is now. Without Strict
     /// the damage is added to the <see cref="Warnings"/> of the source. A page keeps the mode of the file it
     /// came from: damage that is found on it later, in this document, is thrown here if the source was opened
@@ -1534,9 +1538,34 @@ public sealed partial class PdfDocument : IDisposable
     /// merged.Save("merged.pdf");
     /// </code>
     /// </example>
-    public IReadOnlyList<PdfPage> ImportPages(PdfDocument source, int start = 0, int count = -1)
+    public IReadOnlyList<PdfPage> ImportPages(PdfDocument source, int start = 0, int count = -1) => ImportPages(source, PdfImportOptions.Default, start, count);
+
+    /// <summary>The same as <see cref="ImportPages(PdfDocument, int, int)"/>, which describes it, with a say in what comes along with the pages.</summary>
+    /// <param name="source">Document to copy from; it is not modified.</param>
+    /// <param name="options">What comes along, such as a bookmark for the source.</param>
+    /// <param name="start">Zero-based index of the first page.</param>
+    /// <param name="count">Number of pages, or -1 for all remaining pages.</param>
+    /// <returns>The copies, in the order of the pages of the source.</returns>
+    /// <exception cref="ArgumentNullException">The source or the options are null.</exception>
+    /// <exception cref="ArgumentException">The source is this document.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The source does not have these pages.</exception>
+    /// <exception cref="PdfFormatException">The source is damaged: see <see cref="ImportPages(PdfDocument, int, int)"/>.</exception>
+    /// <exception cref="PdfNotSupportedException">A stream that the pages need cannot be read.</exception>
+    /// <exception cref="PdfPasswordException">The source was opened from a protected file without its owner password.</exception>
+    /// <exception cref="InvalidOperationException">Something the pages need cannot be copied: see <see cref="ImportPages(PdfDocument, int, int)"/>.</exception>
+    /// <example>
+    /// <code>
+    /// // using NuxPdf;
+    /// var merged = new PdfDocument();
+    /// merged.ImportPages(PdfDocument.Open("a.pdf"), new PdfImportOptions { BookmarkTitle = "Contract" });
+    /// merged.ImportPages(PdfDocument.Open("b.pdf"), new PdfImportOptions { BookmarkTitle = "Terms" });
+    /// merged.Save("merged.pdf");
+    /// </code>
+    /// </example>
+    public IReadOnlyList<PdfPage> ImportPages(PdfDocument source, PdfImportOptions options, int start = 0, int count = -1)
     {
         ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(options);
         if (ReferenceEquals(source, this)) throw new ArgumentException($"A document cannot import its own pages. To copy a page, open what {nameof(ToArray)}() gives as a second document and import from that one.", nameof(source));
         // The source too: its fonts are finished, and its objects are read.
         using var turn = TakeTurn();
@@ -1561,51 +1590,67 @@ public sealed partial class PdfDocument : IDisposable
         // What was said of a field that went with its page goes first: the request to draw the fields is not carried on for it.
         try { source.FollowRemovedPages(); }
         catch (PdfFormatException) { }
+        // What describes the pages is read before one of them comes: a source in strict mode refuses it here.
+        var comes = source.ReadWhatDescribes(options);
         source.SettleLocksIfNeeded();
         if (!_importers.TryGetValue(source, out var importer)) _importers[source] = importer = new Importer(source, this);
         // The objects of an opened file are read on demand, so damage in what the pages need is found here. The
         // reader reports it as a warning of the source, or throws PdfFormatException for a source that was
         // opened strict. Nothing is caught: any other exception is a defect of this library.
-        var added = importer.Import(source._pages.GetRange(start, count));
+        var from = source._pages.GetRange(start, count);
+        var added = importer.Import(from);
         _pages.AddRange(added);
         foreach (var page in added) _pageOf[page.Dict] = page;
+        importer.BringWhatDescribes(from, start, added, comes, options);
         if (added.Count > 0) importer.TellOfAttachments(_pages.Count - added.Count + 1);
         return added;
     }
 
     /// <summary>
-    /// Concatenates documents into a new one. See <see cref="ImportPages"/> for what comes along with the pages. A
+    /// Concatenates documents into a new one. See <see cref="ImportPages(PdfDocument, int, int)"/> for what comes along with the pages. A
     /// document that is given twice is there twice, and each copy has form fields of its own. Of no documents, or of
     /// documents without pages, it makes one without pages, which cannot be saved until a page is added.
     /// </summary>
     /// <remarks>
     /// Files that are attached to the documents are not copied: <see cref="Warnings"/> of the new document says so for
-    /// each document that has some. To keep those of one document, open it and call <see cref="ImportPages"/> on it
+    /// each document that has some. To keep those of one document, open it and call <see cref="ImportPages(PdfDocument, int, int)"/> on it
     /// with the others.
     /// The new document is saved as PDF/A where all of the documents are to be, at the same level (<see cref="PdfA"/>): a document that was opened is not.
     /// The new document has no protection. When pages of a protected file come along, saving it throws
     /// <see cref="InvalidOperationException"/> until <see cref="PdfSecurity.Encrypt"/> or
-    /// <see cref="PdfSecurity.RemoveEncryption"/> is called on it: see <see cref="ImportPages"/>.
+    /// <see cref="PdfSecurity.RemoveEncryption"/> is called on it: see <see cref="ImportPages(PdfDocument, int, int)"/>.
     /// </remarks>
     /// <exception cref="ArgumentNullException">The list, or a document in it, is null.</exception>
-    /// <exception cref="PdfFormatException">A document is damaged where its pages are read: see <see cref="ImportPages"/>.</exception>
-    /// <exception cref="PdfNotSupportedException">A stream that the pages need cannot be read: see <see cref="ImportPages"/>.</exception>
+    /// <exception cref="PdfFormatException">A document is damaged where its pages are read: see <see cref="ImportPages(PdfDocument, int, int)"/>.</exception>
+    /// <exception cref="PdfNotSupportedException">A stream that the pages need cannot be read: see <see cref="ImportPages(PdfDocument, int, int)"/>.</exception>
     /// <exception cref="PdfPasswordException">
-    /// A document was opened from a protected file without its owner password: see <see cref="ImportPages"/>.
+    /// A document was opened from a protected file without its owner password: see <see cref="ImportPages(PdfDocument, int, int)"/>.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// The pages of a document need a dictionary or an array that holds itself or a value that is inside 200 or more of
-    /// them: see <see cref="ImportPages"/>.
+    /// them: see <see cref="ImportPages(PdfDocument, int, int)"/>.
     /// </exception>
-    public static PdfDocument Merge(params PdfDocument[] documents)
+    public static PdfDocument Merge(params PdfDocument[] documents) => Merge(PdfImportOptions.Default, documents);
+
+    /// <summary>The same as <see cref="Merge(PdfDocument[])"/>, which describes it, with a say in what comes along with the pages.</summary>
+    /// <param name="options">What comes along. It holds for each of the documents.</param>
+    /// <param name="documents">The documents, in the order in which their pages are to stand.</param>
+    /// <returns>A new document with the pages of all.</returns>
+    /// <exception cref="ArgumentNullException">The options, the list, or a document in it, are null.</exception>
+    /// <exception cref="PdfFormatException">A document is damaged where its pages are read: see <see cref="ImportPages(PdfDocument, int, int)"/>.</exception>
+    /// <exception cref="PdfNotSupportedException">A stream that the pages need cannot be read.</exception>
+    /// <exception cref="PdfPasswordException">A document was opened from a protected file without its owner password.</exception>
+    /// <exception cref="InvalidOperationException">Something the pages need cannot be copied: see <see cref="ImportPages(PdfDocument, int, int)"/>.</exception>
+    public static PdfDocument Merge(PdfImportOptions options, params PdfDocument[] documents)
     {
+        ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(documents);
         for (int i = 0; i < documents.Length; i++)
             if (documents[i] is null)
                 throw new ArgumentNullException(nameof(documents), string.Create(System.Globalization.CultureInfo.InvariantCulture,
                     $"{nameof(documents)}[{i}] is null: every document to merge has to be given."));
         var result = new PdfDocument();
-        foreach (var d in documents) result.ImportPages(d);
+        foreach (var d in documents) result.ImportPages(d, options);
         if (documents.Length > 0 && documents.All(d => d.PdfA == documents[0].PdfA)) result.PdfA = documents[0].PdfA;
         if (documents.Length > 0 && documents.All(d => d.PdfUA == documents[0].PdfUA)) result.PdfUA = documents[0].PdfUA;
         if (documents.Length > 0 && documents.All(d => d.MaxImageResolution == documents[0].MaxImageResolution)) result.MaxImageResolution = documents[0].MaxImageResolution;
@@ -1956,7 +2001,7 @@ public sealed partial class PdfDocument : IDisposable
     /// second reading of its file that a document keeps which was opened without its owner password and saved more
     /// than once (see <see cref="PdfSecurity"/>): a save after the call reads the file anew, and decides as before.
     /// That a document can still be used is on purpose: a document whose pages
-    /// were taken into another one, with <see cref="ImportPages"/> or <see cref="Merge(PdfDocument[])"/>, is still
+    /// were taken into another one, with <see cref="ImportPages(PdfDocument, int, int)"/> or <see cref="Merge(PdfDocument[])"/>, is still
     /// read when that other document is saved, and may have been disposed by then.
     /// <para>A stream that the document was opened from or saved to is not closed by this call: it is the caller's.</para>
     /// <para>A project that turns on the analyzer rule CA2000 is told to dispose each document, and <c>using var</c>
@@ -1985,7 +2030,7 @@ public sealed partial class PdfDocument : IDisposable
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Pages of a protected file were imported into it, and nothing says how it is to be protected: see
-    /// <see cref="ImportPages"/>. Nothing is written; call <see cref="PdfSecurity.Encrypt"/> or
+    /// <see cref="ImportPages(PdfDocument, int, int)"/>. Nothing is written; call <see cref="PdfSecurity.Encrypt"/> or
     /// <see cref="PdfSecurity.RemoveEncryption"/> first. Or <see cref="Reproducible"/> is on and the document would be
     /// saved protected: nothing is written. Or <see cref="PdfA"/> is set and something is in the way: the message names all of it, and
     /// nothing is written. Or the document has no pages, which no PDF file may be without: nothing is
@@ -2173,6 +2218,7 @@ public sealed partial class PdfDocument : IDisposable
             WriteMetadata();
             _structure?.Build(this);
             Outline.Build();
+            WritePageLabels();
             // After the two above, so that the tags and bookmarks they have just built are covered as well.
             if (_removedPages.Count > 0) CountAnnotations();
             FollowRemovedPages();

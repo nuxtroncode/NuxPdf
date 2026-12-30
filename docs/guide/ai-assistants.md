@@ -185,7 +185,7 @@ merged.Language = "en-US";
 merged.Save("board-papers.pdf");
 ```
 
-`PdfDocument.Merge(first, second)` does the same for whole documents. Imported pages lose their tags and their bookmarks.
+`PdfDocument.Merge(first, second)` does the same for whole documents. Imported pages keep their bookmarks and lose their tags.
 
 ### 5. A picture and a font of your own
 
