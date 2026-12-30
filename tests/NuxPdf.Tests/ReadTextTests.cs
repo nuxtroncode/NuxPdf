@@ -127,6 +127,95 @@ public static class ReadTextTests
         Equal(string.Join('\n', left.Zip(right, (one, other) => one + " " + other)), read.Text);
     }
 
+    /// <summary>Headers, footers and what form fields show are not in the tags. A short last page can have more of them than of its own text.</summary>
+    [Theory]
+    [InlineData("Ltd")]
+    [InlineData("Example Ltd, 1 Example Street, Example Town, telephone 01632 960000")]
+    public static void AShortPageIsReadInTheOrderOfItsTags(string header)
+    {
+        var doc = new Document { Title = "Bill", Language = "en-GB" };
+        var section = doc.AddSection();
+        section.Header.AddParagraph(header);
+        section.Footer.AddParagraph(header);
+        var boxes = section.AddSideBySide();
+        // The smaller letters of the second box stand higher.
+        boxes.AddBox().AddHeading("Invoice");
+        boxes.AddBox().AddParagraph("No. 1");
+        Equal($"{header}\nInvoice\nNo. 1\n{header}", Read(doc).Text);
+    }
+
+    /// <summary>The dots of a table of contents are no part of the tags either, and stand in the line that they fill, whether they are more than the text or not.</summary>
+    [Fact]
+    public static void TheDotsOfATableOfContentsStayInTheirLines()
+    {
+        foreach (string more in new[] { "", string.Join(' ', Enumerable.Repeat("Text of the first part.", 40)) })
+        {
+            var doc = new Document { Title = "Report", Language = "en-GB" };
+            var section = doc.AddSection();
+            section.AddTableOfContents();
+            if (more.Length > 0) section.AddParagraph(more);
+            section.AddPageBreak();
+            section.AddHeading("Bread");
+            section.AddHeading("Tea and milk");
+            var lines = Read(doc).Lines.Select(line => line.Text).ToList();
+            foreach (string heading in new[] { "Bread", "Tea and milk" })
+                True(lines.Exists(line => line.StartsWith(heading + " ...", StringComparison.Ordinal) && line.EndsWith(". 2", StringComparison.Ordinal)), string.Join('|', lines));
+        }
+    }
+
+    [Fact]
+    public static void WhatFormFieldsShowIsNotCountedAgainstTheTags()
+    {
+        var doc = new Document { Title = "Form", Language = "en-GB" };
+        var section = doc.AddSection();
+        var boxes = section.AddSideBySide();
+        boxes.AddBox().AddHeading("Form");
+        boxes.AddBox().AddParagraph("No. 1");
+        section.AddTextField("name", "Name").Value = "Somebody with a name that is longer than all of the rest";
+        string text = Read(doc).Text;
+        True(text.StartsWith("Form\nNo. 1\nName", StringComparison.Ordinal), text);
+        True(text.Contains("longer than all"), text);
+    }
+
+    /// <summary>Tags that have little of a page do not put it in order, and tags for nothing on it are none.</summary>
+    [Fact]
+    public static void TagsThatLeaveOutMostOfThePageAreNotFollowed()
+    {
+        static string Text(string first, string second)
+        {
+            byte[] file = RawPdf.Build("/Root 1 0 R",
+            [
+                "<</Type /Catalog /Pages 2 0 R /MarkInfo <</Marked true>> /StructTreeRoot 6 0 R>>", "<</Type /Pages /Kids [3 0 R] /Count 1>>",
+                "<</Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Contents 4 0 R /Resources <</Font <</F 5 0 R>>>> /StructParents 0>>",
+                RawPdf.Stream("", System.Text.Encoding.Latin1.GetBytes($"{first} BT /F 12 Tf 72 700 Td (Above) Tj ET EMC {second} BT /F 12 Tf 72 600 Td (Beneath) Tj ET EMC")),
+                "<</Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding>>",
+                "<</Type /StructTreeRoot /K [<</S /P /Pg 3 0 R /K 1>> <</S /P /Pg 3 0 R /K 0>>]>>",
+            ]);
+            return PdfDocument.Open(file).Pages[0].ReadText().Text;
+        }
+        Equal("Beneath\nAbove", Text("/P <</MCID 0>> BDC", "/P <</MCID 1>> BDC"));
+        Equal("Above\nBeneath", Text("/P <</MCID 0>> BDC", "/Span BMC"));
+        Equal("Above\nBeneath", Text("/Artifact BMC", "/Artifact <</Type /Pagination>> BDC"));
+        Equal("Above\nBeneath", Text("/Artifact BMC", "/P <</MCID 1>> BDC"));
+    }
+
+    /// <summary>A page of another file that lies beneath tagged text is decoration, and keeps its columns.</summary>
+    [Fact]
+    public static void ColumnsBesideTheTagsStayColumns()
+    {
+        string[] left = [.. Enumerable.Range(1, 8).Select(i => $"The left column has line {i} here")], right = [.. Enumerable.Range(1, 8).Select(i => $"The right column has line {i} here")];
+        string columns = string.Concat(new[] { (left, 72), (right, 320) }.SelectMany(one => one.Item1.Select((line, i) => $"BT /F 12 Tf {one.Item2} {600 - 15 * i} Td ({line}) Tj ET ")));
+        byte[] file = RawPdf.Build("/Root 1 0 R",
+        [
+            "<</Type /Catalog /Pages 2 0 R /MarkInfo <</Marked true>> /StructTreeRoot 6 0 R>>", "<</Type /Pages /Kids [3 0 R] /Count 1>>",
+            "<</Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Contents 4 0 R /Resources <</Font <</F 5 0 R>>>> /StructParents 0>>",
+            RawPdf.Stream("", System.Text.Encoding.Latin1.GetBytes($"/Artifact BMC {columns} EMC /P <</MCID 0>> BDC BT /F 12 Tf 72 700 Td (Above) Tj ET EMC /P <</MCID 1>> BDC BT /F 12 Tf 72 300 Td (Beneath) Tj ET EMC")),
+            "<</Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding>>",
+            "<</Type /StructTreeRoot /K [<</S /P /Pg 3 0 R /K 0>> <</S /P /Pg 3 0 R /K 1>>]>>",
+        ]);
+        Equal(string.Join('\n', ["Above", .. left, .. right, "Beneath"]), PdfDocument.Open(file).Pages[0].ReadText().Text);
+    }
+
     [Fact]
     public static void TurnedTextComesAfterTheRestAndIsReadWhole()
     {

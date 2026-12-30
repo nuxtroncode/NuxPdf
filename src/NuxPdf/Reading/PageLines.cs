@@ -22,6 +22,8 @@ internal static class PageLines
         public int Before = -1;
         public IEnumerable<ShownLetter> All() { for (int i = From; i < From + Letters; i++) yield return Of[i]; }
         public int Mark, Order, Count;
+        // How many of its characters the tags have no part in.
+        public int Beside;
         public bool IsRight;
     }
 
@@ -104,7 +106,7 @@ internal static class PageLines
             while (last >= first && string.IsNullOrWhiteSpace(letters[last].Text)) last--;
             if (first > last) return;
             double u0 = double.MaxValue, u1 = double.MinValue;
-            int count = 0;
+            int count = 0, beside = 0;
             bool right = false;
             var hash = new HashCode();
             for (int i = first; i <= last; i++)
@@ -113,10 +115,11 @@ internal static class PageLines
                 double a = one.X * cos + one.Y * sin, b = one.EndX * cos + one.EndY * sin;
                 (u0, u1) = (Math.Min(u0, Math.Min(a, b)), Math.Max(u1, Math.Max(a, b)));
                 count += one.Text.Length;
+                if (one.IsBeside) beside += one.Text.Length;
                 right |= IsRightToLeft(one);
                 hash.Add(one.Text);
             }
-            var chunk = new Chunk { Of = letters, From = first, Letters = last - first + 1, U0 = u0, U1 = u1, V = v, Size = size, Mark = mark, Order = letters[first].Order, Count = count, IsRight = right };
+            var chunk = new Chunk { Of = letters, From = first, Letters = last - first + 1, U0 = u0, U1 = u1, V = v, Size = size, Mark = mark, Order = letters[first].Order, Count = count, Beside = beside, IsRight = right };
             // Bold text and shadows that are made by drawing the same twice, a little beside.
             int key = hash.ToHashCode();
             if (known.TryGetValue(key, out int same))
@@ -163,7 +166,10 @@ internal static class PageLines
         var lines = new List<Line>();
         // A page can have spaces only.
         if (chunks.Count == 0) return lines;
-        if (tagOrder is null || chunks.Sum(one => tagOrder.ContainsKey(one.Mark) ? one.Count : 0) * 2 < chunks.Sum(one => one.Count)) { Region(chunks, lines, 0, work); return lines; }
+        // Tags that leave out most of what they should have tell little. Headers, footers and what form fields show are not among them in any file, and can be more than the rest of a short page.
+        int inTags = tagOrder is null ? 0 : chunks.Sum(one => tagOrder.ContainsKey(one.Mark) ? one.Count : 0);
+        int missing = tagOrder is null ? 0 : chunks.Sum(one => tagOrder.ContainsKey(one.Mark) ? 0 : one.Count - one.Beside);
+        if (tagOrder is null || inTags == 0 || inTags < missing) { Region(chunks, lines, 0, work); return lines; }
         var tagged = chunks.Where(one => tagOrder.ContainsKey(one.Mark)).OrderBy(one => tagOrder[one.Mark]).ThenBy(one => one.Order);
         // A page in a script from right to left has lines of numbers alone, which run so too: a row of a table. Elsewhere on a page with such letters, what follows stands close.
         int fromRight = chunks.Sum(one => one.IsRight ? one.Count : 0);
@@ -180,16 +186,38 @@ internal static class PageLines
         if ((long)others.Count * (lines.Count + others.Count) > 20_000_000) { lines.AddRange(others); return lines; }
         work.Take((long)others.Count * (lines.Count + others.Count));
         double lowest = lines.Max(line => line.V);
+        // What comes before the first line, and after each. These have their order already, columns too, so that they are compared with the lines of the tags only.
+        var after = new List<Line>?[lines.Count + 1];
+        int place = -1;
         foreach (var other in others)
         {
             // What a form field shows belongs to the words before it.
             var beside = lines.Where(line => line.U1 <= other.U0 + other.Size * 0.5 && Math.Abs(line.V - other.V) <= SameLine * Math.Min(line.Size, other.Size)).MaxBy(line => line.U1);
             if (beside is not null && other.U0 - beside.U1 < 10 * other.Size) { other.Chunks.ForEach(beside.Add); continue; }
+            // What stands in a gap of a line belongs to it: the dots between a heading and its page in a table of contents, which are decoration.
+            var around = lines.Find(line => line.U0 <= other.U0 && line.U1 >= other.U1 && Math.Abs(line.V - other.V) <= SameLine * Math.Min(line.Size, other.Size) && HasRoom(line, other, work));
+            if (around is not null) { other.Chunks.ForEach(around.Add); continue; }
             int above = other.V > lowest ? lines.Count - 1 : lines.FindLastIndex(line => line.V <= other.V && line.U0 < other.U1 && line.U1 > other.U0);
-            if (above < 0 && other.V <= lowest) above = -1;
-            lines.Insert(above + 1, other);
+            // Beneath nothing: with the one before it, such as the left one of two columns.
+            if (above < 0) above = place;
+            place = above;
+            (after[above + 1] ??= []).Add(other);
         }
-        return lines;
+        var all = new List<Line>(lines.Count + others.Count);
+        for (int i = 0; i < after.Length; i++)
+        {
+            if (i > 0) all.Add(lines[i - 1]);
+            if (after[i] is { } its) all.AddRange(its);
+        }
+        return all;
+    }
+
+    // Whether all of the other text stands in gaps of the line.
+    private static bool HasRoom(Line line, Line other, ReadingWork work)
+    {
+        if (line.Chunks.Count > 200 || other.Chunks.Count > 200) return false;
+        work.Take(line.Chunks.Count * other.Chunks.Count);
+        return !line.Chunks.Exists(one => other.Chunks.Exists(its => Math.Min(one.U1, its.U1) - Math.Max(one.U0, its.U0) > 0.1 * other.Size));
     }
 
     private static void Region(List<Chunk> chunks, List<Line> to, int depth, ReadingWork work)

@@ -22,6 +22,8 @@ internal struct ShownLetter
     public int Order;
     /// <summary>The file says that it draws this from the left although it is read from the right (/ReversedChars).</summary>
     public bool IsReversed;
+    /// <summary>It is none of what the tags of the page tell: decoration by what the file says (/Artifact), such as a header, or what an annotation shows.</summary>
+    public bool IsBeside;
 }
 
 /// <summary>Goes through what a page shows and collects its letters, as a viewer would draw them.</summary>
@@ -62,7 +64,7 @@ internal sealed class ShownLetters
     private long _kept, _characters;
     // How often text was shown, also where nobody sees it, and the fonts that are missing.
     private long _codes;
-    private bool _isMadeHere;
+    private bool _isMadeHere, _isBeside;
     private readonly HashSet<string> _said = [];
     // Around what is drawn in marked content that has a text of its own.
     private PdfRect? _drawn;
@@ -95,7 +97,9 @@ internal sealed class ShownLetters
         double sx = toWidth / (right - left), sy = toHeight / (top - bottom);
         var state = new State { A = matrix[0], B = matrix[1], C = matrix[2], D = matrix[3], E = matrix[4], F = matrix[5], Scale = 1 };
         Multiply(ref state, sx, 0, 0, sy, toLeft - left * sx, toBottom - bottom * sy);
-        Form(form, resources, state, marks: false);
+        _isBeside = true;
+        try { Form(form, resources, state, marks: false); }
+        finally { _isBeside = false; }
     }
 
     private static double[] Matrix(PdfDictionary form) =>
@@ -126,7 +130,7 @@ internal sealed class ShownLetters
     }
 
     // What stands for the letters of marked content (/ActualText), and where these began.
-    private readonly record struct Marked(int Mark, bool Hidden, string? Actual, int From, long Codes, bool IsReversed);
+    private readonly record struct Marked(int Mark, bool Hidden, string? Actual, int From, long Codes, bool IsReversed, bool IsBeside);
 
     private void Run(IEnumerable<byte[]> content, PdfDictionary? resources, State state, bool marks)
     {
@@ -151,6 +155,7 @@ internal sealed class ShownLetters
             }
             mark = was.Mark;
             isReversed = was.IsReversed;
+            _isBeside = was.IsBeside;
         }
         void Show(ReadOnlySpan<byte> shown)
         {
@@ -187,6 +192,7 @@ internal sealed class ShownLetters
                         one.Size = height;
                         one.Mark = mark;
                         one.IsReversed = isReversed;
+                        one.IsBeside = _isBeside;
                         one.Order = Letters.Count;
                         Letters.Add(one);
                     }
@@ -301,7 +307,7 @@ internal sealed class ShownLetters
                         }
                         break;
                     case 'B' | 'I' << 8: Picture(state); i = AfterImage(d, i); break;
-                    case 'B' | 'M' << 8 | 'C' << 16: if (marked.Count >= MostMarked) deeper++; else { marked.Push(new(mark, false, null, 0, 0, isReversed)); isReversed |= Name(1) == "ReversedChars"; } break;
+                    case 'B' | 'M' << 8 | 'C' << 16: if (marked.Count >= MostMarked) deeper++; else { marked.Push(new(mark, false, null, 0, 0, isReversed, _isBeside)); isReversed |= Name(1) == "ReversedChars"; _isBeside |= Name(1) == "Artifact"; } break;
                     case 'B' | 'D' << 8 | 'C' << 16:
                     {
                         if (marked.Count >= MostMarked) { deeper++; break; }
@@ -314,8 +320,9 @@ internal sealed class ShownLetters
                         }
                         bool hides = Name(2) == "OC" && IsHidden(layer);
                         string? actual = given?.GetText("ActualText");
-                        marked.Push(new(mark, hides, actual, Letters.Count, _codes, isReversed));
+                        marked.Push(new(mark, hides, actual, Letters.Count, _codes, isReversed, _isBeside));
                         isReversed |= Name(2) == "ReversedChars";
+                        _isBeside |= Name(2) == "Artifact";
                         if (hides) hidden++;
                         if (actual is not null) { if (inActual == 0) _drawn = null; inActual++; Work(4L * actual.Length); }
                         if (marks && given?.Get("MCID") is PdfNumber number) mark = number.AsInt;
@@ -398,7 +405,7 @@ internal sealed class ShownLetters
         double x = Math.Max(0, on.X), y = Math.Max(0, on.Y), right = Math.Min(_width, on.Right), bottom = Math.Min(_height, on.Bottom);
         if (right < x || bottom < y || bottom - y < 0.01 && right - x < 0.01) return;
         if (Letters.Count >= MostLetters) throw _work.TooMuch();
-        Letters.Add(new ShownLetter { Text = "", X = x, Y = bottom, EndX = right, EndY = bottom, NextX = right, NextY = bottom, Size = Math.Max(bottom - y, 1), Area = new PdfRect(x, y, right - x, bottom - y), Mark = mark, Order = Letters.Count });
+        Letters.Add(new ShownLetter { Text = "", X = x, Y = bottom, EndX = right, EndY = bottom, NextX = right, NextY = bottom, Size = Math.Max(bottom - y, 1), Area = new PdfRect(x, y, right - x, bottom - y), Mark = mark, Order = Letters.Count, IsBeside = _isBeside });
     }
 
     // The letters from one place on are these: one each where there are as many, and else shared out among them.
