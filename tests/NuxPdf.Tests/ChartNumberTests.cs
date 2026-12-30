@@ -24,6 +24,15 @@ public static class ChartNumberTests
     /// <summary>What a table is given to write.</summary>
     private static string[] Plain(IEnumerable<object> values, string? format, string language) => [.. values.Select(value => ((IFormattable)value).ToString(format, CultureInfo.GetCultureInfo(language)))];
 
+    /// <summary>The same in a description, whose words are English: in English form, but with the money of the language (NUXPDF-276).</summary>
+    private static string[] Spoken(IEnumerable<object> values, string? format, string language)
+    {
+        var (english, money) = ((CultureInfo)CultureInfo.GetCultureInfo("en-US").Clone(), CultureInfo.GetCultureInfo(language).NumberFormat);
+        if (!language.StartsWith("en", StringComparison.Ordinal)) (english.NumberFormat.CurrencySymbol, english.NumberFormat.CurrencyDecimalDigits) = (money.CurrencySymbol, money.CurrencyDecimalDigits);
+        else english = CultureInfo.GetCultureInfo(language);
+        return [.. values.Select(value => ((IFormattable)value).ToString(format, english))];
+    }
+
     /// <summary>The texts of the page and the description, which an RTF file has too.</summary>
     private static (List<string> Page, string Says) Show(Chart chart, string? format, string language)
     {
@@ -83,7 +92,7 @@ public static class ChartNumberTests
     public static void BarsLinesAndPiesWriteANumberAsATableDoes() => InAll(232, (random, format, language, type, what) =>
     {
         var (all, _) = Amounts(random, type, below: true);
-        string[] cells = Table(all, format, language), plain = Plain(all, format, language);
+        string[] cells = Table(all, format, language), plain = Spoken(all, format, language);
         var bars = Chart.Bar(null, all.Index(), one => "N" + one.Index, one => one.Item);
         bars.Horizontal = random.Next(2) == 0;
         var (page, says) = Show(bars, format, language);
@@ -107,9 +116,9 @@ public static class ChartNumberTests
         pie.Ring = random.Next(2) == 0;
         (page, says) = Show(pie, format, language);
         Has(Table(pie.Ring ? [.. above, sum] : above, format, language), page, "pie " + what);
-        plain = Plain(above, format, language);
+        plain = Spoken(above, format, language);
         for (int n = 0; n < above.Length; n++) True(says.Contains($"N{n}: {plain[n]} ("), says);
-        if (pie.Ring) True(says.EndsWith($"Total: {Plain([sum], format, language)[0]}.", StringComparison.Ordinal), says);
+        if (pie.Ring) True(says.EndsWith($"Total: {Spoken([sum], format, language)[0]}.", StringComparison.Ordinal), says);
     });
 
     private static double ShareOf(object[] values, int i) => Convert.ToDouble(values[i], CultureInfo.InvariantCulture) / values.Sum(v => Convert.ToDouble(v, CultureInfo.InvariantCulture));
@@ -126,7 +135,8 @@ public static class ChartNumberTests
         steps.Horizontal = random.Next(2) == 0;
         var (page, says) = Show(steps, format, language);
         Has([.. Table([.. all, sum], format, language).Select(Signed)], page, "waterfall " + what);
-        string[] plain = [.. Plain([.. all, sum], format, language).Select(Signed)];
+        plus = "+";
+        string[] plain = [.. Spoken([.. all, sum], format, language).Select(Signed)];
         Equal($"Waterfall chart. {Listed(plain[..^1])}; Total: {plain[^1]}.", says);
         // With a total between them that is worked out, and steps after it.
         var between = Chart.Waterfall(null, all.Take(3).Append(null).Concat(all.Skip(3)).Append(null).Index(), one => "N" + one.Index, one => one.Item, one => one.Item is null);
@@ -136,7 +146,7 @@ public static class ChartNumberTests
         var map = Chart.HeatMap(null, all.Index(), one => "N" + one.Index, _ => "Row", one => one.Item);
         (page, says) = Show(map, format, language);
         Has(Table(all, format, language), page, "heat map " + what);
-        Equal($"Heat map. {string.Join("; ", Plain(all, format, language).Select((text, n) => $"Row, N{n}: {text}"))}.", says);
+        Equal($"Heat map. {string.Join("; ", Spoken(all, format, language).Select((text, n) => $"Row, N{n}: {text}"))}.", says);
 
         // A share that is given as one, and what a screen reader is told of a value and its goal.
         object share = type switch { 0 => random.Next(20, 980) / 1000m, 1 => random.Next(20, 980) / 1000.0, 2 => random.Next(20, 980) / 1000f, _ => 1 };

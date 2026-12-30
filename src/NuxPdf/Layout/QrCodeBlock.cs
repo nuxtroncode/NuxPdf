@@ -90,7 +90,7 @@ public sealed class QrCodeBlock : Block
     internal QrCode Code { get; private set; }
     /// <summary>The light border, in squares of the code.</summary>
     internal int Border => QuietZone ? QrCode.QuietZone : 0;
-    internal string Description => string.IsNullOrWhiteSpace(AltText) ? "QR code: " + CodeSize.Shown(Text, 100) : AltText;
+    internal string DescriptionIn(string? language) => string.IsNullOrWhiteSpace(AltText) ? OwnWords.For(language).QrCode + ": " + CodeSize.Shown(Text, 100) : AltText;
 
     /// <summary>The width and the height the code is shown at where there is room for the given width.</summary>
     internal double SizeIn(double available) => Math.Min(Width ?? (Code.Size + 2 * Border) * CodeSize.QrModule, available);

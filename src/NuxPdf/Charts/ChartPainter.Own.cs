@@ -35,10 +35,10 @@ internal sealed partial class ChartPainter
     private string DescribeOwn()
     {
         if (_chart.Kind == ChartKind.Progress) return ProgressWords();
-        var says = new StringBuilder(_chart.Kind switch { ChartKind.Gantt => "Gantt chart", ChartKind.HeatMap => "Heat map", _ => "Waterfall chart" });
+        var says = new StringBuilder(_chart.Kind switch { ChartKind.Gantt => _words.Gantt, ChartKind.HeatMap => _words.HeatMap, _ => _words.Waterfall });
         if (!string.IsNullOrWhiteSpace(_chart.Title)) says.Append(": ").Append(_chart.Title.Trim().TrimEnd('.'));
         says.Append(". ");
-        return says.Append(OwnEmpty ? _chart.EmptyText : _chart.Kind switch { ChartKind.Gantt => GanttWords(), ChartKind.HeatMap => HeatWords(), _ => WaterfallWords() }).Append('.').ToString();
+        return says.Append(OwnEmpty ? EmptyText : _chart.Kind switch { ChartKind.Gantt => GanttWords(), ChartKind.HeatMap => HeatWords(), _ => WaterfallWords() }).Append('.').ToString();
     }
 
     /// <summary>The form in which a date is read aloud: with its year, as who listens to one has not heard that of the first.</summary>

@@ -806,16 +806,20 @@ internal sealed class ChartFragment : PictureFragment
     public override void Draw(PdfGraphics g, double x, double y, RenderContext? rc)
     {
         // What a part shows is known when no more is taken from it.
-        if (Divided && Tag != null) Tag.AltText = Block.DescriptionIn(Area);
+        if (Divided && Tag != null) (Tag.AltText, Tag.Language) = (Block.DescriptionIn(Area), Block.MarkedIn(Area.Language));
         base.Draw(g, x, y, rc);
     }
 
     protected override void Show(PdfGraphics g, double x, double y, RenderContext? rc)
     {
+        // The language of the tag is that of its description. The names and numbers in the drawing are in that of the document.
+        string? spoken = g.IsTagged && Tag?.Language != null && !string.IsNullOrWhiteSpace(Area.Language) ? Area.Language : null;
+        if (spoken != null) g.BeginLanguage(spoken);
         g.Save();
         g.Translate(x, y);
         string? message = Block.Draw(g, Area with { Height = H });
         g.Restore();
+        if (spoken != null) g.EndLanguage();
         if (message != null) rc?.Warn(LayoutWarningKind.ChartIncomplete, Block, page => $"Page {page}: {message}");
     }
 }
@@ -2929,7 +2933,7 @@ internal static partial class LayoutEngine
             case QrCodeBlock qr:
             {
                 double size = FittingCode(qr.SizeIn(width), qr.MakesRoom, out bool shrunk, out bool noRoom);
-                return Picture(new QrCodeFragment { Block = qr, NoRoom = noRoom, Shrunk = shrunk, W = size, H = size }, qr.Alignment, qr.SpaceBefore, qr.SpaceAfter, qr.Description);
+                return Picture(new QrCodeFragment { Block = qr, NoRoom = noRoom, Shrunk = shrunk, W = size, H = size }, qr.Alignment, qr.SpaceBefore, qr.SpaceAfter, qr.DescriptionIn(ctx.Document?.Language), CodeWords(qr.AltText));
             }
             case DataMatrixBlock dm:
             {
@@ -2942,7 +2946,7 @@ internal static partial class LayoutEngine
                 // Lower bars are read as well as high ones, and narrower ones are not: only its height gives way.
                 var (w, h) = bar.SizeIn(width);
                 h = FittingCode(h, bar.MakesRoom, out bool shrunk, out bool noRoom);
-                return Picture(new BarcodeFragment { Block = bar, NoRoom = noRoom, Font = bar.ShowText ? (style with { Bold = false, Italic = false, Shift = 0, Extras = null }).ToFont() : null, Shrunk = shrunk, W = w, H = h }, bar.Alignment, bar.SpaceBefore, bar.SpaceAfter, bar.Description);
+                return Picture(new BarcodeFragment { Block = bar, NoRoom = noRoom, Font = bar.ShowText ? (style with { Bold = false, Italic = false, Shift = 0, Extras = null }).ToFont() : null, Shrunk = shrunk, W = w, H = h }, bar.Alignment, bar.SpaceBefore, bar.SpaceAfter, bar.DescriptionIn(ctx.Document?.Language), CodeWords(bar.AltText));
             }
             case Chart chart:
             {
@@ -2950,10 +2954,13 @@ internal static partial class LayoutEngine
                 if (!ctx.InFurniture && !ctx.InCell && chart.GoesOver(area, ctx.ImageRoom, ctx.ImageAbove) is { } over)
                     return Picture(new ChartFragment { Block = chart, Area = over, Divided = true, SplitEagerly = true, W = area.Width, H = chart.HeightIn(area) }, chart.Alignment, chart.SpaceBefore, chart.SpaceAfter, parent is null ? null : "");
                 double h = FittingHeight(chart.HeightIn(area), chart.MakesRoom, out bool shrunk);
-                return Picture(new ChartFragment { Block = chart, Area = area, Shrunk = shrunk, W = area.Width, H = h }, chart.Alignment, chart.SpaceBefore, chart.SpaceAfter, parent is null ? null : chart.DescriptionIn(area));
+                return Picture(new ChartFragment { Block = chart, Area = area, Shrunk = shrunk, W = area.Width, H = h }, chart.Alignment, chart.SpaceBefore, chart.SpaceAfter, parent is null ? null : chart.DescriptionIn(area), chart.MarkedIn(area.Language));
             }
             default: throw new NotSupportedException($"Unknown block type {block.GetType().Name}.");
         }
+
+        // The language of the word "Barcode" or "QR code" in a description that was not set, where it is not that of the document.
+        string? CodeWords(string? altText) => string.IsNullOrWhiteSpace(altText) ? OwnWords.MarkIn(ctx.Document?.Language) : null;
 
         // The height that a picture of this height has where it is.
         double FittingHeight(double height, bool makesRoom, out bool shrunk)
@@ -2978,7 +2985,7 @@ internal static partial class LayoutEngine
             return ctx.ImageRoom;
         }
 
-        List<Fragment> Picture(PictureFragment picture, TextAlignment alignment, double before, double after, string? altText)
+        List<Fragment> Picture(PictureFragment picture, TextAlignment alignment, double before, double after, string? altText, string? spokenIn = null)
         {
             picture.X = alignment switch { TextAlignment.Center => (width - picture.W) / 2, TextAlignment.Right => width - picture.W, _ => 0 };
             (picture.TopSpace, picture.Height, picture.TrailingSpace) = (before, picture.H + after, after);
@@ -2986,6 +2993,7 @@ internal static partial class LayoutEngine
             {
                 picture.Tag = parent.AddChild("Figure");
                 picture.Tag.AltText = altText;
+                if (spokenIn != null) picture.Tag.Language = spokenIn;
             }
             return [picture];
         }

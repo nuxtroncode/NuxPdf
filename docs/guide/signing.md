@@ -51,7 +51,7 @@ File.WriteAllBytes("agreement.pdf", signer.Sign(doc.Render().ToArray()));
 - **Sign last.** A signature is over the bytes of the finished file. Saving a signed file with NuxPdf breaks it, and
   `pdf.Warnings` then says `SignatureBroken`.
 - `Sign` also takes two paths: `signer.Sign("contract.pdf", "contract-signed.pdf")`.
-- The box shows "Signed by" with the name on the certificate, the date and time of the computer, and the reason if there is one, each on a line of its own.
+- The box shows "Signed by" with the name on the certificate, the date and time of the computer, and the reason if there is one, each on a line of its own. The words "Signed by" are English in every document.
   The text is black Arimo, 12 points or as much smaller as it needs to fit, down to 4. A thin gray line goes round the box, and
   the page shows through it. `Draw` replaces all of it, the line too, with what you draw, a picture for one.
 - What the box shows proves nothing: whether the signature is valid, a viewer says beside the page.

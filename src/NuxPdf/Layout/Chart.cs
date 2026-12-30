@@ -111,17 +111,17 @@ public abstract partial class Chart : Block
     }
     private (double From, double To)? _valueRange;
 
-    /// <summary>What stands in a chart without values: "No data" unless it is set. Change it in a document that is not in English.</summary>
+    /// <summary>What stands in a chart without values: "No data". It is English in every document: set it in one that is not in English.</summary>
     /// <exception cref="ArgumentNullException">The value is null.</exception>
-    public string EmptyText { get => _emptyText; set => _emptyText = value ?? throw new ArgumentNullException(nameof(value)); }
-    private string _emptyText = "No data";
+    public string EmptyText { get => OwnEmptyText ?? OwnWords.English.NoData; set => OwnEmptyText = value ?? throw new ArgumentNullException(nameof(value)); }
+    internal string? OwnEmptyText { get; private set; }
     /// <summary>
-    /// The name of the last slice of a pie with more than six: the five largest stay, and this one holds the others that are above 0, "Other (3)". It is "Other"
-    /// unless it is set. Change it in a document that is not in English.
+    /// The name of the last slice of a pie with more than six: the five largest stay, and this one holds the others that are above 0, "Other (3)".
+    /// It is English in every document: set it in one that is not in English.
     /// </summary>
     /// <exception cref="ArgumentNullException">The value is null.</exception>
-    public string OtherText { get => _otherText; set => _otherText = value ?? throw new ArgumentNullException(nameof(value)); }
-    private string _otherText = "Other";
+    public string OtherText { get => OwnOtherText ?? OwnWords.English.Other; set => OwnOtherText = value ?? throw new ArgumentNullException(nameof(value)); }
+    internal string? OwnOtherText { get; private set; }
 
     /// <summary>How wide the chart is in points. When null it is as wide as the room. It is made narrower where the cell, the frame or the page has less room.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is below 0 or not a number.</exception>
@@ -141,8 +141,8 @@ public abstract partial class Chart : Block
     internal override bool MakesRoom => Height is null;
     /// <summary>
     /// What screen readers read aloud, and what an RTF file has in place of the chart. When null or blank, that is the kind of chart, its title and
-    /// its values, or of more than 40 values the first, the last, the lowest and the highest. Its first words are English, "Bar chart": set it, in the
-    /// language of the document, in one that is not. A progress bar has no words: "86% (172 / 200)". Each part of a chart that goes over
+    /// its values, or of more than 40 values the first, the last, the lowest and the highest. Its first words, "Bar chart", are
+    /// English. In a document that is not, the description is marked as English, so that a screen reader takes that voice, and has its numbers and dates in English form: better set it there, in the language of the document. A progress bar has no words: "86% (172 / 200)". Each part of a chart that goes over
     /// several pages says which rows it has, also after a text that was set.
     /// </summary>
     public string? AltText { get; set; }
@@ -217,8 +217,10 @@ public abstract partial class Chart : Block
         new(Math.Max(0, Math.Min(Width ?? available, available)), double.PositiveInfinity, style.Font, style.Size, style.Color, language);
     internal double HeightIn(ChartArea area) => Height ?? new ChartPainter(this, area, null).NaturalHeight();
     /// <summary>What screen readers are told of the chart, or of the part of it that the area is for.</summary>
-    internal string DescriptionIn(ChartArea area) => string.IsNullOrWhiteSpace(AltText) ? new ChartPainter(this, area, null).Describe()
+    internal string DescriptionIn(ChartArea area) => string.IsNullOrWhiteSpace(AltText) ? new ChartPainter(this, area, null, inEnglish: MarkedIn(area.Language) != null).Describe()
         : area.IsPart ? $"{AltText} ({new ChartPainter(this, area, null).PartNames})" : AltText;
+    /// <summary>The language of that description where it is not the one of the document. A progress bar has no words, and a description that was set is in the language of its document.</summary>
+    internal string? MarkedIn(string? language) => Kind == ChartKind.Progress || !string.IsNullOrWhiteSpace(AltText) ? null : OwnWords.MarkIn(language);
     /// <summary>Draws the chart with its top-left corner at 0, 0, and says what is not shown in it, or null when all is.</summary>
     internal string? Draw(PdfGraphics g, ChartArea area) => new ChartPainter(this, area, g).Draw();
 }

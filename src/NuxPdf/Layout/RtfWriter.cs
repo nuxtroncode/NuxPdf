@@ -387,7 +387,7 @@ internal sealed class RtfWriter
         // RTF has no drawing that every word processor shows: what a screen reader says of a chart, all its values where they are few, stands in its place.
         if (blocks.Any(static block => block is Chart))
             blocks = [.. blocks.Select(block => block is Chart chart
-                ? new Paragraph(chart.DescriptionIn(chart.AreaIn(width, style, _doc.Language))) { SpaceBefore = chart.SpaceBefore, SpaceAfter = chart.SpaceAfter } : block)];
+                ? new Paragraph(chart.DescriptionIn(chart.AreaIn(width, style, _doc.Language))) { Language = chart.MarkedIn(_doc.Language), SpaceBefore = chart.SpaceBefore, SpaceAfter = chart.SpaceAfter } : block)];
         // Neither has it one for the shapes of an SVG picture. One without a description is decoration, and says nothing.
         if (blocks.Any(static block => block is ImageBlock { Image.Vector: not null }))
             blocks = [.. blocks.Select(block => block is ImageBlock { Image.Vector: not null } picture

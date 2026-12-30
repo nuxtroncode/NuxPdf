@@ -422,7 +422,8 @@ All of them are optional, and set on what the call returns: `var chart = section
 | `Width`, `Height`, `Alignment`, `SpaceBefore`, `SpaceAfter`, `AltText` | As for an image. Without a width a chart is as wide as the room |
 
 **In a document that is not in English** set `doc.Language`, and also `EmptyText`, `OtherText`, `TotalText` and `AltText`: the words "No data", "Other" and "Total", and
-the first words of the description, "Bar chart", are English.
+the first words of the description, "Bar chart", are English. NuxPdf marks such a description as English, so that a screen reader reads it with an English voice, also the names
+in it, and writes its numbers and dates the English way: "59,256" where the chart shows "59.256". A description of your own in `AltText` is read in the language of the document.
 
 ## What screen readers say
 

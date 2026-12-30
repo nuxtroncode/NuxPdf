@@ -19,6 +19,8 @@ internal sealed partial class ChartPainter
     private readonly ChartArea _area;
     private readonly PdfGraphics? _g;
     private readonly CultureInfo _culture, _dateCulture;
+    private readonly OwnWords _words;
+    private readonly bool _inEnglish;
     private readonly PdfFont _text, _bold;
     private readonly double _line, W;
     private readonly List<ChartSeries> _series;
@@ -27,9 +29,15 @@ internal sealed partial class ChartPainter
     private readonly HashSet<string> _cut = [];
     private readonly List<string> _said = [];
 
-    public ChartPainter(Chart chart, ChartArea area, PdfGraphics? g)
+    /// <param name="chart">The chart.</param>
+    /// <param name="area">The room for it, and the language of the document.</param>
+    /// <param name="g">What it is drawn on, if it is drawn.</param>
+    /// <param name="inEnglish">For a description that is marked as English: its numbers and dates are written the English way too, or an English voice would read "59.256" as a little more than 59.</param>
+    public ChartPainter(Chart chart, ChartArea area, PdfGraphics? g, bool inEnglish = false)
     {
+        _words = OwnWords.For(area.Language);
         (_chart, _area, _g, W, _culture) = (chart, area, g, area.Width, Specific(chart.Culture ?? CultureOf(area.Language)));
+        if (inEnglish && _culture.TwoLetterISOLanguageName is not ("en" or "iv")) (_culture, _inEnglish) = (English(_culture), true);
         // As the text of a paragraph, with the fonts of the family for the characters it lacks.
         PdfFont Font(double size, bool bold) => new ResolvedStyle(area.Font, size, area.TextColor, bold, false, false).ToFont();
         _text = Font(Math.Clamp(area.FontSize * 0.82, 6, 11), false);
@@ -37,7 +45,7 @@ internal sealed partial class ChartPainter
         _line = _text.Size * 1.25;
         (_series, _count) = (chart.Series, chart.Labels.Count);
         _labels = ChartLabels.OnOneClock(chart.Labels);
-        _dateCulture = area.Rows?.DateCulture ?? ChartLabels.CultureFor(InRows ? RowDates() : _labels, _culture);
+        _dateCulture = (_inEnglish ? null : area.Rows?.DateCulture) ?? ChartLabels.CultureFor(InRows ? RowDates() : _labels, _culture);
         if (chart.Kind == ChartKind.Waterfall) (_series, _count) = ([Steps()], _names!.Length);
     }
 
@@ -56,6 +64,14 @@ internal sealed partial class ChartPainter
         return CultureInfo.InvariantCulture;
     }
 
+    /// <summary>English, with the money of another culture: 1.200 € are €1,200 and not $1,200.</summary>
+    private static CultureInfo English(CultureInfo other)
+    {
+        var its = (CultureInfo)CultureOf("en-US").Clone();
+        (its.NumberFormat.CurrencySymbol, its.NumberFormat.CurrencyDecimalDigits) = (other.NumberFormat.CurrencySymbol, other.NumberFormat.CurrencyDecimalDigits);
+        return its;
+    }
+
     /// <summary>The usual country of a language that was given without one: "de" alone has no currency. Not as the computer is set up.</summary>
     private static CultureInfo Specific(CultureInfo culture)
     {
@@ -64,6 +80,7 @@ internal sealed partial class ChartPainter
         catch (CultureNotFoundException) { return culture; }
     }
 
+    private string EmptyText => _chart.OwnEmptyText ?? _words.NoData;
     private bool Empty => !_series.Concat(Over).Any(s => s.Values.Any(v => !double.IsNaN(v)));
     private PdfColor Color(int i) => _chart.Colors is { } own ? own[i % own.Count] : Palette[i % Palette.Length];
     /// <summary>In less room than this no text can be read: only the bars, the line or the pie are drawn.</summary>
@@ -198,7 +215,7 @@ internal sealed partial class ChartPainter
     private void NoData(double y, double H, bool bare)
     {
         _g!.DrawRectangle(new PdfPen(Grid, 0.75), null, 0.5, y, W - 1, Math.Max(1, H - y - 1));
-        if (!bare) Put(Wrap(_chart.EmptyText, _text, W - 8, 1).FirstOrDefault() ?? "", W / 2, y + (H - y) / 2, Muted, 0.5);
+        if (!bare) Put(Wrap(EmptyText, _text, W - 8, 1).FirstOrDefault() ?? "", W / 2, y + (H - y) / 2, Muted, 0.5);
     }
 
     /// <summary>What is not shown in the chart, or null when all is.</summary>

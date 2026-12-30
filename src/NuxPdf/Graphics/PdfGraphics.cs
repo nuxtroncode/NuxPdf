@@ -209,6 +209,15 @@ public sealed class PdfGraphics : IDisposable
         BeginMarkedContent(element);
     }
 
+    /// <summary>Within the content of an element: what is drawn until <see cref="EndLanguage"/> is in another language than the element says of itself.</summary>
+    internal void BeginLanguage(string language)
+    {
+        _sb.Append("/Span <</Lang <FEFF");
+        foreach (char c in language) _sb.Append(((int)c).ToString("X4", System.Globalization.CultureInfo.InvariantCulture));
+        _sb.Append(">>> BDC\n");
+    }
+    internal void EndLanguage() => Op("EMC");
+
     /// <summary>Whether what is drawn now belongs to a structure element.</summary>
     internal bool IsTagged => _openTag != null;
 
