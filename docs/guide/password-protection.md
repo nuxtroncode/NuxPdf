@@ -140,6 +140,8 @@ the same permissions, the same kind of encryption. The owner password still open
   that permits none of `Modify`, `Assemble`, `Annotate` and `FillForms` is not saved at all.
 - The comparison reads the file a second time, so such a save takes longer and needs more memory. A file that permits
   `Modify`, `Assemble` and `Annotate` is saved without it.
+- Pages copied out into a document of their own do not take the permissions along: with `CopyContent` alone, the new document has no protection
+  and can be changed. Permissions are a request to programs. What nobody may see or change needs a password for opening, or a signature.
 - One permission does not stand for another: `Modify` alone allows neither comments nor other pages. The PDF standard can be read
   in more than one way there, and NuxPdf takes the stricter.
 - Pages that bring more than themselves, such as form fields, tags or layers, change the rest of the document too, and take `Modify` as well.
