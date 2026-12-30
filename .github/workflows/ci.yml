@@ -1,18 +1,22 @@
 name: CI
 # Where these steps run, and docs/working-agreement.md, "CI", says why:
-#   - a pull request, every merge (the push to main) and every release: on Linux, where the independent
-#     checkers are, and on Windows;
+#   - a pull request and every merge (the push to main): on Linux, where the independent checkers are, and on
+#     Windows;
 #   - started by hand: on Windows alone, for a branch that needs every random document there before its merge.
 #     gh workflow run ci.yml --ref <branch> -f full=true
+#   - a release: the job of the packages alone, on Linux. The run after the merge has run every test on the same
+#     commit, and release.yml goes no further unless that run succeeded (tools/ci-passed.sh).
 #
 # On each system several jobs run side by side, and each builds for itself: that takes about a minute, and
 # waiting for one build and fetching it would take as long.
-#   - random, files, rest: each runs its part of the tests. tools/TestParts/Parts.cs has the parts, and every
+#   - random, files, guide, rest: each runs its part of the tests. tools/TestParts/Parts.cs has the parts, and every
 #     job first checks that each test is in exactly one of them;
 #   - packages, on Linux: the samples, the validators, the packages and the release tools.
 #   - aot, on Linux: a program that is compiled with Native AOT and run (tools/AotCheck).
-# NuxPdf has a build for .NET 10 and one for .NET 11. Every run tests the first in all its parts. A pull request tests
-# the second with the largest part, rest, on Linux; every other run with all parts, on each of its systems.
+# NuxPdf has a build for .NET 10 and one for .NET 11. Every run with tests takes the first in all its parts. A pull
+# request tests the second with guide and rest on Linux, which have most of the test classes; every other run with all
+# parts, on each of its systems.
+# A full run is 19 jobs before the last one, and GitHub runs 20 at once for us: one more part would make some wait.
 # "All checks" ("All checks on Windows" for a run started by hand) is green only when every one of them is. It is
 # the one to look at.
 on:
@@ -22,14 +26,14 @@ on:
   workflow_dispatch:
     inputs:
       full:
-        description: Lay out every random document, as a release does. It takes about twice as long.
+        description: Lay out every random document, as the run after a merge does. It takes about twice as long.
         type: boolean
         default: false
-  # The release workflow calls this one, so a release is built, tested and packed by these same steps.
+  # The release workflow calls this one, so a release is built, packed and checked by these same steps.
   workflow_call:
     inputs:
       version:
-        description: The version of the packages, for a release. Empty for every other build.
+        description: The version of the packages, for a release, which runs the job of the packages alone. Empty for every other build.
         type: string
         default: ''
 
@@ -53,7 +57,8 @@ jobs:
         # Windows for a run started by hand, both systems for everything else.
         # tests/NuxPdf.Tests/LongRun.cs checks this line, the parts and the line of NUXPDF_QUICK_RUN.
         os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["windows-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
-        part: [random, files, rest, packages]
+        # A release, which has a version, makes the packages and leaves the tests to the run of main.
+        part: ${{ fromJSON(inputs.version && '["packages"]' || '["random", "files", "guide", "rest", "packages"]') }}
         # The build of NuxPdf that the tests run with, on the .NET it is for.
         framework: [net10.0, net11.0]
         exclude:
@@ -63,7 +68,7 @@ jobs:
           # They hold both builds.
           - part: packages
             framework: net11.0
-          # Of the build for .NET 11, a pull request runs one part on Linux. In any other run these three name nothing.
+          # Of the build for .NET 11, a pull request runs guide and rest on Linux. In any other run these three name nothing.
           - os: windows-latest
             framework: ${{ github.event_name == 'pull_request' && 'net11.0' || 'none' }}
           - part: random
@@ -90,8 +95,8 @@ jobs:
       # The tests that lay out random documents take about four fifths of the suite's time, and what they
       # check does not depend on the system. With this set to 1 they lay out an eighth of the documents
       # (tests/NuxPdf.Tests/LongRun.cs). That is the run of a pull request: the full set has run on the
-      # development machine. The run after a merge and a release are full ones, and so is a run started by
-      # hand with full set to true.
+      # development machine. The run after a merge is a full one, which a release rests on, and so is a run
+      # started by hand with full set to true.
       NUXPDF_QUICK_RUN: ${{ (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && !inputs.full)) && '1' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -131,14 +136,15 @@ jobs:
             echo "NUXPDF_PDFBOX_JAR=$jar"
             echo "NUXPDF_REQUIRE_INDEPENDENT_READER=1"
           } >> "$GITHUB_ENV"
+      # All tests that read codes back are in the part guide (tools/TestParts/Parts.cs).
       - name: Keep ZXing between the runs
-        if: matrix.part == 'rest'
+        if: matrix.part == 'guide'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/zxing
           key: zxing-${{ env.ZXING_VERSION }}-${{ runner.os }}
       - name: Get ZXing, which reads the codes of the tests back
-        if: matrix.part == 'rest'
+        if: matrix.part == 'guide'
         shell: bash
         run: |
           jar="$RUNNER_TEMP/zxing/zxing-core-$ZXING_VERSION.jar"
@@ -151,7 +157,7 @@ jobs:
         # For the PDFs the tests save, and in the job of the packages for the samples.
         run: sudo apt-get update && sudo apt-get install -y qpdf
       - name: Install ZBar and dmtxread, which read the codes of the tests a second time
-        if: runner.os == 'Linux' && matrix.part == 'rest'
+        if: runner.os == 'Linux' && matrix.part == 'guide'
         # Programs that are run and nothing else: no package of NuxPdf holds any of them. dmtxread is for Data Matrix, which ZBar does not know.
         run: sudo apt-get install -y --no-install-recommends zbar-tools dmtx-utils
       - name: Tests
@@ -295,12 +301,14 @@ jobs:
       - name: Test the release tools
         if: matrix.part == 'packages'
         # The rule that turns a tag into a version, the rule that says what main itself was at, the
+        # rule that says whether the CI run of a commit succeeded, the
         # list of changes for a release's notes, what is still to be pushed to nuget.org, the rules
         # of the environment a publish waits in, and the package check and the install check
         # against packages they must refuse.
         run: |
           tools/test-release-version.sh
           tools/test-commit-on-branch.sh
+          tools/test-ci-passed.sh
           tools/test-release-notes.sh
           tools/test-publish-plan.sh
           tools/test-check-environment.sh
@@ -344,7 +352,7 @@ jobs:
     # A program with all five packages in it, compiled with Native AOT and run. The build looks for what would break there
     # in every job (src/Directory.Build.props); this shows that the linked program works, once for each .NET.
     name: Native AOT (Linux, ${{ matrix.framework }})
-    if: github.event_name != 'workflow_dispatch'
+    if: github.event_name != 'workflow_dispatch' && !inputs.version
     strategy:
       fail-fast: false
       matrix:
@@ -389,8 +397,8 @@ jobs:
         # "cancelled" and "skipped" are not green.
         env:
           RESULT: ${{ needs.build.result }}
-          # A run started by hand is on Windows alone and leaves it out.
-          AOT: ${{ github.event_name == 'workflow_dispatch' && 'success' || needs.aot.result }}
+          # A run started by hand is on Windows alone and leaves it out, and a release leaves it to the run of main.
+          AOT: ${{ (github.event_name == 'workflow_dispatch' || inputs.version) && 'success' || needs.aot.result }}
         run: |
           echo "The parts together: $RESULT; Native AOT: $AOT"
           if [ "$RESULT" != "success" ] || [ "$AOT" != "success" ]; then

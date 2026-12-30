@@ -6,7 +6,7 @@ using Xunit;
 /// suite's time, and what they check does not depend on the system. A run that sets
 /// <c>NUXPDF_QUICK_RUN</c> to 1 lays out an eighth of the documents: the run of a pull request, which is
 /// there for clean machines and the independent checkers. They run in full everywhere else: on a developer's
-/// machine, and on both systems after a merge and for a release.
+/// machine, and on both systems after a merge. A release rests on that run (tools/ci-passed.sh).
 /// The workflow sets the variable; docs/working-agreement.md, "CI", says why. The longest of these tests are
 /// divided over the cores, in a full run and in a quick one: see <see cref="SharedDocuments{T}"/>.
 /// </summary>
@@ -62,14 +62,22 @@ public static class LongRunTests
     }
 
     [Fact]
-    public static void AReleaseIsNeverQuick()
+    public static void AReleaseIsBuiltOnlyAfterTheFullRunOfMainSucceededOnItsCommit()
     {
-        // GitHub Actions says what started the run. A release is the push of a tag; nothing that is released
-        // may have skipped a case.
-        Assert.SkipUnless(Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true", "This is not GitHub Actions.");
-        bool tag = Environment.GetEnvironmentVariable("GITHUB_REF_TYPE") == "tag";
-        Assert.SkipUnless(tag, "This run is not a release.");
-        Assert.False(LongRun.Quick, $"{LongRun.QuickVariable} is set in a run that must be a full one.");
+        // A release runs no tests of its own. It asks for the run of main, which TheRunOfAMergeIsNeverQuick sees to, and
+        // builds nothing before the answer. tools/test-ci-passed.sh tests what the script takes for an answer.
+        string release = Workflow("release.yml");
+        string tested = release[release.IndexOf("\n  tested:\n", StringComparison.Ordinal)..release.IndexOf("\n  build:\n", StringComparison.Ordinal)];
+        string build = release[release.IndexOf("\n  build:\n", StringComparison.Ordinal)..release.IndexOf("\n  attest:\n", StringComparison.Ordinal)];
+        Assert.Contains("  RELEASE_BRANCH: main\n", release);
+        Assert.Contains("    permissions:\n      contents: read # for the checkout\n      actions: read # to ask what became of the run\n    steps:\n", tested);
+        Assert.Contains("          if ! tools/ci-passed.sh \"$GITHUB_SHA\" \"$RELEASE_BRANCH\" \"$GITHUB_REPOSITORY\" 2> \"$RUNNER_TEMP/refused\"; then\n", tested);
+        Assert.Contains("            exit 1\n          fi\n", tested);
+        Assert.DoesNotContain(" if:", tested);
+        Assert.Contains("    needs: [version, tested]\n", build);
+        Assert.Contains("    uses: ./.github/workflows/ci.yml\n    with:\n      version: ${{ needs.version.outputs.version }}\n", build);
+        Assert.DoesNotContain(" if:", build);
+        Assert.DoesNotContain("continue-on-error", release);
     }
 
     [Fact]
@@ -87,7 +95,7 @@ public static class LongRunTests
     public static void TheWorkflowSetsTheVariableOnlyForAPullRequestAndARunByHand()
     {
         // The two tests above see only the run they are in. This one reads the line of the workflow that sets the
-        // variable, so that a change which makes the run of a merge, a release or a run by hand that asks
+        // variable, so that a change which makes the run of a merge or a run by hand that asks
         // for every document quick fails in the pull request that makes it.
         Assert.Equal(LongRun.QuickVariable + ": ${{ (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && !inputs.full)) && '1' || '' }}", LineOfTheWorkflow(LongRun.QuickVariable + ":"));
     }
@@ -95,8 +103,8 @@ public static class LongRunTests
     [Fact]
     public static void TheWorkflowRunsOnBothSystemsUnlessItIsStartedByHand()
     {
-        // A run started by hand: Windows. Anything else, which is a pull request, a push to main and the tag of a
-        // release: both. No run sees more than its own systems, so a change to these two lines shows here first.
+        // A run started by hand: Windows. Anything else, which is a pull request and a push to main: both. The one
+        // job of a release is on Linux. No run sees more than its own systems, so a change to these two lines shows here first.
         const string expected = "os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '[\"windows-latest\"]' || '[\"ubuntu-latest\", \"windows-latest\"]') }}";
         Assert.Equal(expected, LineOfTheWorkflow("os:"));
         string workflow = Workflow();
@@ -107,8 +115,10 @@ public static class LongRunTests
     public static void TheWorkflowRunsEachPartOfTheTestsOnceOnEachSystemAndAllOfThemHaveToPass()
     {
         // tools/TestParts sees to it that each test is in one part, and this that each part is run: the parts of
-        // the workflow are those of Parts.cs, and the job of the packages, which Windows is without.
-        Assert.Equal($"part: [{string.Join(", ", Parts.All.Select(part => part.Name))}, packages]", LineOfTheWorkflow("part: ["));
+        // the workflow are those of Parts.cs, and the job of the packages, which Windows is without. Only a release, which
+        // alone has a version, runs that job and no other.
+        string parts = string.Join(", ", Parts.All.Select(part => $"\"{part.Name}\""));
+        Assert.Equal("part: ${{ fromJSON(inputs.version && '[\"packages\"]' || '[" + parts + ", \"packages\"]') }}", LineOfTheWorkflow("part: ${{"));
         string workflow = Workflow();
         Assert.Contains("        exclude:\n          # The packages are made and checked once, where the independent checkers are.\n          - os: windows-latest\n            part: packages\n", workflow);
         Assert.Contains("      - name: Tests\n        if: matrix.part != 'packages'\n", workflow);
@@ -118,7 +128,7 @@ public static class LongRunTests
         Assert.Equal("name: All checks${{ github.event_name == 'workflow_dispatch' && ' on Windows' || '' }}", LineOfTheWorkflow("name: All checks"));
         Assert.Contains("    if: always()\n    needs: [build, aot]\n", workflow);
         Assert.Equal("RESULT: ${{ needs.build.result }}", LineOfTheWorkflow("RESULT:"));
-        Assert.Equal("AOT: ${{ github.event_name == 'workflow_dispatch' && 'success' || needs.aot.result }}", LineOfTheWorkflow("AOT:"));
+        Assert.Equal("AOT: ${{ (github.event_name == 'workflow_dispatch' || inputs.version) && 'success' || needs.aot.result }}", LineOfTheWorkflow("AOT:"));
         Assert.Equal("if [ \"$RESULT\" != \"success\" ] || [ \"$AOT\" != \"success\" ]; then", LineOfTheWorkflow("if [ \"$RESULT\""));
         Assert.DoesNotContain("continue-on-error", workflow);
         // One job makes the package that a release publishes.
@@ -130,13 +140,13 @@ public static class LongRunTests
     public static void TheWorkflowTestsBothBuildsAndLeavesPartsOutOnlyInAPullRequest()
     {
         // The build for .NET 10 is left out nowhere. That for .NET 11 is made and packed in the job of the packages, so
-        // its tests leave that one out; a pull request runs only the rest, on Linux, and every other run all parts.
+        // its tests leave that one out; a pull request runs only guide and rest, on Linux, and every other run all parts.
         const string inAPullRequest = "framework: ${{ github.event_name == 'pull_request' && 'net11.0' || 'none' }}\n";
         string workflow = Workflow();
-        // The second such line, and the second variable, are of the job that compiles with Native AOT: both builds too, in every run but one by hand.
+        // The second such line, and the second variable, are of the job that compiles with Native AOT: both builds too, in every run but one by hand and a release.
         string both = $"framework: [{string.Join(", ", Cli.Frameworks)}]", aot = workflow[workflow.IndexOf("\n  aot:\n", StringComparison.Ordinal)..workflow.IndexOf("\n  all:\n", StringComparison.Ordinal)];
         Assert.Equal([both, both], LinesOfTheWorkflow("framework: ["));
-        Assert.Contains("    if: github.event_name != 'workflow_dispatch'\n", aot);
+        Assert.Contains("    if: github.event_name != 'workflow_dispatch' && !inputs.version\n", aot);
         Assert.Contains("        " + both + "\n", aot);
         Assert.Contains("      TestFramework: ${{ matrix.framework }}\n", aot);
         int from = workflow.IndexOf("        exclude:\n", StringComparison.Ordinal), to = workflow.IndexOf("    runs-on: ${{ matrix.os }}\n", StringComparison.Ordinal);
@@ -159,5 +169,5 @@ public static class LongRunTests
     private static List<string> LinesOfTheWorkflow(string start) =>
         [.. Workflow().Split('\n').Select(line => line.Trim()).Where(line => line.StartsWith(start, StringComparison.Ordinal))];
 
-    private static string Workflow() => File.ReadAllText(Path.Combine(GuideSamples.RepositoryRoot, ".github", "workflows", "ci.yml")).ReplaceLineEndings("\n");
+    private static string Workflow(string file = "ci.yml") => File.ReadAllText(Path.Combine(GuideSamples.RepositoryRoot, ".github", "workflows", file)).ReplaceLineEndings("\n");
 }

@@ -85,8 +85,10 @@ Choosing the version:
 - The commit you release is one that `main` itself was at, and CI is green on it: the commit a
   pull request became when it was merged, not a commit from inside the pull request. The Release
   workflow refuses a tag on any other commit; step 2 says how it tells.
-- CI on `main` runs every test in full, on Linux and on Windows. The release runs all of it again before it
-  makes the draft, so a failure there means deleting the tag, fixing `main` and tagging the new commit.
+- CI on `main` runs every test in full, on Linux and on Windows, and the release does not run them again. So wait until
+  that run is green before you tag: the Release workflow refuses a commit whose run is missing, still going or failed. Look at
+  its warnings too: a test that was only too slow is one, and the full suite on the development machine (the computer you
+  work on) fails for it.
 - The names of public classes, methods and properties have the maintainer's sign-off, as the
   working agreement asks before a release.
 - The README is right for this version, its status line and "Known limits" above all. It is packed in the
@@ -117,7 +119,7 @@ once.
 ## 2. What the Release workflow does
 
 The push starts [release.yml](../.github/workflows/release.yml). Watch it under Actions, or with
-`gh run watch`. It has three jobs:
+`gh run watch`. It does this, one after the other:
 
 1. **Version from the tag.** Its first step turns the tag into the version. A tag that is not a
    version fails here, with a message that says what a release tag looks like. Then it fetches
@@ -141,14 +143,15 @@ The push starts [release.yml](../.github/workflows/release.yml). Watch it under 
    branch, and a tag can be put on any commit. The workflows therefore ask for the branch by the
    full name of its ref, `refs/remotes/origin/main`, for the tag by `refs/tags/v1.2.3`, and for
    the commit by its full id, and each is read as exactly that or not at all.
-2. **Build, test and pack.** This is the CI workflow itself, [ci.yml](../.github/workflows/ci.yml),
-   called with the version: the same build, samples and validators as on every pull
-   request, with every test run in full, on Windows as well as on Linux, with the build for .NET 10 and with the one for
-   .NET 11. It is several jobs side by
-   side, and "All checks" is green only when every one of them passed; without that there is no draft. A test
-   that is only too slow is a warning, as on every run on GitHub: look at the warnings, and at the full
-   suite on the development machine (the computer you work on), which fails for it, before you publish.
-   The job
+2. **Main's CI run.** It asks GitHub whether the CI run of `main` succeeded for exactly the tagged commit
+   ([tools/ci-passed.sh](../tools/ci-passed.sh)). That run took every test in full, on Linux and on Windows, with the build for
+   .NET 10 and with the one for .NET 11, so the tests are not run a second time. Only the run that the push to `main` started
+   counts, of this repository's own [ci.yml](../.github/workflows/ci.yml): the run of a pull request is shorter, and one started by hand is on
+   Windows alone. When it was run again, its latest attempt counts. If there is no such run, if it has not ended or did not
+   succeed, or if GitHub does not answer, the release stops here with a message that says what to do, and nothing has been built.
+3. **Build and pack.** This is the CI workflow itself, [ci.yml](../.github/workflows/ci.yml),
+   called with the version, which makes it run its job for the packages and no other: the same build, samples, validators and checks of the
+   packages as on every pull request. Without a green "All checks" there is no draft. The job
    `packages (ubuntu-latest)` packs the five packages with their symbols packages
    (`.snupkg`) and checks them with [tools/check-packages.sh](../tools/check-packages.sh): each
    of the ten files holds the files of its kind and no other, says about itself what it should
@@ -164,12 +167,12 @@ The push starts [release.yml](../.github/workflows/release.yml). Watch it under 
    [tools/test-installed-languages.sh](../tools/test-installed-languages.sh) with `NuxPdf.Fonts.MoreLanguages`, and writes Georgian, Armenian and Amharic. The job keeps the ten files on the run, as the artifact
    `nuget-package`. It also writes, for each package, the list of what is inside it
    (an SBOM, SPDX 2.3) with [tools/sbom.py](../tools/sbom.py), and keeps the five lists as the artifact `sbom`.
-   And it puts the PDFs that the samples of the guide make into one file, `NuxPdf.1.2.3.examples.zip`, for the website: the artifact `examples`. Nothing is packed a second time. The jobs of the tests build the same commit with
-   the same version, each for itself, and test that; two such builds give the same bytes, as said below.
+   And it puts the PDFs that the samples of the guide make into one file, `NuxPdf.1.2.3.examples.zip`, for the website: the artifact `examples`. Nothing is packed a second time. The run of `main` tested
+   builds of the same commit; they differ from these only in the version, which was `0.0.0-dev` there.
    Then the job **Sign what was built** makes GitHub's build provenance for the ten files, the five lists and the PDFs of the samples
    ([actions/attest](https://github.com/actions/attest)): a signed statement that this workflow, on this tag and commit,
    made files with these checksums. It runs no file of the repository.
-3. **Draft release.** It takes the ten files and the five lists from the run and checks them against the tag once
+4. **Draft release.** It takes the ten files and the five lists from the run and checks them against the tag once
    more: each file holds the package its name says, in the tag's version; `NuxPdf` depends on
    exactly that version of `NuxPdf.Fonts`, and `NuxPdf.Signing`, `NuxPdf.Hyphenation` and `NuxPdf.Fonts.MoreLanguages` on that of `NuxPdf`; the symbols packages are there; and each package
    records the tagged commit, with source links that lead to the files of that commit. This job
@@ -337,7 +340,8 @@ to count (`gh run delete <run id>`), or use the next version number.
 | --- | --- |
 | "The tag must be a version" fails | The tag is not `v` and a version; the message says which rule it breaks. Delete the tag and push a correct one. |
 | "The tagged commit must be on main" fails | `main` itself was never at the tagged commit; the message says which of two cases it is. Either the commit is not in the history of `main` at all: it is on another branch. Or it is in that history and came in with a merge: it is a commit from inside a pull request, and the commit to tag is the one the pull request became on `main`. Delete the tag and tag a commit that `git log --first-parent origin/main` lists. Do delete it: once its commit is merged, a tag left behind is taken for the release before in the notes of the next one. |
-| "Build, test and pack" fails | The tagged commit does not pass CI, or a validator or download failed. Take the release back as above, fix `main`, tag again. |
+| "Every test must have passed on main" fails | The full CI run of `main` for the tagged commit is not known to have succeeded; the message says which case it is. **Still running:** wait until it is green, then choose "Re-run failed jobs" on the release run. The tag can stay. **Failed:** read its log. After a cause outside the repository, run its failed jobs again, and when it is green, those of the release run. Otherwise take the release back as above, fix `main`, and tag the new commit when its run is green. **No run:** if the commit has only just been merged, wait for its run. Otherwise take the release back and tag a commit of `main` whose run is green; a run started by hand does not count. **No answer from GitHub:** run the failed job again later. |
+| "Build and pack" fails | The packages could not be built or do not pass a check, or a validator or download failed. Take the release back as above, fix `main`, tag again. |
 | "Check the packages" or "Check the packages against the tag" fails | The message names the mistake: an id, a version, the dependency, a file or an element that does not belong in a package, a file that is not the one the build made, a missing symbols package or the commit. It is a fault in the build files or the workflow. Take the release back, fix it, tag again. When a package is meant to hold something new, such as one more file, the pull request that adds it also adds it to [tools/PackageCheck/Program.cs](../tools/PackageCheck/Program.cs), which lists what each package may hold, and CI fails until it does. |
 | "Find the tagged commit" fails, in the Release workflow | The tag was deleted, or moved to another commit, while the workflow ran: what was built is no longer what the tag names. Nothing was released. Take the release back as above and tag again. |
 | "Make the draft release" says there is a release already | An earlier run for this tag left its draft behind, or someone made a release with that name. Delete it with the first command above, then run the failed job again. If the release is not a draft, the version is released: use a new version. |
@@ -596,7 +600,7 @@ runner already has: `gh`, `git`, `curl`, `perl`, `unzip` and `dotnet`.
 
 | Action | Version | Commit | Used by |
 | --- | --- | --- | --- |
-| `actions/checkout` | v7.0.1 | `3d3c42e5aac5ba805825da76410c181273ba90b1` | CI; Release: "Version from the tag" and "Draft release"; Publish: "Fetch and check the packages" |
+| `actions/checkout` | v7.0.1 | `3d3c42e5aac5ba805825da76410c181273ba90b1` | CI; Release: "Version from the tag", "Main's CI run" and "Draft release"; Publish: "Fetch and check the packages" |
 | `actions/setup-dotnet` | v6.1.0 | `0f4a354dd5547a28c70b7853dbd95d5b67886e73` | CI |
 | `actions/setup-java` | v6.3.0 | `d1374f8ac74474200d16ef8ecee22c7ae7a51880` | CI |
 | `actions/upload-artifact` | v7.0.2 | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` | CI; Publish: "Fetch and check the packages" |
@@ -604,7 +608,7 @@ runner already has: `gh`, `git`, `curl`, `perl`, `unzip` and `dotnet`.
 | `actions/attest` | v4.2.2 | `1e69f48acb82d1966a394da916b4c1698aa569d6` | Release: "Sign what was built" |
 | `NuGet/login` | v1.2.0 | `8d196754b4036150537f80ac539e15c2f1028841` | Publish: "Publish" |
 
-The Release workflow's "Build, test and pack" is CI itself. The Publish workflow's "Publishing
+The Release workflow's "Build and pack" is CI itself. The Publish workflow's "Publishing
 is switched off" uses no action at all, and "Publish" only the one that signs in. "Publish" is the job
 that holds the identity token; its runner has `dotnet` (11.0.100 on 13 December 2026), which is all a push
 needs. "Draft release" and "Fetch and check the packages" use that `dotnet` too: the package

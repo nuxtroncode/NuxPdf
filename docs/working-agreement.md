@@ -101,17 +101,20 @@ hold up the release.
 
 **The development machine is the computer you work on.**
 
-- **A pull request, a merge and a release each run on Linux and on Windows,** by themselves. These are
+- **A pull request and a merge each run on Linux and on Windows,** by themselves. These are
   clean machines that nobody set up by hand, and Linux is the place where the independent checkers run.
-- **A program is compiled with Native AOT and run,** on Linux, once for each .NET (`tools/AotCheck`): in every run but one
-  that is started by hand.
+- **A release runs no tests again.** The run of the merge has run all of them in full on the same commit. The
+  Release workflow asks for that run first and stops if it did not succeed; then it makes and checks the packages
+  ([releasing.md](releasing.md), step 2).
+- **A program is compiled with Native AOT and run,** on Linux, once for each .NET (`tools/AotCheck`): for a pull request
+  and a merge.
 - **The work of a run is divided over jobs that run side by side,** so that it takes minutes and not
-  a quarter of an hour. Three parts of the tests, `random`, `files` and `rest`, run on each system,
-  and the samples, the validators, the packages and the release tools in a fourth job, `packages`, on
+  half an hour. Four parts of the tests, `random`, `files`, `guide` and `rest`, run on each system,
+  and the samples, the validators, the packages and the release tools in a job of their own, `packages`, on
   Linux. Each job builds for itself.
   - **NuxPdf has a build for .NET 10 and one for .NET 11, and both are tested.** Every run takes all parts with the build for
-    .NET 10. With the build for .NET 11, a pull request takes `rest` on Linux, the part with most of the test classes, in one
-    more job beside the others, so that nobody waits longer. A merge and a release take all parts on both systems, and a run
+    .NET 10. With the build for .NET 11, a pull request takes `guide` and `rest` on Linux, the parts with most of the test classes, in two
+    more jobs beside the others, so that nobody waits longer. A merge takes all parts on both systems, and a run
     started by hand all parts on Windows. Both builds come from the same code: what can differ is .NET.
   - **"All checks" is the one to look at.** It is green when every job of its run is, on both systems,
     and only then: a job that was skipped or cancelled has
@@ -120,12 +123,13 @@ hold up the release.
     class is in it by itself. Each job first compares the parts with xUnit's own list of the tests
     (`tools/TestParts`), and fails when a test is in no part or in two, when a part has no tests, or
     when a class that a part names is gone. When one part has become much longer than the others,
-    classes are moved in `tools/TestParts/Parts.cs`.
+    classes are moved in `tools/TestParts/Parts.cs`. A fifth part would not help: the run of a merge is 19 jobs side by
+    side, and GitHub runs 20 at once. A class that reads barcodes back belongs in `guide`, which has the programs for it.
 - **A test that is only too slow is a warning on GitHub.** Its machines are slow and shared, so a
   time measured there says little. A check of a time calls `TestSupport.InTime`; when that fails on
   GitHub, the check stays green and shows a warning with the name of the test and the times. Every
   other failure is a failure, in the same tests too: a wrong result, too much memory, a crash, a run
-  that hangs. This holds for a release as well.
+  that hangs. A release rests on such a run, so look at its warnings before you tag.
   - **The development machine decides about speed.** There a test that is too slow fails, and nothing
     is merged or released before the full suite is green there.
   - **Somebody looks at a warning before the next group of merges,** by running the test on the
@@ -141,7 +145,7 @@ hold up the release.
   fifths of the suite's time, and what they check does not depend on the system. A pull request's run
   lays out an eighth of the documents (`NUXPDF_QUICK_RUN`, see
   `tests/NuxPdf.Tests/LongRun.cs`). All of them are laid out on the development machine before each
-  merge, and on both systems after it and for a release. `gh workflow run ci.yml --ref <branch>
+  merge, and on both systems after it. `gh workflow run ci.yml --ref <branch>
   -f full=true` lays out all of them on Windows before a merge, for a change that needs it. That run is
   on Windows alone, and its last job is called "All checks on Windows".
 - **Nothing is merged while the last finished run on `main` is red.** It is fixed first.
