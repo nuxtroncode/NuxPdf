@@ -54,7 +54,8 @@ public static class UploadPackage
             package.ImportPages(CoverSheet(upload, i + 1, uploads.Count, file.Pages.Count),
                 new PdfImportOptions { BookmarkTitle = upload.FileName, Bookmarks = false });
             // Copying a page reads what the page names as its content, so
-            // this can refuse an upload too.
+            // this can refuse an upload too. Files that are attached to an
+            // upload stay behind, as AttachedFiles is false: no page shows them.
             Checked(upload, () => package.ImportPages(file, new PdfImportOptions { Bookmarks = false }));
         }
 

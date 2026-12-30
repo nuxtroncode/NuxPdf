@@ -146,6 +146,14 @@ public static class GuideTests
         body.AddPageBreak();
         body.AddHeading("Chapter 2");
         File.WriteAllBytes(Path.Combine(folder, "chapters.pdf"), chapters.Render().ToArray());
+        foreach (string region in new[] { "north", "south" })
+        {
+            var sales = new Document { Title = region };
+            sales.AddSection().AddParagraph(region);
+            var made = sales.Render();
+            made.AttachFile("sales.csv", Encoding.UTF8.GetBytes("region;" + region), "text/csv", PdfAttachmentRelationship.Data);
+            made.Save(Path.Combine(folder, region + ".pdf"));
+        }
         File.WriteAllText(Path.Combine(folder, "members.json"), Members);
         File.WriteAllText(Path.Combine(folder, "upload.pdf"), "This is a text file that somebody named upload.pdf.");
         // A PNG file of a hundred bytes whose header claims 30,000 by 30,000 pixels, and a font with eleven
@@ -1111,6 +1119,14 @@ public static class GuideTests
             Pages(run, "draft-and-b.pdf", 4);
             string first = IndependentReader.Name is null ? "" : IndependentReader.TextOf(run.Bytes("draft-and-b.pdf"), page: 1);
             True(IndependentReader.Name is null || first.Contains("DRAFT") && first.Contains("A, page 2"), "the stamp is on what was the second page: " + first);
+        },
+        ["MergeWithAttachedFiles"] = run =>
+        {
+            var pdf = run.Open("both-regions.pdf");
+            Equal(2, pdf.Pages.Count);
+            var files = pdf.Catalog.GetDict("Names")!.GetDict("EmbeddedFiles")!.GetArray("Names")!;
+            Equal("sales.csv, sales_2.csv", string.Join(", ", files.Items.Select(file => file.Resolve()).OfType<NuxPdf.Objects.PdfDictionary>().Select(file => file.GetText("UF"))));
+            Equal("region;north region;south", string.Join(" ", files.Items.Select(file => file.Resolve()).OfType<NuxPdf.Objects.PdfDictionary>().Select(file => Encoding.UTF8.GetString(((NuxPdf.Objects.PdfStream)file.GetDict("EF")!.Get("F")!).Decode()))));
         },
         ["ABookmarkForEachFile"] = run =>
         {

@@ -24,4 +24,16 @@ public sealed class PdfImportOptions
     /// Whether the bookmarks that lead to the imported pages come along. True by default. Set it to false where the program makes bookmarks of its own for these pages.
     /// </summary>
     public bool Bookmarks { get; init; } = true;
+
+    /// <summary>
+    /// Whether the files that are attached to the source as a whole come along. False by default: they stay behind, and
+    /// <see cref="PdfDocument.Warnings"/> says so with the kind <see cref="PdfWarningKind.AttachmentsNotImported"/>. They come only when all pages of the source are imported in one call.
+    /// </summary>
+    /// <remarks>
+    /// <para>No page shows these files and NuxPdf does not look into them, so a file from somebody you do not know can bring anything along, which you then pass on. Leave this false for uploads.</para>
+    /// <para>A file whose name is taken becomes name_2, as in <c>list_2.csv</c>. Its description, its dates and what kind of file it is come too. What the file is to the document
+    /// comes as well, but for <see cref="PdfAttachmentRelationship.Alternative"/>, which becomes <see cref="PdfAttachmentRelationship.Unspecified"/>: the file does not say the same as a document that has other pages too.</para>
+    /// <para>So merged electronic invoices are no electronic invoice. A document saved as PDF/A-2 takes no such files, and one saved as PDF/A-3 takes any.</para>
+    /// </remarks>
+    public bool AttachedFiles { get; init; }
 }

@@ -61,13 +61,13 @@ public sealed partial class PdfDocument
     }
 
     /// <summary>What describes the pages of a source, read before one of them comes. Null for what stays behind or is not there.</summary>
-    private sealed record Describing(BookmarkList? Bookmarks, Func<int, PageLabel>? Labels, bool Unread);
+    private sealed record Describing(BookmarkList? Bookmarks, Func<int, PageLabel>? Labels, List<AttachedFile>? Files, bool Unread);
 
     /// <summary>
     /// Reads what describes the pages, all of it, so that a source in strict mode refuses the import here and not when half of it is done. In another only
     /// a limit on what the file unpacks to can stop it: the pages then come without the rest.
     /// </summary>
-    private Describing ReadWhatDescribes(PdfImportOptions options)
+    private Describing ReadWhatDescribes(PdfImportOptions options, bool whole)
     {
         if (!AsOpened) _namedPlaces = null;
         BookmarkList? bookmarks = null;
@@ -77,8 +77,12 @@ public sealed partial class PdfDocument
             if (options.Bookmarks) bookmarks = ReadBookmarks();
             labels = LabelsAsTheyAre();
         }
-        catch (PdfFormatException) when (!_log.Strict) { return new(bookmarks, labels, Unread: true); }
-        return new(bookmarks, labels, Unread: false);
+        catch (PdfFormatException) when (!_log.Strict) { return new(bookmarks, labels, null, Unread: true); }
+        List<AttachedFile>? files = null;
+        try { if (whole && options.AttachedFiles) files = ReadAttachedFiles(); }
+        // The warning says that they stay behind.
+        catch (PdfFormatException) when (!_log.Strict) { }
+        return new(bookmarks, labels, files, Unread: false);
     }
 
     private BookmarkList ReadBookmarks()
@@ -203,6 +207,8 @@ public sealed partial class PdfDocument
                 _heading = null;
             }
             _lastPage = added[^1];
+
+            if (what.Files is { } files) BringAttachedFiles(files);
 
             // A page that comes once more begins a new part, so that what describes it stays in the order of the pages.
             if (from.Exists(page => _pagesOfPart.Contains(page.Dict))) { _parts.Clear(); _pagesOfPart.Clear(); }

@@ -205,6 +205,17 @@ public static class ExistingPdfSamples
         #endregion
     }
 
+    public static void MergeWithAttachedFiles()
+    {
+        #region Sample: MergeWithAttachedFiles
+        // Both have a file named sales.csv attached.
+        var merged = PdfDocument.Merge(new PdfImportOptions { AttachedFiles = true },
+            PdfDocument.Open("north.pdf"), PdfDocument.Open("south.pdf"));
+
+        merged.Save("both-regions.pdf");
+        #endregion
+    }
+
     public static void ABookmarkForEachFile()
     {
         #region Sample: ABookmarkForEachFile

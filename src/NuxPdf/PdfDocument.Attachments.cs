@@ -62,17 +62,20 @@ public sealed partial class PdfDocument
         /// for a file or as an associated file of the page, has come with the page and is not counted.
         /// </summary>
         /// <param name="page">The number of the first page that came, in the target.</param>
-        public void TellOfAttachments(int page)
+        /// <param name="asked">They were asked for, and all pages came in the call.</param>
+        public void TellOfAttachments(int page, bool asked)
         {
             if (_toldOfAttachments) return;
             _toldOfAttachments = true;
             var (files, all) = _source.AttachedFiles();
-            int count = files.Count(file => file is not PdfRef named || !_map.ContainsKey(named));
+            int count = files.Count(file => !(file is PdfRef named && _map.ContainsKey(named)) && !_filesBrought.ContainsKey(file.Resolve()));
             if (count == 0 && all) return;
             bool one = count == 1;
             string what = count == 0 ? "may have attached files" : PdfWarningLog.Say($"has {(all ? "" : "at least ")}{count:N0} attached file{(one ? "" : "s")}");
             _target._log.Note(PdfWarningKind.AttachmentsNotImported, PdfWarningLog.Say(
-                $"The document that page {page} of this one was imported from {what} that {(one ? "was" : "were")} left behind: importing copies pages, and what is attached to a document as a whole belongs to none of them. To keep {(one ? "it" : "them")}, open the file that has {(one ? "it" : "them")} and import the pages of the others into it."));
+                $"The document that page {page} of this one was imported from {what} that {(one ? "was" : "were")} left behind: ")
+                + (asked ? $"NuxPdf found no data in {(one ? "it" : "them")} that it can copy."
+                    : $"importing copies pages, and what is attached to a document as a whole belongs to none of them. To keep {(one ? "it" : "them")}, import all pages of the document in one call with {nameof(PdfImportOptions)}.{nameof(PdfImportOptions.AttachedFiles)} set to true, and look first at what it brings if the file is from somebody you do not know."));
         }
     }
 }

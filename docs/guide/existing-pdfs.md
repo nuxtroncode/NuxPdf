@@ -88,11 +88,8 @@ file made only of imported pages is not tagged at all, even when every document 
 Links, form fields and comments come along without a tag as well. In a tagged file that you import into, the tags
 stay those of its own pages, and a checker such as veraPDF names the imported links as links without a tag.
 
-Files that are attached to a document are not carried over either. The document that receives the pages
-then has a warning of the kind `AttachmentsNotImported` in its `Warnings`, once for each document that has
-such files, with their number. To keep them, open the file that has them and import the others into it:
-`PdfDocument.Open("with-attachments.pdf").ImportPages(other)`. That keeps the attached files of one
-document. A file that belongs to a page, as in a note with a paper clip, comes along with the page.
+Files that are attached to a document are not carried over either, with a warning, unless you ask for them: see
+[What is attached to a file](#what-is-attached-to-a-file).
 
 The language, the scripts and the output intents (`/OutputIntents`) of a document stay behind
 too, and no warning says so. A document that you opened, or rendered from a `Document`, and import into keeps its own.
@@ -543,6 +540,30 @@ merged.Save("merged-with-bookmarks.pdf");
 - A document takes 1,000,000 bookmarks, at all levels together. Adding one that would make more, with
   `Add` or through `Items` or `Children`, throws `InvalidOperationException` and changes nothing: the
   bookmarks beyond that number would be left out when the saved file is opened.
+
+## What is attached to a file
+
+A PDF can have files attached to it, such as the spreadsheet behind a report. `ImportPages` and `Merge` leave them behind. The
+document that receives the pages then has a warning of the kind `AttachmentsNotImported` in its `Warnings`, once for each document
+that has such files, with their number. This keeps them:
+
+```csharp sample=MergeWithAttachedFiles
+using NuxPdf;
+using NuxPdf.Layout;
+
+// Both have a file named sales.csv attached.
+var merged = PdfDocument.Merge(new PdfImportOptions { AttachedFiles = true },
+    PdfDocument.Open("north.pdf"), PdfDocument.Open("south.pdf"));
+
+merged.Save("both-regions.pdf");
+```
+
+- They come only when all pages of a document are imported in one call. One page that you take out of a file does not take them along.
+- A file whose name is taken is renamed: the second `sales.csv` is `sales_2.csv`.
+- **Leave this out for files from people you do not know,** such as uploads. No page shows an attached file, and NuxPdf does not look into it: it can be a
+  program, or data that nobody meant to pass on.
+- A file that belongs to a page, as in a note with a paper clip, comes along with the page in any case.
+- Merged electronic invoices are no electronic invoice: see [PDF/A](pdf-a.md#what-it-does-not-do).
 
 ## What comes along with imported pages
 
@@ -1157,6 +1178,8 @@ protected.pdf needs a password.
   a page without unpacking it, so damage in there would go into the merged file unseen.
   `UnpackEverything` finds data that does not unpack, at the price of the time that takes. It uses the
   low-level objects of the file, which the line with `NUXPDF001` allows: see [Good to know](#good-to-know).
+- What is attached to an upload stays behind, as `PdfImportOptions.AttachedFiles` is false. Leave it so: nobody sees such a file on the pages. One in a note with
+  a paper clip does come along with its page.
 - `ImportPages` is inside the `try` as well. It reads what each page names as its content, and refuses
   a page that names something other than a stream or an array of streams.
 - That is not a proof that a file is sound. Damage inside a JPEG picture, and inside the other

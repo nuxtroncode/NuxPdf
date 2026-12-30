@@ -190,7 +190,7 @@ public enum PdfWarningKind
     /// Pages were imported from a document that has files attached to it as a whole, and the files stayed behind:
     /// <see cref="PdfDocument.ImportPages(PdfDocument, int, int)"/> and <see cref="PdfDocument.Merge(PdfDocument[])"/> copy pages. The warning is in the
     /// document that received the pages, once for each document they came from, and says how many files there are.
-    /// To keep them, open the file that has them and import the pages of the others into it. It is not about damage,
+    /// To keep them, import all pages of the document in one call with <see cref="PdfImportOptions.AttachedFiles"/> set to true. The kind is also that of a file that was asked for and holds nothing that can be copied. It is not about damage,
     /// so a document opened with <see cref="PdfOpenOptions.Strict"/> lists it too.
     /// </summary>
     AttachmentsNotImported,

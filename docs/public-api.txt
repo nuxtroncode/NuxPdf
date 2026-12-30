@@ -871,6 +871,7 @@ NuxPdf.PdfImageOptions.MaxDecodedSize: long { get; init; }
 NuxPdf.PdfImageOptions.MaxPixels: long { get; init; }
 NuxPdf.PdfImageOptions.new()
 NuxPdf.PdfImageOptions: sealed class, in NuxPdf
+NuxPdf.PdfImportOptions.AttachedFiles: bool { get; init; }
 NuxPdf.PdfImportOptions.BookmarkTitle: string? { get; init; }
 NuxPdf.PdfImportOptions.Bookmarks: bool { get; init; }
 NuxPdf.PdfImportOptions.new()

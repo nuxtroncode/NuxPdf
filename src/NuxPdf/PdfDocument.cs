@@ -1467,8 +1467,7 @@ public sealed partial class PdfDocument : IDisposable
     /// also stay with their pages when pages are moved or removed.</para>
     /// <para>Files that are attached to the source as a whole are not copied: <see cref="Warnings"/> of this document
     /// says so, once for each source and with their number
-    /// (<see cref="PdfWarningKind.AttachmentsNotImported"/>). To keep them, open the file that has them and import the
-    /// pages of the others into it. A file that belongs to a page comes along with it: one in an annotation for an
+    /// (<see cref="PdfWarningKind.AttachmentsNotImported"/>). <see cref="PdfImportOptions.AttachedFiles"/> brings them, when all pages of the source come in one call. A file that belongs to a page comes along with it: one in an annotation for an
     /// attached file, and one that the page names as an associated file (<c>/AF</c>).</para>
     /// <para>Protection belongs to the document that is saved, never to pages. Pages of a protected file come under
     /// the protection of this document when <see cref="PdfSecurity.Encrypt"/> or
@@ -1591,7 +1590,7 @@ public sealed partial class PdfDocument : IDisposable
         try { source.FollowRemovedPages(); }
         catch (PdfFormatException) { }
         // What describes the pages is read before one of them comes: a source in strict mode refuses it here.
-        var comes = source.ReadWhatDescribes(options);
+        var comes = source.ReadWhatDescribes(options, whole: count == has);
         source.SettleLocksIfNeeded();
         if (!_importers.TryGetValue(source, out var importer)) _importers[source] = importer = new Importer(source, this);
         // The objects of an opened file are read on demand, so damage in what the pages need is found here. The
@@ -1602,7 +1601,7 @@ public sealed partial class PdfDocument : IDisposable
         _pages.AddRange(added);
         foreach (var page in added) _pageOf[page.Dict] = page;
         importer.BringWhatDescribes(from, start, added, comes, options);
-        if (added.Count > 0) importer.TellOfAttachments(_pages.Count - added.Count + 1);
+        if (added.Count > 0) importer.TellOfAttachments(_pages.Count - added.Count + 1, asked: comes.Files is not null);
         return added;
     }
 
@@ -1613,8 +1612,7 @@ public sealed partial class PdfDocument : IDisposable
     /// </summary>
     /// <remarks>
     /// Files that are attached to the documents are not copied: <see cref="Warnings"/> of the new document says so for
-    /// each document that has some. To keep those of one document, open it and call <see cref="ImportPages(PdfDocument, int, int)"/> on it
-    /// with the others.
+    /// each document that has some. <see cref="PdfImportOptions.AttachedFiles"/> brings them.
     /// The new document is saved as PDF/A where all of the documents are to be, at the same level (<see cref="PdfA"/>): a document that was opened is not.
     /// The new document has no protection. When pages of a protected file come along, saving it throws
     /// <see cref="InvalidOperationException"/> until <see cref="PdfSecurity.Encrypt"/> or
