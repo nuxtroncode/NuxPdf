@@ -331,6 +331,34 @@ public static class FormFontTests
             .Select(drawing => (PdfStream)drawing.Resolve()).Where(drawing => drawing.Dictionary.GetDict("Resources")!.GetDict("Font")!.GetDict("NuxF") is not null).Select(Read)));
     }
 
+    /// <summary>
+    /// A font that a field was just filled in with is made when the document is saved. Until then its name in the form is taken all the same: an imported field
+    /// that was filled in with the same font has other characters of it. So also for the built-in font, and in a form that itself came by an import.
+    /// </summary>
+    [Theory]
+    [InlineData(false, "田中", "太郎", "NuxF-Own-JapanRegular")]
+    [InlineData(true, "田中", "太郎", "NuxF-Own-JapanRegular")]
+    [InlineData(false, "Łucja", "Жанна", "NuxF-Arimo")]
+    [InlineData(true, "Łucja", "Жанна", "NuxF-Arimo")]
+    public static void AnImportDoesNotTakeThePlaceOfAFontThatIsNotSavedYet(bool cameByImport, string ours, string theirs, string key)
+    {
+        var source = Open(Japan);
+        source.Form["f"].SetValue(theirs);
+        var target = cameByImport ? new PdfDocument() : PdfDocument.Open(Form());
+        if (cameByImport) target.ImportPages(PdfDocument.Open(Form()));
+        target.Form.Font = Japan;
+        target.Form["f"].SetValue(ours);
+        target.ImportPages(PdfDocument.Open(source.ToArray()));
+        var saved = RoundTrip(target);
+        foreach (var (name, value, named) in new[] { ("f", ours, key), ("f_2", theirs, key + "_2") })
+        {
+            Assert.Contains("/" + named + " ", Da(saved, name));
+            string characters = Encoding.Latin1.GetString(((PdfStream)FormFonts(saved)!.GetDict(named)!.Get("ToUnicode")!.Resolve()).Decode());
+            foreach (char c in value) Assert.Contains($"<{(int)c:X4}>", characters);
+            Assert.EndsWith(": " + value, Shown(saved, name));
+        }
+    }
+
     [Fact]
     public static void AFieldThatNuxPdfMakesHasTheFontsOfItsStyle()
     {

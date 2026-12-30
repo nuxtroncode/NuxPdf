@@ -128,19 +128,19 @@ public sealed partial class PdfDocument
             ulong? print = null;
             // How much is compared in full, for all the names together.
             int left = (int)Math.Min(MostCompared, _mayCompare);
-            if (theirs is not null && ours is not null && (ours.Get(name) is not null || IsMissing(kind, name, theirs)))
+            if (theirs is not null && ours is not null && (HeldUnder(ours, name) is not null || IsMissing(kind, name, theirs)))
             {
                 // Many forms can each have another font under one name: only one that may be the same is compared.
                 if (!_prints.TryGetValue(theirs.Resolve(), out print)) _prints[theirs.Resolve()] = print = Print(theirs);
                 if (print is { } says)
                 {
-                    if (_target._formNamesByPrint.TryGetValue((kind, name, says), out var same) && ours.Get(same) is not null) chosen = same;
+                    if (_target._formNamesByPrint.TryGetValue((kind, name, says), out var same) && HeldUnder(ours, same) is not null) chosen = same;
                     else if (_target._formNumbers.TryGetValue((kind, name), out int next)) (chosen, n) = (name + "_" + next, next + 1);
                 }
             }
             for (; ; chosen = name + "_" + n++)
             {
-                var have = ours?.Get(chosen);
+                var have = HeldUnder(ours, chosen);
                 if (theirs is null)
                 {
                     // A viewer finds a font of its own for such a name. The target's does as well when it is that font.
@@ -182,6 +182,13 @@ public sealed partial class PdfDocument
             _formNames[(kind, name)] = (theirs, chosen, ours?[chosen]);
             return chosen;
         }
+
+        /// <summary>
+        /// What the target's form has under a name, or null. A font that it draws with, and that is made when the document is saved, is null in the file's sense until then: it is there,
+        /// and it is another font than any that comes.
+        /// </summary>
+        private PdfObject? HeldUnder(PdfDictionary? ours, string name) =>
+            ours?.Get(name) ?? (ours?[name] is PdfRef font && _target._bindingOf.ContainsKey(font) ? PdfNull.Instance : null);
 
         /// <summary>Whether a field that came before names this and has no such resource, and the resource is not what the name says.</summary>
         private bool IsMissing(string kind, string name, PdfObject resource) =>
