@@ -1667,7 +1667,7 @@ public sealed partial class PdfDocument : IDisposable
     /// <remarks>
     /// Files that are attached to the documents are not copied: <see cref="Warnings"/> of the new document says so for
     /// each document that has some. <see cref="PdfImportOptions.AttachedFiles"/> brings them.
-    /// The new document has no title. It has the <see cref="Language"/> of the documents where all have the same and are tagged, and is saved as PDF/UA where all of them are to be (<see cref="PdfUA"/>).
+    /// The new document has no title. It has the <see cref="Language"/> of the documents where all have the same, and is saved as PDF/UA where all of them are to be (<see cref="PdfUA"/>).
     /// The new document is saved as PDF/A where all of the documents are to be, at the same level (<see cref="PdfA"/>): a document that was opened is not.
     /// The new document has no protection. When pages of a protected file come along, saving it throws
     /// <see cref="InvalidOperationException"/> until <see cref="PdfSecurity.Encrypt"/> or
@@ -1706,9 +1706,11 @@ public sealed partial class PdfDocument : IDisposable
         foreach (var d in documents) result.ImportPages(d, options);
         if (documents.Length > 0 && documents.All(d => d.PdfA == documents[0].PdfA)) result.PdfA = documents[0].PdfA;
         if (documents.Length > 0 && documents.All(d => d.PdfUA == documents[0].PdfUA)) result.PdfUA = documents[0].PdfUA;
-        // For the tags, which say what is read aloud: where all are in one language, so is the whole.
-        if (result._structure is not null && documents[0].Language is { } language && documents.All(d => d.Language == language))
-            (result.Language, result.LanguageGuessed) = (language, documents.Any(d => d.LanguageGuessed));
+        // For the tags, which say what is read aloud, and for ReadText, which reads a row of numbers by it: where all are in one language, so is the whole.
+        // A language that nobody named is of use to the tags alone.
+        bool guessed = documents.Any(d => d.LanguageGuessed);
+        if (documents.Length > 0 && (result._structure is not null || !guessed) && documents[0].Language is { } language && documents.All(d => d.Language == language))
+            (result.Language, result.LanguageGuessed) = (language, guessed);
         if (documents.Length > 0 && documents.All(d => d.MaxImageResolution == documents[0].MaxImageResolution)) result.MaxImageResolution = documents[0].MaxImageResolution;
         return result;
     }

@@ -94,7 +94,7 @@ Files that are attached to a document are not carried over either, with a warnin
 
 The scripts and the output intents (`/OutputIntents`) of a document stay behind
 too, and no warning says so. A document that you opened, or rendered from a `Document`, and import into keeps its own, and its title and language.
-A file made with `Merge` has no title: set `Info.Title` before you save it. It has a language when all its documents are tagged and have the same one. Set `Language` otherwise.
+A file made with `Merge` has no title: set `Info.Title` before you save it. It has a language when all its documents have the same one. Set `Language` otherwise.
 
 So do the parts of a print job (`/DPart`): a file for a printer can divide its pages into parts, one for each
 recipient, with a record of whom each is for (`/DPM`). A page that names its part would bring the records of all,

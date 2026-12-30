@@ -193,6 +193,28 @@ public static class ReadRightToLeftTests
             }
     }
 
+    /// <summary>Merged files that are all in one language stay in it, with tags or without, and a row of numbers is read as before.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public static void MergedFilesKeepTheirLanguage(bool tagged)
+    {
+        PdfDocument One(string? language)
+        {
+            var doc = new Document { Title = "Test", Tagged = tagged };
+            if (language is not null) doc.Language = language;
+            var table = doc.AddSection().AddTable();
+            table.AddHeaderRow("שם", "מחיר", "כמות");
+            table.AddRow("10", "20", "30");
+            return RoundTrip(doc.Render());
+        }
+        var merged = RoundTrip(PdfDocument.Merge(One("he"), One("he")));
+        Equal("he", merged.Language);
+        Equal("שם מחיר כמות\n10 20 30", merged.Pages[1].ReadText().Text);
+        Equal(null, PdfDocument.Merge(One("he"), One("en-GB")).Language);
+        Equal(null, PdfDocument.Merge().Language);
+    }
+
     [Fact]
     public static void LongParagraphsComeBackWhole()
     {
