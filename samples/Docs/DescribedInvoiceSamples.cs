@@ -12,7 +12,7 @@ public static class DescribedInvoiceSamples
         var lines = Enumerable.Range(1, 45).Select(n => new InvoiceLine($"Workshop, day {n}", 1.5m, 480m)).ToList();
         lines.Add(new InvoiceLine("Travel to the workshops by train, with the tickets and the seat reservations", 1, 1310.45m));
         // One invoice of two pages, and one with no address, no due date and no lines.
-        MakeInvoice(new Invoice("2027-014", day, day.AddDays(30), "Northwind Traders", "12 Harbour Road\nSpringfield", lines));
+        MakeInvoice(new Invoice("2027-014", day, day.AddDays(30), "Tillerby Traders", "12 Harbour Road\nSpringfield", lines));
         MakeInvoice(new Invoice("2027-015", day, null, "Ada Winter", null, []));
 
         static void MakeInvoice(Invoice invoice)

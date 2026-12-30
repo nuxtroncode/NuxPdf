@@ -13,7 +13,11 @@ using NuxPdf;
 using NuxPdf.Layout;
 
 var doc = new Document { Title = "Confidential" };
-doc.AddSection().AddParagraph("For your eyes only.");
+doc.PageSetup.Size = new PageSize(612, 396);    // half a Letter sheet
+var section = doc.AddSection();
+section.AddHeading("The old mill");
+section.AddParagraph("For your eyes only.");
+section.AddParagraph("The board has agreed to buy it. We offer 240,000, and go up to 265,000.");
 
 var pdf = doc.Render();
 // The user password opens the file. "" lets anyone open it.

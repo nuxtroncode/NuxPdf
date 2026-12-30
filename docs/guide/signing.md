@@ -36,7 +36,11 @@ using var certificate = request.CreateSelfSigned(
     DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddYears(1));
 
 var doc = new Document { Title = "Agreement", Language = "en" };
-doc.AddSection().AddParagraph("Anna lets the garden shed to Ben for 20 euros a month.");
+doc.PageSetup.Size = new PageSize(612, 396);    // half a Letter sheet
+var section = doc.AddSection();
+section.AddHeading("Agreement");
+section.AddParagraph("Anna lets the garden shed to Ben for 20 euros a month.");
+section.AddParagraph("Ben may use it from 1 April 2027. Each of them can end this with a notice of a month.");
 
 var signer = new PdfSigner(certificate)
 {
@@ -81,6 +85,7 @@ var doc = new Document { Title = "Contract", Language = "en" };
 var section = doc.AddSection();
 section.AddHeading("Contract");
 section.AddParagraph("Anna paints the fence of Ben by 1 June, for 300 euros.");
+section.AddParagraph("The fence is 24 metres long. It is painted green, on both sides. Ben buys the paint, and Anna brings brushes and ladders.");
 
 // The signature line, at a fixed place measured from the edges of the page.
 var line = section.AddTextFrame(left: 72, top: 640, width: 220);
@@ -120,6 +125,8 @@ var doc = new Document { Title = "Lease", Language = "en" };
 var section = doc.AddSection();
 section.AddHeading("Lease");
 section.AddParagraph("Anna lets the garden shed to Ben for 20 euros a month.");
+section.AddParagraph("The rent is paid on the first day of the month. Ben keeps the shed dry and locked.");
+section.AddParagraph("Each of them can end the lease with a notice of three months.");
 section.AddTextField("start", "Start of the lease");
 section.AddSignatureField("landlord", "Signature of the landlord").Width = 240;
 var last = section.AddSignatureField("tenant", "Signature of the tenant");

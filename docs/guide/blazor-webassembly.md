@@ -45,6 +45,10 @@ static byte[] PriceList(byte[] font, byte[] logo)
     table.AddHeaderRow("Item", "Price");
     table.AddRow("Apple juice, 1 l", "£2.40");
     table.AddRow("Pear juice, 1 l", "£2.60");
+    table.AddRow("Cherry juice, 1 l", "£3.80");
+    table.AddRow("Grape juice, 1 l", "£2.90");
+    table.AddRow("Rhubarb juice, 0.5 l", "£2.20");
+    table.AddRow("Carrot juice, 0.5 l", "£1.90");
 
     return doc.ToArray();
 }

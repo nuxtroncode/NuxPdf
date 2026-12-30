@@ -43,7 +43,8 @@ public static class LabelSamples
         #region Sample: LabelSheet
         // A Letter sheet of 30 labels: three across and ten down,
         // each 2 5/8 inches wide and 1 inch high.
-        var recipients = Enumerable.Range(1, 30).Select(n => $"Recipient {n}").ToList();
+        string[] first = ["Ada", "Ben", "Eva", "Jon", "Rosa"], last = ["Birch", "Example", "Hill", "Lindgren", "Okafor", "Winter"];
+        var recipients = Enumerable.Range(0, 30).Select(n => $"{first[n % 5]} {last[n / 5]}").ToList();
 
         // Without this it would be a sheet with nothing on it.
         if (recipients.Count == 0)
@@ -123,6 +124,7 @@ public static class LabelSamples
         // top margin.
         section.AddHeading("Registration");
         section.AddParagraph("Fill in this form and return it by 1 March.");
+        foreach (string what in new[] { "Name", "Street", "Town", "Telephone", "Boat" }) section.AddParagraph($"{what}: ______________________________");
 
         // Measured from the margins, which is the default: 6 inches beneath the
         // top margin.

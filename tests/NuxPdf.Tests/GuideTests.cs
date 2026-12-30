@@ -313,7 +313,7 @@ public static class GuideTests
             g.DrawString(kids.Count == 1 ? "Delivery note" : "Packing list", bold, PdfColor.FromHex("#0B3C5D"), 40, 34);
             g.DrawString(kids.Count == 1 ? "Reference" : "Reference, as on the delivery note", regular, PdfColor.Black, 40, kids.Count == 1 ? 66 : 62);
             g.DrawRectangle(new PdfPen(PdfColor.Gray, 0.75), null, place.X, place.Y, place.Width, place.Height);
-            string[] goods = kids.Count == 1 ? ["To: Fairhaven Boats, 7 High Street, Springfield", "By our own van, on 12 March 2027, before noon", "Received by:"] : ["Box 1: twelve lamps", "Box 2: posts and screws", "On a reel: 180 m of cable"];
+            string[] goods = kids.Count == 1 ? ["To: Quillworth Boats, 7 High Street, Springfield", "By our own van, on 12 March 2027, before noon", "Received by:"] : ["Box 1: twelve lamps", "Box 2: posts and screws", "On a reel: 180 m of cable"];
             for (int i = 0; i < goods.Length; i++) g.DrawString(goods[i], regular, PdfColor.Black, 40, 130 + i * 22);
         }
         made.Catalog["AcroForm"] = new PdfRef(new PdfDictionary { ["Fields"] = new PdfArray(new PdfObject[] { field }), ["DA"] = FlattenForms.Operators("/Helv 10 Tf 0 g"),
@@ -549,7 +549,7 @@ public static class GuideTests
             True(!tags.Contains("alert") && tags.Contains("P[\"Our plan of the site: plan\"]"), tags);
             Equal(1, pdf.Pages.Single().Dictionary.GetArray("Annots")!.Count, "links");
         },
-        ["MarkdownWithSigns"] = run => Equal("Document[L[LI[Lbl[\"•\"] LBody[P[\"✓ The invoice is paid\"]]] LI[Lbl[\"•\"] LBody[P[\"⚠ The address is new → ask the customer\"]]]]]",
+        ["MarkdownWithSigns"] = run => Equal("Document[H1[\"Order 1042\"] L[LI[Lbl[\"•\"] LBody[P[\"✓ The invoice is paid\"]]] LI[Lbl[\"•\"] LBody[P[\"⚠ The address is new → ask the customer\"]]] LI[Lbl[\"•\"] LBody[P[\"✓ The parts are in the shop\"]]] LI[Lbl[\"•\"] LBody[P[\"✓ The van is free on Friday\"]]]]]",
             TagTree.Of(run.Open("checked.pdf")), "the tags"),
         ["MarkdownWithALook"] = run =>
         {
@@ -641,8 +641,8 @@ public static class GuideTests
         {
             var texts = run.Open("references.pdf").Pages.Select(PageContent.Of).SelectMany(page => page.Texts).ToList();
             Equal(240, texts.Count, "a number and a text for each entry");
-            foreach (var text in texts.Where(t => t.Value.StartsWith("Entry"))) Close(72 + 26, text.X, 0.01, "the text of every entry starts at the indent");
-            foreach (var number in texts.Where(t => t.Value.EndsWith('.') && !t.Value.StartsWith("Entry"))) Close(72 + 26 - 4.4, number.Right, 0.01, "every number ends a gap before it");
+            foreach (var text in texts.Where(t => t.Value.StartsWith("Harbour"))) Close(72 + 26, text.X, 0.01, "the text of every entry starts at the indent");
+            foreach (var number in texts.Where(t => t.Value.EndsWith('.') && !t.Value.StartsWith("Harbour"))) Close(72 + 26 - 4.4, number.Right, 0.01, "every number ends a gap before it");
         },
         ["Footnotes"] = run =>
         {
@@ -665,7 +665,7 @@ public static class GuideTests
             var lines = page.Lines.OrderBy(line => line.Y1).ThenBy(line => line.X1).ToList();
             Equal(3, lines.Count, "lines to write on");
             // The first starts where "Name: " ends and ends at the stop, 300 points from the left margin of 72.
-            Close(page.Texts.Single().Right, lines[0].X1, 0.01, "where the line after the name starts");
+            Close(page.Texts.Single(text => text.Value.StartsWith("Name")).Right, lines[0].X1, 0.01, "where the line after the name starts");
             Close(72 + 300, lines[0].X2, 0.01, "where the line after the name ends");
             // The two beneath it: from the margin to 200 points, a gap of 40, and on to the right margin.
             Close(lines[1].Y1, lines[2].Y1, 0.0001, "the two lines side by side are level");
@@ -678,14 +678,14 @@ public static class GuideTests
             var lines = TextStarts(page).GroupBy(start => Math.Round(start.Y, 1)).OrderBy(line => line.Key)
                 .Select(line => line.OrderBy(start => start.X).ToList()).ToList();
             // A heading, two paragraphs of two lines in the style Body, a note of two lines, a heading and one line.
-            Equal(9, lines.Count, "lines of text");
+            Equal(13, lines.Count, "lines of text, four of them in the last part");
             double lineHeight = new PdfFont(PdfFontFamily.Arimo.Regular, 10).LineHeight;
 
             // Both headings are in the style Heading1, which the sample made 18 points and blue.
             Equal("18, 18", string.Join(", ", new[] { lines[0][0].Size, lines[7][0].Size }), "the size of the headings");
-            Equal(2, Regex.Matches(ContentOf(page), @"0 0\.2745 0\.549 rg BT /\S+ 18 Tf").Count, "headings in the colour of their style");
+            Equal(3, Regex.Matches(ContentOf(page), @"0 0\.2745 0\.549 rg BT /\S+ 18 Tf").Count, "headings in the colour of their style");
             // All other text is 10 points, from the style Normal.
-            True(lines.Where((_, index) => index is not (0 or 7)).All(line => line.All(start => start.Size == 10)), "the text beneath the headings is 10 points");
+            True(lines.Where((_, index) => index is not (0 or 7 or 9)).All(line => line.All(start => start.Size == 10)), "the text beneath the headings is 10 points");
 
             // Body: justified, the first line indented by 18 points, and no space after the paragraph.
             Close(72 + 18, lines[1][0].X, 0.01, "where the first Body paragraph starts");
@@ -746,8 +746,8 @@ public static class GuideTests
         {
             var pdf = run.Open("deals.pdf");
             var page = PageContent.Of(pdf.Pages.Single());
-            Equal("Deals by region|Customer|E-mail|Revenue|Margin|North|Fairhaven Boats|Second year|office@fairhaven.example|18,200|4,100|Tidewater Tours|9,400|-350|Total North|27,600|3,750|" +
-                "South|Hillside Farm|info@hillside.example|12,750|2,980|Total South|12,750|2,980", string.Join("|", page.Texts.Select(text => text.Value)));
+            Equal("Deals by region|Customer|E-mail|Revenue|Margin|North|Quillworth Boats|Second year|office@quillworth.example|18,200|4,100|Pebblecove Tours|9,400|-350|Total North|27,600|3,750|" +
+                "South|Larkmoor Farm|info@larkmoor.example|12,750|2,980|Total South|12,750|2,980", string.Join("|", page.Texts.Select(text => text.Value)));
             Equal("-350", string.Join(", ", page.Texts.Where(text => text.Color.R > 0.6).Select(text => text.Value)), "in red");
             Equal(8.0, page.Texts.Single(text => text.Value == "Second year").Size, "the smaller line");
             // The links are underlined.
@@ -793,7 +793,7 @@ public static class GuideTests
             True(band.Round && band.Area.Width == 468, "the band has round corners and the whole width");
             Equal((PdfColor.FromHex("#12355B"), PdfColor.FromHex("#1F7A8C")), (band.From, band.To), "its colors");
             Equal(2, page.Fills.Count(fill => fill.Round), "cells of the header row that are cut off at the corners");
-            Equal(2, page.Shapes.Count, "badges");
+            Equal(5, page.Shapes.Count, "badges");
             foreach (var badge in page.Shapes) Near(badge.Area.Height / 2, badge.Points[0].X - badge.Area.X, "the ends are half circles");
         },
         ["LongTable"] = run => True(run.Open("long-table.pdf").Pages.Count > 3, "200 rows take several pages"),
@@ -840,7 +840,7 @@ public static class GuideTests
             var page = run.Open("a4-landscape.pdf").Pages.Single();
             Near(PageSize.A4.Height, page.Width, "width");
             Near(PageSize.A4.Width, page.Height, "height");
-            var text = TextStarts(page).Single();
+            var text = TextStarts(page)[0];
             Close(PdfUnit.Mm(20), text.X, 0.01, "the left margin");
             True(text.Y > PdfUnit.Mm(20) && text.Y < PdfUnit.Mm(20) + 12, "the first line is just beneath the top margin");
         },
@@ -849,8 +849,8 @@ public static class GuideTests
         {
             var pages = run.Open("quotation.pdf").Pages.Select(page => string.Concat(PageContent.Of(page).Texts.Select(text => text.Value))).ToList();
             Equal(2, pages.Count);
-            Assert.StartsWith("Northwind Traders12 Harbor Street, PortlandPage 1 of 2Item 1 of", pages[0]);
-            Assert.StartsWith("Northwind Traders, quotation 2027-0113", pages[1]);
+            Assert.StartsWith("Tillerby Traders12 Harbour Road, SpringfieldPage 1 of 2Cabin 1: new", pages[0]);
+            Assert.StartsWith("Tillerby Traders, quotation 2027-0113", pages[1]);
             Assert.EndsWith("after delivery.Page 2 of 2", pages[1]);
             Assert.DoesNotContain("Terms", pages[0]);
         },
@@ -875,7 +875,7 @@ public static class GuideTests
             var pages = pdf.Pages.Select(page => string.Concat(PageContent.Of(page).Texts.Select(text => text.Value))).ToList();
             Equal(3, pages.Count);
             Assert.Contains("Page i", pages[0]);
-            Assert.Matches(@"Results[ .]*1Appendix A: Measurements[ .]*A-1", pages[0]);
+            Assert.Matches(@"Results[ .]*1Clear water[ .]*1After rain[ .]*1Next year[ .]*1Appendix A: Measurements[ .]*A-1", pages[0]);
             Assert.Contains("Page 1", pages[1]);
             Assert.Contains("Page A-1", pages[2]);
             Assert.Contains("This is page 3 of 3 in the file.", pages[2]);
@@ -983,10 +983,10 @@ public static class GuideTests
         {
             Equal("", run.Printed["BarcodesInATable"], "warnings;");
             var codes = WhiteSquares(run.Open("stock.pdf").Pages.Single());
-            Equal(4, codes.Count, "two codes in each row");
+            Equal(12, codes.Count, "two codes in each row");
             Close(113 * 3 * 72 / 203.0, codes[0].Width, 0.01, "a barcode has its usual width in its column");
             Close(29 * 1.92, codes[1].Width, 0.01, "a QR code has its usual width too");
-            Equal("9521234000013|SHELF:A-07|9521234000020|SHELF:C-12", TextsOfCodes(run, "stock.pdf", [.. codes]));
+            Equal("9521234000013|SHELF:A-07|9521234000020|SHELF:C-12|9521234000037|SHELF:A-02|9521234000044|SHELF:D-01|9521234000051|SHELF:B-05|9521234000068|SHELF:B-11", TextsOfCodes(run, "stock.pdf", [.. codes]));
         },
         ["ALabelForAPallet"] = run =>
         {
@@ -1061,7 +1061,7 @@ public static class GuideTests
         {
             Equal("", run.Printed["AChartInEachRow"], "warnings;");
             var bars = PageContent.Of(run.Open("products-with-charts.pdf").Pages.Single()).Fills.Where(fill => fill.Color.B > 0.7 && fill.Color.R < 0.2).ToList();
-            Equal(18, bars.Count);
+            Equal(6 * 7, bars.Count);
             True(Math.Abs(bars[11].Area.Height / bars[0].Area.Height - 134.0 / 42) < 0.02, "a bar of one row can be compared with that of another");
         },
         ["ChartsInBlackAndWhite"] = run =>
@@ -1342,7 +1342,7 @@ public static class GuideTests
         ["FieldsInATable"] = run =>
         {
             var form = run.Open("questions.pdf").Form!;
-            Equal(6, form.Fields.Count);
+            Equal(16, form.Fields.Count);
             Equal("yes, no", string.Join(", ", form["swim.answer"].States));
             Equal(40, form["drive.remark"].MaxLength);
             Equal("Can you swim? Yes, Can you swim? No", string.Join(", ", form["swim.answer"].Dictionary.GetArray("Kids")!.Items.Select(kid => ((PdfDictionary)kid.Resolve()).GetText("TU"))));
@@ -1763,7 +1763,7 @@ public static class GuideTests
             True(!pdf.PrintScaling, "the viewer is asked not to scale");
             True(pdf.Catalog.GetDict("StructTreeRoot") is null, "the page says that what is drawn is not tagged. When that changes, change the page.");
             var page = pdf.Pages.Single();
-            Near(PageSize.Letter.Height, page.Height, "height");
+            Near(264, page.Height, "height");
             string content = ContentOf(page);
             var text = TextStarts(page);
             Equal(5, text.Count, "three lines that are drawn, and two lines of wrapped text");
@@ -1951,11 +1951,13 @@ public static class GuideTests
         using var list = JsonDocument.Parse(Read(GuideExamples.ListName));
         Equal(GuideExamples.Version, list.RootElement.GetProperty("version").GetString());
         var listed = new List<string> { GuideExamples.ListName };
+        var noted = new List<string>();
         foreach (var sample in list.RootElement.GetProperty("samples").EnumerateObject())
             foreach (var file in sample.Value.EnumerateArray())
             {
                 string name = sample.Name + "/" + file.GetProperty("file").GetString();
                 listed.Add(name);
+                if (file.TryGetProperty("note", out _)) noted.Add(name);
                 byte[] pdf = Read(name);
                 Equal(Convert.ToHexStringLower(SHA256.HashData(pdf)), file.GetProperty("sha256").GetString(), name);
                 string? password = file.TryGetProperty("password", out var given) ? given.GetString() : null;
@@ -1964,6 +1966,15 @@ public static class GuideTests
                 if (password is not null) Throws<PdfPasswordException>(() => PdfDocument.Open(pdf));
             }
         Equal(string.Join("\n", listed), string.Join("\n", archive.Entries.Select(entry => entry.FullName)), "the list names every file of the archive");
+
+        // Every PDF that the archive leaves out is in the list of those without a link, and that list names nothing else.
+        var made = run.Made.SelectMany(sample => sample.Value.Select(file => sample.Key + "/" + file.File)).ToList();
+        foreach (string left in GuideExamples.WithoutLink.Keys)
+            True(made.RemoveAll(name => name == left || name.StartsWith(left + "/", StringComparison.Ordinal)) > 0, left + " is in the list of samples without a link, and there is no such PDF");
+        Equal(string.Join("\n", made.Order(StringComparer.Ordinal)), string.Join("\n", listed.Skip(1).Order(StringComparer.Ordinal)), "the PDFs with a link");
+        // Those that are signed, and no others, say why a viewer does not trust them.
+        Equal("SignADocument/agreement.pdf, SignAFileThatCameIn/contract-signed.pdf, SignAboveALine/contract-with-a-line.pdf, SignInFieldsWithATimestamp/lease-1.pdf, SignInFieldsWithATimestamp/lease-2.pdf, SignWithAKeyElsewhere/agreement-signed-by-both.pdf",
+            string.Join(", ", noted.Order(StringComparer.Ordinal)));
 
         // What a sample wrote is its own, also when it is a file that was there before or that another one writes too.
         Equal("table.pdf", string.Join(", ", run.Made["TableBasics"].Select(made => made.File)));
@@ -1985,12 +1996,12 @@ public static class GuideTests
     [InlineData("long-table.pdf", 2, "Order Customer Amount")]
     // The second of these lines is beneath the edge of its cell and is not shown. It is text of the file all the same.
     [InlineData("sign-in.pdf", null, "Eva Lindgren Friends of the Old Lighthouse")]
-    [InlineData("header-footer.pdf", 2, "Annual report", "Northwind Traders Page 2 of ")]
+    [InlineData("header-footer.pdf", 2, "Annual report", "Tillerby Traders Page 2 of ")]
     [InlineData("sections.pdf", 2, "Appendix", "This section is landscape")]
     [InlineData("own-font.pdf", null, "Regular and bold come from the two files.")]
     [InlineData("own-font-drawn.pdf", null, "Drawn in bold", "Drawn in italic")]
     [InlineData("embedded-font.pdf", null, "Regular and bold come from two resources.")]
-    [InlineData("labels.pdf", null, "Recipient 1 ", "Recipient 30", "Springfield, PA 16000")]
+    [InlineData("labels.pdf", null, "Ada Birch ", "Rosa Winter", "Springfield, PA 16000")]
     [InlineData("frames.pdf", null, "Office use only", "Registration", "return it by 1 March.", "Signature:")]
     [InlineData("drawing.pdf", null, "Hello", "wrapped to its width")]
     [InlineData("merged.pdf", 4, "Open day, page 1")]
@@ -2001,20 +2012,20 @@ public static class GuideTests
     [InlineData("rearranged.pdf", 2, "Harbour report, page 2")]
     [InlineData("flattened.pdf", 1, "Rosa Winter")]
     [InlineData("accessible.pdf", null, "Enrollment report", "Engineering 412")]
-    [InlineData("report.pdf", 1, "Example Valley Residents' Association", "Staff directory Page 1 of 5", "No. Name Ext. 1 Person 1 2001")]
-    [InlineData("report.pdf", 5, "Example Valley Residents' Association", "Staff directory Page 5 of 5", "No. Name Ext.", "120 Person 120 2120")]
-    [InlineData("side-bar.pdf", 2, "PRICES", "Item Price", "Item 60 570.00")]
+    [InlineData("report.pdf", 1, "Example Valley Residents' Association", "Staff directory Page 1 of 5", "No. Name Ext. 1 Abbott, Ada 2001")]
+    [InlineData("report.pdf", 5, "Example Valley Residents' Association", "Staff directory Page 5 of 5", "No. Name Ext.", "120 Young, Tom 2120")]
+    [InlineData("side-bar.pdf", 2, "PRICES", "Item Price", "Anchor chain, 60 m 570.00")]
     [InlineData("guests.pdf", null, "Ada Winter", "Գրիգոր")]
     [InlineData("stamped-corner.pdf", 3, "Copy for the archive", "Harbour report, page 3")]
     [InlineData("attendance.pdf", null, "This certifies that Dr. Maximiliane Featherstonehaugh-Winterbottom took part in the course.")]
-    [InlineData("mailing-labels.pdf", null, "Recipient 1 1 Example Street Springfield", "Recipient 30 30 Example Street Springfield")]
+    [InlineData("mailing-labels.pdf", null, "Ada Birch 1 Example Street Springfield", "Rosa Winter 30 Example Street Springfield")]
     [InlineData("pass.pdf", null, "VISITOR", "Rosa Winter", "Valid until 17:00", "Wear this pass", "hand it back when you leave.")]
     [InlineData("board-papers.pdf", 1, "Board papers, March 2027")]
     [InlineData("board-papers.pdf", 4, "Harbour report, page 3")]
     [InlineData("board-papers.pdf", 5, "Open day, page 1")]
     [InlineData("welcome.pdf", null, "Welcome", "Regular and bold are your font.", "Member number EV-0042")]
     // Money and dates by British rules, 45 x 720.00 + 1,310.45 and 20% of it, and the long description whole.
-    [InlineData("invoice-2027-014.pdf", 1, "Northwind Traders 12 Harbour Road Springfield", "Date: 5 March 2027 Please pay by 4 April 2027", "Description Quantity Unit price Amount Workshop, day 1 1.5 £480.00 £720.00", "Invoice 2027-014 Page 1 of 2")]
+    [InlineData("invoice-2027-014.pdf", 1, "Tillerby Traders 12 Harbour Road Springfield", "Date: 5 March 2027 Please pay by 4 April 2027", "Description Quantity Unit price Amount Workshop, day 1 1.5 £480.00 £720.00", "Invoice 2027-014 Page 1 of 2")]
     [InlineData("invoice-2027-014.pdf", 2, "Description Quantity Unit price Amount", "£1,310.45", "seat reservations", "Net £33,710.45", "VAT 20% £6,742.09", "Total £40,452.54", "Invoice 2027-014 Page 2 of 2")]
     [InlineData("invoice-2027-015.pdf", 1, "Ada Winter Date: 5 March 2027 Due on receipt", "Nothing to invoice", "Total £0.00", "Page 1 of 1")]
     [InlineData("clean.pdf", null, "Repair order", "Jules Fairhaven", "Brakes", "1.5 £42.00 £63.00", "Total £126.00", "Page 1 of 1")]

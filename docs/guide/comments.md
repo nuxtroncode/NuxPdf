@@ -20,9 +20,12 @@ using NuxPdf.Layout;
 
 // An offer to comment on. Any other PDF is opened with PdfDocument.Open("offer.pdf").
 var doc = new Document { Title = "Offer for a garden shed", Language = "en-GB" };
+doc.PageSetup.Size = new PageSize(595, 421);    // half an A4 sheet
 var section = doc.AddSection();
 section.AddHeading("Offer for a garden shed");
 section.AddParagraph("The door is one metre wide. The shed costs 8,400 euros with its base.");
+foreach (string part in new[] { "Walls and roof of larch", "A window to the south that opens", "Put up by our own people in two days" }) section.AddBullet(part);
+section.AddParagraph("The offer is good until the end of April.");
 var pdf = doc.Render();
 var page = pdf.Pages[0];
 
@@ -65,9 +68,12 @@ using NuxPdf;
 using NuxPdf.Layout;
 
 var doc = new Document { Title = "Report", Language = "en-GB" };
+doc.PageSetup.Size = new PageSize(595, 421);    // half an A4 sheet
 var section = doc.AddSection();
 section.AddHeading("Sales");
+section.AddParagraph("The year 2027 was better than we had planned. The shop was open for 42 days more.");
 section.AddParagraph("Sales grew in all regions but one.");
+section.AddParagraph("For next year we plan with the same prices and two more people in the shop.");
 
 var pdf = doc.Render();
 foreach (var box in doc.GetLayout().Boxes.Where(box => box.Text.Contains("but one")))

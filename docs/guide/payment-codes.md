@@ -20,7 +20,7 @@ var invoice = new Invoice("2027-0042", 1249.50m);
 string seller = "Example Cycles GmbH", iban = "DE89 3704 0044 0532 0130 00", message = $"Invoice {invoice.Number}";
 
 var doc = new Document { Title = $"Invoice {invoice.Number}", Language = "en-GB" };
-doc.PageSetup = new PageSetup { Size = PageSize.A4 };
+doc.PageSetup = new PageSetup { Size = new PageSize(595, 298) };
 var section = doc.AddSection();
 section.AddHeading($"Invoice {invoice.Number}");
 

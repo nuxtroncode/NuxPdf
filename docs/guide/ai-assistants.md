@@ -83,7 +83,10 @@ table.CellPadding = 6;
 var head = table.AddHeaderRow("No.", "Name", "Ext.");    // shown again at the top of every page
 head.Background = accent;
 head.TextStyle = new TextStyle { Bold = true, Color = PdfColor.White };
-for (int i = 1; i <= 120; i++) table.AddRow(i.ToString(), $"Person {i}", (2000 + i).ToString());
+// Your data: here 120 names, put together from two lists.
+string[] last = ["Abbott", "Birch", "Example", "Fairhaven", "Hill", "Lindgren", "Marsh", "Okafor", "Reed", "Stone", "Winter", "Young"];
+string[] first = ["Ada", "Ben", "Carla", "Eva", "Jon", "Jules", "Mary", "Omar", "Rosa", "Tom"];
+for (int i = 0; i < 120; i++) table.AddRow($"{i + 1}", $"{last[i / 10]}, {first[i % 10]}", $"{2001 + i}");
 
 doc.Save("report.pdf");
 ```
@@ -95,7 +98,8 @@ using NuxPdf;
 using NuxPdf.Layout;
 
 // A Letter sheet of 30 labels: 3 across and 10 down, each 2 5/8 inches wide and 1 inch high.
-var addresses = Enumerable.Range(1, 30).Select(n => $"Recipient {n}\n{n} Example Street\nSpringfield");
+string[] first = ["Ada", "Ben", "Eva", "Jon", "Rosa"], last = ["Birch", "Example", "Hill", "Lindgren", "Okafor", "Winter"];
+var addresses = Enumerable.Range(0, 30).Select(n => $"{first[n % 5]} {last[n / 5]}\n{n + 1} Example Street\nSpringfield");
 
 // PrintScaling = false asks the viewer to print at exact size.
 var doc = new Document { Title = "Mailing labels", PrintScaling = false };
@@ -136,7 +140,7 @@ pdf.Info.Title = "Visitor pass";
 // Asks the viewer to print at exact size.
 pdf.PrintScaling = false;
 // Positions are in points from the top-left corner of the page. y grows downwards.
-var g = pdf.AddPage(PageSize.Letter).Graphics;
+var g = pdf.AddPage(new PageSize(612, 264)).Graphics;
 var small = new PdfFont(PdfFontFamily.Arimo.Bold, 9);
 var normal = new PdfFont(PdfFontFamily.Arimo.Regular, 11);
 
@@ -168,7 +172,9 @@ using NuxPdf.Layout;
 
 // A cover page made here, then pages of two files, in this order.
 var cover = new Document { Title = "Board papers" };
-cover.AddSection().AddHeading("Board papers, March 2027");
+var front = cover.AddSection();
+front.AddHeading("Board papers, March 2027");
+front.AddImage(PdfImage.FromFile("photo.jpg"), width: 468, altText: "The harbour at sunrise");
 
 var merged = new PdfDocument();
 // Render() gives the PdfDocument of a Document. Nothing has to be saved first.
@@ -201,6 +207,7 @@ var logo = PdfImage.FromFile("logo.png");
 var doc = new Document { Title = "Welcome letter", Language = "en-US" };
 // The name of the family as the font file gives it, not the name of the file.
 doc.Font = fonts.GetFamily("DejaVu Sans");
+doc.PageSetup.Size = new PageSize(612, 396);    // half a Letter sheet
 var section = doc.AddSection();
 
 // The width is in points and the height follows. altText is what a screen reader says.

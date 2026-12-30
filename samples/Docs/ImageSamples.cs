@@ -11,7 +11,7 @@ public static class ImageSamples
 
         // PNG, JPEG or SVG. The height follows from the width.
         var logo = PdfImage.FromFile("logo.png");
-        section.AddImage(logo, width: 150, altText: "Northwind Traders logo");
+        section.AddImage(logo, width: 150, altText: "Tillerby Traders logo");
 
         var harbour = PdfImage.FromFile("photo.jpg");
         var photo = section.AddImage(harbour, width: 300, altText: "The harbour at sunrise");
@@ -31,10 +31,13 @@ public static class ImageSamples
         var image = PdfImage.FromBytes(data);
 
         var doc = new Document { Title = "Letter" };
+        doc.PageSetup.Size = new PageSize(612, 396);    // half a Letter sheet
         var section = doc.AddSection();
-        section.Header.AddImage(image, width: 90, altText: "Northwind Traders logo");
-        section.AddParagraph("One image can be used many times. It is stored once.");
-        section.AddImage(image, width: 40, altText: "Northwind Traders logo");
+        section.Header.AddImage(image, width: 90, altText: "Tillerby Traders logo");
+        section.AddParagraph("Dear Rosa Winter,");
+        section.AddParagraph("The new brochure is ready. Its cover shows our mark, as this letter does: one image can be used many times, and it is stored once.");
+        section.AddParagraph("Kind regards");
+        section.AddImage(image, width: 80, altText: "Tillerby Traders logo");
 
         doc.Save("letter.pdf");
         #endregion
@@ -50,7 +53,7 @@ public static class ImageSamples
 
         var doc = new Document { Title = "Our new office" };
         var section = doc.AddSection();
-        section.Header.AddImage(logo, width: 80, altText: "Northwind Traders logo");
+        section.Header.AddImage(logo, width: 80, altText: "Tillerby Traders logo");
         section.AddImage(plan, width: 400, altText: "Plan: the archive on the left, the office with three desks on the right");
 
         doc.Save("office.pdf");
@@ -64,9 +67,11 @@ public static class ImageSamples
         #region Sample: SmallerPhotos
         // Photos of a phone are far finer than paper or a screen can show.
         var doc = new Document { Title = "Site visit", MaxImageResolution = 200 };
+        doc.PageSetup.Size = new PageSize(612, 396);    // half a Letter sheet
         var section = doc.AddSection();
         section.AddHeading("Site visit");
-        section.AddImage(PdfImage.FromFile("site.jpg"), width: 220, altText: "The north wall");
+        section.AddParagraph("The harbour on 12 March 2027, at half past six in the morning, before the first boats left.");
+        section.AddImage(PdfImage.FromFile("site.jpg"), width: 220, altText: "The harbour at sunrise");
 
         doc.Save("site-visit.pdf");
 

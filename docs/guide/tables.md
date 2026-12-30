@@ -154,9 +154,9 @@ using NuxPdf.Layout;
 
 var deals = new List<Deal>
 {
-    new("North", "Fairhaven Boats", "office@fairhaven.example", 18200m, 4100m, "Second year"),
-    new("North", "Tidewater Tours", null, 9400m, -350m, null),
-    new("South", "Hillside Farm", "info@hillside.example", 12750m, 2980m, null),
+    new("North", "Quillworth Boats", "office@quillworth.example", 18200m, 4100m, "Second year"),
+    new("North", "Pebblecove Tours", null, 9400m, -350m, null),
+    new("South", "Larkmoor Farm", "info@larkmoor.example", 12750m, 2980m, null),
 };
 var loss = new TextStyle { Color = PdfColor.FromHex("#B3261E") };
 var small = new TextStyle { Size = 8, Color = PdfColor.Gray };
@@ -359,9 +359,8 @@ table.AddColumn(140);
 table.AddHeaderRow("Trip", "What you will see", "Prices");
 
 var row = table.AddRow();
-// A picture with a line of text beneath it.
+// A picture.
 row[0].AddImage(PdfImage.FromFile("photo.jpg"), width: 134, altText: "The harbour at sunrise");
-row[0].AddParagraph("Two hours, from 6:30");
 // Several paragraphs, and a list.
 row[1].AddParagraph().AddBold("Sunrise on the water");
 row[1].AddParagraph("We leave in the dark and are out in the bay when the sun comes up.");
@@ -370,7 +369,6 @@ foreach (string sight in new[] { "the old lighthouse", "seals on the sandbank" }
 var prices = row[2].AddTable();
 prices.AddRow("Adults", "24.00");
 prices.AddRow("Children", "12.00");
-prices.AddRow("Families", "60.00");
 
 doc.Save("table-cells.pdf");
 ```
@@ -460,7 +458,7 @@ table.AddColumn();
 table.AddColumn(80);
 table.AddHeaderRow("Invoice", "State");
 
-foreach (var (number, state, color) in new[] { ("1001", "Paid", "#2F7D4F"), ("1002", "Late", "#A4243B") })
+foreach (var (number, state, color) in new[] { ("1001", "Paid", "#2F7D4F"), ("1002", "Late", "#A4243B"), ("1003", "Paid", "#2F7D4F"), ("1004", "Paid", "#2F7D4F"), ("1005", "Sent", "#1F5FA8") })
 {
     var row = table.AddRow(number);
     // A badge: a small round box in a cell. A radius of more than half its height makes both ends half circles.
@@ -501,7 +499,7 @@ doc.Save("round-corners.pdf");
 using NuxPdf;
 using NuxPdf.Layout;
 
-string[] customers = ["Fairhaven Boats", "Hillside Farm", "Tidewater Tours", "Mill Lane Bakery", "Old Town Books"];
+string[] customers = ["Quillworth Boats", "Larkmoor Farm", "Pebblecove Tours", "Crumbleby Bakery", "Pennyquill Books"];
 
 var doc = new Document { Title = "Order history" };
 var section = doc.AddSection();
@@ -696,7 +694,7 @@ after it, as the property of that name does for a paragraph.
 using NuxPdf;
 using NuxPdf.Layout;
 
-string[] customers = ["Fairhaven Boats", "Hillside Farm", "Tidewater Tours", "Mill Lane Bakery", "Old Town Books"];
+string[] customers = ["Quillworth Boats", "Larkmoor Farm", "Pebblecove Tours", "Crumbleby Bakery", "Pennyquill Books"];
 
 var doc = new Document { Title = "Orders by region" };
 var section = doc.AddSection();

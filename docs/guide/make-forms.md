@@ -71,10 +71,16 @@ list, and one that is required gets none.
 using NuxPdf;
 using NuxPdf.Layout;
 
-(string Key, string Text)[] questions = [("smoke", "Do you smoke?"), ("swim", "Can you swim?"), ("drive", "Do you drive?")];
+(string Key, string Text)[] questions =
+[
+    ("smoke", "Do you smoke?"), ("swim", "Can you swim?"), ("drive", "Do you drive?"), ("allergy", "Do you have an allergy?"),
+    ("medicine", "Do you take medicine?"), ("course", "Is this your first course?"), ("boat", "Do you have a boat of your own?"), ("photo", "May we show photos of you?"),
+];
 
 var doc = new Document { Title = "Questions", Language = "en" };
-var table = doc.AddSection().AddTable();
+var section = doc.AddSection();
+section.AddHeading("Before the course");
+var table = section.AddTable();
 table.AddColumn();
 table.AddColumn(60, TextAlignment.Center);
 table.AddColumn(60, TextAlignment.Center);

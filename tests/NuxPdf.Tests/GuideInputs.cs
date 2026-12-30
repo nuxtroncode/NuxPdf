@@ -16,7 +16,7 @@ internal static class GuideInputs
 
     private static Document Paper(string title, string language = "en-US")
     {
-        var doc = new Document { Title = title, Language = language, Author = "Northwind Traders" };
+        var doc = new Document { Title = title, Language = language, Author = "Tillerby Traders" };
         doc.Styles.Heading1.Color = Blue;
         doc.Styles.Heading2.Color = Teal;
         return doc;
@@ -103,7 +103,7 @@ internal static class GuideInputs
         var doc = Paper("Offer for the pier");
         doc.PageSetup.Margins = new Margins(130, 72, 100, 72);
         var section = doc.AddSection();
-        section.AddParagraph("Fairhaven Boats\nJules Fairhaven\n7 High Street\nSpringfield");
+        section.AddParagraph("Quillworth Boats\nJules Fairhaven\n7 High Street\nSpringfield");
         section.AddParagraph("March 5, 2027").Alignment = TextAlignment.Right;
         section.AddHeading("Offer 1042: new lamps along the pier");
         section.AddParagraph("Dear Jules Fairhaven,");
@@ -119,7 +119,7 @@ internal static class GuideInputs
         for (int i = 0; i < steps.Length; i++) section.AddNumbered(i + 1, steps[i]);
         section.AddParagraph("The offer is good until the end of April. We could begin two weeks after you say yes.");
         section.AddParagraph("Kind regards,");
-        section.AddParagraph("Rosa Winter\nNorthwind Traders");
+        section.AddParagraph("Rosa Winter\nTillerby Traders");
         return doc.Render();
     }
 
@@ -132,7 +132,7 @@ internal static class GuideInputs
         var g = page.Graphics;
         g.DrawRectangle(null, Teal, 0, 0, page.Width, 8);
         g.DrawImage(PdfImage.FromFile(Picture("logo.png")), 72, 36, 108, 54);
-        g.DrawText("Northwind Traders", new PdfFont(PdfFontFamily.Arimo.Bold, 16), Blue, new PdfRect(300, 44, 240, 20), TextAlignment.Right);
+        g.DrawText("Tillerby Traders", new PdfFont(PdfFontFamily.Arimo.Bold, 16), Blue, new PdfRect(300, 44, 240, 20), TextAlignment.Right);
         g.DrawText("Everything for harbours and boats", new PdfFont(PdfFontFamily.Arimo.Regular, 9), PdfColor.Gray, new PdfRect(300, 66, 240, 14), TextAlignment.Right);
         g.DrawRectangle(null, Pale, 0, page.Height - 60, page.Width, 60);
         g.DrawText("12 Harbour Road, Springfield   |   office@example.com   |   www.example.com", new PdfFont(PdfFontFamily.Arimo.Regular, 9), Blue, new PdfRect(72, page.Height - 36, page.Width - 144, 14), TextAlignment.Center);
@@ -176,7 +176,7 @@ internal static class GuideInputs
         var section = doc.AddSection();
         Footer(section, "Contract");
         section.AddHeading("Contract for boat hire");
-        section.AddParagraph("between Northwind Traders, 12 Harbour Road, Springfield, called the owner, and the customer who signs on page 2.");
+        section.AddParagraph("between Tillerby Traders, 12 Harbour Road, Springfield, called the owner, and the customer who signs on page 2.");
         foreach (var (title, text) in new[]
         {
             ("1. The boat", "The owner lends the customer the rowing boat Seagull, with two oars and four life jackets, from 1 May to 30 September 2027."),
@@ -290,7 +290,7 @@ internal static class GuideInputs
         var doc = Paper("Registration for the rowing day", "en");
         doc.PageSetup.Size = PageSize.Letter;
         var section = doc.AddSection();
-        section.AddImage(PdfImage.FromFile(Picture("logo.png")), width: 90, altText: "Northwind Traders logo");
+        section.AddImage(PdfImage.FromFile(Picture("logo.png")), width: 90, altText: "Tillerby Traders logo");
         section.AddHeading("Registration for the rowing day");
         section.AddParagraph("Saturday, 19 June 2027, from ten o'clock at the boathouse. Please fill in the form and bring it with you.");
         section.AddParagraph("Your name:  ").AddField(new TextField("name") { Width = 220, MaxLength = 100, Description = "Your name" });

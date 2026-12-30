@@ -113,9 +113,8 @@ public static class TableSamples
         table.AddHeaderRow("Trip", "What you will see", "Prices");
 
         var row = table.AddRow();
-        // A picture with a line of text beneath it.
+        // A picture.
         row[0].AddImage(PdfImage.FromFile("photo.jpg"), width: 134, altText: "The harbour at sunrise");
-        row[0].AddParagraph("Two hours, from 6:30");
         // Several paragraphs, and a list.
         row[1].AddParagraph().AddBold("Sunrise on the water");
         row[1].AddParagraph("We leave in the dark and are out in the bay when the sun comes up.");
@@ -124,7 +123,6 @@ public static class TableSamples
         var prices = row[2].AddTable();
         prices.AddRow("Adults", "24.00");
         prices.AddRow("Children", "12.00");
-        prices.AddRow("Families", "60.00");
 
         doc.Save("table-cells.pdf");
         #endregion
@@ -188,7 +186,7 @@ public static class TableSamples
         table.AddColumn(80);
         table.AddHeaderRow("Invoice", "State");
 
-        foreach (var (number, state, color) in new[] { ("1001", "Paid", "#2F7D4F"), ("1002", "Late", "#A4243B") })
+        foreach (var (number, state, color) in new[] { ("1001", "Paid", "#2F7D4F"), ("1002", "Late", "#A4243B"), ("1003", "Paid", "#2F7D4F"), ("1004", "Paid", "#2F7D4F"), ("1005", "Sent", "#1F5FA8") })
         {
             var row = table.AddRow(number);
             // A badge: a small round box in a cell. A radius of more than half its height makes both ends half circles.
@@ -211,7 +209,7 @@ public static class TableSamples
     public static void LongTable()
     {
         #region Sample: LongTable
-        string[] customers = ["Fairhaven Boats", "Hillside Farm", "Tidewater Tours", "Mill Lane Bakery", "Old Town Books"];
+        string[] customers = ["Quillworth Boats", "Larkmoor Farm", "Pebblecove Tours", "Crumbleby Bakery", "Pennyquill Books"];
 
         var doc = new Document { Title = "Order history" };
         var section = doc.AddSection();
@@ -236,7 +234,7 @@ public static class TableSamples
     public static void TableGroups()
     {
         #region Sample: TableGroups
-        string[] customers = ["Fairhaven Boats", "Hillside Farm", "Tidewater Tours", "Mill Lane Bakery", "Old Town Books"];
+        string[] customers = ["Quillworth Boats", "Larkmoor Farm", "Pebblecove Tours", "Crumbleby Bakery", "Pennyquill Books"];
 
         var doc = new Document { Title = "Orders by region" };
         var section = doc.AddSection();

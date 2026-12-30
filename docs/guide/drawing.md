@@ -129,7 +129,7 @@ Wrapped first, then made smaller, and shortened only when the smallest size you 
 using NuxPdf;
 
 var pdf = new PdfDocument();
-var g = pdf.AddPage(PageSize.Letter).Graphics;
+var g = pdf.AddPage(new PageSize(294, 288)).Graphics;
 // Text is measured by drawing it on a page that is never saved.
 var trial = new PdfDocument().AddPage(PageSize.Letter).Graphics;
 

@@ -47,9 +47,9 @@ public static class TypedTableSamples
         #region Sample: TableGroupsFromObjects
         var deals = new List<Deal>
         {
-            new("North", "Fairhaven Boats", "office@fairhaven.example", 18200m, 4100m, "Second year"),
-            new("North", "Tidewater Tours", null, 9400m, -350m, null),
-            new("South", "Hillside Farm", "info@hillside.example", 12750m, 2980m, null),
+            new("North", "Quillworth Boats", "office@quillworth.example", 18200m, 4100m, "Second year"),
+            new("North", "Pebblecove Tours", null, 9400m, -350m, null),
+            new("South", "Larkmoor Farm", "info@larkmoor.example", 12750m, 2980m, null),
         };
         var loss = new TextStyle { Color = PdfColor.FromHex("#B3261E") };
         var small = new TextStyle { Size = 8, Color = PdfColor.Gray };
