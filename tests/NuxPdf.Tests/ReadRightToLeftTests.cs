@@ -215,17 +215,23 @@ public static class ReadRightToLeftTests
         Equal(null, PdfDocument.Merge().Language);
     }
 
-    /// <summary>A Hebrew paragraph with one line in each of two columns, at the same height: the first column is read first, in a document in Hebrew the right one.</summary>
+    /// <summary>A label and what stands at a tab behind it are one line, drawn from the left as one piece or as two, whatever the language and however wide the gap.</summary>
     [Theory]
-    [InlineData("en-GB")]
-    [InlineData("he")]
-    public static void AParagraphOfOneLineInEachColumnIsReadColumnByColumn(string language)
+    [InlineData("(abc) Tj 120 0 Td (def) Tj")]
+    [InlineData("(abc) Tj ET EMC /ReversedChars BMC BT /F 12 Tf 170 700 Td (def) Tj")]
+    public static void AWideGapInAHebrewLineIsNoColumn(string shown)
     {
-        const string Text = "אלף שלום בית גינה דלת הר ורד זית חלון טבע יום כלב לילה מים נהר סוס";
-        var doc = new Document { Title = "Test", Language = language, FontSize = 11, PageSetup = new PageSetup { Size = new PageSize(500, 95), Margins = new Margins(40) } };
-        doc.AddSection().AddColumns(2).AddParagraph(Text);
-        Equal(Text, RoundTrip(doc.Render()).Pages[0].ReadText().Text.Replace('\n', ' '));
+        foreach (string language in new[] { "/Lang (he)", "/Lang (en-GB)", "" })
+            Equal("והד גבא", TaggedHebrew($"/P <</MCID 0>> BDC /ReversedChars BMC BT /F 12 Tf 50 700 Td {shown} ET EMC EMC", language), language);
     }
+
+    // A tagged page whose font has the letters a to j as those of Hebrew.
+    private static string TaggedHebrew(string content, string language) => PdfDocument.Open(ReadTextOfOtherFilesTests.File(content, "<</Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 6 0 R>>", page: "/StructParents 0",
+        catalog: $"{language} /MarkInfo <</Marked true>> /StructTreeRoot 7 0 R", others:
+        [
+            ReadTextOfOtherFilesTests.Data("begincmap 1 begincodespacerange <00> <FF> endcodespacerange 3 beginbfrange <61> <6A> <05D0> <20> <22> <0020> <30> <39> <0030> endbfrange 1 beginbfchar <23> <003100200078> endbfchar endcmap"),
+            "<</Type /StructTreeRoot /K [<</S /P /Pg 3 0 R /K 0>>]>>",
+        ])).Pages[0].ReadText().Text;
 
     /// <summary>Words that are far apart in a justified line are no columns.</summary>
     [Fact]

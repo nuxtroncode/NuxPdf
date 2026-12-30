@@ -174,6 +174,7 @@ A page can have 500,000 letters at most, and its content 64 MB when it is unpack
   "abc 123" look the same in a Hebrew line. So where Latin words, numbers and brackets take turns in one line, they can come in another order than
   they were written in. Look for each by itself.
   A line of numbers alone in a document in Hebrew is read from the right when they stand apart, as the cells of a table do. With one space between them it is
-  read from the left, as a telephone number is, unless the file says otherwise, as those of NuxPdf do. Hebrew of other programs was tried with small files
+  read from the left, as a telephone number is, unless the file says otherwise, as those of NuxPdf do. In a document in another language, a Hebrew paragraph
+  that has only one line in each of two columns, at the same height, is read as one line, the second column first. Hebrew of other programs was tried with small files
   written for the tests, and Arabic was not tried with real files.
 - In the browser, letters that are drawn as one, such as `ﬁ`, stay one character.

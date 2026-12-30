@@ -225,9 +225,7 @@ internal static class PageLines
         // A page in a script from right to left has lines of numbers alone, which run so too: a row of a table. Elsewhere on a page with such letters, what follows stands close.
         int fromRight = chunks.Sum(one => one.IsRight ? one.Count : 0);
         bool any = isRight || fromRight > 0, mostly = isRight || fromRight * 2 > chunks.Sum(one => one.Count);
-        // Written from the right in one piece of the tags, and drawn next far to the right without a space: the same paragraph goes on in the next column.
-        static bool IsNextColumn(Chunk one, Chunk before) => one.Mark == before.Mark && one.From == before.From + before.Letters && one.Of[one.From].IsReversed && before.Of[before.From].IsReversed && one.U0 - before.U1 > one.Size * Apart;
-        bool Follows(Chunk one, Line last) => !IsNextColumn(one, last.Chunks[^1]) && (one.U0 >= last.U1 - one.Size * 0.5 || any && (one.IsRight || last.IsRight || mostly || one.U1 >= last.U0 - one.Size));
+        bool Follows(Chunk one, Line last) => one.U0 >= last.U1 - one.Size * 0.5 || any && (one.IsRight || last.IsRight || mostly || one.U1 >= last.U0 - one.Size);
         foreach (var one in tagged)
         {
             if (lines.Count == 0 || lines[^1] is var last && !(OnOneLine(one, last) && Follows(one, last))) lines.Add(new());
