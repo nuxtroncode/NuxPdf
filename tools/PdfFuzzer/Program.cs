@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using NuxPdf;
 using NuxPdf.Layout;
+using NuxPdf.Objects;
 
 // Damages PDF files and puts each damaged copy through opening (in the default mode and with
 // PdfOpenOptions.Strict), reading every page, changing, copying, saving and opening what was saved. Reports
@@ -67,6 +68,45 @@ foreach (bool compress in new[] { true, false })
     var pdf = d.Render();
     pdf.CompressObjects = compress;
     corpus.Add(($"generated-{(compress ? "objstm" : "plain")}.pdf", pdf.ToArray(), ""));
+    if (!compress)
+    {
+        // What another program writes to describe pages, and NuxPdf does not: labels, places by name, types and classes of tags. And attached files.
+        var described = PdfDocument.Open(pdf.ToArray());
+        described.CompressObjects = false;
+        described.AttachFile("list.csv", "a;b"u8.ToArray(), "text/csv");
+        PdfDictionary Dict(string key, PdfObject value) => new() { [key] = value };
+        described.Catalog["PageLabels"] = Dict("Nums", new PdfArray(new PdfObject[] { new PdfNumber(0L), Dict("S", new PdfName("r")), new PdfNumber(1L), Dict("P", PdfString.FromText("A-")) }));
+        described.Catalog.GetOrCreateDict("Names")["Dests"] = Dict("Names", new PdfArray(new PdfObject[] { PdfString.FromText("two"), new PdfArray(new PdfObject[] { described.Catalog.GetDict("Pages")!.GetArray("Kids")!.Items[1], new PdfName("Fit") }) }));
+        described.Pages[0].AddLink(new PdfRect(10, 10, 20, 20), described.Pages[1]);
+        ((PdfDictionary)described.Pages[0].Dictionary.GetArray("Annots")!.Items[^1].Resolve())["Dest"] = PdfString.FromText("two");
+        var root = described.Catalog.GetDict("StructTreeRoot")!;
+        root["RoleMap"] = new PdfDictionary { ["Big"] = new PdfName("Head"), ["Head"] = new PdfName("H1") };
+        root["ClassMap"] = Dict("c", new PdfDictionary { ["O"] = new PdfName("Layout"), ["SpaceAfter"] = new PdfNumber(1L) });
+        var tag = (PdfDictionary)((PdfDictionary)root.GetArray("K")![0].Resolve()).GetArray("K")![0].Resolve();
+        (tag["C"], tag["S"], tag["AF"]) = (new PdfName("c"), new PdfName("Big"), described.Catalog["AF"]!);
+        corpus.Add(("generated-described.pdf", described.ToArray(), ""));
+        // Values that stand for thousands and that all tags and bookmarks name, tags that go over two pages, and high numbers of marks.
+        PdfObject nested = new PdfArray(new PdfObject[] { new PdfNumber(1L) });
+        for (int i = 0; i < 6; i++) { var one = new PdfRef(nested); nested = new PdfArray(new PdfObject[] { one, one, one }); }
+        var shared = new PdfRef(nested);
+        // One action with a file in it, each an object of its own, that all bookmarks name.
+        var file = new PdfRef(new PdfDictionary { ["F"] = PdfString.FromText("other.pdf"), ["UF"] = shared, ["Desc"] = PdfString.FromText(new string('d', 1500)) });
+        var action = new PdfRef(new PdfDictionary { ["S"] = new PdfName("GoToR"), ["F"] = file, ["D"] = shared });
+        foreach (var bookmark in described.Outline.Items) { bookmark.Dictionary.Remove("Dest"); bookmark.Dictionary["A"] = action; }
+        described.Outline.Items[0].Dictionary["C"] = shared;
+        var pageOf = described.Catalog.GetDict("Pages")!.GetArray("Kids")!.Items;
+        int mark = 900;
+        foreach (var item in ((PdfDictionary)root.GetArray("K")![0].Resolve()).GetArray("K")!.Items)
+            if (item.Resolve() is PdfDictionary each)
+            {
+                each["A"] = new PdfArray(new PdfObject[] { new PdfRef(new PdfDictionary { ["O"] = new PdfName("Table"), ["Summary"] = PdfString.FromText("both"), ["Headers"] = shared, ["Widths"] = shared }) });
+                each["ActualText"] = PdfString.FromText("words of both pages");
+                var kids = each.Get("K") is PdfArray list ? new List<PdfObject>(list.Items) : each["K"] is { } only ? [only] : [];
+                foreach (var on in pageOf.Take(2)) kids.Add(new PdfDictionary { ["Type"] = new PdfName("MCR"), ["Pg"] = on, ["MCID"] = new PdfNumber((long)mark++) });
+                each["K"] = new PdfArray(kids);
+            }
+        corpus.Add(("generated-shared.pdf", described.ToArray(), ""));
+    }
     if (compress) { pdf.Security.Encrypt("", "owner"); corpus.Add(("generated-aes256.pdf", pdf.ToArray(), "owner")); }
 }
 Console.WriteLine($"{corpus.Count} files to damage: {string.Join(", ", corpus.Select(c => $"{c.Name} ({c.Data.Length:N0} bytes)"))}");

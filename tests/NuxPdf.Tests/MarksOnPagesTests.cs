@@ -67,15 +67,18 @@ public static class MarksOnPagesTests
             var numbers = System.Text.RegularExpressions.Regex.Matches(ContentOf(merged.Pages[i]), @"/MCID (\d+)").Select(match => match.Groups[1].Value).ToList();
             Equal(5, numbers.Count, "marks");
             Equal(5, numbers.Distinct().Count(), "different numbers");
-            Equal("5: 3 4", Places(merged, i));
+            // Those of the letter lead to the tags that came with it.
+            Equal("5: 0 1 2 3 4", Places(merged, i));
         }
     }
 
-    /// <summary>A merged file has no tags, so it can get some when it is opened again. The marks of the letters are still there.</summary>
+    /// <summary>A file without tags can get some when it is opened. The marks of a letter whose tags were taken out are still there.</summary>
     [Fact]
     public static void SoItHasOnAPageThatWasSavedAndOpened()
     {
-        var opened = RoundTrip(PdfDocument.Merge(Letter()));
+        var letter = Letter();
+        letter.Catalog.Remove("StructTreeRoot");
+        var opened = RoundTrip(PdfDocument.Merge(letter));
         Stamp(opened.Pages[0]);
         Equal("4: 3", Places(opened));
         // The document goes on where it was after a save.

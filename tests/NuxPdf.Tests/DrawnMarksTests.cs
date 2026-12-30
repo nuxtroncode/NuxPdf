@@ -95,7 +95,8 @@ public static class DrawnMarksTests
                     Equal("", inForms, $"{what}, {(same ? "the same" : "another")} document;");
                     Assert.Contains(forms, form => Encoding.Latin1.GetString(form.Decode()).Contains("(DRAWN)", StringComparison.Ordinal));
                 }
-                Equal(0, target.Warnings.Count, "warnings");
+                // Beside the imported pages, which have no tags, the new one has some.
+                Equal("", string.Join(" ", target.Warnings.Where(warning => !same || warning.Kind != PdfWarningKind.TagsIncomplete)), "warnings");
                 Equal(before, Numbers(drawn[^1]).ToString(), "the page that was drawn;");
                 if (!same && !steps && IndependentReader.Name is not null) Assert.Contains("DRAWN", IndependentReader.TextOf(target.ToArray()));
             }

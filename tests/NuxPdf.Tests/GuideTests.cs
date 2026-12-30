@@ -1085,7 +1085,7 @@ public static class GuideTests
             var pdf = run.Open("advising-forms.pdf");
             Equal(3, pdf.Pages.Count);
             Equal("Advising forms", pdf.Info.Title);
-            True(pdf.Catalog.GetDict("StructTreeRoot") is null, "the page says imported pages lose their tags. When that changes, change the page.");
+            True(pdf.Catalog.GetDict("StructTreeRoot") is not null, "the page says imported pages keep their tags. When that changes, change the page.");
         },
         ["BuildInParallelAndMerge"] = run =>
         {
@@ -1669,7 +1669,7 @@ public static class GuideTests
             Equal("Board papers", pdf.Info.Title);
             Equal("en-US", pdf.Language);
             Equal("Board papers, March 2027", string.Join(", ", pdf.Outline.Items.Select(item => item.Title)), "the bookmarks come along:");
-            True(pdf.Catalog.GetDict("StructTreeRoot") is null, "the page says imported pages lose their tags. When that changes, change the page.");
+            True(pdf.Catalog.GetDict("StructTreeRoot") is not null, "the page says imported pages keep their tags. When that changes, change the page.");
         },
         ["APictureAndAFontOfYourOwn"] = run =>
         {

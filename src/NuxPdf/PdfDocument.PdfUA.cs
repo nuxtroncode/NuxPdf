@@ -24,7 +24,7 @@ public sealed partial class PdfDocument
     /// names everything, each with the first page that has it and with what to do about it.</para>
     /// <para>In the way are: no title; no language, or one that nobody named; no tags; headings that leave out a level; a picture whose description is null (an
     /// empty one says that it is decoration); a form field that nothing says the purpose of; something drawn that has no tag and is not marked as decoration; a
-    /// standard font such as Helvetica; a character the font lacks; protection that shuts out screen readers; pages of another document; and a document that was
+    /// standard font such as Helvetica; a character the font lacks; protection that shuts out screen readers; pages of a document without tags, or of one that was opened; and a document that was itself
     /// opened from a file, or whose low-level objects were asked for.</para>
     /// <para>By setting it you state that the file is PDF/UA. Whether a description fits its picture, the headings are the right ones and the order makes sense, only
     /// a person can tell: read the file through, best with a screen reader. Set it before you add form fields to pages you draw, so that they get tags.</para>
@@ -76,10 +76,10 @@ public sealed partial class PdfDocument
         var found = new List<string>();
         // That is the whole answer for such a document, and the other list has it.
         if (_file is not null) return found;
-        // Nor is there anything to mend in one that is made of the pages of others.
-        const string TagsStayBehind = "imported, and the tags of a page do not come with it. ";
-        if (_pages.Count > 0 && _pages.TrueForAll(page => page.Imported))
-            return [$"Every page was {TagsStayBehind}Make one {nameof(Layout.Document)} of all, or save this one with {nameof(PdfUA)} set to {nameof(PdfUALevel)}.{nameof(PdfUALevel.None)}."];
+        // Nor is there anything to mend in one that is made of the pages of others without tags.
+        const string TagsStayBehind = "imported without tags, as its document has none for it, or more than NuxPdf reads. ";
+        if (_pages.Count > 0 && _pages.TrueForAll(page => page.Imported && !page.TagsCame))
+            return [$"Every page was {TagsStayBehind}Tag those documents, make one {nameof(Layout.Document)} of all, or save this one with {nameof(PdfUA)} set to {nameof(PdfUALevel)}.{nameof(PdfUALevel.None)}."];
         if (string.IsNullOrWhiteSpace(Info.Title)) found.Add("The document has no title, which a screen reader says first. Set Title.");
         if (string.IsNullOrWhiteSpace(Language)) found.Add("The document has no language, so a screen reader does not know how to say its words. Set Language, such as \"en-GB\".");
         else if (LanguageGuessed) found.Add($"Nobody named the language of the document, and a screen reader would read it as American English. Set Language, also where it is \"{Language}\".");
@@ -87,7 +87,7 @@ public sealed partial class PdfDocument
         // PDF/A allows no protection at all, and says so.
         if (PdfA == PdfALevel.None && Security.ShutsOutAssistiveSoftware) found.Add($"The document is protected without {nameof(PdfPermissions)}.{nameof(PdfPermissions.ExtractForAccessibility)}, which screen readers go by. Add it to the permissions.");
 
-        First(page => page.Imported, $"was {TagsStayBehind}Make its content in this document.");
+        First(page => page.Imported && !page.TagsCame, $"was {TagsStayBehind}Tag that document, or make its content in this one.");
         if (_structure is null || TagsUnwanted)
             found.Add($"The document has no tags. Leave {nameof(Layout.Document)}.{nameof(Layout.Document.Tagged)} true, or tag what you draw with {nameof(Structure)} and {nameof(PdfGraphics.BeginMarkedContent)}.");
         First(page => page.PictureWithoutWords, $"has a picture without a description. Set its {nameof(Layout.ImageBlock.AltText)} to what the picture tells, or to \"\" where it is decoration.");

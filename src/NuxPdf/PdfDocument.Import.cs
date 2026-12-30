@@ -1251,7 +1251,7 @@ public sealed partial class PdfDocument
 
         /// <summary>
         /// Whether an entry is the number under which the tag tree of the source has the tag of what holds it (ISO 32000-1,
-        /// 14.7.4.4). Tags do not come along, and in the target the number is that of something else, or of nothing.
+        /// 14.7.4.4). In the target the number is that of something else, or of nothing: a save gives those whose tags came along new ones.
         /// </summary>
         private static bool IsTagNumber(PdfObject value)
         {

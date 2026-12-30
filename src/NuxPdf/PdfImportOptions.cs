@@ -3,7 +3,7 @@ namespace NuxPdf;
 /// <summary>
 /// What comes along with imported pages besides the pages themselves, for
 /// <see cref="PdfDocument.ImportPages(PdfDocument, PdfImportOptions, int, int)"/> and <see cref="PdfDocument.Merge(PdfImportOptions, PdfDocument[])"/>.
-/// Page labels, the numbers such as "iv" that a viewer shows for the pages, come in any case.
+/// Page labels, the numbers such as "iv" that a viewer shows for the pages, and the tags for screen readers come in any case.
 /// </summary>
 /// <remarks>
 /// The options are set when the object is made, <c>new PdfImportOptions { BookmarkTitle = "Report" }</c>, and do not change after that.

@@ -32,6 +32,7 @@ public static class WarningIsRepairTests
         [PdfWarningKind.WarningsOmitted] = Answer.Either,
         [PdfWarningKind.MissingCharacter] = Answer.Note,
         [PdfWarningKind.AttachmentsNotImported] = Answer.Note,
+        [PdfWarningKind.TagsIncomplete] = Answer.Note,
         [PdfWarningKind.XfaFormNotRead] = Answer.Note,
         [PdfWarningKind.XfaFormRemoved] = Answer.Note,
         [PdfWarningKind.UsageRightsRemoved] = Answer.Note,
@@ -97,6 +98,14 @@ public static class WarningIsRepairTests
     {
         [PdfWarningKind.MissingCharacter] = () => Drawn("漢"),
         [PdfWarningKind.ScriptNotSupported] = () => { var doc = new PdfDocument(); doc.AddPage().Graphics.DrawString("שלום", new PdfFont(PdfFontFace.FromFile(Asset("DejaVuSans.ttf")), 10), PdfColor.Black, 10, 10); return doc; },
+        [PdfWarningKind.TagsIncomplete] = () =>
+        {
+            var (tagged, plain) = (new PdfDocument(), new PdfDocument());
+            tagged.AddPage();
+            _ = tagged.Structure;
+            plain.AddPage();
+            return PdfDocument.Merge(tagged, plain);
+        },
         [PdfWarningKind.AttachmentsNotImported] = () =>
         {
             var source = PdfDocument.Open(RawPdf.Build("/Root 1 0 R", "<</Type /Catalog /Pages 2 0 R /Names <</EmbeddedFiles <</Names [(a) <</Type /Filespec /F (a.txt) /EF <</F 4 0 R>>>>]>>>>>>", Pages, "<</Type /Page /Parent 2 0 R /MediaBox [0 0 9 9]>>", RawPdf.Stream("/Type /EmbeddedFile", "text"u8.ToArray())));

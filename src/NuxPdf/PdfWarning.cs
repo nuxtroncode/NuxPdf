@@ -374,6 +374,13 @@ public enum PdfWarningKind
     /// PDF file, so a document opened with <see cref="PdfOpenOptions.Strict"/> lists it too.
     /// </summary>
     FontWeightNotDrawn,
+    /// <summary>
+    /// Some pages have tags for screen readers and others have none, since pages were imported: with <see cref="PdfDocument.ImportPages(PdfDocument, int, int)"/> or <see cref="PdfDocument.Merge(PdfDocument[])"/>
+    /// from a document without tags, or into one. Somebody who has the file read aloud may not be told what is on such a page. Or the tags of a source were left behind, as there are
+    /// more than NuxPdf reads or they are too damaged: the message says which. The warning is in the document that received the pages. Where all documents are to be accessible, tag each
+    /// before they are merged. Listed when the pages come, or when the document is saved if it is seen only then. It is no repair; a source opened with <see cref="PdfOpenOptions.Strict"/> whose tags cannot be read refuses the import instead.
+    /// </summary>
+    TagsIncomplete,
 }
 
 /// <summary>

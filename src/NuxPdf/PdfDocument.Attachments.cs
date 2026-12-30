@@ -62,13 +62,15 @@ public sealed partial class PdfDocument
         /// for a file or as an associated file of the page, has come with the page and is not counted.
         /// </summary>
         /// <param name="page">The number of the first page that came, in the target.</param>
+        /// <param name="ofTags">The files that tags name, which can be in no list of the document.</param>
         /// <param name="asked">They were asked for, and all pages came in the call.</param>
-        public void TellOfAttachments(int page, bool asked)
+        public void TellOfAttachments(int page, bool asked, List<PdfObject>? ofTags)
         {
             if (_toldOfAttachments) return;
             _toldOfAttachments = true;
             var (files, all) = _source.AttachedFiles();
-            int count = files.Count(file => !(file is PdfRef named && _map.ContainsKey(named)) && !_filesBrought.ContainsKey(file.Resolve()));
+            var each = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
+            int count = (ofTags is null ? files : files.Concat(ofTags)).Count(file => each.Add(file.Resolve()) && !(file is PdfRef named && _map.ContainsKey(named)) && !_filesBrought.ContainsKey(file.Resolve()));
             if (count == 0 && all) return;
             bool one = count == 1;
             string what = count == 0 ? "may have attached files" : PdfWarningLog.Say($"has {(all ? "" : "at least ")}{count:N0} attached file{(one ? "" : "s")}");

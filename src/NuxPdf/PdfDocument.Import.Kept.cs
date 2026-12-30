@@ -61,7 +61,7 @@ public sealed partial class PdfDocument
     }
 
     /// <summary>What describes the pages of a source, read before one of them comes. Null for what stays behind or is not there.</summary>
-    private sealed record Describing(BookmarkList? Bookmarks, Func<int, PageLabel>? Labels, List<AttachedFile>? Files, bool Unread);
+    private sealed record Describing(BookmarkList? Bookmarks, Func<int, PageLabel>? Labels, List<AttachedFile>? Files, TagList? Tags, bool Unread);
 
     /// <summary>
     /// Reads what describes the pages, all of it, so that a source in strict mode refuses the import here and not when half of it is done. In another only
@@ -72,17 +72,21 @@ public sealed partial class PdfDocument
         if (!AsOpened) _namedPlaces = null;
         BookmarkList? bookmarks = null;
         Func<int, PageLabel>? labels = null;
+        bool unread = false;
         try
         {
             if (options.Bookmarks) bookmarks = ReadBookmarks();
             labels = LabelsAsTheyAre();
         }
-        catch (PdfFormatException) when (!_log.Strict) { return new(bookmarks, labels, null, Unread: true); }
+        catch (PdfFormatException) when (!_log.Strict) { unread = true; }
+        TagList? tags;
+        try { tags = ReadTags(); }
+        catch (PdfFormatException) when (!_log.Strict) { tags = new() { Why = "unpacks to more than MaxDecodedSize allows" }; }
         List<AttachedFile>? files = null;
-        try { if (whole && options.AttachedFiles) files = ReadAttachedFiles(); }
+        try { if (whole && options.AttachedFiles) files = ReadAttachedFiles(tags?.Files); }
         // The warning says that they stay behind.
         catch (PdfFormatException) when (!_log.Strict) { }
-        return new(bookmarks, labels, files, Unread: false);
+        return new(bookmarks, labels, files, tags, unread);
     }
 
     private BookmarkList ReadBookmarks()
@@ -181,6 +185,7 @@ public sealed partial class PdfDocument
         private sealed class Part
         {
             public readonly Dictionary<PdfOutlineItem, PdfOutlineItem> Bookmarks = [];
+            public readonly TagsBrought Tags = new();
         }
         private readonly Dictionary<int, Part> _parts = [];
         private readonly HashSet<PdfDictionary> _pagesOfPart = new(ReferenceEqualityComparer.Instance);
@@ -225,6 +230,21 @@ public sealed partial class PdfDocument
             }
             Part PartOf(int time) => _parts.TryGetValue(time, out var part) ? part : _parts[time] = new Part();
 
+            for (int i = 0; i < added.Count; i++)
+                (added[i].DrawnWithoutTag, added[i].PictureWithoutWords, added[i].FieldWithoutWords) = (from[i].DrawnWithoutTag, from[i].PictureWithoutWords, from[i].FieldWithoutWords);
+            if (what.Tags is { } tags)
+            {
+                // Who has copied each page: the first copies of all pages are of one, the second ones of another.
+                var makers = new Dictionary<PdfPage, Importer>();
+                var later = new Dictionary<PdfDictionary, int>(ReferenceEqualityComparer.Instance);
+                for (int i = from.Count - 1; i >= 0; i--)
+                {
+                    int copy = _copiesMade[from[i].Dict] - (later[from[i].Dict] = later.GetValueOrDefault(from[i].Dict) + 1);
+                    makers[added[i]] = copy == 0 ? this : _later[copy - 1];
+                }
+                foreach (var (time, pages) in times) BringTags(tags, PartOf(time).Tags, makers, pages, whole: pages.Count == _source._pages.Count && _source._removedPages.Count == 0);
+            }
+            _target.TellOfPagesWithoutTags(added);
             _target.BringPageLabels(start, what.Labels, added);
             if (options.BookmarkTitle is { } title)
                 _heading = PdfOutline.Add(_target.OutlineAsItIs.Items, _target, title, added[0], 0);

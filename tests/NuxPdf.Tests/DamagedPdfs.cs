@@ -208,6 +208,7 @@ internal static class DamagedPdfs
     {
         PdfDocument? doc = null;
         bool reopened = false;
+        IEnumerable<PdfWarning> ofParts = [];
         try
         {
             doc = strict
@@ -249,10 +250,18 @@ internal static class DamagedPdfs
                 var merged = new PdfDocument();
                 // Pages of a protected file are saved without protection only when that is asked for (NUXPDF-81).
                 merged.Security.RemoveEncryption();
-                merged.ImportPages(doc);
+                merged.ImportPages(doc, new PdfImportOptions { AttachedFiles = variant >= 2, BookmarkTitle = variant == 3 ? "Part" : null });
+                // What describes the pages comes in parts too, and goes with them.
+                if (variant is 1 or 3)
+                {
+                    for (int page = Math.Min(3, doc.Pages.Count) - 1; page >= 0; page--) merged.ImportPages(doc, page, 1);
+                    if (merged.Pages.Count > 1) merged.RemovePage(merged.Pages.Count / 2);
+                }
                 // A document without pages is not saved: one that was opened without any is given a page here.
                 if (doc.Pages.Count == 0) { merged.AddPage(); doc.AddPage(); }
                 var copied = merged.ToArray();
+                // What of a list of resources goes with some of the pages is asked by the document they come into.
+                ofParts = merged.Warnings.Where(warning => warning.Kind == PdfWarningKind.StreamNotDecoded);
                 // Removing a page makes saving walk the outline, the form, the tags and every other object.
                 if (variant == 3 && doc.Pages.Count > 1) doc.RemovePage(doc.Pages.Count - 1);
                 // A protected file keeps its protection when it is saved; variant 2 takes it off.
@@ -264,7 +273,7 @@ internal static class DamagedPdfs
                 CheckWritten(saved, "The document that was saved", doc.Pages.Count, password);
                 reopened = true;
             }
-            return new Outcome(null, doc.Warnings, reopened);
+            return new Outcome(null, [.. doc.Warnings, .. ofParts], reopened);
         }
         catch (Exception e) when (IsDocumented(e))
         {

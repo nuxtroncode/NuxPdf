@@ -197,7 +197,7 @@ public static class PdfUATests
         ["note"] = ("Page 1 has a tag of the type Note without a name", pdf => Word(pdf, "Note")),
         ["figure"] = ("Page 1 has a tag of the type Figure without a description", pdf => Word(pdf, "Figure")),
         ["link"] = ("Page 1 has a link without a tag", pdf => { Word(pdf, "P"); pdf.Pages[0].AddLink(new PdfRect(0, 0, 9, 9), "https://example.org/"); }),
-        ["imported page"] = ("Page 2 was imported, and the tags of a page do not come with it", pdf => { Word(pdf, "P"); var other = Drawn(); Word(other, "P"); pdf.ImportPages(other); }),
+        ["imported page"] = ("Page 2 was imported without tags, as its document has none for it", pdf => { Word(pdf, "P"); var other = new PdfDocument(); other.AddPage(); pdf.ImportPages(other); }),
     };
 
     public static TheoryData<string> WrongNames => [.. Wrong.Keys];
@@ -225,13 +225,50 @@ public static class PdfUATests
         OnlyObstacle("The document was opened from a file. NuxPdf saves as PDF/UA only what it made itself, as it does not check what is in a file. Save it with PdfUA left at PdfUALevel.None.", pdf);
     }
 
+    /// <summary>The tags of the parts come, so documents that are each PDF/UA are so together, once the whole has a title. A part without tags is refused.</summary>
     [Fact]
-    public static void MergedDocumentsKeepTheSettingAndAreRefused()
+    public static void MergedDocumentsKeepTheSettingAndAreSaved()
     {
         PdfDocument One() { var pdf = Drawn(); Word(pdf, "P"); return pdf; }
         Equal(PdfUALevel.UA1, PdfDocument.Merge(One(), One()).PdfUA);
         Equal(PdfUALevel.None, PdfDocument.Merge(One(), new PdfDocument()).PdfUA);
-        Assert.Contains(Obstacles(PdfDocument.Merge(One(), One())), line => line.StartsWith("Every page was imported"));
+        var both = PdfDocument.Merge(One(), One());
+        OnlyObstacle("The document has no title", both);
+        both.Info.Title = "Both";
+        True(SaysPdfUA(both.ToArray()), "both");
+        var plain = new PdfDocument();
+        plain.AddPage();
+        both.ImportPages(plain);
+        OnlyObstacle("Page 3 was imported without tags", both);
+        // Of a part the pages after its first heading: it is not the first of the document any more.
+        var headed = Drawn();
+        Word(headed, "H1");
+        headed.AddPage();
+        Word(headed, "H2");
+        var rest = Drawn();
+        rest.RemovePage(0);
+        rest.ImportPages(headed, 1, 1);
+        OnlyObstacle("Page 1 has a heading of level 2 as the first of the document", rest);
+        rest = Drawn();
+        rest.RemovePage(0);
+        for (int page = 0; page < 2; page++) rest.ImportPages(headed, page, 1);
+        True(SaysPdfUA(rest.ToArray()), "all of it, page by page");
+    }
+
+    /// <summary>A stamp on a page that came with its tags is decoration, and in nobody's way. What a part has drawn without a tag is in the way of the whole too.</summary>
+    [Fact]
+    public static void AStampOnAMergedPageIsDecorationAndWhatAPartLacksIsLackingStill()
+    {
+        PdfDocument One() { var pdf = Drawn(); Word(pdf, "P"); return pdf; }
+        var stamped = PdfDocument.Merge(One());
+        stamped.Info.Title = "Stamped";
+        stamped.Pages[0].Graphics.DrawRectangle(null, PdfColor.Red, 1, 1, 9, 9);
+        True(SaysPdfUA(stamped.ToArray()), "stamped");
+        var lacking = One();
+        lacking.Pages[0].Graphics.DrawRectangle(null, PdfColor.Red, 1, 1, 9, 9);
+        var merged = PdfDocument.Merge(lacking);
+        merged.Info.Title = "Lacking";
+        OnlyObstacle("Page 1 has something drawn that a screen reader is told nothing of", merged);
     }
 
     /// <summary>The first page goes, with its heading, after a save that wrote its tags. What is left begins with level 2.</summary>
@@ -243,6 +280,17 @@ public static class PdfUATests
         pdf.AddPage();
         Word(pdf, "H2");
         True(SaysPdfUA(pdf.ToArray()), "both pages");
+        pdf.RemovePage(0);
+        OnlyObstacle("Page 1 has a heading of level 2 as the first of the document", pdf);
+    }
+
+    /// <summary>The same when nothing was saved before the page was removed, and when the tag is in one that goes on.</summary>
+    [Theory, InlineData(false), InlineData(true)]
+    public static void TheTagsOfARemovedPageDoNotCountInTheFirstSave(bool withinOne)
+    {
+        var pdf = Drawn();
+        if (withinOne) { var part = pdf.Structure.Root.AddChild("Sect"); Word(pdf, "H1", part); pdf.AddPage(); Word(pdf, "H2", part); }
+        else { Word(pdf, "H1"); pdf.AddPage(); Word(pdf, "H2"); }
         pdf.RemovePage(0);
         OnlyObstacle("Page 1 has a heading of level 2 as the first of the document", pdf);
     }
@@ -353,9 +401,10 @@ public static class PdfUATests
     {
         var doc = new Document();
         doc.AddSection().AddParagraph("Word");
+        doc.Tagged = false;
         var merged = PdfDocument.Merge(doc.Render(), doc.Render());
         merged.PdfUA = PdfUALevel.UA1;
-        OnlyObstacle("Every page was imported, and the tags of a page do not come with it. Make one Document of all, or save this one with PdfUA set to PdfUALevel.None.", merged);
+        OnlyObstacle("Every page was imported without tags, as its document has none for it, or more than NuxPdf reads. Tag those documents, make one Document of all, or save this one with PdfUA set to PdfUALevel.None.", merged);
     }
 
     [Fact]

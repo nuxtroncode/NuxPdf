@@ -79,7 +79,7 @@ public sealed class PdfGraphics : IDisposable
         _sb.Append("cm\n");
         // Content added to a PDF that someone else tagged is not part of its structure; mark it as an
         // artifact so the file stays consistent for assistive technology.
-        if (page.DrawnFor is null && page.Document.HasForeignStructure) { _sb.Append("/Artifact BMC\n"); _foreignArtifact = true; }
+        if (page.DrawnFor is null && page.Document.StampsAreDecoration(page)) { _sb.Append("/Artifact BMC\n"); _foreignArtifact = true; }
     }
 
     /// <summary>
@@ -99,7 +99,8 @@ public sealed class PdfGraphics : IDisposable
 
     // ---- tagging --------------------------------------------------------------------------
 
-    private readonly bool _foreignArtifact;
+    // All that is drawn is decoration, until a tag is given on a page whose document can take one.
+    private bool _foreignArtifact;
     private PdfStructureElement? _openTag;
     private int _artifactDepth;
 
@@ -124,7 +125,14 @@ public sealed class PdfGraphics : IDisposable
         ArgumentNullException.ThrowIfNull(element);
         if (!ReferenceEquals(element.Document, _page.Document))
             throw new ArgumentException($"The structure element does not belong to the document that is drawn on. Make one in the structure of this document, for example with {nameof(Page)}.{nameof(PdfPage.Document)}.{nameof(PdfDocument.Structure)}.{nameof(PdfStructureTree.Root)}.{nameof(PdfStructureElement.AddChild)}(\"P\"), and draw for that.", nameof(element));
-        if (_foreignArtifact || _artifactDepth > 0) return;
+        if (_artifactDepth > 0 || _foreignArtifact && _page.Document.HasForeignStructure) return;
+        if (_foreignArtifact)
+        {
+            // Pages that came with their tags, and the program asked for those of the document only after it began to draw.
+            const string opened = "/Artifact BMC\n";
+            if (_undo is null && _sb.Length >= opened.Length && _sb.ToString(_sb.Length - opened.Length, opened.Length) == opened) _sb.Length -= opened.Length; else Op("EMC");
+            _foreignArtifact = false;
+        }
         int mcid = _page.TakeMcid();
         CloseTag();
         if (_undo is null) element.AddContent(_page, mcid);
@@ -300,7 +308,7 @@ public sealed class PdfGraphics : IDisposable
     {
         using var turn = Begin();
         int mark = _sb.Length, registered = _page.Registered.Count, artifactDepth = _artifactDepth, mcid = _page.NextMcid;
-        var (openTag, changed, saved) = (_openTag, _changed, _saved);
+        var (openTag, changed, saved, foreign) = (_openTag, _changed, _saved, _foreignArtifact);
         bool outermost = _undo is null;
         var undo = _undo ??= new List<Action>();
         int undone = undo.Count;
@@ -319,7 +327,7 @@ public sealed class PdfGraphics : IDisposable
                 _page.TakeBackResources(registered);
                 for (int i = undo.Count - 1; i >= undone; i--) undo[i]();
                 undo.RemoveRange(undone, undo.Count - undone);
-                (_changed, _saved, _artifactDepth, _openTag, _page.NextMcid) = (changed, saved, artifactDepth, openTag, mcid);
+                (_changed, _saved, _artifactDepth, _openTag, _foreignArtifact, _page.NextMcid) = (changed, saved, artifactDepth, openTag, foreign, mcid);
             }
             if (outermost) _undo = null;
         }
@@ -483,7 +491,7 @@ public sealed class PdfGraphics : IDisposable
     /// <summary>Called by all that leaves a mark on the page.</summary>
     private void Drawn()
     {
-        if (_openTag is null && _artifactDepth == 0) _page.DrawnWithoutTag = true;
+        if (_openTag is null && _artifactDepth == 0 && !_foreignArtifact) _page.DrawnWithoutTag = true;
     }
 
     private void Paint(PdfPen? pen, PdfColor? fill)

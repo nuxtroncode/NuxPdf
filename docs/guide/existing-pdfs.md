@@ -82,18 +82,16 @@ stays small:
 Imported pages keep their [bookmarks](#bookmarks-of-a-file) and their page labels, the numbers such as "iv" that a viewer shows
 in its page box. A page of a file without labels then has its place in that file as its label, so two pages can have the same one. When no file has labels, none are made.
 
-Imported pages lose their tags for screen readers. A
-file made only of imported pages is not tagged at all, even when every document it came from was. See
-[Accessible PDFs](accessibility.md).
-Links, form fields and comments come along without a tag as well. In a tagged file that you import into, the tags
-stay those of its own pages, and a checker such as veraPDF names the imported links as links without a tag.
+Imported pages keep their tags for screen readers, with those of their links and form fields. A file made of tagged documents is
+tagged, and so is a tagged file that you import tagged pages into. When some of the pages have no tags, `Warnings` has one of the kind `TagsIncomplete`: somebody who has the
+file read aloud may not hear what is on those pages. See [Accessible PDFs](accessibility.md#merge-accessible-documents).
 
 Files that are attached to a document are not carried over either, with a warning, unless you ask for them: see
 [What is attached to a file](#what-is-attached-to-a-file).
 
-The language, the scripts and the output intents (`/OutputIntents`) of a document stay behind
-too, and no warning says so. A document that you opened, or rendered from a `Document`, and import into keeps its own.
-A file made with `Merge` has no title and no language: set `Info.Title` and `Language` before you save it.
+The scripts and the output intents (`/OutputIntents`) of a document stay behind
+too, and no warning says so. A document that you opened, or rendered from a `Document`, and import into keeps its own, and its title and language.
+A file made with `Merge` has no title: set `Info.Title` before you save it. It has a language when all its documents are tagged and have the same one. Set `Language` otherwise.
 
 So do the parts of a print job (`/DPart`): a file for a printer can divide its pages into parts, one for each
 recipient, with a record of whom each is for (`/DPM`). A page that names its part would bring the records of all,

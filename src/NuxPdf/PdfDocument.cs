@@ -787,7 +787,10 @@ public sealed partial class PdfDocument : IDisposable
             using var turn = TakeTurn();
             if (HasForeignStructure) throw new PdfNotSupportedException($"This PDF is tagged already, and NuxPdf cannot add to its structure. Draw on its pages without {nameof(PdfGraphics.BeginMarkedContent)}; {nameof(PdfGraphics.BeginArtifact)} marks what is decoration.");
             Touch();
-            return _structure ??= new PdfStructureTree(this);
+            _structureAsked = true;
+            _structure ??= new PdfStructureTree(this);
+            _structure.OnlyParts = false;
+            return _structure;
         }
     }
 
@@ -1456,8 +1459,11 @@ public sealed partial class PdfDocument : IDisposable
     /// <see cref="PdfImage"/> is there once. In memory each document that came keeps its own. The fonts and pictures of
     /// opened files are copied for each file. When only some pages of a file that NuxPdf wrote are imported, its embedded TrueType fonts
     /// are saved with the glyphs that these pages show.</para>
-    /// <para>Tags are not copied: the pages come without them, and so does what is on them, such as links and form fields. The
-    /// tags of this document stay those of its own pages.</para>
+    /// <para>The tags for screen readers come along with what they stand for, so a document whose parts are all tagged is tagged. The tags of each source
+    /// follow those that are there, and a type, a class or an identifier that means something else in another part gets another name, such as Heading_2. Of a tag
+    /// that goes over several pages, such as a table, the part on the imported pages comes. When only some pages have tags, <see cref="Warnings"/> says so
+    /// (<see cref="PdfWarningKind.TagsIncomplete"/>), and so it does when the tags of a source are damaged or more than NuxPdf reads and stay behind: more than 1,000,000, or nested 500 levels deep.
+    /// What the program draws on a page that came with its tags is decoration, unless it uses <see cref="Structure"/> of this document.</para>
     /// <para>Bookmarks that lead to the pages come along and follow those of this document. One whose page does not come stays behind,
     /// and those beneath it move up. A bookmark without a page comes with one beneath it, and one that opens a web address or another
     /// file when all pages come in one call. Scripts behind a bookmark never come. <see cref="PdfImportOptions"/> puts the bookmarks of the source
@@ -1508,7 +1514,7 @@ public sealed partial class PdfDocument : IDisposable
     /// <param name="count">Number of pages, or -1 for all remaining pages.</param>
     /// <exception cref="ArgumentNullException">The source is null.</exception>
     /// <exception cref="PdfFormatException">
-    /// The source was opened with <see cref="PdfOpenOptions.Strict"/> and what its pages need is damaged, or its bookmarks or page labels are. No page has come then. The
+    /// The source was opened with <see cref="PdfOpenOptions.Strict"/> and what its pages need is damaged, or its bookmarks, page labels or tags are. No page has come then. The
     /// objects of a file are read when they are first needed, which for many of them is now. Without Strict
     /// the damage is added to the <see cref="Warnings"/> of the source. A page keeps the mode of the file it
     /// came from: damage that is found on it later, in this document, is thrown here if the source was opened
@@ -1601,7 +1607,7 @@ public sealed partial class PdfDocument : IDisposable
         _pages.AddRange(added);
         foreach (var page in added) _pageOf[page.Dict] = page;
         importer.BringWhatDescribes(from, start, added, comes, options);
-        if (added.Count > 0) importer.TellOfAttachments(_pages.Count - added.Count + 1, asked: comes.Files is not null);
+        if (added.Count > 0) importer.TellOfAttachments(_pages.Count - added.Count + 1, asked: comes.Files is not null, comes.Tags?.Files);
         return added;
     }
 
@@ -1613,6 +1619,7 @@ public sealed partial class PdfDocument : IDisposable
     /// <remarks>
     /// Files that are attached to the documents are not copied: <see cref="Warnings"/> of the new document says so for
     /// each document that has some. <see cref="PdfImportOptions.AttachedFiles"/> brings them.
+    /// The new document has no title. It has the <see cref="Language"/> of the documents where all have the same and are tagged, and is saved as PDF/UA where all of them are to be (<see cref="PdfUA"/>).
     /// The new document is saved as PDF/A where all of the documents are to be, at the same level (<see cref="PdfA"/>): a document that was opened is not.
     /// The new document has no protection. When pages of a protected file come along, saving it throws
     /// <see cref="InvalidOperationException"/> until <see cref="PdfSecurity.Encrypt"/> or
@@ -1651,6 +1658,9 @@ public sealed partial class PdfDocument : IDisposable
         foreach (var d in documents) result.ImportPages(d, options);
         if (documents.Length > 0 && documents.All(d => d.PdfA == documents[0].PdfA)) result.PdfA = documents[0].PdfA;
         if (documents.Length > 0 && documents.All(d => d.PdfUA == documents[0].PdfUA)) result.PdfUA = documents[0].PdfUA;
+        // For the tags, which say what is read aloud: where all are in one language, so is the whole.
+        if (result._structure is not null && documents[0].Language is { } language && documents.All(d => d.Language == language))
+            (result.Language, result.LanguageGuessed) = (language, documents.Any(d => d.LanguageGuessed));
         if (documents.Length > 0 && documents.All(d => d.MaxImageResolution == documents[0].MaxImageResolution)) result.MaxImageResolution = documents[0].MaxImageResolution;
         return result;
     }
@@ -2215,6 +2225,8 @@ public sealed partial class PdfDocument : IDisposable
         {
             WriteMetadata();
             _structure?.Build(this);
+            _joinedTags?.Build(this);
+            TellOfPagesWithoutTags();
             Outline.Build();
             WritePageLabels();
             // After the two above, so that the tags and bookmarks they have just built are covered as well.

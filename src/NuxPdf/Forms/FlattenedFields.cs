@@ -96,8 +96,11 @@ internal sealed class FlattenedFields
         }
         FindFields();
         Walk();
+        // The tags that came with imported pages are put right where they are kept, and the next save writes them anew.
+        var joined = doc.HasForeignStructure ? doc.JoinedTags : null;
+        joined?.TakeOutOfTheFile();
         if (doc.HasForeignStructure && doc.Catalog.GetDict("StructTreeRoot") is { } root) ReadTags(root);
-        if (doc.OwnStructure is { } own) FindInOwn(own.Root);
+        if ((doc.OwnStructure ?? joined) is { } own) FindInOwn(own.Root);
     }
 
     // ---- what goes ----------------------------------------------------------------------------------
@@ -450,6 +453,7 @@ internal sealed class FlattenedFields
     {
         foreach (var (tag, drawing, number) in _inOwn)
         {
+            _doc.TagChanges++;
             tag.Kids[tag.Kids.FindIndex(kid => kid is PdfStructureElement.Annotation a && ReferenceEquals(a.Annot.Value, drawing.Widget))] = new PdfStructureElement.Content(drawing.Page, number);
             // Described as a tag of a file is.
             var described = new PdfDictionary();

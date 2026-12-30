@@ -1042,6 +1042,7 @@ NuxPdf.PdfWarningKind.ScriptNotSupported = 21
 NuxPdf.PdfWarningKind.SignatureBroken = 29
 NuxPdf.PdfWarningKind.StreamLengthRepaired = 6
 NuxPdf.PdfWarningKind.StreamNotDecoded = 7
+NuxPdf.PdfWarningKind.TagsIncomplete = 33
 NuxPdf.PdfWarningKind.TrailerRepaired = 2
 NuxPdf.PdfWarningKind.UsageRightsRemoved = 19
 NuxPdf.PdfWarningKind.WarningsOmitted = 14

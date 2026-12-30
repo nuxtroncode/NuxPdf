@@ -6,18 +6,20 @@ namespace NuxPdf;
 public sealed partial class PdfDocument
 {
     /// <summary>What a source says of a file that is attached to it, and the stream that holds the file. Read before a page comes.</summary>
-    private sealed record AttachedFile(PdfObject Entry, string Name, PdfObject? Description, string Relationship, PdfDictionary About, PdfStream Content, PdfRef? Place);
+    private sealed record AttachedFile(PdfObject Entry, string Name, PdfObject? Description, string Relationship, PdfDictionary About, PdfStream Content, PdfRef? Place, bool Listed);
 
     /// <summary>The attached files that can come along: those that hold something. The others are only counted.</summary>
-    private List<AttachedFile> ReadAttachedFiles()
+    /// <param name="ofTags">Those that tags name. Some are in no list of the document, and come for the tag alone.</param>
+    private List<AttachedFile> ReadAttachedFiles(List<PdfObject>? ofTags)
     {
         var read = new List<AttachedFile>();
         var (files, all) = AttachedFiles();
         // They were asked for, so a source in strict mode does not go on without some of them.
         if (!all && _log.Strict) throw PdfFormatException.Refusal("The list of the files that are attached to the document cannot be read to its end, and the document was opened with PdfOpenOptions.Strict. Import its pages without AttachedFiles, or open it without Strict to bring those that can be read.", null);
+        var listed = new HashSet<PdfObject>(files.Select(file => file.Resolve()), ReferenceEqualityComparer.Instance);
         // Many files can name one stream.
         var abouts = new Dictionary<PdfStream, PdfDictionary?>(ReferenceEqualityComparer.Instance);
-        foreach (var entry in files)
+        foreach (var entry in ofTags is null ? files : [.. files, .. ofTags.Where(file => !listed.Contains(file.Resolve()))])
         {
             if (entry.Resolve() is not PdfDictionary file || file.GetDict("EF") is not { } held) continue;
             // The name for people comes first. DOS, Mac and Unix are of old files.
@@ -29,7 +31,7 @@ public sealed partial class PdfDocument
             // Alternative says that the file is the same as the pages: that was so of the source, and is not of a document with other pages too.
             string relationship = file.GetName("AFRelationship") is { Length: <= PlainCopy.LongestName } its and not nameof(PdfAttachmentRelationship.Alternative) ? its : nameof(PdfAttachmentRelationship.Unspecified);
             _ = stream.RawData;
-            read.Add(new(entry, name ?? "file", file.Get("Desc") as PdfString, relationship, about, stream, held[place] as PdfRef));
+            read.Add(new(entry, name ?? "file", file.Get("Desc") as PdfString, relationship, about, stream, held[place] as PdfRef, listed.Contains(file)));
         }
         return read;
     }
@@ -79,9 +81,13 @@ public sealed partial class PdfDocument
         }
     }
 
+    // Attached files that only a tag names.
+    private int _filesOfTags;
+
     /// <summary>Puts files into the lists of this document, each under its name or, where that is taken, under name_2 and so on, as form fields get theirs.</summary>
     private void TakeAttached(List<(string Name, Func<string, PdfRef> Make)> files)
     {
+        if (files.Count == 0) return;
         var catalog = CatalogAsItIs;
         var (tree, pairs, _, names) = AttachedByName(catalog);
         var all = new List<(PdfObject Key, PdfObject File)>(pairs.Items.Count / 2 + files.Count);
@@ -124,7 +130,10 @@ public sealed partial class PdfDocument
             // Several entries can name one stream or one description.
             var contents = new Dictionary<PdfStream, PdfRef>(ReferenceEqualityComparer.Instance);
             var words = new Dictionary<PdfObject, PdfObject>(ReferenceEqualityComparer.Instance);
-            _target.TakeAttached(files.ConvertAll(file => (file.Name, (Func<string, PdfRef>)(name =>
+            _target.TakeAttached(files.FindAll(file => file.Listed).ConvertAll(file => (file.Name, (Func<string, PdfRef>)(name => Copied(file, name)))));
+            foreach (var file in files) if (!file.Listed) { Copied(file, file.Name); _target._filesOfTags++; }
+
+            PdfRef Copied(AttachedFile file, string name)
             {
                 // One that a page has too came with the page.
                 if (!contents.TryGetValue(file.Content, out var content))
@@ -145,7 +154,7 @@ public sealed partial class PdfDocument
                 spec.Set("AFRelationship", file.Relationship);
                 spec["EF"] = new PdfDictionary { ["F"] = content, ["UF"] = content };
                 return _filesBrought[file.Entry.Resolve()] = new PdfRef(spec);
-            }))));
+            }
         }
     }
 }

@@ -185,9 +185,9 @@ charts other than bars, lines, areas, pies, rings, waterfalls, Gantt charts, hea
 
 **Existing files**
 
-- Merging keeps [bookmarks](https://www.nuxpdf.com/docs/existing-pdfs#bookmarks-of-a-file) and page labels, and leaves out
-  accessibility tags. Attached files stay behind with a warning, unless `PdfImportOptions.AttachedFiles` is true. A file made with
-  `PdfDocument.Merge` has no title and no language until you set them.
+- Merging keeps [bookmarks](https://www.nuxpdf.com/docs/existing-pdfs#bookmarks-of-a-file) , page labels and accessibility tags.
+  When some of the documents have no tags, `pdf.Warnings` says so. Attached files stay behind with a warning, unless `PdfImportOptions.AttachedFiles` is true.
+  A file made with `PdfDocument.Merge` has no title until you set it.
 - Saving a signed PDF makes its signature invalid, and `pdf.Warnings` says so (`SignatureBroken`). Usage rights, a signature that lets Adobe Reader offer more for a
   form, are taken out when a file is saved, and `pdf.Warnings` says so (`UsageRightsRemoved`): the list is not empty for
   every file that is in order, and `IsRepair` tells a repair of a damaged file from a note.

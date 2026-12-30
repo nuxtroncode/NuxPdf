@@ -728,6 +728,10 @@ public sealed class PdfPage
     /// <summary>What a viewer shows as its number, where the document has labels that came with imported pages: see <see cref="PdfDocument.PageLabel"/>.</summary>
     internal PdfDocument.PageLabel? Label;
 
+    /// <summary>It was imported from a document whose tags cover it, and they came with it. And the highest number of the marked content of a tag that came, or -1.</summary>
+    internal bool TagsCame;
+    internal int HighestMcidThatCame = -1;
+
     /// <summary>For the sheet that an SVG picture is drawn on, which is no page: the page that shows the picture first. Null for a page.</summary>
     internal PdfPage? DrawnFor { get; init; }
 
