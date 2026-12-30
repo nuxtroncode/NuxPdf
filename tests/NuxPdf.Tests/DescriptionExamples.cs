@@ -626,4 +626,59 @@ public static class DescriptionExamples
         doc.Save("news.pdf");
         #endregion
     }
+
+    public static void NewPdfComment()
+    {
+        #region Example
+        // using NuxPdf;
+        using var pdf = PdfDocument.Open("offer.pdf");
+        var page = pdf.Pages[0];
+        var price = page.AddComment(new PdfRect(72, 140, 180, 14),
+            new PdfComment(PdfCommentKind.Highlight, "With or without tax?") { Author = "Eva Lindgren" });
+        price.Reply("With tax.", "Jon Birch");
+        pdf.Save("offer-with-comments.pdf");
+        #endregion
+    }
+
+    public static void AnswerComments()
+    {
+        #region Example
+        // using NuxPdf;
+        using var pdf = PdfDocument.Open("offer-with-comments.pdf");
+        foreach (var comment in pdf.Pages[0].Comments)
+            if (comment.Replies.Count == 0) comment.Reply("Thank you, we changed it.", "Jon Birch", PdfCommentStatus.Accepted);
+        pdf.Save("offer-answered.pdf");
+        #endregion
+    }
+
+    public static void RemoveComments()
+    {
+        #region Example
+        // using NuxPdf;
+        using var pdf = PdfDocument.Open("offer-with-comments.pdf");
+        foreach (var page in pdf.Pages)
+            foreach (var comment in page.Comments) comment.Remove();
+        pdf.Save("offer-without-comments.pdf");
+        #endregion
+    }
+
+    public static void ReadComments()
+    {
+        #region Example
+        // using NuxPdf;
+        using var pdf = PdfDocument.Open("offer-with-comments.pdf");
+        foreach (var page in pdf.Pages)
+            foreach (var comment in page.Comments) Console.WriteLine($"{comment.Author}: {comment.Text} ({comment.Status})");
+        #endregion
+    }
+
+    public static void AddCommentToAPage()
+    {
+        #region Example
+        // using NuxPdf;
+        using var pdf = PdfDocument.Open("offer.pdf");
+        pdf.Pages[0].AddComment(new PdfRect(380, 60, 150, 44), new PdfComment(PdfCommentKind.Stamp, "Approved") { Author = "Jon Birch" });
+        pdf.Save("offer-approved.pdf");
+        #endregion
+    }
 }

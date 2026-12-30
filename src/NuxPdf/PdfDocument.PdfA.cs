@@ -19,7 +19,8 @@ public sealed partial class PdfDocument
 {
     // The limits of PDF/A-2 and PDF/A-3 (ISO 19005-2, 6.1.13), as veraPDF tests them: the bytes of a string and of a name, and the
     // operators q in one another, 28. NuxPdf writes some of its own around what is drawn. A line of text is one string with two bytes for a character.
-    private const int LongestString = 32767, LongestName = 127, MostSaves = 25, LongestText = 16000, MostObstacles = 20;
+    internal const int LongestString = 32767;
+    private const int LongestName = 127, MostSaves = 25, LongestText = 16000, MostObstacles = 20;
     private const double SmallestPage = 3, LargestPage = 14400;
 
     /// <summary>
@@ -250,6 +251,9 @@ public sealed partial class PdfDocument
         {
             string? kind = dict.GetName("Subtype");
             if (kind == "Link" && !dict.ContainsKey("F")) links.Add(dict);
+            // What NuxPdf made itself: nothing else comes this far.
+            if (archive && PdfComment.IsMade(kind) && dict.GetName("Type") == "Annot" && (dict.GetInt("F") & 4) == 0)
+                Tell(where, $" has a comment that is not printed, and PDF/A has only comments that are. Leave out {nameof(PdfComment.Prints)} = false.");
             if (dict.Get("NeedAppearances") is PdfBool { Value: true })
                 Tell(where, $" has a form field with a value that could not be drawn, and leaves that to the viewer. {InWarnings} names the field and says why.");
             if (archive && kind == "Image" && dict.GetName("ColorSpace") == "DeviceCMYK")

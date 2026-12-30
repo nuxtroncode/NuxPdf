@@ -70,6 +70,17 @@ public static class MarkRoutesTests
         ["PdfDocumentInfo.Title"] = Get(pdf => pdf.Info.Title),
         ["PdfDocumentInfo.Title set"] = pdf => pdf.Info.Title = "New",
         ["PdfGraphics.DrawPage source"] = pdf => new PdfDocument().AddPage().Graphics.DrawPage(pdf.Pages[0], 0, 0, 100),
+        ["PdfPage.Comments"] = Get(pdf => pdf.Pages[0].Comments),
+        ["PdfComment.Areas"] = Get(pdf => pdf.Pages[0].Comments[0].Areas),
+        ["PdfComment.Author"] = Get(pdf => pdf.Pages[0].Comments[0].Author),
+        ["PdfComment.Color"] = Get(pdf => pdf.Pages[0].Comments[0].Color),
+        ["PdfComment.Date"] = Get(pdf => pdf.Pages[0].Comments[0].Date),
+        ["PdfComment.Kind"] = Get(pdf => pdf.Pages[0].Comments[0].Kind),
+        ["PdfComment.Prints"] = Get(pdf => pdf.Pages[0].Comments[0].Prints),
+        ["PdfComment.Replies"] = Get(pdf => pdf.Pages[0].Comments[0].Replies),
+        ["PdfComment.Status"] = Get(pdf => pdf.Pages[0].Comments[0].Status),
+        ["PdfComment.Text"] = Get(pdf => pdf.Pages[0].Comments[0].Text),
+        ["PdfComment.new"] = Get(_ => new PdfComment(PdfCommentKind.Note, "Not on a page")),
         ["PdfPage.Document"] = Get(pdf => pdf.Pages[0].Document),
         ["PdfPage.Height"] = Get(pdf => pdf.Pages[0].Height),
         ["PdfPage.Rotation"] = Get(pdf => pdf.Pages[0].Rotation),
@@ -165,6 +176,10 @@ public static class MarkRoutesTests
         ["PdfOutlineItem.Top"] = Bookmark(b => _ = b.Top),
         ["PdfOutlineItem.Top set"] = Bookmark(b => b.Top = 9),
         ["PdfOutlineItem.new"] = pdf => pdf.Outline.Items.Add(new PdfOutlineItem("New", pdf.Pages[0])),
+        ["PdfComment.Remove"] = pdf => pdf.Pages[0].Comments[0].Remove(),
+        ["PdfComment.Reply"] = pdf => pdf.Pages[0].Comments[0].Reply("Yes"),
+        ["PdfPage.AddComment(IEnumerable"] = pdf => pdf.Pages[0].AddComment([Area, Area], new PdfComment(PdfCommentKind.Highlight, "New")),
+        ["PdfPage.AddComment(PdfRect"] = pdf => pdf.Pages[0].AddComment(Area, new PdfComment(PdfCommentKind.Note, "New")),
         ["PdfPage.AddField"] = pdf => pdf.Pages[0].AddField(Area, new TextField("new")),
         ["PdfPage.AddLink(PdfRect area, PdfPage"] = pdf => pdf.Pages[0].AddLink(Area, pdf.Pages[1]),
         ["PdfPage.AddLink(PdfRect area, string"] = pdf => pdf.Pages[0].AddLink(Area, "https://example.org/"),
@@ -206,6 +221,7 @@ public static class MarkRoutesTests
         section.AddPageBreak();
         section.AddParagraph("The second page");
         var pdf = doc.Render();
+        pdf.Pages[0].AddComment(Area, new PdfComment(PdfCommentKind.Note, "Old"));
         pdf.AddMetadata(PdfUa, "pdfuaid", new Dictionary<string, string> { ["part"] = "1" });
         return pdf.ToArray();
     }

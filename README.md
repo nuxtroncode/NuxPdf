@@ -150,6 +150,7 @@ Each page of the guide is about one task, with whole programs that the tests run
 | Show numbers as bars, lines, areas, a pie, a ring, a waterfall, a Gantt chart, a heat map or progress | [Charts](https://www.nuxpdf.com/docs/charts) |
 | Print labels, or place things exactly | [Labels](https://www.nuxpdf.com/docs/labels-and-fixed-positions), [Drawing](https://www.nuxpdf.com/docs/drawing) |
 | Merge, split and stamp, or open a file you do not trust | [Existing PDFs](https://www.nuxpdf.com/docs/existing-pdfs) |
+| Put comments on a PDF, such as notes, highlighted passages and stamps, and read or answer those it has | [Comments](https://www.nuxpdf.com/docs/comments) |
 | Take comments, attached files and hidden data out of a file | [Before you pass a file on](https://www.nuxpdf.com/docs/existing-pdfs#before-you-pass-a-file-on) |
 | Make a form that people fill in on screen | [Make forms](https://www.nuxpdf.com/docs/make-forms) |
 | Fill in a form, or protect a file | [Forms](https://www.nuxpdf.com/docs/forms), [Passwords](https://www.nuxpdf.com/docs/password-protection) |

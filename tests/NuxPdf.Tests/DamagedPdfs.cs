@@ -236,6 +236,18 @@ internal static class DamagedPdfs
                 }
                 if (variant == 2) form.Flatten();
             }
+            // The comments: read, answered and joined by one more, or removed.
+            foreach (var page in doc.Pages.Take(20))
+            {
+                foreach (var comment in page.Comments)
+                {
+                    foreach (var one in comment.Replies.Prepend(comment)) _ = (one.Kind, one.Text, one.Author, one.Date, one.Color, one.Prints, one.Status, one.Areas.Count);
+                    if (variant == 1) comment.Reply("fuzz", "fuzz", PdfCommentStatus.Accepted);
+                    if (variant == 2) comment.Remove();
+                }
+                if (variant == 3) page.AddComment(new PdfRect(10, 10, 60, 20), new PdfComment(PdfCommentKind.Highlight, "fuzz"));
+                if (variant == 2 && page.Comments.Count > 0) throw new InvalidOperationException("A comment that was removed is still there.");
+            }
             if (variant >= 1)
                 foreach (var page in doc.Pages.Take(5))
                 {

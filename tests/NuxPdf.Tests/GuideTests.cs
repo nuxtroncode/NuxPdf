@@ -1106,6 +1106,11 @@ public static class GuideTests
             True(!File.Exists(run.Path("page-4.pdf")), "a.pdf has three pages");
         },
         ["RemoveAndMovePages"] = run => Pages(run, "rearranged.pdf", 2),
+        ["AddComments"] = run => Equal("Highlight Note Stamp", string.Join(' ', run.Open("offer-with-comments.pdf").Pages[0].Comments.Select(comment => comment.Kind))),
+        ["AnswerComments"] = run => True(run.Open("offer-answered.pdf").Pages[0].Comments[0] is { Status: PdfCommentStatus.Completed, Replies: [{ Text: "Yes, it fits." }] }, "answered"),
+        ["CommentAParagraph"] = run => True(run.Open("report-with-question.pdf").Pages[0].Comments is [{ Kind: PdfCommentKind.Rectangle, Areas: [{ Width: > 100 }] }], "a frame around the paragraph"),
+        ["ListComments"] = run => Equal(4, run.Printed["ListComments"].Split('\n', StringSplitOptions.RemoveEmptyEntries).Length),
+        ["RemoveComments"] = run => True(run.Open("offer-without-comments.pdf").Pages[0].Comments.Count == 0 && !Encoding.Latin1.GetString(run.Bytes("offer-without-comments.pdf")).Contains("/Popup"), "no comment is left"),
         ["BeforeYouPassAFileOn"] = run =>
         {
             Equal("", string.Join(" ", SecretsIn(run.Bytes("to-pass-on.pdf"))), "still in the file:");

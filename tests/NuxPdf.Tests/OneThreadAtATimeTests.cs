@@ -69,6 +69,20 @@ public static class OneThreadAtATimeTests
         ["DrawPage, source and size"] = doc => new PdfDocument().AddPage().Graphics.DrawPage(doc.Pages[1], 0, 0, 100, 100),
     };
 
+    [Fact]
+    public static void ACommentIsNotUsedWhileAnotherThreadUsesItsDocument()
+    {
+        var doc = TwoPages();
+        var comment = doc.Pages[1].AddComment(new PdfRect(1, 1, 9, 9), new PdfComment(PdfCommentKind.Note, "a"));
+        var calls = new Dictionary<string, Action>
+        {
+            ["AddComment"] = () => doc.Pages[1].AddComment(new PdfRect(1, 1, 9, 9), new PdfComment(PdfCommentKind.Note, "b")), ["Comments"] = () => _ = doc.Pages[1].Comments,
+            ["Areas"] = () => _ = comment.Areas, ["Reply"] = () => comment.Reply("b"), ["Remove"] = comment.Remove,
+        };
+        foreach (var (what, call) in calls) IsTheRefusal(WhileInUse(doc, call), what);
+        Assert.Single(comment.Areas);
+    }
+
     private static readonly Dictionary<string, Action<PdfGraphics>> Drawing = new()
     {
         ["DrawString"] = g => g.DrawString("a", Font, PdfColor.Black, 9, 9),

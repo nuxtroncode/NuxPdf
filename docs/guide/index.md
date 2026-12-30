@@ -26,6 +26,7 @@ One page for each task. Every program on these pages is whole, and the tests of 
 - [Labels and fixed positions](labels-and-fixed-positions.md): a sheet of labels printed at exact size, boxes of text at fixed positions on a page, and a certificate with its text in the middle of the page.
 - [Drawing on a page](drawing.md): text, lines, shapes and pictures at exact positions, measuring text, links and bookmarks.
 - [Merge, split and stamp existing PDFs](existing-pdfs.md): open PDF files, merge them, take pages out, remove and move pages, take hidden data out before you pass a file on, stamp every page, and open a file you do not trust.
+- [Comments](comments.md): put notes, highlighted passages and stamps on pages, answer them, list those of a file, and take them out.
 - [Make PDF forms](make-forms.md): a form that people fill in on screen, with text fields, check boxes, radio buttons and drop-downs, in the text, in a table or at a fixed place.
 - [Fill in PDF forms](forms.md): list the fields of a form, fill in text fields, check boxes and radio buttons, and flatten the form.
 - [Password protection](password-protection.md): protect a PDF with a password and permissions, open a protected PDF, and handle a wrong password.

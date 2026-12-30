@@ -69,6 +69,8 @@ public static class RefusedArgumentTests
         ["PdfGraphics.DrawText(alignment)"] = ("alignment", n => Page().Graphics.DrawText("a", Font, PdfColor.Black, new PdfRect(0, 0, 90, 90), (TextAlignment)n)),
         ["PdfGraphics.DrawText(verticalAlignment)"] = ("verticalAlignment", n => Page().Graphics.DrawText("a", Font, PdfColor.Black, new PdfRect(0, 0, 90, 90), TextAlignment.Left, (VerticalAlignment)n)),
         ["PdfGraphics.BeginArtifact(kind)"] = ("kind", n => Page().Graphics.BeginArtifact((PdfArtifactKind)n)),
+        ["PdfComment(kind)"] = ("kind", n => _ = new PdfComment((PdfCommentKind)(n == 0 ? 2 : n), "a")),   // 0 is Other, which is read and not made
+        ["PdfComment.Reply(status)"] = ("status", n => Page().AddComment(new PdfRect(0, 0, 9, 9), new PdfComment(PdfCommentKind.Note, "a")).Reply("a", null, (PdfCommentStatus)n)),
         ["PdfPage.CreateGraphics(layer)"] = ("layer", n => Page().CreateGraphics((PdfContentLayer)n)),
     };
 

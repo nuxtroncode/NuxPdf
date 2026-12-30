@@ -45,7 +45,7 @@ public sealed partial class PdfDocument
     }
 
     /// <summary>The number of a page for a message, from 1; for what is drawn for an SVG picture that of the page it is on. 0 for a page that is not in the document.</summary>
-    private int NumberOf(PdfPage page) => _pages.IndexOf(page.DrawnFor ?? page) + 1;
+    internal int NumberOf(PdfPage page) => _pages.IndexOf(page.DrawnFor ?? page) + 1;
 }
 
 /// <summary>Writes the shapes of one SVG picture for one document.</summary>

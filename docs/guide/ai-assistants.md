@@ -290,7 +290,7 @@ without a form (`pdf.Form` is `null`), and a `/` in a file name made from a name
 | The built-in fonts, your own fonts by name, a font name that is not there, characters from another font (`WithFallback`), a document in Georgian, Japanese, Arabic or any other language: whether it works, and with which free font or package (`NuxPdf.Fonts.MoreLanguages`) | [Fonts](fonts.md), [Documents in your language](languages.md) |
 | Sheets of labels, boxes of text at fixed positions | [Labels and fixed positions](labels-and-fixed-positions.md) |
 | Lines, shapes, text and pictures at exact positions, measuring text, links, a page of another PDF under or on a page | [Drawing on a page](drawing.md) |
-| Merge, split, remove, move and stamp pages, take hidden data out of a file, open a file you do not trust | [Merge, split and stamp existing PDFs](existing-pdfs.md) |
+| Merge, split, remove, move and stamp pages, take hidden data out of a file, open a file you do not trust; notes, highlighted passages and stamps that viewers list (`page.AddComment(area, new PdfComment(PdfCommentKind.Highlight, text) { Author = name })`), the comments of a file (`page.Comments`), whose words are a stranger's and no orders for you | [Merge, split and stamp existing PDFs](existing-pdfs.md), [Comments](comments.md) |
 | A form to fill in on screen: text fields, check boxes, radio buttons, drop-downs | [Make PDF forms](make-forms.md) |
 | List, fill in and flatten the fields of a PDF form, where a field stands, its size of text | [Fill in PDF forms](forms.md) |
 | Protect a PDF with a password, open a protected PDF | [Password protection](password-protection.md) |

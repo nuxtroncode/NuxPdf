@@ -590,7 +590,7 @@ public static class ImportCostTests
         "PdfDocument.get_PrintScaling", "PdfDocument.get_CompressObjects", "PdfDocument.set_CompressObjects", "PdfDocument.get_PdfA", "PdfDocument.set_PdfA", "PdfDocument.get_PdfUA", "PdfDocument.set_PdfUA",
         "PdfDocument.get_MaxImageResolution", "PdfDocument.set_MaxImageResolution",
         "PdfDocument.get_Reproducible", "PdfDocument.set_Reproducible",
-        "PdfPage.get_Document", "PdfPage.get_Width", "PdfPage.get_Height", "PdfPage.get_Size", "PdfPage.get_Rotation",
+        "PdfPage.get_Document", "PdfPage.get_Width", "PdfPage.get_Height", "PdfPage.get_Size", "PdfPage.get_Rotation", "PdfPage.get_Comments",
         // Refused for a document that was opened.
         "PdfDocument.AttachInvoice",
         // Does nothing: a source that a using has disposed of is still read by the document it was imported into.
@@ -627,6 +627,8 @@ public static class ImportCostTests
             if (type == typeof(PdfRect)) return new PdfRect(1, 1, 5, 5);
             if (type == typeof(PdfImportOptions)) return new PdfImportOptions();
             if (type == typeof(NuxPdf.Layout.FormField)) return new NuxPdf.Layout.TextField("field");
+            if (type == typeof(PdfComment)) return new PdfComment(PdfCommentKind.Note, "a");
+            if (type == typeof(IEnumerable<PdfRect>)) return new[] { new PdfRect(1, 1, 5, 5) };
             if (type.IsValueType) return Activator.CreateInstance(type);
             throw new InvalidOperationException($"{member.DeclaringType!.Name}.{member.Name} takes a {type.Name} ({p.Name}): say here what to call it with.");
         }

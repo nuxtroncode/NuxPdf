@@ -49,6 +49,7 @@ public static class WarningIsRepairTests
         [PdfWarningKind.ImageIncomplete] = Answer.Note,
         [PdfWarningKind.Gs1ContentAsText] = Answer.Note,
         [PdfWarningKind.FontWeightNotDrawn] = Answer.Note,
+        [PdfWarningKind.CommentTextCut] = Answer.Note,
     };
 
     private const string Pages = "<</Type /Pages /Kids [3 0 R] /Count 1>>";
@@ -116,6 +117,7 @@ public static class WarningIsRepairTests
         [PdfWarningKind.UsageRightsRemoved] = () => Saved(Form("/FT /Tx", catalog: "/Perms <</UR3 <</Type /Sig /Filter /Adobe.PPKLite /ByteRange [0 1 2 3] /Contents <30>>>>>")),
         [PdfWarningKind.SignatureBroken] = () => Saved(Form("/FT /Sig /V <</Type /Sig /Filter /Adobe.PPKLite /ByteRange [0 1 2 3] /Contents <30>>>")),
         [PdfWarningKind.FieldValueCut] = () => Set(Form("/FT /Tx", width: 20), "1,234,567.89"),
+        [PdfWarningKind.CommentTextCut] = () => { var doc = new PdfDocument(); doc.AddPage().AddComment(new PdfRect(0, 0, 20, 8), new PdfComment(PdfCommentKind.Stamp, "Approved by all of us")); return doc; },
         [PdfWarningKind.FieldNotDrawn] = () => Set(Form("/FT /Tx"), "漢"),
         [PdfWarningKind.FieldValueNotAllowed] = () => Set(Form("/FT /Ch /Opt [(a)]"), "b"),
         [PdfWarningKind.AnnotationsNotDrawn] = () => { var doc = new PdfDocument(); doc.AddPage().Graphics.DrawPage(Form("/FT /Tx /V (filled in)").Pages[0], 0, 0, 100); return doc; },

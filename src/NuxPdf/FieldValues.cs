@@ -99,6 +99,8 @@ internal static class NeededObjects
         "Rect Contents P NM M F AP AS Border C OC AF BM Lang A AA Dest H PA QuadPoints T Subj RC RT IT CreationDate ExData DA Q DS CL BE BS LE RD " +
         "L LL LLE IC Cap LLO CP Measure CO Vertices InkList Sy Name State StateModel OverlayText Repeat RO FS Sound Movie MK Path " +
         "3DD 3DV 3DA 3DI 3DB 3DU RichMediaContent RichMediaSettings FixedPrint");
+    // What leads to an annotation, as T does in an action that hides one, and the private parts of a file.
+    private static readonly FrozenSet<string> LeadsToAComment = Keys("Annots IRT Popup Obj Annotation AN TA T PieceInfo");
     private static readonly FrozenSet<string> OfAField = Keys("Kids Parent FT TU TM Ff V DV RV Opt MaxLen TI I Lock SV DR");
     private static readonly FrozenSet<string> OfAForm = Keys("Fields NeedAppearances SigFlags CO DR DA Q XFA");
     private static readonly FrozenSet<string> OfTheNames = Keys("Dests AP JavaScript Pages Templates IDS URLS EmbeddedFiles AlternatePresentations Renditions");
@@ -135,6 +137,31 @@ internal static class NeededObjects
         if (of == OfSettingsForLayers) return key == "AS" ? OfTheUseOfLayers : null;
         if (of == RemovedPages.OfABookmark) return key is "First" or "Last" or "Next" or "Prev" or "Parent" ? RemovedPages.OfABookmark : null;
         return key == "AA" && (of == RemovedPages.OfAPage || of == OfAnAnnotation || of == OfAField) ? OfTheEvents : null;
+    }
+
+    /// <summary>
+    /// Everything that the document leads to but by way of the annotations of a page, for the code that takes comments out: a file made to do harm can list its
+    /// form, its tags or a font as a comment. In the catalog and in pages, an entry that the format does not define is not followed.
+    /// </summary>
+    /// <param name="doc">The document.</param>
+    /// <param name="from">What to start from.</param>
+    /// <param name="known">What was found before, and is not gone through again.</param>
+    /// <param name="seen">Gets what is found.</param>
+    public static void ButForComments(PdfDocument doc, IEnumerable<PdfDictionary> from, HashSet<PdfObject>? known, HashSet<PdfObject> seen)
+    {
+        var todo = new Stack<PdfObject>();
+        void Visit(PdfObject reference)
+        {
+            if (reference is not PdfRef { IsFontNotMadeYet: true } && reference.Resolve() is var value && value is PdfDictionary or PdfArray or PdfStream && known?.Contains(value) != true && seen.Add(value)) todo.Push(value);
+        }
+        foreach (var start in from) Visit(start);
+        while (todo.TryPop(out var next))
+        {
+            if (next is PdfArray list) { foreach (var item in list.Items) Visit(item); continue; }
+            var d = next as PdfDictionary ?? ((PdfStream)next).Dictionary;
+            var keys = ReferenceEquals(d, doc.TrailerAsItIs) ? OfTheTrailer : ReferenceEquals(d, doc.CatalogAsItIs) ? RemovedPages.OfTheCatalog : doc.IsOrWasPage(d) ? RemovedPages.OfAPage : null;
+            foreach (var (key, value) in d.Entries) if (!LeadsToAComment.Contains(key) && keys?.Contains(key) != false) Visit(value);
+        }
     }
 
     /// <summary>Whether a dictionary says itself that it is a field, or a place where one is shown.</summary>

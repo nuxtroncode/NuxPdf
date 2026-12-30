@@ -203,7 +203,7 @@ pdf.Save("certificate.pdf");
   `EndMarkedContent`.
 - Set the `Title` and the `Language` of the `PdfDocument` yourself: it starts without them.
 - With `pdf.PdfUA = PdfUALevel.UA1` a save is refused where something was drawn outside of a tag and not marked as decoration. Set it before you add
-  form fields with `page.AddField`, so that they get their tags. A table cannot have header cells here, which only the tables of a `Document` have.
+  form fields with `page.AddField` or [comments](comments.md) with `page.AddComment`, so that they get their tags. A table cannot have header cells here, which only the tables of a `Document` have.
 - For text in another language than that of the document, set the `Language` of its element:
   `element.Language = "es"`. In a flowing `Document`, set the `Language` of the paragraph: `paragraph.Language = "es"`. Some words
   of a paragraph cannot have another language than the rest.

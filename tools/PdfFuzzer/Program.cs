@@ -10,7 +10,7 @@ using NuxPdf.Objects;
 //   dotnet run --project tools/PdfFuzzer -c Release -- <count> <seed> [folder for the files that failed] [first case]
 // "svg <count> <seed> [folder]" does the same with SVG pictures.
 //
-// A seed and a case number always mean the same damage to the same file, for the test assets. The three files
+// A seed and a case number always mean the same damage to the same file, for the test assets. The files
 // that are written here differ from run to run in their dates, identifiers and encryption keys, so give a
 // folder: every kind of failure leaves its first file there, and that file is what to keep. To put one file
 // through the same steps and see what became of it:
@@ -106,6 +106,15 @@ foreach (bool compress in new[] { true, false })
                 each["K"] = new PdfArray(kids);
             }
         corpus.Add(("generated-shared.pdf", described.ToArray(), ""));
+    }
+    if (!compress)
+    {
+        // Comments of every kind, with an answer and a decision, each with its tag.
+        var commented = d.Render();
+        commented.CompressObjects = false;
+        foreach (var kind in Enum.GetValues<PdfCommentKind>().Where(kind => kind != PdfCommentKind.Other))
+            commented.Pages[0].AddComment(new PdfRect(300, 80 + 60 * (int)kind, 120, 40), new PdfComment(kind, "Comment <1> &\n\"two\"") { Author = "Somebody" }).Reply("Answer", "Another", PdfCommentStatus.Accepted);
+        corpus.Add(("generated-commented.pdf", commented.ToArray(), ""));
     }
     if (compress) { pdf.Security.Encrypt("", "owner"); corpus.Add(("generated-aes256.pdf", pdf.ToArray(), "owner")); }
 }

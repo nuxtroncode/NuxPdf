@@ -382,6 +382,12 @@ public enum PdfWarningKind
     /// before they are merged. Listed when the pages come, or when the document is saved if it is seen only then. It is no repair; a source opened with <see cref="PdfOpenOptions.Strict"/> whose tags cannot be read refuses the import instead.
     /// </summary>
     TagsIncomplete,
+    /// <summary>
+    /// A stamp or a text box that was added as a <see cref="PdfComment"/> has no room for all of its text, also with letters of 6 points, and the page shows it
+    /// cut off. The comment holds the whole text. The message names the page and never gives the text. No longer listed once the comment
+    /// is removed. Give it a larger area.
+    /// </summary>
+    CommentTextCut,
 }
 
 /// <summary>
@@ -396,7 +402,7 @@ public enum PdfWarningKind
 /// (<see cref="PdfWarningKind.SignatureBroken"/>), or a value of a form
 /// field that was not drawn, or not in full (<see cref="PdfWarningKind.FieldNotDrawn"/>,
 /// <see cref="PdfWarningKind.FieldValueCut"/>), or that the form does not allow
-/// (<see cref="PdfWarningKind.FieldValueNotAllowed"/>). <see cref="PdfDocument.Warnings"/> lists them. Two warnings are equal
+/// (<see cref="PdfWarningKind.FieldValueNotAllowed"/>), or a stamp without room for its text (<see cref="PdfWarningKind.CommentTextCut"/>). <see cref="PdfDocument.Warnings"/> lists them. Two warnings are equal
 /// when they have the same kind, message, object number and offset, so the lists of two documents can be
 /// compared.
 /// </summary>
