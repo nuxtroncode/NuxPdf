@@ -16,6 +16,8 @@ internal sealed class NewFields(PdfDocument doc)
     {
         public required PdfRef Ref;
         public required FormField First;
+        /// <summary>The font of its style, whose fallback fonts draw what the one that people type in cannot write.</summary>
+        public required PdfFontFamily Font;
         /// <summary>The objects of the program that it was made of.</summary>
         public readonly HashSet<FormField> Sources = new(ReferenceEqualityComparer.Instance);
         /// <summary>The values that its radio buttons have.</summary>
@@ -120,7 +122,7 @@ internal sealed class NewFields(PdfDocument doc)
         {
             var dict = new PdfDictionary();
             dict.Set("FT", field switch { TextField => "Tx", DropDown => "Ch", _ => "Btn" });
-            made = new Made { Ref = new PdfRef(dict), First = field, PagesGone = doc.PagesRemoved.Count };
+            made = new Made { Ref = new PdfRef(dict), First = field, Font = style.Font, PagesGone = doc.PagesRemoved.Count };
             form.Add(made.Ref, field.Name);
             dict.SetText("TU", field.Name);
             foreach (string key in new[] { "DA", "Q" }) if (!field.IsButton && widget[key] is { } said) dict[key] = said;
@@ -235,7 +237,7 @@ internal sealed class NewFields(PdfDocument doc)
             }
             else
             {
-                field.Show(value, made.NewValue is null ? made.Undrawn : null);
+                field.Show(value, made.NewValue is null ? made.Undrawn : null, made.Font);
                 string? notDrawn = made.Undrawn.Select(doc.ValuesNotDrawn.Of).FirstOrDefault(message => message is not null);
                 if (notDrawn is not null || doc.CutValues.Has(dict)) unshown.Add((made.First.Name, notDrawn));
             }

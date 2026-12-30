@@ -1144,7 +1144,7 @@ borders, tables with spans and borders, images, footnotes, links and bookmarks. 
 
 - Scripts whose letters have to be put together, such as Arabic, Hindi and Tamil. For each of these scripts, `doc.Warnings` has a warning of the
   kind `ScriptNotSupported`: see [Languages](fonts.md#languages).
-- Vowel points in the values of form fields, and a chart whose bars or time run from the right.
+- A chart whose bars or time run from the right.
 - Ligatures.
 - Patterns for hyphenation in NuxPdf itself: [a package beside it](#divide-words-at-the-end-of-a-line) has them for some languages. Words that change where they are divided,
   as "Schiffahrt" did in the old German spelling, are divided without the change.

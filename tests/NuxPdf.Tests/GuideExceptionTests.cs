@@ -67,7 +67,7 @@ public static class GuideExceptionTests
         ("forms AC7E3DA8", nameof(Forms_SetCheckedOnAFieldThatIsNotACheckBoxThrowsInvalidOperation)),
         ("forms 2723709E", nameof(Forms_AReadOnlyFieldIsSetWithoutAnException)),
         ("forms 24DA0DFC", nameof(Forms_AValueThatTheFormDoesNotAllowIsSetWithAWarning)),
-        ("forms 3A77BCBE", nameof(Forms_AValueThatCannotBeDrawnIsSetWithAWarning)),
+        ("forms F4823490", nameof(Forms_AValueThatCannotBeDrawnIsSetWithAWarning)),
         ("forms DED0AB27", nameof(Forms_AValueThatHasNoRoomIsSetWithAWarning)),
         ("forms 008D370C", nameof(Forms_FlattenRefusesAFormWithAFieldItCannotDrawAndChangesNothing)),
         ("forms BB12622D", nameof(Forms_FlattenRefusesADrawingThatWouldBePlacedWithANumberBeyondTheLimitAndChangesNothing)),
@@ -126,6 +126,9 @@ public static class GuideExceptionTests
         pdf.Form!["comments"].SetValue("山田");
         Assert.Equal("山田", pdf.Form["comments"].Value);
         Assert.Equal(PdfWarningKind.FieldNotDrawn, Assert.Single(pdf.Warnings).Kind);
+        pdf.Form.Font = new PdfFontFamily(PdfFontFace.FromBytes(TestFonts.WithCharacters(TestFonts.BuiltIn("Arimo-Regular"), "Test", "山田")));
+        pdf.Form["comments"].SetValue("山田");
+        Assert.Empty(pdf.Warnings);
     }
 
     [Fact]

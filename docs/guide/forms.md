@@ -266,7 +266,8 @@ shows it.
   of the field, as any viewer does, with [a warning](#a-value-that-has-no-room-in-its-field).
   `Flatten()` does the same.
 
-Some values cannot be drawn: one with a character no built-in font has, such as Chinese; one with more
+Some values cannot be drawn: one with a character that neither a built-in font nor
+[one you give the form](#names-in-japanese-thai-and-other-scripts) has; one with more
 characters than the field has boxes; and the others that
 [What Flatten refuses](#what-flatten-refuses) lists. `SetValue` stores such a value, draws nothing, and
 the file asks viewers to draw the fields (`/NeedAppearances`). `pdf.Warnings` then has a warning of the
@@ -280,6 +281,46 @@ to viewers goes too, unless the file came with it or fields were imported in bet
 file again, nothing in it says who made the request. It then goes with the last value that was left, but only if
 every other field is seen to show its value: an empty field shows no text, and any other has a drawing just
 as NuxPdf makes it. Otherwise it stays.
+
+## Names in Japanese, Thai and other scripts
+
+The built-in fonts have Latin, Greek and Cyrillic letters. For a customer called 田中 or สมชาย, give the form a font file that has
+the characters, before you set the values:
+
+```csharp sample=FillInWithAFontOfYourOwn
+using NuxPdf;
+
+var pdf = PdfDocument.Open("form.pdf");
+var form = pdf.Form!;
+
+// For names in Japanese. A font file is needed: the built-in fonts have none of these characters.
+form.Font = PdfFontFamily.FromFiles("NotoSansJP-Regular.ttf");
+
+form["name"].SetValue("田中太郎");
+foreach (var warning in pdf.Warnings) Console.WriteLine(warning.Message);
+pdf.Save("filled-in.pdf");
+```
+
+`Font` is for `SetValue` and for `Flatten()`, and for every field of the form. It does not matter which fonts the form has.
+
+- For several scripts, give one font after the other: `form.Font = japanese.WithFallback(thai, korean);`
+- A value is drawn in the first font that has all of its characters: the field's own font, then yours in their order, then the built-in one. Only where none has
+  all of them is a value drawn in several fonts, each character in the first that has it. So most values look as they did before.
+- A family with a bold face gives it to the fields whose own font is bold.
+- Only the characters that are used are put into the file, with the letters of the European languages the font has: some
+  25 KB for the first name in a large Japanese font, and 2 KB once the form is flattened. A font with [outlines in CFF](fonts.md) is put in whole.
+- Every viewer shows the value as it was drawn, but Firefox, which shows the text of a field that can be filled in in a font of the computer. When somebody
+  changes the text, the viewer draws it anew. In Chrome and Firefox, characters outside the
+  European languages are then in a font of that computer, or not to be seen where it has none. `Flatten()` avoids both.
+- Some font files say that they must not be put into a document that is edited. `SetValue` passes over such a font, and the warning says so. `Flatten()` uses it.
+- `form.Font` is not saved. Set it each time you open a file to fill it in.
+- Accents, the marks of Thai and Lao, and Hebrew with its vowel points stand in a field as they do on a page, from the right where the text runs that way. Lines in Thai can end inside a word there too.
+  A Thai or Lao font that does not say where marks go gives a [`ScriptNotSupported` warning](fonts.md#languages). The rows of a list are as far apart as for European text, so
+  that the marks of Thai can touch the row above. Arabic, Hindi and the related scripts are not drawn in a field, nor are marks in one with a box for each character.
+- A field of a font of symbols, such as a bar code, stays without a drawing, as [What Flatten refuses](#what-flatten-refuses) says. So does one of a simple font whose family NuxPdf does not
+  know, where it cannot tell which characters the font has.
+
+A [field you make yourself](make-forms.md) uses the font of its style in the same way, with its fallback fonts.
 
 ## A value that has no room in its field
 
@@ -481,7 +522,7 @@ the euro sign and curved quotes that way, and they are drawn in it.
 `SetValue` draws in the same fonts, and in a few cases more, as
 [A value the font cannot write](#a-value-the-font-cannot-write) says. `Flatten()` keeps what it drew.
 
-Any other value is drawn in a built-in font, where the field's font is of a family of text that
+Any other value is drawn in the font you gave the form ([`form.Font`](#names-in-japanese-thai-and-other-scripts)), or in a built-in font, where the field's font is of a family of text that
 NuxPdf knows: Arimo for Helvetica, Arial, Verdana, Tahoma, Calibri, Segoe UI, Microsoft Sans Serif
 and other sans-serif families; Tinos for Times, Times New Roman, Georgia, Cambria, Palatino and other
 serifs; Cousine for Courier, Courier New, Consolas, Lucida Console, Menlo and other fonts of fixed
@@ -549,15 +590,15 @@ A name longer than 60 characters is cut. The reasons:
   surrogate pair, or bytes that are no character, or that sign itself.
 - The value has only characters that show nothing, such as a zero-width space, and the field's own font
   cannot show it. The reason is what stands in the way in that font.
-- The value is in a script from right to left whose letters join, such as Arabic, or has a mark that is placed on
-  the character before it and that the font has no one character for together with it, as the vowel points of Hebrew
-  are. (An accent typed after its letter is drawn, as `é` for `e` and U+0301, but not in a field with one box for each
-  character.) Hebrew without vowel points is drawn, from the right unless the file says where the text of the field stands.
-  The marks that turn what follows them to the left (U+202B, U+202E, U+2067) are refused. The
+- The value is in a script from right to left whose letters join, such as Arabic, or in one whose letters NuxPdf cannot put together yet, such as Hindi.
+- The value has a mark that belongs to the character before it, and the font has no place for it there. Accents, the marks of Thai and Lao and the vowel points of Hebrew
+  are drawn where the font has them, but not in a field with one box for each character: there, only marks that the text has in one character with their letter are drawn.
+- The value has a mark that turns what follows it to the left (U+202B, U+202E, U+2067). The
   others that come with copied phone numbers and dates (U+200E, U+200F, U+202A, U+202C, U+202D, U+2066, U+2068,
   U+2069) are taken and not drawn, but for a field with one box for each character, which refuses them.
-- The value has a character the built-in font does not have either, such as Chinese or an emoji: the
-  built-in fonts have Latin, Greek, Cyrillic and Vietnamese.
+- The value has a character that neither the built-in font nor one you gave the form has, such as Chinese or an emoji: the
+  built-in fonts have Latin, Greek, Cyrillic and Vietnamese. [Give the form a font](#names-in-japanese-thai-and-other-scripts) that has it. Characters in
+  color, as most emoji are, are not drawn in any.
 - In a list, the last five go for every option that is drawn, chosen or not.
 - The field leaves the size of its text to whoever draws it, and the value does not fit in the field
   at 4 points.
@@ -775,7 +816,7 @@ is in use, because each save reads it again.
 | `SetChecked` on a field that is not a check box, such as radio buttons | `InvalidOperationException` | Use `SetValue` with the name of an option. |
 | `SetValue` on a field whose `IsReadOnly` is `true` | No exception: the value is set | Check `IsReadOnly` yourself if your program should leave such fields alone. |
 | `SetValue` on a list or a drop-down with a value that is none of its options, or on a text field with more characters than it takes | No exception: the value is set, and `pdf.Warnings` has a warning of the kind `FieldValueNotAllowed` | Use one of `field.Options`, or a value no longer than `field.MaxLength`. See [Options of a drop-down, and the greatest length](#options-of-a-drop-down-and-the-greatest-length). |
-| `SetValue` with a value that cannot be drawn, such as Chinese | No exception: the value is set, and `pdf.Warnings` has a warning of the kind `FieldNotDrawn` | Set a value that can be drawn, or draw the text on the page in a font that has its characters. See [A value the font cannot write](#a-value-the-font-cannot-write). |
+| `SetValue` with a value that cannot be drawn, such as Chinese without a font for it | No exception: the value is set, and `pdf.Warnings` has a warning of the kind `FieldNotDrawn` | Set `form.Font` to a font that has its characters, before the value. See [Names in Japanese, Thai and other scripts](#names-in-japanese-thai-and-other-scripts). |
 | `SetValue` with a value that has no room in the field, at a size the field sets | No exception: the value is set, and `pdf.Warnings` has a warning of the kind `FieldValueCut` | Before you call `Flatten()`, set a shorter value, or draw the text on the page where the field is too low for it. See [A value that has no room in its field](#a-value-that-has-no-room-in-its-field). |
 | `Flatten()` on a form with a field it cannot draw exactly | `PdfNotSupportedException`, with the names of such fields, ten at most, and the reasons in the message. Nothing has been changed | See [What Flatten refuses](#what-flatten-refuses). Change the value, or save the form without flattening it. |
 | `Flatten()` on a form with a drawing that would be placed on its page with a number beyond 2,147,483,647 either way | `PdfNotSupportedException`, whose message names the field of the first such drawing, where it has one. Nothing has been changed | The file's drawing of a field is far larger or smaller than the field. Save the form without flattening it. |
@@ -794,5 +835,5 @@ is in use, because each save reads it again.
 - Choosing several options of a list that allows it: `SetValue` chooses one. A list that another
   program gave several values is flattened when they all show in the list at once, and refused when
   they do not.
-- Arabic and other scripts from right to left whose letters join, and Hebrew with vowel points. `SetValue` leaves such a value to the viewer, with a warning, and `Flatten()` refuses
+- Arabic and other scripts from right to left whose letters join, and Hindi and the related scripts. `SetValue` leaves such a value to the viewer, with a warning, and `Flatten()` refuses
   the form: see [What Flatten refuses](#what-flatten-refuses).

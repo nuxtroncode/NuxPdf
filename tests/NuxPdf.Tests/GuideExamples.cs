@@ -24,6 +24,7 @@ internal static class GuideExamples
     private static readonly string[] Passwords = ["open-me", "open-joined"];
 
     private const string SameLook = "it looks as that of another sample does: what is new is in the code";
+    private const string OtherSigns = "the tests use another font in place of the Japanese one, so the signs are wrong";
     private const string NothingToSee = "what the sample is about cannot be seen on its page";
 
     /// <summary>
@@ -44,10 +45,11 @@ internal static class GuideExamples
         ["DrawWithAFontOfYourOwn"] = SameLook,
         ["FillInALockedFormForMany/locked-Grace.pdf"] = "it is the first file with another name",
         ["FillInALockedFormForMany/locked-Linus.pdf"] = "it is the first file with another name",
+        ["FillInWithAFontOfYourOwn"] = OtherSigns,
         ["FontsInsideTheApplication"] = SameLook,
         ["InvoiceFromYourClasses/invoice-2027-015.pdf"] = "it is empty on purpose: an invoice without lines",
         ["MeasureAndPlaceText"] = NothingToSee,
-        ["NamesFromManyCountries"] = "the tests use another font in place of the Japanese one, so the signs are wrong",
+        ["NamesFromManyCountries"] = OtherSigns,
         ["NoSetup"] = NothingToSee,
         ["SameBytesEveryTime"] = NothingToSee,
         ["SaveAsPdfA"] = NothingToSee,

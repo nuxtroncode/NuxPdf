@@ -312,8 +312,10 @@ internal sealed partial class TrueTypeFontFace : PdfFontFace
     /// may only be embedded to be read and printed, or not at all: a form that is filled in is a document that is edited. The font says it in its table OS/2 (fsType): nothing
     /// set there allows all, and of several the least strict counts.
     /// </summary>
-    internal bool CanBeTypedIn => !_cff && !_symbol && _hasAscii
-        && (!_tables.TryGetValue("OS/2", out var os2) || os2.Length < 10 || (U16(os2.Offset + 8) & 0xE) == 0 || (U16(os2.Offset + 8) & 8) != 0);
+    internal bool CanBeTypedIn => !_cff && !_symbol && _hasAscii && MayBeEdited;
+
+    /// <summary>Whether the font allows that a document it is embedded in is edited: the last part of <see cref="CanBeTypedIn"/>.</summary>
+    internal bool MayBeEdited => (!_tables.TryGetValue("OS/2", out var os2) || os2.Length < 10 || (U16(os2.Offset + 8) & 0xE) == 0 || (U16(os2.Offset + 8) & 8) != 0);
 
     /// <summary>
     /// The font as a simple one with every character of Windows-1252 it has, for the default appearance of form fields: a viewer draws in it what

@@ -226,7 +226,7 @@ public static class FontTakeOverTests
         {
             ("漢字 שלום", "the built-in font Arimo has no character U+6F22"), ("שלום سلام", string.Format(Rtl, "0633")),
             ("漢字 سلام", string.Format(Rtl, "0633")), ("abc‮def", string.Format(Turn, "202E")),
-            ("漢字 x\u0301", string.Format(Mark, "0301")), ("Ωmega 漢字", "the built-in font Arimo has no character U+6F22"),
+            ("漢字 x\u20DD", string.Format(Mark, "20DD")), ("Ωmega 漢字", "the built-in font Arimo has no character U+6F22"),
             // Presentation forms, scripts beyond the first plane, and marks that take space or enclose.
             ("Ωmega ﺳ", string.Format(Rtl, "FEB3")), ("Ωmega \U00010900", string.Format(Rtl, "10900")),
             ("Ωmega \U0001E900", string.Format(Rtl, "1E900")),

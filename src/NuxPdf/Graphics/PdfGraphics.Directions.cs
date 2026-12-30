@@ -95,9 +95,22 @@ public sealed partial class PdfGraphics
         _page.Document.CheckCharacters(_page, font, text);
         _page.Document.LooksReversed(_page, text);
         _page.LongestText = Math.Max(_page.LongestText, text.Length);
-        var face = font.Face;
-        var (binding, name) = _page.Document.BindFont(_page, face);
+        var (binding, name) = _page.Document.BindFont(_page, font.Face);
+        var seen = FromRight(text, font.Face, font.Size, font.LetterSpacing, width, spaceExtra, from, spaceAdded);
+        if (seen.Count == 0) return;
 
+        Fill(color);
+        // The glyphs are in the content in the order they are seen in, which those who take the text out of a page expect, and the file says so (ISO 32000-1,
+        // 14.8.2.3.3). With /ActualText beside them such programs turn the text twice. A mark comes after its letter.
+        _sb.Append("/ReversedChars BMC\n");
+        Write(seen, font, color, x, y, binding, name, wordByWord: true);
+        Op("EMC");
+        Drawn();
+    }
+
+    /// <summary>The glyphs of a text that runs from right to left as a whole, each in its place, in the order they are seen in from the left.</summary>
+    private static List<Placed> FromRight(string text, PdfFontFace face, double size, double letterSpacing, double width, double spaceExtra, int from, bool spaceAdded)
+    {
         // Each character with its place, from the right end on: where its glyph begins, seen from x.
         var glyphs = new List<(int Character, double X, double Y)>(text.Length);
         double pen = width;
@@ -110,8 +123,8 @@ public sealed partial class PdfGraphics
             if (c < 0) continue;
             if (letter >= 0 && Layout.LineBreaks.IsMark(rune)) { glyphs.Add((c, glyphs[letter].X, 0)); previous = c; continue; }
             PlaceMarks();
-            if (previous >= 0) pen -= face.GetKerning(previous, c) * font.Size;
-            pen -= face.GetAdvance(c) * font.Size + font.LetterSpacing;
+            if (previous >= 0) pen -= face.GetKerning(previous, c) * size;
+            pen -= face.GetAdvance(c) * size + letterSpacing;
             if (c == ' ' && at >= from) pen -= spaceExtra;
             int mirrored = Bidi.Mirror(c);
             glyphs.Add((mirrored != c && face.Has(mirrored) ? mirrored : c, pen, 0));
@@ -120,12 +133,6 @@ public sealed partial class PdfGraphics
         PlaceMarks();
         // For those who read by the tags: it takes no room in the layout, and lies on the last letter, so that nothing is outside the line.
         if (spaceAdded) glyphs.Add((' ', pen, 0));
-        if (glyphs.Count == 0) return;
-
-        Fill(color);
-        // The glyphs are in the content in the order they are seen in, which those who take the text out of a page expect, and the file says so (ISO 32000-1,
-        // 14.8.2.3.3). With /ActualText beside them such programs turn the text twice. A mark comes after its letter.
-        _sb.Append("/ReversedChars BMC\n");
         var seen = new List<Placed>(glyphs.Count);
         for (int to = glyphs.Count; to > 0;)
         {
@@ -134,22 +141,21 @@ public sealed partial class PdfGraphics
             foreach (var (character, at, up) in glyphs.GetRange(start, to - start)) seen.Add(new(character, null, at, up));
             to = start;
         }
-        Write(seen, font, color, x, y, binding, name, wordByWord: true);
-        Op("EMC");
-        Drawn();
+        return seen;
 
         // The marks after a letter go where the font wants them. Where it has a glyph for the letter with one of them, that is drawn: the dot of "\u05E9\u05C1" is part of it.
         void PlaceMarks()
         {
             if (letter < 0 || letter == glyphs.Count - 1) return;
             var (its, left, _) = glyphs[letter];
+            var font = face.For(its);
             var marks = Enumerable.Range(letter + 1, glyphs.Count - letter - 1).OrderBy(k => MarkPlaces.Rank(glyphs[k].Character)).ToList();
             for (int k = 0; k < marks.Count;)
-                if (MarkPlaces.Join(its, glyphs[marks[k]].Character) is > 0 and var both && face.Has(both)) { its = both; glyphs[marks[k]] = (-1, 0, 0); marks.RemoveAt(k); }
+                if (MarkPlaces.Join(its, glyphs[marks[k]].Character) is > 0 and var both && font.Has(both)) { its = both; glyphs[marks[k]] = (-1, 0, 0); marks.RemoveAt(k); }
                 else k++;
             glyphs[letter] = (its, left, 0);
-            if (marks.Count > 0 && face.PlacesOfMarks([its, .. marks.Select(k => glyphs[k].Character)]) is { } places)
-                for (int k = 0; k < marks.Count; k++) glyphs[marks[k]] = (glyphs[marks[k]].Character, left + places[k + 1].X * font.Size, places[k + 1].Y * font.Size);
+            if (marks.Count > 0 && font.PlacesOfMarks([its, .. marks.Select(k => glyphs[k].Character)]) is { } places)
+                for (int k = 0; k < marks.Count; k++) glyphs[marks[k]] = (glyphs[marks[k]].Character, left + places[k + 1].X * size, places[k + 1].Y * size);
             for (int k = glyphs.Count - 1; k > letter; k--) if (glyphs[k].Character < 0) glyphs.RemoveAt(k);
         }
     }

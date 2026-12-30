@@ -303,10 +303,11 @@ public static class NamesTheFontLacksTests
             Equal("F", Fonts(doc), "the fonts of the form:");
             Equal("山田 Taro", doc.Form["f"].Value);
         }
-        // A letter and a mark that have no joined form: to normalize the text does not help. It does in a field with a box
+        // A letter and a mark that have no joined form are drawn where the font has a place for the mark. Where it has none, to normalize the text does not help. It does in a field with a box
         // for each character, where the two stay apart.
-        string alone = Assert.Single(Set(Form(), "q\u0308").Warnings).Message;
-        Assert.Contains("has a mark that is placed on the character before it (U+0308)", alone);
+        Equal(0, Set(Form(), "q\u0308").Warnings.Count, "a mark with a place:");
+        string alone = Assert.Single(Set(Form(), "q\u20DD").Warnings).Message;
+        Assert.Contains("has a mark that is placed on the character before it (U+20DD)", alone);
         Assert.DoesNotContain("Normalize", alone);
         Assert.Contains("String.Normalize()", Assert.Single(Set(Form("/Ff 16777216 /MaxLen 8"), "Zoe\u0308").Warnings).Message);
         Equal(0, Set(Form("/Ff 16777216 /MaxLen 8"), "Zo\u00EB").Warnings.Count, "normalized:");

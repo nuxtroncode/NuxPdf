@@ -143,6 +143,8 @@ public static class GuideTests
         Directory.CreateDirectory(Path.Combine(folder, "noto"));
         File.WriteAllBytes(Path.Combine(folder, "noto", "NotoSansJP[wght].ttf"), HostileFiles.WithTable(File.ReadAllBytes(Asset("DejaVuSans.ttf")), "cmap",
             HostileFiles.CharacterMapOfGroups([(0x20u, 0x7Eu, 3u), (0x4E2Du, 0x4E2Du, 100u), (0x592Au, 0x592Au, 101u), (0x7530u, 0x7530u, 102u), (0x90CEu, 0x90CEu, 103u)])));
+        // A font with the characters of the sample alone, under the name that the guide gives: no font for Japanese is in the repository.
+        File.WriteAllBytes(Path.Combine(folder, "NotoSansJP-Regular.ttf"), TestFonts.WithCharacters(TestFonts.BuiltIn("Arimo-Regular"), "Noto Sans JP", "田中太郎"));
         Write("a.pdf", GuideInputs.Report());
         Write("b.pdf", GuideInputs.Plan());
         Write("our-letter.pdf", GuideInputs.Letter());
@@ -1404,6 +1406,15 @@ public static class GuideTests
             True(at[0] >= 0 && at[0] < at[1] && at[1] < at[2], "each value is on the page of its own form, in order: " + text);
         },
         ["FlattenAForm"] = run => True(run.Open("flattened.pdf").Form is not { Fields.Count: > 0 }, "no field is left"),
+        ["FillInWithAFontOfYourOwn"] = run =>
+        {
+            Equal("", run.Printed["FillInWithAFontOfYourOwn"], "no warning:");
+            var pdf = run.Open("filled-in.pdf");
+            Equal("田中太郎", pdf.Form!["name"].Value);
+            // The reader reads pages and no fields, so the value is made part of the page first.
+            pdf.Form.Flatten();
+            if (IndependentReader.Name is not null) Assert.Contains("田中太郎", IndependentReader.TextOf(pdf.ToArray()));
+        },
         ["CheckForCutValues"] = run =>
         {
             Equal("", run.Printed["CheckForCutValues"]);

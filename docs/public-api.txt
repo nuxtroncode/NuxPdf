@@ -839,6 +839,7 @@ NuxPdf.PdfFontNotFoundException: sealed class : PdfException, ISerializable, in 
 NuxPdf.PdfForm.Fields: IReadOnlyList<PdfFormField> { get; }
 NuxPdf.PdfForm.FindField(string name): PdfFormField?
 NuxPdf.PdfForm.Flatten(): void
+NuxPdf.PdfForm.Font: PdfFontFamily? { get; set; }
 NuxPdf.PdfForm.Item[string name]: PdfFormField { get; }
 NuxPdf.PdfForm: sealed class, in NuxPdf
 NuxPdf.PdfFormField.Dictionary: PdfDictionary { get; } [Experimental NUXPDF001]

@@ -533,7 +533,7 @@ public static class FallbackFontTests
     }
 
     [Fact]
-    public static void AFieldKeepsItsOneFontAndItsLabelTakesTheOthers()
+    public static void AFieldTakesTheOthersOnlyForAValueThatNeedsThem()
     {
         var doc = new Document { Font = Text };
         var section = doc.AddSection();
@@ -550,7 +550,7 @@ public static class FallbackFontTests
         var fonts = pdf.Catalog.GetDict("AcroForm")!.GetDict("DR")!.GetDict("Font")!;
         Assert.DoesNotContain(fonts.Entries.Keys, key => fonts.GetDict(key)!.GetName("BaseFont")!.Contains("Test", StringComparison.Ordinal));
 
-        // A value that this one font lacks is warned about, as it is without other fonts.
+        // A value that the first font lacks is drawn in another one, and warned about without them (NUXPDF-283).
         List<string> Warned(PdfFontFamily font)
         {
             var one = new Document { Font = font };
@@ -558,8 +558,8 @@ public static class FallbackFontTests
             one.Render();
             return one.Warnings.Select(warning => warning.Message).ToList();
         }
-        Assert.NotEmpty(Warned(Text));
-        Equal(string.Join("\n", Warned(PdfFontFamily.Arimo)), string.Join("\n", Warned(Text)));
+        Assert.NotEmpty(Warned(PdfFontFamily.Arimo));
+        Assert.Empty(Warned(Text));
     }
 
     private sealed record Guest(string Name, bool Paid);

@@ -106,10 +106,44 @@ public sealed partial class PdfDocument
         if (at < 0) return false;
         var script = ScriptsNotDrawnRight[at];
         if ((_scriptsListed & 1 << at) != 0 || StandsAfterItsLetter(codePoint) || face.Missing(codePoint) >= 0) return true;
-        int block = script.At[0].First;
-        if (!script.OnlyWhereMarksMeet || IsAboveAnother(before - block, codePoint - block) || MeetsItsLetter(face, letter, codePoint, block)) ListScript(page, text, at, codePoint, face);
+        if (!script.OnlyWhereMarksMeet || RunsIntoAnother(face, letter, before, codePoint, script.At[0].First)) ListScript(page, text, at, codePoint, face);
         return true;
     }
+
+    private static bool RunsIntoAnother(PdfFontFace face, int letter, int before, int mark, int block) =>
+        IsAboveAnother(before - block, mark - block) || MeetsItsLetter(face, letter, mark, block);
+
+    /// <summary>Whether a character is a mark of Thai or Lao: they stand above or under the letter before them as they come, but where two of them meet.</summary>
+    internal static bool IsThaiOrLaoMark(int codePoint) => codePoint is >= 0xE00 and <= 0xEFF && Fonts.JoinedCharacters.IsMark((char)codePoint);
+
+    /// <summary>As for the text of a page, for the value of a form field: Thai and Lao are listed where a mark runs into another one or into its letter. The value is not in the message.</summary>
+    internal void CheckMarksOfField(PdfFontFace face, List<string> lines, string field)
+    {
+        foreach (string line in lines)
+        {
+            if (!Fonts.JoinedCharacters.HasMarks(line)) continue;
+            int before = 0, letter = 0, index = 0;
+            var letters = Fonts.LetterWithMarks.In(line, face);
+            foreach (char c in line)
+            {
+                bool placed = Fonts.LetterWithMarks.ArePlacedAt(letters, index++);
+                int at = c is < '\u0E00' or > '\u0EFF' ? -1 : Array.FindIndex(ScriptsNotDrawnRight, script => script.Has(c));
+                if (at >= 0 && !placed && (_scriptsListed & 1 << at) == 0 && (IsThaiOrLaoMark(c) || c is '\u0E33' or '\u0EB3')
+                    && RunsIntoAnother(face, letter, before, c, ScriptsNotDrawnRight[at].At[0].First))
+                {
+                    _scriptsListed |= 1 << at;
+                    var script = ScriptsNotDrawnRight[at];
+                    _log.Note(PdfWarningKind.ScriptNotSupported, $"The value of the form field '{field}' is in the {script.Name} script, and the font {face.For(letter).Name} does not say where the marks of a letter stand: {script.Wrong}. "
+                        + "The value is drawn like that. Use a font that says it in its table GPOS. This is said once for each script, however many texts are in it.");
+                }
+                before = c;
+                if (!IsUnder(c)) letter = c;
+            }
+        }
+    }
+
+    /// <summary>Whether a character is a vowel sign of Thai or Lao beneath its letter: a mark above that letter goes by the letter all the same.</summary>
+    private static bool IsUnder(int c) => c is (>= 0xE38 and <= 0xE3A) or (>= 0xEB8 and <= 0xEBA) or 0xEBC;
 
     /// <summary>
     /// Whether a mark is a sign that stands after its letter as a character of its own, which is how it is drawn: the vowel signs and end signs

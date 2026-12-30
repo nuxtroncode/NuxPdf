@@ -139,7 +139,7 @@ internal static class FlattenForms
         new("A centred line that ends with a space", "name", "centred \nnot", null, LiftedBy.CombsAndSpacedLines,
             ("name", "Ff", Many), ("name", "Q", new PdfNumber(1))),
         new("Arabic", "name", "سلام", "its text is in a script from right to left whose letters NuxPdf does not join (U+0633)", LiftedBy.Never),
-        new("A mark no character joins", "name", "x\u0301", "its text has a mark that is placed on the character before it (U+0301), which NuxPdf does not draw", LiftedBy.Never),
+        new("A mark without a place", "name", "x\u20DD", "its text has a mark that is placed on the character before it (U+20DD), which NuxPdf does not draw", LiftedBy.Never),
         new("Chinese", "name", "漢字", "the built-in font Arimo has no character U+6F22", LiftedBy.Never),
         new("A symbol font", "name", "4", "its font /Helv is a symbol font", LiftedBy.Never, ("/font", "BaseFont", new PdfName("ZapfDingbats"))),
         new("Other operators in /DA", "name", "Ada", "its default appearance (/DA) is not one font, a size and a colour", LiftedBy.Never,

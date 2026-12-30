@@ -150,7 +150,8 @@ puts one at a fixed place. NuxPdf itself signs nothing: [Sign PDFs](signing.md#p
   Arimo: an OpenType font with outlines in CFF, a font of symbols, and one whose license does not allow to embed it for editing. Helvetica,
   Times and Courier are not embedded.
 - A letter outside Western Europe that people type, such as `Ł` or `Я`, is shown in a font of the viewer.
-- A field has one font. The others that `WithFallback` gives a font are for the text around the field and for its label, not for what is in it.
+- The text a field starts with is drawn in its font. Where that lacks a character, it is drawn in the first of the fonts given with `WithFallback` that has all of the text, then
+  in Arimo, or in several of them. For values you set later, give the form a font: [`form.Font`](forms.md#names-in-japanese-thai-and-other-scripts).
 
 ## Names that are there twice
 
@@ -175,7 +176,7 @@ The form is a form like any other, also before it is saved: `doc.Render()` gives
 | A drop-down without `Options` | `InvalidOperationException` when the document is saved or rendered | Give it the texts to choose from, or leave the field out. |
 | Two radio buttons of one name with `IsChecked = true` | `InvalidOperationException` when the document is saved or rendered | Set it on one of them. |
 | A field `address` and a field `address.city` | `InvalidOperationException` when the document is saved or rendered | `address` is a group then. Give the field another name, such as `address.street`. |
-| A `Value` with no room in its field, or with characters that no built-in font has | No exception: `doc.Warnings` has a warning of the kind `ContentClipped`, with the name of the field | Make the field wider, give it more `Lines`, or set a shorter value. |
+| A `Value` with no room in its field, or with characters that neither its font, a fallback font nor a built-in font has | No exception: `doc.Warnings` has a warning of the kind `ContentClipped`, with the name of the field | Make the field wider, give it more `Lines`, or set a shorter value. |
 | A field that is higher than the room in its text frame, or that starts beneath the paper | It is made lower where it can be; where not, `doc.Warnings` has a warning of the kind `ContentClipped` with its name | Give it a smaller text or fewer `Lines`, or put the frame higher. |
 | A field with no room at all: a `Width` of 0, or beneath what is cut off in a row of an exact height | No exception: the field is left out, and `doc.Warnings` has a warning of the kind `ContentClipped` with its name | Give it a width, or make the row higher. |
 

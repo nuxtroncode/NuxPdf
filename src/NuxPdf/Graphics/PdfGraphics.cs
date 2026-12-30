@@ -257,12 +257,13 @@ public sealed partial class PdfGraphics : IDisposable
     private string N(double v) => PdfNumber.Format(Checked(v));
     private StringBuilder Op(string op) => _sb.Append(op).Append('\n');
     // Appends a number without creating a temporary string; page content is mostly numbers.
-    internal StringBuilder Num(double v)
+    internal StringBuilder Num(double v) => Num(_sb, Checked(v));
+    private static StringBuilder Num(StringBuilder sb, double v)
     {
-        v = Checked(v);
+        if (!(Math.Abs(v) <= MaxNumber)) throw Refusal(v);
         v = Math.Round(v, 4);
-        if (v == 0) return _sb.Append("0 ");
-        return _sb.Append(System.Globalization.CultureInfo.InvariantCulture, $"{v:0.####} ");
+        if (v == 0) return sb.Append("0 ");
+        return sb.Append(System.Globalization.CultureInfo.InvariantCulture, $"{v:0.####} ");
     }
 
     /// <summary>Every number of page content passes here. One that is not a number (NaN) is refused as well.</summary>

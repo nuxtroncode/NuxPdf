@@ -12,7 +12,8 @@ internal sealed record LetterWithMarks(IReadOnlyList<LetterWithMarks.Glyph> Glyp
     /// <param name="X">How far its origin is from that of the letter.</param>
     /// <param name="Y">How far above the baseline.</param>
     /// <param name="Written">Its width as the file of a document gives it.</param>
-    internal readonly record struct Glyph(int Number, string Text, double X, double Y, double Written);
+    /// <param name="Face">Its font, where a text is drawn in several (<see cref="FontsInOrder"/>).</param>
+    internal readonly record struct Glyph(int Number, string Text, double X, double Y, double Written, PdfFontFace? Face = null);
 
     /// <summary>The characters that fonts take a letter with marks apart into, besides those of the text: letters without their dot, and the parts of U+0E33 and U+0EB3.</summary>
     internal static readonly int[] Parts = ['i', 'j', 0x131, 0x237, 0xE4D, 0xE32, 0xECD, 0xEB2];

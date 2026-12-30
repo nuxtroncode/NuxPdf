@@ -234,7 +234,7 @@ value and a format; see "A table from a list of objects" in [Tables](tables.md).
 - Elsewhere, write each date and number as text with a culture you name: `amount.ToString("C2", CultureInfo.GetCultureInfo("en-GB"))`. Without one, it
   changes with the computer. Use `decimal` for money. Sort, group and add up before you add rows: people by surname, if the
   data allows it and nobody says otherwise.
-- For a form, find out the names first: run a program that prints `Name`, `Type`, `Value`, `States`, `Options` and `MaxLength` of each field in
+- For names in Japanese, Thai or the like set `pdf.Form.Font` to a font file that has them, before the values. For a form, find out the names first: run a program that prints `Name`, `Type`, `Value`, `States`, `Options` and `MaxLength` of each field in
   `pdf.Form.Fields`.
 
 **Changing a program that uses NuxPdf.** Change only what was asked for, not the look. In a `Table<T>` a new column is one `AddColumn`. In any other table it also needs a value in the header row, in every

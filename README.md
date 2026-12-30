@@ -213,7 +213,7 @@ charts other than bars, lines, areas, pies, rings, waterfalls, Gantt charts, hea
   [says what to do](https://www.nuxpdf.com/docs/blazor-webassembly#passwords-and-signing).
 - Files larger than 2 GB cannot be opened.
 - Text that is on a page cannot be changed or taken out. A box drawn over it only hides it: it is still in the file.
-- A form value that NuxPdf cannot draw, such as Chinese or Arabic, is stored and not drawn, and `pdf.Warnings` names the
+- A form value that NuxPdf cannot draw, such as Arabic, or Japanese without a font for it (`pdf.Form.Font`), is stored and not drawn, and `pdf.Warnings` names the
   field. `Flatten()` refuses a form with such a value.
 - A form value too long for its field at the size the form sets is cut off on the page. `pdf.Warnings` names the field:
   look there before you call `Flatten()`.

@@ -13,7 +13,7 @@ using static TestSupport;
 public static class LettersWithMarksTests
 {
     private static readonly PdfFontFace DejaVu = PdfFontFace.FromFile(Asset("DejaVuSans.ttf"));
-    private static readonly PdfFontFace Thai = PdfFontFace.FromBytes(ThaiFromLao());
+    internal static readonly PdfFontFace Thai = PdfFontFace.FromBytes(ThaiFromLao());
 
     private static PdfFontFace Face(string name) => name switch
     {

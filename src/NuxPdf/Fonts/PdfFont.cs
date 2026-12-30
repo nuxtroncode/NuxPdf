@@ -356,6 +356,9 @@ public abstract class PdfFontFace
     /// <summary>Kerning between two code points as a fraction of the font size.</summary>
     internal virtual double GetKerning(int leftCodePoint, int rightCodePoint) => 0;
 
+    /// <summary>The font that draws a character: this one, but where several draw a text together (<see cref="FontsInOrder"/>).</summary>
+    internal virtual PdfFontFace For(int codePoint) => this;
+
     /// <summary>How far the origin of a mark is from that of its letter, in units of the font size; null where the font does not say.</summary>
     internal virtual (double X, double Y)[]? PlacesOfMarks(int[] letterAndMarks) => null;
 

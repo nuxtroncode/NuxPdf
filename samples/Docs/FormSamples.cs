@@ -191,4 +191,18 @@ public static class FormSamples
         bool IsCut() => pdf.Warnings.Any(warning => warning.Kind == PdfWarningKind.FieldValueCut);
         #endregion
     }
+    public static void FillInWithAFontOfYourOwn()
+    {
+        #region Sample: FillInWithAFontOfYourOwn
+        var pdf = PdfDocument.Open("form.pdf");
+        var form = pdf.Form!;
+
+        // For names in Japanese. A font file is needed: the built-in fonts have none of these characters.
+        form.Font = PdfFontFamily.FromFiles("NotoSansJP-Regular.ttf");
+
+        form["name"].SetValue("田中太郎");
+        foreach (var warning in pdf.Warnings) Console.WriteLine(warning.Message);
+        pdf.Save("filled-in.pdf");
+        #endregion
+    }
 }

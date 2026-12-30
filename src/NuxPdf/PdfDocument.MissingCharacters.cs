@@ -69,7 +69,7 @@ public sealed partial class PdfDocument
             bool listed = !placed && rune.Value is >= 0x900 and <= 0x17FF && IsOfScriptNotDrawnRight(page, face, text, letter, last, rune.Value);
             last = rune.Value;
             // A mark above a letter goes by the letter, also where a vowel sign of Thai or Lao is beneath it.
-            if (last is not ((>= 0xE38 and <= 0xE3A) or (>= 0xEB8 and <= 0xEBA) or 0xEBC)) letter = last;
+            if (!IsUnder(last)) letter = last;
             if (face.IsBeside(rune.Value, ref before)) { if (!listed && !placed) CharacterMissing(page, font, text, rune.Value, before); }
             else if (face.Missing(rune.Value) is int missing and >= 0) CharacterMissing(page, font, text, missing);
             else if (IsNotJoined(rune.Value)) notJoined++;

@@ -116,6 +116,8 @@ public static class MarkRoutesTests
         ["PdfDocument.Trailer"] = pdf => pdf.Trailer.Set("Own", 1L),
         ["PdfForm.Fields"] = Get(pdf => pdf.Form!.Fields),
         ["PdfForm.FindField"] = Get(pdf => pdf.Form!.FindField("name")),
+        ["PdfForm.Font"] = Get(pdf => pdf.Form!.Font),
+        ["PdfForm.Font set"] = pdf => pdf.Form!.Font = PdfFontFamily.Tinos,
         ["PdfForm.Flatten"] = pdf => pdf.Form!.Flatten(),
         ["PdfForm.Item"] = Field(_ => { }),
         ["PdfFormField.Dictionary"] = Field(f => f.Dictionary.Set("Own", 1L)),

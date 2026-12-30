@@ -601,7 +601,8 @@ The font Arimo-Regular has no glyph for the character '田' (U+7530), and neithe
 - A font is embedded when a character comes from it, and once. `CanDisplay` is still about one face.
 - A link has one area for each line, whatever fonts are in it. Text can be searched and copied as it was written.
 - A page number, a page count, the mark of a footnote and a carried value are each in one font. The dots of a leader are in the first font that has a dot.
-- What people type into a [form field](make-forms.md) is in the first font alone, as a field has one font. Its label can have the others.
+- The value that a [form field](make-forms.md) starts with can have the others too. What people type is drawn by their viewer. For a form that is there already, set
+  [`form.Font`](forms.md#names-in-japanese-thai-and-other-scripts).
 - [RTF output](text-and-paragraphs.md#rtf-output-is-experimental) names the first font alone, and the word processor chooses for what that lacks.
 
 A sign that the regular face of a family has and the bold face lacks is missing from headings, header rows and other bold text. One more
