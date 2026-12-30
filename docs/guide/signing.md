@@ -303,7 +303,7 @@ certificate choose P-256, or RSA with 3,072 bits: European guidance phases out s
 | What happens | Exception | What to do |
 | --- | --- | --- |
 | The file is damaged | `PdfFormatException` | Without a signature in it: open it, save it, look at it, sign the saved file. A damaged file that has a signature cannot be saved without breaking that: ask for the file again. |
-| The file has an XFA form, or asks viewers to draw its fields anew (`/NeedAppearances`), so it could look different after signing | `PdfNotSupportedException` | Make the fields part of the pages with `pdf.Form!.Flatten()`, save, and sign the saved file. |
+| The file has an XFA form, or asks viewers to draw its fields anew (`/NeedAppearances`), so it could look different after signing | `PdfNotSupportedException` | Make the fields part of the pages with `pdf.Form.Flatten()`, save, and sign the saved file. |
 | The file has usage rights, or a table that cannot be added to | `PdfNotSupportedException` | Open it, save it, and sign the saved file. |
 | A signature in the file allows no other, or only in a field that is there | `PdfNotSupportedException` | Set `FieldName` to an empty field, if there is one. |
 | A part of the file that signing reads or writes again has an entry twice, or a certification does not say what it allows | `PdfNotSupportedException` | Without a signature in it: open it, save it, look at it, sign the saved file. |

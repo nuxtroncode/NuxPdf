@@ -351,10 +351,10 @@ public static class CommentTests
         pdf.Pages[0].AddComment(new PdfRect(1, 1, 90, 30), Made(PdfCommentKind.Stamp));
         pdf.ToArray();
         True(pdf.Warnings.Any(w => w.Kind == PdfWarningKind.SignatureBroken), "told");
-        Equal(1, pdf.Form!.Fields.Count, "the field of the signature is no comment");
+        Equal(1, pdf.Form.Fields.Count, "the field of the signature is no comment");
         foreach (var comment in pdf.Pages[0].Comments) comment.Remove();
         pdf = RoundTrip(pdf);
-        Equal("0 1", $"{pdf.Pages[0].Comments.Count} {pdf.Form!.Fields.Count}");
+        Equal("0 1", $"{pdf.Pages[0].Comments.Count} {pdf.Form.Fields.Count}");
     }
 
     [Theory, InlineData(1), InlineData(2), InlineData(3)]
@@ -371,7 +371,7 @@ public static class CommentTests
         pdf.Pages[0].AddComment(new PdfRect(1, 1, 9, 9), Made(PdfCommentKind.Note, "two"));
         var saved = PdfDocument.Open(pdf.ToArray());
         True(pdf.Warnings.Any(w => w.Kind == PdfWarningKind.SignatureBroken), "told");
-        Equal("Note:two s", Said(saved.Pages[0]) + " " + Assert.Single(saved.Form!.Fields).Name);
+        Equal("Note:two s", Said(saved.Pages[0]) + " " + Assert.Single(saved.Form.Fields).Name);
     }
 
     // ---- removed --------------------------------------------------------------------------------------------------
@@ -574,7 +574,7 @@ public static class CommentTests
         string left = Plain(pdf);
         True(!left.Contains("SECRET"), left);
         pdf = PdfDocument.Open(Encoding.Latin1.GetBytes(left));
-        Equal("name=value", string.Join(' ', pdf.Form!.Fields.Select(field => $"{field.Name}={field.Value}")));
+        Equal("name=value", string.Join(' ', pdf.Form.Fields.Select(field => $"{field.Name}={field.Value}")));
         Equal("/F 9 Tf", pdf.Catalog.GetDict("AcroForm")!.GetText("DA"));
         Equal(1, pdf.Pages.Count);
         Equal(0, pdf.Pages[0].Comments.Count);

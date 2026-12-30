@@ -77,7 +77,7 @@ public static class FormFlattenTests
 
     private static byte[] Flattened(PdfDocument doc)
     {
-        doc.Form!.Flatten();
+        doc.Form.Flatten();
         return doc.ToArray();
     }
 
@@ -112,7 +112,7 @@ public static class FormFlattenTests
     public static void AnIndependentReaderFindsTheChosenValuesOfDropDownsAndListBoxesAfterFlattening()
     {
         var doc = ChoiceForm();
-        var form = doc.Form!;
+        var form = doc.Form;
         form["country"].SetValue("XDE");
         form["city"].SetValue("Utrecht");
         form["size"].SetValue("Large");
@@ -126,14 +126,14 @@ public static class FormFlattenTests
         Assert.Contains("Small Medium Large", text); // every option of a list box that has room for them all
         Assert.Contains("Mushrooms Peppers Onions", text);
         Assert.DoesNotContain("Cheese", text);       // the list starts at the chosen option, which is out of sight at the top
-        Assert.Null(PdfDocument.Open(pdf).Form);
+        Assert.Empty(PdfDocument.Open(pdf).Form.Fields);
     }
 
     [Fact]
     public static void ADropDownShowsItsChosenOptionOnOneLineInTheFontSizeAndColourOfTheField()
     {
         var doc = ChoiceForm();
-        doc.Form!["country"].SetValue("XNL");
+        doc.Form["country"].SetValue("XNL");
         string appearance = DrawnWith(Flattened(doc), "Netherlands");
 
         Assert.Contains("/Helv 10 Tf 0 0 1 rg", appearance);
@@ -175,7 +175,7 @@ public static class FormFlattenTests
     public static void AListBoxThatHasRoomForAllItsOptionsShowsThemAll()
     {
         var doc = ChoiceForm();
-        doc.Form!["size"].SetValue("Medium");
+        doc.Form["size"].SetValue("Medium");
         string appearance = DrawnWith(Flattened(doc), "Medium");
         Equal("/Tx BMC q 1 1 198 78 re W n q 0.6 0.75 0.85 rg 1 55 198 11.5 re f Q BT /Helv 10 Tf 0 g 1 0 0 1 2 69 Tm (Small) Tj 1 0 0 1 2 57.5 Tm (Medium) Tj 1 0 0 1 2 46 Tm (Large) Tj ET Q EMC", appearance, "the list is drawn as before:");
         var lines = Lines(appearance);
@@ -196,7 +196,7 @@ public static class FormFlattenTests
         var scrolled = ("toppings", "TI", (PdfObject)new PdfNumber(4));
         // Set here: the old scroll position goes with the old value.
         var set = ChoiceForm(scrolled, ("toppings", "V", Text("Peppers")));
-        set.Form!["toppings"].SetValue("Cheese");
+        set.Form["toppings"].SetValue("Cheese");
         True(!set.Form["toppings"].Dictionary.ContainsKey("TI"), "the scroll position of the old value is gone");
         Assert.Equal(["Cheese", "Olives", "Basil"], Rows(set));
         // Set by another program, which left a scroll position that would hide the value.
@@ -221,7 +221,7 @@ public static class FormFlattenTests
         // When they do not all show at once the field is refused. NUXPDF-62 found Olives and Onions chosen and the page
         // showing Olives, Basil and Mushrooms: two options that were not chosen in the place of one that was.
         foreach (var apart in new[] { ChoiceForm(Chosen("Olives", "Onions")), ChoiceForm(Chosen("Olives", "Peppers")), ChoiceForm(("toppings", "TI", new PdfNumber(3)), Chosen("Cheese", "Onions")) })
-            Assert.Contains("'toppings': its chosen options do not all show in the list at once.", Assert.Throws<PdfNotSupportedException>(() => apart.Form!.Flatten()).Message);
+            Assert.Contains("'toppings': its chosen options do not all show in the list at once.", Assert.Throws<PdfNotSupportedException>(() => apart.Form.Flatten()).Message);
     }
 
     /// <summary>Every chosen option is on light blue: the positions the list keeps (/I) count only when they agree with its values in full.</summary>
@@ -244,7 +244,7 @@ public static class FormFlattenTests
     public static void AnOptionWithoutAnExportValueIsMatchedByItsTextAndAValueOfADropDownThatIsNoOptionIsShownAsTyped()
     {
         var doc = ChoiceForm();
-        doc.Form!["city"].SetValue("Rome");
+        doc.Form["city"].SetValue("Rome");
         doc.Form["country"].SetValue("Germany");   // the display text, not an export value: no option has it
         doc.Form["name"].SetValue(" One\rTwo\r\nThree");   // a field of one line shows a line end as a space, and keeps a space it begins with
         byte[] pdf = Flattened(doc);
@@ -263,7 +263,7 @@ public static class FormFlattenTests
     {
         var positions = new PdfArray(0);
         var doc = ChoiceForm(("size", "I", positions), ("size", "V", Text("Small")));
-        True(doc.Form!["size"].Dictionary.ContainsKey("I"), "the form keeps the positions it was given");
+        True(doc.Form["size"].Dictionary.ContainsKey("I"), "the form keeps the positions it was given");
         doc.Form["size"].SetValue("Large");
         True(!doc.Form["size"].Dictionary.ContainsKey("I"), "the old positions are gone");
         string set = DrawnWith(Flattened(doc), "Large");
@@ -305,13 +305,13 @@ public static class FormFlattenTests
     public static void AFieldThatIsLeftEmptyGetsNothingDrawnAndOneThatIsEmptiedHereItsBackgroundAndBorder()
     {
         var plain = ChoiceForm();
-        plain.Form!["country"].SetValue("XFR");
+        plain.Form["country"].SetValue("XFR");
         plain.Form["city"].SetValue("");
         Assert.Contains("(France) Tj", string.Concat(Drawn(Flattened(plain))));
 
         static (string, string, PdfObject) Grey(string field) => (field, "MK", new PdfDictionary { ["BG"] = new PdfArray(0.9), ["BC"] = new PdfArray(0, 0, 1) });
         var doc = ChoiceForm(Grey("city"), ("city", "V", Text("Rome")), Grey("size"), Grey("name"), ("name", "V", Text("Ada")), ("name", "DA", Operators("/Gone 10 Tf 0 g")));
-        doc.Form!["city"].SetValue("");
+        doc.Form["city"].SetValue("");
         doc.Form["name"].SetValue("");
         var drawn = Drawn(Flattened(doc));
         Equal(2, drawn.Count, "the two that were emptied, and not the list that nobody gave a value:");
@@ -325,7 +325,7 @@ public static class FormFlattenTests
         foreach (bool check in new[] { true, false })
         {
             var doc = PdfDocument.Open(Asset("form.pdf"));
-            var form = doc.Form!;
+            var form = doc.Form;
             // The appearances are told apart by which object they are: the two buttons look the same when on.
             static PdfStream Appearance(PdfDictionary widget, string state) => (PdfStream)widget.GetDict("AP")!.GetDict("N")!.Get(state)!;
             var box = form["agree"].Dictionary;
@@ -411,7 +411,7 @@ public static class FormFlattenTests
         {
             // The drop-down has a value from another program and can be drawn: it is not what stands in the way.
             var doc = ChoiceForm([.. change, ("country", "V", Text("XDE"))]);
-            var field = doc.Form!["name"];
+            var field = doc.Form["name"];
             field.SetValue(value);
             bool drawnHere = reason is null or "";
             Equal(drawnHere, field.Dictionary.ContainsKey("AP"), value + ": SetValue draws it;");
@@ -435,14 +435,14 @@ public static class FormFlattenTests
             True(!message.Contains(value), value + ": the value is not in the message: " + message);
             Equal(reason.Contains("/Helv"), message.Contains("'country'"), value + ": the drop-down is named when its font is what stands in the way, and only then;");
             Equal(before, Saved(doc), value + ": the file saves as before the call;");
-            Equal(6, doc.Form!.Fields.Count, value + ": the form still has its fields;");
+            Equal(6, doc.Form.Fields.Count, value + ": the form still has its fields;");
         }
 
         // A check box that is on, and has nothing to show for it.
         var box = ChoiceForm();
-        box.Form!["box"].SetChecked(true);
+        box.Form["box"].SetChecked(true);
         Assert.Contains("'box': it is on, and has no appearance for that state.", Assert.Throws<PdfNotSupportedException>(() => box.Form.Flatten()).Message);
-        Assert.Contains("'box': it is on", Assert.Throws<PdfNotSupportedException>(() => ChoiceForm(("box", "V", new PdfName("Yes"))).Form!.Flatten()).Message);
+        Assert.Contains("'box': it is on", Assert.Throws<PdfNotSupportedException>(() => ChoiceForm(("box", "V", new PdfName("Yes"))).Form.Flatten()).Message);
         // Every option of a list that would be drawn counts, chosen or not: NUXPDF-62 found such a list left blank.
         // Each field is named once, however many widgets it has. A widget that is hidden, or not shown on screen, is not drawn, so nothing stands in its way.
         var kids = new PdfArray(new[] { 300.0, 400.0, 500.0 }.Select(x => (PdfObject)new PdfRef(new PdfDictionary
@@ -450,17 +450,17 @@ public static class FormFlattenTests
             ["Subtype"] = new PdfName("Widget"), ["Rect"] = new PdfArray(x, 700, x + 90, 720), ["F"] = new PdfNumber(x > 450 ? 2 : 4), ["MK"] = One("R", new PdfNumber(x > 450 ? 0 : 45)),
         })));
         var several = ChoiceForm(("size", "Opt", Options("Alpha", "سلام", "Gamma")), ("size", "V", Text("Alpha")), ("name", "Kids", kids), ("name", "V", Text("Twice")));
-        string both = Assert.Throws<PdfNotSupportedException>(() => several.Form!.Flatten()).Message;
+        string both = Assert.Throws<PdfNotSupportedException>(() => several.Form.Flatten()).Message;
         Assert.EndsWith("as they are. 'size': its text is in a script from right to left whose letters NuxPdf does not join (U+0633). 'name': its widget is turned by something other than a quarter turn. To keep these fields, do not call Flatten, or change what stands in the way. Nothing has been changed.", both);
         var hidden = ChoiceForm(("toppings", "Opt", Options("A1", "A2", "A3", "Ωmega")), ("toppings", "V", Text("A1")), ("name", "F", new PdfNumber(32)), ("name", "V", Text("Ωmega")),
             ("city", "F", new PdfNumber(2)), ("city", "V", Text("Ωmega")), ("city", "AP", new PdfDictionary { ["N"] = new PdfRef(Elsewhere("Hidden")) }), ("country", "V", Text("Ωmega")));
         // Nor is a widget that no page lists.
-        hidden.Pages[0].Dictionary.GetArray("Annots")!.Items.RemoveAll(item => ReferenceEquals(item.Resolve(), hidden.Form!["country"].Dictionary));
+        hidden.Pages[0].Dictionary.GetArray("Annots")!.Items.RemoveAll(item => ReferenceEquals(item.Resolve(), hidden.Form["country"].Dictionary));
         Assert.Equal(["A1", "A2", "A3"], Lines(Drawn(Flattened(hidden)).Single()).Select(line => line.Text));
 
         // A field on a later page that is refused: the pages before it are as they were. Each copy of the form has two pages.
         var merged = PdfDocument.Merge(PdfDocument.Open(Asset("form.pdf")), PdfDocument.Open(Asset("form.pdf")));
-        merged.Form!["name"].SetValue("Fine");
+        merged.Form["name"].SetValue("Fine");
         merged.Form["name_2"].SetValue("سلام");
         string unflattened = Saved(merged);
         Assert.Contains("'name_2'", Assert.Throws<PdfNotSupportedException>(() => merged.Form.Flatten()).Message);
@@ -489,7 +489,7 @@ public static class FormFlattenTests
     {
         // 46 points of room in 10-point Helvetica: "cooperation" is 52 points wide.
         var doc = ChoiceForm(("name", "Ff", new PdfNumber(1 << 12)), ("name", "Rect", new PdfArray(300, 640, 350, 720)));
-        doc.Form!["name"].SetValue("co\u00ADoperation a\u2011b c\u200Bd");
+        doc.Form["name"].SetValue("co\u00ADoperation a\u2011b c\u200Bd");
         True(doc.Form["name"].Dictionary.ContainsKey("AP"), "SetValue draws the value");
         var shown = Regex.Matches(DrawnWith(Flattened(doc), "co-"), @"\((.*?)\) Tj").Select(line => line.Groups[1].Value);
         Equal("co-|operation|a-b cd", string.Join("|", shown));
@@ -501,7 +501,7 @@ public static class FormFlattenTests
             ["Differences"] = new PdfArray(new PdfObject[] { new PdfNumber(45), new PdfName("eth"), new PdfNumber(200), new PdfName("hyphen") }),
         };
         var moved = ChoiceForm(("name", "Ff", new PdfNumber(1 << 12)), ("name", "Rect", new PdfArray(300, 640, 350, 720)), ("/font", "Encoding", encoding));
-        moved.Form!["name"].SetValue("co\u00ADoperation");
+        moved.Form["name"].SetValue("co\u00ADoperation");
         True(moved.Form["name"].Dictionary.ContainsKey("AP"), "SetValue draws the value in a font with the hyphen at another code");
         string appearance = Drawn(Flattened(moved)).Single();
         // "co" and the code 200, written in hexadecimal; then the next line.
@@ -522,7 +522,7 @@ public static class FormFlattenTests
             // A text field of one line, a narrow one of several lines, an editable drop-down, and a list that has the value as its only option.
             var doc = ChoiceForm(("/font", "Encoding", AcrobatEncoding()), ("toppings", "FT", new PdfName("Tx")), ("toppings", "Ff", new PdfNumber(0)),
                 ("name", "Ff", new PdfNumber(1 << 12)), ("name", "Rect", new PdfArray(300, 640, 350, 720)), ("size", "Opt", Options(value)));
-            foreach (string field in new[] { "toppings", "name", "city", "size" }) doc.Form![field].SetValue(value);
+            foreach (string field in new[] { "toppings", "name", "city", "size" }) doc.Form[field].SetValue(value);
             byte[] pdf = Flattened(doc);
             var drawn = Drawn(pdf);
             Equal(4, drawn.Count, value + ": each field is drawn;");
@@ -532,7 +532,7 @@ public static class FormFlattenTests
 
             // The form of the assets itself, which the font comes from.
             var asset = PdfDocument.Open(Asset("form.pdf"));
-            asset.Form!["name"].SetValue(value);
+            asset.Form["name"].SetValue(value);
             True(asset.Form["name"].Dictionary.ContainsKey("AP"), value + ": SetValue draws it");
             Assert.Contains(value, IndependentReader.TextOf(Flattened(asset)));
         }
@@ -561,7 +561,7 @@ public static class FormFlattenTests
         static string Shown(string value, params (string, string, PdfObject)[] font)
         {
             var doc = ChoiceForm([.. font, ("name", "Q", new PdfNumber(2))]);
-            doc.Form!["name"].SetValue(value);
+            doc.Form["name"].SetValue(value);
             try
             {
                 string drawn = Drawn(Flattened(doc)).Single();
@@ -654,11 +654,11 @@ public static class FormFlattenTests
         for (int i = 0; i < names.Length; i++)
         {
             var one = ChoiceForm(font);
-            one.Form!["name"].SetValue(characters[i].ToString());
+            one.Form["name"].SetValue(characters[i].ToString());
             True(one.Form["name"].Dictionary.ContainsKey("AP"), $"/{names[i]} is U+{(int)characters[i]:X4}");
         }
         var doc = ChoiceForm(font);
-        doc.Form!["name"].SetValue(characters);
+        doc.Form["name"].SetValue(characters);
         Assert.Contains(Hex(Enumerable.Range(27, 229).ToArray()) + " Tj", Drawn(Flattened(doc)).Single());
     }
 
@@ -672,16 +672,16 @@ public static class FormFlattenTests
         // Measured as Helvetica, which is narrower, the text started too far right and lost its last digit.
         var courier = ChoiceForm(("name", "Q", new PdfNumber(2)), ("name", "Rect", new PdfArray(300, 700, 400, 720)), ("name", "DA", Operators("/Helv 12 Tf 0 g")),
             ("name", "DR", new PdfDictionary { ["Font"] = new PdfDictionary { ["Helv"] = new PdfDictionary { ["Subtype"] = new PdfName("Type1"), ["BaseFont"] = new PdfName("Courier") } } }));
-        courier.Form!["name"].SetValue("1234567.89");
+        courier.Form["name"].SetValue("1234567.89");
         Near(100 - 2 - 72, X(Flattened(courier), "1234567.89"), "Courier, to the right:");
         // Widths in the file, ten times each code: A and B are 6.5 and 6.6 points wide at 10 points. The size is not a whole number.
         var widths = new PdfArray(Enumerable.Range(32, 95).Select(code => code * 10.0).ToArray());
         var measured = ChoiceForm(("name", "Q", new PdfNumber(1)), ("name", "DA", Operators("/Helv 9.5 Tf 0 g")), ("/font", "BaseFont", new PdfName("Arial")), ("/font", "Subtype", new PdfName("TrueType")), ("/font", "FirstChar", new PdfNumber(32)), ("/font", "Widths", widths));
-        measured.Form!["name"].SetValue("AB");
+        measured.Form["name"].SetValue("AB");
         Near((200 - 13.1 * 0.95) / 2, X(Flattened(measured), "AB"), "the widths of the file, centred:");
         // Helvetica without an encoding, the alignment from the form, and a default appearance split by a tab and a line end.
         var form = ChoiceForm(("/form", "Q", new PdfNumber(2)), ("/font", "Encoding", PdfNull.Instance), ("name", "DA", Operators("0 0 1 rg\n/Helv\t10 Tf")), ("country", "V", Text("XFR")));
-        form.Form!["name"].SetValue("Oslo");
+        form.Form["name"].SetValue("Oslo");
         byte[] pdf = Flattened(form);
         Near(200 - 2 - 20.56, X(pdf, "Oslo"), "Helvetica, to the right:");
         Near(200 - 2 - 31.12, X(pdf, "France"), "a drop-down, to the right:");
@@ -709,7 +709,7 @@ public static class FormFlattenTests
         }
         var multiline = ("name", "Ff", (PdfObject)new PdfNumber(1 << 12));
         var doc = ChoiceForm(multiline, ("name", "Rect", new PdfArray(300, 400, 500, 720)), ("/font", "BaseFont", new PdfName("Courier")));
-        doc.Form!["name"].SetValue(value);
+        doc.Form["name"].SetValue(value);
         var lines = Lines(Drawn(Flattened(doc)).Single());
         Assert.Equal(expected, lines.Select(line => line.Text));
         True(expected.Count > 8 && expected.Any(line => line.Length == 32), "the value is long enough to be wrapped, and one line is full");
@@ -719,7 +719,7 @@ public static class FormFlattenTests
         foreach (var (height, size) in new[] { (20.0, 12), (14.0, 10), (6.0, 4) })
         {
             var one = ChoiceForm(auto, ("name", "Rect", new PdfArray(300, 700, 500, 700 + height)));
-            one.Form!["name"].SetValue("Auto");
+            one.Form["name"].SetValue("Auto");
             string appearance = Drawn(Flattened(one)).Single();
             Assert.Contains($"/Helv {size} Tf", appearance);
             double baseline = Lines(appearance).Single().Y;
@@ -734,14 +734,14 @@ public static class FormFlattenTests
         // 40% of this note cut off at 12 points. Placed to the right, it begins where the room for text begins, 2 points in.
         const string note = "This note was drawn small by the program that filled it in END";
         var wide = ChoiceForm(auto, ("name", "Q", new PdfNumber(2)));
-        wide.Form!["name"].SetValue(note);
+        wide.Form["name"].SetValue(note);
         True(wide.Form["name"].Dictionary.ContainsKey("AP"), "SetValue draws the note");
         var fitted = Regex.Match(Drawn(Flattened(wide)).Single(), @"q 1 1 198 18 re W n BT /Helv (\S+) Tf 0 g 1 0 0 1 (\S+) \S+ Tm \(" + note + @"\) Tj");
         Equal("7.18", fitted.Groups[1].Value, "the size at which the note is 196 points wide:");
         True(Number(fitted.Groups[2].Value) is >= 2 and < 2.3, "the note begins at " + fitted.Groups[2].Value);
         // Lines that are too many are made smaller, half a point at a time, until the last one is inside the field.
         var five = ChoiceForm(auto, multiline, ("name", "Rect", new PdfArray(300, 690, 500, 720)));
-        five.Form!["name"].SetValue("one\ntwo\nthree\nfour\nfive");
+        five.Form["name"].SetValue("one\ntwo\nthree\nfour\nfive");
         string small = Drawn(Flattened(five)).Single();
         Assert.Contains("q 1 1 198 28 re W n BT /Helv 4.5 Tf", small);
         var rows = Lines(small);
@@ -757,7 +757,7 @@ public static class FormFlattenTests
         True(cut[2].Contains("q 1 1 198 28 re W n BT /Helv 11 Tf") && Lines(cut[2]) is { Count: 5 } below && below[^1].Y < 0, cut[2]);
         // A line end takes no character of the font: one without a space draws two lines.
         var unspaced = ChoiceForm(multiline, ("/font", "BaseFont", new PdfName("Arial")), ("/font", "FirstChar", new PdfNumber(33)), ("/font", "Widths", new PdfArray(Enumerable.Repeat(556.0, 223).ToArray())));
-        unspaced.Form!["name"].SetValue("a\nb");
+        unspaced.Form["name"].SetValue("a\nb");
         Assert.Equal(["a", "b"], Lines(Drawn(Flattened(unspaced)).Single()).Select(line => line.Text));
     }
 
@@ -796,7 +796,7 @@ public static class FormFlattenTests
         string message = "";
         var refusal = Cost(() =>
         {
-            foreach (var field in hostile.Form!.Fields) field.SetValue("Ada");
+            foreach (var field in hostile.Form.Fields) field.SetValue("Ada");
             message = Assert.Throws<PdfNotSupportedException>(() => hostile.Form.Flatten()).Message;
         });
         // The font is not in the form's resources, and the built-in font that would stand in for it is not drawn by such a /DA.
@@ -809,7 +809,7 @@ public static class FormFlattenTests
 
         // Two thousand fields that share a font: it is read once, so that setting them takes about 9 kilobytes a field, not 36.
         var many = Fields(2000, "/Helv 10 Tf 0 g", "f0");
-        var filled = Cost(() => { foreach (var field in many.Form!.Fields) field.SetValue("Ada"); });
+        var filled = Cost(() => { foreach (var field in many.Form.Fields) field.SetValue("Ada"); });
         took = $"setting 2,000 fields took {filled.Seconds:0.0} s and {filled.Bytes >> 10} KB";
         True(filled.Bytes < 2000 * 16 << 10, took);
         Equal(2000, Drawn(Flattened(many)).Count(content => content.Contains("(Ada) Tj")), "fields drawn:");
@@ -827,14 +827,14 @@ public static class FormFlattenTests
         {
             // Nothing is drawn in the font, so a font that could not be used does not stand in the way.
             var doc = ChoiceForm(password, ("name", "MK", colours), ("name", "DA", Operators("/Gone 10 Tf 0 g")), ("/form", "NeedAppearances", PdfBool.Of(again)));
-            doc.Form!["name"].SetValue("Secret");
+            doc.Form["name"].SetValue("Secret");
             string set = Encoding.Latin1.GetString(((PdfStream)doc.Form["name"].Dictionary.GetDict("AP")!.Get("N")!).Decode());
             Equal("1 1 0.8 rg 0 0 200 20 re f 0 0 1 RG 1 w 0.5 0.5 199 19 re S ", set, "SetValue draws the background and the border, and nothing else:");
             Equal(set, Drawn(Flattened(doc)).Single(), "and Flatten puts the same on the page:");
         }
         // A password that another program set, in a form that is refused for another field.
         var other = ChoiceForm(password, ("name", "V", Text("Secret")), ("city", "V", Text("سلام")));
-        string message =Assert.Throws<PdfNotSupportedException>(() => other.Form!.Flatten()).Message;
+        string message =Assert.Throws<PdfNotSupportedException>(() => other.Form.Flatten()).Message;
         True(message.Contains("'city'") && !message.Contains("'name'") && !message.Contains("Secret"), message);
     }
 
@@ -871,7 +871,7 @@ public static class FormFlattenTests
         PdfDocument Set()
         {
             var doc = ChoiceForm(made);
-            doc.Form!["country"].SetValue("XFR");
+            doc.Form["country"].SetValue("XFR");
             True(!AsksViewers(doc), "the drop-down is drawn, and viewers are not asked to draw the fields");
             doc.Catalog.GetDict("AcroForm")!["NeedAppearances"] = PdfBool.True;
             return doc;
@@ -889,7 +889,7 @@ public static class FormFlattenTests
         // A field that is set here is drawn from its value as it is: the amount without the format of its maker, and
         // the note so small that all of it is inside the field. The styled text of the old value goes.
         var set = ChoiceForm(made);
-        set.Form!["size"].SetValue("1234.5");
+        set.Form["size"].SetValue("1234.5");
         set.Form["name"].SetValue(set.Form["name"].Value!);
         True(!set.Form["name"].Dictionary.ContainsKey("RV"), "SetValue takes away the rich text of the old value");
         Equal("OLD | five lines | 1234.5 | boxes | " + note, Shown(set), "set here:");
@@ -898,7 +898,7 @@ public static class FormFlattenTests
         foreach (bool reopened in new[] { false, true })
         {
             var emptied = ChoiceForm([.. made, ("country", "MK", new PdfDictionary { ["BG"] = new PdfArray(0.9) })]);
-            emptied.Form!["country"].SetValue("");
+            emptied.Form["country"].SetValue("");
             Equal("grey " + untouched, Shown(reopened ? PdfDocument.Open(emptied.ToArray()) : emptied), "emptied, reopened " + reopened + ":");
         }
     }
@@ -914,7 +914,7 @@ public static class FormFlattenTests
         {
             // Set here, or by another program that drew nothing.
             var doc = ChoiceForm(("name", "Kids", new PdfArray(new[] { Widget(300, new PdfArray(0.9)), Widget(400, new PdfArray(0, 0, 0.1, 0)) })), ("name", "V", Text(set ? "" : "Twice")));
-            if (set) doc.Form!["name"].SetValue("Twice");
+            if (set) doc.Form["name"].SetValue("Twice");
             var drawn = Drawn(Flattened(doc));
             Equal(2, drawn.Count, "both widgets are drawn, set here: " + set);
             True(drawn[0].StartsWith("0.9 g 0 0 90 20 re f 0 0 1 RG 1 w 0.5 0.5 89 19 re S /Tx BMC q 1 1 88 18 re W n BT /Helv 10 Tf 0 g 1 0 0 1 2 7.2 Tm (Twice) Tj ET Q EMC", StringComparison.Ordinal), drawn[0]);
@@ -953,15 +953,15 @@ public static class FormFlattenTests
     {
         // Control: the same field with ordinary numbers gets an appearance.
         var ordinary = PdfDocument.Open(OneTextField("[0 0 100 20]", "/Helv 12 Tf 0 g", more.Contains("BG") ? "/MK <</BG [0.5]>>" : ""));
-        ordinary.Form!["f"].SetValue("Shown");
+        ordinary.Form["f"].SetValue("Shown");
         True(ordinary.Form["f"].Dictionary.GetDict("AP")?.Get("N") is PdfStream, "control: an ordinary field is drawn");
 
         var doc = PdfDocument.Open(OneTextField(rect, da, more));
-        doc.Form!["f"].SetValue("Shown");
+        doc.Form["f"].SetValue("Shown");
         var widget = doc.Form["f"].Dictionary;
         True(widget.Get("AP") is null, "no appearance is written");
         True(doc.Catalog.GetDict("AcroForm")!.Get("NeedAppearances") is PdfBool { Value: true }, "the field is left to the viewer");
-        Equal("Shown", PdfDocument.Open(doc.ToArray()).Form!["f"].Value, "the value is kept:");
+        Equal("Shown", PdfDocument.Open(doc.ToArray()).Form["f"].Value, "the value is kept:");
         // A default appearance with such a number is not one that NuxPdf reads, which it says.
         Assert.Contains(drawnBeyond ? "'f': its appearance would hold a number beyond 2147483647 either way, or one that is not a number" : "'f': its default appearance (/DA) is not one font, a size and a colour",
             Assert.Throws<PdfNotSupportedException>(() => doc.Form.Flatten()).Message);

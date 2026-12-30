@@ -307,16 +307,13 @@ internal static class DamagedPdfs
             var info = doc.Info;
             _ = info.Title; _ = info.Author; _ = info.Subject; _ = info.Keywords; _ = info.Creator; _ = info.Producer;
             _ = info.CreationDate; _ = info.ModificationDate; _ = doc.Language; _ = doc.PrintScaling;
-            if (doc.Form is { } form)
+            foreach (var field in doc.Form.Fields)
             {
-                foreach (var field in form.Fields)
-                {
-                    _ = field.Name; _ = field.Value; _ = field.Type; _ = field.IsReadOnly;
-                    if (variant >= 1 && field.Type == PdfFieldType.Text) field.SetValue("Fuzz value\nsecond line");
-                    if (variant >= 1 && field.Type == PdfFieldType.CheckBox) field.SetChecked(true);
-                }
-                if (variant == 2) form.Flatten();
+                _ = field.Name; _ = field.Value; _ = field.Type; _ = field.IsReadOnly;
+                if (variant >= 1 && field.Type == PdfFieldType.Text) field.SetValue("Fuzz value\nsecond line");
+                if (variant >= 1 && field.Type == PdfFieldType.CheckBox) field.SetChecked(true);
             }
+            if (variant == 2) doc.Form.Flatten();
             // The comments: read, answered and joined by one more, or removed.
             foreach (var page in doc.Pages.Take(20))
             {

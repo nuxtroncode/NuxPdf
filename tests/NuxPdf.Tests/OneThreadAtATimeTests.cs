@@ -169,7 +169,7 @@ public static class OneThreadAtATimeTests
     public static void AFieldIsNotSetWhileAnotherThreadUsesTheDocument()
     {
         var doc = PdfDocument.Open(Asset("form.pdf"));
-        var text = doc.Form!.Fields.First(field => field.Type == PdfFieldType.Text);
+        var text = doc.Form.Fields.First(field => field.Type == PdfFieldType.Text);
         var box = doc.Form.Fields.First(field => field.Type == PdfFieldType.CheckBox);
         string? before = text.Value;
         IsTheRefusal(WhileInUse(doc, () => text.SetValue("new")), "SetValue");
@@ -177,7 +177,7 @@ public static class OneThreadAtATimeTests
         IsTheRefusal(WhileInUse(doc, () => doc.Form.Flatten()), "Flatten");
         Equal(before, text.Value);
         Assert.Null(OnAnotherThread(() => { text.SetValue("new"); box.SetChecked(true); }));
-        Equal("new", RoundTrip(doc).Form![text.Name].Value);
+        Equal("new", RoundTrip(doc).Form[text.Name].Value);
     }
 
     [Fact]

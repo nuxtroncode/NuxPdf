@@ -713,7 +713,7 @@ public static class LayerImportTests
         var merged = PdfDocument.Merge(PdfDocument.Open(Form(widget)));
         foreach (var doc in new[] { direct, merged })
         {
-            doc.Form!.Flatten();
+            doc.Form.Flatten();
             var back = RoundTrip(doc);
             bool layered = widget.Contains("{A}");
             Equal(layered, ContentOf(back.Pages[0]).Contains("/OC /UbL1 BDC q "), "in a layer:");
@@ -738,8 +738,8 @@ public static class LayerImportTests
         foreach (string widget in new[] { "", "/OC {A}" })
         {
             var doc = PdfDocument.Open(Form("/Ff 4096 " + widget, "/OC {A}"));
-            doc.Form!["name"].SetValue(value);
-            if (flatten) doc.Form!.Flatten();
+            doc.Form["name"].SetValue(value);
+            if (flatten) doc.Form.Flatten();
             else Equal(widget.Length > 0, ((PdfDictionary)doc.Pages[0].Dictionary.GetArray("Annots")![0]!.Resolve()).ContainsKey("OC"), "the widget is in a layer:");
             Equal(widget.Length == 0, IndependentReader.Render(doc.ToArray()).InkIn().Pixels > 0, "the value is shown:");
         }

@@ -38,14 +38,14 @@ public static class FormFontTests
     private static PdfDocument Open(PdfFontFamily? font, byte[]? file = null)
     {
         var doc = PdfDocument.Open(file ?? Form());
-        doc.Form!.Font = font;
+        doc.Form.Font = font;
         return doc;
     }
 
     private static string? Drawn(PdfDocument doc, string name = "f") =>
-        doc.Form![name].Dictionary.GetDict("AP")?.Get("N")?.Resolve() is PdfStream stream ? Encoding.Latin1.GetString(stream.Decode()) : null;
+        doc.Form[name].Dictionary.GetDict("AP")?.Get("N")?.Resolve() is PdfStream stream ? Encoding.Latin1.GetString(stream.Decode()) : null;
     private static PdfDictionary? FormFonts(PdfDocument doc) => doc.Catalog.GetDict("AcroForm")!.GetDict("DR")?.GetDict("Font");
-    private static string? Da(PdfDocument doc, string name = "f") => (doc.Form![name].Dictionary.Get("DA") as PdfString)?.ToText();
+    private static string? Da(PdfDocument doc, string name = "f") => (doc.Form[name].Dictionary.Get("DA") as PdfString)?.ToText();
     private static bool AsksViewers(PdfDocument doc) => doc.Catalog.GetDict("AcroForm")!.Get("NeedAppearances") is PdfBool { Value: true };
     private static string NameOf(PdfDictionary font) => font.GetName("BaseFont")!.Split('+')[^1].Replace("-Regular", "", StringComparison.Ordinal);
 
@@ -54,7 +54,7 @@ public static class FormFontTests
     {
         var again = RoundTrip(doc);
         // A field that NuxPdf makes has its place apart from it.
-        var field = again.Form![name].Dictionary;
+        var field = again.Form[name].Dictionary;
         var drawing = (PdfStream)((field.GetArray("Kids")?[0].Resolve() as PdfDictionary ?? field).GetDict("AP")!.Get("N")!.Resolve());
         return Read(drawing);
     }
@@ -80,7 +80,7 @@ public static class FormFontTests
     public static void ANameInJapaneseOrThaiIsDrawnInTheFontOfTheProgram()
     {
         var doc = Open(Japan.WithFallback(Siam));
-        doc.Form!["f"].SetValue(Tanaka);
+        doc.Form["f"].SetValue(Tanaka);
         doc.Form["g"].SetValue(Somchai);
         Equal(0, doc.Warnings.Count, "warnings:");
         True(!AsksViewers(doc), "no viewer is asked to draw the fields");
@@ -116,13 +116,13 @@ public static class FormFontTests
     public static void TheFirstFontThatHasAllOfTheValueDrawsIt(string value, string? shown)
     {
         var doc = Open(Japan.WithFallback(Siam, Ascii));
-        doc.Form!["f"].SetValue(value);
+        doc.Form["f"].SetValue(value);
         Equal(0, doc.Warnings.Count, "warnings:");
         if (shown is null) Assert.Contains("(Ann) Tj", Drawn(doc)); else Equal(shown, Shown(doc));
         // Flatten chooses in the same way for a value that another program left without a drawing.
         if (shown is null) return;
         var left = PdfDocument.Open(Form($"/FT /Tx /V <FEFF{Convert.ToHexString(Encoding.BigEndianUnicode.GetBytes(value))}>"));
-        left.Form!.Font = Japan.WithFallback(Siam, Ascii);
+        left.Form.Font = Japan.WithFallback(Siam, Ascii);
         left.Form.Flatten();
         Equal(shown, Read(Stamps(RoundTrip(left)).Single()));
     }
@@ -134,10 +134,10 @@ public static class FormFontTests
     public static void AFormLeftToTheViewerIsFlattenedInTheFont()
     {
         var doc = PdfDocument.Open(Form());
-        doc.Form!["f"].SetValue(Tanaka);
+        doc.Form["f"].SetValue(Tanaka);
         doc.Form["g"].SetValue("Ann");
         var again = RoundTrip(doc);
-        Assert.Contains("the built-in font Arimo has no character U+7530", Assert.Throws<PdfNotSupportedException>(again.Form!.Flatten).Message);
+        Assert.Contains("the built-in font Arimo has no character U+7530", Assert.Throws<PdfNotSupportedException>(again.Form.Flatten).Message);
         // One field that still cannot be drawn refuses all, and leaves nothing behind.
         again.Reproducible = true;
         byte[] before = again.ToArray();
@@ -172,8 +172,8 @@ public static class FormFontTests
         foreach (bool flatten in new[] { false, true })
         {
             var doc = Open(family, Form(flatten ? "/FT /Tx /V <FEFF75304E2D>" : "/FT /Tx", font));
-            if (flatten && shown is null) { Throws<PdfNotSupportedException>(doc.Form!.Flatten); continue; }
-            if (flatten) doc.Form!.Flatten(); else doc.Form!["f"].SetValue(Tanaka);
+            if (flatten && shown is null) { Throws<PdfNotSupportedException>(doc.Form.Flatten); continue; }
+            if (flatten) doc.Form.Flatten(); else doc.Form["f"].SetValue(Tanaka);
             if (shown is null) { Equal(null, Drawn(doc)); Equal(PdfWarningKind.FieldNotDrawn, Assert.Single(doc.Warnings).Kind); }
             else { Equal(shown, flatten ? Read(Stamps(RoundTrip(doc)).Single()) : Shown(doc)); Equal(0, doc.Warnings.Count, "warnings:"); }
         }
@@ -184,7 +184,7 @@ public static class FormFontTests
     {
         var guarded = Family("Guarded", Tanaka, permission: 4);
         var doc = Open(guarded);
-        doc.Form!["f"].SetValue(Tanaka);
+        doc.Form["f"].SetValue(Tanaka);
         Equal(null, Drawn(doc));
         Assert.Contains("The font Guarded-Regular was not used: it says that it may not be embedded in a document that is edited", Assert.Single(doc.Warnings).Message);
         doc.Form.Flatten();
@@ -192,7 +192,7 @@ public static class FormFontTests
         Equal(0, doc.Warnings.Count, "warnings at the end:");
         // Another font of the program is used instead.
         doc = Open(guarded.WithFallback(Japan));
-        doc.Form!["f"].SetValue(Tanaka);
+        doc.Form["f"].SetValue(Tanaka);
         Equal("Japan: 田中", Shown(doc));
     }
 
@@ -207,7 +207,7 @@ public static class FormFontTests
         foreach (bool flatten in new[] { false, true })
         {
             var doc = Open(Japan, Form(field, rect: rect));
-            doc.Form!["f"].SetValue(value);
+            doc.Form["f"].SetValue(value);
             Equal(0, doc.Warnings.Count, "warnings:");
             string drawn = Drawn(doc)!;
             Equal(texts, Regex.Count(drawn, @" Tm "), drawn);
@@ -223,7 +223,7 @@ public static class FormFontTests
     public static void AValueInSeveralFontsIsMeasuredInThem()
     {
         var doc = Open(Japan.WithFallback(Siam), Form("/FT /Tx /Q 2", da: "/F 0 Tf 0 g", rect: "20 100 60 120"));
-        doc.Form!["f"].SetValue("田中田中 สมชาย");
+        doc.Form["f"].SetValue("田中田中 สมชาย");
         double wide = new PdfFont(Japan.Regular, 1).MeasureWidth("田中田中 ") + new PdfFont(Siam.Regular, 1).MeasureWidth(Somchai);
         var m = Regex.Match(Drawn(doc)!, @"Tm /NuxF (\S+) Tf");
         double size = double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
@@ -239,7 +239,7 @@ public static class FormFontTests
     public static void EachFieldHasTheFontsOfItsOwnValue()
     {
         var doc = Open(Japan.WithFallback(Siam, Ascii));
-        doc.Form!["f"].SetValue("中 สม");
+        doc.Form["f"].SetValue("中 สม");
         doc.Form["g"].SetValue("中 Ann");
         Equal("Japan: 中  | Siam: สม", Shown(doc));
         Equal("Japan: 中  | Plain: Ann", Shown(doc, "g"));
@@ -250,9 +250,9 @@ public static class FormFontTests
     public static void FilledInASecondTimeTheFontsDoNotTakeEachOthersPlace()
     {
         var first = Open(Japan);
-        first.Form!["f"].SetValue(Tanaka);
+        first.Form["f"].SetValue(Tanaka);
         var second = PdfDocument.Open(first.ToArray());
-        second.Form!.Font = Japan;
+        second.Form.Font = Japan;
         second.Form["g"].SetValue("太郎");
         Equal("0 g /NuxF-Own-JapanRegular-2 9 Tf", Da(second, "g"));
         var third = RoundTrip(second);
@@ -263,7 +263,7 @@ public static class FormFontTests
         // A name that a hostile or a strange form has for something else is not taken either.
         var strange = Open(Japan, Form(more: "null"));
         FormFonts(strange)!["NuxF-Own-JapanRegular"] = new PdfNumber(7);
-        strange.Form!["f"].SetValue(Tanaka);
+        strange.Form["f"].SetValue(Tanaka);
         Equal("0 0 1 rg /NuxF-Own-JapanRegular-2 10 Tf", Da(strange));
     }
 
@@ -271,18 +271,18 @@ public static class FormFontTests
     public static void TheValueSurvivesAnImportIntoAnotherForm()
     {
         var target = Open(Siam);
-        target.Form!["f"].SetValue(Somchai);
+        target.Form["f"].SetValue(Somchai);
         var source = Open(Japan.WithFallback(Siam));
-        source.Form!["f"].SetValue("田中 สมชาย");
+        source.Form["f"].SetValue("田中 สมชาย");
         source.Form["g"].SetValue(Somchai);
         target.ImportPages(source);
         Equal("Siam: สมชาย", Shown(target));
         Equal("Japan: 田中  | Siam: สมชาย", Shown(target, "f_2"));
         Equal("Siam: สมชาย", Shown(target, "g_2"));
-        target.Form!["f_2"].SetValue("Ann");
+        target.Form["f_2"].SetValue("Ann");
         Equal("/F 10 Tf 0 0 1 rg", Da(target, "f_2"));
         target.Form.Flatten();
-        True(target.Form is null, "the form is gone");
+        True(target.Form.Fields.Count == 0, "the form is gone");
         Equal("Siam: สมชาย, Siam: สมชาย", string.Join(", ", RoundTrip(target).Pages.SelectMany(page => page.Dictionary.GetDict("Resources")!.GetDict("XObject")!.Entries.Values)
             .Select(drawing => (PdfStream)drawing.Resolve()).Where(drawing => drawing.Dictionary.GetDict("Resources")!.GetDict("Font")!.GetDict("NuxF") is not null).Select(Read)));
     }
@@ -299,13 +299,13 @@ public static class FormFontTests
         var doc = Made(PdfFontFamily.Arimo.WithFallback(Japan), out _);
         Equal(0, doc.Warnings.Count, "warnings:");
         Equal("Japan: 田中", Shown(doc, "name"));
-        Equal(null, doc.Form!.Font, "the form is given no font by that");
+        Equal(null, doc.Form.Font, "the form is given no font by that");
         // Nor has it one afterwards: a value that is set later goes by the form alone.
         var two = new Document { Font = PdfFontFamily.Arimo.WithFallback(Japan) };
         two.AddSection().AddTextField("first").Value = "Ann";
         two.Sections[0].AddTextField("second").Value = Tanaka;
         var made = two.Render();
-        made.Form!["first"].SetValue("太郎");
+        made.Form["first"].SetValue("太郎");
         Assert.Contains("has no character U+592A", Assert.Single(made.Warnings).Message);
         doc = Made(Ascii.WithFallback(Japan), out _);
         Equal("Japan: 田中", Shown(doc, "name"));
@@ -318,7 +318,7 @@ public static class FormFontTests
     public static void TheMarksOfThaiAreDrawnAndThoseThatMeetAreTold()
     {
         var doc = Open(Siam);
-        doc.Form!["f"].SetValue("ผู้");
+        doc.Form["f"].SetValue("ผู้");
         Equal(0, doc.Warnings.Count, "one mark above and one below:");
         doc.Form["f"].SetValue("ที่");
         doc.Form["g"].SetValue("ที่");
@@ -330,13 +330,13 @@ public static class FormFontTests
 
         // A mark in a box of its own is not on its letter.
         var boxes = Open(Siam, Form("/FT /Tx /Ff 16777216 /MaxLen 8"));
-        boxes.Form!["f"].SetValue(Somchai);
+        boxes.Form["f"].SetValue(Somchai);
         Equal(0, boxes.Warnings.Count, "letters alone:");
         boxes.Form["f"].SetValue("ผู้");
         Equal(null, Drawn(boxes));
 
         var hindi = Open(Family("Nagari", "नमि"));
-        hindi.Form!["f"].SetValue("नमि");
+        hindi.Form["f"].SetValue("नमि");
         Equal(null, Drawn(hindi));
         Assert.Contains("a mark that is placed on the character before it (U+093F)", Assert.Single(hindi.Warnings).Message);
     }
@@ -364,7 +364,7 @@ public static class FormFontTests
         foreach (bool own in font == "Thai" ? new[] { true } : new[] { true, false })
         {
             var doc = Open(own ? font == "Thai" ? new PdfFontFamily(face) : Japan : null);
-            doc.Form!["f"].SetValue(value);
+            doc.Form["f"].SetValue(value);
             Equal(0, doc.Warnings.Count, "warnings:");
             Equal(wanted, Glyphs(Regex.Replace(Drawn(doc)!, @"(?<= Tm .*)/NuxF 10 Tf ", "")), own ? "with a font:" : "without:");
         }
@@ -375,7 +375,7 @@ public static class FormFontTests
     public static void AFontIsChangedBetweenLettersWithMarks()
     {
         var doc = Open(Japan.WithFallback(new PdfFontFamily(LettersWithMarksTests.Thai)));
-        doc.Form!["f"].SetValue("\u7530 \u0E17\u0E35\u0E48 \u05E9\u05C1\u05B8 \u1ECC\u0301");
+        doc.Form["f"].SetValue("\u7530 \u0E17\u0E35\u0E48 \u05E9\u05C1\u05B8 \u1ECC\u0301");
         Equal(0, doc.Warnings.Count, "warnings:");
         string drawn = Drawn(doc)!;
         Equal("NuxF NuxF1 NuxF NuxF1 NuxF NuxF1", string.Join(' ', Regex.Matches(drawn, @"/(NuxF\d*) 10 Tf").Select(m => m.Groups[1].Value)), drawn);
@@ -391,7 +391,7 @@ public static class FormFontTests
         string Of(string value)
         {
             var doc = Open(Japan);
-            doc.Form!["f"].SetValue(value);
+            doc.Form["f"].SetValue(value);
             Equal(0, doc.Warnings.Count, "warnings:");
             return Drawn(doc)!;
         }
@@ -413,7 +413,7 @@ public static class FormFontTests
     public static void AMarkDoesNotGoToTheRowBefore()
     {
         var doc = Open(Japan, Form("/FT /Ch /Opt [<FEFF0071> <FEFF03080061>]", rect: "20 100 280 160"));
-        doc.Form!["f"].SetValue("q");
+        doc.Form["f"].SetValue("q");
         Equal(null, Drawn(doc));
         Assert.Contains("(U+0308)", Assert.Single(doc.Warnings).Message);
     }
@@ -427,12 +427,12 @@ public static class FormFontTests
     public static void AMarkWithoutItsLetterIsRefused(string value, string named)
     {
         var doc = Open(Japan);
-        doc.Form!["f"].SetValue(value);
+        doc.Form["f"].SetValue(value);
         Equal(null, Drawn(doc));
         Assert.Contains($"a mark that is placed on the character before it ({named})", Assert.Single(doc.Warnings).Message);
         // Nor does a box for each character have room for a letter with its marks.
         var boxes = Open(Japan, Form("/FT /Tx /Ff 16777216 /MaxLen 8"));
-        boxes.Form!["f"].SetValue("\u05E9\u05B8");
+        boxes.Form["f"].SetValue("\u05E9\u05B8");
         Equal(null, Drawn(boxes));
     }
 
@@ -445,7 +445,7 @@ public static class FormFontTests
         double[] Baselines(string value, string field)
         {
             var doc = Open(thai, Form(field, rect: "20 100 280 180"));
-            doc.Form!["f"].SetValue(value);
+            doc.Form["f"].SetValue(value);
             return [.. Regex.Matches(Drawn(doc)!, @"1 0 0 1 \S+ (\S+) Tm").Select(m => double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture))];
         }
         Equal("67 52.5", string.Join(' ', Baselines(Two + "\n" + Two, "/FT /Tx /Ff 4096").Select(y => y.ToString(System.Globalization.CultureInfo.InvariantCulture))));
@@ -454,7 +454,7 @@ public static class FormFontTests
         string Size(string value)
         {
             var doc = Open(thai, Form(da: "/F 0 Tf 0 g", rect: "20 100 280 120"));
-            doc.Form!["f"].SetValue(value);
+            doc.Form["f"].SetValue(value);
             Equal(0, doc.Warnings.Count, "warnings:");
             return Regex.Match(Drawn(doc)!, @"/NuxF (\S+) Tf").Groups[1].Value;
         }
@@ -463,7 +463,7 @@ public static class FormFontTests
         foreach (var (value, cut) in new[] { (Two, true), ("\u0E17", false) })
         {
             var low = Open(thai, Form(da: "/F 12 Tf 0 g", rect: "20 100 280 118"));
-            low.Form!["f"].SetValue(value);
+            low.Form["f"].SetValue(value);
             Equal(cut ? 1 : 0, low.Warnings.Count, value + " in a low field: " + string.Join(' ', low.Warnings));
         }
     }
@@ -482,11 +482,11 @@ public static class FormFontTests
             try
             {
                 var doc = PdfDocument.Open(Form(field + " /V <FEFF75304E2D>", font, da), new PdfOpenOptions { Strict = strict });
-                doc.Form!.Font = Japan.WithFallback(Siam);
+                doc.Form.Font = Japan.WithFallback(Siam);
                 doc.Form["f"].SetValue("田中\u0000 \uD800中\t");
                 doc.Form["f"].SetValue("田中 สมชาย");
                 doc = PdfDocument.Open(doc.ToArray());
-                doc.Form!.Font = Siam.WithFallback(Japan);
+                doc.Form.Font = Siam.WithFallback(Japan);
                 doc.Form.Flatten();
                 PdfDocument.Open(doc.ToArray());
             }
@@ -503,7 +503,7 @@ public static class FormFontTests
         var many = Japan.WithFallback(Enumerable.Range(0, 40).Select(i => i == 39 ? Siam : new PdfFontFamily(Japan.Regular)).ToArray());
         var doc = Open(many, Form("/FT /Tx /Ff 4096"));
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        doc.Form!["f"].SetValue(string.Concat(Enumerable.Repeat("田中 สม ", 20_000)));
+        doc.Form["f"].SetValue(string.Concat(Enumerable.Repeat("田中 สม ", 20_000)));
         InTime(clock.Elapsed < TimeSpan.FromSeconds(20), $"a value of 140,000 characters took {clock.Elapsed}");
         doc.Form["f"].SetValue(new string('田', 1_000_001));
         Assert.Contains("longer than 1,000,000 characters", Assert.Single(doc.Warnings, warning => warning.Kind == PdfWarningKind.FieldNotDrawn).Message);

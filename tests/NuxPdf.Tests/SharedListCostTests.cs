@@ -67,7 +67,7 @@ public static class SharedListCostTests
         Costs("flattening", () =>
         {
             var doc = PdfDocument.Open(file);
-            doc.Form!.Flatten();
+            doc.Form.Flatten();
             return doc.ToArray();
         });
     }
@@ -80,7 +80,7 @@ public static class SharedListCostTests
         byte[] saved = Costs("flattening", () =>
         {
             var doc = PdfDocument.Open(file);
-            doc.Form!.Flatten();
+            doc.Form.Flatten();
             return doc.ToArray();
         });
         Equal(count, ((PdfDictionary)PdfDocument.Open(saved).Catalog.GetArray("Mine")![0]).GetArray("T")!.Count, "names that stay:");
@@ -108,7 +108,7 @@ public static class SharedListCostTests
                 return target.ToArray();
             });
         Costs("removing a page", () => WithoutAPage(file, 1));
-        True(PdfDocument.Open(Costs("removing the page with the fields", () => WithoutAPage(file, 0))).Form is null, "no field is left");
+        True(PdfDocument.Open(Costs("removing the page with the fields", () => WithoutAPage(file, 0))).Form.Fields.Count == 0, "no field is left");
     }
 
     /// <summary>
@@ -126,7 +126,7 @@ public static class SharedListCostTests
 
         byte[] looks = File($"/AcroForm <</Fields [{Refs(6, count)}] /DA (/Helv 9 Tf {Times("0 g", 25_000)}) /DR <</Font <</Helv 5 0 R>>>>>>", $"/Annots [{Refs(6, count)}]", ["<</Type /Font /Subtype /Type1 /BaseFont /Helvetica>>"], count, i => $"<</T (f{i}) {Widget} /FT /Tx /P 3 0 R>>");
         var merged = PdfDocument.Open(Costs("merging", () => PdfDocument.Merge(PdfDocument.Open(looks), PdfDocument.Open(looks)).ToArray(), 60));
-        Equal(2 * count, merged.Form!.Fields.Count, "fields:");
+        Equal(2 * count, merged.Form.Fields.Count, "fields:");
     }
 
     /// <summary>

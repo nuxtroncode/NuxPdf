@@ -352,7 +352,7 @@ public static class ErrorMessageTests
 
     // ---- forms ----------------------------------------------------------------------------------
 
-    private static PdfForm Form() => PdfDocument.Open(Asset("form.pdf")).Form!;
+    private static PdfForm Form() => PdfDocument.Open(Asset("form.pdf")).Form;
 
     [Fact]
     public static void AFieldThatIsNotThereListsTheFieldsThatAre()
@@ -368,8 +368,8 @@ public static class ErrorMessageTests
         Refused<InvalidOperationException>(null, () => form["name"].SetChecked(true), "'name' is not a check box: it is of the type PdfFieldType.Text.", "with SetValue");
         Refused<ArgumentException>("value", () => form["color"].SetValue("purple"), "Field 'color' has no state 'purple'. Available: red, blue.");
         var turned = PdfDocument.Open(Asset("form.pdf"));
-        turned.Form!["name"].SetValue("سلام");
-        Refused<PdfNotSupportedException>(null, () => turned.Form!.Flatten(), "To keep these fields, do not call Flatten, or change what stands in the way. Nothing has been changed.");
+        turned.Form["name"].SetValue("سلام");
+        Refused<PdfNotSupportedException>(null, () => turned.Form.Flatten(), "To keep these fields, do not call Flatten, or change what stands in the way. Nothing has been changed.");
         var other = GuideExceptionTests.OtherFields();
         Refused<InvalidOperationException>(null, () => other["button"].SetValue("x"), "'button' cannot be given a value", "PdfFieldType.PushButton, which SetValue cannot set.", "check boxes and radio groups");
         var refused = Refused<InvalidOperationException>(null, () => other["button"].SetChecked(true), "PdfFieldType.PushButton");
@@ -388,7 +388,7 @@ public static class ErrorMessageTests
         var on = normal["Yes"]!;
         normal.Remove("Yes");
         normal["On\n" + new string('x', 80)] = on;
-        var form = PdfDocument.Open(doc.ToArray()).Form!;
+        var form = PdfDocument.Open(doc.ToArray()).Form;
 
         var unknown = Refused<KeyNotFoundException>(null, () => _ = form["zz"], "'na?[2J????mé 漢'");
         var state = Refused<ArgumentException>("value", () => form["agree"].SetValue("no\tpe"), "has no state 'no?pe'. Available: On?" + new string('x', 57) + "....");

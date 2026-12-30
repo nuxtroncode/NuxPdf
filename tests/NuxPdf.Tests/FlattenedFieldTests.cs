@@ -138,8 +138,8 @@ public static class FlattenedFieldTests
         {
             var doc = PdfDocument.Open(file);
             if (more) _ = doc.Outline.Items.Count;
-            if (more) doc.Form!["name"].SetValue("Ada");
-            doc.Form!.Flatten();
+            if (more) doc.Form["name"].SetValue("Ada");
+            doc.Form.Flatten();
             byte[] saved = Saved(doc);
             HoldsNoField(saved, way);
             True(!more || Unpacked(saved).Contains("(Ada) Tj", StringComparison.Ordinal), $"{way}: the value that shows is on the page");
@@ -159,7 +159,7 @@ public static class FlattenedFieldTests
     public static void NothingOfTheFieldsOfAFormOfAnotherProgramIsSaved(string name)
     {
         var doc = PdfDocument.Open(Asset(name));
-        foreach (var field in doc.Form!.Fields.Where(field => field.Type == PdfFieldType.Text)) field.SetValue("Ada");
+        foreach (var field in doc.Form.Fields.Where(field => field.Type == PdfFieldType.Text)) field.SetValue("Ada");
         doc.Form.Flatten();
         HoldsNoField(Saved(doc), name);
     }
@@ -170,7 +170,7 @@ public static class FlattenedFieldTests
         var doc = PdfDocument.Open(File(tags: "/K 15 0 R", root: "2 15 0 R", catalog: "/Mine2 7 0 R", more: $"{Element} {Secret}>>"));
         doc.AddPage();
         doc.RemovePage(0);
-        doc.Form!.Flatten();
+        doc.Form.Flatten();
         HoldsNoField(Saved(doc), "flattened after the page went");
     }
 
@@ -182,7 +182,7 @@ public static class FlattenedFieldTests
         page.Dictionary["Metadata"] = doc.Catalog["Mine2"]!;
         doc.Catalog["OpenAction"] = new PdfArray([page.Ref, new PdfName("Fit")]);
         doc.RemovePage(1);
-        doc.Form!.Flatten();
+        doc.Form.Flatten();
         HoldsNoField(Saved(doc), "flattened after a page went");
     }
 
@@ -202,7 +202,7 @@ public static class FlattenedFieldTests
     public static void TheXfaFormThatSettingAFieldTookOutGoesWithTheFieldsOfARemovedPage()
     {
         var doc = PdfDocument.Open(File(tags: "", form: "/XFA 15 0 R", catalog: "/Mine2 15 0 R", more: RawPdf.Stream("", "MARK-xfa"u8.ToArray())));
-        doc.Form!["name"].SetValue("Ada");
+        doc.Form["name"].SetValue("Ada");
         doc.AddPage();
         doc.RemovePage(0);
         HoldsNoField(Saved(doc), "the XFA form");
@@ -219,7 +219,7 @@ public static class FlattenedFieldTests
             "(x)", "[(x) (y)]", RawPdf.Stream("/Type /XObject /Subtype /Form /BBox [0 0 9 9]", "0 0 9 9 re S"u8.ToArray())));
         doc.RemovePage(0);
         var saved = PdfDocument.Open(Saved(doc));
-        var field = Assert.Single(saved.Form!.Fields);
+        var field = Assert.Single(saved.Form.Fields);
         Equal("b x 2", $"{field.Name} {field.Value} {field.Options.Count}", "the field that stays:");
         True(field.Dictionary.GetDict("AP")?.Get("N") is PdfStream, "with its drawing");
     }
@@ -236,7 +236,7 @@ public static class FlattenedFieldTests
         string place = file.IndexOf("6 0 obj", StringComparison.Ordinal).ToString("D10");
         var doc = PdfDocument.Open(Encoding.Latin1.GetBytes(file.Replace(place, (long.Parse(place) + 7).ToString("D10"), StringComparison.Ordinal)), new PdfOpenOptions { Strict = true });
         doc.RemovePage(1);
-        doc.Form!.Flatten();
+        doc.Form.Flatten();
         HoldsNoField(Saved(doc), "flattened");
     }
 
@@ -327,7 +327,7 @@ public static class FlattenedFieldTests
             {
                 var doc = PdfDocument.Open(Encoding.Latin1.GetBytes(text));
                 string how = $"{what} as {entry}, {(flatten ? "flattened" : "the page is removed")}";
-                if (flatten) doc.Form!.Flatten(); else doc.RemovePage(1);
+                if (flatten) doc.Form.Flatten(); else doc.RemovePage(1);
                 var saved = PdfDocument.Open(Saved(doc));
                 Equal(flatten ? 2 : 1, saved.Pages.Count, how + ", pages:");
                 Equal("title", saved.Info.Title, how + ", title:");
@@ -342,7 +342,7 @@ public static class FlattenedFieldTests
                 Equal(flatten ? 1 : 2, annotations.Count, how + ", annotations:");
                 var note = (PdfDictionary)annotations[0];
                 True(note.GetText("Contents") == "note" && note.Get("RC") is PdfStream, how + ", note");
-                if (!flatten) Equal("value", saved.Form!.FindField("b")?.Value, how + ", value:");
+                if (!flatten) Equal("value", saved.Form.FindField("b")?.Value, how + ", value:");
                 var root = saved.Catalog.GetDict("StructTreeRoot")!;
                 var tag = (PdfDictionary)Assert.Single(root.GetArray("K")!.Items).Resolve();
                 Equal("P 0 Layout", $"{tag.GetName("S")} {tag.GetInt("K", -1)} {tag.GetDict("A")?.GetName("O")}", how + ", tag:");
@@ -356,13 +356,13 @@ public static class FlattenedFieldTests
     {
         string stamp = "<</Type /Annot /Subtype /Stamp /Rect [0 0 9 9] /AP <</N 14 0 R>>>>";
         var doc = PdfDocument.Open(File(tags: "", annots: "15 0 R", page: "/Mine2 14 0 R", more: stamp));
-        doc.Form!.Flatten();
+        doc.Form.Flatten();
         var saved = PdfDocument.Open(Saved(doc));
         var kept = (PdfDictionary)Assert.Single(saved.Pages[0].Dictionary.GetArray("Annots")!.Items).Resolve();
         True(kept.GetDict("AP")?.Get("N") is PdfStream, "the stamp has its drawing");
         // The drawing of a field that is hidden, which a page shows as a picture of its own.
         doc = PdfDocument.Open(File(tags: "", ofPage: "/Mine <</Resources <</XObject <</X 10 0 R>>>>>>"));
-        doc.Form!.Flatten();
+        doc.Form.Flatten();
         True(Unpacked(Saved(doc)).Contains("MARK-drawing", StringComparison.Ordinal), "what is drawn elsewhere stays");
     }
 
@@ -370,13 +370,13 @@ public static class FlattenedFieldTests
     public static void WhatADamagedFileNamesAsAFieldAndCannotDoWithoutStays()
     {
         var doc = PdfDocument.Open(File(tags: "/K 15 0 R", form: "/Mine 1", name: "/Parent 1 0 R /Kids [3 0 R 9 0 R 15 0 R]", more: "<</Type /StructElem /S /P /P 9 0 R>>"));
-        doc.Form!.Flatten();
+        doc.Form.Flatten();
         var saved = PdfDocument.Open(Saved(doc));
         Assert.Single(saved.Pages);
         Equal("P", saved.Catalog.GetDict("StructTreeRoot")!.GetDict("K")!.GetName("S"), "the tag:");
         // A note that the page keeps, listed as a field.
         doc = PdfDocument.Open(File(tags: "", catalog: "/Mine2 15 0 R", annots: "15 0 R", fields: "15 0 R", more: "<</Subtype /Text /Contents (a) /Rect [0 0 9 9]>>"));
-        doc.Form!.Flatten();
+        doc.Form.Flatten();
         saved = PdfDocument.Open(Saved(doc));
         True(ReferenceEquals(saved.Catalog.Get("Mine2"), Assert.Single(saved.Pages[0].Dictionary.GetArray("Annots")!.Items).Resolve()), "what leads to the note leads to it still");
     }
@@ -386,7 +386,7 @@ public static class FlattenedFieldTests
     {
         var doc = PdfDocument.Open(RawPdf.Build("/Root 1 0 R", "<</Type /Catalog /Pages 2 0 R /StructTreeRoot 4 0 R /AcroForm 4 0 R>>", "<</Type /Pages /Kids [3 0 R] /Count 1>>",
             "<</Type /Page /Parent 2 0 R /MediaBox [0 0 99 99] /Annots [5 0 R]>>", "<</Fields [5 0 R] /K <</S /P /K 0 /Pg 3 0 R>>>>", "<</Type /Annot /Subtype /Widget /FT /Tx /T (a) /V (MARK) /F 2 /Rect [0 0 9 9]>>"));
-        doc.Form!.Flatten();
+        doc.Form.Flatten();
         byte[] saved = Saved(doc);
         HoldsNoField(saved, "flattened");
         Equal("P", PdfDocument.Open(saved).Catalog.GetDict("StructTreeRoot")?.GetDict("K")?.GetName("S"), "the tag:");
@@ -407,7 +407,7 @@ public static class FlattenedFieldTests
     public static void TheContentOfADrawingThatIsShownStaysInItsTag()
     {
         var doc = PdfDocument.Open(File(tags: "/K 15 0 R", more: "<</S /P /P 9 0 R /K <</Type /MCR /Pg 3 0 R /Stm 14 0 R /MCID 0>>>>"));
-        doc.Form!.Flatten();
+        doc.Form.Flatten();
         True(doc.Catalog.GetDict("StructTreeRoot")!.GetDict("K")!.GetDict("K")?.Get("Stm") is PdfStream, "the tag leads to the drawing");
     }
 
@@ -420,7 +420,7 @@ public static class FlattenedFieldTests
             var doc = PdfDocument.Open(file);
             doc.Reproducible = true;
             _ = doc.Form;
-            if (flatten) Assert.Throws<PdfNotSupportedException>(doc.Form!.Flatten);
+            if (flatten) Assert.Throws<PdfNotSupportedException>(doc.Form.Flatten);
             return doc.ToArray();
         }
         Assert.Equal(Bytes(false), Bytes(true));
@@ -430,7 +430,7 @@ public static class FlattenedFieldTests
     public static void AnActionThatNamedAFieldHasNoGapInItsList()
     {
         var doc = PdfDocument.Open(File(tags: "", catalog: "/OpenAction <</S /Hide /T [7 0 R (name)]>>"));
-        doc.Form!.Flatten();
+        doc.Form.Flatten();
         Equal("name", ((PdfString)Assert.Single(doc.Catalog.GetDict("OpenAction")!.GetArray("T")!.Items)).ToText(), "what the action names:");
     }
 
@@ -439,8 +439,8 @@ public static class FlattenedFieldTests
     private static PdfDocument Flattened(byte[] file, string? name = "Ada")
     {
         var doc = PdfDocument.Open(file);
-        if (name is not null) doc.Form!["name"].SetValue(name);
-        doc.Form!.Flatten();
+        if (name is not null) doc.Form["name"].SetValue(name);
+        doc.Form.Flatten();
         byte[] saved = Saved(doc);
         HoldsNoField(saved, "flattened");
         TestOutput.Record(saved);
@@ -545,7 +545,7 @@ public static class FlattenedFieldTests
         const string Form = "/Type /XObject /Subtype /Form /BBox [0 0 200 20]";
         var doc = PdfDocument.Open(File(tags: "/K 15 0 R", root: "0 15 0 R 1 [15 0 R]", name: "/V (Eva) /AP <</N 16 0 R>>", ofPage: "/Mine 1 /Resources <</XObject <</Other 17 0 R>>>>",
             more: [$"{Element} [{InIt} {Name} {Other}]>>", RawPdf.Stream(Form + " /StructParents 1", "/Span <</MCID 0>> BDC 0 0 9 9 re f EMC"u8.ToArray()), RawPdf.Stream(Form, "/Span <</MCID 0>> BDC 0 0 9 9 re f EMC"u8.ToArray())]));
-        doc.Form!.Flatten();
+        doc.Form.Flatten();
         doc = PdfDocument.Open(Saved(doc));
         var kids = doc.Catalog.GetDict("StructTreeRoot")!.GetDict("K")!.GetArray("K")!;
         Equal("page stream", string.Join(' ', kids.Items.Select(kid => kid.Resolve() is PdfNumber ? "page" : "stream")), "the drawing and the other content:");
@@ -562,7 +562,7 @@ public static class FlattenedFieldTests
                 "<</N 16 0 R>>", RawPdf.Stream("/Type /XObject /Subtype /Form /BBox [0 0 9 9]", "BT (MARK-ap) Tj ET"u8.ToArray()),
                 "<</Type /Annot /Subtype /Widget /FT /Tx /T (h) /F 2 /Rect [0 0 9 9] /AP 15 0 R>>",
             ]));
-            if (flatten) doc.Form!.Flatten();
+            if (flatten) doc.Form.Flatten();
             else
             {
                 doc.AddPage();
@@ -578,7 +578,7 @@ public static class FlattenedFieldTests
     {
         var doc = PdfDocument.Open(File(tags: "", catalog: "/Names <</EmbeddedFiles <</Names [(a.txt) <</Type /Filespec /F (a.txt) /EF 15 0 R>>]>>>>", annots: "17 0 R", fields: "17 0 R", more:
             ["<</F 16 0 R>>", RawPdf.Stream("/Type /EmbeddedFile", "attached"u8.ToArray()), "<</Type /Annot /Subtype /Widget /FT /Tx /T (h) /F 2 /Rect [0 0 9 9] /AP 15 0 R>>"]));
-        doc.Form!.Flatten();
+        doc.Form.Flatten();
         True(Unpacked(Saved(doc)).Contains("attached", StringComparison.Ordinal), "the attachment is still in the file");
     }
 
@@ -693,7 +693,7 @@ public static class FlattenedFieldTests
             "<</Type /Annot /Subtype /Widget /FT /Tx /T (a) /V (b) /Rect [0 0 9 9] /AP <</N 5 0 R>>>>", RawPdf.Stream("/Type /XObject /Subtype /Form /BBox [0 0 9 9]", "0 0 9 9 re S"u8.ToArray()),
             .. Enumerable.Repeat("<</Type /Page /Parent 2 0 R /MediaBox [0 0 99 99] /Annots [4 0 R]>>", n),
         ]));
-        doc.Form!.Flatten();
+        doc.Form.Flatten();
         int filled = doc.Catalog.GetDict("StructTreeRoot")!.GetDict("ParentTree")!.GetArray("Nums")!.Items.Select(item => item.Resolve()).OfType<PdfArray>().Sum(slots => slots.Count);
         True(filled is > 9_999 and <= 51_000, $"the lists have {filled} entries");
     }
@@ -742,7 +742,7 @@ public static class FlattenedFieldTests
         for (int i = 0; i < files.Length; i++)
         {
             var doc = PdfDocument.Open(files[i]);
-            doc.Form!["name"].SetValue(i == 1 ? new string('m', 60) : "Ada");
+            doc.Form["name"].SetValue(i == 1 ? new string('m', 60) : "Ada");
             var watch = Stopwatch.StartNew();
             doc.Form.Flatten();
             InTime(watch.ElapsedMilliseconds < 5000, $"flattening file {i} took {watch.ElapsedMilliseconds} ms");
@@ -775,7 +775,7 @@ public static class FlattenedFieldTests
     {
         string value = "Ada Lovelace, Countess of Lovelace, 12 St James's Square, London";
         var doc = PdfDocument.Open(File(tags: "/K 15 0 R", more: $"{Element} {Name}>>"));
-        doc.Form!["name"].SetValue(value);
+        doc.Form["name"].SetValue(value);
         doc.Form.Flatten();
         byte[] saved = Saved(doc);
         True(!Encoding.Latin1.GetString(saved).Contains("London", StringComparison.Ordinal), "no object of the file has it");
@@ -786,7 +786,7 @@ public static class FlattenedFieldTests
     public static void AFileWithoutTagsIsWrittenAsBefore()
     {
         var doc = PdfDocument.Open(File(tags: ""));
-        doc.Form!["name"].SetValue("Ada");
+        doc.Form["name"].SetValue("Ada");
         doc.Form.Flatten();
         True(!Content(doc).Contains("BMC", StringComparison.Ordinal) && !Content(doc).Contains("BDC", StringComparison.Ordinal), "nothing is marked");
         True(!doc.Pages[0].Dictionary.ContainsKey("StructParents"), "the page has no key");
@@ -801,7 +801,7 @@ public static class FlattenedFieldTests
         for (int i = 0; i < n; i++) more.Add($"<</Type /Annot /Subtype /Widget /FT /Tx /T (f{i}) /V (v{i}) /Rect [0 0 90 20] /F 4 /StructParent {i + 3}>>");
         for (int i = 0; i < n; i++) more.Add($"<</S /Form /P 15 0 R /Pg 3 0 R /K <</Type /OBJR /Obj {First + 1 + i} 0 R>>>>");
         var doc = PdfDocument.Open(File(tags: "/K 15 0 R", root: Each(i => $"{i + 3} {First + 1 + n + i} 0 R"), annots: Each(i => $"{First + 1 + i} 0 R"), fields: Each(i => $"{First + 1 + i} 0 R"), more: [.. more]));
-        _ = doc.Form!.Fields.Count;
+        _ = doc.Form.Fields.Count;
         var watch = Stopwatch.StartNew();
         doc.Form.Flatten();
         long took = watch.ElapsedMilliseconds;
@@ -837,7 +837,7 @@ public static class FlattenedFieldTests
     public static void ADrawingThatDoesNotSayItIsAFormIsShownAfterFlattening()
     {
         var doc = PdfDocument.Open(OddDrawings());
-        doc.Form!.Flatten();
+        doc.Form.Flatten();
         byte[] saved = Saved(doc);
         var before = IndependentReader.Render(OddDrawings());
         var after = IndependentReader.Render(saved);
@@ -857,7 +857,7 @@ public static class FlattenedFieldTests
     {
         var doc = PdfDocument.Open(OddDrawings());
         var proper = doc.Pages[0].Dictionary.GetArray("Annots")!.Items.Select(item => (PdfDictionary)item.Resolve()).Single(a => a.GetDict("AP")!.Get("N") is PdfStream { Dictionary: var d } && d.GetArray("BBox") is not null && d.GetName("Type") == "XObject").GetDict("AP")!["N"];
-        doc.Form!.Flatten();
+        doc.Form.Flatten();
         var placed = doc.Pages[0].Dictionary.GetDict("Resources")!.GetDict("XObject")!.Entries.Values.ToList();
         Equal(4, placed.Count, "two fields with one drawing have one still");
         True(placed.Contains(proper!), "the drawing that is a form is used as it is");
@@ -881,7 +881,7 @@ public static class FlattenedFieldTests
             "<</S /Form /P 9 0 R /K <</Type /OBJR /Pg 3 0 R /Obj 5 0 R>>>>", "<</S /Span /P 9 0 R /K <</Type /MCR /Pg 3 0 R /Stm 17 0 R /MCID 0>>>>",
             RawPdf.Stream("/BBox [0 0 200 20] /StructParents 5 /StructParent 6 /Resources <</Font <</F 8 0 R>>>>", "/Span <</MCID 0>> BDC BT /F 10 Tf 5 5 Td (Ann) Tj ET EMC"u8.ToArray()),
         ]));
-        doc.Form!.Flatten();
+        doc.Form.Flatten();
         byte[] saved = Saved(doc);
         HoldsNoField(saved, "flattened");
         Equal(1, Regex.Count(Unpacked(saved), @"\(Ann\) Tj"), "the drawing is there once");

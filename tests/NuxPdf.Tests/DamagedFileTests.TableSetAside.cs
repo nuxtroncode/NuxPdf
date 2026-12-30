@@ -97,19 +97,19 @@ public static partial class DamagedFileTests
             "<</Type /Catalog /Pages 2 0 R /AcroForm <</Fields [6 0 R 7 0 R] /DA (/Helv 10 Tf 0 g) /DR <</Font <</Helv 5 0 R>>>>>>>>", Pages,
             PageWithFont + " /Annots [6 0 R 7 0 R]>>", Content, Font, string.Format(widget, "first", "one", 10, 30), string.Format(widget, "second", "two", 40, 60));
         var doc = PdfDocument.Open(WithRows(whole, givenUp: [7], wrongPlace: 5));
-        Equal("first=one", string.Join(";", doc.Form!.Fields.Select(f => f.Name + "=" + f.Value)), "the fields before the table is set aside:");
+        Equal("first=one", string.Join(";", doc.Form.Fields.Select(f => f.Name + "=" + f.Value)), "the fields before the table is set aside:");
         Equal("Helvetica", FontOfPage(doc));
         Equal(PdfWarningKind.CrossReferenceRebuilt, Assert.Single(doc.Warnings).Kind);
-        Equal("first=one", string.Join(";", doc.Form!.Fields.Select(f => f.Name + "=" + f.Value)), "the fields after it:");
+        Equal("first=one", string.Join(";", doc.Form.Fields.Select(f => f.Name + "=" + f.Value)), "the fields after it:");
         // Not kept for qpdf: the form still names the field that was given up, as in the file it came from.
         byte[] saved = SavedTheSameEveryTime(doc);
-        Equal("first", string.Join(";", PdfDocument.Open(saved, Strict).Form!.Fields.Select(f => f.Name)), "the fields of the saved file:");
+        Equal("first", string.Join(";", PdfDocument.Open(saved, Strict).Form.Fields.Select(f => f.Name)), "the fields of the saved file:");
         True(saved.AsSpan().SequenceEqual(SavedTheSameEveryTime(Open(WithRows(whole, givenUp: [7], wrongPlace: null)))), "the file is saved as the one with the sound table is");
 
         static PdfDocument Open(byte[] soundTable)
         {
             var sound = PdfDocument.Open(soundTable, Strict);
-            Equal(1, sound.Form!.Fields.Count);
+            Equal(1, sound.Form.Fields.Count);
             Equal("Helvetica", FontOfPage(sound));
             return sound;
         }

@@ -17,12 +17,12 @@ public static class FieldBorderTests
         "<</Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding>>",
         $"<</Type /Annot /Subtype /Widget /T (f) /F 4 /Rect [20 20 220 {20 + height}] /MK <<{mk}>> {border} {field}>>", more]), new PdfOpenOptions { Strict = strict });
 
-    private static string Drawn(PdfDocument doc) => Encoding.Latin1.GetString(((PdfStream)doc.Form!["f"].Dictionary.GetDict("AP")!.Get("N")!).Decode());
+    private static string Drawn(PdfDocument doc) => Encoding.Latin1.GetString(((PdfStream)doc.Form["f"].Dictionary.GetDict("AP")!.Get("N")!).Decode());
 
     private static string Set(string border, string value = "Ada", string field = "/FT /Tx", string mk = "/BC [0 0 1]", int height = 30)
     {
         var doc = Form(border, field, mk, height);
-        doc.Form!["f"].SetValue(value);
+        doc.Form["f"].SetValue(value);
         Equal("", string.Join(' ', doc.Warnings.Select(warning => warning.Kind)), $"warnings with {border}:");
         return Drawn(doc);
     }
@@ -140,8 +140,8 @@ public static class FieldBorderTests
     public static void ADamagedBorderIsFoundBeforeAnythingIsChanged(string border, string mk = "/BC [0 0 1]")
     {
         var doc = Form(border, mk: mk, more: "(abc", strict: true);
-        Assert.Throws<PdfFormatException>(() => doc.Form!["f"].SetValue("new"));
-        Equal("Ada", doc.Form!["f"].Value, "the value:");
+        Assert.Throws<PdfFormatException>(() => doc.Form["f"].SetValue("new"));
+        Equal("Ada", doc.Form["f"].Value, "the value:");
         Assert.False(doc.Form["f"].Dictionary.ContainsKey("AP"), "it has a drawing");
     }
 
@@ -150,7 +150,7 @@ public static class FieldBorderTests
     public static void FlattenDrawsTheSameBorder()
     {
         var doc = Form("/BS <</W 2 /S /D /D [6 2]>>");
-        doc.Form!.Flatten();
+        doc.Form.Flatten();
         byte[] saved = TestOutput.Record(doc.ToArray());
         var drawing = PdfDocument.Open(saved).Pages[0].Dictionary.GetDict("Resources")!.GetDict("XObject")!.Entries.Values.Single().Resolve();
         Assert.StartsWith("0 0 1 RG 2 w [6 2] 0 d 1 1 198 28 re S /Tx BMC", Encoding.Latin1.GetString(((PdfStream)drawing).Decode()));

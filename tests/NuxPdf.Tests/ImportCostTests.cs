@@ -187,7 +187,7 @@ public static class ImportCostTests
         // Into one document: a text field and a two-level field for each page, the one every page shows, the one
         // no page shows, the written-out one, the radio group and the one listed twice. The last page alone shows
         // its text field, two of the two-level fields, and a widget of three more.
-        var names = target.Form!.Fields.Select(field => field.Name).ToHashSet();
+        var names = target.Form.Fields.Select(field => field.Name).ToHashSet();
         Equal(oneTarget ? 2 * count + 5 : 6, names.Count, "fields in the last document:");
         True(names.Contains($"t{count - 1}") && names.Contains($"a.b{count - 1}") && names.Contains("everywhere") && names.Contains("solo") == oneTarget, "the fields of the last page came: " + string.Join(" ", names.Take(8)));
         return cost;
@@ -297,7 +297,7 @@ public static class ImportCostTests
             "<</Type /Annot /Subtype /Widget /FT /Tx /T (first) /Rect [70 70 170 90] /P 3 0 R>>", "<</Type /Annot /Subtype /Widget /FT /Tx /T (fourth) /Rect [70 70 170 90] /P 6 0 R>>",
             "<</FT /Tx /T (every) /Kids [11 0 R 12 0 R 13 0 R 14 0 R]>>",
             .. Enumerable.Range(0, 4).Select(k => $"<</Type /Annot /Subtype /Widget /Parent 10 0 R /Rect [70 100 170 120] /P {3 + k} 0 R>>")]);
-        string Order(string saved) => string.Join(" ", PdfDocument.Open(Encoding.Latin1.GetBytes(saved)).Form!.Fields.Select(field => field.Name));
+        string Order(string saved) => string.Join(" ", PdfDocument.Open(Encoding.Latin1.GetBytes(saved)).Form.Fields.Select(field => field.Name));
 
         string behind = InEveryWay("after a page without fields", (source, target) =>
         {
@@ -358,7 +358,7 @@ public static class ImportCostTests
         True(!text.Contains("LEFT-FIELD") && Regex.Matches(text, "TOP-FIELD").Count == 1, "the field that left did not come, and the field above it came once");
     }
 
-    private static HashSet<string> Names(string saved) => [.. PdfDocument.Open(Encoding.Latin1.GetBytes(saved)).Form!.Fields.Select(field => field.Name)];
+    private static HashSet<string> Names(string saved) => [.. PdfDocument.Open(Encoding.Latin1.GetBytes(saved)).Form.Fields.Select(field => field.Name)];
 
     [Fact]
     public static void TheFieldsComeTheSameHoweverTheFormAndTheListsOfFieldsAreRead()
@@ -552,7 +552,7 @@ public static class ImportCostTests
         var second = handedOut switch
         {
             "page" => source.Pages[1].Dictionary,
-            "form" => source.Form!["name"].Dictionary.GetDict("P")!,
+            "form" => source.Form["name"].Dictionary.GetDict("P")!,
             "outline" or "outline, read when the file was opened" => (PdfDictionary)source.Outline.Items[0].Dictionary.GetArray("Dest")![0],
             _ => (PdfDictionary)tree![1],
         };
@@ -591,6 +591,8 @@ public static class ImportCostTests
         "PdfDocument.get_MaxImageResolution", "PdfDocument.set_MaxImageResolution",
         "PdfDocument.get_Reproducible", "PdfDocument.set_Reproducible",
         "PdfPage.get_Document", "PdfPage.get_Width", "PdfPage.get_Height", "PdfPage.get_Size", "PdfPage.get_Rotation", "PdfPage.get_Comments", "PdfPage.ReadText",
+        // This source has no form, so what is given has no fields. For one that has a form see NoFormTests.
+        "PdfDocument.get_Form",
         // Refused for a document that was opened.
         "PdfDocument.AttachInvoice",
         // Does nothing: a source that a using has disposed of is still read by the document it was imported into.
@@ -786,7 +788,7 @@ public static class ImportCostTests
             .. Enumerable.Range(0, Fields).Select(f => $"<</Type /Annot /Subtype /Widget /FT /Tx /T (f{i}_{f}) /P 3 0 R /Rect [10 10 90 30]>>")]))).ToArray();
         PdfDocument merged = null!;
         var cost = ThreadCpu.Cost(() => merged = PdfDocument.Merge(sources));
-        Equal(Forms * Fields, merged.Form!.Fields.Count);
+        Equal(Forms * Fields, merged.Form.Fields.Count);
         // 102 million now, and 139 million with the second set.
         True(cost.Bytes < 120_000_000, $"{Forms} forms allocate {cost.Bytes:N0} bytes");
     }
@@ -811,7 +813,7 @@ public static class ImportCostTests
         Equal("z n_2", Names());
         Import();
         Equal("z n_2 n", Names(), "after a page was removed:");
-        target.Form!.Flatten();
+        target.Form.Flatten();
         Import(); Import();
         Equal("n n_2", Names(), "after the form was flattened:");
     }

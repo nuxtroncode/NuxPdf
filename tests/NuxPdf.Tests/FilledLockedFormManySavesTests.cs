@@ -45,7 +45,7 @@ public static class FilledLockedFormManySavesTests
         foreach (int before in new[] { 0, 1, 2 })
         {
             var doc = PdfDocument.Open(LockedWithMetadata());
-            doc.Form!["name"].SetValue("Ada Lovelace");
+            doc.Form["name"].SetValue("Ada Lovelace");
             for (int save = 0; save < before; save++) doc.ToArray();
             var holder = where switch { "the catalog" => doc.Catalog, "the page" => doc.Pages[0].Dictionary, "the field" => doc.Form["name"].Dictionary, _ => doc.Trailer.GetDict("Info")! };
             for (int failure = 0; failure < 2; failure++)
@@ -59,7 +59,7 @@ public static class FilledLockedFormManySavesTests
             holder.Remove("Other");
             doc.Form["name"].SetValue("Grace Hopper");
             var read = PdfDocument.Open(TestOutput.Record(doc.ToArray()));
-            Equal("Grace Hopper", read.Form!["name"].Value, $"{where}, after {before} saves:");
+            Equal("Grace Hopper", read.Form["name"].Value, $"{where}, after {before} saves:");
             True(!read.Security.HasOwnerAccess, "owner access without the password");
         }
     }
@@ -100,12 +100,12 @@ public static class FilledLockedFormManySavesTests
         var doc = PdfDocument.Open(Locked());
         for (int person = 1; person <= 60; person++)
         {
-            doc.Form!["name"].SetValue("Person " + person);
+            doc.Form["name"].SetValue("Person " + person);
             doc.Form["agree"].SetChecked(person % 2 == 0);
             doc.Form["color"].SetValue(person % 3 == 0 ? "red" : "blue");
             byte[] saved = person % 20 == 0 ? TestOutput.Record(doc.ToArray(), Owner) : doc.ToArray();
             var read = PdfDocument.Open(saved);
-            Equal("Person " + person, read.Form!["name"].Value, $"save {person}: the name");
+            Equal("Person " + person, read.Form["name"].Value, $"save {person}: the name");
             Equal(person % 2 == 0, read.Form["agree"].IsChecked, $"save {person}: the box");
             Equal(person % 3 == 0 ? "red" : "blue", read.Form["color"].Value, $"save {person}: the radio group");
             True(!read.Security.HasOwnerAccess, $"save {person}: owner access without the password");
@@ -122,7 +122,7 @@ public static class FilledLockedFormManySavesTests
     public static void TheFirstSaveKeepsNoSecondReadingAndTheSecondDoes(bool firstIsRefused)
     {
         var doc = PdfDocument.Open(Locked());
-        doc.Form!["name"].SetValue("Ada Lovelace");
+        doc.Form["name"].SetValue("Ada Lovelace");
         if (firstIsRefused)
         {
             doc.Catalog.Set("Other", 1L);
@@ -131,10 +131,10 @@ public static class FilledLockedFormManySavesTests
         }
         else doc.ToArray();
         Equal(1, doc.SecondReadings, "second readings of the first save");
-        Equal("Ada Lovelace", PdfDocument.Open(doc.ToArray()).Form!["name"].Value, "the second save");
+        Equal("Ada Lovelace", PdfDocument.Open(doc.ToArray()).Form["name"].Value, "the second save");
         Equal(2, doc.SecondReadings, "second readings of two saves");
         doc.Form["name"].SetValue("Grace Hopper");
-        Equal("Grace Hopper", PdfDocument.Open(doc.ToArray()).Form!["name"].Value, "the third save");
+        Equal("Grace Hopper", PdfDocument.Open(doc.ToArray()).Form["name"].Value, "the third save");
         Equal(2, doc.SecondReadings, "second readings of three saves");
     }
 
@@ -158,7 +158,7 @@ public static class FilledLockedFormManySavesTests
         {
             foreach (var one in new[] { doc, other })
             {
-                one.Form!["name"].SetValue("Person " + step);
+                one.Form["name"].SetValue("Person " + step);
                 if (step == 4) one.Catalog.Set("Other", 1L);
                 if (step == 5) one.Catalog.Remove("Other");
             }
@@ -183,18 +183,18 @@ public static class FilledLockedFormManySavesTests
         var doc = PdfDocument.Open(Locked());
         for (int person = 1; person <= 5; person++)
         {
-            doc.Form!["name"].SetValue("Person " + person);
+            doc.Form["name"].SetValue("Person " + person);
             doc.ToArray();
         }
         doc.Catalog.Set("Other", 1L);
-        doc.Form!["name"].SetValue("Person 6");
+        doc.Form["name"].SetValue("Person 6");
         string first = Refusal(doc, "something other than the values of fields was changed. The first difference is in the document catalog");
         True(first.Contains("/Other differs"), first);
         doc.Form["agree"].SetChecked(true);
         Equal(first, Refusal(doc, "/Other differs"), "the second refusal");
         doc.Catalog.Remove("Other");
         var read = PdfDocument.Open(doc.ToArray());
-        Equal("Person 6", read.Form!["name"].Value, "the name, saved after the change was taken back");
+        Equal("Person 6", read.Form["name"].Value, "the name, saved after the change was taken back");
         True(read.Form["agree"].IsChecked, "the box, set between two refusals");
         True(!read.Catalog.ContainsKey("Other"), "the saved file has the change that was taken back");
         // A change to an object that no earlier save changed, and one that is in the document as a stream.
@@ -217,7 +217,7 @@ public static class FilledLockedFormManySavesTests
         byte[] bytes = Locked();
         int place = PlaceOfTheNameField(bytes);
         var doc = PdfDocument.Open(bytes);
-        doc.Form!["name"].SetValue("Ada Lovelace");
+        doc.Form["name"].SetValue("Ada Lovelace");
         doc.ToArray();
         doc.ToArray();
         Equal(2, doc.SecondReadings, "second readings of two saves");
@@ -230,7 +230,7 @@ public static class FilledLockedFormManySavesTests
         Equal(3, doc.SecondReadings, "second readings after a second refusal over the same bytes");
 
         bytes[place] = (byte)'0';
-        True(PdfDocument.Open(doc.ToArray()).Form!["agree"].IsChecked, "the box, saved once the bytes are the file again");
+        True(PdfDocument.Open(doc.ToArray()).Form["agree"].IsChecked, "the box, saved once the bytes are the file again");
         Equal(4, doc.SecondReadings, "second readings after the bytes were put back");
         doc.ToArray();
         Equal(4, doc.SecondReadings, "second readings after one more save");
@@ -245,8 +245,8 @@ public static class FilledLockedFormManySavesTests
     [Fact]
     public static void AReadOnlyFieldThatIsSetAfterASaveIsRefusedAtEverySaveAfterIt()
     {
-        var doc = PdfDocument.Open(Locked(form => form.Form!["name"].Dictionary.Set("Ff", 1L)));
-        doc.Form!["agree"].SetChecked(true);
+        var doc = PdfDocument.Open(Locked(form => form.Form["name"].Dictionary.Set("Ff", 1L)));
+        doc.Form["agree"].SetChecked(true);
         doc.ToArray();
         doc.ToArray();
         doc.Form["name"].SetValue("Ada Lovelace");
@@ -264,7 +264,7 @@ public static class FilledLockedFormManySavesTests
     public static void ASaveThatFailsOnTheSecondReadingLeavesNoneBehind()
     {
         var doc = PdfDocument.Open(Locked());
-        doc.Form!["name"].SetValue("Ada Lovelace");
+        doc.Form["name"].SetValue("Ada Lovelace");
         doc.ToArray();
         doc.ToArray();
         Equal(2, doc.SecondReadings, "second readings of the first two saves");
@@ -317,7 +317,7 @@ public static class FilledLockedFormManySavesTests
         int place = PlaceOfTheNameField(file);
         int saved = 0, refused = 0, refusedByBytes = 0, failed = 0, savedAfterOne = 0;
         // What holds itself for a while: the catalog, which is written first, and what is written after some of the rest.
-        static PdfDictionary Holder(PdfDocument doc, int which) => which switch { 0 => doc.Catalog, 1 => doc.Pages[0].Dictionary, _ => doc.Form!["agree"].Dictionary };
+        static PdfDictionary Holder(PdfDocument doc, int which) => which switch { 0 => doc.Catalog, 1 => doc.Pages[0].Dictionary, _ => doc.Form["agree"].Dictionary };
         for (int seed = 0; seed < 160; seed++)
         {
             var random = new Random(seed);
@@ -367,9 +367,9 @@ public static class FilledLockedFormManySavesTests
                 foreach (var (bytes, doc) in documents)
                     switch (what)
                     {
-                        case 4 or 5: doc.Form!["name"].SetValue(value); break;
-                        case 6: doc.Form!["agree"].SetChecked(on); break;
-                        case 7: if (assets) doc.Form!["color"].SetValue(on ? "red" : "blue"); else doc.Form!["agree"].SetValue(on ? "Yes" : "Off"); break;
+                        case 4 or 5: doc.Form["name"].SetValue(value); break;
+                        case 6: doc.Form["agree"].SetChecked(on); break;
+                        case 7: if (assets) doc.Form["color"].SetValue(on ? "red" : "blue"); else doc.Form["agree"].SetValue(on ? "Yes" : "Off"); break;
                         case 8: doc.Catalog.Set("Other", 1L); break;
                         case 9: doc.Catalog.Remove("Other"); break;
                         case 10: if ((other & 2) == 0) doc.Pages[0].Dictionary.Set("Other", 1L); else doc.Pages[0].Dictionary.Remove("Other"); break;
@@ -408,7 +408,7 @@ public static class FilledLockedFormHeldMemoryTests
         long after100 = 0;
         for (int person = 1; person <= 700; person++)
         {
-            doc.Form!["name"].SetValue("Person " + person % 10);
+            doc.Form["name"].SetValue("Person " + person % 10);
             using var stream = new MemoryStream();
             doc.Save(stream);
             if (person == 100) after100 = GC.GetTotalMemory(forceFullCollection: true);
@@ -435,7 +435,7 @@ public static class FilledLockedFormCostTests
             double started = ThreadCpu.Used();
             long bytes = ThreadCpu.Cost(() =>
             {
-                doc.Form!["name"].SetValue("Person " + person % 10);
+                doc.Form["name"].SetValue("Person " + person % 10);
                 using var stream = new MemoryStream();
                 doc.Save(stream);
             }).Bytes;

@@ -287,7 +287,7 @@ public static class NewFormFieldLayoutTests
         row.Height = 10;
         var cut = row.AddCell().AddTextField("cut", "Label");
         section.AddTextField("there");
-        Equal("there", doc.Render().Form!.Fields.Single().Name);
+        Equal("there", doc.Render().Form.Fields.Single().Name);
         foreach (string name in new[] { "zero", "line", "cut" })
             Equal(1, doc.Warnings.Count(warning => warning.Kind == LayoutWarningKind.ContentClipped && warning.Source is FormField field && field.Name == name && warning.Message.Contains($"\"{name}\" has no room at its place on page 1")), name);
         Equal(4, doc.Warnings.Count, "and one of the row");
@@ -372,7 +372,7 @@ public static class NewFormFieldLayoutTests
         });
         True(pdf.Pages.Count >= 3, "several pages");
         Equal(string.Join(", ", Enumerable.Range(1, pdf.Pages.Count)), string.Join(", ", Places(pdf, "total").Select(place => place.Page)));
-        Equal(1, pdf.Form!.Fields.Count);
+        Equal(1, pdf.Form.Fields.Count);
         Field(pdf, "total").SetValue("8");
         foreach (var page in pdf.Pages) True(Drawing(WidgetsOn(page).Single()).Contains("(8) Tj"), "each shows what is set");
     }
@@ -431,7 +431,7 @@ public static class NewFormFieldLayoutTests
         var frame = doc.AddSection().AddTextFrame(50, 50, 200);
         frame.Height = 20;
         frame.Content.Add(new TextField("a") { Lines = 6 });
-        Equal(1, doc.Render().Form!.Fields.Count);
+        Equal(1, doc.Render().Form.Fields.Count);
         var warning = doc.Warnings.Single();
         True(ReferenceEquals(frame, warning.Source), warning.Kind + ": " + warning.Message);
     }
@@ -491,7 +491,7 @@ public static class NewFormFieldLayoutTests
             if (size > 0) paragraph.AddField(new TextField("large") { Width = 100, TextStyle = { Size = size } });
             if (lines > 0) paragraph.AddField(new TextField("many") { Width = 100, Lines = lines });
         });
-        foreach (var field in pdf.Form!.Fields)
+        foreach (var field in pdf.Form.Fields)
         {
             var place = Places(pdf, field.Name).Single();
             True(place.Y >= 71.9 && place.Y + place.Height <= 720.1 && RightOf(place) <= Right + 0.1, $"{field.Name}: {place}");
@@ -651,7 +651,7 @@ public static class NewFormFieldLayoutTests
             table.AddColumn();
             for (int i = 0; i < 80; i++) table.AddRow("Row " + i).AddCell().AddTextField("f." + i).Value = i.ToString();
         });
-        Equal(80, pdf.Form!.Fields.Count);
+        Equal(80, pdf.Form.Fields.Count);
         for (int i = 0; i < 80; i++)
         {
             var place = Places(pdf, "f." + i).Single();
@@ -710,7 +710,7 @@ public static class NewFormFieldLayoutTests
         // The arrow of a drop-down that shows nothing is at the end of the text, whichever way the page is turned.
         Equal("0 0 120 20", string.Join(" ", ((PdfStream)WidgetsOn(read.Pages[0]).ElementAt(1).GetDict("AP")!.Get("N")!).Dictionary.GetArray("BBox")!.Items.Select(item => ((PdfNumber)item).Value)));
         Field(read, "a").SetValue("Also");
-        read.Form!.Flatten();
+        read.Form.Flatten();
         TestOutput.Record(read.ToArray());
         if (rotation == 0) True(ContentOf(read.Pages[0]).Contains("Do"), "it is drawn");
     }
@@ -719,7 +719,7 @@ public static class NewFormFieldLayoutTests
     public static void AFieldIsAddedToAPageOfAFileWithAForm()
     {
         var pdf = PdfDocument.Open(Asset("form.pdf"));
-        int before = pdf.Form!.Fields.Count;
+        int before = pdf.Form.Fields.Count;
         var given = pdf.Form.Fields;
         foreach (string name in new[] { "new", "group.one", "group.two" }) pdf.Pages[0].AddField(new PdfRect(300, 20, 80, 18), new TextField(name));
         Equal(before + 3, pdf.Form.Fields.Count);
@@ -727,13 +727,13 @@ public static class NewFormFieldLayoutTests
         pdf.Form["new"].SetValue("x");
         pdf.Form["name"].SetValue("Ada");
         pdf = RoundTrip(pdf);
-        Equal((before + 3, "x", "Ada", ""), (pdf.Form!.Fields.Count, pdf.Form["new"].Value, pdf.Form["name"].Value, pdf.Form["group.two"].Value));
+        Equal((before + 3, "x", "Ada", ""), (pdf.Form.Fields.Count, pdf.Form["new"].Value, pdf.Form["name"].Value, pdf.Form["group.two"].Value));
         string message = Assert.Throws<InvalidOperationException>(() => pdf.Pages[0].AddField(new PdfRect(0, 0, 9, 9), new TextField("name"))).Message;
         True(message.Contains("\"name\" already"), message);
         // One that was made here and saved is a field of the file now.
         Assert.Throws<InvalidOperationException>(() => pdf.Pages[0].AddField(new PdfRect(0, 0, 9, 9), new TextField("new")));
         pdf.Pages[0].AddField(new PdfRect(0, 0, 50, 9), new TextField("group.three"));
-        Equal(3, pdf.Form!.Dictionary.GetArray("Fields")!.Items.Select(item => (PdfDictionary)item.Resolve()).Single(field => field.GetText("T") == "group").GetArray("Kids")!.Count);
+        Equal(3, pdf.OwnForm!.Dictionary.GetArray("Fields")!.Items.Select(item => (PdfDictionary)item.Resolve()).Single(field => field.GetText("T") == "group").GetArray("Kids")!.Count);
     }
 
     [Fact]
@@ -746,14 +746,14 @@ public static class NewFormFieldLayoutTests
             Assert.Throws<ArgumentOutOfRangeException>("area", () => page.AddField(bad, new TextField("a")));
         Assert.Throws<ArgumentNullException>("field", () => page.AddField(area, null!));
         Assert.Throws<InvalidOperationException>(() => page.AddField(area, new TextField("a") { MaxLength = 1, Value = "xx" }));
-        True(pdf.Form is null && !page.Dictionary.ContainsKey("Annots") && !pdf.Catalog.ContainsKey("AcroForm"), "nothing was made");
+        True(pdf.Form.Fields.Count == 0 && !page.Dictionary.ContainsKey("Annots") && !pdf.Catalog.ContainsKey("AcroForm"), "nothing was made");
 
         var field = new TextField("a") { Value = "x" };
         page.AddField(area, field);
         Assert.Throws<InvalidOperationException>(() => page.AddField(area, new TextField("a")));
         Equal(1, page.Dictionary.GetArray("Annots")!.Count);
         // The same object again is one more place, and what was set since stays.
-        pdf.Form!["a"].SetValue("set");
+        pdf.Form["a"].SetValue("set");
         page.AddField(new PdfRect(10, 50, 100, 20), field);
         Equal("set", pdf.Form["a"].Value);
         foreach (var widget in WidgetsOn(page)) True(Drawing(widget).Contains("set"), "every place shows it");
@@ -762,7 +762,7 @@ public static class NewFormFieldLayoutTests
         page.AddField(area, new RadioButton("r", "2") { IsChecked = true });
         Assert.Throws<InvalidOperationException>(() => page.AddField(area, new RadioButton("r", "2")));
         Assert.Throws<InvalidOperationException>(() => page.AddField(area, new RadioButton("r", "3") { IsChecked = true }));
-        Equal("2", RoundTrip(pdf).Form!["r"].Value);
+        Equal("2", RoundTrip(pdf).Form["r"].Value);
 
         var gone = pdf.AddPage();
         pdf.RemovePage(1);

@@ -68,7 +68,7 @@ public static class XfaFormTests
     public static void TheFirstFieldThatIsSetTakesTheXfaFormOutAndSaysSo(string call, bool strict)
     {
         var doc = PdfDocument.Open(File(), new PdfOpenOptions { Strict = strict });
-        var form = doc.Form!;
+        var form = doc.Form;
         Equal("", Kinds(doc), "while the form is only read there is no warning:");
         True(Acro(doc).ContainsKey("XFA"), "and the XFA form is there");
 
@@ -82,7 +82,7 @@ public static class XfaFormTests
         byte[] saved = doc.ToArray();
         Equal(0, PacketsIn(saved), "packets of the XFA form left in the file:");
         var again = RoundTrip(doc);
-        Equal("NEWER", again.Form!["name"].Value, "the value in the file:");
+        Equal("NEWER", again.Form["name"].Value, "the value in the file:");
         True(!Acro(again).ContainsKey("XFA"), "and no XFA form beside it");
         again.Form["name"].SetValue("last");
         Equal("", Kinds(again), "the file that was saved has nothing left to take out:");
@@ -92,7 +92,7 @@ public static class XfaFormTests
     public static void AFormThatIsNotSetKeepsItsXfaForm()
     {
         var doc = PdfDocument.Open(File());
-        Equal("OLDVALUE", doc.Form!["name"].Value, "the value:");
+        Equal("OLDVALUE", doc.Form["name"].Value, "the value:");
         doc.Pages[0].Graphics.DrawRectangle(new PdfPen(PdfColor.Black, 1), null, 1, 1, 10, 10);
         byte[] saved = doc.ToArray();
         Equal(2, PacketsIn(saved), "packets in the file that was read, drawn on and saved:");
@@ -105,14 +105,14 @@ public static class XfaFormTests
     public static void ACallThatIsRefusedLeavesTheXfaForm()
     {
         var doc = PdfDocument.Open(File());
-        Assert.Throws<ArgumentNullException>(() => doc.Form!["name"].SetValue(null!));
-        Assert.Throws<ArgumentException>(() => doc.Form!["agree"].SetValue("Perhaps"));
-        Assert.Throws<InvalidOperationException>(() => doc.Form!["name"].SetChecked(true));
+        Assert.Throws<ArgumentNullException>(() => doc.Form["name"].SetValue(null!));
+        Assert.Throws<ArgumentException>(() => doc.Form["agree"].SetValue("Perhaps"));
+        Assert.Throws<InvalidOperationException>(() => doc.Form["name"].SetChecked(true));
         Stays(doc);
         // A default appearance that is not page content, which Strict refuses when the field is set.
         var strict = PdfDocument.Open(File(da: "/Helv NaN Tf 0 g"), Strict);
-        Assert.Throws<PdfFormatException>(() => strict.Form!["name"].SetValue("NEWVALUE"));
-        Equal("OLDVALUE", strict.Form!["name"].Value, "the value after the refusal:");
+        Assert.Throws<PdfFormatException>(() => strict.Form["name"].SetValue("NEWVALUE"));
+        Equal("OLDVALUE", strict.Form["name"].Value, "the value after the refusal:");
         Stays(strict);
 
         static void Stays(PdfDocument doc)
@@ -126,7 +126,7 @@ public static class XfaFormTests
     public static void FlattenAndMergeLeaveNoXfaFormAndGiveNoWarning()
     {
         var flat = PdfDocument.Open(File(catalog: "/NeedsRendering true"));
-        flat.Form!.Flatten();
+        flat.Form.Flatten();
         Equal("XfaFormNotRead", Kinds(flat), "Flatten itself gives no warning:");
         True(!flat.Catalog.ContainsKey("AcroForm") && !flat.Catalog.ContainsKey("NeedsRendering"), "nothing asks for the XFA form that is gone");
         Equal(0, PacketsIn(flat.ToArray()), "packets after Flatten:");
@@ -134,7 +134,7 @@ public static class XfaFormTests
 
         var source = PdfDocument.Open(File());
         var merged = PdfDocument.Merge(source);
-        Equal("OLDVALUE", merged.Form!["name"].Value, "the field came along:");
+        Equal("OLDVALUE", merged.Form["name"].Value, "the field came along:");
         True(!Acro(merged).ContainsKey("XFA"), "the XFA form did not");
         Equal(0, PacketsIn(merged.ToArray()), "packets after Merge:");
         Equal("", Kinds(source) + Kinds(merged), "warnings:");
@@ -149,7 +149,7 @@ public static class XfaFormTests
     {
         var doc = PdfDocument.Open(File(catalog: catalog, fields: "[]"), new PdfOpenOptions { Strict = strict });
         Equal("", Kinds(doc), "warnings before the form is asked for:");
-        Equal(0, doc.Form!.Fields.Count, "fields:");
+        Equal(0, doc.Form.Fields.Count, "fields:");
         _ = doc.Form;
         var warning = Assert.Single(doc.Warnings);
         Equal(PdfWarningKind.XfaFormNotRead, warning.Kind);
@@ -162,7 +162,7 @@ public static class XfaFormTests
     public static void ThePagesAreNoLongerMadeFromAnXfaFormThatWasTakenOut()
     {
         var doc = PdfDocument.Open(File(catalog: "/NeedsRendering true"));
-        var name = doc.Form!["name"];
+        var name = doc.Form["name"];
         Assert.Contains("PdfForm.Fields has the ordinary fields that stand beside it", Assert.Single(doc.Warnings).Message);
         name.SetValue("NEWVALUE");
         Equal("XfaFormNotRead XfaFormRemoved", Kinds(doc), "warnings:");
@@ -185,7 +185,7 @@ public static class XfaFormTests
         Assert.Contains("A field went with a page that was removed, and the XFA form would have kept it with its value. So it was taken out", warning.Message);
         Equal(rendered, warning.Message.Contains("/NeedsRendering", StringComparison.Ordinal), "the message names the request to make the pages:");
         var again = RoundTrip(doc);
-        Equal("name", Assert.Single(again.Form!.Fields).Name, "the field that stays:");
+        Equal("name", Assert.Single(again.Form.Fields).Name, "the field that stays:");
         True(!Acro(again).ContainsKey("XFA") && !again.Catalog.ContainsKey("NeedsRendering"), "nothing asks for the XFA form");
     }
 
@@ -274,7 +274,7 @@ public static class XfaFormTests
         Assert.Contains("Fields came with pages that were imported, and the XFA form does not have them, so they would not be shown. So it was taken out", Assert.Single(target.Warnings).Message);
         Equal(PdfWarningKind.XfaFormRemoved, target.Warnings[0].Kind);
         Equal(0, PacketsIn(target.ToArray()), "packets of the XFA form left in the file:");
-        Equal("name agree name_2 agree_2", string.Join(" ", RoundTrip(target).Form!.Fields.Select(field => field.Name)), "the fields:");
+        Equal("name agree name_2 agree_2", string.Join(" ", RoundTrip(target).Form.Fields.Select(field => field.Name)), "the fields:");
     }
 
     /// <summary>
@@ -295,7 +295,7 @@ public static class XfaFormTests
             Equal(PdfWarningKind.XfaFormNotRead, warning.Kind);
             Assert.Contains("The XFA form was kept, as what was filled in is in it alone", warning.Message);
         }
-        Equal("name agree name_2 agree_2", string.Join(" ", target.Form!.Fields.Select(field => field.Name)), "the fields that came:");
+        Equal("name agree name_2 agree_2", string.Join(" ", target.Form.Fields.Select(field => field.Name)), "the fields that came:");
         target.Form["name"].SetValue("NEWVALUE");
         Assert.Throws<PdfNotSupportedException>(() => target.Form.Flatten());
         Equal(2, PacketsIn(target.ToArray()), "packets after a field was set:");
@@ -305,13 +305,13 @@ public static class XfaFormTests
         // The removed pages came by import: the XFA form of the file never showed them, so nothing is said about them.
         Equal("XfaFormNotRead", Kinds(target), "no warning about the removed pages:");
         // Not recorded for the checker: the page of this form lists widgets that its fields do not have, as the file came.
-        True(!PdfDocument.Open(target.ToArray(), Strict).Form!.Fields.Any(), "no field is left");
+        True(!PdfDocument.Open(target.ToArray(), Strict).Form.Fields.Any(), "no field is left");
 
         // Merge makes a new document, which never has an XFA form.
         var merged = PdfDocument.Merge(PdfDocument.Open(File(fields: fields)), PdfDocument.Open(File("")), PdfDocument.Open(File("")));
         Equal(0, PacketsIn(merged.ToArray()), "packets after Merge:");
         Equal("", Kinds(merged), "warnings of Merge:");
-        Equal(4, merged.Form!.Fields.Count, "fields after Merge:");
+        Equal(4, merged.Form.Fields.Count, "fields after Merge:");
     }
 
     /// <summary>What was filled in is in the XFA form alone: a form without fields is not flattened then.</summary>
@@ -319,12 +319,12 @@ public static class XfaFormTests
     public static void FlattenRefusesAFormThatIsThereOnlyAsXfa()
     {
         var doc = PdfDocument.Open(File(fields: "[]"));
-        Assert.StartsWith("The form cannot be flattened, because it is in the file only as an XFA form (/XFA), which NuxPdf does not read", Assert.Throws<PdfNotSupportedException>(() => doc.Form!.Flatten()).Message);
+        Assert.StartsWith("The form cannot be flattened, because it is in the file only as an XFA form (/XFA), which NuxPdf does not read", Assert.Throws<PdfNotSupportedException>(() => doc.Form.Flatten()).Message);
         True(Acro(doc).ContainsKey("XFA") && doc.Pages[0].Dictionary.ContainsKey("Annots"), "nothing has been changed");
         Equal(2, PacketsIn(doc.ToArray()), "packets of the XFA form:");
 
         var empty = PdfDocument.Open(File("", fields: "[]"));
-        empty.Form!.Flatten();
+        empty.Form.Flatten();
         True(!empty.Catalog.ContainsKey("AcroForm"), "an empty form without an XFA form is flattened");
     }
 
@@ -349,10 +349,10 @@ public static class XfaFormTests
         foreach (bool strict in new[] { false, true })
         {
             var doc = PdfDocument.Open(File("/XFA " + xfa, "/NeedsRendering 1"), new PdfOpenOptions { Strict = strict });
-            doc.Form!["name"].SetValue("NEWVALUE");
+            doc.Form["name"].SetValue("NEWVALUE");
             Equal(taken ? "XfaFormRemoved" : "", string.Join(" ", doc.Warnings.Select(warning => warning.Kind).Where(kind => kind == PdfWarningKind.XfaFormRemoved)), $"/XFA {xfa}, warnings:");
             if (taken) True(!Acro(doc).ContainsKey("XFA"), "it is taken out");
-            Equal("NEWVALUE", PdfDocument.Open(doc.ToArray()).Form!["name"].Value, $"/XFA {xfa}, the value:");
+            Equal("NEWVALUE", PdfDocument.Open(doc.ToArray()).Form["name"].Value, $"/XFA {xfa}, the value:");
         }
     }
 
@@ -362,7 +362,7 @@ public static class XfaFormTests
     {
         byte[] file = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(File("/XFA 9 0 R", "/NeedsRendering true")).Replace("9 0 obj\n<<", "9 0 obj\n>>", StringComparison.Ordinal));
         var doc = PdfDocument.Open(file, Strict);
-        doc.Form!["name"].SetValue("NEWVALUE");
+        doc.Form["name"].SetValue("NEWVALUE");
         Equal("NEWVALUE", doc.Form["name"].Value);
     }
 
@@ -370,7 +370,7 @@ public static class XfaFormTests
     public static void AFormWithoutAnXfaFormIsSetWithoutAWord()
     {
         var doc = PdfDocument.Open(File("", "/NeedsRendering true"), Strict);
-        doc.Form!["name"].SetValue("NEWVALUE");
+        doc.Form["name"].SetValue("NEWVALUE");
         doc.Form["agree"].SetChecked(true);
         Equal("", Kinds(doc), "warnings:");
         True(doc.Catalog.ContainsKey("NeedsRendering"), "what the catalog says without an XFA form is not looked at");

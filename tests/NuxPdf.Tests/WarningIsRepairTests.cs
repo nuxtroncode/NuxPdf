@@ -64,7 +64,7 @@ public static class WarningIsRepairTests
 
     private static PdfDocument Set(PdfDocument doc, string value)
     {
-        doc.Form!["f"].SetValue(value);
+        doc.Form["f"].SetValue(value);
         return doc;
     }
 

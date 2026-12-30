@@ -86,7 +86,7 @@ public static class BrokenSignatureTests
     public static void ASignatureThatWasTakenOutIsNotToldOf()
     {
         var flat = PdfDocument.Open(File(" /V 6 0 R", signature: Made));
-        flat.Form!.Flatten();
+        flat.Form.Flatten();
         flat.ToArray();
         Equal(0, Told(flat), "warnings after Flatten");
     }

@@ -386,7 +386,7 @@ var pdf = PdfDocument.Open("received.pdf");
 
 // A page that the reader is not to have, and the fields of the form. Their values stay as text on the page.
 pdf.RemovePage(0);
-pdf.Form?.Flatten();
+pdf.Form.Flatten();
 
 // The title, the author and the rest of the document information, with all metadata beside it.
 pdf.Trailer.GetDict("Info")?.Entries.Clear();

@@ -25,7 +25,7 @@ public static class SignatureFieldTests
         return TestOutput.Record(pdf.ToArray());
     }
 
-    private static PdfDictionary FieldOf(byte[] file, string name) => PdfDocument.Open(file).Form![name].Dictionary;
+    private static PdfDictionary FieldOf(byte[] file, string name) => PdfDocument.Open(file).Form[name].Dictionary;
 
     [Fact]
     public static void TwoPeopleSignOneAfterTheOtherInEitherOrder()
@@ -41,7 +41,7 @@ public static class SignatureFieldTests
                 byte[] first = new PdfSigner(TestCertificates.Of("Anna Example")) { FieldName = order[0] }.Sign(file);
                 byte[] both = TestOutput.Record(new PdfSigner(TestCertificates.Of("Ben Example")) { FieldName = order[1] }.Sign(first));
                 True(both.AsSpan().StartsWith(file), "the bytes before");
-                Equal(locks, PdfDocument.Open(both).Form!["start"].IsReadOnly);
+                Equal(locks, PdfDocument.Open(both).Form["start"].IsReadOnly);
                 Equal("valid part, valid whole", SignatureReader.Read((both, ""))[0]);
                 Assert.Throws<InvalidOperationException>(() => new PdfSigner(TestCertificates.Of("Ben Example")) { FieldName = order[0] }.Sign(both));
             }
@@ -54,7 +54,7 @@ public static class SignatureFieldTests
         made.AddPage().Rotation = 90;
         var doc = PdfDocument.Open(made.ToArray());
         doc.Pages[0].AddField(new PdfRect(60, 80, 200, 50), new SignatureField("office.stamp") { Description = "Signature of the office" });
-        Equal(PdfFieldType.Signature, doc.Form!["office.stamp"].Type);
+        Equal(PdfFieldType.Signature, doc.Form["office.stamp"].Type);
         byte[] saved = PdfDocument.Open(doc.ToArray()).ToArray();
         Equal(1, new PdfReader(saved).Trailer.GetDict("Root")!.GetDict("AcroForm")!.GetInt("SigFlags") & 3);
         byte[] signed = TestOutput.Record(new PdfSigner(TestCertificates.Of("Anna Example")) { FieldName = "office.stamp" }.Sign(saved));
@@ -87,7 +87,7 @@ public static class SignatureFieldTests
         page.AddField(new PdfRect(50, 350, 200, 50), new SignatureField("tenant") { LocksForm = locks });
         page.AddField(new PdfRect(50, 150, 200, 20), new TextField("start"));
         doc = PdfDocument.Open(doc.ToArray());
-        change?.Invoke(doc.Form!["tenant"].Dictionary);
+        change?.Invoke(doc.Form["tenant"].Dictionary);
         return doc;
     }
 
@@ -113,7 +113,7 @@ public static class SignatureFieldTests
         foreach (string name in new[] { "tenant", "notary" }) Equal("landlord, tenant, witness, notary", StaysOpen(file, name));
         foreach (string name in new[] { "tenant", "witness", "notary", "landlord" }) file = Signed(file, name);
         Equal("valid part, valid part, valid part, valid whole", SignatureReader.Read((file, ""))[0]);
-        True(PdfDocument.Open(file).Form!["start"].IsReadOnly, "the start is locked");
+        True(PdfDocument.Open(file).Form["start"].IsReadOnly, "the start is locked");
     }
 
     /// <summary>In a merged file every signature field stays open until it is signed, whatever its name has become.</summary>
@@ -126,13 +126,13 @@ public static class SignatureFieldTests
         // Merged once more before it was saved: what came has come from what came.
         var doc = PdfDocument.Merge(Lease(locks: false), first);
         byte[] file = doc.ToArray();
-        var names = PdfDocument.Open(file).Form!.Fields.Where(field => field.Type == PdfFieldType.Signature).Select(field => field.Name).ToList();
+        var names = PdfDocument.Open(file).Form.Fields.Where(field => field.Type == PdfFieldType.Signature).Select(field => field.Name).ToList();
         Equal(6, names.Count);
         foreach (string name in names.Where(name => FieldOf(file, name).ContainsKey("Lock"))) Equal(string.Join(", ", names), StaysOpen(file, name));
         // A second save says the same.
         Equal(string.Join(", ", names), StaysOpen(doc.ToArray(), names[^1]));
         foreach (string name in Enumerable.Reverse(names)) file = Signed(file, name);
-        True(PdfDocument.Open(file).Form!.Fields.Where(field => field.Type == PdfFieldType.Text).All(field => field.IsReadOnly), "the rest is locked");
+        True(PdfDocument.Open(file).Form.Fields.Where(field => field.Type == PdfFieldType.Text).All(field => field.IsReadOnly), "the rest is locked");
     }
 
     /// <summary>What somebody else's lock says stays, with the names that the fields have now.</summary>
@@ -183,7 +183,7 @@ public static class SignatureFieldTests
         Assert.Throws<InvalidOperationException>(() => page.AddField(new PdfRect(50, 150, 200, 50), field));
         Assert.Throws<InvalidOperationException>(() => page.AddField(new PdfRect(50, 150, 200, 50), new TextField("a")));
         Assert.Throws<InvalidOperationException>(() => page.AddField(new PdfRect(50, 150, 200, 50), new SignatureField("b") { ReadOnly = true }));
-        Equal(1, doc.Form!.Fields.Count);
+        Equal(1, doc.Form.Fields.Count);
         // On every page, as a text field can be.
         var flowing = new Document();
         flowing.AddSection().Header.AddSignatureField("x");

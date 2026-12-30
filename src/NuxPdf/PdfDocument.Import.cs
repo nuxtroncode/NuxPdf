@@ -1791,12 +1791,12 @@ public sealed partial class PdfDocument
                 }
                 bool first = fields.Count == 0;
                 // Asked before the first field comes: after that nothing tells the form's own fields from imported ones.
-                if (PdfForm.OnlyXfa(_target, form)) _target.FormWasOnlyXfa = true;
+                if (FormAsRead.OnlyXfa(_target, form)) _target.FormWasOnlyXfa = true;
                 if (Place(fields.Items, roots, _form is null ? null : _rootRun, settled, nothingThere: top is not null))
                 {
                     CopyFormSettings(form, first);
-                    PdfForm.XfaIsBehind(_target, form, PdfForm.XfaLacksImported);
-                    if (_target.FormWasOnlyXfa) _target.Log.Note(PdfWarningKind.XfaFormNotRead, PdfForm.XfaBesideImported);
+                    FormAsRead.XfaIsBehind(_target, form, FormAsRead.XfaLacksImported);
+                    if (_target.FormWasOnlyXfa) _target.Log.Note(PdfWarningKind.XfaFormNotRead, FormAsRead.XfaBesideImported);
                     changed = true;
                 }
             }

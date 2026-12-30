@@ -53,7 +53,7 @@ public sealed partial class PdfDocument
     {
         if (_staysOpen is not { } open) return;
         open.Items.Clear();
-        foreach (var one in Form?.Fields ?? [])
+        foreach (var one in OwnForm?.Fields ?? [])
             if (one.Type == PdfFieldType.Signature) open.Add(PdfString.FromText(one.Name));
     }
 
@@ -69,7 +69,7 @@ public sealed partial class PdfDocument
     /// </summary>
     private void SettleLocks()
     {
-        var signatures = (Form?.Fields ?? []).Where(field => field.Type == PdfFieldType.Signature).ToList();
+        var signatures = (OwnForm?.Fields ?? []).Where(field => field.Type == PdfFieldType.Signature).ToList();
         if (signatures.Exists(field => field.Dictionary.ContainsKey("Lock")))
         {
             var from = new Dictionary<PdfDictionary, Importer>(ReferenceEqualityComparer.Instance);
@@ -98,7 +98,7 @@ public sealed partial class PdfDocument
         var had = (locks.GetArray("Fields")?.Items ?? []).Select(item => (item.Resolve() as PdfString)?.ToText()).OfType<string>().ToList();
         // A field that did not come along is not here, and another can have its name.
         var has = from is null ? had : had.Select(from.NameHere).OfType<string>().ToList();
-        if (locks.GetName("Action") == "Exclude" && ofThese.IsSubsetOf(has) && has.TrueForAll(name => signatures.Contains(name) || Form!.FindField(name) is null))
+        if (locks.GetName("Action") == "Exclude" && ofThese.IsSubsetOf(has) && has.TrueForAll(name => signatures.Contains(name) || OwnForm!.FindField(name) is null))
         {
             if (locks.Entries.All(entry => entry.Key is "Type" or "Action" or "Fields")) return CommonLock;
             _staysOpen ??= new PdfArray();

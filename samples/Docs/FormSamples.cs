@@ -6,7 +6,7 @@ public static class FormSamples
     {
         #region Sample: ListTheFields
         var pdf = PdfDocument.Open("form.pdf");
-        if (pdf.Form is null)
+        if (pdf.Form.Fields.Count == 0)
         {
             Console.WriteLine("This PDF has no form.");
             return;
@@ -39,19 +39,13 @@ public static class FormSamples
     {
         #region Sample: FillInAForm
         var pdf = PdfDocument.Open("form.pdf");
-        var form = pdf.Form;
-        if (form is null)
-        {
-            Console.WriteLine("This PDF has no form.");
-            return;
-        }
 
         // A text field.
-        form["name"].SetValue("Rosa Winter");
+        pdf.Form["name"].SetValue("Rosa Winter");
         // A check box.
-        form["agree"].SetChecked(true);
+        pdf.Form["agree"].SetChecked(true);
         // A group of radio buttons: the name of one of its options.
-        form["color"].SetValue("blue");
+        pdf.Form["color"].SetValue("blue");
 
         pdf.Save("filled.pdf");
         #endregion
@@ -61,17 +55,16 @@ public static class FormSamples
     {
         #region Sample: OptionsAndGreatestLength
         var pdf = PdfDocument.Open("order-form.pdf");
-        if (pdf.Form is not { } form) return;
 
-        foreach (var field in form.Fields)
+        foreach (var field in pdf.Form.Fields)
         {
             if (field.Options.Count > 0) Console.WriteLine($"{field.Name} takes one of: {string.Join(", ", field.Options)}");
             if (field.MaxLength is { } most) Console.WriteLine($"{field.Name} takes {most} characters at most");
         }
 
         // The page shows "Germany", which is the text of this option.
-        form["country"].SetValue("DE");
-        form["address.postcode"].SetValue("10115");
+        pdf.Form["country"].SetValue("DE");
+        pdf.Form["address.postcode"].SetValue("10115");
 
         // A value that the form does not allow would be among these, and so is what was repaired in a damaged file.
         foreach (var warning in pdf.Warnings) Console.WriteLine(warning.Message);
@@ -87,7 +80,7 @@ public static class FormSamples
         Console.WriteLine($"Opened with the owner's rights: {pdf.Security.HasOwnerAccess}.");
         Console.WriteLine($"The file permits: {pdf.Security.Permissions}.");
 
-        pdf.Form!["name"].SetValue("Rosa Winter");
+        pdf.Form["name"].SetValue("Rosa Winter");
         pdf.Form["agree"].SetChecked(true);
         // Saved with the passwords and the permissions of the publisher.
         pdf.Save("filled-locked.pdf");
@@ -112,7 +105,7 @@ public static class FormSamples
         foreach (string person in new[] { "Ada", "Grace", "Linus" })
         {
             // One open document for all. A value stays until it is set again, so set every field for each person.
-            pdf.Form!["name"].SetValue(person);
+            pdf.Form["name"].SetValue(person);
             pdf.Save($"locked-{person}.pdf");
         }
         #endregion
@@ -126,7 +119,7 @@ public static class FormSamples
         foreach (string person in new[] { "Ada", "Grace", "Linus" })
         {
             var pdf = PdfDocument.Open(form);
-            pdf.Form!["name"].SetValue(person);
+            pdf.Form["name"].SetValue(person);
             // One that has no room in its field, or that the form does not allow, such as one that is too long. Flattened, nobody can tell.
             var bad = pdf.Warnings.FirstOrDefault(warning => warning.Kind is PdfWarningKind.FieldValueCut or PdfWarningKind.FieldValueNotAllowed);
             if (bad is not null)
@@ -147,17 +140,11 @@ public static class FormSamples
     {
         #region Sample: FlattenAForm
         var pdf = PdfDocument.Open("form.pdf");
-        var form = pdf.Form;
-        if (form is null)
-        {
-            Console.WriteLine("This PDF has no form.");
-            return;
-        }
 
-        form["name"].SetValue("Rosa Winter");
+        pdf.Form["name"].SetValue("Rosa Winter");
 
         // The values become part of the page, and the fields are gone.
-        form.Flatten();
+        pdf.Form.Flatten();
 
         pdf.Save("flattened.pdf");
         #endregion
@@ -166,18 +153,12 @@ public static class FormSamples
     {
         #region Sample: CheckForCutValues
         var pdf = PdfDocument.Open("form.pdf");
-        var form = pdf.Form;
-        if (form is null)
-        {
-            Console.WriteLine("This PDF has no form.");
-            return;
-        }
 
-        form["name"].SetValue("Rosa Winter, Friends of the Old Lighthouse, 12 Harbour Road, Springfield");
+        pdf.Form["name"].SetValue("Rosa Winter, Friends of the Old Lighthouse, 12 Harbour Road, Springfield");
         if (IsCut())
         {
             // Try a shorter value. The warning goes when that one shows in full.
-            form["name"].SetValue("Rosa Winter");
+            pdf.Form["name"].SetValue("Rosa Winter");
         }
 
         if (IsCut())
@@ -185,7 +166,7 @@ public static class FormSamples
             Console.WriteLine("A value does not show in full, so the form is not flattened.");
             return;
         }
-        form.Flatten();
+        pdf.Form.Flatten();
         pdf.Save("flattened.pdf");
 
         bool IsCut() => pdf.Warnings.Any(warning => warning.Kind == PdfWarningKind.FieldValueCut);
@@ -195,12 +176,11 @@ public static class FormSamples
     {
         #region Sample: FillInWithAFontOfYourOwn
         var pdf = PdfDocument.Open("form.pdf");
-        var form = pdf.Form!;
 
         // For names in Japanese. A font file is needed: the built-in fonts have none of these characters.
-        form.Font = PdfFontFamily.FromFiles("NotoSansJP-Regular.ttf");
+        pdf.Form.Font = PdfFontFamily.FromFiles("NotoSansJP-Regular.ttf");
 
-        form["name"].SetValue("田中太郎");
+        pdf.Form["name"].SetValue("田中太郎");
         foreach (var warning in pdf.Warnings) Console.WriteLine(warning.Message);
         pdf.Save("filled-in.pdf");
         #endregion

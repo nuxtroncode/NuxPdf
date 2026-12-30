@@ -29,7 +29,7 @@ public static class NewFormFieldChangeTests
 
     private static void Fill(PdfDocument pdf)
     {
-        var form = pdf.Form!;
+        var form = pdf.Form;
         form["case"].SetValue("17-B");
         form["name"].SetValue("Zoé Łukasz");
         form["country"].SetValue("Ireland");
@@ -38,7 +38,7 @@ public static class NewFormFieldChangeTests
         form["notes"].SetValue("One\nTwo");
     }
 
-    private static string Values(PdfDocument pdf) => string.Join("; ", pdf.Form!.Fields.Select(field => field.Name + "=" + field.Value?.ReplaceLineEndings("|")));
+    private static string Values(PdfDocument pdf) => string.Join("; ", pdf.Form.Fields.Select(field => field.Name + "=" + field.Value?.ReplaceLineEndings("|")));
     private const string Filled = "case=17-B; name=Zoé Łukasz; country=Ireland; kind=student; rules=Yes; notes=One|Two";
 
     [Theory]
@@ -52,11 +52,11 @@ public static class NewFormFieldChangeTests
         if (saved) pdf = RoundTrip(pdf);
         Fill(pdf);
         if (saved) { pdf = RoundTrip(pdf); Equal(Filled, Values(pdf)); }
-        pdf.Form!.Flatten();
+        pdf.Form.Flatten();
         Equal(0, pdf.Warnings.Count);
         byte[] file = pdf.ToArray();
         pdf = RoundTrip(pdf);
-        True(pdf.Form is null && pdf.Pages.All(page => !WidgetsOn(page).Any()), "no field is left");
+        True(pdf.Form.Fields.Count == 0 && pdf.Pages.All(page => !WidgetsOn(page).Any()), "no field is left");
         pdf.CompressObjects = false;
         string raw = Encoding.Latin1.GetString(pdf.ToArray());
         True(!raw.Contains("/Widget") && !raw.Contains("/FT") && !raw.Contains("XXNuxPdf"), "nor in the file");
@@ -74,7 +74,7 @@ public static class NewFormFieldChangeTests
         var page = pdf.AddPage();
         page.Graphics.DrawRectangle(null, PdfColor.LightGray, new PdfRect(0, 0, page.Width, page.Height));
         page.AddField(new PdfRect(10, 10, 100, 20), new TextField("a") { Value = "x", Background = null });
-        pdf.Form!.Flatten();
+        pdf.Form.Flatten();
         page.Graphics.DrawString("after", new PdfFont(PdfFontFace.Helvetica, 10), PdfColor.Black, 10, 100);
         string content = ContentOf(RoundTrip(pdf).Pages[0]);
         True(content.IndexOf(" re f", StringComparison.Ordinal) < content.IndexOf(" Do", StringComparison.Ordinal) && content.IndexOf(" Do", StringComparison.Ordinal) < content.IndexOf("(after)", StringComparison.Ordinal), content);
@@ -90,14 +90,14 @@ public static class NewFormFieldChangeTests
         var pdf = Application().Render();
         if (saved) pdf = RoundTrip(pdf);
         pdf.RemovePage(1);
-        Equal("case, name, country, kind, rules", string.Join(", ", pdf.Form!.Fields.Select(field => field.Name)));
+        Equal("case, name, country, kind, rules", string.Join(", ", pdf.Form.Fields.Select(field => field.Name)));
         Equal("single, family", string.Join(", ", pdf.Form["kind"].States));
         pdf.Form["case"].SetValue("x");
         pdf = RoundTrip(pdf);
-        Equal(5, pdf.Form!.Fields.Count);
+        Equal(5, pdf.Form.Fields.Count);
         pdf.AddPage();
         pdf.RemovePage(0);
-        True(pdf.Form is null or { Fields.Count: 0 }, "no field is left");
+        True(pdf.Form.Fields.Count == 0, "no field is left");
         // And a new one can be made then, also of the same name.
         pdf.Pages[0].AddField(new PdfRect(10, 10, 100, 20), new TextField("name") { Value = "new" });
         pdf = RoundTrip(pdf);
@@ -112,7 +112,7 @@ public static class NewFormFieldChangeTests
         foreach (string value in new[] { "single", "group" }) pdf.AddPage().AddField(area, new RadioButton("kind", value));
         pdf.RemovePage(0);
         pdf.Pages[0].AddField(area, new RadioButton("kind", "single"));
-        Equal("group, single", string.Join(", ", pdf.Form!["kind"].States));
+        Equal("group, single", string.Join(", ", pdf.Form["kind"].States));
         Equal(0, pdf.Form["kind"].Dictionary.GetInt("Ff") & 1 << 25, "no two of one value");
         Assert.Throws<InvalidOperationException>(() => pdf.Pages[0].AddField(area, new RadioButton("kind", "single")));
     }
@@ -127,12 +127,12 @@ public static class NewFormFieldChangeTests
         var area = new PdfRect(50, 50, 90, 18);
         var early = new TextField("early");
         for (int i = 0; i < 6; i++) pdf.AddPage().AddField(area, i == 5 ? early : new TextField("f" + i));
-        for (int i = 0; i < 3; i++) { pdf.RemovePage(0); Equal(5 - i, pdf.Form!.Fields.Count); }
+        for (int i = 0; i < 3; i++) { pdf.RemovePage(0); Equal(5 - i, pdf.Form.Fields.Count); }
         // f3, f4 and "early" are left, on a page each.
         pdf.Pages[0].AddField(area, another ? early : new TextField("late"));
         pdf.RemovePage(another ? 2 : 0);
-        Equal(another ? "f3, f4, early" : "f4, early", string.Join(", ", pdf.Form!.Fields.Select(field => field.Name)));
-        Equal(another ? "f3, f4, early" : "f4, early", string.Join(", ", RoundTrip(pdf).Form!.Fields.Select(field => field.Name)));
+        Equal(another ? "f3, f4, early" : "f4, early", string.Join(", ", pdf.Form.Fields.Select(field => field.Name)));
+        Equal(another ? "f3, f4, early" : "f4, early", string.Join(", ", RoundTrip(pdf).Form.Fields.Select(field => field.Name)));
     }
 
     [Fact]
@@ -148,7 +148,7 @@ public static class NewFormFieldChangeTests
         Equal(1, Cut());
         page.AddField(new PdfRect(50, 80, 400, 18), field);
         Equal(1, Cut(), "the narrow place still cuts it");
-        pdf.Form!["t"].SetValue("ok");
+        pdf.Form["t"].SetValue("ok");
         Equal(0, Cut());
     }
 
@@ -157,14 +157,14 @@ public static class NewFormFieldChangeTests
     {
         var made = new PdfDocument();
         made.AddPage().AddField(new PdfRect(50, 50, 90, 18), new TextField("old") { TextStyle = { Font = PdfFontFamily.Helvetica }, Value = "x" });
-        var fonts = made.Form!.Dictionary.GetDict("DR")!.GetDict("Font")!;
+        var fonts = made.OwnForm!.Dictionary.GetDict("DR")!.GetDict("Font")!;
         var other = fonts["Helvetica"]!;
         // Two names of the new font are taken already.
         fonts["Arimo"] = fonts["ArimoRegular"] = fonts["Arimo_2"] = fonts["ArimoRegular_2"] = other;
         var pdf = RoundTrip(made);
         pdf.Pages[0].AddField(new PdfRect(50, 80, 90, 18), new TextField("new") { Value = "y" });
         pdf = RoundTrip(pdf);
-        fonts = pdf.Form!.Dictionary.GetDict("DR")!.GetDict("Font")!;
+        fonts = pdf.OwnForm!.Dictionary.GetDict("DR")!.GetDict("Font")!;
         string name = Regex.Match(pdf.Form["new"].Dictionary.GetText("DA")!, @"/(\S+) \S+ Tf").Groups[1].Value;
         True(name.EndsWith("_3"), name);
         True(fonts.GetDict(name)!.GetName("BaseFont")!.Contains("Arimo"), "the new font has a name of its own");
@@ -187,7 +187,7 @@ public static class NewFormFieldChangeTests
         var pdf = PdfDocument.Open(file);
         string Said(string name)
         {
-            var field = pdf.Form![name];
+            var field = pdf.Form[name];
             object? Of(string key) { for (PdfDictionary? at = field.Dictionary; at is not null; at = at.GetDict("Parent")) if (at.Get(key) is { } found) return found is PdfString text ? text.ToText() : (found as PdfNumber)?.Value; return null; }
             return $"{field.Type} {field.Value} {field.IsReadOnly} {field.MaxLength} {Of("Ff")} {Of("Q")} {Of("DV")}";
         }
@@ -229,7 +229,7 @@ public static class NewFormFieldChangeTests
                 "<</T (a) /FT /Tx /Parent 4 0 R /Type /Annot /Subtype /Widget /Rect [10 10 100 50]>>",
                 "<</T (b) /FT /Tx /Parent 5 0 R /Type /Annot /Subtype /Widget /Rect [10 60 100 100]>>");
             var pdf = PdfDocument.Open(file);
-            string Said(string name) => $"{(pdf.Form![name].IsReadOnly ? "ReadOnly" : "free")} {pdf.Form[name].MaxLength}";
+            string Said(string name) => $"{(pdf.Form[name].IsReadOnly ? "ReadOnly" : "free")} {pdf.Form[name].MaxLength}";
             void Same()
             {
                 Equal(ring ? "ReadOnly 2" : ofFirst, Said("g.a"));
@@ -276,10 +276,10 @@ public static class NewFormFieldChangeTests
         target.ImportPages(source);
         target = RoundTrip(target);
         Equal(Filled, Values(target));
-        Equal("|France|Ireland", string.Join("|", target.Form!["country"].Options));
+        Equal("|France|Ireland", string.Join("|", target.Form["country"].Options));
         Equal("1, 2", string.Join(", ", Places(target, "case").Select(place => place.Page)));
         target.Form["country"].SetValue("");
-        Equal("", RoundTrip(target).Form!["country"].Value);
+        Equal("", RoundTrip(target).Form["country"].Value);
         Equal(Filled, Values(source));
     }
 
@@ -295,8 +295,8 @@ public static class NewFormFieldChangeTests
         first = RoundTrip(first);
         Equal(Filled + "; email=a@example.org; added=here", Values(first));
         // The two bring the same built-in font under one name each: what is set is drawn right in all.
-        foreach (string name in new[] { "name", "email", "added" }) first.Form![name].SetValue("Éa");
-        first.Form!.Flatten();
+        foreach (string name in new[] { "name", "email", "added" }) first.Form[name].SetValue("Éa");
+        first.Form.Flatten();
         if (IndependentReader.Name is not null) Equal(3, Regex.Matches(IndependentReader.TextOf(TestOutput.Record(first.ToArray())), "Éa").Count);
     }
 
@@ -306,7 +306,7 @@ public static class NewFormFieldChangeTests
         var target = new PdfDocument();
         for (int i = 0; i < 2; i++) { var source = Application().Render(); target.ImportPages(source); }
         target = RoundTrip(target);
-        Equal(12, target.Form!.Fields.Count);
+        Equal(12, target.Form.Fields.Count);
         Equal(12, target.Form.Fields.Select(field => field.Name).Distinct().Count());
         // A name that is taken by an imported field is refused as every other.
         Assert.Throws<InvalidOperationException>(() => target.Pages[0].AddField(new PdfRect(1, 1, 50, 20), new TextField(target.Form.Fields[7].Name)));
@@ -330,7 +330,7 @@ public static class NewFormFieldChangeTests
         Assert.Throws<PdfPasswordException>(() => opened.ToArray());
         var owned = PdfDocument.Open(file, "owner");
         owned.Pages[0].AddField(new PdfRect(10, 10, 100, 20), new TextField("more") { Value = "x" });
-        Equal("x", PdfDocument.Open(TestOutput.Record(owned.ToArray(), "owner")).Form!["more"].Value);
+        Equal("x", PdfDocument.Open(TestOutput.Record(owned.ToArray(), "owner")).Form["more"].Value);
     }
 
     // ---- tags -------------------------------------------------------------------------------------------
@@ -425,7 +425,7 @@ public static class NewFormFieldChangeTests
         var pdf = Application(tagged: true).Render();
         if (saved) pdf = RoundTrip(pdf);
         Fill(pdf);
-        pdf.Form!.Flatten();
+        pdf.Form.Flatten();
         pdf = RoundTrip(pdf);
         var forms = Tags(pdf).Where(tag => tag.Path.EndsWith("/Form")).ToList();
         Equal(9, forms.Count);
@@ -455,7 +455,7 @@ public static class NewFormFieldChangeTests
         own.Pages[0].AddField(new PdfRect(300, 720, 80, 20), new RadioButton("last", "x"));
         own = RoundTrip(own);
         Equal(10, Tags(own).Count(tag => tag.Path.EndsWith("/Form")));
-        Equal(7, own.Form!.Fields.Count(field => field.Name != "last"));
+        Equal(7, own.Form.Fields.Count(field => field.Name != "last"));
         Equal(Regex.Matches(ContentOf(own.Pages[0]), @"B[DM]C\b").Count, Regex.Matches(ContentOf(own.Pages[0]), @"\bEMC\b").Count, "marked content is balanced");
     }
 
@@ -475,7 +475,7 @@ public static class NewFormFieldChangeTests
     {
         var pdf = WithXfa(fields: true);
         pdf.Pages[0].AddField(new PdfRect(10, 10, 100, 20), new TextField("new") { Value = "x" });
-        True(!pdf.Form!.Dictionary.ContainsKey("XFA"), "it does not have the field");
+        True(!pdf.OwnForm!.Dictionary.ContainsKey("XFA"), "it does not have the field");
         True(pdf.Warnings.Any(warning => warning.Message.Contains("Fields were added")), string.Join("; ", pdf.Warnings));
         Equal("old=; new=x", Values(PdfDocument.Open(pdf.ToArray())));
     }
@@ -485,7 +485,7 @@ public static class NewFormFieldChangeTests
     {
         var pdf = WithXfa(fields: false);
         pdf.Pages[0].AddField(new PdfRect(10, 10, 100, 20), new TextField("new") { Value = "x" });
-        True(pdf.Form!.Dictionary.ContainsKey("XFA"), "what was filled in is in it alone");
+        True(pdf.OwnForm!.Dictionary.ContainsKey("XFA"), "what was filled in is in it alone");
         True(pdf.Warnings.Any(warning => warning.Kind == PdfWarningKind.XfaFormNotRead && warning.Message.Contains("Fields were added")), string.Join("; ", pdf.Warnings));
         Assert.Throws<PdfNotSupportedException>(pdf.Form.Flatten);
     }
@@ -508,7 +508,7 @@ public static class NewFormFieldChangeTests
         pdf.Pages[0].AddField(new PdfRect(10, 40, 20, 20), new CheckBox("b"));
         pdf = RoundTrip(pdf);
         Equal("a=x; b=Off", Values(pdf));
-        pdf.Form!["a"].SetValue("y");
+        pdf.Form["a"].SetValue("y");
         True(Drawing(WidgetsOn(pdf.Pages[0]).First()).Contains("(y) Tj"), "it is drawn in its font");
     }
 
@@ -530,7 +530,7 @@ public static class NewFormFieldChangeTests
                 page.AddField(new PdfRect(220, 10 + 14 * (i % 50), 100, 12), shared);
                 page.AddField(new PdfRect(420, 10 + 14 * (i % 50), 12, 12), new RadioButton("r", "v" + i));
             }
-            Equal(count + 2, PdfDocument.Open(pdf.ToArray()).Form!.Fields.Count);
+            Equal(count + 2, PdfDocument.Open(pdf.ToArray()).Form.Fields.Count);
             return watch.Elapsed.TotalSeconds;
         }
         Seconds(100);
@@ -603,7 +603,7 @@ public static class NewFormFieldChangeTests
             True(pdf.Warnings.Count == 0, $"seed {seed}: " + string.Join("; ", pdf.Warnings));
             True(!doc.Warnings.Any(warning => warning.Kind == LayoutWarningKind.DuplicateFieldName), $"seed {seed}: no name is there twice");
             var there = pdf.Pages.SelectMany(WidgetsOn).Select(NameOf).Distinct().Order().ToList();
-            Equal(string.Join(" ", there), string.Join(" ", pdf.Form?.Fields.Select(field => field.Name).Order() ?? Enumerable.Empty<string>()), $"seed {seed}: fields");
+            Equal(string.Join(" ", there), string.Join(" ", pdf.Form.Fields.Select(field => field.Name).Order()), $"seed {seed}: fields");
             foreach (var page in pdf.Pages)
             {
                 string content = ContentOf(page);
@@ -611,8 +611,8 @@ public static class NewFormFieldChangeTests
                 foreach (var widget in WidgetsOn(page)) True(widget.GetArray("Rect") is { } r && r.Number(2) > r.Number(0) && r.Number(3) > r.Number(1), $"seed {seed}: each has a place");
             }
             if (doc.Tagged) Equal(pdf.Pages.Sum(page => WidgetsOn(page).Count()), Tags(pdf).Count(tag => tag.Path.EndsWith("/Form")), $"seed {seed}: tags");
-            pdf.Form?.Flatten();
-            True(RoundTrip(pdf).Form is null, $"seed {seed}: flattened");
+            pdf.Form.Flatten();
+            True(RoundTrip(pdf).Form.Fields.Count == 0, $"seed {seed}: flattened");
         }
     }
 }

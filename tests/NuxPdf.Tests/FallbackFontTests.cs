@@ -545,7 +545,7 @@ public static class FallbackFontTests
         string text = string.Concat(PageContent.Of(pdf.Pages[0]).Texts.Select(run => run.Value));
         Assert.Contains(Yamada + " name", text);
         Assert.Contains("Paid " + Check, text);
-        Equal("Ada", pdf.Form!.Fields.Single(field => field.Name == "name").Value);
+        Equal("Ada", pdf.Form.Fields.Single(field => field.Name == "name").Value);
         // The fields have Arimo, in the resources of the form, and nothing of the others.
         var fonts = pdf.Catalog.GetDict("AcroForm")!.GetDict("DR")!.GetDict("Font")!;
         Assert.DoesNotContain(fonts.Entries.Keys, key => fonts.GetDict(key)!.GetName("BaseFont")!.Contains("Test", StringComparison.Ordinal));

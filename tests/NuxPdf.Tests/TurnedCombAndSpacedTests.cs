@@ -256,7 +256,7 @@ public static class CombAndSpacedTests
         {
             Refuses(Filled(value, changes), "name", reason, value);
             var doc = Filled(value, changes);
-            var cost = ThreadCpu.Cost(() => Assert.Throws<PdfNotSupportedException>(doc.Form!.Flatten));
+            var cost = ThreadCpu.Cost(() => Assert.Throws<PdfNotSupportedException>(doc.Form.Flatten));
             True(cost.Bytes < 8 << 20, $"{reason}: {cost.Bytes >> 10} KB");
         }
         // Beside narrow characters a W stands over the lines of its box, and nothing runs into anything.
@@ -324,7 +324,7 @@ public static class CombAndSpacedTests
         var never = Make();
         never.ToArray();
         Equal(Hash(never.ToArray()), Hash(refused.ToArray()), "the saved bytes after the refusal:");
-        foreach (var doc in new[] { never, refused }) doc.Form!["size"].SetValue("Жук");
+        foreach (var doc in new[] { never, refused }) doc.Form["size"].SetValue("Жук");
         byte[] flattened = Flattened(refused);
         Equal(Hash(Flattened(never)), Hash(flattened), "flattened after the refusal:");
         foreach (string shown in new[] { "Ψυχή", "Жук", "Page" }) Assert.Contains(shown, Unspaced(flattened));

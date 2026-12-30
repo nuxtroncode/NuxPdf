@@ -707,7 +707,7 @@ NuxPdf.PdfDocument.AttachInvoice(byte[] xml, InvoiceProfile? profile = null, Dat
 NuxPdf.PdfDocument.Catalog: PdfDictionary { get; } [Experimental NUXPDF001]
 NuxPdf.PdfDocument.CompressObjects: bool { get; set; }
 NuxPdf.PdfDocument.Dispose(): void
-NuxPdf.PdfDocument.Form: PdfForm? { get; }
+NuxPdf.PdfDocument.Form: PdfForm { get; }
 NuxPdf.PdfDocument.ImportPages(PdfDocument source, PdfImportOptions options, int start = 0, int count = -1): IReadOnlyList<PdfPage>
 NuxPdf.PdfDocument.ImportPages(PdfDocument source, int start = 0, int count = -1): IReadOnlyList<PdfPage>
 NuxPdf.PdfDocument.Info: PdfDocumentInfo { get; }

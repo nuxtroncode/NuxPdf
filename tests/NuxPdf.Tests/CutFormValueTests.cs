@@ -39,7 +39,7 @@ public static class CutFormValueTests
     private static PdfDocument Set(byte[] file, string value, bool strict = false)
     {
         var doc = PdfDocument.Open(file, new PdfOpenOptions { Strict = strict });
-        doc.Form!["sum"].SetValue(value);
+        doc.Form["sum"].SetValue(value);
         Equal(value, doc.Form["sum"].Value, "the value that is stored:");
         return doc;
     }
@@ -61,7 +61,7 @@ public static class CutFormValueTests
             var warning = Assert.Single(doc.Warnings);
             Equal(PdfWarningKind.FieldValueCut, warning.Kind);
             Equal("The value of the field 'sum' does not show in full: the field, or one of its places, has no room for it at the size of its text, and the rest is cut off, so that an amount can read as another. Before Flatten, after which it can no longer be changed, set a shorter value, or draw the text on the page where the field is too low for it.", warning.Message);
-            string drawn = Encoding.Latin1.GetString(((PdfStream)((PdfDictionary)doc.Form!["sum"].Dictionary.GetArray("Kids")![0]).GetDict("AP")!.Get("N")!).Decode());
+            string drawn = Encoding.Latin1.GetString(((PdfStream)((PdfDictionary)doc.Form["sum"].Dictionary.GetArray("Kids")![0]).GetDict("AP")!.Get("N")!).Decode());
             Equal("/Tx BMC q 1 1 48 18 re W n BT /Helv 10 Tf 0 g 1 0 0 1 2 7.2 Tm (1,234,567.89) Tj ET Q EMC", drawn, "as it was drawn before there was a warning:");
         }
     }
@@ -240,7 +240,7 @@ public static class CutFormValueTests
     {
         var doc = Set(File("", (50, 20, "")), Amount);
         var before = doc.Warnings;
-        doc.Form!["sum"].SetValue(Amount + "0");
+        doc.Form["sum"].SetValue(Amount + "0");
         Equal("FieldValueCut", Kinds(doc), "cut again:");
         doc.Form["sum"].SetValue("1234567");
         Equal("", Kinds(doc), "in full:");
@@ -260,7 +260,7 @@ public static class CutFormValueTests
         string name = new('n', 70);
         var doc = FlattenForms.Form(("name", "T", PdfString.FromText(name + "1")), ("country", "T", PdfString.FromText(name + "2")), ("country", "Opt", new PdfArray()));
         string value = new('m', 60);
-        doc.Form![name + "1"].SetValue(value);
+        doc.Form[name + "1"].SetValue(value);
         doc.Form[name + "2"].SetValue(value);
         Equal("FieldValueCut", Kinds(doc), "both:");
         doc.Form[name + "1"].SetValue("m");
@@ -283,7 +283,7 @@ public static class CutFormValueTests
         page.Dictionary["Annots"] = new PdfArray(fields);
         made.Catalog["AcroForm"] = new PdfDictionary { ["Fields"] = new PdfArray(fields) };
         var doc = PdfDocument.Open(made.ToArray());
-        foreach (var field in doc.Form!.Fields) field.SetValue(new string('m', 90));
+        foreach (var field in doc.Form.Fields) field.SetValue(new string('m', 90));
         Equal(1001, doc.Warnings.Count, "the first thousand, and how many more:");
         Equal(PdfWarningKind.WarningsOmitted, doc.Warnings[^1].Kind);
         foreach (var field in doc.Form.Fields) field.SetValue("m");
@@ -294,29 +294,29 @@ public static class CutFormValueTests
     public static void FlattenKeepsTheWarningAndGivesItForWhatItDrawsItself()
     {
         var set = Set(File("", (50, 20, "")), Amount);
-        set.Form!.Flatten();
+        set.Form.Flatten();
         Equal("FieldValueCut", Kinds(set), "set before:");
 
         // The value of another program without a drawing, in the field's own font and in a built-in one.
         foreach (string value in new[] { "(1,234,567.89)", "<FEFF" + string.Concat(Enumerable.Repeat("0141", 60)) + ">" })
         {
             var drawn = PdfDocument.Open(File("/V " + value, (50, 20, ""), (50, 20, "")));
-            Equal(0, drawn.Form!.Fields.Count - 1, "one field, read without a warning:");
+            Equal(0, drawn.Form.Fields.Count - 1, "one field, read without a warning:");
             Equal("", Kinds(drawn), "before:");
             drawn.Form.Flatten();
             Equal("FieldValueCut", Kinds(drawn), "drawn by Flatten:");
         }
         var hidden = PdfDocument.Open(File("/V (1,234,567.89)", (50, 20, "/F 2"), (100, 20, "")));
-        hidden.Form!.Flatten();
+        hidden.Form.Flatten();
         Equal("", Kinds(hidden), "a hidden place is not drawn:");
         // Nor does one that SetValue drew last make Flatten warn.
         hidden = Set(File("", (100, 20, ""), (50, 20, "/F 2")), Amount);
-        hidden.Form!.Flatten();
+        hidden.Form.Flatten();
         Equal("", Kinds(hidden), "a hidden place that was set:");
 
         // A drawing that is in the file is kept as it is, and is not looked at.
         var stored = PdfDocument.Open(Set(File("", (50, 20, "")), Amount).ToArray());
-        stored.Form!.Flatten();
+        stored.Form.Flatten();
         Equal("", Kinds(stored), "the drawing of an earlier program:");
     }
 
@@ -324,7 +324,7 @@ public static class CutFormValueTests
     public static void AFlattenThatIsRefusedWarnsOfNothing()
     {
         var doc = FlattenForms.Form(("name", "V", PdfString.FromText(new string('m', 60))), ("country", "V", PdfString.FromText("山")));
-        Throws<PdfNotSupportedException>(() => doc.Form!.Flatten());
+        Throws<PdfNotSupportedException>(() => doc.Form.Flatten());
         Equal("", Kinds(doc));
     }
 }

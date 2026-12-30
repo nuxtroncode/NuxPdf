@@ -199,7 +199,7 @@ public static class MarkedTextTests
             text.AddTextField("name").AddText("");
             var pdf = RoundTrip(doc.Render());
             var page = PageContent.Of(pdf.Pages[0]);
-            return $"{page.Fills.Count} bands, {page.Lines.Count} lines, {pdf.Form!["name"].Dictionary.GetText("DA")}";
+            return $"{page.Fills.Count} bands, {page.Lines.Count} lines, {pdf.Form["name"].Dictionary.GetText("DA")}";
         }
         Equal(Field(new TextStyle()), Field(new TextStyle { Highlight = Yellow, Strikethrough = true, LetterSpacing = 3 }), "the field");
     }

@@ -239,9 +239,9 @@ public static class InvisibleCharacterTests
         string Content(string value, int flags, bool set)
         {
             var doc = FlattenForms.Form(("name", "V", PdfString.FromText(value)), ("name", "Ff", new PdfNumber(flags)));
-            if (set) doc.Form!["name"].SetValue(value);
+            if (set) doc.Form["name"].SetValue(value);
             Equal(0, doc.Warnings.Count, "warnings:");
-            doc.Form!.Flatten();
+            doc.Form.Flatten();
             return string.Concat(doc.Pages[0].Dictionary.GetDict("Resources")!.GetDict("XObject")!.Entries.Values.Select(drawn => Encoding.Latin1.GetString(((PdfStream)drawn.Resolve()).Decode())));
         }
         foreach (bool set in new[] { true, false })
@@ -251,7 +251,7 @@ public static class InvisibleCharacterTests
                 foreach (char turns in "\u202B\u202E\u2067")
                 {
                     var doc = FlattenForms.Form(("name", "V", PdfString.FromText("Ωmega" + turns)), ("name", "Ff", new PdfNumber(flags)));
-                    Assert.Contains($"its text has a character that turns what follows it from right to left (U+{(int)turns:X4})", Assert.Throws<PdfNotSupportedException>(doc.Form!.Flatten).Message);
+                    Assert.Contains($"its text has a character that turns what follows it from right to left (U+{(int)turns:X4})", Assert.Throws<PdfNotSupportedException>(doc.Form.Flatten).Message);
                 }
             }
     }
@@ -266,14 +266,14 @@ public static class InvisibleCharacterTests
         PdfDocument Make(string value, bool set, params (string, string, PdfObject)[] changes)
         {
             var doc = FlattenForms.Form([.. changes, ("name", "V", PdfString.FromText(value))]);
-            if (set) doc.Form!["name"].SetValue(value);
+            if (set) doc.Form["name"].SetValue(value);
             Equal(0, doc.Warnings.Count, "warnings:");
             True(doc.Catalog.GetDict("AcroForm")!.Get("NeedAppearances") is not PdfBool { Value: true }, "no viewer is asked to draw the fields");
             return doc;
         }
         static string Flat(PdfDocument doc)
         {
-            doc.Form!.Flatten();
+            doc.Form.Flatten();
             return string.Concat(doc.Pages[0].Dictionary.GetDict("Resources")!.GetDict("XObject")!.Entries.Values.Select(drawn => Encoding.Latin1.GetString(((PdfStream)drawn.Resolve()).Decode())));
         }
         foreach (bool set in new[] { true, false })
@@ -293,7 +293,7 @@ public static class InvisibleCharacterTests
         foreach (var (value, reason) in new[] { ("12\uFEFF", "U+FEFF"), ("12\uFE0F", "U+FE0F"), ("12\u202E", "U+202E") })
         {
             var doc = FlattenForms.Form(("name", "V", PdfString.FromText(value)));
-            Assert.Contains(reason, Assert.Throws<PdfNotSupportedException>(doc.Form!.Flatten).Message);
+            Assert.Contains(reason, Assert.Throws<PdfNotSupportedException>(doc.Form.Flatten).Message);
             doc.Form["name"].SetValue(value);
             Equal(PdfWarningKind.FieldNotDrawn, Assert.Single(doc.Warnings).Kind, reason);
         }

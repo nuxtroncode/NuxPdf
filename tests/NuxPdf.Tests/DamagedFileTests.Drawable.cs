@@ -374,7 +374,7 @@ public static partial class DamagedFileTests
         foreach (bool flatten in new[] { false, true })
         {
             var doc = PdfDocument.Open(file);
-            var field = Assert.Single(doc.Form!.Fields);
+            var field = Assert.Single(doc.Form.Fields);
             Exception? thrown = Record.Exception(() =>
             {
                 field.SetValue("Filled");

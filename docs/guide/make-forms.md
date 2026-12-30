@@ -121,7 +121,7 @@ page.AddField(new PdfRect(72, 600, 200, 20), new TextField("customer.number") { 
 page.AddField(new PdfRect(72, 630, 14, 14), new CheckBox("customer.agrees") { Label = "The customer agrees" });
 
 // The fields are in the form at once, and can be set as those of any other file.
-pdf.Form!["customer.number"].SetValue("2027-0113");
+pdf.Form["customer.number"].SetValue("2027-0113");
 pdf.Save("contract-to-fill-in.pdf");
 ```
 
@@ -151,7 +151,7 @@ puts one at a fixed place. NuxPdf itself signs nothing: [Sign PDFs](signing.md#p
   Times and Courier are not embedded.
 - A letter outside Western Europe that people type, such as `Ł` or `Я`, is shown in a font of the viewer.
 - The text a field starts with is drawn in its font. Where that lacks a character, it is drawn in the first of the fonts given with `WithFallback` that has all of the text, then
-  in Arimo, or in several of them. For values you set later, give the form a font: [`form.Font`](forms.md#names-in-japanese-thai-and-other-scripts).
+  in Arimo, or in several of them. For values you set later, give the form a font: [`pdf.Form.Font`](forms.md#names-in-japanese-thai-and-other-scripts).
 
 ## Names that are there twice
 

@@ -126,7 +126,7 @@ public static partial class PdfExceptionTests
         Assert.Throws<ArgumentException>(() => new PdfDocument().Security.Encrypt("user", ""));
         // Pages of a protected file came, and the program has not said how to protect the result.
         Assert.Throws<InvalidOperationException>(() => PdfDocument.Merge(PdfDocument.Open(Encrypted(), "owner")).ToArray());
-        Assert.Throws<KeyNotFoundException>(() => PdfDocument.Open(File.ReadAllBytes(Asset("form.pdf"))).Form!["nmae"]);
+        Assert.Throws<KeyNotFoundException>(() => PdfDocument.Open(File.ReadAllBytes(Asset("form.pdf"))).Form["nmae"]);
         Assert.Throws<FileNotFoundException>(() => PdfDocument.Open(Path.Combine(AppContext.BaseDirectory, "no such file.pdf")));
         // The list of pages answers as a list of .NET that cannot be changed does.
         Assert.Throws<NotSupportedException>(() => ((ICollection<PdfPage>)new PdfDocument().Pages).Clear());
@@ -174,6 +174,7 @@ public static partial class PdfExceptionTests
         ("PdfDocument.cs", new("private static NotSupportedException ReadOnly\\(\\) => new\\(\\$\"The pages of a document are changed through the document")),
         ("LayoutEngine.cs", new("default: throw new NotSupportedException\\(\\$\"Unknown block type ")),
         ("PdfForm.cs", new(@"internal override FontBinding Bind\(PdfDocument doc\) => throw new NotSupportedException\(\);")),
+        ("FontsOfTheProgram.cs", new(@"internal override FontBinding Bind\(PdfDocument doc\) => throw new NotSupportedException\(\);")),
         ("PdfFontCollection.cs", new(@"catch \(Exception e\) when \(e is PdfNotSupportedException or NotSupportedException or IOException or UnauthorizedAccessException\)")),   // from the stream of a program
         ("PdfDocument.Async.cs", new(@"catch \(Exception e\) when \(.*\bUnauthorizedAccessException\b.*\bor NotSupportedException\b")),   // from the file system
         ("Model.cs", new("(<exception cref=\"NotSupportedException\">It is called by a class of a program that derives|throw new NotSupportedException\\(\\$\"The class .* derives from Table,)")),   // about a class, not a file

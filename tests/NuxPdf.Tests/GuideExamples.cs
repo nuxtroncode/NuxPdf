@@ -117,7 +117,7 @@ internal static class GuideExamples
     }
 
     private static bool IsSigned(Made made) =>
-        PdfDocument.Open(made.Pdf, PasswordOf(made) ?? "").Form?.Fields.Any(field => field.Type == PdfFieldType.Signature && field.Dictionary.ContainsKey("V")) ?? false;
+        PdfDocument.Open(made.Pdf, PasswordOf(made) ?? "").Form.Fields.Any(field => field.Type == PdfFieldType.Signature && field.Dictionary.ContainsKey("V"));
 
     /// <summary>The password a reader has to type to open the file, or null when it opens without one.</summary>
     private static string? PasswordOf(Made made)

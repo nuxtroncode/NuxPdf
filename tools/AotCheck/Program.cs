@@ -52,8 +52,8 @@ Require(languages.Warnings.Count == 0, "a font for each language");
 var form = new Document { Title = "Form", Language = "en-GB" };
 form.AddSection().AddTextField("name", "Name");
 var filled = PdfDocument.Open(form.ToArray());
-filled.Form!["name"].SetValue("Anna Example");
-Require(PdfDocument.Open(filled.ToArray()).Form!["name"].Value == "Anna Example", "the value of the field");
+filled.Form["name"].SetValue("Anna Example");
+Require(PdfDocument.Open(filled.ToArray()).Form["name"].Value == "Anna Example", "the value of the field");
 filled.Form.Flatten();
 Save("form", filled.ToArray());
 

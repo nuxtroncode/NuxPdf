@@ -241,7 +241,7 @@ public static partial class DamagedFileTests
         // The catalog is read when the file is opened, and a form that is an object of its own when it is asked for.
         if (inTheCatalog) Equal(PdfWarningKind.EntryLost, Assert.Single(doc.Warnings).Kind);
         else Equal(0, doc.Warnings.Count);
-        Equal(0, doc.Form!.Fields.Count);
+        Equal(0, doc.Form.Fields.Count);
         Equal("EntryLost, XfaFormNotRead", string.Join(", ", doc.Warnings.Select(w => w.Kind)));
         var lost = doc.Warnings[0];
         Equal(inTheCatalog ? 1 : 4, lost.ObjectNumber);
@@ -253,7 +253,7 @@ public static partial class DamagedFileTests
     {
         byte[] file = RawPdf.Build("/Root 1 0 R", "<</Type /Catalog /Pages 2 0 R /AcroForm <</Fields [4 0 R]>>>>", Pages, PageOf(200), "<</T (group) /Kids [5 0 R]>>", "<<xT (name) /FT /Tx /V (filled in) /Parent 4 0 R>>");
         var doc = PdfDocument.Open(file);
-        Equal("group", doc.Form!.Fields.Single().Name);
+        Equal("group", doc.Form.Fields.Single().Name);
         var lost = Assert.Single(doc.Warnings);
         Equal(PdfWarningKind.EntryLost, lost.Kind);
         Equal(5, lost.ObjectNumber);
@@ -292,7 +292,7 @@ public static partial class DamagedFileTests
         Add(RawPdf.Stream("/Type /XRef /Size 8 /W [1 4 1] /Root 1 0 R /Info 4 0 R", rows.SelectMany(row => row).ToArray()));
         byte[] bytes = System.Text.Encoding.Latin1.GetBytes(file + $"startxref\n{table}\n%%EOF\n");
 
-        Equal("group.name", PdfDocument.Open(bytes).Form!.Fields.Single().Name);
+        Equal("group.name", PdfDocument.Open(bytes).Form.Fields.Single().Name);
         var doc = PdfDocument.Open(bytes, new PdfOpenOptions { MaxDecodedSize = 5_000 });
         Equal(PdfWarningKind.EntryLost, Assert.Single(doc.Warnings).Kind);
         Assert.Contains("unpacks to more than 5,000 bytes", Assert.Throws<PdfFormatException>(() => doc.Form).Message, StringComparison.Ordinal);
@@ -301,7 +301,7 @@ public static partial class DamagedFileTests
 
     // What the form gives: its fields with their values, and every warning in its order.
     private static string FormOf(PdfDocument doc) =>
-        string.Join("; ", doc.Form!.Fields.Select(f => $"{f.Name} {f.Type} '{f.Value}'")) + " | " + string.Join("; ", doc.Warnings.Select(w => $"{w.Kind} {w.ObjectNumber} {w.Offset} {w.Message}"));
+        string.Join("; ", doc.Form.Fields.Select(f => $"{f.Name} {f.Type} '{f.Value}'")) + " | " + string.Join("; ", doc.Warnings.Select(w => $"{w.Kind} {w.ObjectNumber} {w.Offset} {w.Message}"));
 
     [Theory]
     [InlineData("/V (filled in)", PdfWarningKind.EntryLost)]
@@ -389,7 +389,7 @@ public static partial class DamagedFileTests
         byte[] file = RawPdf.Build("/Root 1 0 R", "<</Type /Catalog /Pages 2 0 R /AcroForm <</Fields [4 0 R]>>>>", Pages, PageOf(200), "<</T (group) /Kids [5 0 R]>>",
             "<</Type /Annot /Subtype /Widget /Parent 4 0 R /T (name) /FT /Tx xV (filled in) /Rect [10 10 90 30]>>");
         var doc = PdfDocument.Open(file);
-        Equal("group.name", doc.Form!.Fields.Single().Name);
+        Equal("group.name", doc.Form.Fields.Single().Name);
         var one = Assert.Single(doc.Warnings);
         Equal(PdfWarningKind.EntryLost, one.Kind);
         Equal(5, one.ObjectNumber);

@@ -291,7 +291,7 @@ public static class ReadTextTests
     public static void WhatAFormFieldShowsStandsBehindItsLabel()
     {
         var pdf = PdfDocument.Open(Asset("form.pdf"));
-        pdf.Form!["name"].SetValue("Ada Lovelace");
+        pdf.Form["name"].SetValue("Ada Lovelace");
         // Not before it was saved: the page shows it then.
         var read = RoundTrip(pdf).Pages[0].ReadText();
         Equal(1, read.Find("Ada Lovelace").Count, read.Text);

@@ -122,7 +122,7 @@ Directory.CreateDirectory(output);
 foreach (var name in new[] { "form.pdf", "form-objstm.pdf" })
 {
     var doc = PdfDocument.Open(Path.Combine(assets, name));
-    var form = doc.Form!;
+    var form = doc.Form;
     foreach (var f in form.Fields) Console.WriteLine($"{name}: field {f.Name} ({f.Type}) states=[{string.Join(",", f.States)}] value={f.Value}");
     form["name"].SetValue("Zoe Fairhaven");
     form["agree"].SetChecked(true);
@@ -224,7 +224,7 @@ foreach (var name in new[] { "form.pdf", "form-objstm.pdf" })
 // 7. Flatten a filled form ---------------------------------------------------------------------
 {
     var doc = PdfDocument.Open(Path.Combine(assets, "form.pdf"));
-    doc.Form!["name"].SetValue("Flattened value");
+    doc.Form["name"].SetValue("Flattened value");
     doc.Form["agree"].SetChecked(true);
     doc.Form["color"].SetValue("red");
     doc.Form.Flatten();

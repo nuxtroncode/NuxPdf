@@ -14,7 +14,7 @@ This page is about a form that is there. To make one, see [Make PDF forms](make-
 using NuxPdf;
 
 var pdf = PdfDocument.Open("form.pdf");
-if (pdf.Form is null)
+if (pdf.Form.Fields.Count == 0)
 {
     Console.WriteLine("This PDF has no form.");
     return;
@@ -59,28 +59,22 @@ color (RadioGroup) = ""
 using NuxPdf;
 
 var pdf = PdfDocument.Open("form.pdf");
-var form = pdf.Form;
-if (form is null)
-{
-    Console.WriteLine("This PDF has no form.");
-    return;
-}
 
 // A text field.
-form["name"].SetValue("Rosa Winter");
+pdf.Form["name"].SetValue("Rosa Winter");
 // A check box.
-form["agree"].SetChecked(true);
+pdf.Form["agree"].SetChecked(true);
 // A group of radio buttons: the name of one of its options.
-form["color"].SetValue("blue");
+pdf.Form["color"].SetValue("blue");
 
 pdf.Save("filled.pdf");
 ```
 
 - For a form filled in from an object of your own, whose names differ from those of the fields, see
   [Describe your PDF](describe-your-pdf.md#a-form-filled-in-from-an-object).
-- `pdf.Form` is `null` when the PDF has no form, so each sample checks it before it uses the form.
-- `form["name"]` throws `KeyNotFoundException` when the form has no field of that name.
-  `form.FindField("name")` gives `null` instead.
+- `pdf.Form` is there for every PDF. One without a form has no `pdf.Form.Fields`.
+- `pdf.Form["name"]` throws `KeyNotFoundException` when there is no field of that name.
+  `pdf.Form.FindField("name")` gives `null` instead.
 - A field inside a group has the names joined by dots, such as `address.city`. `field.Name` gives the
   whole name.
 - `SetValue` sets the text of a text field, picks an option of a list or a drop-down by its value (one of
@@ -111,10 +105,10 @@ pdf.Save("filled.pdf");
   `field.States`, as in `SetValue(field.States[0])`. Earlier versions gave such names in `field.States` and `field.Value`
   with other characters in place of the `ä`: `SetValue` still takes those.
 - A file can have two or more fields of one name, where a name is for one field. To a viewer those of
-  one type are one field, and so they are here: `form.Fields` has the field once, `field.Value` is the
+  one type are one field, and so they are here: `pdf.Form.Fields` has the field once, `field.Value` is the
   value of the first of them, and `SetValue` or `SetChecked` sets every one. A text field, a drop-down
   or a list of that name then holds the new value in every place. Fields of one name and different
-  types stay apart, and `form["name"]` gives the first. `pdf.Warnings` says so, with the name: see
+  types stay apart, and `pdf.Form["name"]` gives the first. `pdf.Warnings` says so, with the name: see
   [A form with a fault](#a-form-with-a-fault).
 - Check boxes of one name can each have their own name for "on", such as `Yes` and `On`.
   `SetChecked(true)` switches every one of them on, each with its own name for it, and
@@ -131,17 +125,16 @@ pdf.Save("filled.pdf");
 using NuxPdf;
 
 var pdf = PdfDocument.Open("order-form.pdf");
-if (pdf.Form is not { } form) return;
 
-foreach (var field in form.Fields)
+foreach (var field in pdf.Form.Fields)
 {
     if (field.Options.Count > 0) Console.WriteLine($"{field.Name} takes one of: {string.Join(", ", field.Options)}");
     if (field.MaxLength is { } most) Console.WriteLine($"{field.Name} takes {most} characters at most");
 }
 
 // The page shows "Germany", which is the text of this option.
-form["country"].SetValue("DE");
-form["address.postcode"].SetValue("10115");
+pdf.Form["country"].SetValue("DE");
+pdf.Form["address.postcode"].SetValue("10115");
 
 // A value that the form does not allow would be among these, and so is what was repaired in a damaged file.
 foreach (var warning in pdf.Warnings) Console.WriteLine(warning.Message);
@@ -184,7 +177,7 @@ using NuxPdf.Objects;
 
 #pragma warning disable NUXPDF001
 var pdf = PdfDocument.Open("two-places.pdf");
-var field = pdf.Form!["reference"];
+var field = pdf.Form["reference"];
 
 // A greater greatest length.
 field.Dictionary["MaxLen"] = new PdfNumber(20);
@@ -291,19 +284,18 @@ the characters, before you set the values:
 using NuxPdf;
 
 var pdf = PdfDocument.Open("form.pdf");
-var form = pdf.Form!;
 
 // For names in Japanese. A font file is needed: the built-in fonts have none of these characters.
-form.Font = PdfFontFamily.FromFiles("NotoSansJP-Regular.ttf");
+pdf.Form.Font = PdfFontFamily.FromFiles("NotoSansJP-Regular.ttf");
 
-form["name"].SetValue("田中太郎");
+pdf.Form["name"].SetValue("田中太郎");
 foreach (var warning in pdf.Warnings) Console.WriteLine(warning.Message);
 pdf.Save("filled-in.pdf");
 ```
 
 `Font` is for `SetValue` and for `Flatten()`, and for every field of the form. It does not matter which fonts the form has.
 
-- For several scripts, give one font after the other: `form.Font = japanese.WithFallback(thai, korean);`
+- For several scripts, give one font after the other: `pdf.Form.Font = japanese.WithFallback(thai, korean);`
 - A value is drawn in the first font that has all of its characters: the field's own font, then yours in their order, then the built-in one. Only where none has
   all of them is a value drawn in several fonts, each character in the first that has it. So most values look as they did before.
 - A family with a bold face gives it to the fields whose own font is bold.
@@ -313,7 +305,7 @@ pdf.Save("filled-in.pdf");
   changes the text, the viewer draws it anew. In Chrome and Firefox, characters outside the
   European languages are then in a font of that computer, or not to be seen where it has none. `Flatten()` avoids both.
 - Some font files say that they must not be put into a document that is edited. `SetValue` passes over such a font, and the warning says so. `Flatten()` uses it.
-- `form.Font` is not saved. Set it each time you open a file to fill it in.
+- `pdf.Form.Font` is not saved. Set it each time you open a file to fill it in.
 - Accents, the marks of Thai and Lao, and Hebrew with its vowel points stand in a field as they do on a page, from the right where the text runs that way. Lines in Thai can end inside a word there too.
   A Thai or Lao font that does not say where marks go gives a [`ScriptNotSupported` warning](fonts.md#languages). The rows of a list are as far apart as for European text, so
   that the marks of Thai can touch the row above. Arabic, Hindi and the related scripts are not drawn in a field, nor are marks in one with a box for each character.
@@ -334,18 +326,12 @@ value. After `Flatten()` the value can no longer be changed, so look for the war
 using NuxPdf;
 
 var pdf = PdfDocument.Open("form.pdf");
-var form = pdf.Form;
-if (form is null)
-{
-    Console.WriteLine("This PDF has no form.");
-    return;
-}
 
-form["name"].SetValue("Rosa Winter, Friends of the Old Lighthouse, 12 Harbour Road, Springfield");
+pdf.Form["name"].SetValue("Rosa Winter, Friends of the Old Lighthouse, 12 Harbour Road, Springfield");
 if (IsCut())
 {
     // Try a shorter value. The warning goes when that one shows in full.
-    form["name"].SetValue("Rosa Winter");
+    pdf.Form["name"].SetValue("Rosa Winter");
 }
 
 if (IsCut())
@@ -353,7 +339,7 @@ if (IsCut())
     Console.WriteLine("A value does not show in full, so the form is not flattened.");
     return;
 }
-form.Flatten();
+pdf.Form.Flatten();
 pdf.Save("flattened.pdf");
 
 bool IsCut() => pdf.Warnings.Any(warning => warning.Kind == PdfWarningKind.FieldValueCut);
@@ -386,17 +372,11 @@ bool IsCut() => pdf.Warnings.Any(warning => warning.Kind == PdfWarningKind.Field
 using NuxPdf;
 
 var pdf = PdfDocument.Open("form.pdf");
-var form = pdf.Form;
-if (form is null)
-{
-    Console.WriteLine("This PDF has no form.");
-    return;
-}
 
-form["name"].SetValue("Rosa Winter");
+pdf.Form["name"].SetValue("Rosa Winter");
 
 // The values become part of the page, and the fields are gone.
-form.Flatten();
+pdf.Form.Flatten();
 
 pdf.Save("flattened.pdf");
 ```
@@ -409,7 +389,7 @@ every viewer and can no longer be filled in.
 - The fields leave the file, whatever else in the file refers to them, and so do their values. The value of a
   password field or of a hidden field is not in the saved file, but for the case in the next line. A field in
   a hidden layer is drawn in that layer, so its value is there for whoever shows the layer.
-- `form.Fields` lists hidden and password fields too, with their values. When you write values elsewhere, such as into the
+- `pdf.Form.Fields` lists hidden and password fields too, with their values. When you write values elsewhere, such as into the
   `AltText` of a figure or into a log, take the fields you know by name and not all of them: what is in `AltText` is in the
   file for everybody who opens it.
 - What is still in the file: a value, an option or a drawing that something else in the file has too, by an entry of the
@@ -489,7 +469,7 @@ var all = new PdfDocument();
 foreach (string person in new[] { "Ada", "Grace", "Linus" })
 {
     var pdf = PdfDocument.Open(form);
-    pdf.Form!["name"].SetValue(person);
+    pdf.Form["name"].SetValue(person);
     // One that has no room in its field, or that the form does not allow, such as one that is too long. Flattened, nobody can tell.
     var bad = pdf.Warnings.FirstOrDefault(warning => warning.Kind is PdfWarningKind.FieldValueCut or PdfWarningKind.FieldValueNotAllowed);
     if (bad is not null)
@@ -522,7 +502,7 @@ the euro sign and curved quotes that way, and they are drawn in it.
 `SetValue` draws in the same fonts, and in a few cases more, as
 [A value the font cannot write](#a-value-the-font-cannot-write) says. `Flatten()` keeps what it drew.
 
-Any other value is drawn in the font you gave the form ([`form.Font`](#names-in-japanese-thai-and-other-scripts)), or in a built-in font, where the field's font is of a family of text that
+Any other value is drawn in the font you gave the form ([`pdf.Form.Font`](#names-in-japanese-thai-and-other-scripts)), or in a built-in font, where the field's font is of a family of text that
 NuxPdf knows: Arimo for Helvetica, Arial, Verdana, Tahoma, Calibri, Segoe UI, Microsoft Sans Serif
 and other sans-serif families; Tinos for Times, Times New Roman, Georgia, Cambria, Palatino and other
 serifs; Cousine for Courier, Courier New, Consolas, Lucida Console, Menlo and other fonts of fixed
@@ -664,7 +644,7 @@ the form from that one.
   out, and so does `Flatten()`.
 - `Flatten()` removes the whole form, the XFA form with it, and gives no warning for that. The page shows
   the values of the fields. `Merge` and `ImportPages` bring the fields along and not the XFA form.
-- Some files have their form as XFA only. `pdf.Form` is not `null` then, but `pdf.Form.Fields` is empty,
+- Some files have their form as XFA only. `pdf.Form.Fields` is empty then,
   and `pdf.Warnings` has a warning of the kind `XfaFormNotRead` once you have used `pdf.Form`. The pages of
   such a file often only say that the viewer cannot show the form. NuxPdf cannot fill it in, and
   `Flatten()` throws `PdfNotSupportedException` and changes nothing: what was filled in would be lost.
@@ -713,7 +693,7 @@ var pdf = PdfDocument.Open("locked-form.pdf");
 Console.WriteLine($"Opened with the owner's rights: {pdf.Security.HasOwnerAccess}.");
 Console.WriteLine($"The file permits: {pdf.Security.Permissions}.");
 
-pdf.Form!["name"].SetValue("Rosa Winter");
+pdf.Form["name"].SetValue("Rosa Winter");
 pdf.Form["agree"].SetChecked(true);
 // Saved with the passwords and the permissions of the publisher.
 pdf.Save("filled-locked.pdf");
@@ -783,7 +763,7 @@ var pdf = PdfDocument.Open("locked-form.pdf");
 foreach (string person in new[] { "Ada", "Grace", "Linus" })
 {
     // One open document for all. A value stays until it is set again, so set every field for each person.
-    pdf.Form!["name"].SetValue(person);
+    pdf.Form["name"].SetValue(person);
     pdf.Save($"locked-{person}.pdf");
 }
 ```
@@ -808,22 +788,22 @@ is in use, because each save reads it again.
 | `PdfDocument.Open("form.pdf")` when there is no such file | `FileNotFoundException`, or `DirectoryNotFoundException` when its folder is not there either | Check the path. A path without a folder is looked for in the current folder. |
 | Opened a file that is not a PDF, or is damaged | `PdfFormatException` | See [Open a file you do not trust](existing-pdfs.md#open-a-file-you-do-not-trust). |
 | Opened a PDF that has a password, without the password | `PdfPasswordException` | Pass the password. See [Password protection](password-protection.md). |
-| `pdf.Form!` on a PDF that has no form | `NullReferenceException` | `pdf.Form` is `null` then. Check it before you use it. |
-| `form["nmae"]`, a name the form does not have | `KeyNotFoundException`, with the name in the message | Use `form.FindField("nmae")`, which gives `null`, or list the names in `form.Fields`. |
+| `pdf.Form["name"]` on a PDF that has no form | `KeyNotFoundException`, which says that the PDF has no form fields | Look whether `pdf.Form.Fields.Count` is 0 before you fill it in. |
+| `pdf.Form["nmae"]`, a name the form does not have | `KeyNotFoundException`, with the name in the message | Use `pdf.Form.FindField("nmae")`, which gives `null`, or list the names in `pdf.Form.Fields`. |
 | `SetValue("purple")` on radio buttons or a check box that have no such option | `ArgumentException`, with the options in the message | Use one of `field.States`, or `"Off"` to clear the field. |
 | `SetValue` on a push button, a signature field or a field of a type NuxPdf does not know | `InvalidOperationException` | Such a field has no value to set. `field.Type` says what a field is. |
 | `SetValue(null)` | `ArgumentNullException` | Use `""` to empty a text field. |
 | `SetChecked` on a field that is not a check box, such as radio buttons | `InvalidOperationException` | Use `SetValue` with the name of an option. |
 | `SetValue` on a field whose `IsReadOnly` is `true` | No exception: the value is set | Check `IsReadOnly` yourself if your program should leave such fields alone. |
 | `SetValue` on a list or a drop-down with a value that is none of its options, or on a text field with more characters than it takes | No exception: the value is set, and `pdf.Warnings` has a warning of the kind `FieldValueNotAllowed` | Use one of `field.Options`, or a value no longer than `field.MaxLength`. See [Options of a drop-down, and the greatest length](#options-of-a-drop-down-and-the-greatest-length). |
-| `SetValue` with a value that cannot be drawn, such as Chinese without a font for it | No exception: the value is set, and `pdf.Warnings` has a warning of the kind `FieldNotDrawn` | Set `form.Font` to a font that has its characters, before the value. See [Names in Japanese, Thai and other scripts](#names-in-japanese-thai-and-other-scripts). |
+| `SetValue` with a value that cannot be drawn, such as Chinese without a font for it | No exception: the value is set, and `pdf.Warnings` has a warning of the kind `FieldNotDrawn` | Set `pdf.Form.Font` to a font that has its characters, before the value. See [Names in Japanese, Thai and other scripts](#names-in-japanese-thai-and-other-scripts). |
 | `SetValue` with a value that has no room in the field, at a size the field sets | No exception: the value is set, and `pdf.Warnings` has a warning of the kind `FieldValueCut` | Before you call `Flatten()`, set a shorter value, or draw the text on the page where the field is too low for it. See [A value that has no room in its field](#a-value-that-has-no-room-in-its-field). |
 | `Flatten()` on a form with a field it cannot draw exactly | `PdfNotSupportedException`, with the names of such fields, ten at most, and the reasons in the message. Nothing has been changed | See [What Flatten refuses](#what-flatten-refuses). Change the value, or save the form without flattening it. |
 | `Flatten()` on a form with a drawing that would be placed on its page with a number beyond 2,147,483,647 either way | `PdfNotSupportedException`, whose message names the field of the first such drawing, where it has one. Nothing has been changed | The file's drawing of a field is far larger or smaller than the field. Save the form without flattening it. |
 | `Flatten()` on a file opened with `Strict`, where a page that has annotations names something other than a stream or an array of streams as its content | `PdfFormatException`, whose message names the page. Nothing has been changed | The file is damaged. Open it without `Strict` to flatten it with that page left without the content that could not be used, and read `Warnings`. |
-| Used the form after `Flatten()` | `pdf.Form` is `null`. A form you kept in a variable has no fields, so `form["name"]` throws `KeyNotFoundException` | Fill in every field before you flatten. |
+| Used the form after `Flatten()` | There are no fields any more, so `pdf.Form["name"]` throws `KeyNotFoundException` | Fill in every field before you flatten. |
 | `SetValue` or `SetChecked` on a field you kept in a variable from before `Flatten()` | `InvalidOperationException` | The field is no longer part of the file. Fill in every field before you flatten. |
-| `form["name"]`, `SetValue` or `SetChecked` for a field that was only on pages you removed | `KeyNotFoundException` from `form["name"]`, and `InvalidOperationException` for a field you kept in a variable. Both messages say that the pages were removed | The field is no longer part of the file. `form.FindField("name")` gives `null` for it. |
+| `pdf.Form["name"]`, `SetValue` or `SetChecked` for a field that was only on pages you removed | `KeyNotFoundException` from `pdf.Form["name"]`, and `InvalidOperationException` for a field you kept in a variable. Both messages say that the pages were removed | The field is no longer part of the file. `pdf.Form.FindField("name")` gives `null` for it. |
 | `pdf.Save(...)` for a file opened without its owner password, when the file does not permit filling in, or something other than the values of fields was changed | `PdfPasswordException`, saying which of the two it is, and for the second what was found | Change nothing but the values, or open the file with the owner password. See [A form that its publisher has locked](#a-form-that-its-publisher-has-locked). |
 | `SetValue` on a field whose `IsReadOnly` is `true`, in a file opened without its owner password | No exception from `SetValue`; `Save` throws `PdfPasswordException`, naming the field | Leave such fields as they are, or open the file with the owner password. |
 | `pdf.Save("out/filled.pdf")` when the folder `out` is not there | `DirectoryNotFoundException` | Make the folder first with `Directory.CreateDirectory("out")`. |

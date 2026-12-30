@@ -434,20 +434,20 @@ public static class PageTests
         var cover = new PdfDocument();
         cover.AddPage().Graphics.DrawString("Cover", new PdfFont(PdfFontFace.Helvetica, 12), PdfColor.Black, 50, 50);
         var form = PdfDocument.Open(Asset("form.pdf"));
-        form.Form!["name"].SetValue("SECRET-FIELD-VALUE");
+        form.Form["name"].SetValue("SECRET-FIELD-VALUE");
         byte[] original = PdfDocument.Merge(cover, form).ToArray();
         True(Reachable(original).Text.Contains("SECRET-FIELD-VALUE"), "control: the value is in the file while the page is there");
 
         var doc = PdfDocument.Open(original);
-        True(doc.Pages.Count > 1 && doc.Form is not null, "control: the form came along with its pages");
+        True(doc.Pages.Count > 1 && doc.Form.Fields.Count > 0, "control: the form came along with its pages");
         while (doc.Pages.Count > 1) doc.RemovePage(1);
         byte[] saved = doc.ToArray();
         var (pageObjects, text) = Reachable(saved);
         Equal(1, pageObjects);
         True(text.Contains("(Cover)"), "the page that was kept is intact");
         Assert.DoesNotContain("SECRET-FIELD-VALUE", text);
-        True(PdfDocument.Open(saved).Form is null, "a form whose every field went is no longer there");
-        True(doc.Form is null, "nor is it there in the document that was saved");
+        True(PdfDocument.Open(saved).Form.Fields.Count == 0, "a form whose every field went is no longer there");
+        True(doc.Form.Fields.Count == 0, "nor is it there in the document that was saved");
     }
 
     [Theory]

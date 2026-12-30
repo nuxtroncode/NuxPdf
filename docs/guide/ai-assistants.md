@@ -246,7 +246,7 @@ prove the page right: turn the pages into pictures with a tool that is there, su
 something is off the paper or over other text. Of a long document print the pages in question: see "See where everything stands" in [How NuxPdf works](how-nuxpdf-works.md). Its form may change: no program should read it. Say what you could not look at. A word, a date or an amount too wide for its table column is broken
 in the middle, and a warning names the width it needs: make the column wider.
 Try the program with data it was not given: nobody in it, more rows than a page holds, a very long name, a missing optional value, a file
-without a form (`pdf.Form` is `null`), and a `/` in a file name made from a name: replace `Path.GetInvalidFileNameChars()`, `/` and `\`.
+without a form (`pdf.Form.Fields` is empty), and a `/` in a file name made from a name: replace `Path.GetInvalidFileNameChars()`, `/` and `\`.
 
 ## Mistakes to avoid
 

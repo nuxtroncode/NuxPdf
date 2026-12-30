@@ -50,11 +50,11 @@ public static class ReadingTests
     public static void TheFieldsOfAFormHoldTheValuesThatThePageDoesNotShow(string what, int fieldFlags, int placeFlags)
     {
         var made = PdfDocument.Open(Asset("form.pdf"));
-        var field = made.Form!["name"];
+        var field = made.Form["name"];
         field.SetValue("secret");
         field.Dictionary["Ff"] = new PdfNumber(fieldFlags);
         field.Dictionary["F"] = new PdfNumber(placeFlags);
-        Equal("secret", PdfDocument.Open(made.ToArray()).Form!.Fields.Single(one => one.Name == "name").Value, what + ":");
+        Equal("secret", PdfDocument.Open(made.ToArray()).Form.Fields.Single(one => one.Name == "name").Value, what + ":");
     }
 
     /// <summary>A program often has the password in a variable that is null when there is none.</summary>
@@ -82,7 +82,7 @@ public static class ReadingTests
             string asked = Assert.Throws<PdfPasswordException>(() => PdfDocument.Open(Asset("enc-aes256.pdf"))).Message;
             foreach (var (name, way) in ways)
             {
-                Equal(3, (await way(Asset("form.pdf"))).Form!.Fields.Count, name + ", a file without a password:");
+                Equal(3, (await way(Asset("form.pdf"))).Form.Fields.Count, name + ", a file without a password:");
                 var read = await way(forAll);
                 True(read.Security.WasEncrypted && !read.Security.HasOwnerAccess, name + ": a file that anybody opens is open for reading, and no more");
                 Equal(asked, (await Assert.ThrowsAsync<PdfPasswordException>(() => way(Asset("enc-aes256.pdf")))).Message, name + ", a file that needs one:");

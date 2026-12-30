@@ -402,7 +402,7 @@ public static partial class ProtectionKeptTests
     {
         var doc = PdfDocument.Open(Asset(asset), Owner);
         int pages = doc.Pages.Count;
-        doc.Form!["name"].SetValue("A filled value");
+        doc.Form["name"].SetValue("A filled value");
         using (var g = doc.Pages[0].CreateGraphics()) g.DrawString("A stamp drawn here", new PdfFont(PdfFontFace.Helvetica, 9), PdfColor.Red, 10, 10);
         var other = new PdfDocument();
         other.AddPage().Graphics.DrawString("An imported page", new PdfFont(PdfFontFace.Helvetica, 12), PdfColor.Black, 50, 50);
@@ -414,7 +414,7 @@ public static partial class ProtectionKeptTests
         foreach (string text in new[] { "A filled value", "A stamp drawn here", "An imported page", "Name:" })
             False(Holds(saved, text), $"{asset}: '{text}' can be read in the saved file");
         var again = PdfDocument.Open(saved, User);
-        Equal("A filled value", again.Form!["name"].Value, asset + ": the field");
+        Equal("A filled value", again.Form["name"].Value, asset + ": the field");
         True(ContentOf(again.Pages[0]).Contains("A stamp drawn here"), asset + ": the stamp");
         True(ContentOf(again.Pages[^1]).Contains("An imported page"), asset + ": the imported page");
         Equal(pages, again.Pages.Count, asset + ": the pages");
@@ -809,7 +809,7 @@ public static partial class ProtectionKeptTests
         foreach (string password in new[] { User, Owner })
         {
             var again = PdfDocument.Open(saved, new PdfOpenOptions { Password = password, Strict = true });
-            True(ContentOf(again.Pages[0]).Contains("Name:") && again.Form!.Fields.Count == 3, $"{asset}, '{password}': read as before");
+            True(ContentOf(again.Pages[0]).Contains("Name:") && again.Form.Fields.Count == 3, $"{asset}, '{password}': read as before");
             Equal(password == Owner, again.Security.HasOwnerAccess, $"{asset}, '{password}': access");
         }
     }

@@ -16,7 +16,7 @@ public static class MarkRoutesTests
 
     private static Action<PdfDocument> Draw(Action<PdfGraphics> what) => pdf => what(pdf.Pages[0].Graphics);
     private static Action<PdfDocument> Path(Action<PdfPathBuilder> what) => Draw(g => g.DrawPath(Pen, null, what));
-    private static Action<PdfDocument> Field(Action<PdfFormField> what) => pdf => what(pdf.Form!["name"]);
+    private static Action<PdfDocument> Field(Action<PdfFormField> what) => pdf => what(pdf.Form["name"]);
     private static Action<PdfDocument> Bookmark(Action<PdfOutlineItem> what) => pdf => what(pdf.Outline.Items[0]);
     private static Action<PdfDocument> Get(Func<PdfDocument, object?> what) => pdf => what(pdf);
     private static PdfDocument Other() => PdfDocument.Open(File);
@@ -114,11 +114,11 @@ public static class MarkRoutesTests
         ["PdfDocument.PrintScaling set"] = pdf => pdf.PrintScaling = false,
         ["PdfDocument.RemovePage"] = pdf => pdf.RemovePage(1),
         ["PdfDocument.Trailer"] = pdf => pdf.Trailer.Set("Own", 1L),
-        ["PdfForm.Fields"] = Get(pdf => pdf.Form!.Fields),
-        ["PdfForm.FindField"] = Get(pdf => pdf.Form!.FindField("name")),
-        ["PdfForm.Font"] = Get(pdf => pdf.Form!.Font),
-        ["PdfForm.Font set"] = pdf => pdf.Form!.Font = PdfFontFamily.Tinos,
-        ["PdfForm.Flatten"] = pdf => pdf.Form!.Flatten(),
+        ["PdfForm.Fields"] = Get(pdf => pdf.Form.Fields),
+        ["PdfForm.FindField"] = Get(pdf => pdf.Form.FindField("name")),
+        ["PdfForm.Font"] = Get(pdf => pdf.Form.Font),
+        ["PdfForm.Font set"] = pdf => pdf.Form.Font = PdfFontFamily.Tinos,
+        ["PdfForm.Flatten"] = pdf => pdf.Form.Flatten(),
         ["PdfForm.Item"] = Field(_ => { }),
         ["PdfFormField.Dictionary"] = Field(f => f.Dictionary.Set("Own", 1L)),
         ["PdfFormField.IsChecked"] = Field(f => _ = f.IsChecked),
@@ -126,7 +126,7 @@ public static class MarkRoutesTests
         ["PdfFormField.MaxLength"] = Field(f => _ = f.MaxLength),
         ["PdfFormField.Name"] = Field(f => _ = f.Name),
         ["PdfFormField.Options"] = Field(f => _ = f.Options),
-        ["PdfFormField.SetChecked"] = pdf => pdf.Form!["box"].SetChecked(true),
+        ["PdfFormField.SetChecked"] = pdf => pdf.Form["box"].SetChecked(true),
         ["PdfFormField.SetValue"] = Field(f => f.SetValue("New")),
         ["PdfFormField.States"] = Field(f => _ = f.States),
         ["PdfFormField.Type"] = Field(f => _ = f.Type),

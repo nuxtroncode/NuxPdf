@@ -30,14 +30,14 @@ public static class FlattenSupportTests
         if (form.Reason is null)
         {
             var setHere = FlattenForms.Form(form.Changes);
-            setHere.Form![form.Field].SetValue(form.Value);
+            setHere.Form[form.Field].SetValue(form.Value);
             foreach (var made in new[] { form.Make(), setHere })
                 Assert.Contains(string.Concat(form.Shown.Where(c => !char.IsWhiteSpace(c))), Unspaced(Flattened(made)));
             return;
         }
         Refuses(form.Make(), form.Field, form.Reason, form.Value);
         var set = FlattenForms.Form(form.Changes);
-        set.Form![form.Field].SetValue(form.Value);
+        set.Form[form.Field].SetValue(form.Value);
         // SetValue draws in a built-in font where the form lacks the font (NUXPDF-141), and Flatten keeps its drawing. The
         // value another program stored is refused as above.
         if (name == "A font missing from /DR") Assert.Contains(form.Value, Unspaced(Flattened(set)));
@@ -92,7 +92,7 @@ public static class FlattenPinnedTests
         var (_, make, text, drawn) = Today.Single(form => form.Name == name);
         byte[] pdf = Flattened(make());
         Equal(Hash(pdf), Hash(Flattened(make())), name + ": a second flattening;");
-        Assert.Null(PdfDocument.Open(pdf).Form);
+        Assert.Empty(PdfDocument.Open(pdf).Form.Fields);
         string found = Unspaced(pdf, page: 1);
         foreach (string piece in text) Assert.Contains(piece, found);
         if (drawn.Length > 0) InkOnlyIn(pdf, drawn);
@@ -189,7 +189,7 @@ public static class FlattenPinnedTests
                 True(Red(cyan), $"0 1 1 0 k is red: {cyan}");
             }),
             ("one byte of the saved file", () => { byte[] copy = (byte[])left.Clone(); copy[copy.Length / 2] ^= 1; Equal(Hash(left), Hash(copy)); }),
-            ("saved without Reproducible", () => { var doc = Make("left"); doc.Form!.Flatten(); Equal(Hash(left), Hash(doc.ToArray())); }),
+            ("saved without Reproducible", () => { var doc = Make("left"); doc.Form.Flatten(); Equal(Hash(left), Hash(doc.ToArray())); }),
             ("another reason", () => Refuses(arabic.Make(), "name", "its widget is turned", arabic.Value)),
             ("another field", () => Refuses(arabic.Make(), "country", arabic.Reason!, arabic.Value)),
             ("a form that flattens", () => Refuses(Make("left"), "name", arabic.Reason!, "Ada")),

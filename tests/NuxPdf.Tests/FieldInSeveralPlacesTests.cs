@@ -27,7 +27,7 @@ public static class FieldInSeveralPlacesTests
     private static string Kids(string[] places) => string.Join(" ", places.Select((_, i) => $"{9 + i} 0 R"));
 
     private static string? Drawn(PdfDocument doc, int place) =>
-        ((PdfDictionary)doc.Form!["name"].Dictionary.GetArray("Kids")![place]).GetDict("AP")?.Get("N") is PdfStream stream ? Encoding.Latin1.GetString(stream.Decode()) : null;
+        ((PdfDictionary)doc.Form["name"].Dictionary.GetArray("Kids")![place]).GetDict("AP")?.Get("N") is PdfStream stream ? Encoding.Latin1.GetString(stream.Decode()) : null;
 
     private static IEnumerable<string> DrawnByFlatten(PdfDocument doc) =>
         doc.Pages[0].Dictionary.GetDict("Resources")!.GetDict("XObject")!.Entries.Values.Select(form => Encoding.Latin1.GetString(((PdfStream)form.Resolve()).Decode()));
@@ -37,7 +37,7 @@ public static class FieldInSeveralPlacesTests
     private static PdfDocument Set(byte[] file, string value = "Ann Lee", bool strict = false)
     {
         var doc = PdfDocument.Open(file, new PdfOpenOptions { Strict = strict });
-        doc.Form!["name"].SetValue(value);
+        doc.Form["name"].SetValue(value);
         return doc;
     }
 
@@ -63,7 +63,7 @@ public static class FieldInSeveralPlacesTests
         True(!AsksViewers(doc), "every place is drawn");
         Equal(0, doc.Warnings.Count, "warnings:");
         RoundTrip(doc);
-        doc.Form!.Flatten();
+        doc.Form.Flatten();
         Assert.Equal(any ? "Ann Lee Ann Lee Ann Lee" : "Ann Lee Ann Lee", string.Join(' ', IndependentReader.TextOf(TestOutput.Record(doc.ToArray())).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)));
     }
 
@@ -78,9 +78,9 @@ public static class FieldInSeveralPlacesTests
             Assert.Contains(" Tj", Drawn(whole, place));
             Equal(Drawn(whole, place)!, Drawn(apart, place)!, $"place {place}:");
         }
-        Equal("Rene\u0301e", apart.Form!["name"].Value!, "the value:");
+        Equal("Rene\u0301e", apart.Form["name"].Value!, "the value:");
         Equal(0, apart.Warnings.Count, "warnings:");
-        foreach (var doc in new[] { whole, apart }) doc.Form!.Flatten();
+        foreach (var doc in new[] { whole, apart }) doc.Form.Flatten();
         Assert.Equal(DrawnByFlatten(whole), DrawnByFlatten(apart));
     }
 
@@ -99,7 +99,7 @@ public static class FieldInSeveralPlacesTests
     public static void FlattenDrawsEachPlaceWithItsOwnLook()
     {
         var doc = PdfDocument.Open(File("", "/V (Ann Lee) /Q 2", Red, "/DA (/Helv 9 Tf 0 g)"));
-        doc.Form!.Flatten();
+        doc.Form.Flatten();
         var looks = DrawnByFlatten(doc).Select(Look).Order(StringComparer.Ordinal).ToList();
         Equal("/Helv 24 Tf 1 0 0 rg at 135.3 | /Helv 9 Tf 0 g at 324.475", string.Join(" | ", looks), "the drawings:");
         RoundTrip(doc);
@@ -112,7 +112,7 @@ public static class FieldInSeveralPlacesTests
         foreach (int flags in new[] { 0, 1 << 17 })
         {
             var doc = PdfDocument.Open(File("/DA (/Helv 11 Tf 0 g)", $"/FT /Ch /Ff {flags} /Opt [(One) (Two)] /V (Two)", Red, ""));
-            doc.Form!.Flatten();
+            doc.Form.Flatten();
             string all = string.Join('\n', DrawnByFlatten(doc));
             Assert.Contains("/Helv 24 Tf 1 0 0 rg", all);
             Assert.Contains("/Helv 11 Tf 0 g", all);
@@ -141,15 +141,15 @@ public static class FieldInSeveralPlacesTests
             Equal(null, Drawn(doc, 1), own + ", the other:");
             True(AsksViewers(doc), own + ": it is left to the viewer");
             Equal(PdfWarningKind.FieldNotDrawn, Assert.Single(doc.Warnings).Kind, own + ", the warning:");
-            string refusal = Assert.Throws<PdfNotSupportedException>(() => doc.Form!.Flatten()).Message;
+            string refusal = Assert.Throws<PdfNotSupportedException>(() => doc.Form.Flatten()).Message;
             // The same words as for a field that has this look of its own.
-            Equal(Assert.Throws<PdfNotSupportedException>(() => Set(File("", $"/DA ({own})", "")).Form!.Flatten()).Message, refusal, own + ", the refusal:");
+            Equal(Assert.Throws<PdfNotSupportedException>(() => Set(File("", $"/DA ({own})", "")).Form.Flatten()).Message, refusal, own + ", the refusal:");
         }
         // A font of text whose encoding is not known: that place is drawn in the built-in font for it (NUXPDF-141).
         var stand = Set(File("/DA (/Helv 11 Tf 0 g)", "", "", "/DA (/Sub 9 Tf 1 0 0 rg)"));
         Assert.Contains("1 0 0 rg /NuxF 9 Tf", Drawn(stand, 1) ?? "nothing was drawn");
         True(!AsksViewers(stand), "nothing is left to the viewer");
-        stand.Form!.Flatten();
+        stand.Form.Flatten();
         string all = string.Join('\n', DrawnByFlatten(stand));
         Assert.Contains("1 0 0 rg /NuxF 9 Tf", all);
         Assert.Contains("/Helv 11 Tf 0 g", all);
@@ -167,8 +167,8 @@ public static class FieldInSeveralPlacesTests
         Equal(null, Drawn(doc, 1), "the one that has:");
 
         var strict = PdfDocument.Open(file, new PdfOpenOptions { Strict = true });
-        Assert.Throws<PdfFormatException>(() => strict.Form!["name"].SetValue("Ann Lee"));
-        Equal("old", strict.Form!["name"].Value, "the value after the refusal:");
+        Assert.Throws<PdfFormatException>(() => strict.Form["name"].SetValue("Ann Lee"));
+        Equal("old", strict.Form["name"].Value, "the value after the refusal:");
         Equal(null, Drawn(strict, 0), "nothing was drawn:");
     }
 

@@ -67,12 +67,12 @@ public static class FilledLockedFormTests
     {
         var doc = PdfDocument.Open(Locked());
         string text = "Ada Lovelace, Countess of Lovelace, London";
-        doc.Form!["name"].SetValue(text);
+        doc.Form["name"].SetValue(text);
         Equal(1, doc.Warnings.Count(warning => warning.Kind == PdfWarningKind.FieldValueCut), "warnings of the long value:");
-        Equal(text, PdfDocument.Open(doc.ToArray()).Form!["name"].Value, "saved with the long value:");
+        Equal(text, PdfDocument.Open(doc.ToArray()).Form["name"].Value, "saved with the long value:");
         doc.Form["name"].SetValue("Ada Lovelace");
         Equal(0, doc.Warnings.Count(warning => warning.Kind == PdfWarningKind.FieldValueCut), "warnings of the short value:");
-        Equal("Ada Lovelace", PdfDocument.Open(doc.ToArray()).Form!["name"].Value, "saved with the short value:");
+        Equal("Ada Lovelace", PdfDocument.Open(doc.ToArray()).Form["name"].Value, "saved with the short value:");
     }
 
     /// <summary>Nor is that of a value the form does not allow (NUXPDF-158), and to read what it allows changes nothing.</summary>
@@ -81,13 +81,13 @@ public static class FilledLockedFormTests
     {
         var doc = PdfDocument.Open(Locked(form: new Form(Name: " /MaxLen 12")));
         int Warned() => doc.Warnings.Count(warning => warning.Kind == PdfWarningKind.FieldValueNotAllowed);
-        Equal("red|green", string.Join("|", doc.Form!["colour"].Options));
+        Equal("red|green", string.Join("|", doc.Form["colour"].Options));
         Equal(12, doc.Form["name"].MaxLength);
-        Equal("as published", PdfDocument.Open(doc.ToArray()).Form!["name"].Value, "saved after reading:");
+        Equal("as published", PdfDocument.Open(doc.ToArray()).Form["name"].Value, "saved after reading:");
         doc.Form["colour"].SetValue("blue");
         doc.Form["name"].SetValue("Ada Lovelace, Countess");
         Equal(2, Warned(), "warnings:");
-        Equal("blue", PdfDocument.Open(doc.ToArray()).Form!["colour"].Value, "saved with the values:");
+        Equal("blue", PdfDocument.Open(doc.ToArray()).Form["colour"].Value, "saved with the values:");
         doc.Form["colour"].SetValue("green");
         doc.Form["name"].SetValue("Ada Lovelace");
         Equal(0, Warned(), "warnings of allowed values:");
@@ -113,16 +113,16 @@ public static class FilledLockedFormTests
         var form = new Form(Objects: [text => $"<</FT /Ch /Ff 131072 /T {text("land")} /Opt [{text("a")} 14 0 R 19 0 R] /Type /Annot /Subtype /Widget /Rect [20 5 120 21] /P 3 0 R /F 4>>",
             text => RawPdf.Stream("/Filter /FlateDecode", Convert.FromHexString(text(Encoding.Latin1.GetString(whole[..(whole.Length / 2)])).Trim('<', '>')))]);
         var doc = PdfDocument.Open(Locked(form: form));
-        Equal("a", string.Join("|", doc.Form!["land"].Options));
+        Equal("a", string.Join("|", doc.Form["land"].Options));
         doc.Form[set].SetValue(value);
-        Equal(value, PdfDocument.Open(doc.ToArray()).Form![set].Value, "saved:");
+        Equal(value, PdfDocument.Open(doc.ToArray()).Form[set].Value, "saved:");
         Equal(0, doc.Warnings.Count(warning => warning.Kind != PdfWarningKind.MetadataNotUpdated), "warnings: " + string.Join(" ", doc.Warnings));
     }
 
     /// <summary>Sets one field of each kind, as a person filling in the form would.</summary>
     private static PdfDocument Filled(PdfDocument doc)
     {
-        var form = doc.Form!;
+        var form = doc.Form;
         form["name"].SetValue("Ada Lovelace");
         form["agree"].SetChecked(true);
         form["pick"].SetValue("B");
@@ -132,7 +132,7 @@ public static class FilledLockedFormTests
 
     private static void AssertFilled(PdfDocument doc, string what)
     {
-        var form = doc.Form!;
+        var form = doc.Form;
         Equal("Ada Lovelace", form["name"].Value, what + ": the text field");
         True(form["agree"].IsChecked, what + ": the check box");
         Equal("B", form["pick"].Value, what + ": the radio group");
@@ -233,11 +233,11 @@ public static class FilledLockedFormTests
             doc.Save(path);
             AssertFilled(PdfDocument.Open(path), "Save(path), the third save");
             // A field set between two saves, and one set back to what the file had.
-            doc.Form!["name"].SetValue("Grace Hopper");
+            doc.Form["name"].SetValue("Grace Hopper");
             doc.Form["agree"].SetChecked(false);
             await doc.SaveAsync(path, TestContext.Current.CancellationToken);
             var again = PdfDocument.Open(TestOutput.Record(File.ReadAllBytes(path), Owner), new PdfOpenOptions { Strict = true });
-            Equal("Grace Hopper", again.Form!["name"].Value, "the field that was set after a save");
+            Equal("Grace Hopper", again.Form["name"].Value, "the field that was set after a save");
             False(again.Form["agree"].IsChecked, "the box that was cleared after a save");
             Assert.Empty(again.Warnings);
         }
@@ -245,8 +245,8 @@ public static class FilledLockedFormTests
 
         // What was saved can be filled in and saved again, as the original can: it is a file of the same kind.
         var second = PdfDocument.Open(stream.ToArray());
-        second.Form!["name"].SetValue("Again");
-        Equal("Again", PdfDocument.Open(TestOutput.Record(second.ToArray(), Owner)).Form!["name"].Value, "a saved file, filled in again");
+        second.Form["name"].SetValue("Again");
+        Equal("Again", PdfDocument.Open(TestOutput.Record(second.ToArray(), Owner)).Form["name"].Value, "a saved file, filled in again");
     }
 
     [Fact]
@@ -255,7 +255,7 @@ public static class FilledLockedFormTests
         {
             var doc = PdfDocument.Open(Locked());
             // Nothing was set: the copy is the file.
-            Equal("as published", PdfDocument.Open(doc.ToArray()).Form!["name"].Value, "a document nothing was done to");
+            Equal("as published", PdfDocument.Open(doc.ToArray()).Form["name"].Value, "a document nothing was done to");
             _ = doc.Catalog.GetDict("AcroForm");
             _ = doc.Trailer.GetDict("Info");
             _ = doc.Outline.Items.Count;
@@ -263,7 +263,7 @@ public static class FilledLockedFormTests
             _ = doc.Language;
             _ = doc.Warnings.Count;
             foreach (var page in doc.Pages) _ = (page.Width, page.Height, page.Rotation, page.Dictionary.GetArray("Annots")!.Count);
-            foreach (var field in doc.Form!.Fields) _ = (field.Name, field.Type, field.Value, field.States, field.IsReadOnly, field.Dictionary.Get("AP"));
+            foreach (var field in doc.Form.Fields) _ = (field.Name, field.Type, field.Value, field.States, field.IsReadOnly, field.Dictionary.Get("AP"));
             Assert.Throws<ArgumentException>(() => doc.Form["pick"].SetValue("no such button"));
             Assert.Throws<InvalidOperationException>(() => doc.Form["sign"].SetValue("me"));
             Assert.Throws<InvalidOperationException>(() => doc.Form["name"].SetChecked(true));
@@ -337,7 +337,7 @@ public static class FilledLockedFormTests
     {
         ["drawing on a page"] = (doc => doc.Pages[0].Graphics.DrawString("Stamped", Arimo, PdfColor.Black, 20, 20), "page 1"),
         ["drawing under a page"] = (doc => { using var g = doc.Pages[0].CreateGraphics(PdfContentLayer.Under); g.DrawRectangle(null, PdfColor.Black, 0, 0, 9, 9); }, "page 1"),
-        ["flattening the form"] = (doc => doc.Form!.Flatten(), "the document catalog"),
+        ["flattening the form"] = (doc => doc.Form.Flatten(), "the document catalog"),
         ["adding a page"] = (doc => doc.AddPage(), "the list of the pages"),
         ["removing a page"] = (doc => { doc.AddPage(); doc.RemovePage(0); }, "something other than the values"),
         ["moving a page"] = (doc => { doc.AddPage(); doc.MovePage(1, 0); }, "something other than the values"),
@@ -352,27 +352,27 @@ public static class FilledLockedFormTests
         ["another protection"] = (doc => doc.Security.Encrypt("", "mine"), "Security.Encrypt was called"),
         ["no protection"] = (doc => doc.Security.RemoveEncryption(), "Security.RemoveEncryption was called"),
         ["the same bytes on every save"] = (doc => doc.Reproducible = true, "its protection cannot be taken off"),
-        ["a read-only field"] = (doc => doc.Form!["fixed"].SetValue("mine"), "the field 'fixed' was set, and the file marks it as read-only"),
-        ["a read-only field that is said not to be one"] = (doc => { doc.Form!["fixed"].Dictionary.Remove("Ff"); doc.Form["fixed"].SetValue("mine"); }, "the field 'fixed' was set, and the file marks it as read-only"),
+        ["a read-only field"] = (doc => doc.Form["fixed"].SetValue("mine"), "the field 'fixed' was set, and the file marks it as read-only"),
+        ["a read-only field that is said not to be one"] = (doc => { doc.Form["fixed"].Dictionary.Remove("Ff"); doc.Form["fixed"].SetValue("mine"); }, "the field 'fixed' was set, and the file marks it as read-only"),
         // Through the objects, which are public: nothing has to tell the document that they were changed.
         ["an entry of the catalog"] = (doc => doc.Catalog.Set("PageLayout", "TwoColumnLeft"), "the document catalog (object|/PageLayout"),
         ["a value in the trailer"] = (doc => doc.Trailer["Kept"] = new PdfNumber(1), "The trailer of the document differs"),
         ["an attachment"] = (doc => doc.Catalog["Names"] = new PdfDictionary { ["EmbeddedFiles"] = new PdfDictionary { ["Names"] = new PdfArray() } }, "the document catalog (object|/Names"),
         ["an entry of the trailer"] = (doc => doc.Trailer["Info"] = new PdfRef(new PdfDictionary()), "something other than the values"),
         ["the document information itself"] = (doc => doc.Trailer.GetDict("Info")!.SetText("Author", "Me"), "the document information (object|/Author"),
-        ["a value set in the dictionary"] = (doc => doc.Form!["fixed"].Dictionary.SetText("V", "mine"), "the form field or widget 'fixed' (object|/V differs"),
-        ["a default value"] = (doc => doc.Form!["name"].Dictionary.SetText("DV", "mine"), "'name' (object"),
-        ["the rectangle of a field"] = (doc => doc.Form!["name"].Dictionary["Rect"] = new PdfArray(new PdfObject[] { new PdfNumber(0L), new PdfNumber(0L), new PdfNumber(300L), new PdfNumber(200L) }), "/Rect differs"),
-        ["the drawing of a box"] = (doc => ((PdfStream)doc.Form!["agree"].Dictionary.GetDict("AP")!.GetDict("N")!.Get("Yes")!).RawData = "0 0 300 200 re f"u8.ToArray(), "its data differs"),
-        ["a drawing of its own for a field"] = (doc => doc.Form!["fixed"].Dictionary["AP"] = new PdfDictionary { ["N"] = new PdfRef(PdfStream.Create("0 0 300 200 re f"u8.ToArray(), compress: false, new PdfDictionary())) }, "'fixed' (object|/AP differs"),
-        ["a field made read-only"] = (doc => doc.Form!["name"].Dictionary.Set("Ff", 1L), "/Ff differs"),
+        ["a value set in the dictionary"] = (doc => doc.Form["fixed"].Dictionary.SetText("V", "mine"), "the form field or widget 'fixed' (object|/V differs"),
+        ["a default value"] = (doc => doc.Form["name"].Dictionary.SetText("DV", "mine"), "'name' (object"),
+        ["the rectangle of a field"] = (doc => doc.Form["name"].Dictionary["Rect"] = new PdfArray(new PdfObject[] { new PdfNumber(0L), new PdfNumber(0L), new PdfNumber(300L), new PdfNumber(200L) }), "/Rect differs"),
+        ["the drawing of a box"] = (doc => ((PdfStream)doc.Form["agree"].Dictionary.GetDict("AP")!.GetDict("N")!.Get("Yes")!).RawData = "0 0 300 200 re f"u8.ToArray(), "its data differs"),
+        ["a drawing of its own for a field"] = (doc => doc.Form["fixed"].Dictionary["AP"] = new PdfDictionary { ["N"] = new PdfRef(PdfStream.Create("0 0 300 200 re f"u8.ToArray(), compress: false, new PdfDictionary())) }, "'fixed' (object|/AP differs"),
+        ["a field made read-only"] = (doc => doc.Form["name"].Dictionary.Set("Ff", 1L), "/Ff differs"),
         ["a field more in the form"] = (doc => doc.Catalog.GetDict("AcroForm")!.GetArray("Fields")!.Add(new PdfRef(new PdfDictionary { ["FT"] = new PdfName("Tx"), ["T"] = PdfString.FromText("more") })), "/AcroForm differs"),
         ["a note on the page"] = (doc => doc.Pages[0].Dictionary.GetArray("Annots")!.Add(new PdfRef(new PdfDictionary { ["Subtype"] = new PdfName("Text") })), "page 1 (object|/Annots"),
         ["the content of a page"] = (doc => ((PdfStream)doc.Pages[0].Dictionary.Get("Contents")!).RawData = "0 0 300 200 re f"u8.ToArray(), "the content of page 1"),
         ["what a reference leads to"] = (doc => ((PdfRef)doc.Pages[0].Dictionary["Contents"]!).Value = PdfStream.Create("0 0 300 200 re f"u8.ToArray(), compress: false, new PdfDictionary()), "the content of page 1"),
         ["the font of the page"] = (doc => doc.Pages[0].Dictionary.GetDict("Resources")!.GetDict("Font")!.GetDict("F1")!.Set("BaseFont", "Courier"), "/BaseFont differs"),
         ["the metadata"] = (doc => doc.Catalog.Remove("Metadata"), "the document catalog (object|/Metadata"),
-        ["a button more before the group is set"] = (doc => { ((PdfDictionary)doc.Form!["pick"].Dictionary.GetArray("Kids")![0]!).GetDict("AP")!.GetDict("N")!["C"] = new PdfRef(PdfStream.Create("0 0 300 200 re f"u8.ToArray(), compress: false, new PdfDictionary())); doc.Form["pick"].SetValue("C"); }, "setting its fields again on the file as it was opened failed"),
+        ["a button more before the group is set"] = (doc => { ((PdfDictionary)doc.Form["pick"].Dictionary.GetArray("Kids")![0]!).GetDict("AP")!.GetDict("N")!["C"] = new PdfRef(PdfStream.Create("0 0 300 200 re f"u8.ToArray(), compress: false, new PdfDictionary())); doc.Form["pick"].SetValue("C"); }, "setting its fields again on the file as it was opened failed"),
     };
 
     public static TheoryData<string> OtherChanges => [.. Others.Keys];
@@ -391,7 +391,7 @@ public static class FilledLockedFormTests
                 var doc = PdfDocument.Open(Locked(kind));
                 if (when == 2) Filled(doc);
                 Others[change].Change(doc);
-                if (when == 1 && doc.Form is { Fields.Count: > 0 }) Filled(doc);
+                if (when == 1 && doc.Form.Fields.Count > 0) Filled(doc);
                 Refusal(type, doc, Others[change].Says.Split('|'));
                 // Once refused, always: nothing that a save does makes the change go away.
                 Refusal(type, doc, Others[change].Says.Split('|'));
@@ -462,11 +462,11 @@ public static class FilledLockedFormTests
     public static void AStateThatOnlyAChangedBoxHasIsAnotherChange()
     {
         var doc = PdfDocument.Open(Locked(form: new Form(Objects: [text => $"<</FT /Btn /T {text("agree")} /V /Off /AS /Off /Type /Annot /Subtype /Widget /Rect [140 125 156 141] /P 3 0 R /F 4 /AP <</N <</On 14 0 R /Off 15 0 R>>>>>>"])));
-        Assert.Throws<PdfNotSupportedException>(() => doc.Form!["agree"].SetValue("Yes"));
+        Assert.Throws<PdfNotSupportedException>(() => doc.Form["agree"].SetValue("Yes"));
         var second = (PdfDictionary)doc.Catalog.GetDict("AcroForm")!.GetArray("Fields")!.Items[6].Resolve();
         var states = second.GetDict("AP")!.GetDict("N")!;
         states["Yes"] = states.Get("On")!;
-        doc.Form!["agree"].SetValue("Yes");
+        doc.Form["agree"].SetValue("Yes");
         Refusal(doc, Allowed, "setting its fields again on the file as it was opened failed", "cannot be set to the state 'Yes'");
     }
 
@@ -484,7 +484,7 @@ public static class FilledLockedFormTests
         const string InTheForm = "/Fields [8 0 R 9 0 R 10 0 R 13 0 R 16 0 R 17 0 R ]";
         True(listed.Contains(InTheForm) && listed.Contains("/Annots [8 0 R 9 0 R 11 0 R 12 0 R 13 0 R 16 0 R 17 0 R ]"), "the test file lists the signature field in the form and on the page");
         var onThePageOnly = PdfDocument.Open(Encoding.Latin1.GetBytes(listed.Replace(InTheForm, "/Fields [8 0 R 9 0 R 10 0 R 13 0 R 16 0 R" + new string(' ', 8) + "]")));
-        Assert.Null(onThePageOnly.Form!.FindField("sign"));
+        Assert.Null(onThePageOnly.Form.FindField("sign"));
         Refusal(Filled(onThePageOnly), "the file is signed");
     }
 
@@ -506,8 +506,8 @@ public static class FilledLockedFormTests
         False(back.Catalog.ContainsKey("Perms"), kind + ": /Perms in the copy");
         False(back.Security.HasOwnerAccess, kind + ": owner access to the copy");
         // A second save, and a document that was only read.
-        doc.Form!["name"].SetValue("Grace Hopper");
-        Equal("Grace Hopper", PdfDocument.Open(doc.ToArray()).Form!["name"].Value, kind + ": the value of a second save");
+        doc.Form["name"].SetValue("Grace Hopper");
+        Equal("Grace Hopper", PdfDocument.Open(doc.ToArray()).Form["name"].Value, kind + ": the value of a second save");
         Assert.Single(doc.Warnings);
         False(PdfDocument.Open(PdfDocument.Open(rights).ToArray()).Catalog.ContainsKey("Perms"), kind + ": /Perms in a copy of a document that was only read");
 
@@ -619,25 +619,25 @@ public static class FilledLockedFormTests
         byte[] first = TestOutput.Record(doc.ToArray(), Owner);
         Assert.Empty(doc.Warnings);
         AssertFilled(PdfDocument.Open(first, new PdfOpenOptions { Strict = true }), kind + ", the first save");
-        doc.Form!["name"].SetValue("Grace Hopper");
+        doc.Form["name"].SetValue("Grace Hopper");
         byte[] second = TestOutput.Record(doc.ToArray(), Owner);
-        Equal("Grace Hopper", PdfDocument.Open(second, new PdfOpenOptions { Strict = true }).Form!["name"].Value, kind + ": the value of the second save");
+        Equal("Grace Hopper", PdfDocument.Open(second, new PdfOpenOptions { Strict = true }).Form["name"].Value, kind + ": the value of the second save");
         byte[] third = TestOutput.Record(doc.ToArray(), Owner);
-        Equal("Grace Hopper", PdfDocument.Open(third).Form!["name"].Value, kind + ": the value of a third save with nothing set between");
+        Equal("Grace Hopper", PdfDocument.Open(third).Form["name"].Value, kind + ": the value of a third save with nothing set between");
 
         // Refused, the change taken back, and saved: a refused save leaves nothing behind that stands in the way.
         var refused = Filled(Opened());
         refused.Language = "en";
         Refusal(refused, "the document catalog");
         refused.Catalog.Remove("Lang");
-        refused.Form!["name"].SetValue("Ada Lovelace");
+        refused.Form["name"].SetValue("Ada Lovelace");
         AssertFilled(PdfDocument.Open(TestOutput.Record(refused.ToArray(), Owner)), kind + ", after a refusal and the change taken back");
         refused.Form["agree"].SetChecked(false);
-        False(PdfDocument.Open(refused.ToArray()).Form!["agree"].IsChecked, kind + ": a box emptied after that");
+        False(PdfDocument.Open(refused.ToArray()).Form["agree"].IsChecked, kind + ": a box emptied after that");
 
         // The same entries in another order are another file, and the message does not call it other data.
         var turned = Filled(Opened());
-        var drawing = Assert.IsType<PdfStream>(turned.Form!["agree"].Dictionary.GetDict("AP")!.GetDict("N")!.Get("Yes")!.Resolve());
+        var drawing = Assert.IsType<PdfStream>(turned.Form["agree"].Dictionary.GetDict("AP")!.GetDict("N")!.Get("Yes")!.Resolve());
         var entries = drawing.Dictionary.Entries.ToList();
         True(entries.Count > 2, "the drawing of the box has more than one entry");
         drawing.Dictionary.Entries.Clear();
@@ -657,11 +657,11 @@ public static class FilledLockedFormTests
         byte[] first = doc.ToArray();
         Equal(1, asked, "how often the first save asked for the time");
         Equal(start, PdfDocument.Open(first).Info.ModificationDate, "the time of the first save");
-        doc.Form!["name"].SetValue("Grace Hopper");
+        doc.Form["name"].SetValue("Grace Hopper");
         byte[] second = doc.ToArray();
         Equal(2, asked, "how often two saves asked for the time");
         Equal(start.AddDays(1), PdfDocument.Open(second).Info.ModificationDate, "the time of the second save");
-        Equal("Grace Hopper", PdfDocument.Open(second).Form!["name"].Value, "the value of the second save");
+        Equal("Grace Hopper", PdfDocument.Open(second).Form["name"].Value, "the value of the second save");
     }
 
     [Theory]
@@ -676,8 +676,8 @@ public static class FilledLockedFormTests
         Refusal(doc, "the field 'name' was set, and the file marks it as read-only");
         // Left alone, the rest of the form is saved.
         var rest = PdfDocument.Open(Locked(form: form));
-        rest.Form!["agree"].SetChecked(true);
-        True(PdfDocument.Open(TestOutput.Record(rest.ToArray(), Owner)).Form!["agree"].IsChecked, "the box of a form whose read-only field was left alone");
+        rest.Form["agree"].SetChecked(true);
+        True(PdfDocument.Open(TestOutput.Record(rest.ToArray(), Owner)).Form["agree"].IsChecked, "the box of a form whose read-only field was left alone");
     }
 
     [Fact]
@@ -739,7 +739,7 @@ public static class FilledLockedFormTests
         // Only what would be written counts. A value put into the dictionary, a drawing of the program's own and a state
         // changed by hand are gone once the field is set: the document is then the file with its fields set.
         var doc = PdfDocument.Open(Locked());
-        doc.Form!["name"].Dictionary.SetText("V", "mine");
+        doc.Form["name"].Dictionary.SetText("V", "mine");
         doc.Form["name"].Dictionary["AP"] = new PdfDictionary { ["N"] = new PdfRef(PdfStream.Create("0 0 300 200 re f"u8.ToArray(), compress: false, new PdfDictionary())) };
         doc.Form["agree"].Dictionary.Set("AS", "Yes");
         Refusal(doc, "'name' (object");

@@ -71,7 +71,7 @@ internal sealed class NewFields(PdfDocument doc)
     {
         string shown = PdfForm.Cut(field.Name);
         if (field.Fault() is { } fault) throw new InvalidOperationException($"The form field \"{shown}\" {fault}");
-        var there = doc.Form;
+        var there = doc.OwnForm;
         var known = there?.FindField(field.Name);
         var made = known is null ? null : _made.GetValueOrDefault(known.Dict);
         // A button that went with a removed page leaves its value free. The buttons that are left are asked only where that can be.
@@ -212,7 +212,7 @@ internal sealed class NewFields(PdfDocument doc)
         var unshown = new List<(string, string?)>();
         foreach (var made in _unfinished)
         {
-            var field = doc.Form!.FindField(made.First.Name)!;
+            var field = doc.OwnForm!.FindField(made.First.Name)!;
             var dict = made.Dict;
             long flags = (made.ReadOnly ? 1 : 0) | (made.Required ? 2 : 0) | made.First switch
             {
@@ -285,7 +285,7 @@ internal sealed class NewFields(PdfDocument doc)
     // ---- fonts ----------------------------------------------------------------------------------------
 
     /// <summary>The fonts of the form, as an object of their own: the drawings of the fields have them in common.</summary>
-    private static PdfDictionary FontsOf(PdfForm form)
+    private static PdfDictionary FontsOf(FormAsRead form)
     {
         var resources = form.Dictionary.GetOrCreateDict("DR");
         var fonts = resources.GetOrCreateDict("Font");
@@ -315,7 +315,7 @@ internal sealed class NewFields(PdfDocument doc)
     }
 
     /// <summary>The name that the font has in the form, which it is given where it has none. A form of a file can have the name for a font of its own.</summary>
-    private string NameOf((PdfFontFace Face, string Name, PdfRef Font) font, PdfForm form)
+    private string NameOf((PdfFontFace Face, string Name, PdfRef Font) font, FormAsRead form)
     {
         var fonts = FontsOf(form);
         string name = font.Name;

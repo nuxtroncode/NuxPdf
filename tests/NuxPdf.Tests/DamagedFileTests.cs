@@ -778,7 +778,7 @@ public static partial class DamagedFileTests
         {
             var doc = PdfDocument.Open(file, options);
             True(doc.Security.WasEncrypted && doc.Security.HasOwnerAccess, "opened with the owner password");
-            Equal(3, doc.Form!.Fields.Count);
+            Equal(3, doc.Form.Fields.Count);
         }
         True(!PdfDocument.Open(new MemoryStream(file), new PdfOpenOptions { Password = "user" }).Security.HasOwnerAccess, "the user password opens it for reading");
         Throws<PdfPasswordException>(() => PdfDocument.Open(file, new PdfOpenOptions()));
@@ -942,6 +942,8 @@ public static partial class DamagedFileTests
             ["IO/PdfReader.cs"] = "catch (PdfPasswordException wrong) when (_password.Length > 0 && entry is PdfRef named && ",
             // A number of a field's appearance beyond what a reader reads: the field is left to the viewer (NUXPDF-91).
             ["Forms/PdfForm.cs"] = "catch (NumberBeyondTheLimit)",
+            // Reads no file's data: a number of a program that page content cannot hold. What was written of the call is taken back, and it is thrown on (NUXPDF-283).
+            ["Graphics/PdfGraphics.Marks.cs"] = "catch (ArgumentOutOfRangeException)",
             // Of two types that have no other in common, and only the refusals: the exception that Importer.Enter
             // threw for what is nested too deep, and that of a source in strict mode (NUXPDF-113).
             // The refusals of SetValue and SetChecked, repeated on the file as it was opened: they tell that something

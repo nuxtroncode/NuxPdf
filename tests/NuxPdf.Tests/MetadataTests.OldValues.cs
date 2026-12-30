@@ -593,7 +593,7 @@ public static partial class MetadataTests
     public static void AnXfaFormThatWasTakenOutHasNoOldValues()
     {
         var doc = PdfDocument.Open(FileWithXfa(Template));
-        doc.Form!["name"].SetValue("x");
+        doc.Form["name"].SetValue("x");
         Change(doc, "Author", clear: true);
         byte[] saved = doc.ToArray();
         Equal(PdfWarningKind.XfaFormRemoved, Assert.Single(doc.Warnings).Kind);

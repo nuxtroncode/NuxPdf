@@ -679,7 +679,7 @@ public static class PlacedPageTests
     public static void AFormThatIsFlattenedIsDrawnWithItsValues()
     {
         var source = PdfDocument.Open(Asset("form.pdf"));
-        source.Form!["name"].SetValue("Ada Lovelace");
+        source.Form["name"].SetValue("Ada Lovelace");
         source.Form.Flatten();
         var target = new PdfDocument();
         target.AddPage().Graphics.DrawPage(source.Pages[0], 0, 0, 500);

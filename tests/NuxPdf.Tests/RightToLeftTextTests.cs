@@ -173,7 +173,7 @@ public static class RightToLeftTextTests
     {
         var doc = FlattenForms.Form();
         var before = doc.Warnings.ToList();
-        doc.Form!["name"].SetValue(Salam);
+        doc.Form["name"].SetValue(Salam);
         Assert.Contains("its text is in a script from right to left whose letters NuxPdf does not join (U+0633)", Assert.Throws<PdfNotSupportedException>(() => doc.Form.Flatten()).Message);
         Equal(PdfWarningKind.FieldNotDrawn, Assert.Single(doc.Warnings.Skip(before.Count)).Kind);
         Assert.DoesNotContain(doc.Warnings, w => w.Kind == PdfWarningKind.ScriptNotSupported);

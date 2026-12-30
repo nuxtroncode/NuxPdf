@@ -311,7 +311,7 @@ public static partial class AsyncTests
         var back = PdfDocument.Open(await Asynchronous(s => OpenedAndChanged().SaveAsync(s)));
         Equal("Changed", back.Info.Title);
         Equal(3, back.Pages.Count, "the two pages of form.pdf and the one added");
-        True(back.Form is { Fields.Count: > 0 }, "the form is still there");
+        True(back.Form.Fields.Count > 0, "the form is still there");
     }
 
     [Fact]

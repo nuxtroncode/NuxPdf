@@ -39,7 +39,7 @@ public static class FieldsOfRemovedPagesTests
         $"<<{Text} /T (twice) /V (of page 1) {ofPage1} /Rect [20 50 280 70]>>",
         $"<<{Text} /T (twice) /V (of page 2) /Rect [20 50 280 70]>>"]);
 
-    private static string Listed(PdfDocument doc) => string.Join(", ", (doc.Form?.Fields ?? []).Select(field => $"{field.Name}={field.Value}{(field.States.Count > 0 ? "[" + string.Join(' ', field.States) + "]" : "")}"));
+    private static string Listed(PdfDocument doc) => string.Join(", ", doc.Form.Fields.Select(field => $"{field.Name}={field.Value}{(field.States.Count > 0 ? "[" + string.Join(' ', field.States) + "]" : "")}"));
 
     private static PdfDocument Reopened(PdfDocument doc) => PdfDocument.Open(TestOutput.Record(doc.ToArray()));
 
@@ -56,7 +56,7 @@ public static class FieldsOfRemovedPagesTests
             })
             {
                 var doc = PdfDocument.Open(Form());
-                var all = readBefore ? doc.Form!.Fields : [];
+                var all = readBefore ? doc.Form.Fields : [];
                 foreach (int page in pages) doc.RemovePage(page);
                 Equal(expected, Listed(doc), "before the save:");
                 Equal(expected, Listed(Reopened(doc)), "in the file:");
@@ -71,7 +71,7 @@ public static class FieldsOfRemovedPagesTests
         foreach (int saves in new[] { 0, 1 })
         {
             var doc = PdfDocument.Open(Form());
-            var (field, name) = (doc.Form!["first"], doc.Form["person.name"]);
+            var (field, name) = (doc.Form["first"], doc.Form["person.name"]);
             doc.RemovePage(0);
             for (int i = 0; i < saves; i++) doc.ToArray();
             foreach (var one in new[] { field, name })
@@ -84,11 +84,11 @@ public static class FieldsOfRemovedPagesTests
         }
         // The last field too, whose form the save takes out, with the list of its places.
         var last = PdfDocument.Open(Form());
-        var held = last.Form!["both"];
+        var held = last.Form["both"];
         last.RemovePage(0);
         last.RemovePage(0);
         last.ToArray();
-        Equal(null, last.Form);
+        Equal(0, last.Form.Fields.Count);
         Assert.Contains("have been removed", Assert.Throws<InvalidOperationException>(() => held.SetValue("lost")).Message);
     }
 
@@ -97,7 +97,7 @@ public static class FieldsOfRemovedPagesTests
     public static void AFieldThatIsElsewhereTooIsSetThere()
     {
         var doc = PdfDocument.Open(Form());
-        var form = doc.Form!;
+        var form = doc.Form;
         var (both, twice, pick) = (form["both"], form["twice"], form["pick"]);
         doc.RemovePage(0);
         foreach (var field in new[] { both, twice }) field.SetValue("kept");
@@ -111,12 +111,12 @@ public static class FieldsOfRemovedPagesTests
         Equal("second=, both=kept, person.city=, pick=b[b], twice=kept", Listed(Reopened(doc)));
         // Of two entries of one name, what is said of the value stays with the one that is left.
         var other = PdfDocument.Open(Form());
-        other.Form!["twice"].SetValue(new string('m', 100));
+        other.Form["twice"].SetValue(new string('m', 100));
         other.RemovePage(0);
         Equal(1, other.Warnings.Count(warning => warning.Kind == PdfWarningKind.FieldValueCut), "the value is cut on page 2 too:");
         other.Form["twice"].SetValue("ok");
         Equal(0, other.Warnings.Count(warning => warning.Kind == PdfWarningKind.FieldValueCut), "and then it is not:");
-        doc.Form!.Flatten();
+        doc.Form.Flatten();
         Assert.Contains("kept", IndependentReader.TextOf(TestOutput.Record(doc.ToArray())));
     }
 
@@ -126,7 +126,7 @@ public static class FieldsOfRemovedPagesTests
     {
         var doc = PdfDocument.Open(Form());
         string cut = new('m', 100);
-        doc.Form!["first"].SetValue(cut);
+        doc.Form["first"].SetValue(cut);
         doc.Form["second"].SetValue(cut);
         doc.Form["person.name"].SetValue("山田");
         doc.Form["person.name"].Dictionary.Set("MaxLen", 1);
@@ -140,7 +140,7 @@ public static class FieldsOfRemovedPagesTests
 
         // Also where the form is to be read anew after an import. What the import brought may ask viewers too, so that stays.
         doc = PdfDocument.Open(Form());
-        doc.Form!["first"].SetValue("山田");
+        doc.Form["first"].SetValue("山田");
         doc.ImportPages(PdfDocument.Open(Form()), 1, 1);
         doc.RemovePage(0);
         Equal(0, Kinds().Length);
@@ -172,15 +172,15 @@ public static class FieldsOfRemovedPagesTests
         fields.Add(((PdfDictionary)fields[3].Resolve()).GetArray("Kids")!.Items[1]);
         doc.Pages[0].Dictionary.GetArray("Annots")!.Items.Add(fields[3]);
         doc.RemovePage(0);
-        Equal(5, doc.Form!.Fields.Count);
-        Equal(5, PdfDocument.Open(doc.ToArray()).Form!.Fields.Count);
+        Equal(5, doc.Form.Fields.Count);
+        Equal(5, PdfDocument.Open(doc.ToArray()).Form.Fields.Count);
 
         doc = PdfDocument.Open(Form());
         doc.Pages[0].Dictionary.GetArray("Annots")!.Items.RemoveAt(0);
-        doc.Form!["first"].Dictionary["P"] = doc.Pages[0].Dictionary;
+        doc.Form["first"].Dictionary["P"] = doc.Pages[0].Dictionary;
         doc.RemovePage(0);
         Equal(null, doc.Form.FindField("first"));
-        Equal(null, Reopened(doc).Form!.FindField("first"));
+        Equal(null, Reopened(doc).Form.FindField("first"));
     }
 
     /// <summary>The order of calculation keeps what stays, an XFA form is taken out by the save, and a call that is refused takes nothing out.</summary>
@@ -188,7 +188,7 @@ public static class FieldsOfRemovedPagesTests
     public static void TheRestOfTheFormIsLeftToTheSave()
     {
         var doc = PdfDocument.Open(Form("/CO [10 0 R 11 0 R] /XFA 6 0 R"));
-        var field = doc.Form!["first"];
+        var field = doc.Form["first"];
         doc.RemovePage(0);
         Assert.Throws<InvalidOperationException>(() => field.SetValue("lost"));
         True(doc.Catalog.GetDict("AcroForm")!.ContainsKey("XFA"), "a refused call leaves the XFA form");
@@ -200,9 +200,9 @@ public static class FieldsOfRemovedPagesTests
         doc = PdfDocument.Open(Form("/XFA 6 0 R"));
         doc.RemovePage(0);
         doc.RemovePage(0);
-        Equal(0, doc.Form!.Fields.Count);
+        Equal(0, doc.Form.Fields.Count);
         doc.Form.Flatten();
-        Equal(null, doc.Form);
+        Equal(0, doc.Form.Fields.Count);
     }
 
     /// <summary>A page that comes again with an import brings fields of its own. One that is held from before is set while the document has it.</summary>
@@ -210,16 +210,16 @@ public static class FieldsOfRemovedPagesTests
     public static void APageThatIsImportedAgainBringsItsOwnFields()
     {
         var doc = PdfDocument.Open(Form());
-        var (first, second) = (doc.Form!["first"], doc.Form["second"]);
+        var (first, second) = (doc.Form["first"], doc.Form["second"]);
         doc.RemovePage(0);
         doc.ImportPages(PdfDocument.Open(Form()), 0, 1);
         Assert.Contains("have been removed", Assert.Throws<InvalidOperationException>(() => first.SetValue("lost")).Message);
         second.SetValue("kept");
         Equal(Listed(doc), Listed(Reopened(doc)));
-        Equal("kept", doc.Form!["second"].Value);
+        Equal("kept", doc.Form["second"].Value);
         // The name was taken until the save, so the one that came has a number after it.
         doc.Form["first_2"].SetValue("came");
-        Equal("came", Reopened(doc).Form!["first_2"].Value);
+        Equal("came", Reopened(doc).Form["first_2"].Value);
         doc.Form.Flatten();
         Assert.Contains("no longer part of the document", Assert.Throws<InvalidOperationException>(() => second.SetValue("lost")).Message);
     }
@@ -231,9 +231,9 @@ public static class FieldsOfRemovedPagesTests
         var made = PdfDocument.Open(Form());
         made.Security.Encrypt("", "owner", PdfPermissions.FillForms);
         var doc = PdfDocument.Open(made.ToArray());
-        var field = doc.Form!["first"];
+        var field = doc.Form["first"];
         doc.Form["second"].SetValue("ok");
-        Equal("ok", PdfDocument.Open(doc.ToArray()).Form!["second"].Value);
+        Equal("ok", PdfDocument.Open(doc.ToArray()).Form["second"].Value);
         doc.RemovePage(0);
         Assert.Throws<InvalidOperationException>(() => field.SetValue("lost"));
         doc.Form["second"].SetValue("again");
@@ -299,7 +299,7 @@ public static class FieldsOfRemovedPagesTests
             var doc = PdfDocument.Open(RawPdf.Build("/Root 1 0 R", [.. objects]));
             // Beside it one whose fields are all gone through after each page, as they are once a dictionary was handed out.
             var whole = PdfDocument.Open(RawPdf.Build("/Root 1 0 R", [.. objects]));
-            var (held, heldOfWhole) = (doc.Form!.Fields, whole.Form!.Fields);
+            var (held, heldOfWhole) = (doc.Form.Fields, whole.Form.Fields);
             whole.HandedOut = true;
             for (int i = 0; i < held.Count; i++)
                 if (random.Next(3) == 0)
@@ -317,11 +317,11 @@ public static class FieldsOfRemovedPagesTests
                 }
                 int asks = random.Next(4);
                 if (asks == 0) continue;
-                foreach (var one in new[] { doc, whole }) _ = asks == 1 ? one.Form?.Fields.Count : one.Warnings.Count;
+                foreach (var one in new[] { doc, whole }) _ = asks == 1 ? one.Form.Fields.Count : one.Warnings.Count;
                 Equal(All(whole, heldOfWhole, asks < 3), All(doc, held, asks < 3), $"seed {seed}, {doc.Pages.Count} pages left:");
             }
             string listed = Listed(doc);
-            went += before - (doc.Form?.Fields.Count ?? 0);
+            went += before - doc.Form.Fields.Count;
             Equal(Listed(whole), listed, $"seed {seed}, both ways:");
             True(!doc.HandedOut, "the fields of the removed pages alone are to be looked at");
             (looked, lookedWhole) = (looked + doc.FieldsLookedAt, lookedWhole + whole.FieldsLookedAt);
@@ -335,8 +335,8 @@ public static class FieldsOfRemovedPagesTests
 
         // The fields that were held from the start, those that are listed, and what is said of them.
         static string All(PdfDocument doc, IReadOnlyList<PdfFormField> held, bool names) => string.Join('\n', held.Select(field => $"{field.Name}={field.Value} {field.Dict.GetText("V")} {field.Type} {field.MaxLength}")
-            .Append(string.Join(' ', (doc.Form?.Fields ?? []).Select(field => held.ToList().IndexOf(field))))
-            .Append(names ? string.Join(' ', held.Select(field => doc.Form?.FindField(field.Name) is { } first ? held.ToList().IndexOf(first) : -2)) : "").Concat(doc.Warnings.Select(warning => warning.Message)));
+            .Append(string.Join(' ', doc.Form.Fields.Select(field => held.ToList().IndexOf(field))))
+            .Append(names ? string.Join(' ', held.Select(field => doc.Form.FindField(field.Name) is { } first ? held.ToList().IndexOf(first) : -2)) : "").Concat(doc.Warnings.Select(warning => warning.Message)));
     }
 
     /// <summary>What a removed page costs follows its own fields, and not all pages and fields.</summary>
@@ -353,7 +353,7 @@ public static class FieldsOfRemovedPagesTests
         // The first field of every page has one name: together they are one field.
         for (int i = 0; i < pages * each; i++) objects.Add($"<<{Text} /T ({(i % each == 0 ? "same" : "f" + i)}) /V (v{i}) /Rect [20 20 280 40]>>");
         var doc = PdfDocument.Open(RawPdf.Build("/Root 1 0 R", [.. objects]));
-        var (last, same) = (doc.Form![$"f{pages * each - 1}"], doc.Form["same"]);
+        var (last, same) = (doc.Form[$"f{pages * each - 1}"], doc.Form["same"]);
         for (int i = 1; i < pages; i++)
         {
             doc.RemovePage(0);
@@ -369,7 +369,7 @@ public static class FieldsOfRemovedPagesTests
 
         // What the program changes by hand counts from the next page on.
         doc = PdfDocument.Open(RawPdf.Build("/Root 1 0 R", [.. objects]));
-        last = doc.Form![$"f{pages * each - 1}"];
+        last = doc.Form[$"f{pages * each - 1}"];
         var kept = doc.Form["f1"];
         for (int i = 0; i < 3; i++)
         {
@@ -397,7 +397,7 @@ public static class FieldsOfRemovedPagesTests
         for (int i = -2; i < 4; i++) objects.Add($"<</Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] {(i < 0 ? "" : $"/Annots [{9 + i} 0 R]")}>>");
         for (int i = 0; i < 4; i++) objects.Add($"<</Type /Annot /Subtype /Widget /FT /{types[i]} /F 4 /T (name) /V (v{i}) /Rect [20 20 280 40]>>");
         var doc = PdfDocument.Open(RawPdf.Build("/Root 1 0 R", [.. objects]));
-        var (text, choice) = (doc.Form!.Fields[0], doc.Form.Fields[1]);
+        var (text, choice) = (doc.Form.Fields[0], doc.Form.Fields[1]);
         foreach (var (first, value) in new[] { (text, "v0"), (text, "v0"), (choice, "v1"), (text, "v2"), (choice, "v3") })
         {
             doc.RemovePage(0);
@@ -408,7 +408,7 @@ public static class FieldsOfRemovedPagesTests
 
         // The name is asked for only after all was gone through for another page.
         doc = PdfDocument.Open(RawPdf.Build("/Root 1 0 R", [.. objects]));
-        choice = doc.Form!.Fields[1];
+        choice = doc.Form.Fields[1];
         for (int i = 0; i < 4; i++)
         {
             if (i == 3)
@@ -426,15 +426,15 @@ public static class FieldsOfRemovedPagesTests
     [Fact]
     public static void WhatIsHandedOutIsNoted()
     {
-        Noted("nothing", doc => { _ = doc.Form!.Fields[0].Value; doc.Pages[0].Graphics.DrawPath(null, PdfColor.Black, path => path.Rectangle(0, 0, 1, 1)); }, false);
+        Noted("nothing", doc => { _ = doc.Form.Fields[0].Value; doc.Pages[0].Graphics.DrawPath(null, PdfColor.Black, path => path.Rectangle(0, 0, 1, 1)); }, false);
         Noted("a save", doc => { using var memory = new MemoryStream(); doc.Save(memory); }, false);
         Noted("the catalog", doc => _ = doc.Catalog);
         Noted("the trailer", doc => _ = doc.Trailer);
         Noted("a page", doc => _ = doc.Pages[0].Dictionary);
-        Noted("a field", doc => _ = doc.Form!["first"].Dictionary);
+        Noted("a field", doc => _ = doc.Form["first"].Dictionary);
         Noted("a bookmark", doc => _ = doc.Outline.Add("one", doc.Pages[0]).Dictionary);
         Noted("the callback of DrawPath", doc => doc.Pages[2].Graphics.DrawPath(null, PdfColor.Black, path => { _ = doc.Catalog; path.Rectangle(0, 0, 1, 1); }));
-        Noted("a field in it", doc => doc.Pages[2].Graphics.DrawPath(null, PdfColor.Black, path => { _ = doc.Form!["first"].Dictionary; path.Rectangle(0, 0, 1, 1); }));
+        Noted("a field in it", doc => doc.Pages[2].Graphics.DrawPath(null, PdfColor.Black, path => { _ = doc.Form["first"].Dictionary; path.Rectangle(0, 0, 1, 1); }));
         Noted("a stream", doc => { using var asking = new AskingStream(() => _ = doc.Catalog); doc.Save(asking); });
         Noted("a stream of a protected file", doc => { using var asking = new AskingStream(() => _ = doc.Catalog); doc.Save(asking); }, secret: true);
 
@@ -466,7 +466,7 @@ public static class FieldsOfRemovedPagesTests
         // The place on page 1 names its page, which does not list it.
         string file = System.Text.Encoding.Latin1.GetString(Form(ofPage1: "/P 3 0 R")).Replace("19 0 R 21 0 R]", "19 0 R       ]", StringComparison.Ordinal);
         var doc = PdfDocument.Open(System.Text.Encoding.Latin1.GetBytes(file));
-        var twice = doc.Form!["twice"];
+        var twice = doc.Form["twice"];
         for (int i = 0; i < 2; i++)
         {
             doc.AddPage();
@@ -499,7 +499,7 @@ public static class FieldsOfRemovedPagesTests
             };
             foreach (string name in new[] { "a", "b", "a", "b" }) objects.Add($"<<{Text} /T ({name}) /MaxLen 3 /Rect [20 20 280 40]>>");
             var doc = PdfDocument.Open(RawPdf.Build("/Root 1 0 R", [.. objects]));
-            foreach (var field in doc.Form!.Fields) field.SetValue("too long");
+            foreach (var field in doc.Form.Fields) field.SetValue("too long");
             doc.HandedOut = whole;
             for (int i = 0; i < 3; i++)
             {
@@ -525,7 +525,7 @@ public static class FieldsOfRemovedPagesTests
         })
         {
             var doc = PdfDocument.Open(file);
-            var twice = doc.Form!["twice"];
+            var twice = doc.Form["twice"];
             Equal(3, twice.MaxLength);
             True(twice.IsReadOnly, "the first entry is read-only");
             doc.RemovePage(0);
@@ -540,7 +540,7 @@ public static class FieldsOfRemovedPagesTests
         foreach (bool ofTheFile in new[] { false, true })
         {
             var source = PdfDocument.Open(Form(ofTheFile ? "/NeedAppearances true" : ""));
-            source.Form!["first"].SetValue("\u4e2d\u6587");
+            source.Form["first"].SetValue("\u4e2d\u6587");
             source.RemovePage(0);
             var target = new PdfDocument();
             target.ImportPages(source);

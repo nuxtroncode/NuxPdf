@@ -452,7 +452,7 @@ public static class SeparateAccentTests
     // ---- form fields -------------------------------------------------------------------------
 
     private static string Appearance(PdfDocument doc, string field) =>
-        doc.Form![field].Widgets().First().GetDict("AP")?.Get("N") is PdfStream stream ? Encoding.Latin1.GetString(stream.Decode()) : "none";
+        doc.Form[field].Widgets().First().GetDict("AP")?.Get("N") is PdfStream stream ? Encoding.Latin1.GetString(stream.Decode()) : "none";
 
     [Fact]
     public static void AFieldIsDrawnWithTheJoinedCharacterAndKeepsItsValue()
@@ -462,7 +462,7 @@ public static class SeparateAccentTests
             string[] drawn = new[] { "caf\u00E9 M\u00FCller", Apart("caf\u00E9 M\u00FCller") }.Select(value =>
             {
                 var doc = FlattenForms.Form(("name", "Ff", new PdfNumber(flags)));
-                doc.Form!["name"].SetValue(value);
+                doc.Form["name"].SetValue(value);
                 Equal(Codes(value), Codes(doc.Form["name"].Value!), "the value:");
                 return Appearance(doc, "name");
             }).ToArray();
@@ -482,7 +482,7 @@ public static class SeparateAccentTests
                 PdfDocument Set(string text)
                 {
                     var doc = FlattenForms.Form(("size", "Opt", FlattenForms.Options("Small", text)));
-                    doc.Form![field].SetValue(text);
+                    doc.Form[field].SetValue(text);
                     return doc;
                 }
                 static string WithoutId(byte[] pdf) => System.Text.RegularExpressions.Regex.Replace(Encoding.Latin1.GetString(pdf), @"/ID ?\[.*?\]", "");
@@ -498,7 +498,7 @@ public static class SeparateAccentTests
     public static void AMarkAtTheStartOfARowOfAListIsRefusedAndNotJoinedWithTheRowBefore()
     {
         var doc = FlattenForms.Form(("size", "Opt", FlattenForms.Options("cafe", "\u0301x")));
-        doc.Form!["size"].SetValue("cafe");
+        doc.Form["size"].SetValue("cafe");
         Assert.Contains("U+0301", Assert.Throws<PdfNotSupportedException>(() => doc.Form.Flatten()).Message);
     }
 
@@ -507,7 +507,7 @@ public static class SeparateAccentTests
     public static void ACombWithASeparateAccentIsRefused()
     {
         var doc = FlattenForms.Form(("name", "Ff", new PdfNumber(1 << 24)), ("name", "MaxLen", new PdfNumber(5)));
-        doc.Form!["name"].SetValue("cafe\u0301");
+        doc.Form["name"].SetValue("cafe\u0301");
         Assert.Contains("a mark that is placed on the character before it (U+0301)", Assert.Throws<PdfNotSupportedException>(() => doc.Form.Flatten()).Message);
     }
 }

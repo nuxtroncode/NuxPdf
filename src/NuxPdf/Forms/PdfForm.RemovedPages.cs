@@ -2,7 +2,7 @@ using NuxPdf.Objects;
 
 namespace NuxPdf;
 
-public sealed partial class PdfForm
+internal sealed partial class FormAsRead
 {
     // As deep as a save goes into the tree of the fields (see RemovedPages).
     private const int MostLevels = 100;
@@ -23,7 +23,7 @@ public sealed partial class PdfForm
     internal bool Lost(PdfDictionary field)
     {
         var now = _doc.FormAsRead;
-        return now != this && (now ?? _doc.Form)?.Has(field) != true;
+        return now != this && (now ?? _doc.OwnForm)?.Has(field) != true;
     }
 
     private bool Has(PdfDictionary field)
@@ -244,7 +244,7 @@ public sealed partial class PdfForm
         private readonly Dictionary<PdfDictionary, List<PdfDictionary>> _naming = new(ReferenceEqualityComparer.Instance);
 
         /// <summary>Reads it from a form that was just gone through whole, or gives null for one that is not as it has to be.</summary>
-        public static Places? Of(PdfForm form)
+        public static Places? Of(FormAsRead form)
         {
             form.FreshList();
             form.FreshNames();

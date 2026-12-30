@@ -123,14 +123,14 @@ public static class ReadAndCommentedTests
         section.AddTextField("name", "Name");
         section.AddTextField("city", "City");
         var pdf = RoundTrip(doc.Render());
-        pdf.Form!["name"].SetValue("Ada Lovelace");
-        pdf.Form!["city"].SetValue("\u05D7\u05D9\u05E4\u05D4");
+        pdf.Form["name"].SetValue("Ada Lovelace");
+        pdf.Form["city"].SetValue("\u05D7\u05D9\u05E4\u05D4");
         pdf.Pages[0].AddComment(new PdfRect(300, 400, 160, 30), new PdfComment(PdfCommentKind.TextBox, "Is that right?"));
         pdf = RoundTrip(pdf);
         var filled = pdf.Pages[0].ReadText();
         foreach (string word in new[] { "Name", "Ada Lovelace", "City", "\u05D7\u05D9\u05E4\u05D4", "Is that right?" }) Equal(1, filled.Find(word).Count, word + " in " + filled.Text + ":");
         var before = filled.Find("Ada Lovelace").Single().Areas.Single();
-        pdf.Form!.Flatten();
+        pdf.Form.Flatten();
         pdf = RoundTrip(pdf);
         var flat = pdf.Pages[0].ReadText();
         Near(before, flat.Find("Ada Lovelace").Single().Areas.Single());

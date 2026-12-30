@@ -300,7 +300,7 @@ public static class MaxLinesTests
     {
         var (doc, p) = Made("Name: ", 1);
         p.AddTextField("name").AddText(" " + new string('m', 14) + " and more");
-        Equal(1, doc.Render().Form!.Fields.Count, "fields:");
+        Equal(1, doc.Render().Form.Fields.Count, "fields:");
         doc.Sections[0].AddParagraph("after");
         Equal("Name: …after", string.Concat(Page(doc).Texts.Select(run => run.Value)));
         // The line is as high as its field.
@@ -316,7 +316,7 @@ public static class MaxLinesTests
         var (doc, p) = Made("", 1, room: 75);
         p.AddTextField("name").AddText(" and more");
         Equal("…", Seen(doc));
-        True(doc.Render().Form is null or { Fields.Count: 0 }, "no field");
+        True(doc.Render().Form.Fields.Count == 0, "no field");
     }
 
     [Fact]
@@ -325,7 +325,7 @@ public static class MaxLinesTests
         var (doc, p) = Made("Name: ", 1);
         p.AddTextField("name").AddText(" as it is in your passport, with all of your first names");
         var pdf = doc.Render();
-        Equal(1, pdf.Form!.Fields.Count, "fields:");
+        Equal(1, pdf.Form.Fields.Count, "fields:");
         Assert.EndsWith("…", Lines(Page(doc))[0]);
         True(Page(doc).Texts.Max(run => run.Right) <= Left + Room + 0.01, "in the room of the text");
     }

@@ -185,7 +185,7 @@ public static class SideBySideTests
         Assert.Contains("Two", pages[0].AllText);
         Assert.Contains("The note", pages[1].AllText);
         Assert.Contains("on 2", string.Concat(pages[1].Texts.Select(text => text.Value)));
-        Equal(1, pdf.Form!.Fields.Count, "fields");
+        Equal(1, pdf.Form.Fields.Count, "fields");
         Assert.Contains("Link[\"link\" @2]", TagTree.Of(pdf));
         Assert.Empty(doc.Warnings);
     }
