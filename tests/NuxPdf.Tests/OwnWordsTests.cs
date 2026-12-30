@@ -181,7 +181,15 @@ public static class OwnWordsTests
             True(!texts.Contains("Gesamt") && texts.Contains("Total") == (own != null), texts);
         }
         var chart = Chart.Bar(null, Few, r => r.Name, r => r.Value);
-        Equal(("No data", "Other", "Total"), (chart.EmptyText, chart.OtherText, chart.TotalText));
+        Equal((null, null, "Total"), (chart.EmptyText, chart.OtherText, chart.TotalText));
+
+        // Null is the word of NuxPdf again, also after another was set. In English it is there in every document until a list was checked.
+        void SetAndTakenBack(Chart of) { (of.EmptyText, of.OtherText) = ("Nichts da", "Rest"); (of.EmptyText, of.OtherText) = (null, null); }
+        byte[] Empty() => FileOf("de", s => SetAndTakenBack(s.AddBarChart(null, Array.Empty<Row>(), r => r.Name, r => r.Value)));
+        byte[] Pie() => FileOf("de", s => SetAndTakenBack(s.AddPieChart(null, slices, r => r.Name, r => r.Value)));
+        Equal(("Keine Daten", "No data"), (WithUnchecked(() => Texts(Empty())), Texts(Empty())));
+        Assert.Contains("Sonstige (4)", WithUnchecked(() => Texts(Pie())), StringComparison.Ordinal);
+        Assert.Contains("Other (4)", Texts(Pie()), StringComparison.Ordinal);
     }
 
     [Theory]

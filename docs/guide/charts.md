@@ -431,7 +431,7 @@ All of them are optional, and set on what the call returns: `var chart = section
 | `Stacked`, `Horizontal` | Bars, or filled areas, on each other; bars from left to right |
 | `Filled`, `Ring` | A line chart with areas; a pie with a hole and the total |
 | `Colors` | A list of `PdfColor`, one for each series or slice. Of a heat map the last is for the highest value, and the first for the lowest where that is below 0 |
-| `EmptyText`, `OtherText`, `TotalText` | "No data" in a chart without values, "Other" in a pie, and "Total" at the end of a waterfall |
+| `EmptyText`, `OtherText`, `TotalText` | "No data" in a chart without values, "Other" in a pie, and "Total" at the end of a waterfall. `EmptyText` and `OtherText` are `null` until you set them, which stands for these words. `TotalText = null` leaves the total out |
 | `Width`, `Height`, `Alignment`, `SpaceBefore`, `SpaceAfter`, `AltText` | As for an image. Without a width a chart is as wide as the room |
 
 **In a document that is not in English** set `doc.Language`, and also `EmptyText`, `OtherText`, `TotalText` and `AltText`: the words "No data", "Other" and "Total", and

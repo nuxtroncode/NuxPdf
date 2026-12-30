@@ -357,9 +357,7 @@ public static class ChartTests
         Assert.Throws<ArgumentException>(() => chart.Colors = []);
         Assert.Throws<ArgumentException>(() => chart.ValueRange = (5, 5));
         Assert.Throws<ArgumentException>(() => chart.ValueRange = (0, double.NaN));
-        Assert.Throws<ArgumentNullException>(() => chart.EmptyText = null!);
-        Assert.Throws<ArgumentNullException>(() => chart.OtherText = null!);
-        Equal((null, null, null, null, "No data", "Other"), (chart.Format, chart.LabelFormat, chart.Colors, chart.ValueRange, chart.EmptyText, chart.OtherText));
+        Equal((null, null, null, null, null, null), (chart.Format, chart.LabelFormat, chart.Colors, chart.ValueRange, chart.EmptyText, chart.OtherText));
         foreach (string format in new[] { "{0}", "{0:N0}", "abc", "%", "X", "x4", "C999999999", "N100" })
             True(Assert.Throws<ArgumentException>(() => chart.Format = format).Message.Contains("such as \"N0\""), format);
         chart.Format = "N99";
