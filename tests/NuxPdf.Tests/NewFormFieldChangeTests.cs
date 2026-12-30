@@ -17,7 +17,7 @@ public static class NewFormFieldChangeTests
         var section = doc.AddSection();
         section.Header.AddParagraph("Case: ").AddTextField("case", 100);
         section.AddHeading("Application");
-        section.AddTextField("name", "Name").Required = true;
+        section.AddTextField("name", "Name").IsRequired = true;
         section.AddDropDown("country", ["France", "Ireland"], "Country");
         section.AddParagraph("Kind: ").AddRadioButton("kind", "single", true).AddText("Single ").AddRadioButton("kind", "family").AddText("Family");
         section.AddCheckBox("rules", "I have read the rules");
@@ -557,7 +557,7 @@ public static class NewFormFieldChangeTests
                     0 => new TextField(name) { Lines = random.Next(4) == 0 ? 1 + random.Next(80) : 1, Value = Words() },
                     1 => new CheckBox(name) { IsChecked = random.Next(2) == 0 },
                     2 => new RadioButton(name, "x"),
-                    _ => new DropDown(name, ["a", "b"]) { Required = random.Next(2) == 0, Value = random.Next(2) == 0 ? "b" : "" },
+                    _ => new DropDown(name, ["a", "b"]) { IsRequired = random.Next(2) == 0, Value = random.Next(2) == 0 ? "b" : "" },
                 };
                 field.Label = random.Next(2) == 0 ? Words() : null;
                 field.Width = random.Next(3) == 0 ? random.Next(700) : null;

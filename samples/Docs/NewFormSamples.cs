@@ -12,7 +12,7 @@ public static class NewFormSamples
         section.AddParagraph("Fill in the form, save it and send it to office@example.org. Fields marked * are needed.");
 
         // Each has its label above it and is as wide as the text.
-        section.AddTextField("name", "Name *").Required = true;
+        section.AddTextField("name", "Name *").IsRequired = true;
         section.AddTextField("address", "Address").Lines = 3;
         section.AddDropDown("country", ["France", "Ireland", "Spain"], "Country").Value = "Ireland";
 
@@ -25,7 +25,7 @@ public static class NewFormSamples
             .AddText("  Paid by: ")
             .AddDropDown("paid-by", ["Bank transfer", "Card"]);
 
-        section.AddCheckBox("rules", "I have read the rules of the club. *").Required = true;
+        section.AddCheckBox("rules", "I have read the rules of the club. *").IsRequired = true;
         doc.Save("application.pdf");
 
         foreach (var warning in doc.Warnings) Console.WriteLine(warning);

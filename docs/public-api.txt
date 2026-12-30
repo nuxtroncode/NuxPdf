@@ -172,10 +172,12 @@ NuxPdf.Layout.DropDown: sealed class : FormField, in NuxPdf
 NuxPdf.Layout.FormField.Background: PdfColor? { get; set; }
 NuxPdf.Layout.FormField.Border: PdfPen? { get; set; }
 NuxPdf.Layout.FormField.Description: string? { get; set; }
+NuxPdf.Layout.FormField.IsReadOnly: bool { get; set; }
+NuxPdf.Layout.FormField.IsRequired: bool { get; set; }
 NuxPdf.Layout.FormField.Label: string? { get; set; }
 NuxPdf.Layout.FormField.Name: string { get; }
-NuxPdf.Layout.FormField.ReadOnly: bool { get; set; }
-NuxPdf.Layout.FormField.Required: bool { get; set; }
+NuxPdf.Layout.FormField.ReadOnly: bool { get; set; } [Obsolete]
+NuxPdf.Layout.FormField.Required: bool { get; set; } [Obsolete]
 NuxPdf.Layout.FormField.SpaceAfter: double? { get; set; }
 NuxPdf.Layout.FormField.SpaceBefore: double? { get; set; }
 NuxPdf.Layout.FormField.TextStyle: TextStyle { get; set; }

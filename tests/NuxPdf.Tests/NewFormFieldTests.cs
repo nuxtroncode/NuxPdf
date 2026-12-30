@@ -58,13 +58,13 @@ public static class NewFormFieldTests
     {
         var pdf = Made(section =>
         {
-            section.Add(new TextField("name") { Label = "Name", Required = true, MaxLength = 40, Value = "Ada" });
-            section.Add(new TextField("notes") { Lines = 3, ReadOnly = true, Value = "One\nTwo" });
+            section.Add(new TextField("name") { Label = "Name", IsRequired = true, MaxLength = 40, Value = "Ada" });
+            section.Add(new TextField("notes") { Lines = 3, IsReadOnly = true, Value = "One\nTwo" });
             section.Add(new CheckBox("news") { IsChecked = true });
             section.Add(new CheckBox("rules") { Label = "The rules" });
             section.Add(new RadioButton("kind", "single") { Label = "Single" });
             section.Add(new RadioButton("kind", "family member") { Label = "Family", IsChecked = true });
-            section.Add(new DropDown("country", ["France", "Ireland"]) { Value = "Ireland", Required = true });
+            section.Add(new DropDown("country", ["France", "Ireland"]) { Value = "Ireland", IsRequired = true });
         });
         Equal("name, notes, news, rules, kind, country", string.Join(", ", pdf.Form.Fields.Select(field => field.Name)));
         Equal((PdfFieldType.Text, "Ada", 40, false), (Field(pdf, "name").Type, Field(pdf, "name").Value, Field(pdf, "name").MaxLength, Field(pdf, "name").IsReadOnly));
@@ -206,7 +206,7 @@ public static class NewFormFieldTests
     [InlineData(false, "", "")]              // Split gives one empty text
     public static void ADropDownThatIsNotRequiredHasAnEmptyEntry(bool required, string options, string inFile)
     {
-        var field = new DropDown("d", options.Split('|')) { Required = required };
+        var field = new DropDown("d", options.Split('|')) { IsRequired = required };
         var pdf = Made(section => section.Add(field));
         Equal(options, string.Join("|", field.Options), "what the program gave stays");
         Equal(inFile, string.Join("|", Field(pdf, "d").Options));
@@ -220,7 +220,7 @@ public static class NewFormFieldTests
         var field = new DropDown("d", ["a", "b"]);
         pdf.AddPage().AddField(new PdfRect(20, 20, 90, 18), field);
         Equal("|a|b", string.Join("|", pdf.Form["d"].Options));
-        field.Required = true;
+        field.IsRequired = true;
         pdf.AddPage().AddField(new PdfRect(20, 20, 90, 18), field);
         Equal("a|b", string.Join("|", pdf.Form["d"].Options));
         Equal("a|b", string.Join("|", Field(RoundTrip(pdf), "d").Options));
@@ -233,7 +233,7 @@ public static class NewFormFieldTests
     [InlineData(true, "")]
     public static void ADropDownCanStartWithNothing(bool required, string? value)
     {
-        var field = new DropDown("d", ["a", "b"]) { Required = required, Value = value };
+        var field = new DropDown("d", ["a", "b"]) { IsRequired = required, Value = value };
         Equal("", field.Value);
         var pdf = Made(section => section.Add(field));
         Equal("", Field(pdf, "d").Value);
@@ -593,7 +593,7 @@ public static class NewFormFieldTests
         section.AddPageBreak();
         var second = section.AddTextField("a");
         second.Value = "x";
-        second.Required = true;
+        second.IsRequired = true;
         var pdf = RoundTrip(doc.Render());
         var warning = doc.Warnings.Single();
         Equal((LayoutWarningKind.DuplicateFieldName, 2), (warning.Kind, warning.PageNumber));

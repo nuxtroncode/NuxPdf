@@ -34,7 +34,7 @@ namespace NuxPdf.Layout;
 /// // using NuxPdf.Layout;
 /// var doc = new Document { Title = "Application" };
 /// var section = doc.AddSection();
-/// section.AddTextField("name", "Name").Required = true;
+/// section.AddTextField("name", "Name").IsRequired = true;
 /// section.AddDropDown("country", ["France", "Ireland", "Spain"], "Country").Value = "Ireland";
 /// section.AddParagraph("Membership: ")
 ///     .AddRadioButton("kind", "single", isChecked: true).AddText("Single   ")
@@ -91,13 +91,19 @@ public abstract class FormField : Block
     /// border, and some do not send the form without it. Nothing is said of it on the page: a star in the label is up to you. Of a
     /// radio group it holds as soon as one button has it.
     /// </summary>
-    public bool Required { get; set; }
+    public bool IsRequired { get; set; }
+    /// <summary>The old name of <see cref="IsRequired"/>, with the same value. Version 1.0.0 no longer has it.</summary>
+    [Obsolete("Required is now called IsRequired. Write IsRequired: version 1.0.0 no longer has Required.")]
+    public bool Required { get => IsRequired; set => IsRequired = value; }
 
     /// <summary>
     /// Whether a viewer keeps people from changing the field; false unless it is set. <see cref="PdfFormField.SetValue"/> still
     /// can. Of a radio group it holds as soon as one button has it.
     /// </summary>
-    public bool ReadOnly { get; set; }
+    public bool IsReadOnly { get; set; }
+    /// <summary>The old name of <see cref="IsReadOnly"/>, with the same value. Version 1.0.0 no longer has it.</summary>
+    [Obsolete("ReadOnly is now called IsReadOnly, as on PdfFormField. Write IsReadOnly: version 1.0.0 no longer has ReadOnly.")]
+    public bool ReadOnly { get => IsReadOnly; set => IsReadOnly = value; }
 
     /// <summary>
     /// The width of a text field or a drop-down in points. Null, the default, for all of the room: the width of the text or of the
@@ -330,7 +336,7 @@ public sealed class RadioButton : FormField
 /// <summary>A form field in which one text of a list is chosen: a list that opens when it is clicked.</summary>
 /// <remarks>
 /// A person can choose another entry of such a list, but cannot take a choice back. So a drop-down that is not
-/// <see cref="FormField.Required"/> has an empty entry in the file, which is the first; one that is required has none. Where <see cref="Options"/> has an empty text already,
+/// <see cref="FormField.IsRequired"/> has an empty entry in the file, which is the first; one that is required has none. Where <see cref="Options"/> has an empty text already,
 /// none is added, and that one stays where it is, also in a required drop-down.
 /// </remarks>
 public sealed class DropDown : FormField
@@ -353,7 +359,7 @@ public sealed class DropDown : FormField
 
     /// <summary>
     /// The texts to choose from, in their order, to be read or changed. There has to be one at least when the document is made. It has what the program gave: the empty entry that a drop-down gets which is not
-    /// <see cref="FormField.Required"/> is in the file alone, where <see cref="PdfFormField.Options"/> gives it first.
+    /// <see cref="FormField.IsRequired"/> is in the file alone, where <see cref="PdfFormField.Options"/> gives it first.
     /// </summary>
     public Collection<string> Options { get; }
 
@@ -410,5 +416,5 @@ public sealed class SignatureField : FormField
 
     internal override string Start => "";
 
-    internal override string? Fault() => ReadOnly ? $"is {nameof(ReadOnly)}, which keeps people from signing it. Leave that false." : null;
+    internal override string? Fault() => IsReadOnly ? $"is {nameof(IsReadOnly)}, which keeps people from signing it. Leave that false." : null;
 }

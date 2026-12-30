@@ -146,8 +146,8 @@ internal sealed class NewFields(PdfDocument doc)
 
         made.Sources.Add(field);
         made.InUnison |= field is RadioButton same && !made.States.Add(same.Value);
-        made.Required |= field.Required;
-        made.ReadOnly |= field.ReadOnly;
+        made.Required |= field.IsRequired;
+        made.ReadOnly |= field.IsReadOnly;
         // What the program has set since the same start was given stays.
         if (field.Start.Length > 0 && field.Start != made.Start && Now(made, known).Length == 0) made.Start = made.NewValue = field.Start;
         if (made.Undrawn.Count == 0) _unfinished.Add(made);
@@ -164,7 +164,7 @@ internal sealed class NewFields(PdfDocument doc)
         var reference = new PdfRef(widget);
         widget.Set("FT", "Sig");
         widget.Set("F", 132L); // printed, and not to be moved
-        if (field.Required) widget.Set("Ff", 2L);
+        if (field.IsRequired) widget.Set("Ff", 2L);
         widget.SetText("TU", says ?? field.Name);
         var rect = widget.GetArray("Rect")!;
         widget["AP"] = new PdfDictionary { ["N"] = Look(field, rect.Number(2) - rect.Number(0), rect.Number(3) - rect.Number(1), false, page.Rotation) };

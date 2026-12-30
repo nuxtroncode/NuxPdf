@@ -1333,7 +1333,7 @@ public partial class BlockContainer
     }
 
     /// <summary>
-    /// Adds a form field that text is typed into, as wide as the room, and returns it: <c>section.AddTextField("name", "Name").Required = true;</c>.
+    /// Adds a form field that text is typed into, as wide as the room, and returns it: <c>section.AddTextField("name", "Name").IsRequired = true;</c>.
     /// </summary>
     /// <param name="name">The name <see cref="PdfForm"/> finds it by, as <see cref="FormField.Name"/> says.</param>
     /// <param name="label">The text above the field, or null for none: see <see cref="FormField.Label"/>.</param>
@@ -1360,7 +1360,7 @@ public partial class BlockContainer
 
     /// <summary>
     /// Adds a form field in which one text of a list is chosen, as wide as the room, and returns it. Unless it is made
-    /// <see cref="FormField.Required"/>, people can also choose an empty entry: see <see cref="DropDown"/>.
+    /// <see cref="FormField.IsRequired"/>, people can also choose an empty entry: see <see cref="DropDown"/>.
     /// </summary>
     /// <param name="name">The name <see cref="PdfForm"/> finds it by, as <see cref="FormField.Name"/> says.</param>
     /// <param name="options">The texts to choose from, in their order. They are copied.</param>

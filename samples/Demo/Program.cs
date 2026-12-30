@@ -338,7 +338,7 @@ foreach (var name in new[] { "form.pdf", "form-objstm.pdf" })
     // One object on every page is one field that shows on each.
     section.Header.AddParagraph("Member number: ").AddField(new TextField("number") { Width = 80, MaxLength = 8 });
     section.AddHeading("Application for membership");
-    section.AddTextField("name", "Name *").Required = true;
+    section.AddTextField("name", "Name *").IsRequired = true;
     section.AddTextField("address", "Address").Lines = 3;
     section.AddDropDown("country", ["France", "Ireland", "Spain"], "Country").Value = "Ireland";
     section.AddParagraph("Membership:  ")
@@ -350,7 +350,7 @@ foreach (var name in new[] { "form.pdf", "form-objstm.pdf" })
     table.AddHeaderRow("Question", "Answer");
     table.AddRow("Can you swim?").AddCell().Add(new TextField("swim") { Description = "Can you swim?" });
     section.AddPageBreak();
-    section.AddCheckBox("rules", "I have read the rules of the club. *").Required = true;
+    section.AddCheckBox("rules", "I have read the rules of the club. *").IsRequired = true;
     doc.Save(Path.Combine(output, "16-form-to-fill-in.pdf"));
     doc.SaveRtf(Path.Combine(output, "16-form-to-fill-in.rtf"));
     foreach (var warning in doc.Warnings) Console.WriteLine("16-form-to-fill-in.pdf: " + warning.Message);

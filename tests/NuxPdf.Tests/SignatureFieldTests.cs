@@ -182,7 +182,7 @@ public static class SignatureFieldTests
         page.AddField(new PdfRect(50, 50, 200, 50), field);
         Assert.Throws<InvalidOperationException>(() => page.AddField(new PdfRect(50, 150, 200, 50), field));
         Assert.Throws<InvalidOperationException>(() => page.AddField(new PdfRect(50, 150, 200, 50), new TextField("a")));
-        Assert.Throws<InvalidOperationException>(() => page.AddField(new PdfRect(50, 150, 200, 50), new SignatureField("b") { ReadOnly = true }));
+        Assert.Throws<InvalidOperationException>(() => page.AddField(new PdfRect(50, 150, 200, 50), new SignatureField("b") { IsReadOnly = true }));
         Equal(1, doc.Form.Fields.Count);
         // On every page, as a text field can be.
         var flowing = new Document();

@@ -28,7 +28,7 @@ the rest out, and tell the user both. Do not make anything up: only rows marked 
 | Expense claim | Who, what for, from when to when; a row for each receipt with its date and kind; the total | The total is the sum of the rows, also when another was named; what has no receipt; lines for two signatures |
 | Labels | The exact size of the sheet and of each label, and nothing else | `PrintScaling = false`, the longest address, a sheet that is partly used, a trial print on plain paper |
 | Form to print | A line or a box for each answer, with its label above or before it; what to do with it when it is filled in | Enough room to write by hand (24 points a line), date and signature |
-| Form to fill in on screen | A field for each answer, with its label; which are needed, marked with a star; where to send it. See [Make PDF forms](make-forms.md) | `Required = true` beside the star, a drop-down or buttons where the answers are known, a `Description` for a field in a table, a name for each field that a program can use |
+| Form to fill in on screen | A field for each answer, with its label; which are needed, marked with a star; where to send it. See [Make PDF forms](make-forms.md) | `IsRequired = true` beside the star, a drop-down or buttons where the answers are known, a `Description` for a field in a table, a name for each field that a program can use |
 
 ## What makes a page look designed
 

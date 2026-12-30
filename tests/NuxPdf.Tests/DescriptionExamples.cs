@@ -371,7 +371,7 @@ public static class DescriptionExamples
         // using NuxPdf.Layout;
         var doc = new Document { Title = "Application" };
         var section = doc.AddSection();
-        section.AddTextField("name", "Name").Required = true;
+        section.AddTextField("name", "Name").IsRequired = true;
         section.AddDropDown("country", ["France", "Ireland", "Spain"], "Country").Value = "Ireland";
         section.AddParagraph("Membership: ")
             .AddRadioButton("kind", "single", isChecked: true).AddText("Single   ")
