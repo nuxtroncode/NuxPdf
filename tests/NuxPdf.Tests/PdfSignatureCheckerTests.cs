@@ -785,7 +785,7 @@ public static class PdfSignatureCheckerTests
         string empty = RawPdf.Stream("/Type /XRef /Size 60 /W [1 4 2] /Index [0 0]", []);
         byte[] room = Unsigned(), prepared = ByHand(Saved(room, [(55, empty)]), new Wanted(Anna), [(AnnaField, FieldOfAnna())]);
         Good(Saved(prepared, Filled), "a save to a file with a table that is not in use", All);
-        Bad(Saved(prepared, Filled, trailer: $"/Root 1 0 R /Info 13 0 R /XRefStm {room.Length + 1}"), "a second table for new programs", "for old programs", All);
+        Bad(Saved(prepared, Filled, trailer: $"/Root 1 0 R /Info 13 0 R /XRefStm {room.Length + 1}"), "a second table for new programs", "names a second one", All);
         // The table leads past the save before it, so the signature that this one added is gone for a program that goes by the tables.
         byte[] twice2 = Saved(saved, [(Content, Text("x"))]);
         string words = Encoding.Latin1.GetString(twice2), prev = $"/Prev {new PdfReader(saved).LastTableAt}", first = $"/Prev {new PdfReader(file).LastTableAt}";
@@ -980,7 +980,7 @@ public static class PdfSignatureCheckerTests
         Good(Tabled(file, plain: good[..1], packed: good[1..]), "one of each");
         Good(Saved(Tabled(file, plain: good), good), "a later table that says there are fewer objects than the number of the table before it");
         byte[] earlier = Tabled(file, plain: good);
-        Bad(SavedPackedWith("", earlier, good, trailer: $"/Root 1 0 R /Info 13 0 R /XRefStm {new PdfReader(earlier).LastTableAt}"), "a table for new programs that names a second one", "for old programs");
+        Bad(SavedPackedWith("", earlier, good, trailer: $"/Root 1 0 R /Info 13 0 R /XRefStm {new PdfReader(earlier).LastTableAt}"), "a table for new programs that names a second one", "names a second one");
         // A number for a page, for what it shows and for an object that is new. As its own table has it, the document is as it was signed.
         foreach (var (number, body, instead) in new[] { (Page, PageBody, other), (Info, "<</Title (Contract)>>", "<</Title (Another)>>"), (50, "<</Certs []>>", "<<>>") })
         {
@@ -1061,6 +1061,24 @@ public static class PdfSignatureCheckerTests
         // A field is filled in after both signatures, and then a proof is added: what the file was in between has the signature of Ben too.
         byte[] both = new PdfSigner(Ben) { FieldName = "ben" }.Sign(file);
         Good(Saved(Saved(both, [(Amount, AmountBody.Replace("(100)", "(200)")), (Looks, Look("200"))], size: 90), [(Catalog, CatalogOf(both)[..^2] + " /DSS 50 0 R>>"), (50, "<</Certs []>>")], size: 90), "filled in after two signatures, and a proof", All);
+        // A signature field without a signature, in a certified document, that a later save takes out again.
+        byte[] certified = Certified(2);
+        string catalog = CatalogOf(certified);
+        byte[] field = Saved(certified, [(Catalog, catalog.Replace("9 0 R]", "9 0 R 40 0 R]")), (Page, PageBody.Replace("10 0 R]", "10 0 R 40 0 R]")), (40, BenBody.Replace("(ben)", "(carl)"))]);
+        report = Bad(Saved(field, [(Catalog, catalog), (Page, PageBody)]), "a new signature field, taken out again", "holds no signature");
+        Equal(PdfFinding.No, report.Signatures[0].ChangesPermitted, "a new signature field, taken out again");
+        // One that has a signature, which a later save gives to a field that was there.
+        const string NewField = "A new signature field was added";
+        byte[] signedAnew = ByHand(certified, new Wanted(Ben), [(Catalog, catalog.Replace("9 0 R]", "9 0 R 40 0 R]")), (Page, PageBody.Replace("10 0 R]", "10 0 R 40 0 R]")), (40, BenBody.Replace("(ben)", "(carl)")[..^2] + " /V 41 0 R>>")], number: 41);
+        Bad(signedAnew, "a signature in a new field", NewField);
+        report = Bad(Saved(signedAnew, [(Catalog, catalog), (Page, PageBody), (BenField, BenBody[..^2] + " /V 41 0 R>>")]), "a signature that was in a new field", NewField);
+        Equal(PdfFinding.Unknown, report.Signatures[0].ChangesPermitted, "a signature that was in a new field");
+        // What cannot be judged takes nothing from what was found.
+        byte[] twice = Saved(file, [(Catalog, proofs), (50, "<</Certs [] /Certs []>>")]);
+        Bad(Saved(twice, good), "an entry twice in between", "has an entry twice");
+        report = Bad(Saved(twice, [.. good, (Page, other)]), "an entry twice in between, and another page", "has an entry twice");
+        Equal(PdfFinding.No, report.Signatures[0].ChangesPermitted, "an entry twice in between, and another page");
+        True(report.Problems.Any(problem => problem.Contains("What a page shows", StringComparison.Ordinal)), string.Join(" | ", report.Problems));
     }
 
     /// <summary>Programs look for the line that leads to the table near the end of the file. Where they do not find it they put the file together anew.</summary>
@@ -1227,7 +1245,7 @@ public static class PdfSignatureCheckerTests
         Bad(Saved(file, [(Content, Text("Anna pays Ben 100 euros"))]), "the page", Changed);
         Bad(Saved(file, [], $"4 1\n{PlaceOf(plain, Content):D10} 00000 n \n"), "the page that only old programs show", Strange);
         Bad(Saved(file, [], "4 1\n0000000000 00001 f \n"), "no page", Changed);
-        Bad(Saved(file, Filled, trailer: $"/Root 1 0 R /Info 13 0 R /XRefStm {second}"), "the second table named once more", "for old programs");
+        Bad(Saved(file, Filled, trailer: $"/Root 1 0 R /Info 13 0 R /XRefStm {second}"), "the second table named once more", "names a second one");
     }
 
     [Fact]

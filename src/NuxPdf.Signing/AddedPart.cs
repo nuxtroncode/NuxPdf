@@ -112,7 +112,7 @@ internal sealed class AddedPart(byte[] d, PdfReader reader)
             }
         }
 
-        if (trailer.ContainsKey("XRefStm")) throw No("a table for old programs and another one for new ones");
+        if (trailer.ContainsKey("XRefStm")) throw No("a table that names a second one beside it");
         var seen = new HashSet<int>();
         int taken = 0;
         long size = trailer["Size"] is PdfNumber { IsInteger: true } stated ? stated.AsLong : throw No("the table does not say how many objects there are");
