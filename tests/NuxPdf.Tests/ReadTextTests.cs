@@ -223,7 +223,8 @@ public static class ReadTextTests
     [InlineData("42.50 €", "42.50€")]
     [InlineData("(5)")]
     [InlineData("in 1995.")]
-    [InlineData("1,204,")]
+    [InlineData("12?")]
+    [InlineData("(5)!")]
     public static void TheNumberOfANoteIsNoPartOfANumber(string text, string? close = null)
     {
         foreach (bool tagged in new[] { true, false })
@@ -258,6 +259,16 @@ public static class ReadTextTests
         Equal("5m2", Shown(("5m", false), ("2", true)).Text);
         Equal("word1", Shown(("word", false), ("1", true)).Text);
         Equal("the 5th", Shown(("the 5", false), ("th", true)).Text);
+        // Raised cents, and what else goes on behind a sign within a number, is never torn off. So one behind a point can be either, but for a year.
+        Equal("12,99 EUR", Shown(("12,", false), ("99", true), (" EUR", false)).Text);
+        Equal("$4.50", Shown(("$4.", false), ("50", true)).Text);
+        Equal("€ 2.5", Shown(("€ 2.", false), ("5", true)).Text);
+        Equal("555-1234", Shown(("555-", false), ("1234", true)).Text);
+        Equal("1/2", Shown(("1/", false), ("2", true)).Text);
+        Equal("1995.50", Shown(("1995.", false), ("50", true)).Text);
+        Equal("in 2026. 2 So", Shown(("in 2026.", false), ("2", true), (" So", false)).Text);
+        // A sign behind raised figures goes on as well: nothing is less than zero here.
+        Equal("12 99-15", Shown(("12", false), ("99", true), ("-15", false)).Text);
         Equal("10% 1,2 less", Shown(("10%", false), ("1,2", true), (" less", false)).Text);
     }
 

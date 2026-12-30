@@ -505,8 +505,9 @@ internal static class PageLines
             if (backwards) units.Add(new(Whole(text), one.Area, one.Order, tagOrder is not null && tagOrder.TryGetValue(one.Mark, out int tag) ? tag : -1));
         }
         double nextU = 0, size = 0, before = 0;
-        foreach (var one in letters)
+        for (int k = 0; k < letters.Count; k++)
         {
+            var one = letters[k];
             double gap = U(one.X, one.Y) - nextU;
             // Between letters of two sizes the smaller one has the narrower space.
             if (text2.Length > 0 && gap > WordGap * (size == 0 ? one.Size : Math.Min(size, one.Size)) && !IsMark(one.Text)) Close();
@@ -514,9 +515,9 @@ internal static class PageLines
             else if (text2.Length > 0 && one.Text.Length > 0)
             {
                 double across = one.Y * cos - one.X * sin;
-                if (char.IsDigit(one.Text[0]) && one.Size < size * 0.85 && before - across > size * 0.15 && EndsInANumber(text2)) { Close(); isNote = true; }
+                if (char.IsDigit(one.Text[0]) && one.Size < size * 0.85 && before - across > size * 0.15 && (EndsInANumber(text2) || EndsInAYear(text2) && (k + 1 == letters.Count || letters[k + 1].Text is not { Length: > 0 } next || !char.IsDigit(next[0])))) { Close(); isNote = true; }
                 // And the number at the start of the note is no part of its first word.
-                else if (size < one.Size * 0.85 && across - before > one.Size * 0.15 && CanBegin(one.Text[0]) && text2.Length <= 9 && int.TryParse(text2.ToString(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _)) Close();
+                else if (size < one.Size * 0.85 && across - before > one.Size * 0.15 && (isNote ? char.IsLetterOrDigit(one.Text[0]) : CanBegin(one.Text[0])) && text2.Length <= 9 && int.TryParse(text2.ToString(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _)) Close();
             }
             if (one.Text.Length == 0) { if (areas.Count > 0) areas[^1] = Around(areas[^1], one.Area); }
             else if (!HasSpace(one.Text)) { if (one.Text[0] != '\0') Add(one.Text, one); }
@@ -539,13 +540,16 @@ internal static class PageLines
         return new PdfTextLine(words);
     }
 
-    // With what may stand behind its digits: 10%, 42.50 €, (5), 1995.
+    // With what closes it: 10%, 42.50€, (5), 12? Raised figures behind a comma, a point, a hyphen or a stroke are more of the same number, as the cents of a price are.
     private static bool EndsInANumber(StringBuilder word)
     {
         int i = word.Length - 1;
-        while (i >= 0 && !char.IsLetterOrDigit(word[i])) i--;
+        while (i >= 0 && (word[i] is '%' or '\u2030' or '?' or '!' || char.GetUnicodeCategory(word[i]) is System.Globalization.UnicodeCategory.CurrencySymbol or System.Globalization.UnicodeCategory.ClosePunctuation)) i--;
         return i >= 0 && char.IsDigit(word[i]);
     }
+
+    // A year at the end of a sentence. No price has four figures from 1000 to 2199, a point and a single raised figure.
+    private static bool EndsInAYear(StringBuilder word) => word.Length == 5 && word[4] == '.' && (word[0] == '1' || word[0] == '2' && word[1] is ('0' or '1')) && char.IsAsciiDigit(word[1]) && char.IsAsciiDigit(word[2]) && char.IsAsciiDigit(word[3]);
 
     // What the text of a note, or a figure behind its number, can begin with.
     private static bool CanBegin(char c) => char.IsLetterOrDigit(c) || c is '-' or '+' or '\u2212' || char.GetUnicodeCategory(c) is System.Globalization.UnicodeCategory.CurrencySymbol or System.Globalization.UnicodeCategory.OpenPunctuation or System.Globalization.UnicodeCategory.InitialQuotePunctuation;
