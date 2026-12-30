@@ -1347,6 +1347,13 @@ public partial class BlockContainer
     /// <exception cref="ArgumentException"><paramref name="name"/> is empty or blank, or has a dot with nothing before or after it. Or one of <paramref name="options"/> is null.</exception>
     public DropDown AddDropDown(string name, IEnumerable<string> options, string? label = null) => Add(new DropDown(name, options) { Label = label });
 
+    /// <summary>Adds an empty field for a signature with a certificate, which somebody signs later, and returns it: see <see cref="SignatureField"/>.</summary>
+    /// <param name="name">The name that it is signed by, as <see cref="FormField.Name"/> says.</param>
+    /// <param name="label">The text above the field, or null for none: see <see cref="FormField.Label"/>.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is empty or blank, or has a dot with nothing before or after it.</exception>
+    public SignatureField AddSignatureField(string name, string? label = null) => Add(new SignatureField(name) { Label = label });
+
     /// <summary>Adds a paragraph and returns it, to be formatted or given more text.</summary>
     /// <param name="text">The text, in which "\n" starts a new line and "\t" goes to the next tab stop; "" for a
     /// paragraph that gets its text afterwards.</param>

@@ -357,7 +357,7 @@ foreach (var name in new[] { "form.pdf", "form-objstm.pdf" })
 }
 
 // 17 and 18. PDF/UA ---------------------------------------------------------------------------
-// Saved as PDF/UA-1 and PDF/A-2u at once: CI has veraPDF hold it to both, here and in the folder for PDF/A. And signed, with a box and without.
+// Saved as PDF/UA-1 and PDF/A-2u at once: CI has veraPDF hold it to both, here and in the folder for PDF/A. And signed, with a box and in a field that was made for it.
 {
     var doc = new Document { Title = "Annual report", Language = "en-GB", PdfUA = PdfUALevel.UA1, PdfA = PdfALevel.A2u };
     var section = doc.AddSection();
@@ -394,6 +394,11 @@ foreach (var name in new[] { "form.pdf", "form-objstm.pdf" })
     section.AddCheckBox("post", "By post");
     section.AddDropDown("country", ["France", "Ireland"], "Country");
     section.AddParagraph("Copies:  ").AddRadioButton("copies", "one").AddText("One   ").AddRadioButton("copies", "two").AddText("Two");
+    foreach (string who in new[] { "member", "office" })
+    {
+        var place = section.AddSignatureField(who, "Signature of the " + who);
+        (place.Width, place.LocksForm) = (240, true);
+    }
     byte[] file = doc.ToArray();
     File.WriteAllBytes(Path.Combine(output, "17-accessible.pdf"), file);
     Directory.CreateDirectory(Path.Combine(output, "pdfa"));
@@ -402,7 +407,7 @@ foreach (var name in new[] { "form.pdf", "form-objstm.pdf" })
     using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
     using var certificate = new CertificateRequest("CN=Anna Example", key, HashAlgorithmName.SHA256).CreateSelfSigned(DateTimeOffset.Now.AddDays(-1), DateTimeOffset.Now.AddDays(30));
     byte[] once = new PdfSigner(certificate) { Box = new PdfSignatureBox(0, new PdfRect(330, 738, 210, 40)) }.Sign(file);
-    File.WriteAllBytes(Path.Combine(output, "18-accessible-signed.pdf"), new PdfSigner(certificate).Sign(once));
+    File.WriteAllBytes(Path.Combine(output, "18-accessible-signed.pdf"), new PdfSigner(certificate) { FieldName = "office", Reason = "Received" }.Sign(once));
 }
 
 // PDF/A ---------------------------------------------------------------------------------------

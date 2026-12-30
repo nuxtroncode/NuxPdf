@@ -1,6 +1,6 @@
 ---
 title: Make PDF forms
-description: Make a PDF form that people fill in on screen: text fields, check boxes, radio buttons and drop-downs, in the text, in a table or at a fixed place.
+description: Make a form that people fill in on screen, with text fields, check boxes, radio buttons, drop-downs and places to sign: in text, in a table or at a fixed place.
 order: 95
 ---
 
@@ -124,6 +124,15 @@ pdf.Save("contract-to-fill-in.pdf");
 - A file with tags of its own keeps them, and the new field gets none. In a document made by NuxPdf it has one.
 - A file that was opened without its owner password cannot be saved with new fields.
 
+## A place to sign
+
+`section.AddSignatureField("tenant", "Signature of the tenant").Width = 240;` makes an empty field for a signature with a certificate. `page.AddField(area, new SignatureField("tenant"))`
+puts one at a fixed place. NuxPdf itself signs nothing: [Sign PDFs](signing.md#places-for-others-to-sign-and-a-time-stamp) has the whole way, from the form to two signatures.
+
+- Nobody can write in it with a finger or a mouse. For a signature by pen, draw a line.
+- Make and fill in all fields before the first signature. Saving the file afterwards breaks it.
+- One signature has one place: a second field of the same name is refused, and so is the same object at a second place, such as in a header.
+
 ## The look
 
 - Text is typed in the font, the size and the color of the text around the field, or in those of the field's `TextStyle`. The height of the field
@@ -167,6 +176,6 @@ The form is a form like any other, also before it is saved: `doc.Render()` gives
 ## Not supported
 
 - Lists of which several rows show, drop-downs that take a text of one's own, and buttons that do something, such as "Send".
-- Signature fields, and fields for a password, a date or a number. A viewer checks nothing but the greatest length.
+- Fields for a password, a date or a number. A viewer checks nothing but the greatest length.
 - Scripts and calculations.
 - Changing the look of a field that is in a file already.

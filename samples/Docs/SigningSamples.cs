@@ -112,4 +112,51 @@ public static class SigningSamples
         }
         #endregion
     }
+
+    public static async Task SignInFieldsWithATimeStamp()
+    {
+        #region Sample: SignInFieldsWithATimeStamp
+        // Certificates made up here, to try it with. Real ones come from an issuer.
+        using var anna = MadeUp("Anna Example");
+        using var ben = MadeUp("Ben Example");
+
+        // 1. The document, with a place for each signature. All fields are made before anybody signs.
+        var doc = new Document { Title = "Lease", Language = "en" };
+        var section = doc.AddSection();
+        section.AddHeading("Lease");
+        section.AddParagraph("Anna lets the garden shed to Ben for 20 euros a month.");
+        section.AddTextField("start", "Start of the lease");
+        section.AddSignatureField("landlord", "Signature of the landlord").Width = 240;
+        var last = section.AddSignatureField("tenant", "Signature of the tenant");
+        last.Width = 240;
+        last.LocksForm = true;      // once Ben has signed, the start cannot be changed
+        doc.Save("lease.pdf");
+
+        // 2. Each signs in a field, found by its name, in any order.
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20), MaxResponseContentBufferSize = 100_000 };
+        var signer = new PdfSigner(anna) { FieldName = "landlord", TimeStamp = GetTimeStamp };
+        File.WriteAllBytes("lease-1.pdf", await signer.SignAsync(File.ReadAllBytes("lease.pdf")));
+
+        signer = new PdfSigner(ben) { FieldName = "tenant", TimeStamp = GetTimeStamp };
+        File.WriteAllBytes("lease-2.pdf", await signer.SignAsync(File.ReadAllBytes("lease-1.pdf")));
+
+        // Sends the question to the time stamp server and returns the answer. NuxPdf checks it.
+        async Task<byte[]> GetTimeStamp(ReadOnlyMemory<byte> question, CancellationToken cancel)
+        {
+            using var body = new ReadOnlyMemoryContent(question);
+            body.Headers.ContentType = new("application/timestamp-query");
+            // Put the address of the service you have chosen here.
+            using var answer = await http.PostAsync("https://timestamp.example.com", body, cancel);
+            answer.EnsureSuccessStatusCode();
+            return await answer.Content.ReadAsByteArrayAsync(cancel);
+        }
+
+        static X509Certificate2 MadeUp(string name)
+        {
+            using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            return new CertificateRequest("CN=" + name, key, HashAlgorithmName.SHA256)
+                .CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddYears(1));
+        }
+        #endregion
+    }
 }

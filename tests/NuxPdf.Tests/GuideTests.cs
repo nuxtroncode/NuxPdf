@@ -324,6 +324,12 @@ public static class GuideTests
         var run = new Run(folder, new(), new());
         string before = Directory.GetCurrentDirectory();
         var console = Console.Out;
+        // The samples do not go online: the time stamp server is one of the tests, and it sees what a real one would.
+        HttpClient.Server = async request =>
+        {
+            Equal("POST https://timestamp.example.com/ application/timestamp-query", $"{request.Method} {request.RequestUri} {request.Content!.Headers.ContentType}");
+            return new HttpResponseMessage { Content = new ByteArrayContent(new TestTimeStampServer().Answer(await request.Content.ReadAsByteArrayAsync())) };
+        };
         try
         {
             Directory.SetCurrentDirectory(folder);
@@ -1362,6 +1368,14 @@ public static class GuideTests
         {
             True(run.Bytes("agreement-signed-by-both.pdf").AsSpan().StartsWith(run.Bytes("agreement.pdf")), "the file that was signed is not changed");
             Equal("valid part, valid whole", SignedAs(run, "agreement-signed-by-both.pdf", "Anna Example, Ben Example"));
+        },
+        ["SignInFieldsWithATimeStamp"] = run =>
+        {
+            Equal("valid part, valid whole", SignedAs(run, "lease-2.pdf", "Anna Example, Ben Example"));
+            var before = run.Open("lease.pdf").Form!;
+            Equal("start Text, landlord Signature, tenant Signature", string.Join(", ", before.Fields.Select(field => field.Name + " " + field.Type)));
+            Equal((false, false, true), (before["start"].IsReadOnly, run.Open("lease-1.pdf").Form!["start"].IsReadOnly, run.Open("lease-2.pdf").Form!["start"].IsReadOnly), "the start can be changed until Ben has signed");
+            Equal(2, TimeStampTests.StampsIn(run.Bytes("lease-2.pdf")), "time stamps");
         },
         ["AWrongPassword"] = run => Equal("That is not the password.\n", run.Printed["AWrongPassword"]),
         ["MergeAProtectedFile"] = run =>

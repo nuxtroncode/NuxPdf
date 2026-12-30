@@ -150,7 +150,7 @@ Each page of the guide is about one task, with whole programs that the tests run
 | Make a form that people fill in on screen | [Make forms](https://www.nuxpdf.com/docs/make-forms) |
 | Fill in a form, or protect a file | [Forms](https://www.nuxpdf.com/docs/forms), [Passwords](https://www.nuxpdf.com/docs/password-protection) |
 | Save as PDF/A, attach a file, make an electronic invoice (Factur-X, ZUGFeRD, XRechnung) from its XML | [PDF/A and electronic invoices](https://www.nuxpdf.com/docs/pdf-a) |
-| Sign a PDF with a certificate: the package `NuxPdf.Signing` | [Sign PDFs](https://www.nuxpdf.com/docs/signing) |
+| Sign a PDF with a certificate and a time stamp, or make empty signature fields: the package `NuxPdf.Signing` | [Sign PDFs](https://www.nuxpdf.com/docs/signing) |
 | Make a PDF that a screen reader can read | [Accessibility](https://www.nuxpdf.com/docs/accessibility) |
 
 ## Known limits

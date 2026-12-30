@@ -159,8 +159,9 @@ internal sealed class PreparedSignature
             _changed.Add(Last(catalog["AcroForm"]!) ?? catalogRef);
         }
         // The signature is of a kind that came after the format it is named for (ETSI EN 319 142-1, 5.6). Not said
-        // in a file that is signed: the catalog would change for it, which nobody who signed has allowed.
-        if (signatures.Count == 0 && catalog.GetDict("Extensions")?.ContainsKey("ESIC") != true)
+        // in a file that is signed: the catalog would change for it, which nobody who signed has allowed. Nor in a file of
+        // PDF 2.0, which has that kind itself: there the entry "shall not be used" (V1.3.1 of the same, 5.6.2).
+        if (signatures.Count == 0 && !IsPdf2(catalog) && catalog.GetDict("Extensions")?.ContainsKey("ESIC") != true)
         {
             var extension = new PdfDictionary();
             extension.Set("BaseVersion", "1.7");
@@ -171,6 +172,14 @@ internal sealed class PreparedSignature
             _changed.Add(catalogRef);
         }
         return (name, before, drawing);
+    }
+
+    /// <summary>Whether the file is one of PDF 2.0, by its first line or by its catalog, of which the later version counts (ISO 32000-2, 7.5.2).</summary>
+    private bool IsPdf2(PdfDictionary catalog)
+    {
+        var start = _original.AsSpan(0, Math.Min(_original.Length, 1024));
+        int at = start.IndexOf("%PDF-"u8);
+        return at >= 0 && start[(at + 5)..].StartsWith("2."u8) || catalog.GetName("Version")?.StartsWith("2.", StringComparison.Ordinal) == true;
     }
 
     private static string NewName(List<Field> fields)

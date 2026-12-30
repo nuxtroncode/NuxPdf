@@ -6,7 +6,7 @@ using System.Security.Cryptography.X509Certificates;
 
 namespace NuxPdf.Signing;
 
-/// <summary>The signature itself: a CMS message as PAdES B-B asks for it (ETSI EN 319 142-1, 6.3), made by Microsoft's package.</summary>
+/// <summary>The signature itself: a CMS message as PAdES B-B and B-T ask for it (ETSI EN 319 142-1, 6.3), made by Microsoft's package.</summary>
 [UnsupportedOSPlatform("browser")]
 internal sealed class SignatureMessage
 {
@@ -156,6 +156,24 @@ internal sealed class SignatureMessage
         return both;
     }
 
+    // ---- the time stamp ----
+
+    private bool _stamped;
+
+    /// <summary>The message with a time stamp of its signature (PAdES B-T), which the program gets with the function it gave.</summary>
+    public async Task<byte[]> StampAsync(byte[] made, Func<ReadOnlyMemory<byte>, CancellationToken, Task<byte[]>> ask, CancellationToken cancellationToken)
+    {
+        var message = new SignedCms();
+        message.Decode(made);
+        var by = message.SignerInfos[0];
+        var stamp = new TimeStampAnswer(by.GetSignature());
+        Task<byte[]>? asking = ask(stamp.Question, cancellationToken);
+        byte[]? answer = asking is null ? null : await asking.ConfigureAwait(false);
+        by.AddUnsignedAttribute(new AsnEncodedData(new Oid(TimeStampAnswer.Attribute), stamp.Read(answer, _certificate, DateTimeOffset.UtcNow)));
+        _stamped = true;
+        return message.Encode();
+    }
+
     private byte[] Compute(byte[] content, AsymmetricAlgorithm? key)
     {
         var message = new SignedCms(new ContentInfo(content), detached: true);
@@ -187,6 +205,7 @@ internal sealed class SignatureMessage
         message.CheckSignature(verifySignatureOnly: true);
         if (message.SignerInfos.Count != 1 || message.SignerInfos[0].Certificate is not { } by || !Same(by, _certificate))
             throw new CryptographicException("The message is not signed by the certificate that was given.");
+        if (_stamped) TimeStampAnswer.Verify(message.SignerInfos[0], _certificate);
     }
 
     // ---- a key that stands in for the one that is elsewhere ----

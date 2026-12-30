@@ -453,6 +453,7 @@ public sealed partial class PdfDocument
         {
             if (_known.TryGetValue(node.Dict, out var field)) return field;
             var parent = node.Parent is null ? null : TakeUp(node.Parent);
+            NoteSignature(node.Dict);
             _known[node.Dict] = field = new Field { Dict = node.Dict, Item = node.Item, Parent = parent, Index = node.Index, KidCount = node.KidCount, Order = node.Order, Listed = true, Cut = node.Cut };
             InOrder(_fields, field);
             InOrder(parent is null ? _roots : parent.Kids, field);
@@ -1461,6 +1462,7 @@ public sealed partial class PdfDocument
                 // Of a form that was read once, every field was walked: the ones it lists, and the ones met here before.
                 if (item.Resolve() is not PdfDictionary dict || (_form is null ? !_walked.Add(dict) : IsKnown(dict))) continue;
                 bool met = _known.TryGetValue(dict, out var field);
+                if (!met) NoteSignature(dict);
                 if (!met) _known[dict] = field = new Field { Dict = dict, Item = item, Order = _form is null ? 0 : _form.Nodes.Count + _unlisted++ };
                 field!.Parent = parent;
                 field.Index = index;

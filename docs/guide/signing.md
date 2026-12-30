@@ -1,6 +1,6 @@
 ---
 title: Sign PDFs
-description: Sign a PDF with a certificate, visibly or not, with a key in the program or in a key service, and add a second signature without breaking the first.
+description: Sign a PDF with a certificate, visibly or not, make empty signature fields, get a time stamp, and add a second signature without breaking the first.
 order: 115
 ---
 
@@ -15,6 +15,8 @@ dotnet add package NuxPdf.Signing --prerelease
 It brings `NuxPdf` along, and one package from Microsoft, `System.Security.Cryptography.Pkcs`, which is MIT-licensed too.
 
 You need a certificate with a private key. NuxPdf makes none and sells none. An issuer gives it to you, or your company has one.
+**One that you make yourself** is good for trying things out, and between people who have agreed on it. Nobody else has a reason to believe the name in it:
+viewers warn about it, and a public office will refuse it.
 
 ## Sign a document
 
@@ -97,6 +99,90 @@ File.WriteAllBytes("contract-with-a-line.pdf", signer.Sign(pdf.ToArray()));
 
 Check that the text of the last page ends above the box: neither the frame nor the box takes room in the text.
 
+## Places for others to sign, and a time stamp
+
+`AddSignatureField` makes an empty signature field, as a form has. Somebody signs in it later, with this package or in a viewer that can sign.
+`TimeStamp` has a time stamp server vouch for the time of the signature.
+
+```csharp sample=SignInFieldsWithATimeStamp
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using NuxPdf;
+using NuxPdf.Layout;
+using NuxPdf.Signing;
+
+// Certificates made up here, to try it with. Real ones come from an issuer.
+using var anna = MadeUp("Anna Example");
+using var ben = MadeUp("Ben Example");
+
+// 1. The document, with a place for each signature. All fields are made before anybody signs.
+var doc = new Document { Title = "Lease", Language = "en" };
+var section = doc.AddSection();
+section.AddHeading("Lease");
+section.AddParagraph("Anna lets the garden shed to Ben for 20 euros a month.");
+section.AddTextField("start", "Start of the lease");
+section.AddSignatureField("landlord", "Signature of the landlord").Width = 240;
+var last = section.AddSignatureField("tenant", "Signature of the tenant");
+last.Width = 240;
+last.LocksForm = true;      // once Ben has signed, the start cannot be changed
+doc.Save("lease.pdf");
+
+// 2. Each signs in a field, found by its name, in any order.
+using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20), MaxResponseContentBufferSize = 100_000 };
+var signer = new PdfSigner(anna) { FieldName = "landlord", TimeStamp = GetTimeStamp };
+File.WriteAllBytes("lease-1.pdf", await signer.SignAsync(File.ReadAllBytes("lease.pdf")));
+
+signer = new PdfSigner(ben) { FieldName = "tenant", TimeStamp = GetTimeStamp };
+File.WriteAllBytes("lease-2.pdf", await signer.SignAsync(File.ReadAllBytes("lease-1.pdf")));
+
+// Sends the question to the time stamp server and returns the answer. NuxPdf checks it.
+async Task<byte[]> GetTimeStamp(ReadOnlyMemory<byte> question, CancellationToken cancel)
+{
+    using var body = new ReadOnlyMemoryContent(question);
+    body.Headers.ContentType = new("application/timestamp-query");
+    // Put the address of the service you have chosen here.
+    using var answer = await http.PostAsync("https://timestamp.example.com", body, cancel);
+    answer.EnsureSuccessStatusCode();
+    return await answer.Content.ReadAsByteArrayAsync(cancel);
+}
+
+static X509Certificate2 MadeUp(string name)
+{
+    using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+    return new CertificateRequest("CN=" + name, key, HashAlgorithmName.SHA256)
+        .CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddYears(1));
+}
+```
+
+**The order counts:** make the whole document, with all of its fields; have it filled in; then sign. A field that is added after the first signature, or a value that is
+set, means saving the file anew, and that breaks what is signed.
+
+About the fields:
+
+- `FieldName` is the name that the field was made with. If it is spelled another way, the signature goes into a new field that shows nowhere.
+- The people can sign in any order. PDF has no rule for it, so your program asks them in the order it wants.
+- `LocksForm` closes the other fields once this one is signed. Signature fields that are still empty stay open. Set it for the one who signs last, or for all.
+- A field has its `Label` above it. `Description` is what a screen reader says and what shows under the mouse; without one it is the label. `Width`, `Height`
+  (56 points unless you set it), `Border` and `Background` are its look.
+- On a page of a file that is there: `pdf.Pages[0].AddField(new PdfRect(72, 600, 240, 56), new SignatureField("witness") { Description = "Signature of the witness" })`.
+- A lock that left all signature fields open also leaves open those that are added later or come with the pages of another file, as long as nobody has signed.
+- After a signature that locks the form, give a `FieldName`. Without one the signature needs a new field, and that is refused with a `PdfNotSupportedException`.
+- It is for a certificate. Nobody can write in it with a finger or a mouse. For a signature by pen, draw a line, as in the text frame above.
+- Chrome and Firefox show the empty field and offer nothing to sign with. For that people need a program that signs PDFs.
+
+About the time stamp:
+
+- **NuxPdf never goes online.** Your function sends the question, so proxy, password and time limit are yours. Take over the limits of the sample: 20 seconds, and no
+  answer over 100,000 bytes.
+- Choose the service yourself: NuxPdf has none and recommends none. Take one that the viewers of your readers trust, and an address with `https`: NuxPdf cannot tell whether anybody trusts the
+  server, and without `https` somebody on the way could answer in its place.
+- The service is sent a hash of the signature, and nothing of the document.
+- NuxPdf checks the answer: that it is for this signature and this question, that the certificate of the server is for time stamps alone, that it is signed with SHA-256 or better and an RSA key of
+  2,048 bits or more (or an elliptic curve), and that it has 16,000 bytes at most. Its time can be up to 5 minutes before the question and up to an hour after the clock of your computer.
+  NuxPdf does not check who issued the certificate of the server. If anything is wrong, or no answer comes, there is an exception and no file, never a file without the time stamp.
+- It takes `SignAsync`. Each time stamp makes the file about 32,000 bytes larger, most of it empty room.
+- **The date in the box is still that of your computer.** The box is drawn before the server is asked. The time that somebody vouches for is what a viewer says of the signature.
+
 ## Add a second signature, with a key that is elsewhere
 
 A key service or a security device signs without giving out the key. Give `PdfSigner` the certificate and a function that gets a hash
@@ -145,7 +231,7 @@ File.WriteAllBytes("agreement-signed-by-both.pdf", signed);
 
 ## Sign a field that is in the file
 
-`FieldName = "tenant"` signs the empty signature field of that name, where it lies on its page. If the file has no such field, a new one with that
+`FieldName = "tenant"` signs the empty signature field of that name, where it lies on its page: one made with `AddSignatureField`, or one that a file from somebody else has. If the file has no such field, a new one with that
 name is made: check the spelling. Without a name, NuxPdf makes a new field with a name that is free.
 
 A field can say which other fields its signature locks. NuxPdf makes those read-only when it signs, except push buttons, other signature fields and
@@ -189,16 +275,20 @@ result, and sign that. [Before you pass a file on](existing-pdfs.md#before-you-p
 ## What a signature shows, and what it does not
 
 - It shows that the file was not changed since, and which certificate signed it.
-- **It does not prove the time.** The date is what the clock of the signing computer said. NuxPdf adds no time stamp. Once the certificate has run
+- **Without a time stamp it does not prove the time.** The date is what the clock of the signing computer said. Once the certificate has run
   out or was withdrawn, a viewer can no longer tell whether it was still good on the day, and may stop calling the signature
-  valid. For files that have to be checked years later, that is not enough.
+  valid.
+- **A time stamp is not yet proof for the long term.** To those who trust the server it shows that the signature was there at that time. To judge it years later, a viewer also needs the
+  proofs that the certificates were good then, and those are not in the file. If the issuer no longer gives them out, they are missing. NuxPdf cannot add them.
 - **It does not prove who somebody is.** The issuer of the certificate vouches for the name. Viewers trust only the issuers on
   their own lists, and warn about a certificate that you made yourself.
 - **NuxPdf does not judge the certificate for you.** It refuses one that has run out, has a weak key or is not meant for signing. It does not look at
   who issued it, whether it was withdrawn, or how the certificate itself was signed, so a viewer may still reject it.
 - Whether it binds anybody in law depends on the certificate, the country and the kind of document. NuxPdf promises nothing about it.
 
-It is a signature of the kind PAdES B-B (ETSI EN 319 142-1). Keys can be RSA with 2,048 bits or more, or ECDSA on P-256, P-384 or P-521. For a new
+It is a signature of the kind PAdES B-B, and with a time stamp B-T, by ETSI EN 319 142-1 V1.2.1. That is one of the formats that public offices in the EU
+have to recognise from 23 February 2027 where they ask for an advanced electronic signature ([Regulation (EU) 2026/248](https://eur-lex.europa.eu/eli/reg_impl/2026/248/oj/eng)).
+This is about the format alone: what else they ask for, above all of the certificate, is up to them. Keys can be RSA with 2,048 bits or more, or ECDSA on P-256, P-384 or P-521. For a new
 certificate choose P-256, or RSA with 3,072 bits: European guidance phases out shorter RSA keys by the end of 2028.
 
 ## When something goes wrong
@@ -213,6 +303,10 @@ certificate choose P-256, or RSA with 3,072 bits: European guidance phases out s
 | The password is missing or wrong, or the file does not permit signing | `PdfPasswordException` | Set `Password`, if need be to the owner password. |
 | The field is signed or no signature field, the box is not on the page, the font of the box lacks a letter of the name | `InvalidOperationException` | Change the setting. For the letters, draw the box yourself with a font that has them. |
 | The certificate has run out or is for something else, its file holds the private key of another one, or the function returned a wrong signature | `InvalidOperationException` | The message says which. |
+| What came back as the time stamp does not fit, is too long, or is a web page | `InvalidOperationException` | The message says what is wrong. Check the address, the type `application/timestamp-query`, and the clock of your computer. |
+| The time stamp server does not answer | What your function throws, such as `HttpRequestException` | No file was made. Try again later, or decide to sign without a time stamp. |
+| `Sign` is called with a `TimeStamp` or with a key that is elsewhere | `InvalidOperationException` | Call `SignAsync`. |
+| Two signature fields have one name, or one object is added at two places | `InvalidOperationException` | Give each field an object and a name of its own. |
 | The card or the store that holds the key failed, or would have to ask for a PIN | `CryptographicException` | See "with a key that is elsewhere" above. |
 | `NuxPdf` and `NuxPdf.Signing` have different versions | `InvalidOperationException`, from the constructor | Give both the same version in the project. |
 | The certificate has no private key with it, or a key of another kind | `ArgumentException`, from the constructor | Load the certificate with its key, or give a function. |
@@ -222,9 +316,10 @@ Every signed file is read back and checked before you get it. If something does 
 ## Not supported
 
 - Signing in a browser: see [Blazor WebAssembly](blazor-webassembly.md#passwords-and-signing).
-- Time stamps, and what makes a signature last for many years (the levels B-T, B-LT and B-LTA).
+- What makes a signature last for many years: the proofs about the certificates in the file, and time stamps over the whole file (the levels B-LT and B-LTA).
 - Checking signatures that are in a file.
-- Certifying a document, and making a signature field for somebody else to sign.
+- Certifying a document.
+- Adobe Reader was not tried with empty signature fields for others, fields that a signature locks, and time stamps. They were checked with Poppler, OpenSSL and Apache PDFBox.
 - RSA with PSS padding, Ed25519, and other kinds of keys.
 - A tag for the box in a file that does not say it is PDF/UA. In one that does, such as a `Document` saved with [`PdfUA`](accessibility.md#save-as-pdf-ua), the
   signature gets a tag and words for a screen reader ("Signed by", the name, the date and the reason), with a box and without, and the file stays PDF/UA. When you

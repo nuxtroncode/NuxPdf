@@ -6,7 +6,7 @@ namespace NuxPdf.Layout;
 
 /// <summary>
 /// A form field that a document is made with, for whoever reads it to fill in: a <see cref="TextField"/>, a
-/// <see cref="CheckBox"/>, a <see cref="RadioButton"/> or a <see cref="DropDown"/>. It can stand between the paragraphs
+/// <see cref="CheckBox"/>, a <see cref="RadioButton"/>, a <see cref="DropDown"/> or a <see cref="SignatureField"/>. It can stand between the paragraphs
 /// (<see cref="BlockContainer.AddTextField"/>), in a line of text (<see cref="Paragraph.AddField"/>) and at a fixed place on
 /// a page (<see cref="PdfPage.AddField"/>).
 /// </summary>
@@ -157,6 +157,7 @@ public abstract class FormField : Block
     internal (double Height, double Below) HeightAt(double size)
     {
         if (IsButton) return (size * 1.02, size * 0.14);
+        if (this is SignatureField { Height: var given }) return (given, Math.Min(given, size * 0.22));
         if (this is TextField { Lines: > 1 and var lines })
         {
             double all = lines * size * 1.15 + 6;
@@ -372,4 +373,42 @@ public sealed class DropDown : FormField
     internal override string? Fault() => Options.Count == 0 ? $"has no {nameof(Options)}, so there is nothing to choose. Give it some, or leave the field out."
         : Options.IndexOf(null!) is >= 0 and var none ? PdfWarningLog.Say($"has an option that is null, number {none + 1}. Take it out, or give \"\" for an empty entry.")
         : Value.Length > 0 && !Options.Contains(Value) ? $"starts with the value \"{PdfForm.Cut(Value)}\", which is none of its {nameof(Options)}. Give one of them, or \"\" for none." : null;
+}
+
+/// <summary>
+/// An empty field for a signature with a certificate, which somebody signs later: in a viewer, or with <c>PdfSigner</c> of the package NuxPdf.Signing, whose
+/// <c>FieldName</c> is the <see cref="FormField.Name"/>. NuxPdf itself signs nothing.
+/// </summary>
+/// <remarks>
+/// <para>
+/// It is for a certificate: nobody can write in it with a mouse or a finger. For a signature by pen, make a paragraph with a line above it.
+/// </para>
+/// <para>
+/// Make all fields before the first signature: saving the file with another one breaks what is signed. A signature has one place, so one object
+/// cannot be added twice, nor two of one name. The people can sign in any order.
+/// </para>
+/// </remarks>
+public sealed class SignatureField : FormField
+{
+    /// <summary>Makes a signature field.</summary>
+    /// <param name="name">The name that it is signed by, as <see cref="FormField.Name"/> says.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is empty or blank, or has a dot with nothing before or after it.</exception>
+    public SignatureField(string name) : base(name) { }
+
+    /// <summary>The height of the field in points, 56 unless it is set. At a fixed place on a page the area gives it.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is below 0, larger than 2,147,483,647 or not a number.</exception>
+    public double Height { get => _height; set => _height = GivenNumber.Size(value, "The height of a signature field", nameof(value)); }
+    private double _height = 56;
+
+    /// <summary>
+    /// Whether the signature closes the form: once it is there, no other field can be changed but the signature fields that are still empty, so that the
+    /// next person can sign. False unless it is set. Set it for the one who signs last, or for all.
+    /// Signature fields that are added later, or come with imported pages, stay open as well.
+    /// </summary>
+    public bool LocksForm { get; set; }
+
+    internal override string Start => "";
+
+    internal override string? Fault() => ReadOnly ? $"is {nameof(ReadOnly)}, which keeps people from signing it. Leave that false." : null;
 }

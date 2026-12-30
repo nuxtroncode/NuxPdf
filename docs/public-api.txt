@@ -55,6 +55,7 @@ NuxPdf.Layout.BlockContainer.AddQrCode(string text, double? width = null, string
 NuxPdf.Layout.BlockContainer.AddQrCode(string text, double? width, string? altText, QrErrorCorrection errorCorrection): QrCodeBlock
 NuxPdf.Layout.BlockContainer.AddRadioButton(string name, string value, string? label = null): RadioButton
 NuxPdf.Layout.BlockContainer.AddSideBySide(): SideBySide
+NuxPdf.Layout.BlockContainer.AddSignatureField(string name, string? label = null): SignatureField
 NuxPdf.Layout.BlockContainer.AddSpacer(double height): Spacer
 NuxPdf.Layout.BlockContainer.AddTable(): Table
 NuxPdf.Layout.BlockContainer.AddTable<T>(CultureInfo culture): Table<T>
@@ -401,6 +402,10 @@ NuxPdf.Layout.SideBySide.SpaceAfter: double { get; set; }
 NuxPdf.Layout.SideBySide.SpaceBefore: double { get; set; }
 NuxPdf.Layout.SideBySide.new()
 NuxPdf.Layout.SideBySide: sealed class : Block, in NuxPdf
+NuxPdf.Layout.SignatureField.Height: double { get; set; }
+NuxPdf.Layout.SignatureField.LocksForm: bool { get; set; }
+NuxPdf.Layout.SignatureField.new(string name)
+NuxPdf.Layout.SignatureField: sealed class : FormField, in NuxPdf
 NuxPdf.Layout.Spacer.Height: double { get; set; }
 NuxPdf.Layout.Spacer.new(double height)
 NuxPdf.Layout.Spacer: sealed class : Block, in NuxPdf
@@ -1055,6 +1060,7 @@ NuxPdf.Signing.PdfSigner.Reason: string? { get; set; }
 NuxPdf.Signing.PdfSigner.Sign(byte[] pdf): byte[]
 NuxPdf.Signing.PdfSigner.Sign(string path, string signedPath): void
 NuxPdf.Signing.PdfSigner.SignAsync(byte[] pdf, CancellationToken cancellationToken = default): Task<byte[]>
+NuxPdf.Signing.PdfSigner.TimeStamp: Func<ReadOnlyMemory<byte>, CancellationToken, Task<byte[]>>? { get; set; }
 NuxPdf.Signing.PdfSigner.new(X509Certificate2 certificate)
 NuxPdf.Signing.PdfSigner.new(X509Certificate2 certificate, Func<ReadOnlyMemory<byte>, CancellationToken, Task<byte[]>> signHash)
 NuxPdf.Signing.PdfSigner: sealed class, in NuxPdf.Signing

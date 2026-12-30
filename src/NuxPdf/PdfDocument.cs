@@ -1561,6 +1561,7 @@ public sealed partial class PdfDocument : IDisposable
         // What was said of a field that went with its page goes first: the request to draw the fields is not carried on for it.
         try { source.FollowRemovedPages(); }
         catch (PdfFormatException) { }
+        source.SettleLocksIfNeeded();
         if (!_importers.TryGetValue(source, out var importer)) _importers[source] = importer = new Importer(source, this);
         // The objects of an opened file are read on demand, so damage in what the pages need is found here. The
         // reader reports it as a warning of the source, or throws PdfFormatException for a source that was
@@ -2175,6 +2176,7 @@ public sealed partial class PdfDocument : IDisposable
             // After the two above, so that the tags and bookmarks they have just built are covered as well.
             if (_removedPages.Count > 0) CountAnnotations();
             FollowRemovedPages();
+            SettleLocksIfNeeded();
             FieldTreeChanges++;
             RemovedPages.Drop(this, _removedPages);
             // A damaged file can have a bookmark that stays beneath a tag of a removed page as well, and every
