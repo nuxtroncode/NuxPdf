@@ -42,6 +42,8 @@ internal sealed class PageContent
         public bool Round { get; init; }
         /// <summary>The space added after each character (Tc), which is in <see cref="Width"/> after the last one too.</summary>
         public double Spacing { get; init; }
+        /// <summary>How far the text is raised above its baseline (Ts). Y is the baseline.</summary>
+        public double Rise { get; init; }
         /// <summary>
         /// Where each character of the run starts, from the left edge of the paper. A font of the fourteen standard
         /// ones that the file gives no widths for is measured by the widths every reader has for it.
@@ -187,6 +189,7 @@ internal sealed class PageContent
         public double FontSize;
         /// <summary>What Tc adds after each character, in unscaled text space units.</summary>
         public double CharacterSpacing;
+        public double Rise;
         public State Copy() => (State)MemberwiseClone();
     }
 
@@ -343,7 +346,7 @@ internal sealed class PageContent
             if (Math.Abs(endY - y) > 0.0001) throw new NotSupportedException("Text that is not level is not read.");
             double size = state.FontSize * Math.Abs(matrix.D);
             Texts.Add(new Text(text.ToString(), x, y, widthKnown ? endX - x : double.NaN, size, font.Ascent / 1000 * size, font.Descent / 1000 * size,
-                state.FillColor, font.Name, state.Clip, Tag(), Artifact()) { Round = state.Round, ActualText = marked.FirstOrDefault(entry => entry.Actual != null).Actual, Mcid = marked.FirstOrDefault(entry => entry.Mcid != null).Mcid, Spacing = state.CharacterSpacing, Starts = starts, EndBeforeLast = OnPaper(matrix, beforeLast, 0).X });
+                state.FillColor, font.Name, state.Clip, Tag(), Artifact()) { Round = state.Round, ActualText = marked.FirstOrDefault(entry => entry.Actual != null).Actual, Mcid = marked.FirstOrDefault(entry => entry.Mcid != null).Mcid, Spacing = state.CharacterSpacing, Rise = state.Rise * Math.Abs(matrix.D), Starts = starts, EndBeforeLast = OnPaper(matrix, beforeLast, 0).X });
             InOrder.Add(Texts[^1]);
             textMatrix = new Matrix(1, 0, 0, 1, advance, 0).Then(textMatrix);
         }
@@ -395,6 +398,7 @@ internal sealed class PageContent
                 case "Tm": textMatrix = lineMatrix = new Matrix(Number(0), Number(1), Number(2), Number(3), Number(4), Number(5)); break;
                 case "Td": textMatrix = lineMatrix = new Matrix(1, 0, 0, 1, Number(0), Number(1)).Then(lineMatrix); break;
                 case "Tr": break;       // filled, stroked or both: the letters are where they are
+                case "Ts": state.Rise = Number(0); break;
                 case "Tc": state.CharacterSpacing = Number(0); break;
                 case "Tj": Show(new[] { operands[0] }); break;
                 case "TJ": Show((List<object>)operands[0]); break;

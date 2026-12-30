@@ -22,7 +22,7 @@ namespace NuxPdf.Fonts;
 /// The outlines of the glyphs are not read: they are copied into the document as they are.
 /// </para>
 /// </remarks>
-internal sealed class TrueTypeFontFace : PdfFontFace
+internal sealed partial class TrueTypeFontFace : PdfFontFace
 {
     // The face's own copy of the file. It is only ever read.
     private readonly byte[] _data;
@@ -262,7 +262,7 @@ internal sealed class TrueTypeFontFace : PdfFontFace
     }
 
     /// <summary>What a glyph lies in, or null where it has no outline or one in CFF, which is not read.</summary>
-    private (int XMin, int YMin, int XMax, int YMax)? BoxOf(int gid)
+    internal (int XMin, int YMin, int XMax, int YMax)? BoxOf(int gid)
     {
         if (_cff) return null;
         var (offset, length) = GlyphLocation(gid);
@@ -272,7 +272,7 @@ internal sealed class TrueTypeFontFace : PdfFontFace
         (int, int, int, int) Stored() => (S16(offset + 2), S16(offset + 4), S16(offset + 6), S16(offset + 8));
     }
 
-    public override double GetAdvance(int codePoint) => codePoint < 32 ? 0 : (double)GlyphAdvanceUnits(GlyphFor(codePoint)) / _unitsPerEm;
+    public override double GetAdvance(int codePoint) => codePoint < 32 || codePoint is >= 0x300 and < 0x370 && TakesNoRoom(codePoint) ? 0 : (double)GlyphAdvanceUnits(GlyphFor(codePoint)) / _unitsPerEm;
 
     /// <summary>The width of a glyph as the font's /W writes it, in thousandths of the font size: to two decimals.</summary>
     private double WidthInFile(int gid) => Math.Round(GlyphAdvanceUnits(gid) * (1000.0 / _unitsPerEm), 2);
@@ -280,12 +280,11 @@ internal sealed class TrueTypeFontFace : PdfFontFace
     private Fonts.MarkPlaces? _marks;
     internal override (double X, double Y)[]? PlacesOfMarks(int[] letterAndMarks)
     {
-        if (!_tables.TryGetValue("GPOS", out var gpos)) return null;
-        bool hasGsub = _tables.TryGetValue("GSUB", out var gsub);
-        _marks ??= new(_data.AsMemory(gpos.Offset, gpos.Length), hasGsub ? _data.AsMemory(gsub.Offset, gsub.Length) : default);
+        if (!_tables.ContainsKey("GPOS")) return null;
+        _marks ??= new(Lookups);
         int[] glyphs = Array.ConvertAll(letterAndMarks, GlyphFor);
         var places = _marks.Of(glyphs);
-        if (letterAndMarks.Length == 2 && Fonts.MarkPlaces.HasNoCharacter(letterAndMarks[0], letterAndMarks[1]) && !_cff && hasGsub
+        if (letterAndMarks.Length == 2 && Fonts.MarkPlaces.HasNoCharacter(letterAndMarks[0], letterAndMarks[1]) && !_cff
             && _marks.Together(glyphs[0], glyphs[1]) is > 0 and var both && both < _numGlyphs && GlyphLocation(both) is (var data, > 10 and var length)
             && Fonts.MarkPlaces.SecondIn(_data.AsSpan(data, length), glyphs[0], glyphs[1]) is { } its) places = [places[0], its];
         return Array.ConvertAll(places, at => ((double)at.X / _unitsPerEm, (double)at.Y / _unitsPerEm));
@@ -510,6 +509,13 @@ internal sealed class TrueTypeFontFace : PdfFontFace
                 FinishWhenAsked();
                 return _objects!.Left;
             }
+        }
+
+        public override void Encode(LetterWithMarks.Glyph glyph, StringBuilder sb)
+        {
+            int code = _f.CodeOf(glyph.Number);
+            if (!_used.ContainsKey(code)) Add(code, glyph.Number, glyph.Text);
+            sb.Append('<').Append(code.ToString("X4")).Append("> Tj");
         }
 
         public override void Encode(string text, StringBuilder sb, bool kerning)

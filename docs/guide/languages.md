@@ -13,8 +13,8 @@ order: 65
 | German, French, Spanish, Polish, Turkish, Vietnamese, Greek, Russian, Ukrainian, Swahili and more: [49 languages](fonts.md#languages) in Latin, Greek and Cyrillic letters | Yes | Built in: nothing to do |
 | Georgian, Armenian, Amharic | Yes | The package [`NuxPdf.Fonts.MoreLanguages`](#georgian-armenian-and-amharic) |
 | Japanese, Chinese, Korean | Yes | [One file](#japanese-chinese-and-korean) that you download |
-| Yoruba, Igbo, Navajo | Mostly: a letter with two marks for which there is no one character is not right | Built in |
-| Thai | Not right: tone marks run into vowels, and a line can end inside a word | None helps |
+| Yoruba, Igbo, Navajo | Yes | Built in: nothing to do |
+| Thai | Mostly: tone marks and vowels stand right, but a line can end inside a word | One file that you download, such as [Noto Sans Thai](https://fonts.google.com/noto/specimen/Noto+Sans+Thai) |
 | Hebrew, Yiddish | Yes, [from right to left](text-and-paragraphs.md#text-from-right-to-left) | Built in: set `Language` to `"he"` or `"yi"` |
 | Arabic, Persian, Urdu | No: the text is in the right order, but its letters are not joined | None helps |
 | Hindi, Marathi, Nepali, Bengali, Punjabi, Gujarati, Odia, Tamil, Telugu, Kannada, Malayalam, Sinhala, Burmese, Khmer, Tibetan | No: signs in the wrong place, letters not joined | None helps |
@@ -147,10 +147,12 @@ foreach (var warning in doc.Warnings) Console.WriteLine(warning.Message);
 
 ## What does not work yet
 
-- **Arabic, Persian and Urdu, the scripts of India, Burmese, Khmer, Tibetan** and **Thai** do not come out right with any font. Do not
+- **Arabic, Persian and Urdu, the scripts of India, Burmese, Khmer** and **Tibetan** do not come out right with any font. Do not
   write a program that turns the letters round itself, not for Hebrew either. A `ScriptNotSupported` warning [names the script](fonts.md#languages) and says what is wrong. An empty
   `doc.Warnings` is no proof for a language that is not in the table above.
-- To show such a text right, put it in as a picture that another program made, with the text as its `altText`: see [Images](images.md).
+- To show a text in one of these scripts right, put it in as a picture that another program made, with the text as its `altText`: see [Images](images.md).
+- **Lines in Thai** can end inside a word, as Thai has no spaces between words. Put a zero-width space (U+200B) between the words, and lines end there or at a space where they can.
+  No native reader has checked the Thai.
 - **Thai and Arabic dates:** .NET writes the year 2027 as 2570 for `th-TH`, and an Islamic date for `ar-SA`. Use another culture, such as
   `CultureInfo.InvariantCulture`, where that is not wanted.
 - **Vertical text** and small reading aids above the characters (furigana) are not there.

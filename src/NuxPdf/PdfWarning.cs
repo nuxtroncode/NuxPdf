@@ -179,7 +179,7 @@ public enum PdfWarningKind
     /// <summary>
     /// A text was drawn into the document with a character its font cannot show: it is drawn as the font's box
     /// for a missing character, or as '?' in a standard font. Or with a mark, such as U+0301, that the font has no one
-    /// character for together with its letter and draws beside the letter instead of on it. The message
+    /// character for together with its letter and no place on it, and draws beside the letter. The message
     /// names the character, the font and the page it is first drawn on. A font can have others for what it lacks
     /// (<see cref="PdfFontFamily.WithFallback"/>, <see cref="PdfFont.WithFallback"/>): then only a character that none of them has is
     /// listed, and the message names them all. Listed once for each font and character, for the first 100; one more warning of
@@ -242,7 +242,7 @@ public enum PdfWarningKind
     FieldValueCut = 20,
     /// <summary>
     /// A text was drawn into the document in a script that NuxPdf cannot write yet. In Arabic, Hindi, Bengali, Tamil and related scripts, letters that belong
-    /// together are not put together, and in Thai and Lao a mark can run into another one or into its letter. The message names the script and says what is
+    /// together are not put together, and in Thai and Lao a mark can run into another one or into its letter where the font does not say its place. The message names the script and says what is
     /// wrong with it, how the first such text begins and which page it is on. Listed once for each script, however many texts are in it, and only where
     /// it comes out wrong: a Hindi text whose vowel signs all stand after their letters gives none, and neither does one Arabic letter alone. Characters the font cannot show give a
     /// <see cref="MissingCharacter"/> warning instead. It is not about the file, so a document opened with <see cref="PdfOpenOptions.Strict"/> lists it too.

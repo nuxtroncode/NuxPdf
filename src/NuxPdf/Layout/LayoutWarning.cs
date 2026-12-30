@@ -34,7 +34,7 @@ public enum LayoutWarningKind
     /// <summary>
     /// A text has a character its font cannot show: it is drawn as the font's box for a missing character, or as
     /// '?' in a standard font. Or a mark, such as U+0301, is drawn beside its letter instead of on it, because the font has
-    /// no one character for the two, or because they are formatted differently. The message
+    /// no one character for the two and no place for the mark, or because they are formatted differently. The message
     /// names the character, the font and the page it is first drawn on, as the
     /// <see cref="PdfWarningKind.MissingCharacter"/> warning of the document that was made does. Listed once for
     /// each font and character, for the first 100; one more warning of this kind then says there are more. Of Georgian, Armenian and Ethiopic (Amharic)

@@ -340,7 +340,7 @@ public static class SeparateAccentTests
         Equal(0, doc.Warnings.Count, "warnings after a space and a tab:");
     }
 
-    /// <summary>What stands before the mark is no letter it could be joined with, or is one in another text: one warning, or none.</summary>
+    /// <summary>What stands before the mark is no letter it could be joined with, or is one in another text.</summary>
     [Fact]
     public static void AMarkAfterAPageNumberOrALineBreak()
     {
@@ -355,9 +355,10 @@ public static class SeparateAccentTests
                 number(paragraph);
                 paragraph.AddText("\u0301e").AddText("\u0301");
                 var pdf = doc.Render();
-                var warning = Assert.Single(doc.Warnings);
-                Assert.StartsWith("The font Arimo-Regular has no character that is '1' and the mark '\u25CC\u0301'", warning.Message);
-                Equal(warning.Message, Assert.Single(pdf.Warnings).Message);
+                // It stands on the number.
+                Assert.Empty(doc.Warnings);
+                Assert.Empty(pdf.Warnings);
+                Assert.Contains(" Ts ", ContentOf(pdf.Pages[0]));
                 Assert.Contains("\u00E9", IndependentReader.TextOf(pdf.ToArray()));
             }
         // A line break in the text, one that was added, and a carriage return that waits for what follows it.
@@ -391,11 +392,13 @@ public static class SeparateAccentTests
             for (int i = 0; i < 3; i++) section.AddParagraph("item").ListMarker = marker;
             return doc;
         }
-        Document joined = List("e\u0301)"), whole = List("\u00E9)"), beside = List("x\u0302)");
+        Document joined = List("e\u0301)"), whole = List("\u00E9)"), on = List("M\u0302)"), beside = List("\u65E5\u0302)");
         Equal(ContentOf(whole.Render().Pages[0]), ContentOf(joined.Render().Pages[0]), "the content:");
         Assert.Empty(joined.Warnings);
+        Assert.Contains(" Ts ", ContentOf(on.Render().Pages[0]));
+        Assert.Empty(on.Warnings);
         beside.Render();
-        Equal(LayoutWarningKind.MissingCharacter, Assert.Single(beside.Warnings).Kind);
+        Assert.Single(beside.Warnings, w => w.Message.Contains("and the mark", StringComparison.Ordinal));
     }
 
     /// <summary>Marks on letters written from right to left stand where the font has them, so nothing is said of them.</summary>
@@ -406,8 +409,7 @@ public static class SeparateAccentTests
         Assert.Empty(kinds("\u05D0\u05D1 e\u0301"));
         Assert.Empty(kinds("\u05E9\u05C1\u05B8\u05DC\u05D5\u05B9\u05DD"));
         True(Arimo.CanDisplay("\u05E9\u05C1\u05B8\u05DC"), "CanDisplay");
-        // A mark beside a Latin letter of the same text is a fault of its own.
-        Assert.Equal([PdfWarningKind.MissingCharacter], kinds("\u05D0\u05B8\u05D1 x\u0302"));
+        Assert.Empty(kinds("\u05D0\u05B8\u05D1 x\u0302"));
         // Points of another colour are in a text of their own.
         var doc = new Document();
         doc.AddSection().AddParagraph("\u05D0\u05D1").AddText("\u05B8", new TextStyle { Color = PdfColor.FromRgb(255, 0, 0) });
@@ -420,15 +422,14 @@ public static class SeparateAccentTests
     [Fact]
     public static void AMarkBesideItsLetterIsListedOnceForEachFontAndMark()
     {
-        var messages = Warnings(Arimo, "x\u0302 y\u0329", "q\u0302", "M\u0302");
+        // A letter of a script whose marks are not placed.
+        var messages = Warnings(Arimo, "x\u0302 y\u0329", "\u65E5\u0302 \u65E5\u0329", "\u672C\u0302").Where(message => message.Contains("mark", StringComparison.Ordinal)).ToList();
         Equal(2, messages.Count, "warnings:");
-        Equal("The font Arimo-Regular has no character that is 'x' and the mark '\u25CC\u0302' (U+0302) in one, and draws the mark beside the letter and not on it, "
+        Equal("The font Arimo-Regular has no character that is '\u65E5' and the mark '\u25CC\u0302' (U+0302) in one, and draws the mark beside the letter and not on it, "
             + "first on page 1. Use a font that has the character, or one that places its marks on the letter before them; "
             + "PdfFontFace.CanDisplay tells beforehand whether a font has every character of a text.", messages[0]);
         Assert.Contains("(U+0329)", messages[1]);
-        // The glyphs are those of before: the letter and the mark.
-        Assert.Contains($"<{((TrueTypeFontFace)Arimo).GlyphFor('x'):X4}{((TrueTypeFontFace)Arimo).GlyphFor(0x302):X4}> Tj", ContentOf(Drawn(Arimo, "x\u0302").Page));
-        True(!Arimo.CanDisplay("x\u0302") && !Arimo.CanDisplay("ab\u0329"), "CanDisplay");
+        True(Arimo.CanDisplay("x\u0302") && Arimo.CanDisplay("ab\u0329"), "CanDisplay");
         // A character the font lacks does not take the place of the letter before.
         Assert.Contains("'\u65E5' and the mark", Warnings(Arimo, "x\u65E5\u0302")[1]);
     }

@@ -230,10 +230,13 @@ public static class FallbackFontTests
     [Fact]
     public static void AMarkInATextOfItsOwnIsTakenWithItsLetterFromTheFontThatHasBothAsOne()
     {
-        // Each of the two texts alone is in the asked font, which has the letter and the mark and not the one character for both.
-        var family = new PdfFontFamily(Made("Test Apart", "x\u0308")).WithFallback(new PdfFontFamily(Made("Test Joined", "\u1E8D")));
-        var (_, page) = Laid(s => s.AddParagraph("x").AddText("\u0308").AddText("x"), family);
-        Equal("TestJoined-Regular:\u1E8D|TestApart-Regular:x", string.Join("|", page.Texts.Select(text => text.Font + ":" + text.Value)));
+        // Each of the two texts alone is in the asked font, which has the letter and the mark and not the one character for both, and does not say where the mark goes.
+        var family = new PdfFontFamily(Made("Test Apart", "\u304B\u3099x\u0308")).WithFallback(new PdfFontFamily(Made("Test Joined", "\u304C\u1E8D")));
+        var (_, page) = Laid(s => s.AddParagraph("\u304B").AddText("\u3099").AddText("\u304B"), family);
+        Equal("TestJoined-Regular:\u304C|TestApart-Regular:\u304B", string.Join("|", page.Texts.Select(text => text.Font + ":" + text.Value)));
+        // An accent of a Latin letter it can place, so the letter stays in the font that was asked for (NUXPDF-279).
+        (_, page) = Laid(s => s.AddParagraph("x").AddText("\u0308").AddText("x"), family);
+        Assert.All(page.Texts, text => Equal("TestApart-Regular", text.Font));
     }
 
     [Fact]

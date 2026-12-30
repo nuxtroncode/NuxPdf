@@ -126,48 +126,15 @@ public sealed partial class PdfGraphics
         // The glyphs are in the content in the order they are seen in, which those who take the text out of a page expect, and the file says so (ISO 32000-1,
         // 14.8.2.3.3). With /ActualText beside them such programs turn the text twice. A mark comes after its letter.
         _sb.Append("/ReversedChars BMC\n");
-        var seen = new List<(int Character, double X, double Y)>(glyphs.Count);
+        var seen = new List<Placed>(glyphs.Count);
         for (int to = glyphs.Count; to > 0;)
         {
             int start = to - 1;
             while (start > 0 && Layout.LineBreaks.IsMark(new Rune(glyphs[start].Character))) start--;
-            seen.AddRange(glyphs.GetRange(start, to - start));
+            foreach (var (character, at, up) in glyphs.GetRange(start, to - start)) seen.Add(new(character, null, at, up));
             to = start;
         }
-        _sb.Append("BT ").Append(Objects.PdfName.Token(name)).Append(' ');
-        Num(font.Size);
-        _sb.Append(font.SyntheticItalic ? "Tf 1 0 0.2126 -1 " : "Tf 1 0 0 -1 ");
-        Num(x + seen[0].X); Num(y); _sb.Append("Tm ");
-        if (font.SyntheticBold) Bolder(font, color);
-        double reader = seen[0].X, rise = 0;      // where the program that shows the page is
-        bool open = false, hex = false, ends = false;
-        var one = new StringBuilder();
-        foreach (var (c, at, up) in seen)
-        {
-            if (Math.Abs(up - rise) > 0.0005 * font.Size)
-            {
-                if (open) _sb.Append("] TJ ");
-                open = hex = ends = false;
-                Num(up); _sb.Append("Ts ");
-                rise = up;
-            }
-            if (!open) { _sb.Append('['); open = true; }
-            double back = Math.Round((reader - at) * 1000 / font.Size);
-            if (double.IsFinite(back) && back != 0) { _sb.Append(hex ? " " : ""); Num(back); reader -= back * font.Size / 1000; hex = false; }
-            // A word a string: such a string may begin or end with a space, and has none within (ISO 32000-1, 14.8.2.3.3).
-            if (ends) { _sb.Append("] TJ ["); hex = ends = false; }
-            one.Clear();
-            binding.Encode(c < 0x10000 ? ((char)c).ToString() : char.ConvertFromUtf32(c), one, kerning: false);
-            // "<0011> Tj" or "(x) Tj"
-            if (one[0] == '<' && hex) { _sb.Length--; _sb.Append(one, 1, one.Length - 4); }
-            else _sb.Append(one, 0, one.Length - 3);
-            hex = one[0] == '<';
-            reader += face.WrittenAdvance(c) * font.Size;
-            ends = c == ' ';
-        }
-        _sb.Append("] TJ");
-        if (rise != 0) _sb.Append(" 0 Ts");
-        Op(font.SyntheticBold ? " 0 Tr ET" : " ET");
+        Write(seen, font, color, x, y, binding, name, wordByWord: true);
         Op("EMC");
         Drawn();
 

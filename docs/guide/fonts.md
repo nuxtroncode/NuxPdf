@@ -76,8 +76,8 @@ Good to know:
   others for some letters, such as г, д, п and т.
 - Azerbaijani `ə` and Kazakh `ә` are one glyph in these fonts. In a document that has both, copied text has the one that was drawn
   first.
-- Letters with two marks for which there is no one character are not right: in Yoruba, in some words of Igbo and Navajo, and in
-  Lithuanian with the accents of a dictionary. A warning names the mark.
+- Letters with two marks for which there is no one character work too: Yoruba, Igbo and Navajo, Lithuanian with the accents of a dictionary, and accents on
+  Greek and Cyrillic letters. See [Marks on letters](#marks-on-letters).
 
 **With a [font of your own](#a-font-of-your-own):**
 
@@ -86,6 +86,8 @@ Good to know:
   font can join in pairs, such as մ and ի, are drawn side by side. In Amharic a line breaks at a space, and not after the word
   mark `፡`: put a zero-width space (U+200B) after it.
 - **Chinese and Japanese** work, and lines [break where readers expect it](text-and-paragraphs.md#where-a-line-breaks).
+- **Thai** has its vowels and tone marks in the right place, also two above one letter and beside the tall letters ป, ฝ, ฟ and ฬ, tried with Noto Sans Thai. A line can end inside a word
+  unless you put a zero-width space (U+200B) between the words. **Lao** goes by the same rules, tried with DejaVu Sans. No native reader has checked either.
 - Many of these fonts are one `.ttf` file with all weights in it. That file is enough: see
   [One file with all weights](#one-file-with-all-weights).
 
@@ -96,10 +98,7 @@ Good to know:
 - **Letters in the wrong place or not joined:** Hindi, Marathi, Nepali, Bengali, Assamese, Punjabi, Gujarati, Odia, Tamil, Telugu, Kannada,
   Malayalam, Sinhala, Burmese, Khmer, Tibetan and Dzongkha. Vowel signs stand on the wrong side of a letter or beside it, marks above and under a letter are not fitted to it, and letters that should be joined or stand
   under one another are not. Hindi, Bengali and Tamil were tried; what is said of the others comes from the Unicode Standard.
-- **Thai** can be read, but tone marks run into the vowels above a letter, marks above the tall letters ป, ฝ, ฟ and ฬ run into the letter, and
-  so do vowels under ญ, ฎ, ฏ and ฐ. A line breaks inside a word unless you put a zero-width space (U+200B) between the words. The warning is
-  for the marks: a text without such a place has none, and neither has a font with room for them. **Lao** has the same faults with tone marks and tall letters, by
-  the way it is written; it was not tried.
+- **Thai and Lao in a font that does not say where marks go** (it has no table `GPOS` for them): tone marks run into the vowels above a letter, and marks into tall letters. Take another font.
 
 About the warning:
 
@@ -653,11 +652,18 @@ NuxPdf draws and measures both as the one character, where the font has it:
 - Only a letter and its marks are joined. Characters that stand alone, such as U+212B, stay what they are.
 - Text that is copied from the page or searched for has the joined character. Bookmarks, the title of the
   document and the values of form fields keep the text you gave.
-- A mark that is not joined is a glyph of its own. Some fonts, such as DejaVu Sans, place it on the letter
-  before it; there a mark on a capital, or a second mark on one letter, can still run into what is under
-  it, and no warning says so. Arimo, Tinos and Cousine place most marks beside the letter: `x` with U+0302 is an example.
-  Such a mark gives a `MissingCharacter` warning, once for each font and mark, and `CanDisplay` is false.
-- A mark with other formatting or another link than its letter is not joined with it, and is warned about in the same way.
+
+### Marks on letters
+
+A mark that is not joined is a glyph of its own, and NuxPdf puts it where it belongs:
+
+- It goes where the font says (the tables `GPOS` and `GSUB` of an OpenType font). Where the font says nothing of an accent, it goes over or under the letter by the outlines of the two,
+  and a second one over or under the first. An i or j loses its dot under an accent.
+- This works in Latin, Greek, Cyrillic, Armenian, Georgian and Ethiopic letters, in Thai and in Lao, and for the [vowel points of Hebrew](text-and-paragraphs.md#text-from-right-to-left).
+- Text that is copied or searched for has the letter with all of its marks. Some programs put a space after it. A letter with marks is as wide as it is without them.
+- A mark on a high letter can reach above the line, and two marks over one another nearly always do. Where they touch the line above, make the `LineSpacing` larger.
+- A mark with other formatting or another link than its letter is a text of its own, and is drawn beside the letter. So is a mark that the font has no place for and that goes neither over nor under a
+  letter. It gives a `MissingCharacter` warning, once for each font and mark, and `CanDisplay` is false.
 
 ## Not supported
 

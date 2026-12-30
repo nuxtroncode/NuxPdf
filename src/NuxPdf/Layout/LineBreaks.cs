@@ -131,6 +131,9 @@ internal static partial class LineBreaks
     /// <summary>Whether a character is a combining mark, which belongs to the letter before it.</summary>
     internal static bool IsMark(Rune rune) => Rune.GetUnicodeCategory(rune) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark;
 
+    /// <summary>Whether no line begins with a character where words are divided anywhere: a mark, and the vowels U+0E33 of Thai and U+0EB3 of Lao, which have a ring in them that stands on the letter before.</summary>
+    internal static bool StaysWithLetter(Rune rune) => rune.Value is 0xE33 or 0xEB3 || IsMark(rune);
+
     /// <summary>Whether <paramref name="count"/> letters start at <paramref name="at"/>, each with its combining marks.</summary>
     private static bool LettersFrom(string text, int at, int count)
     {

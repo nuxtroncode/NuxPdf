@@ -618,7 +618,11 @@ public static class FontWeightTests
         tables.Remove("gvar");
         pdf = new PdfDocument();
         pdf.AddPage(PageSize.Letter).Graphics.DrawString("A\u0301", new PdfFont(PdfFontFace.FromBytes(VariableFont.File(tables)), 5), PdfColor.Black, 20, 72);
-        Assert.Contains(pdf.Warnings, w => w.Kind == PdfWarningKind.MissingCharacter);
+        // The accent has a width of its own in this font, and takes none on a letter.
+        Equal(0.0, PdfFontFace.FromBytes(VariableFont.File(tables)).GetAdvance(0x301), "its width:");
+        // In the weight that is stored it lies beside the letter, and is put on it.
+        Assert.DoesNotContain(pdf.Warnings, w => w.Kind == PdfWarningKind.MissingCharacter);
+        Assert.Contains(PageContent.OfAll(pdf.ToArray())[0].Texts, text => text.Rise != 0);
     }
 
     /// <summary>An outline of many points in one place: each point is a flag that says that nothing moves, repeated 256 times.</summary>

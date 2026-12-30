@@ -476,7 +476,9 @@ public static class LineBreakTests
             doc.AddSection().Add(paragraph);
             var texts = PageContent.OfAll(TestOutput.Record(doc.Render().ToArray())).SelectMany(page => page.Texts).Where(text => text.Artifact is null).ToList();
             foreach (var text in texts) True(text.ShownRight <= Left + room + 0.02 || OneCharacter(text.Value), $"\"{text.Value}\" ends at {text.ShownRight - Left:F2} on the page, {what}");
-            Assert.All(texts.Where(text => text.ActualText != null), text => Equal("-", text.Value, "what stands for a soft hyphen:"));
+            Assert.All(texts.Where(text => text.ActualText == "\u00AD"), text => Equal("-", text.Value, "what stands for a soft hyphen:"));
+            // A letter with a mark is several glyphs, and the whole of it is said at the first.
+            texts = texts.Where((text, i) => text.ActualText is null or "\u00AD" || !text.Value.StartsWith('\u0301') && text.Value.Length > 0).ToList();
             Equal(Visible(input.ToString()), Visible(string.Concat(texts.Select(text => text.ActualText ?? text.Value))), $"the text read back, {what}:");
             // By the tags the words are apart too, and none is divided (NUXPDF-204).
             if (doc.Tagged) Equal(Words(input.ToString()), Words(string.Concat(texts.Select(text => text.Read))), $"the words by the tags, {what}:");

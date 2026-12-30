@@ -4014,7 +4014,7 @@ internal static partial class LayoutEngine
                                 width += ((previous >= 0 ? face.GetKerning(previous, cp) : 0) + face.GetAdvance(cp)) * pc.Font.Size + pc.Font.LetterSpacing;
                                 previous = cp;
                             }
-                            if (end >= text.Length || Rune.DecodeFromUtf16(text.AsSpan(end), out rune, out length) != System.Buffers.OperationStatus.Done || !LineBreaks.IsMark(rune)) break;
+                            if (end >= text.Length || Rune.DecodeFromUtf16(text.AsSpan(end), out rune, out length) != System.Buffers.OperationStatus.Done || !LineBreaks.StaysWithLetter(rune)) break;
                             end += length;
                         }
                         // Two slashes stay together.
@@ -4196,7 +4196,7 @@ internal static partial class LayoutEngine
                     string text = kept[^1].Text;
                     int to = text.Length;
                     do to -= to > 1 && char.IsLowSurrogate(text[to - 1]) ? 2 : 1;
-                    while (to > 0 && Rune.DecodeFromUtf16(text.AsSpan(to), out var next, out _) == System.Buffers.OperationStatus.Done && LineBreaks.IsMark(next));
+                    while (to > 0 && Rune.DecodeFromUtf16(text.AsSpan(to), out var next, out _) == System.Buffers.OperationStatus.Done && LineBreaks.StaysWithLetter(next));
                     CutLast(to);
                 }
             }

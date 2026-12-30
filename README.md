@@ -128,7 +128,7 @@ from Arimo: ₹, ₽, ₺, ₸, ₼ and ₾. [Fonts](https://www.nuxpdf.com/docs
   gives regular and bold.
 - **Hebrew**, from right to left, with the built-in fonts: set `doc.Language = "he"`. No native reader has checked it yet.
 - **Not yet:** The letters of Arabic, Persian and Urdu are not joined. Hindi, Bengali, Tamil and related scripts come out with letters in the
-  wrong place. In Thai, some marks run into one another or into a letter, and lines break inside words. A warning names the script.
+  wrong place. A warning names the script. Thai needs a font file of your own; its marks stand right, but lines can break inside words.
 
 The guide [says for each language what to do](https://www.nuxpdf.com/docs/languages).
 
@@ -173,7 +173,7 @@ charts other than bars, lines, areas, pies, rings, waterfalls, Gantt charts, hea
 
 **Text**
 
-- Scripts whose letters have to be put together, such as Arabic, Hindi and Tamil, come out wrong, and Thai has faults. `doc.Warnings` names each script and says what is wrong.
+- Scripts whose letters have to be put together, such as Arabic, Hindi and Tamil, come out wrong. `doc.Warnings` names each script and says what is wrong.
 - Chinese, Japanese and Korean need a font file of yours that has the characters. Georgian, Armenian and Amharic need one too, or the package
   `NuxPdf.Fonts.MoreLanguages`.
 - Serbian and Macedonian in italic Cyrillic letters have the shapes that are usual in Russian.

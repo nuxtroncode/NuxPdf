@@ -326,7 +326,8 @@ public static class InvisibleCharacterTests
         foreach (string one in Hidden)
         {
             foreach (string shown in new[] { Text("ae" + one + "\u0301b"), Runs("ae" + one + "\u0301b"), Runs("ae" + one, "\u0301b") })
-                Equal(apart, shown, $"U+{char.ConvertToUtf32(one, 0):X4} between them:");
+                // U+034F is a mark itself, so that the accent behind it is of the same letter, and stands on it.
+                if (one == "\u034F") Assert.DoesNotContain(joined, shown); else Equal(apart, shown, $"U+{char.ConvertToUtf32(one, 0):X4} between them:");
             foreach (string shown in new[] { Text("a" + one + "e\u0301" + one + "b"), Runs("a" + one + "e\u0301" + one + "b"), Runs("a" + one + "e", "\u0301" + one + "b"), Runs("a" + one + "e\u0301", one + "b") })
                 Equal(joined, shown, $"U+{char.ConvertToUtf32(one, 0):X4} beside them:");
         }

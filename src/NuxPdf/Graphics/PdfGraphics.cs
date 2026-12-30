@@ -751,13 +751,19 @@ public sealed partial class PdfGraphics : IDisposable
         Checked(x); Checked(y); Checked(font.Size);
         if (text.Length == 0) return;
         text = PdfFontFace.LineEndsAsOne(text);
-        _page.Document.CheckCharacters(_page, font, text, continues);
+        bool marks = _page.Document.CheckCharacters(_page, font, text, continues);
         _page.LongestText = Math.Max(_page.LongestText, text.Length);
         var (binding, name) = _page.Document.BindFont(_page, font.Face);
         Fill(color);
         // Letters far apart look like words of one letter to a program that takes the text out of the file, so it is told the text.
         bool apart = font.LetterSpacing > font.Size * 0.05 && text.Length > 1;
         if (apart) AppendActualText(_sb.Append("/Span <<"), text).Append(">> BDC\n");
+        if (marks && DrawWithMarks(text, font, color, x, y, spaceExtra, from, spaceAdded, binding, name, apart))
+        {
+            if (apart) Op("EMC");
+            Drawn();
+            return;
+        }
         _sb.Append("BT ").Append(PdfName.Token(name)).Append(' ');
         Num(font.Size);
         // A missing italic face is imitated by slanting, a missing bold face by outlining the glyphs.
