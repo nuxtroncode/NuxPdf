@@ -58,7 +58,7 @@ public static class PasswordSpellingTests
     {
         Assert.SkipUnless("e\u0301".Normalize() == "\u00E9", "This machine has no ICU: string.Normalize() returns the text as it is.");
         int compared = 0;
-        var known = new List<string>();
+        List<string> known = [], newer = [];
         for (int c = 0xA1; c < 0x323B0; c++)
         {
             if (!Rune.IsValid(c) || Rune.GetUnicodeCategory(new Rune(c)) == System.Globalization.UnicodeCategory.OtherNotAssigned) continue;
@@ -67,9 +67,15 @@ public static class PasswordSpellingTests
             if (spelled is " " || c is >= 0x1CCD6 and <= 0x1CCF9 or 0xA7F1) continue; // mapped to a space, or newer than Unicode 15
             Equal(one.Normalize(NormalizationForm.FormKC), spelled, $"U+{c:X4}:");
             compared++;
+            // A mark that came after Unicode 15 has no place among other marks in our table, and has one on a machine with newer data.
+            string besideAnother = "a" + one + "\u0334";
+            if (SaslPrep.Prepared(besideAnother) is { } placed && placed != besideAnother.Normalize(NormalizationForm.FormKC)) { newer.Add($"U+{c:X4}"); continue; }
             if (one.Normalize(NormalizationForm.FormKD) != one || Rune.GetUnicodeCategory(new Rune(c)) == System.Globalization.UnicodeCategory.NonSpacingMark) known.Add(one);
         }
         True(compared > 100_000, $"{compared} characters");
+        // U+1E5EF is a mark since Unicode 16. A machine that does not know it knows no other new one either.
+        bool newerData = "a\U0001E5EF\u0334".Normalize(NormalizationForm.FormKC) != "a\U0001E5EF\u0334";
+        True(newer.Count <= (newerData ? 100 : 0), string.Join(' ', newer));
         var random = new Random(1);
         for (int i = 0; i < 100_000; i++)
         {
