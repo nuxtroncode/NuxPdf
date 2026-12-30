@@ -20,9 +20,20 @@ internal static class PageLines
         public double U0, U1, V, Size;
         // For text that is drawn twice: the one before with the same letters, or -1.
         public int Before = -1;
-        public IEnumerable<ShownLetter> All() { for (int i = From; i < From + Letters; i++) yield return Of[i]; }
+        // Where chunks were put together: all that there were, without the spaces around each, and which of them this one has.
+        public (int From, int Letters)[]? Pieces;
+        public int FirstPiece, LastPiece;
+        public IEnumerable<ShownLetter> All()
+        {
+            if (Pieces is null) { for (int i = From; i < From + Letters; i++) yield return Of[i]; }
+            else for (int p = FirstPiece; p <= LastPiece; p++) for (int i = Pieces[p].From; i < Pieces[p].From + Pieces[p].Letters; i++) yield return Of[i];
+        }
         public int Mark, Order, Count;
+        // How many of its characters the tags have no part in.
+        public int Beside;
         public bool IsRight;
+        // Whether it has marks alone, such as the points of Hebrew.
+        public bool IsMarks;
     }
 
     private sealed class Line
@@ -104,8 +115,8 @@ internal static class PageLines
             while (last >= first && string.IsNullOrWhiteSpace(letters[last].Text)) last--;
             if (first > last) return;
             double u0 = double.MaxValue, u1 = double.MinValue;
-            int count = 0;
-            bool right = false;
+            int count = 0, beside = 0;
+            bool right = false, marks = true;
             var hash = new HashCode();
             for (int i = first; i <= last; i++)
             {
@@ -113,10 +124,12 @@ internal static class PageLines
                 double a = one.X * cos + one.Y * sin, b = one.EndX * cos + one.EndY * sin;
                 (u0, u1) = (Math.Min(u0, Math.Min(a, b)), Math.Max(u1, Math.Max(a, b)));
                 count += one.Text.Length;
+                if (one.IsBeside) beside += one.Text.Length;
                 right |= IsRightToLeft(one);
+                marks &= IsMark(one.Text);
                 hash.Add(one.Text);
             }
-            var chunk = new Chunk { Of = letters, From = first, Letters = last - first + 1, U0 = u0, U1 = u1, V = v, Size = size, Mark = mark, Order = letters[first].Order, Count = count, IsRight = right };
+            var chunk = new Chunk { Of = letters, From = first, Letters = last - first + 1, U0 = u0, U1 = u1, V = v, Size = size, Mark = mark, Order = letters[first].Order, Count = count, Beside = beside, IsRight = right, IsMarks = marks };
             // Bold text and shadows that are made by drawing the same twice, a little beside.
             int key = hash.ToHashCode();
             if (known.TryGetValue(key, out int same))
@@ -137,7 +150,48 @@ internal static class PageLines
             nextU = one.NextX * cos + one.NextY * sin;
         }
         if (start < letters.Count) Close(letters.Count);
+        return all.Exists(one => one.IsRight) ? Joined(all) : all;
+    }
+
+    // Hebrew is drawn in pieces that go back to the left, or from the left in pieces of one style, with the points of the letters in between. What touches is one text:
+    // or a line over the whole page would seem to have room for the space between two columns.
+    private static List<Chunk> Joined(List<Chunk> chunks)
+    {
+        var all = new List<Chunk>(chunks.Count);
+        var pieces = chunks.Select(one => (one.From, one.Letters)).ToArray();
+        for (int i = 0; i < chunks.Count; i++)
+        {
+            (chunks[i].Pieces, chunks[i].FirstPiece, chunks[i].LastPiece) = (pieces, i, i);
+            all.Add(chunks[i]);
+            // The first part of a word can be too far from the word before it, and touches it with its last part.
+            while (all.Count > 1 && Joins(all[^2], all[^1])) all.RemoveAt(all.Count - 1);
+        }
         return all;
+    }
+
+    // Adds a chunk to the one that the file draws before it, where they touch.
+    private static bool Joins(Chunk last, Chunk one)
+    {
+        if (last.Mark != one.Mark || !(last.IsRight || one.IsRight)) return false;
+        bool marks = one.IsMarks || last.IsMarks;
+        double em = Math.Max(one.Size, last.Size), across = Math.Abs(one.V - last.V), gap = Math.Max(one.U0 - last.U1, last.U0 - one.U1);
+        if (Math.Abs(one.Size - last.Size) > em * 0.1 || across > em * (marks ? 1 : 0.05) || gap > em * (marks ? 0.3 : Apart) || !FollowsWithSpaces(last, one)) return false;
+        // The baseline is that of the letters.
+        if (last.IsMarks) (last.V, last.Size) = (one.V, one.Size);
+        last.LastPiece = one.LastPiece;
+        last.Letters = one.From + one.Letters - last.From;
+        (last.U0, last.U1) = (Math.Min(last.U0, one.U0), Math.Max(last.U1, one.U1));
+        (last.Order, last.Count, last.Beside) = (Math.Min(last.Order, one.Order), last.Count + one.Count, last.Beside + one.Beside);
+        (last.IsRight, last.IsMarks) = (true, last.IsMarks && one.IsMarks);
+        return true;
+    }
+
+    // Whether nothing but spaces was left out between the two, as text that is drawn twice is.
+    private static bool FollowsWithSpaces(Chunk one, Chunk next)
+    {
+        if (next.From - one.From - one.Letters > 100) return false;
+        for (int i = one.From + one.Letters; i < next.From; i++) if (!string.IsNullOrWhiteSpace(one.Of[i].Text)) return false;
+        return true;
     }
 
     private static bool SameText(Chunk one, Chunk other)
@@ -163,7 +217,10 @@ internal static class PageLines
         var lines = new List<Line>();
         // A page can have spaces only.
         if (chunks.Count == 0) return lines;
-        if (tagOrder is null || chunks.Sum(one => tagOrder.ContainsKey(one.Mark) ? one.Count : 0) * 2 < chunks.Sum(one => one.Count)) { Region(chunks, lines, 0, work); return lines; }
+        // Tags that leave out most of what they should have tell little. Headers, footers and what form fields show are not among them in any file, and can be more than the rest of a short page.
+        int inTags = tagOrder is null ? 0 : chunks.Sum(one => tagOrder.ContainsKey(one.Mark) ? one.Count : 0);
+        int missing = tagOrder is null ? 0 : chunks.Sum(one => tagOrder.ContainsKey(one.Mark) ? 0 : one.Count - one.Beside);
+        if (tagOrder is null || inTags == 0 || inTags < missing) { Region(chunks, lines, 0, work); return lines; }
         var tagged = chunks.Where(one => tagOrder.ContainsKey(one.Mark)).OrderBy(one => tagOrder[one.Mark]).ThenBy(one => one.Order);
         // A page in a script from right to left has lines of numbers alone, which run so too: a row of a table. Elsewhere on a page with such letters, what follows stands close.
         int fromRight = chunks.Sum(one => one.IsRight ? one.Count : 0);
@@ -180,16 +237,38 @@ internal static class PageLines
         if ((long)others.Count * (lines.Count + others.Count) > 20_000_000) { lines.AddRange(others); return lines; }
         work.Take((long)others.Count * (lines.Count + others.Count));
         double lowest = lines.Max(line => line.V);
+        // What comes before the first line, and after each. These have their order already, columns too, so that they are compared with the lines of the tags only.
+        var after = new List<Line>?[lines.Count + 1];
+        int place = -1;
         foreach (var other in others)
         {
             // What a form field shows belongs to the words before it.
             var beside = lines.Where(line => line.U1 <= other.U0 + other.Size * 0.5 && Math.Abs(line.V - other.V) <= SameLine * Math.Min(line.Size, other.Size)).MaxBy(line => line.U1);
             if (beside is not null && other.U0 - beside.U1 < 10 * other.Size) { other.Chunks.ForEach(beside.Add); continue; }
+            // What stands in a gap of a line belongs to it: the dots between a heading and its page in a table of contents, which are decoration.
+            var around = lines.Find(line => line.U0 <= other.U0 && line.U1 >= other.U1 && Math.Abs(line.V - other.V) <= SameLine * Math.Min(line.Size, other.Size) && HasRoom(line, other, work));
+            if (around is not null) { other.Chunks.ForEach(around.Add); continue; }
             int above = other.V > lowest ? lines.Count - 1 : lines.FindLastIndex(line => line.V <= other.V && line.U0 < other.U1 && line.U1 > other.U0);
-            if (above < 0 && other.V <= lowest) above = -1;
-            lines.Insert(above + 1, other);
+            // Beneath nothing: with the one before it, such as the left one of two columns.
+            if (above < 0) above = place;
+            place = above;
+            (after[above + 1] ??= []).Add(other);
         }
-        return lines;
+        var all = new List<Line>(lines.Count + others.Count);
+        for (int i = 0; i < after.Length; i++)
+        {
+            if (i > 0) all.Add(lines[i - 1]);
+            if (after[i] is { } its) all.AddRange(its);
+        }
+        return all;
+    }
+
+    // Whether all of the other text stands in gaps of the line.
+    private static bool HasRoom(Line line, Line other, ReadingWork work)
+    {
+        if (line.Chunks.Count > 200 || other.Chunks.Count > 200) return false;
+        work.Take(line.Chunks.Count * other.Chunks.Count);
+        return !line.Chunks.Exists(one => other.Chunks.Exists(its => Math.Min(one.U1, its.U1) - Math.Max(one.U0, its.U0) > 0.1 * other.Size));
     }
 
     private static void Region(List<Chunk> chunks, List<Line> to, int depth, ReadingWork work)
@@ -408,10 +487,14 @@ internal static class PageLines
         // For a line with letters from right to left.
         var turned = new List<List<RightToLeftLine.Unit>>();
         var units = new List<RightToLeftLine.Unit>();
+        // The numbers of notes among them, each behind the number it stands at.
+        var notes = new HashSet<int>();
+        bool isNote = false;
         void Close()
         {
-            if (units.Count > 0) { turned.Add(units); units = []; }
+            if (units.Count > 0) { if (isNote) notes.Add(turned.Count); turned.Add(units); units = []; }
             else if (text2.Length > 0) words.Add(new PdfWord(text2.ToString(), [.. starts], [.. areas]));
+            isNote = false;
             text2.Clear(); starts.Clear(); areas.Clear();
         }
         void Add(string text, in ShownLetter one)
@@ -422,18 +505,19 @@ internal static class PageLines
             if (backwards) units.Add(new(Whole(text), one.Area, one.Order, tagOrder is not null && tagOrder.TryGetValue(one.Mark, out int tag) ? tag : -1));
         }
         double nextU = 0, size = 0, before = 0;
-        foreach (var one in letters)
+        for (int k = 0; k < letters.Count; k++)
         {
+            var one = letters[k];
             double gap = U(one.X, one.Y) - nextU;
             // Between letters of two sizes the smaller one has the narrower space.
             if (text2.Length > 0 && gap > WordGap * (size == 0 ? one.Size : Math.Min(size, one.Size)) && !IsMark(one.Text)) Close();
-            // The number of a note at a figure is not one more digit of it: 1,204 with note 1 is not 1,2041.
+            // The number of a note at a figure is not one more digit of it: 1,204 with note 1 is not 1,2041, and 10% not 10%1.
             else if (text2.Length > 0 && one.Text.Length > 0)
             {
                 double across = one.Y * cos - one.X * sin;
-                if (char.IsDigit(text2[^1]) && char.IsDigit(one.Text[0]) && one.Size < size * 0.85 && before - across > size * 0.15) Close();
+                if (char.IsDigit(one.Text[0]) && one.Size < size * 0.85 && before - across > size * 0.15 && (EndsInANumber(text2) || EndsInAYear(text2) && (k + 1 == letters.Count || letters[k + 1].Text is not { Length: > 0 } next || !char.IsDigit(next[0])))) { Close(); isNote = true; }
                 // And the number at the start of the note is no part of its first word.
-                else if (size < one.Size * 0.85 && across - before > one.Size * 0.15 && char.IsLetterOrDigit(one.Text[0]) && text2.Length <= 9 && int.TryParse(text2.ToString(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _)) Close();
+                else if (size < one.Size * 0.85 && across - before > one.Size * 0.15 && (isNote ? char.IsLetterOrDigit(one.Text[0]) : CanBegin(one.Text[0])) && text2.Length <= 9 && int.TryParse(text2.ToString(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _)) Close();
             }
             if (one.Text.Length == 0) { if (areas.Count > 0) areas[^1] = Around(areas[^1], one.Area); }
             else if (!HasSpace(one.Text)) { if (one.Text[0] != '\0') Add(one.Text, one); }
@@ -451,10 +535,24 @@ internal static class PageLines
             (nextU, size, before) = (U(one.NextX, one.NextY), one.Size, one.Y * cos - one.X * sin);
         }
         Close();
-        if (turned.Count > 0) words = RightToLeftLine.Logical(turned, isRight, work).ConvertAll(Word);
+        if (turned.Count > 0) words = RightToLeftLine.Logical(turned, notes, isRight, work).ConvertAll(Word);
         if (words.Count == 0) return null;
         return new PdfTextLine(words);
     }
+
+    // With what closes it: 10%, 42.50€, (5), 12? Raised figures behind a comma, a point, a hyphen or a stroke are more of the same number, as the cents of a price are.
+    private static bool EndsInANumber(StringBuilder word)
+    {
+        int i = word.Length - 1;
+        while (i >= 0 && (word[i] is '%' or '\u2030' or '?' or '!' || char.GetUnicodeCategory(word[i]) is System.Globalization.UnicodeCategory.CurrencySymbol or System.Globalization.UnicodeCategory.ClosePunctuation)) i--;
+        return i >= 0 && char.IsDigit(word[i]);
+    }
+
+    // A year at the end of a sentence. No price has four figures from 1000 to 2199, a point and a single raised figure.
+    private static bool EndsInAYear(StringBuilder word) => word.Length == 5 && word[4] == '.' && (word[0] == '1' || word[0] == '2' && word[1] is ('0' or '1')) && char.IsAsciiDigit(word[1]) && char.IsAsciiDigit(word[2]) && char.IsAsciiDigit(word[3]);
+
+    // What the text of a note, or a figure behind its number, can begin with.
+    private static bool CanBegin(char c) => char.IsLetterOrDigit(c) || c is '-' or '+' or '\u2212' || char.GetUnicodeCategory(c) is System.Globalization.UnicodeCategory.CurrencySymbol or System.Globalization.UnicodeCategory.OpenPunctuation or System.Globalization.UnicodeCategory.InitialQuotePunctuation;
 
     /// <summary>Letters and their accents as one character. Half of a character of two units, and what is no character (U+FFFE), which the map of a font can give, is not explained: it could not be normalized, or written to a file.</summary>
     internal static string Composed(string text)

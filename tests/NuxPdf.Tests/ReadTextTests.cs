@@ -127,6 +127,151 @@ public static class ReadTextTests
         Equal(string.Join('\n', left.Zip(right, (one, other) => one + " " + other)), read.Text);
     }
 
+    /// <summary>Headers, footers and what form fields show are not in the tags. A short last page can have more of them than of its own text.</summary>
+    [Theory]
+    [InlineData("Ltd")]
+    [InlineData("Example Ltd, 1 Example Street, Example Town, telephone 01632 960000")]
+    public static void AShortPageIsReadInTheOrderOfItsTags(string header)
+    {
+        var doc = new Document { Title = "Bill", Language = "en-GB" };
+        var section = doc.AddSection();
+        section.Header.AddParagraph(header);
+        section.Footer.AddParagraph(header);
+        var boxes = section.AddSideBySide();
+        // The smaller letters of the second box stand higher.
+        boxes.AddBox().AddHeading("Invoice");
+        boxes.AddBox().AddParagraph("No. 1");
+        Equal($"{header}\nInvoice\nNo. 1\n{header}", Read(doc).Text);
+    }
+
+    /// <summary>The dots of a table of contents are no part of the tags either, and stand in the line that they fill, whether they are more than the text or not.</summary>
+    [Fact]
+    public static void TheDotsOfATableOfContentsStayInTheirLines()
+    {
+        foreach (string more in new[] { "", string.Join(' ', Enumerable.Repeat("Text of the first part.", 40)) })
+        {
+            var doc = new Document { Title = "Report", Language = "en-GB" };
+            var section = doc.AddSection();
+            section.AddTableOfContents();
+            if (more.Length > 0) section.AddParagraph(more);
+            section.AddPageBreak();
+            section.AddHeading("Bread");
+            section.AddHeading("Tea and milk");
+            var lines = Read(doc).Lines.Select(line => line.Text).ToList();
+            foreach (string heading in new[] { "Bread", "Tea and milk" })
+                True(lines.Exists(line => line.StartsWith(heading + " ...", StringComparison.Ordinal) && line.EndsWith(". 2", StringComparison.Ordinal)), string.Join('|', lines));
+        }
+    }
+
+    [Fact]
+    public static void WhatFormFieldsShowIsNotCountedAgainstTheTags()
+    {
+        var doc = new Document { Title = "Form", Language = "en-GB" };
+        var section = doc.AddSection();
+        var boxes = section.AddSideBySide();
+        boxes.AddBox().AddHeading("Form");
+        boxes.AddBox().AddParagraph("No. 1");
+        section.AddTextField("name", "Name").Value = "Somebody with a name that is longer than all of the rest";
+        string text = Read(doc).Text;
+        True(text.StartsWith("Form\nNo. 1\nName", StringComparison.Ordinal), text);
+        True(text.Contains("longer than all"), text);
+    }
+
+    /// <summary>Tags that have little of a page do not put it in order, and tags for nothing on it are none.</summary>
+    [Fact]
+    public static void TagsThatLeaveOutMostOfThePageAreNotFollowed()
+    {
+        static string Text(string first, string second)
+        {
+            byte[] file = RawPdf.Build("/Root 1 0 R",
+            [
+                "<</Type /Catalog /Pages 2 0 R /MarkInfo <</Marked true>> /StructTreeRoot 6 0 R>>", "<</Type /Pages /Kids [3 0 R] /Count 1>>",
+                "<</Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Contents 4 0 R /Resources <</Font <</F 5 0 R>>>> /StructParents 0>>",
+                RawPdf.Stream("", System.Text.Encoding.Latin1.GetBytes($"{first} BT /F 12 Tf 72 700 Td (Above) Tj ET EMC {second} BT /F 12 Tf 72 600 Td (Beneath) Tj ET EMC")),
+                "<</Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding>>",
+                "<</Type /StructTreeRoot /K [<</S /P /Pg 3 0 R /K 1>> <</S /P /Pg 3 0 R /K 0>>]>>",
+            ]);
+            return PdfDocument.Open(file).Pages[0].ReadText().Text;
+        }
+        Equal("Beneath\nAbove", Text("/P <</MCID 0>> BDC", "/P <</MCID 1>> BDC"));
+        Equal("Above\nBeneath", Text("/P <</MCID 0>> BDC", "/Span BMC"));
+        Equal("Above\nBeneath", Text("/Artifact BMC", "/Artifact <</Type /Pagination>> BDC"));
+        Equal("Above\nBeneath", Text("/Artifact BMC", "/P <</MCID 1>> BDC"));
+    }
+
+    /// <summary>A page of another file that lies beneath tagged text is decoration, and keeps its columns.</summary>
+    [Fact]
+    public static void ColumnsBesideTheTagsStayColumns()
+    {
+        string[] left = [.. Enumerable.Range(1, 8).Select(i => $"The left column has line {i} here")], right = [.. Enumerable.Range(1, 8).Select(i => $"The right column has line {i} here")];
+        string columns = string.Concat(new[] { (left, 72), (right, 320) }.SelectMany(one => one.Item1.Select((line, i) => $"BT /F 12 Tf {one.Item2} {600 - 15 * i} Td ({line}) Tj ET ")));
+        byte[] file = RawPdf.Build("/Root 1 0 R",
+        [
+            "<</Type /Catalog /Pages 2 0 R /MarkInfo <</Marked true>> /StructTreeRoot 6 0 R>>", "<</Type /Pages /Kids [3 0 R] /Count 1>>",
+            "<</Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Contents 4 0 R /Resources <</Font <</F 5 0 R>>>> /StructParents 0>>",
+            RawPdf.Stream("", System.Text.Encoding.Latin1.GetBytes($"/Artifact BMC {columns} EMC /P <</MCID 0>> BDC BT /F 12 Tf 72 700 Td (Above) Tj ET EMC /P <</MCID 1>> BDC BT /F 12 Tf 72 300 Td (Beneath) Tj ET EMC")),
+            "<</Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding>>",
+            "<</Type /StructTreeRoot /K [<</S /P /Pg 3 0 R /K 0>> <</S /P /Pg 3 0 R /K 1>>]>>",
+        ]);
+        Equal(string.Join('\n', ["Above", .. left, .. right, "Beneath"]), PdfDocument.Open(file).Pages[0].ReadText().Text);
+    }
+
+    /// <summary>The number of a note is a word of its own at a number, and never part of it, with what a number can have around it.</summary>
+    [Theory]
+    [InlineData("42.50")]
+    [InlineData("10%")]
+    [InlineData("42.50 €", "42.50€")]
+    [InlineData("(5)")]
+    [InlineData("in 1995.")]
+    [InlineData("12?")]
+    [InlineData("(5)!")]
+    public static void TheNumberOfANoteIsNoPartOfANumber(string text, string? close = null)
+    {
+        foreach (bool tagged in new[] { true, false })
+            foreach (string one in new[] { "Total " + (close ?? text), close ?? text })
+            {
+                var doc = new Document { Title = "Bill", Language = "en-GB", Tagged = tagged };
+                doc.AddSection().AddParagraph(one).AddFootnote("Of all");
+                Equal(one + " 1\n1 Of all", Read(doc).Text.Replace("\n1\nOf all", "\n1 Of all"), $"tagged {tagged}");
+            }
+    }
+
+    [Fact]
+    public static void RaisedFiguresElsewhere()
+    {
+        PdfPageText Shown(params (string Text, bool Raised)[] parts) => Drawn(g =>
+        {
+            double x = 50;
+            foreach (var (text, raised) in parts)
+            {
+                var font = new PdfFont(PdfFontFamily.Arimo.Regular, raised ? 7 : 12);
+                g.DrawString(text, font, PdfColor.Black, x, raised ? 95 : 100);
+                x += font.MeasureWidth(text);
+            }
+        }).Pages[0].ReadText();
+        // In front of a number, with the sign or the currency that begins it.
+        Equal("1 42.50", Shown(("1", true), ("42.50", false)).Text);
+        Equal("1 €42.50", Shown(("1", true), ("€42.50", false)).Text);
+        Equal("1 -42.50", Shown(("1", true), ("-42.50", false)).Text);
+        Equal("12 (5)", Shown(("12", true), ("(5)", false)).Text);
+        // A unit and a word keep theirs, as before.
+        Equal("20 m2", Shown(("20 m", false), ("2", true)).Text);
+        Equal("5m2", Shown(("5m", false), ("2", true)).Text);
+        Equal("word1", Shown(("word", false), ("1", true)).Text);
+        Equal("the 5th", Shown(("the 5", false), ("th", true)).Text);
+        // Raised cents, and what else goes on behind a sign within a number, is never torn off. So one behind a point can be either, but for a year.
+        Equal("12,99 EUR", Shown(("12,", false), ("99", true), (" EUR", false)).Text);
+        Equal("$4.50", Shown(("$4.", false), ("50", true)).Text);
+        Equal("€ 2.5", Shown(("€ 2.", false), ("5", true)).Text);
+        Equal("555-1234", Shown(("555-", false), ("1234", true)).Text);
+        Equal("1/2", Shown(("1/", false), ("2", true)).Text);
+        Equal("1995.50", Shown(("1995.", false), ("50", true)).Text);
+        Equal("in 2026. 2 So", Shown(("in 2026.", false), ("2", true), (" So", false)).Text);
+        // A sign behind raised figures goes on as well: nothing is less than zero here.
+        Equal("12 99-15", Shown(("12", false), ("99", true), ("-15", false)).Text);
+        Equal("10% 1,2 less", Shown(("10%", false), ("1,2", true), (" less", false)).Text);
+    }
+
     [Fact]
     public static void TurnedTextComesAfterTheRestAndIsReadWhole()
     {

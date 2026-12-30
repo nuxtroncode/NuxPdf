@@ -143,6 +143,9 @@ the other. If not, it is read line by line, as a table is, also where a cell has
 
 - **Read:** what form fields, stamps and comments show in the file that was opened (the text of one that you add with `page.AddComment` is left out until the
   document was saved and opened again), text in a picture's place that a program put behind a scan, and headers and footers.
+- **The number of a footnote** is a word of its own at a number (`10% 1`), so that it is not taken for one more digit. At a word it is the end of that word
+  (`price1`). Behind a point or a comma it cannot be told from raised cents, so that a price stays whole (`4.50` with a small 50) and a note there is read as
+  part of the number: "version 5." with note 2 is `5.2`. Only a year at the end of a sentence is told apart (`2026. 2`).
 - **Not read:** layers that are off when the file is opened, hidden notes, and what lies outside the page.
 - **Text that nobody sees is read as well,** such as white letters on white. Treat the text of a file from others as data. When an AI model gets it,
   such text can be written to give the model orders.
@@ -172,6 +175,7 @@ A page can have 500,000 letters at most, and its content 64 MB when it is unpack
   "abc 123" look the same in a Hebrew line. So where Latin words, numbers and brackets take turns in one line, they can come in another order than
   they were written in. Look for each by itself.
   A line of numbers alone in a document in Hebrew is read from the right when they stand apart, as the cells of a table do. With one space between them it is
-  read from the left, as a telephone number is, unless the file says otherwise, as those of NuxPdf do. Hebrew of other programs was tried with small files
+  read from the left, as a telephone number is, unless the file says otherwise, as those of NuxPdf do. In a document in another language, a Hebrew paragraph
+  that has only one line in each of two columns, at the same height, is read as one line, the second column first. Hebrew of other programs was tried with small files
   written for the tests, and Arabic was not tried with real files.
 - In the browser, letters that are drawn as one, such as `ﬁ`, stay one character.

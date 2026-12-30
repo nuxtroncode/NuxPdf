@@ -16,19 +16,27 @@ internal static class RightToLeftLine
     /// <param name="Area">Its place.</param>
     /// <param name="Order">When the file draws it.</param>
     /// <param name="Tag">Where the tags have it, or -1.</param>
-    internal readonly record struct Unit(string Text, PdfRect Area, int Order, int Tag);
+    /// <param name="Word">Which of the words of the line it is in, as they stand from left to right. One letter of the file can be in two of them, when its text has a space.</param>
+    internal readonly record struct Unit(string Text, PdfRect Area, int Order, int Tag, int Word = -1);
 
     /// <summary>The words in the order in which they are read, and their letters too.</summary>
     /// <param name="words">The words as they stand from left to right.</param>
+    /// <param name="notes">Which of them are the number of a note that stands at the right of a number. It is no part of what is read from the right: it follows its number.</param>
     /// <param name="isRight">Whether the document says that its language is written from right to left.</param>
     /// <param name="work">What this takes is counted there.</param>
-    public static List<List<Unit>> Logical(List<List<Unit>> words, bool isRight, ReadingWork work)
+    public static List<List<Unit>> Logical(List<List<Unit>> words, HashSet<int> notes, bool isRight, ReadingWork work)
     {
         var units = new List<Unit>();
-        foreach (var word in words)
+        for (int i = 0; i < words.Count; i++)
         {
+            if (notes.Contains(i))
+            {
+                // Its first figure stays while the rest is put in order: 7. with a note behind the point is written like 7.1, and without it the point would stand at the left.
+                if (Bidi.Of(units[^1].Text[0]) is Bidi.Kind.EN or Bidi.Kind.ET or Bidi.Kind.CS or Bidi.Kind.ES) units.Add(words[i][0] with { Word = i });
+                continue;
+            }
             if (units.Count > 0) units.Add(new Unit(" ", default, -1, -1));
-            units.AddRange(word);
+            foreach (var one in words[i]) units.Add(one with { Word = i });
         }
         var read = new List<List<Unit>> { new() };
         foreach (var one in InOrder(units, isRight, work, null))
@@ -37,7 +45,31 @@ internal static class RightToLeftLine
             else read[^1].Add(one);
         }
         if (read[^1].Count == 0) read.RemoveAt(read.Count - 1);
-        return read;
+        return notes.Count == 0 ? read : WithNotes(read, words, notes);
+    }
+
+    private static List<List<Unit>> WithNotes(List<List<Unit>> read, List<List<Unit>> words, HashSet<int> notes)
+    {
+        foreach (var word in read) word.RemoveAll(one => notes.Contains(one.Word));
+        read.RemoveAll(word => word.Count == 0);
+        // The last of the words read now that has a letter of each word.
+        var places = new int[words.Count];
+        Array.Fill(places, -1);
+        for (int i = 0; i < read.Count; i++) foreach (var one in read[i]) places[one.Word] = i;
+        var behind = new List<List<Unit>>?[read.Count];
+        int at = 0;
+        for (int i = 0; i < words.Count; i++)
+        {
+            if (notes.Contains(i)) (behind[at] ??= []).Add(words[i]);
+            else if (places[i] >= 0) at = places[i];
+        }
+        var all = new List<List<Unit>>(words.Count);
+        for (int i = 0; i < read.Count; i++)
+        {
+            all.Add(read[i]);
+            if (behind[i] is { } its) all.AddRange(its);
+        }
+        return all;
     }
 
     /// <summary>Letters and the spaces between words, from the left, in the order in which they are read.</summary>
@@ -73,19 +105,35 @@ internal static class RightToLeftLine
                 var against = Against(units, shown, order, levels, mirrored, drawnInOrder);
                 if (against.CompareTo(least) < 0) (best, least) = ((order, mirrored), against);
             }
-        // The tags know which part comes first. No one text may do it: in a row of a table each cell is a text of its own.
-        if (least.Item1 > 0 && direction is null && ByTags(units, likely, work) is { } byTags) return byTags;
         var read = new List<Unit>(units.Count);
         foreach (int i in best!.Value.Order)
         {
             var one = units[i];
             read.Add(best.Value.Mirrored[i] && one.Text.Length == 1 && one.Text != " " ? one with { Text = ((char)Bidi.Mirror(one.Text[0])).ToString() } : one);
         }
+        // The tags know which part comes first. No one text may do it: in a row of a table each cell is a text of its own, and so are the sign of a list and what stands behind it.
+        if (direction is null && (least.Item1 > 0 || least.Item2 > 0) && ByTags(units, likely, isRight, work) is { } byTags && (least.Item1 > 0 || Odd(byTags) < Odd(read))) return byTags;
         return read;
     }
 
+    // How many words of a text begin with a mark that ends one, and how many brackets have no other half.
+    private static int Odd(List<Unit> read)
+    {
+        int odd = 0, open = 0;
+        for (int i = 0; i < read.Count; i++)
+        {
+            char c = read[i].Text[0];
+            if (IsEnd(c) && (i == 0 || read[i - 1].Text == " " || Bracket(read[i - 1].Text[0]) > 0)) odd++;
+            open += Bracket(c);
+            if (open < 0) { odd++; open = 0; }
+        }
+        return odd + open;
+    }
+
+    private static bool IsEnd(char c) => c is '.' or ',' or ':' or ';' or '?' or '!';
+
     /// <summary>The parts with a tag of their own, one after the other as the tags have them. Null where some have none, or all have the same.</summary>
-    private static List<Unit>? ByTags(List<Unit> units, int direction, ReadingWork work)
+    private static List<Unit>? ByTags(List<Unit> units, int direction, bool isRight, ReadingWork work)
     {
         var parts = new SortedDictionary<int, (List<Unit> Units, int From, int To)>();
         for (int i = 0; i < units.Count; i++)
@@ -102,6 +150,7 @@ internal static class RightToLeftLine
         var each = parts.Values.ToArray();
         // -1 for Latin letters, 1 for Hebrew ones and numbers, 0 for a part of signs alone, which goes by those around it.
         var sides = Array.ConvertAll(each, part => Side(part.Units));
+        var rights = Array.ConvertAll(each, part => part.Units.Exists(one => Bidi.Of(char.IsSurrogatePair(one.Text, 0) ? char.ConvertToUtf32(one.Text[0], one.Text[1]) : one.Text[0]) is Bidi.Kind.R or Bidi.Kind.AL));
         var read = new List<Unit>(units.Count);
         (int From, int To)? before = null;
         for (int i = 0; i < each.Length; i++)
@@ -109,7 +158,10 @@ internal static class RightToLeftLine
             var (all, from, to) = each[i];
             // Parts that touch are one word: a bracket and what is in it.
             if (before is { } last && from != last.To + 1 && to != last.From - 1) read.Add(new Unit(" ", default, -1, -1));
-            int its = sides[i] == 0 && i > 0 && i + 1 < each.Length && sides[i - 1] == 1 && sides[i + 1] == 1 ? 1 : direction;
+            // A part that has Hebrew and no Latin letter is written from the right, whatever stands beside it.
+            int its = sides[i] == 1 && rights[i] || sides[i] == 0 && i > 0 && i + 1 < each.Length && sides[i - 1] == 1 && sides[i + 1] == 1 ? 1 : direction;
+            // Numbers alone with a space between them are a cell of their own, and run as the document does. Without one they can be a piece of a text in Hebrew.
+            if (sides[i] == 1 && !rights[i] && !isRight && all.Exists(one => one.Text == " ")) its = 0;
             read.AddRange(InOrder(all, false, work, its));
             before = (from, to);
         }
@@ -140,6 +192,8 @@ internal static class RightToLeftLine
             while (to + 1 < shown.Length && (kinds[to + 1] is Bidi.Kind.EN or Bidi.Kind.AN || kinds[to + 1] is Bidi.Kind.CS or Bidi.Kind.ES && to + 2 < shown.Length && kinds[to + 2] is Bidi.Kind.EN or Bidi.Kind.AN)) to++;
             int digits = to;
             while (to + 1 < shown.Length && kinds[to + 1] == Bidi.Kind.ET) to++;
+            // A figure right behind it, as that of a note, is of the same number to the rules.
+            if (to > digits) while (to + 1 < shown.Length && kinds[to + 1] is Bidi.Kind.EN or Bidi.Kind.AN) to++;
             while (from > 0 && part[from - 1] == 0 && kinds[from - 1] == Bidi.Kind.ET) from--;
             // A sign: not the dash between a word and a number, which stands at its other side.
             if (from == i && from > 0 && part[from - 1] == 0 && shown[from - 1] is '-' or '+' or '\u2212') from--;
@@ -265,7 +319,7 @@ internal static class RightToLeftLine
             char previous = i > 0 ? shown[order[i - 1]] : ' ';
             // After a space or a bracket that opens.
             bool begins = previous == ' ' || Bracket(previous) == (mirrored[order[i - 1]] ? -1 : 1);
-            if (begins && c is '.' or ',' or ':' or ';' or '?' or '!') odd++;
+            if (begins && IsEnd(c)) odd++;
             if (char.IsLetterOrDigit(c) && char.IsLetterOrDigit(previous) && word[order[i]] != word[order[i - 1]]) odd++;
             open += mirrored[order[i]] ? -Bracket(c) : Bracket(c);
             if (open < 0) { odd++; open = 0; }
