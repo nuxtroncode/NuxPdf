@@ -51,7 +51,7 @@ public static class FlattenSupportTests
         Equal(9, Refused.Count(form => form.Lifted == LiftedBy.FontTakeOver), "forms for the font take-over:");
         Equal(4, Refused.Count(form => form.Lifted == LiftedBy.TurnedFields), "turned fields:");
         Equal(4, Refused.Count(form => form.Lifted == LiftedBy.CombsAndSpacedLines), "combs and spaced lines:");
-        Equal(9, Refused.Count(form => form.Lifted == LiftedBy.Never), "refusals that stay:");
+        Equal(8, Refused.Count(form => form.Lifted == LiftedBy.Never), "refusals that stay:");
         Equal(Refused.Length, Refused.Select(form => form.Name).Distinct().Count(), "names:");
     }
 }
@@ -171,7 +171,7 @@ public static class FlattenPinnedTests
     public static void TheHelpersNoticeWhatIsWrong()
     {
         PdfDocument Make(string name) => Today.Single(form => form.Name == name).Make();
-        var hebrew = Refused.Single(form => form.Name == "Hebrew");
+        var arabic = Refused.Single(form => form.Name == "Arabic");
         byte[] left = Flattened(Make("left"));
         InkOnlyIn(left, Name);
         Assert.Contains("Ada", Unspaced(left));
@@ -190,10 +190,10 @@ public static class FlattenPinnedTests
             }),
             ("one byte of the saved file", () => { byte[] copy = (byte[])left.Clone(); copy[copy.Length / 2] ^= 1; Equal(Hash(left), Hash(copy)); }),
             ("saved without Reproducible", () => { var doc = Make("left"); doc.Form!.Flatten(); Equal(Hash(left), Hash(doc.ToArray())); }),
-            ("another reason", () => Refuses(hebrew.Make(), "name", "its widget is turned", hebrew.Value)),
-            ("another field", () => Refuses(hebrew.Make(), "country", hebrew.Reason!, hebrew.Value)),
-            ("a form that flattens", () => Refuses(Make("left"), "name", hebrew.Reason!, "Ada")),
-            ("the value in the message", () => Refuses(hebrew.Make(), "name", hebrew.Reason!, "U+05E9")),
+            ("another reason", () => Refuses(arabic.Make(), "name", "its widget is turned", arabic.Value)),
+            ("another field", () => Refuses(arabic.Make(), "country", arabic.Reason!, arabic.Value)),
+            ("a form that flattens", () => Refuses(Make("left"), "name", arabic.Reason!, "Ada")),
+            ("the value in the message", () => Refuses(arabic.Make(), "name", arabic.Reason!, "U+0633")),
         };
         var missed = breaks.Where(b => { try { b.Check(); return true; } catch (Exception e) when (e is not Xunit.Sdk.SkipException) { return false; } }).Select(b => b.What).ToList();
         Assert.Empty(missed);

@@ -402,7 +402,7 @@ public sealed class LayoutReport
                 {
                     // What is between two words is no white, but the gap of a tab is.
                     PdfRect? run = null;
-                    foreach (var piece in line.Marker is { } marker ? line.Pieces.Prepend(marker) : line.Pieces)
+                    foreach (var piece in line.PlacedMarker is { } marker ? line.Placed.Prepend(marker) : line.Placed)
                     {
                         if (run is { } before && piece.IsTab)
                         {
@@ -441,8 +441,8 @@ public sealed class LayoutReport
                 if (f is BorderedParagraphFragment { HasBorder: true } box) Reach(box.BoxX, box.BoxWidth);
                 foreach (var line in LinesOf(f))
                 {
-                    if (line.Marker is { } marker) Reach(marker.X, marker.Width);
-                    foreach (var piece in line.Pieces) if (Shows(piece)) Reach(piece.X, piece.Width - piece.SpaceAfterLast);
+                    if (line.PlacedMarker is { } marker) Reach(marker.X, marker.Width);
+                    foreach (var piece in line.Placed) if (Shows(piece)) Reach(piece.X, piece.Width - piece.SpaceAfterLast);
                 }
                 break;
         }

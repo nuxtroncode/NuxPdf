@@ -416,7 +416,6 @@ public static class SvgTests
     [InlineData("<text font-variant=\"small-caps\">a</text>", "small capitals, which are shown as small letters (font-variant)")]
     [InlineData("<text style=\"font:small-caps 9px serif\">a</text>", "small capitals, which are shown as small letters (font-variant)")]
     [InlineData("<text font-stretch=\"condensed\">a</text>", "letters that are narrower or wider than the font has them (font-stretch)")]
-    [InlineData("<text style=\"direction:rtl\">a</text>", "the order of what is written from the right to the left with other text in it (direction)")]
     [InlineData("<rect width=\"9\" height=\"9\" style=\"rx:calc(1px + 2px)\"/>", "values that have to be worked out (calc)")]
     [InlineData("<g systemLanguage=\"de\"/>", "what is only shown in another language than English (systemLanguage)")]
     [InlineData("<switch><g systemLanguage=\"de\"/><g systemLanguage=\"fr\"/></switch>", "the other languages of what is there in several, none of them English (systemLanguage)")]

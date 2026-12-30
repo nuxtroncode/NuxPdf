@@ -100,8 +100,9 @@ internal static partial class LineBreaks
     /// number: the line breaks, and the word is cut, as if they were not there. One that a mark follows stays, as it keeps
     /// the mark apart from the letter before; it is not drawn. The word object itself where there is nothing to take out.
     /// </summary>
-    public static string WithoutHidden(string word)
+    public static string WithoutHidden(string word, bool keepSteering = false)
     {
+        if (keepSteering && word.AsSpan().IndexOfAny(Steering) >= 0) return word;
         // Latin text is answered fastest, and it is most of it.
         int from = word.AsSpan().IndexOfAnyExcept(Shown);
         if (from < 0) return word;
@@ -124,6 +125,8 @@ internal static partial class LineBreaks
         }
         return kept.ToString();
     }
+
+    private static readonly SearchValues<char> Steering = SearchValues.Create("\u200E\u200F\u061C\u202A\u202B\u202C\u202D\u202E\u2066\u2067\u2068\u2069");
 
     /// <summary>Whether a character is a combining mark, which belongs to the letter before it.</summary>
     internal static bool IsMark(Rune rune) => Rune.GetUnicodeCategory(rune) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark;

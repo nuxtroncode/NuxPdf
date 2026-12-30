@@ -38,7 +38,7 @@ internal sealed partial class SvgReader
                 double size = at.Size;
                 InReach((x ?? 0) * size, at.E, at.F, at.A / size, at.B / size, at.C / size, at.D / size);
                 foreach (var run in runs) InReach(run.Size * size * run.Text.Length, run.Before * size, run.Y * size, run.Spacing * size * run.Text.Length);
-                to.Add(new SvgText(at, x, anchor, [.. runs]));
+                to.Add(new SvgText(at, x, anchor, [.. runs], style.FromRight));
             }
             runs.Clear();
             starts = true;

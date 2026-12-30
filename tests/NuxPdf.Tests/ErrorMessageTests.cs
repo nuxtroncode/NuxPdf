@@ -368,7 +368,7 @@ public static class ErrorMessageTests
         Refused<InvalidOperationException>(null, () => form["name"].SetChecked(true), "'name' is not a check box: it is of the type PdfFieldType.Text.", "with SetValue");
         Refused<ArgumentException>("value", () => form["color"].SetValue("purple"), "Field 'color' has no state 'purple'. Available: red, blue.");
         var turned = PdfDocument.Open(Asset("form.pdf"));
-        turned.Form!["name"].SetValue("שלום");
+        turned.Form!["name"].SetValue("سلام");
         Refused<PdfNotSupportedException>(null, () => turned.Form!.Flatten(), "To keep these fields, do not call Flatten, or change what stands in the way. Nothing has been changed.");
         var other = GuideExceptionTests.OtherFields();
         Refused<InvalidOperationException>(null, () => other["button"].SetValue("x"), "'button' cannot be given a value", "PdfFieldType.PushButton, which SetValue cannot set.", "check boxes and radio groups");

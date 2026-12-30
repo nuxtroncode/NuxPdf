@@ -830,8 +830,8 @@ Row 3 (header rows counted) of a table in the text of a section on page 1, the r
   footer or a text frame.
 - `doc.Warnings` reports rows with an exact height taller than a page, joined rows of which not even
   the start fits, tables that are too wide, columns without room, references to a bookmark that does not
-  exist, [footnotes](text-and-paragraphs.md#footnotes) without room on the page of their number, characters a font cannot show, [text written from right to
-  left](fonts.md#text-written-from-right-to-left), text frames that are [too low for their
+  exist, [footnotes](text-and-paragraphs.md#footnotes) without room on the page of their number, characters a font cannot show, [scripts whose
+  letters are not put together](fonts.md#languages), text frames that are [too low for their
   content](labels-and-fixed-positions.md#boxes-at-fixed-positions) or run off the paper, a [header or footer that is too
   tall](page-setup.md#headers-footers-and-page-numbers), text that was shortened, and blocks that were to stay together and
   did not. A picture that is too tall for the page is reported in a text frame only where it is lost for a reader, and not in a

@@ -240,11 +240,10 @@ public enum PdfWarningKind
     /// </summary>
     FieldValueCut,
     /// <summary>
-    /// A text was drawn into the document in a script that NuxPdf cannot write yet. Hebrew, Arabic and the others that are written from right to
-    /// left are drawn from left to right and read backwards. In Arabic, Hindi, Bengali, Tamil and related scripts, letters that belong
+    /// A text was drawn into the document in a script that NuxPdf cannot write yet. In Arabic, Hindi, Bengali, Tamil and related scripts, letters that belong
     /// together are not put together, and in Thai and Lao a mark can run into another one or into its letter. The message names the script and says what is
     /// wrong with it, how the first such text begins and which page it is on. Listed once for each script, however many texts are in it, and only where
-    /// it comes out wrong: a Hindi text whose vowel signs all stand after their letters gives none, and neither does one Hebrew letter alone. Characters the font cannot show give a
+    /// it comes out wrong: a Hindi text whose vowel signs all stand after their letters gives none, and neither does one Arabic letter alone. Characters the font cannot show give a
     /// <see cref="MissingCharacter"/> warning instead. It is not about the file, so a document opened with <see cref="PdfOpenOptions.Strict"/> lists it too.
     /// </summary>
     ScriptNotSupported,
@@ -388,6 +387,12 @@ public enum PdfWarningKind
     /// is removed. Give it a larger area.
     /// </summary>
     CommentTextCut,
+    /// <summary>
+    /// A Hebrew text was drawn into the document that the program seems to have turned around itself, as it had to before NuxPdf wrote from right to left: a word
+    /// begins with a letter that only ends words. NuxPdf turns the text, so it now reads backwards. Give it in the order it is read in. The message has how the text begins, its
+    /// page, and how a text is kept as it is. Listed once. It is not about a file, so a document opened with <see cref="PdfOpenOptions.Strict"/> lists it too.
+    /// </summary>
+    TextLooksReversed,
 }
 
 /// <summary>

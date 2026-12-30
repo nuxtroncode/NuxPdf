@@ -56,7 +56,8 @@ internal sealed record SvgGradient(double[] Coordinates, SvgMatrix Matrix, IRead
 /// <param name="X">Where it starts, or has its middle or its end; null where that is the end of the one before, which is known when that is drawn.</param>
 /// <param name="Anchor">0 where it starts at X, 0.5 where it has its middle there and 1 where it ends there.</param>
 /// <param name="Runs">The parts.</param>
-internal sealed record SvgText(SvgMatrix Matrix, double? X, double Anchor, IReadOnlyList<SvgRun> Runs) : SvgItem;
+/// <param name="FromRight">Whether it says that it runs from right to left.</param>
+internal sealed record SvgText(SvgMatrix Matrix, double? X, double Anchor, IReadOnlyList<SvgRun> Runs, bool FromRight = false) : SvgItem;
 
 /// <param name="Text">The text.</param>
 /// <param name="Family">Its font.</param>

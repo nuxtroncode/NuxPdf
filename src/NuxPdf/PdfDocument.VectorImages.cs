@@ -282,6 +282,12 @@ internal sealed class VectorPainter(PdfPage page, SvgPicture picture)
         double x = (text.X ?? _textEnd) * scale - parts.Sum(part => part.Width + part.Run.Before * scale) * text.Anchor;
         g.Save();
         g.Transform(m.A, m.B, m.C, m.D, m.E, m.F);
+        if (text.Runs.Any(static run => Fonts.Bidi.Needs(run.Text)))
+        {
+            InOrder(x);
+            g.Restore();
+            return;
+        }
         foreach (var (run, font, width) in parts)
         {
             x += run.Before * scale;
@@ -292,5 +298,38 @@ internal sealed class VectorPainter(PdfPage page, SvgPicture picture)
         }
         g.Restore();
         _textEnd = x / scale;
+
+        // With text that runs from right to left: the runs are one line, whose parts are drawn where they are seen.
+        void InOrder(double left)
+        {
+            int direction = text.FromRight ? 1 : 0;
+            var pieces = new List<(SvgRun Run, PdfFont Font, string Text, byte Level, double Before, double Width)>();
+            var ends = new List<int>();
+            foreach (var run in text.Runs) ends.Add((ends.Count > 0 ? ends[^1] : 0) + run.Text.Length);
+            string all = string.Concat(text.Runs.Select(static run => run.Text));
+            foreach (var (from, to, level) in PdfGraphics.PartsOf(all, direction))
+                for (int k = 0, at = from; at < to; k++)
+                {
+                    if (ends[k] <= at) continue;
+                    int end = Math.Min(ends[k], to), start = ends[k] - text.Runs[k].Text.Length;
+                    string piece = all[at..end];
+                    pieces.Add((text.Runs[k], parts[k].Font, piece, level, at == start ? text.Runs[k].Before * scale : 0, parts[k].Font.MeasureWidth(piece)));
+                    at = end;
+                }
+            double from0 = left;
+            foreach (int k in Fonts.Bidi.Order(pieces.ConvertAll(static piece => piece.Level).ToArray()))
+            {
+                var (run, font, piece, level, before, width) = pieces[k];
+                bool right = level % 2 == 1;
+                if (!right) left += before;
+                if (run.Fill.Opacity is > 0 and < 1) { g.Save(); g.SetOpacity(run.Fill.Opacity); }
+                if (run.Fill.Opacity > 0)
+                    if (right) g.DrawInOrder(piece, font, run.Fill.Color, left, run.Y * scale, 1);
+                    else g.DrawString(piece, font, run.Fill.Color, left, run.Y * scale);
+                if (run.Fill.Opacity is > 0 and < 1) g.Restore();
+                left += width + (right ? before : 0);
+            }
+            _textEnd = (direction == 1 ? from0 : left) / scale;
+        }
     }
 }

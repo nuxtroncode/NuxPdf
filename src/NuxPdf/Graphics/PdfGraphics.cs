@@ -1,3 +1,4 @@
+using NuxPdf.Fonts;
 using System.Collections.Immutable;
 using System.ComponentModel;
 using System.Text;
@@ -59,7 +60,7 @@ public enum PdfArtifactKind
 /// <para>A drawing call throws <see cref="InvalidOperationException"/> while another thread draws on any page of the document,
 /// changes the document or saves it: see <see cref="PdfDocument"/>. Nothing of that call is drawn.</para>
 /// </remarks>
-public sealed class PdfGraphics : IDisposable
+public sealed partial class PdfGraphics : IDisposable
 {
     private readonly PdfPage _page;
     private readonly PdfContentLayer _layer;
@@ -708,12 +709,13 @@ public sealed class PdfGraphics : IDisposable
     /// </summary>
     /// <remarks>
     /// Line breaks are "\n", "\r", the two together, which count as one, "\v", "\f", U+2028 and U+2029. No warning
-    /// says that a text had one.
+    /// says that a text had one. Text from right to left, such as Hebrew, is put in the order it is read in, and (x, y) stays its left end.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> or <paramref name="font"/> is null. Nothing is drawn.</exception>
     public void DrawString(string text, PdfFont font, PdfColor color, double x, double y)
     {
-        if (font?.Fallback is not null && text is not null && !font.Face.HasItself(text)) DrawInParts(text, font, color, x, y);
+        if (font is not null && text is not null && Bidi.Needs(text)) DrawInOrder(text, font, color, x, y, DirectionOf(text));
+        else if (font?.Fallback is not null && text is not null && !font.Face.HasItself(text)) DrawInParts(text, font, color, x, y);
         else DrawSpacedString(font is null || text is null ? text! : font.Face.Joined(text), font!, color, x, y, 0, 0);
     }
 
@@ -942,7 +944,7 @@ public sealed class PdfGraphics : IDisposable
     }
 
     /// <summary>Draws word-wrapped text inside a rectangle and returns the height the text occupies.</summary>
-    /// <remarks>Lines break where the lines of a paragraph do; a word wider than the rectangle is cut, so that a line is wider than it only where a single character is. The first line begins at the top of the rectangle, so its capitals start a little lower.</remarks>
+    /// <remarks>Lines break where the lines of a paragraph do; a word wider than the rectangle is cut, so that a line is wider than it only where a single character is. The first line begins at the top of the rectangle, so its capitals start a little lower. Text from right to left is put in order, and stands at the left unless <paramref name="alignment"/> says something else.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> or <paramref name="font"/> is null. Nothing is drawn.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="alignment"/> or <paramref name="verticalAlignment"/> is not one of
     /// the values there are, or a number comes to one that a page cannot hold. Nothing is drawn.</exception>

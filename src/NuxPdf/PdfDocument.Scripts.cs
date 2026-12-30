@@ -12,7 +12,7 @@ public sealed partial class PdfDocument
     /// <param name="At">Its characters, each stretch with its last one.</param>
     internal sealed record Script(string Name, string Languages, string Wrong, params (int First, int Last)[] At)
     {
-        /// <summary>For a script written from right to left: what a program may have done that makes it right. Null for the others.</summary>
+        /// <summary>For a script whose letters join: what a program may have done that makes it right. Null for the others.</summary>
         public string? Unless { get; init; }
 
         /// <summary>For Thai and Lao: only a mark that runs into another one or into its letter comes out wrong.</summary>
@@ -25,8 +25,7 @@ public sealed partial class PdfDocument
         }
     }
 
-    private const string Backwards = "the text is drawn from left to right, so it reads backwards", NotJoined = Backwards + ", and its letters are not joined",
-        InOrder = "in the order they are shown in", InOrderAndForm = "in the order and the forms they are shown in",
+    private const string NotJoined = "its letters are not joined", InForm = "in their joined forms",
         BeforeAndAround = "vowel signs that belong before a letter stand after it, marks above and under a letter are not fitted to it",
         Joined = BeforeAndAround + ", and joined letters are not formed",
         Under = BeforeAndAround + ", and letters that belong under another one are not put there",
@@ -39,13 +38,12 @@ public sealed partial class PdfDocument
     /// </summary>
     internal static readonly Script[] ScriptsNotDrawnRight =
     [
-        new("Hebrew", "Hebrew and Yiddish", Backwards, (0x590, 0x5FF), (0xFB1D, 0xFB4F)) { Unless = InOrder },
-        new("Arabic", "Arabic, Persian and Urdu", NotJoined, (0x600, 0x6FF), (0x750, 0x77F), (0x870, 0x8FF), (0xFB50, 0xFDFF), (0xFE70, 0xFEFF), (0x10EC0, 0x10EFF), (0x1EE00, 0x1EEFF)) { Unless = InOrderAndForm },
-        new("Syriac", "Syriac", NotJoined, (0x700, 0x74F), (0x860, 0x86F)) { Unless = InOrderAndForm },
-        new("Thaana", "Dhivehi", Backwards, (0x780, 0x7BF)) { Unless = InOrder },
-        new("N'Ko", "the Manden languages", NotJoined, (0x7C0, 0x7FF)) { Unless = InOrderAndForm },
+        new("Arabic", "Arabic, Persian and Urdu", NotJoined, (0x600, 0x6FF), (0x750, 0x77F), (0x870, 0x8FF), (0xFB50, 0xFDFF), (0xFE70, 0xFEFF), (0x10EC0, 0x10EFF), (0x1EE00, 0x1EEFF)) { Unless = InForm },
+        new("Syriac", "Syriac", NotJoined, (0x700, 0x74F), (0x860, 0x86F)) { Unless = InForm },
+        new("Thaana", "Dhivehi", "the vowel signs above and under a letter may not be fitted to it", (0x780, 0x7BF)),
+        new("N'Ko", "the Manden languages", NotJoined, (0x7C0, 0x7FF)) { Unless = InForm },
         // Every other script of IsRightToLeft: Adlam, Samaritan, Hanifi Rohingya and those that only scholars write.
-        new("", "", Backwards + ", and its letters are not joined where they should be") { Unless = InOrderAndForm },
+        new("", "", "its letters are not joined where they should be") { Unless = InForm },
         new("Devanagari", "Hindi, Marathi and Nepali", Joined, (0x900, 0x97F)),
         new("Bengali", "Bengali and Assamese", Joined, (0x980, 0x9FF)),
         new("Gurmukhi", "Punjabi", Under, (0xA00, 0xA7F)),
@@ -66,16 +64,16 @@ public sealed partial class PdfDocument
     // One bit for each of them that was listed.
     private int _scriptsListed;
 
-    /// <summary>Lists the scripts of the characters of a text that are written from right to left and that its font shows.</summary>
-    private void ReadsBackwards(PdfPage page, PdfFontFace face, string text)
+    /// <summary>Lists the scripts of the characters of a text that are written from right to left and that its font shows, but for Hebrew, which comes out right.</summary>
+    private void ListScripts(PdfPage page, PdfFontFace face, string text)
     {
         // The scripts from right to left stand first in the table, and the last of them takes every other one. Most characters are in the block of the
         // one before, whose script is listed by then: they are passed over.
-        int first = 0, last = 0x58F;
+        int first = 0, last = 0x5FF;
         for (int i = 0; i < text.Length; i++)
         {
             char c = text[i];
-            if (c < 0x590 || c >= first && c <= last) continue;
+            if (c < 0x600 || c >= first && c <= last || c is >= '\uFB1D' and <= '\uFB4F') continue;
             if (!System.Text.Rune.TryGetRuneAt(text, i, out var rune) || !IsRightToLeft(rune.Value)) continue;
             int at = 0;
             while (ScriptsNotDrawnRight[at].At.Length > 0 && !ScriptsNotDrawnRight[at].Has(rune.Value)) at++;
@@ -148,6 +146,36 @@ public sealed partial class PdfDocument
         mark is >= 0x47 and <= 0x4E && before is 0x31 or (>= 0x34 and <= 0x37) or 0x3B or (>= 0x47 and <= 0x4E)
         || mark == 0x33 && before is >= 0x48 and <= 0x4B;
 
+    private bool _turnedListed;
+
+    /// <summary>
+    /// Lists a Hebrew text that a program seems to have turned around itself, as it had to for older versions: it would be turned back. Such a text has
+    /// words that begin with a letter that only ends words. Said once.
+    /// </summary>
+    internal void LooksReversed(PdfPage page, string text)
+    {
+        if (_turnedListed || text.AsSpan().IndexOfAny("\u05DA\u05DD\u05DF\u05E3\u05E5") < 0) return;
+        bool inWord = false;
+        for (int i = 0; i + 1 < text.Length; i++)
+        {
+            bool letter = IsHebrewLetter(text[i]);
+            if (letter && !inWord && text[i] is '\u05DA' or '\u05DD' or '\u05DF' or '\u05E3' or '\u05E5' && IsHebrewLetter(text[i + 1]))
+            {
+                _turnedListed = true;
+                int number = NumberOf(page);
+                string message = $"The text that begins \"{Beginning(text)}\" {(number > 0 ? Say($"on page {number}") : "on a page that is not in the document")} has a Hebrew word that begins with a letter which only ends words. "
+                    + "It seems that the program turns the text around itself. NuxPdf now does that, so the text reads backwards. Give it in the order it is read in, "
+                    + "or put U+202D before it and U+202C after it, which keeps it as it is. This is said once, however many texts are like that.";
+                _log.Note(PdfWarningKind.TextLooksReversed, message);
+                _textWarningListed?.Invoke(PdfWarningKind.TextLooksReversed, message);
+                return;
+            }
+            if (!Fonts.JoinedCharacters.IsMark(text[i])) inWord = letter || inWord && text[i] is '"' or '\'' or '\u05F3' or '\u05F4';
+        }
+
+        static bool IsHebrewLetter(char c) => c is >= '\u05D0' and <= '\u05EA';
+    }
+
     private void ListScript(PdfPage page, string text, int at, int codePoint)
     {
         if ((_scriptsListed & 1 << at) != 0) return;
@@ -158,9 +186,9 @@ public sealed partial class PdfDocument
         string where = number > 0 ? Say($"on page {number}") : "on a page that is not in the document";
         string script = name.Length == 0 ? Say($"a script that is written from right to left (the first character of it is U+{codePoint:X4})")
             : name == languages ? $"the {name} script" : $"the {name} script (for {languages})";
-        string message = $"The text that begins \"{Beginning(text)}\" {where} is in {script}, and NuxPdf cannot {(unless is null ? "put the letters of that script together" : "write from right to left")} yet: {wrong}. "
+        string message = $"The text that begins \"{Beginning(text)}\" {where} is in {script}, and NuxPdf cannot put the letters of that script together yet: {wrong}. "
             + $"No other font helps. Put such a text in as a picture ({nameof(PdfImage)}). "
-            + (unless is null ? "" : $"Where the program has put the characters {unless}, there is nothing to do. ")
+            + (unless is null ? "" : $"Where the program has put the letters {unless}, there is nothing to do. ")
             + "This is said once for each script, however many texts are in it.";
         _log.Note(PdfWarningKind.ScriptNotSupported, message);
         _textWarningListed?.Invoke(PdfWarningKind.ScriptNotSupported, message);

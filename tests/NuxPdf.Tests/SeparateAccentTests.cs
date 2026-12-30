@@ -398,21 +398,21 @@ public static class SeparateAccentTests
         Equal(LayoutWarningKind.MissingCharacter, Assert.Single(beside.Warnings).Kind);
     }
 
-    /// <summary>One warning for one cause: marks on letters written from right to left are covered by the one about the direction.</summary>
+    /// <summary>Marks on letters written from right to left stand where the font has them, so nothing is said of them.</summary>
     [Fact]
     public static void MarksInTextFromRightToLeft()
     {
         var kinds = (string text) => Drawn(Arimo, text, text).Doc.Warnings.Select(w => w.Kind).ToList();
-        Equal(PdfWarningKind.ScriptNotSupported, Assert.Single(kinds("\u05D0\u05D1 e\u0301")), "a joined mark:");
-        Equal(PdfWarningKind.ScriptNotSupported, Assert.Single(kinds("\u05E9\u05C1\u05B8\u05DC\u05D5\u05B9\u05DD")), "points:");
+        Assert.Empty(kinds("\u05D0\u05D1 e\u0301"));
+        Assert.Empty(kinds("\u05E9\u05C1\u05B8\u05DC\u05D5\u05B9\u05DD"));
         True(Arimo.CanDisplay("\u05E9\u05C1\u05B8\u05DC"), "CanDisplay");
         // A mark beside a Latin letter of the same text is a fault of its own.
-        Assert.Equal([PdfWarningKind.MissingCharacter, PdfWarningKind.ScriptNotSupported], kinds("\u05D0\u05B8\u05D1 x\u0302"));
+        Assert.Equal([PdfWarningKind.MissingCharacter], kinds("\u05D0\u05B8\u05D1 x\u0302"));
         // Points of another colour are in a text of their own.
         var doc = new Document();
         doc.AddSection().AddParagraph("\u05D0\u05D1").AddText("\u05B8", new TextStyle { Color = PdfColor.FromRgb(255, 0, 0) });
         doc.Render();
-        Equal(LayoutWarningKind.ScriptNotSupported, Assert.Single(doc.Warnings).Kind);
+        Assert.Empty(doc.Warnings);
     }
 
     // ---- marks that are not joined -----------------------------------------------------------

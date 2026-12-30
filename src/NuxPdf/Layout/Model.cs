@@ -345,8 +345,8 @@ public sealed class ImageBlock : Block
     /// <see cref="TextAlignment.Justify"/> counts as left.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="TextAlignment"/>.</exception>
-    public TextAlignment Alignment { get => _alignment; set => _alignment = GivenNumber.OneOf(value, "The alignment of an image", nameof(value)); }
-    private TextAlignment _alignment = TextAlignment.Left;
+    public TextAlignment Alignment { get => OwnAlignment ?? TextAlignment.Left; set => OwnAlignment = GivenNumber.OneOf(value, "The alignment of an image", nameof(value)); }
+    internal TextAlignment? OwnAlignment;
     /// <summary>
     /// Space above the image in points, 0 unless it is set. It is left out at the top of a page, and where the image is
     /// the first thing in a table cell or a text frame.
@@ -694,7 +694,7 @@ public sealed class Paragraph : Block
         set { OwnLineHeight = CheckLineHeight(value); LineHeightSet = true; }
     }
     internal static double? CheckLineHeight(double? height) => height is { } given ? GivenNumber.AtMost(given, "The line height of a paragraph", "value") : null;
-    /// <summary>How far the lines start from the left edge of the text area, in points. The default is 0.</summary>
+    /// <summary>How far the lines start from the left edge of the text area, in points, or from the right one where the text runs from right to left. The default is 0.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is beyond 2,147,483,647 either way, or not a number.</exception>
     public double LeftIndent { get => OwnLeftIndent ?? FromStyle(static style => style.LeftIndent) ?? 0; set => OwnLeftIndent = CheckLeftIndent(value); }
     internal static double CheckLeftIndent(double indent) => GivenNumber.Place(indent, "The left indent of a paragraph", "value");
@@ -1953,7 +1953,8 @@ public sealed class TableColumn
     /// cell, and one other than left on a paragraph, win over it.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="TextAlignment"/>.</exception>
-    public TextAlignment Alignment { get => _alignment; set => _alignment = CheckAlignment(value, nameof(value)); }
+    public TextAlignment Alignment { get => _alignment; set => (_alignment, AlignmentGiven) = (CheckAlignment(value, nameof(value)), true); }
+    internal bool AlignmentGiven { get; private set; }
     private TextAlignment _alignment = TextAlignment.Left;
     internal static TextAlignment CheckAlignment(TextAlignment alignment, string parameter) => GivenNumber.OneOf(alignment, "The alignment of a table column", parameter);
 
@@ -2045,7 +2046,7 @@ public sealed class TableCell : BlockContainer
     private VerticalAlignment _vertical = VerticalAlignment.Top;
     /// <summary>Overrides the column's alignment for paragraphs in this cell.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="TextAlignment"/>.</exception>
-    public TextAlignment? Alignment { get => _alignment; set => _alignment = GivenNumber.OneOf(value, "The alignment of a table cell", nameof(value)); }
+    public TextAlignment? Alignment { get => _alignment; set => (_alignment, AtStart) = (GivenNumber.OneOf(value, "The alignment of a table cell", nameof(value)), false); }
     private TextAlignment? _alignment;
     /// <summary>
     /// Formatting for all text in the cell. It wins over the style of the row and of the table, and a paragraph's own
@@ -2062,7 +2063,14 @@ public sealed class TableCell : BlockContainer
     /// centred or right-aligned. Null in a left-aligned column, which is what a column is from the start and
     /// so says nothing: there the base style of the document decides.
     /// </summary>
-    internal TextAlignment? AlignmentIn(TableColumn column) => Alignment ?? (column.Alignment == TextAlignment.Left ? null : column.Alignment);
+    /// <param name="column">The column.</param>
+    /// <param name="fromRight">Whether the table runs from right to left: what says nothing begins at the right there, and a left alignment that was set says something.</param>
+    internal TextAlignment? AlignmentIn(TableColumn column, bool fromRight) =>
+        AtStart && fromRight ? TextAlignment.Right : Alignment ?? (column.Alignment == TextAlignment.Left && !(fromRight && column.AlignmentGiven) ? null : column.Alignment);
+
+    /// <summary>Whether the text begins where a line does, whatever the column says: at the left, and at the right in a table that runs from right to left.</summary>
+    internal bool AtStart { get; private set; }
+    internal void StartsLine() => (_alignment, AtStart) = (TextAlignment.Left, true);
 }
 
 /// <summary>
@@ -2259,6 +2267,12 @@ public class Table : Block
 
     /// <summary>For <see cref="Table{T}"/>.</summary>
     private protected Table(bool ofObjects) { }
+
+    /// <summary>
+    /// Whether the table runs from right to left: the first column is at the right, and text starts at the right of its cell where nothing sets an alignment. Null, the default: as the
+    /// document runs, by its <see cref="Document.Language"/> or <see cref="Document.RightToLeft"/>. False keeps the columns of such a document in the order from the left.
+    /// </summary>
+    public bool? RightToLeft { get; set; }
 
     /// <summary>The most columns a table has.</summary>
     internal const int MostColumns = 1000;
@@ -2472,17 +2486,19 @@ public class Table : Block
     public bool AllowRowsToSplit { get; set; }
 
     /// <summary>
-    /// Adds a column at the right and returns it. Columns that are too wide for the page together are all made
+    /// Adds a column at the right, or at the left in a table from right to left, and returns it. Columns that are too wide for the page together are all made
     /// narrower in proportion.
     /// </summary>
     /// <param name="width">The width in points, or null to share what the other columns leave, by
     /// <see cref="TableColumn.Weight"/>.</param>
-    /// <param name="alignment">How text in the column is aligned.</param>
+    /// <param name="alignment">How text in the column is aligned. Left is where lines begin, so in a table from right to left it is the right; to have the column at the left there, set <see cref="TableColumn.Alignment"/> of what is returned.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is below 0, above 2,147,483,647 or not a number, or
     /// <paramref name="alignment"/> is not one of <see cref="TextAlignment"/>.</exception>
     public TableColumn AddColumn(double? width = null, TextAlignment alignment = TextAlignment.Left)
     {
-        var c = new TableColumn { Width = TableColumn.CheckWidth(width, nameof(width)), Alignment = TableColumn.CheckAlignment(alignment, nameof(alignment)) };
+        var c = new TableColumn { Width = TableColumn.CheckWidth(width, nameof(width)) };
+        // Left is what a column has where nothing is given, so it says nothing here.
+        if (TableColumn.CheckAlignment(alignment, nameof(alignment)) != TextAlignment.Left) c.Alignment = alignment;
         ColumnList.Add(c);
         return c;
     }
@@ -2520,7 +2536,7 @@ public class Table : Block
         ArgumentNullException.ThrowIfNull(text);
         int columns = ColumnList.Count > 0 || RowList.Count == 0 ? ColumnList.Count : RowList[0].CellList.Sum(cell => cell.ColumnSpan);
         var r = new TableRow { Table = this };
-        r.AddCell(text, columnSpan: Math.Clamp(columns, 1, MostColumns)).Alignment = TextAlignment.Left;
+        r.AddCell(text, columnSpan: Math.Clamp(columns, 1, MostColumns)).StartsLine();
         RowList.Add(r);
         return r;
     }

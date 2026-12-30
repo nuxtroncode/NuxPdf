@@ -239,6 +239,9 @@ handout.Save("two-to-a-sheet.pdf");
   a line of the font, which is the same for every text. Add it to `y` for the next line. It is not the height of the
   letters themselves. For a text of several lines, `DrawText` returns the height.
   Written into a text, a `PdfSize` reads as `PdfSize { Width = 30.5, Height = 13.8 }`, so write `size.Width` there.
+- **Text from right to left,** such as Hebrew, is put in the order it is read in. `x` stays the left end of the line, so subtract the width to end at the right, or give
+  `DrawText` the alignment `TextAlignment.Right`. A line runs from the right where more of its letters do. See
+  [Text from right to left](text-and-paragraphs.md#text-from-right-to-left).
 - A font is a face and a size: `new PdfFont(PdfFontFamily.Arimo.Bold, 18)`. See [Fonts](fonts.md).
 - `SetOpacity` takes a number from 0, transparent, to 1, opaque. Another number, such as 50 for half, throws
   `ArgumentOutOfRangeException`: write 0.5.

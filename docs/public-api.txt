@@ -147,6 +147,7 @@ NuxPdf.Layout.Document.PdfA: PdfALevel { get; set; }
 NuxPdf.Layout.Document.PdfUA: PdfUALevel { get; set; }
 NuxPdf.Layout.Document.PrintScaling: bool { get; set; }
 NuxPdf.Layout.Document.Render(): PdfDocument
+NuxPdf.Layout.Document.RightToLeft: bool? { get; set; }
 NuxPdf.Layout.Document.Save(Stream stream): void
 NuxPdf.Layout.Document.Save(string path): void
 NuxPdf.Layout.Document.SaveAsync(Stream stream, CancellationToken cancellationToken = default): Task
@@ -248,6 +249,7 @@ NuxPdf.Layout.LayoutWarningKind.ScriptNotSupported = 9
 NuxPdf.Layout.LayoutWarningKind.SpanTallerThanPage = 2
 NuxPdf.Layout.LayoutWarningKind.TableMadeNarrower = 4
 NuxPdf.Layout.LayoutWarningKind.TextFrameTooSmall = 10
+NuxPdf.Layout.LayoutWarningKind.TextLooksReversed = 23
 NuxPdf.Layout.LayoutWarningKind.TextShortened = 16
 NuxPdf.Layout.LayoutWarningKind: enum of int, in NuxPdf
 NuxPdf.Layout.Margins.Bottom: double { get; init; }
@@ -445,6 +447,7 @@ NuxPdf.Layout.Table.Border: PdfPen? { get; set; }
 NuxPdf.Layout.Table.CellPadding: double { get; set; }
 NuxPdf.Layout.Table.Columns: Collection<TableColumn> { get; }
 NuxPdf.Layout.Table.HeaderRowCount: int { get; set; }
+NuxPdf.Layout.Table.RightToLeft: bool? { get; set; }
 NuxPdf.Layout.Table.RowBorder: PdfPen? { get; set; }
 NuxPdf.Layout.Table.Rows: Collection<TableRow> { get; }
 NuxPdf.Layout.Table.SpaceAfter: double { get; set; }
@@ -1080,6 +1083,7 @@ NuxPdf.PdfWarningKind.SignatureBroken = 29
 NuxPdf.PdfWarningKind.StreamLengthRepaired = 6
 NuxPdf.PdfWarningKind.StreamNotDecoded = 7
 NuxPdf.PdfWarningKind.TagsIncomplete = 33
+NuxPdf.PdfWarningKind.TextLooksReversed = 35
 NuxPdf.PdfWarningKind.TrailerRepaired = 2
 NuxPdf.PdfWarningKind.UsageRightsRemoved = 19
 NuxPdf.PdfWarningKind.WarningsOmitted = 14

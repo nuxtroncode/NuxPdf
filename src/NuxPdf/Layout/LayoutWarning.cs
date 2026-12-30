@@ -79,7 +79,7 @@ public enum LayoutWarningKind
     /// </summary>
     MissingBookmark,
     /// <summary>
-    /// A text is in a script that NuxPdf cannot write yet, such as Hebrew, Arabic, Hindi or Tamil, and comes out wrong. The message names the script and says what is
+    /// A text is in a script that NuxPdf cannot write yet, such as Arabic, Hindi or Tamil, and comes out wrong. The message names the script and says what is
     /// wrong with it, how the first such text begins and which page it is on, as the <see cref="PdfWarningKind.ScriptNotSupported"/> warning of the
     /// document that was made does. Listed once for each script. Characters the font cannot show give a <see cref="MissingCharacter"/> warning instead.
     /// </summary>
@@ -172,6 +172,11 @@ public enum LayoutWarningKind
     /// The message names the font and says what was found and what to use instead. Given once for a font, on the first page it is on.
     /// </summary>
     FontWeightNotDrawn = 22,
+    /// <summary>
+    /// A Hebrew text seems to have been turned around by the program, as it had to be before NuxPdf wrote from right to left, and now reads backwards: the
+    /// <see cref="PdfWarningKind.TextLooksReversed"/> warning of the document that was made. Given once.
+    /// </summary>
+    TextLooksReversed = 23,
 }
 
 /// <summary>

@@ -15,7 +15,8 @@ order: 65
 | Japanese, Chinese, Korean | Yes | [One file](#japanese-chinese-and-korean) that you download |
 | Yoruba, Igbo, Navajo | Mostly: a letter with two marks for which there is no one character is not right | Built in |
 | Thai | Not right: tone marks run into vowels, and a line can end inside a word | None helps |
-| Hebrew, Yiddish, Arabic, Persian, Urdu | No: the text reads backwards, and Arabic letters are not joined | None helps |
+| Hebrew, Yiddish | Yes, [from right to left](text-and-paragraphs.md#text-from-right-to-left) | Built in: set `Language` to `"he"` or `"yi"` |
+| Arabic, Persian, Urdu | No: the text is in the right order, but its letters are not joined | None helps |
 | Hindi, Marathi, Nepali, Bengali, Punjabi, Gujarati, Odia, Tamil, Telugu, Kannada, Malayalam, Sinhala, Burmese, Khmer, Tibetan | No: signs in the wrong place, letters not joined | None helps |
 
 "Yes" means that a sentence of business text was drawn in regular and bold, that no letter is missing, and that another program reads the same text out
@@ -144,8 +145,8 @@ foreach (var warning in doc.Warnings) Console.WriteLine(warning.Message);
 
 ## What does not work yet
 
-- **From right to left** (Hebrew, Arabic, Persian, Urdu), **the scripts of India, Burmese, Khmer, Tibetan** and **Thai** do not come out right with any font. Do not
-  write a program that turns the letters round itself. A `ScriptNotSupported` warning [names the script](fonts.md#languages) and says what is wrong. An empty
+- **Arabic, Persian and Urdu, the scripts of India, Burmese, Khmer, Tibetan** and **Thai** do not come out right with any font. Do not
+  write a program that turns the letters round itself, not for Hebrew either. A `ScriptNotSupported` warning [names the script](fonts.md#languages) and says what is wrong. An empty
   `doc.Warnings` is no proof for a language that is not in the table above.
 - To show such a text right, put it in as a picture that another program made, with the text as its `altText`: see [Images](images.md).
 - **Thai and Arabic dates:** .NET writes the year 2027 as 2570 for `th-TH`, and an Islamic date for `ar-SA`. Use another culture, such as

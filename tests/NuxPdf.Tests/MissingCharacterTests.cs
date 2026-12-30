@@ -252,11 +252,11 @@ public static class MissingCharacterTests
                 int before = -1;
                 var expected = face.Joined(s).EnumerateRunes().Select(rune => face.IsBeside(rune.Value, ref before) ? rune.Value : face.Missing(rune.Value)).Where(cp => cp >= 0).Distinct()
                     .Select(cp => string.Create(CultureInfo.InvariantCulture, $"U+{cp:X4}")).ToList();
-                // Two right-to-left characters that are shown give the other warning about text, one for each script (NUXPDF-273). Of these, U+05D0 and U+0627 are such characters.
+                // Two characters of a script that joins its letters give the other warning about text (NUXPDF-273). Of these, U+0627 is such a character.
                 var all = Drawn(face, s).Doc.Warnings;
                 var messages = all.Where(w => w.Kind == PdfWarningKind.MissingCharacter).Select(w => w.Message).ToList();
                 Assert.All(all, w => True(w.Kind is PdfWarningKind.MissingCharacter or PdfWarningKind.ScriptNotSupported, $"{w.Kind} is about text"));
-                var backwards = s.EnumerateRunes().Where(rune => PdfDocument.IsRightToLeft(rune.Value) && face.Missing(rune.Value) < 0).ToList();
+                var backwards = s.EnumerateRunes().Where(rune => rune.Value >= 0x600 && PdfDocument.IsRightToLeft(rune.Value) && face.Missing(rune.Value) < 0).ToList();
                 Equal(messages.Count + (backwards.Count > 1 ? backwards.Distinct().Count() : 0), all.Count, "all warnings:");
                 string shown = string.Join(" ", s.Select(c => ((int)c).ToString("X4", CultureInfo.InvariantCulture)));
                 Equal(face.CanDisplay(s), messages.Count == 0, $"{face.Name}, {shown}: CanDisplay and no warning");
@@ -273,8 +273,8 @@ public static class MissingCharacterTests
                 doc.Render();
                 Equal(face.CanDisplay(s) && face.CanDisplay("abcdefgh"), doc.Warnings.All(w => w.Kind == LayoutWarningKind.ScriptNotSupported), $"{face.Name}, {shown} in a paragraph: CanDisplay and no warning");
                 // The paragraph has the text four times, so one character that is shown is enough for two in it.
-                bool any = s.EnumerateRunes().Any(rune => PdfDocument.IsRightToLeft(rune.Value) && face.Missing(rune.Value) < 0);
-                True(any || doc.Warnings.All(w => w.Kind == LayoutWarningKind.MissingCharacter), $"{face.Name}, {shown} in a paragraph: a warning of direction only where a right-to-left character is shown");
+                bool any = s.EnumerateRunes().Any(rune => rune.Value >= 0x600 && PdfDocument.IsRightToLeft(rune.Value) && face.Missing(rune.Value) < 0);
+                True(any || doc.Warnings.All(w => w.Kind == LayoutWarningKind.MissingCharacter), $"{face.Name}, {shown} in a paragraph: a warning of the script only where a character of it is shown");
             }
     }
 

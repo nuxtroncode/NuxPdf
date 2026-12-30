@@ -57,6 +57,8 @@ internal sealed record ChartArea(double Width, double Height, PdfFontFamily Font
     public int LastRow { get; init; } = int.MaxValue;
     /// <summary>How many rows a part has at the least, where there are so many.</summary>
     public int LeastRows { get; init; } = 3;
+    /// <summary>Whether the text around it runs from right to left: the title begins at the right then. What is drawn stays as it is.</summary>
+    public bool FromRight { get; init; }
     public bool IsPart => FirstRow > 0 || LastRow < int.MaxValue;
     /// <summary>Null where it is not worked out yet.</summary>
     public ChartRows? Rows { get; init; }

@@ -154,11 +154,11 @@ public static class MergedThenSignedTests
     public static void AScriptIsToldInTheDocumentThatDrawsIt()
     {
         var fonts = new PdfFontCollection().AddFile(Asset("DejaVuSans.ttf"));
-        const string shalom = "\u05E9\u05DC\u05D5\u05DD";
-        var doc = new Document { Title = "Greeting", Language = "he-IL", Font = fonts.GetFamily("DejaVu Sans") };
+        const string salam = "\u0633\u0644\u0627\u0645";
+        var doc = new Document { Title = "Greeting", Language = "ar-EG", Font = fonts.GetFamily("DejaVu Sans") };
         var section = doc.AddSection();
-        section.AddColumns(2).AddParagraph(shalom);
-        var svg = System.Text.Encoding.UTF8.GetBytes($"<svg xmlns='http://www.w3.org/2000/svg' width='200' height='40'><text x='5' y='20' font-family='DejaVu Sans'>{shalom}</text></svg>");
+        section.AddColumns(2).AddParagraph(salam);
+        var svg = System.Text.Encoding.UTF8.GetBytes($"<svg xmlns='http://www.w3.org/2000/svg' width='200' height='40'><text x='5' y='20' font-family='DejaVu Sans'>{salam}</text></svg>");
         section.AddImage(PdfImage.FromBytes(svg, new PdfImageOptions { Fonts = fonts }), 200, "Greeting");
         var pdf = doc.Render();
         Equal(LayoutWarningKind.ScriptNotSupported, Assert.Single(doc.Warnings).Kind);

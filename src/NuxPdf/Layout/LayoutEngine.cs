@@ -69,6 +69,9 @@ internal sealed class LayoutContext
     /// <summary>The blocks of headers and footers that are the same on every page, laid out for a run and its page count; in a section of <see cref="WithoutRoom"/> as one piece, for all runs alike (0).</summary>
     public readonly Dictionary<(BlockContainer, int Index, int Run, int PageCount, int FileCount, bool Stacked), List<Fragment>> SameOnEveryPage = new();
     public Document? Document;
+    /// <summary>Where a table says the direction of what is in it.</summary>
+    public bool? Direction;
+    public bool RightToLeft => Direction ?? Document?.TurnsRight == true;
     /// <summary>The named styles that paragraphs are formatted by: the document's, or the defaults where there is no document.</summary>
     public ParagraphStyleCollection Styles => Document?.Styles ?? ParagraphStyleCollection.Default;
     /// <summary>Page settings of the section being laid out; positioned frames are placed against them.</summary>
@@ -1035,6 +1038,14 @@ internal class Piece
     /// <summary>For the hyphen that is drawn inside a link, which is no part of the link's area: the link.</summary>
     public Inline? HyphenOf;
     public double Width, X;
+    /// <summary>In a line that has text from right to left: even where the piece is shown from left to right, odd where it is not.</summary>
+    public byte Level;
+    public Piece At(double x)
+    {
+        var copy = (Piece)MemberwiseClone();
+        copy.X = x;
+        return copy;
+    }
     /// <summary>For the marker of a list: whether it is drawn as a box, with a tick or without, as few fonts have these characters.</summary>
     public bool IsCheckbox;
     /// <summary>The kerning between this piece and the one before it in its run, in points. It is not part of <see cref="Width"/>.</summary>
@@ -1072,14 +1083,14 @@ internal class Piece
     /// no comparing.)
     /// </summary>
     public bool Joins(Piece before) =>
-        !IsTab && !before.IsTab && !IsHyphen && (ReferenceEquals(Font, before.Font) || Style == before.Style) && ReferenceEquals(LinkOf, before.LinkOf);
+        !IsTab && !before.IsTab && !IsHyphen && Level == before.Level && (ReferenceEquals(Font, before.Font) || Style == before.Style) && ReferenceEquals(LinkOf, before.LinkOf);
 
     /// <summary>
     /// Whether a tab or text is underlined in one stroke with this piece: the two lines are in the same place and look
     /// the same. On a line that is raised or lowered as a whole they are where the letters are.
     /// </summary>
     public bool UnderlinedWith(Piece other, bool allMoved) =>
-        Style.Underline && other.Style.Underline && Style.Size == other.Style.Size && Style.Color == other.Style.Color && (!allMoved || Style.Shift == other.Style.Shift);
+        Level == other.Level && Style.Underline && other.Style.Underline && Style.Size == other.Style.Size && Style.Color == other.Style.Color && (!allMoved || Style.Shift == other.Style.Shift);
 
     /// <summary>Whether it shows nothing by itself: a space or a tab, whatever leader that has, and no form field.</summary>
     public bool IsBlank => string.IsNullOrWhiteSpace(Text) && this is not FieldPiece;
@@ -1220,7 +1231,7 @@ internal sealed class NumberedParagraph
         string.Concat(pieces.Select(piece => piece.Number is null ? piece.Text : piece.Number.DigitsBefore == 0 ? "\0" : ""));
 }
 
-internal sealed class LineFragment : Fragment
+internal sealed partial class LineFragment : Fragment
 {
     public List<Piece> Pieces = new();
     public double Baseline;
@@ -1261,9 +1272,18 @@ internal sealed class LineFragment : Fragment
 
     public override void Draw(PdfGraphics g, double x, double y, RenderContext? rc)
     {
+        if (rc != null && OnPage != null) (Pieces, SpaceExtra) = OnPage(rc.ShownNumber);
+        if (!Turned) { DrawPieces(g, x, y, rc); return; }
+        var read = Pieces;
+        Pieces = AsSeen();
+        DrawPieces(g, x, y, rc);
+        Pieces = read;
+    }
+
+    private void DrawPieces(PdfGraphics g, double x, double y, RenderContext? rc)
+    {
         if (rc != null)
         {
-            if (OnPage != null) (Pieces, SpaceExtra) = OnPage(rc.ShownNumber);
             if (rc.LeftOut != null) rc.WarnOfLeftOut(this);
             if (!rc.TextOffPaper && rc.Clip is null && y + Baseline > g.Page.Height + 0.01)
                 rc.TextOffPaper = Marker != null || Pieces.Exists(piece => !piece.IsBlank);
@@ -1282,12 +1302,13 @@ internal sealed class LineFragment : Fragment
         bool allMoved = MovedAsAWhole;
         if (Marker != null)
         {
-            double markerX = x + Marker.X, markerY = y + Baseline - (allMoved ? Pieces[0].Style.Rise : 0);
+            double markerX = x + PlacedMarker!.X, markerY = y + Baseline - (allMoved ? Pieces[0].Style.Rise : 0);
             if (Marker.IsCheckbox) g.DrawCheckbox(Marker.Text, Marker.Text == Paragraph.Checked, Marker.Font, Marker.Style.Color, markerX, markerY, Marker.Width, MarkerTag ?? Tag);
             else
             {
                 g.Tag(MarkerTag ?? Tag);
-                g.DrawString(Marker.Text, Marker.Font, Marker.Style.Color, markerX, markerY);
+                if (FromRight) g.DrawInOrder(Marker.Text, Marker.Font, Marker.Style.Color, markerX, markerY, 1);
+                else g.DrawString(Marker.Text, Marker.Font, Marker.Style.Color, markerX, markerY);
             }
         }
         bool tagged = rc?.Tagged == true;
@@ -1299,8 +1320,16 @@ internal sealed class LineFragment : Fragment
         int underlined = 0;         // the pieces before this one have their underline, or it waits
         bool leading = Justified;   // still among the spaces the line starts with, which justifying leaves as they are
         int i = 0;
+        // What takes the text out of a page goes by the order it is drawn in, and expects it from the left; what reads it aloud goes by the tags. So the
+        // parts of such a line are tagged in the order they are read in, and put on the page from the left.
+        List<(int At, double Left)>? parts = Turned && Pieces.Exists(piece => piece.Level != Pieces[0].Level) ? [] : null;
+        if (parts != null)
+            for (int k = 0; k < Pieces.Count;) if (Pieces[k].Style.Extras is { Highlight: not null }) highlighted = k = DrawHighlight(g, k, x, y, tagged); else k++;
+        if (parts != null) highlighted = Pieces.Count;
+        (int Text, int Tab, bool Space) nextText = (-1, -1, false);
         while (i < Pieces.Count)
         {
+            parts?.Add((g.StartPart(), Pieces[i].X));
             var first = Pieces[i];
             struck |= !first.IsTab && first.Style.Extras is { Strikethrough: true };
             if (first.Style.Extras is { Highlight: not null } && i >= highlighted) highlighted = DrawHighlight(g, i, x, y, tagged);
@@ -1315,7 +1344,8 @@ internal sealed class LineFragment : Fragment
                 }
                 length -= Pieces[underlined - 1].SpaceAfterLast;
                 double at = y + Baseline - (allMoved ? first.Style.Rise : 0) + t * 1.5;
-                under = (new PdfPen(first.Style.Color, t), x + first.X, x + first.X + length, at, hasText);
+                double starts = x + LeftOf(i, underlined);
+                under = (new PdfPen(first.Style.Color, t), starts, starts + length, at, hasText);
             }
             if (first.IsTab)
             {
@@ -1337,7 +1367,7 @@ internal sealed class LineFragment : Fragment
             {
                 // The text after the field is read after it, so it is not in the marked content of the text before.
                 g.CloseTag();
-                rc?.PlaceField(g, new PdfRect(x + field.X, y + Baseline + field.Below - field.Height, field.Width - field.Gap, field.Height), field, Tag);
+                rc?.PlaceField(g, new PdfRect(x + field.X + (FromRight ? field.Gap : 0), y + Baseline + field.Below - field.Height, field.Width - field.Gap, field.Height), field, Tag);
                 i++;
                 continue;
             }
@@ -1379,12 +1409,14 @@ internal sealed class LineFragment : Fragment
                 else leading = false;
             }
             string text = sb.ToString();
+            double runs = width;
             bool isLink = first.Link != null || first.Target != null;
             // A link has one area for all that is next to one another in it and differs only in the font that has the characters.
             int linkEnd = isLink && first.Style.Font.IsDivided ? EndAcrossFonts(i, j) : j;
             if (linkEnd < j) isLink = false;
             else if (linkEnd > j) width += WidthOf(j, linkEnd);
-            var area = new PdfRect(x + first.X, y, width, Height - TrailingSpace);
+            double left = LeftOf(i, j);
+            var area = new PdfRect(x + LeftOf(i, linkEnd > j ? linkEnd : j), y, width, Height - TrailingSpace);
             // An exact line height that is less than the size of the text, or so much less than that of larger text beside it
             // that this text stands beneath the line: the area is that of the letters, which reach over the line.
             double stands = y + Baseline - first.Style.Rise;
@@ -1410,10 +1442,11 @@ internal sealed class LineFragment : Fragment
             g.Tag(linkTag ?? Tag);
             // The space that the line is broken at, or that a tab stands for, behind the last letter: a reader that goes by the
             // tags sees neither the end of a line nor the gap of a tab (ISO 32000-1, 14.8.2.5). It has no part in the layout and shows nothing.
-            bool addSpace = g.IsTagged && WordEndsBefore(j) && Piece.Drawn(first.Font.Face, text, last: true) is not (' ' or -1) && first.Font.Face.Has(' ');
-            if (addSpace) text += " ";
+            bool addSpace = g.IsTagged && WordEndsBefore(j, ref nextText) && Piece.Drawn(first.Font.Face, text, last: true) is not (' ' or -1) && first.Font.Face.Has(' ');
+            if (addSpace && first.Level % 2 == 0) text += " ";
             // Measured as it is drawn: each piece was joined when it was made.
-            g.DrawSpacedString(text, first.Font, first.Style.Color, x + first.X, y + Baseline - first.Style.Rise, SpaceExtra, kept, i > 0 && Pieces[i - 1] is { IsTab: false, IsSpace: false }, addSpace);
+            if (first.Level % 2 == 1) g.DrawRightToLeft(text, first.Font, first.Style.Color, x + left, y + Baseline - first.Style.Rise, runs, SpaceExtra, kept, addSpace);
+            else g.DrawSpacedString(text, first.Font, first.Style.Color, x + left, y + Baseline - first.Style.Rise, SpaceExtra, kept, i > 0 && Pieces[i - 1] is { IsTab: false, IsSpace: false }, addSpace);
             if (under is { } stroke)
             {
                 g.DrawLine(stroke.Pen, stroke.From, stroke.At, stroke.To, stroke.At);
@@ -1434,6 +1467,7 @@ internal sealed class LineFragment : Fragment
             }
             i = j;
         }
+        if (parts != null) g.PutInOrder(parts);
         if (struck) DrawStrikes(g, x, y, tagged);
     }
 
@@ -1444,17 +1478,17 @@ internal sealed class LineFragment : Fragment
         var color = Pieces[from].Style.Extras!.Highlight;
         double top = double.PositiveInfinity, bottom = double.NegativeInfinity;
         int to = from;
-        for (; to < Pieces.Count && Pieces[to].Style.Extras is { } extras && extras.Highlight == color; to++)
+        for (; to < Pieces.Count && Pieces[to].Style.Extras is { } extras && extras.Highlight == color && Pieces[to].Level == Pieces[from].Level; to++)
         {
             var font = Pieces[to].Font;
             double at = y + Baseline - Pieces[to].Style.Rise, gap = Math.Max(0, font.LineHeight - font.Ascent - font.Descent) / 2;
             (top, bottom) = (Math.Min(top, at - font.Ascent - gap), Math.Max(bottom, at + font.Descent + gap));
         }
         (top, bottom) = (Math.Max(top, y), Math.Min(bottom, y + Height - TrailingSpace));
-        double width = Pieces[to - 1].X + Pieces[to - 1].Width - Pieces[to - 1].SpaceAfterLast - Pieces[from].X;
+        double left = LeftOf(from, to), width = (Pieces[from].Level % 2 == 0 ? Pieces[to - 1].X + Pieces[to - 1].Width - Pieces[to - 1].SpaceAfterLast : Pieces[from].X + Pieces[from].Width) - left;
         if (width <= 0 || bottom <= top) return to;
         if (tagged) g.BeginArtifact();
-        g.DrawRectangle(null, color, x + Pieces[from].X, top, width, bottom - top);
+        g.DrawRectangle(null, color, x + left, top, width, bottom - top);
         if (tagged) g.EndMarkedContent();
         return to;
     }
@@ -1468,14 +1502,15 @@ internal sealed class LineFragment : Fragment
             int from = i++;
             var style = Pieces[from].Style;
             if (style.Extras is not { Strikethrough: true }) continue;
-            while (i < Pieces.Count && Pieces[i].Style is var next && next.Extras is { Strikethrough: true } && next.Size == style.Size && next.Color == style.Color && next.Shift == style.Shift) i++;
+            while (i < Pieces.Count && Pieces[i].Style is var next && next.Extras is { Strikethrough: true } && next.Size == style.Size && next.Color == style.Color && next.Shift == style.Shift && Pieces[i].Level == Pieces[from].Level) i++;
             // Not through tabs alone, and not past the text.
             int last = i - 1;
             while (from <= last && Pieces[from].IsTab) from++;
             while (last >= from && Pieces[last].IsTab) last--;
             if (last < from) continue;
             double size = Pieces[from].Font.Size, at = y + Baseline - style.Rise - size * 0.3;
-            g.DrawLine(new PdfPen(style.Color, Math.Max(0.5, size / 18)), x + Pieces[from].X, at, x + Pieces[last].X + Pieces[last].Width - Pieces[last].SpaceAfterLast, at);
+            var (leftmost, rightmost) = Pieces[from].Level % 2 == 0 ? (Pieces[from], Pieces[last]) : (Pieces[last], Pieces[from]);
+            g.DrawLine(new PdfPen(style.Color, Math.Max(0.5, size / 18)), x + leftmost.X, at, x + rightmost.X + rightmost.Width - rightmost.SpaceAfterLast, at);
         }
         if (tagged) g.EndMarkedContent();
     }
@@ -1507,16 +1542,21 @@ internal sealed class LineFragment : Fragment
     /// Whether nothing drawn says that a word ends before the piece at <paramref name="next"/>: there the line ends between two
     /// words, or there are tabs, and the text after them does not start with a space of its own.
     /// </summary>
-    private bool WordEndsBefore(int next)
+    /// <param name="next">The piece.</param>
+    /// <param name="found">What was found for a piece before it, so that pieces which draw nothing are walked over once: where the next text is, and the last tab before it.</param>
+    private bool WordEndsBefore(int next, ref (int Text, int Tab, bool Space) found)
     {
-        bool tab = false;
-        for (; next < Pieces.Count; next++)
+        if (found.Text < next)
         {
-            var piece = Pieces[next];
-            if (piece.IsTab) tab = true;
-            else if (Piece.Drawn(piece.Font.Face, piece.Text, last: false) is var drawn and not -1) return tab && drawn != ' ';
+            found = (next, -1, false);
+            for (; found.Text < Pieces.Count; found.Text++)
+            {
+                var piece = Pieces[found.Text];
+                if (piece.IsTab) found.Tab = found.Text;
+                else if (Piece.Drawn(piece.Font.Face, piece.Text, last: false) is var drawn and not -1) { found.Space = drawn == ' '; break; }
+            }
         }
-        return EndsWord;
+        return found.Text == Pieces.Count ? EndsWord : found.Tab >= next && !found.Space;
     }
 
     /// <summary>
@@ -2928,33 +2968,33 @@ internal static partial class LayoutEngine
                 var (w, h) = im.SizeIn(width);
                 double fitting = FittingHeight(h, im.MakesRoom, out bool shrunk);
                 if (fitting != h) (w, h) = (im.Image.WidthAt(fitting), fitting);
-                return Picture(new ImageFragment { Block = im, Image = im.Image, Unexplained = im.AltText is null, Described = !string.IsNullOrWhiteSpace(im.AltText), Shrunk = shrunk, W = w, H = h }, im.Alignment, im.SpaceBefore, im.SpaceAfter, string.IsNullOrWhiteSpace(im.AltText) ? null : im.AltText);
+                return Picture(new ImageFragment { Block = im, Image = im.Image, Unexplained = im.AltText is null, Described = !string.IsNullOrWhiteSpace(im.AltText), Shrunk = shrunk, W = w, H = h }, im.OwnAlignment, im.SpaceBefore, im.SpaceAfter, string.IsNullOrWhiteSpace(im.AltText) ? null : im.AltText);
             }
             case QrCodeBlock qr:
             {
                 double size = FittingCode(qr.SizeIn(width), qr.MakesRoom, out bool shrunk, out bool noRoom);
-                return Picture(new QrCodeFragment { Block = qr, NoRoom = noRoom, Shrunk = shrunk, W = size, H = size }, qr.Alignment, qr.SpaceBefore, qr.SpaceAfter, qr.DescriptionIn(ctx.Document?.Language), CodeWords(qr.AltText));
+                return Picture(new QrCodeFragment { Block = qr, NoRoom = noRoom, Shrunk = shrunk, W = size, H = size }, qr.OwnAlignment, qr.SpaceBefore, qr.SpaceAfter, qr.DescriptionIn(ctx.Document?.Language), CodeWords(qr.AltText));
             }
             case DataMatrixBlock dm:
             {
                 var (w, h) = dm.SizeIn(width);
                 double fitting = FittingCode(h, dm.MakesRoom, out bool shrunk, out bool noRoom);
-                return Picture(new DataMatrixFragment { Block = dm, NoRoom = noRoom, Shrunk = shrunk, W = w * fitting / h, H = fitting }, dm.Alignment, dm.SpaceBefore, dm.SpaceAfter, dm.Description);
+                return Picture(new DataMatrixFragment { Block = dm, NoRoom = noRoom, Shrunk = shrunk, W = w * fitting / h, H = fitting }, dm.OwnAlignment, dm.SpaceBefore, dm.SpaceAfter, dm.Description);
             }
             case BarcodeBlock bar:
             {
                 // Lower bars are read as well as high ones, and narrower ones are not: only its height gives way.
                 var (w, h) = bar.SizeIn(width);
                 h = FittingCode(h, bar.MakesRoom, out bool shrunk, out bool noRoom);
-                return Picture(new BarcodeFragment { Block = bar, NoRoom = noRoom, Font = bar.ShowText ? (style with { Bold = false, Italic = false, Shift = 0, Extras = null }).ToFont() : null, Shrunk = shrunk, W = w, H = h }, bar.Alignment, bar.SpaceBefore, bar.SpaceAfter, bar.DescriptionIn(ctx.Document?.Language), CodeWords(bar.AltText));
+                return Picture(new BarcodeFragment { Block = bar, NoRoom = noRoom, Font = bar.ShowText ? (style with { Bold = false, Italic = false, Shift = 0, Extras = null }).ToFont() : null, Shrunk = shrunk, W = w, H = h }, bar.OwnAlignment, bar.SpaceBefore, bar.SpaceAfter, bar.DescriptionIn(ctx.Document?.Language), CodeWords(bar.AltText));
             }
             case Chart chart:
             {
-                var area = chart.WithRows(chart.AreaIn(width, style, ctx.Document?.Language));
+                var area = chart.WithRows(chart.AreaIn(width, style, ctx.Document?.Language) with { FromRight = ctx.RightToLeft });
                 if (!ctx.InFurniture && !ctx.InCell && chart.GoesOver(area, ctx.ImageRoom, ctx.ImageAbove) is { } over)
-                    return Picture(new ChartFragment { Block = chart, Area = over, Divided = true, SplitEagerly = true, W = area.Width, H = chart.HeightIn(area) }, chart.Alignment, chart.SpaceBefore, chart.SpaceAfter, parent is null ? null : "");
+                    return Picture(new ChartFragment { Block = chart, Area = over, Divided = true, SplitEagerly = true, W = area.Width, H = chart.HeightIn(area) }, chart.OwnAlignment, chart.SpaceBefore, chart.SpaceAfter, parent is null ? null : "");
                 double h = FittingHeight(chart.HeightIn(area), chart.MakesRoom, out bool shrunk);
-                return Picture(new ChartFragment { Block = chart, Area = area, Shrunk = shrunk, W = area.Width, H = h }, chart.Alignment, chart.SpaceBefore, chart.SpaceAfter, parent is null ? null : chart.DescriptionIn(area), chart.MarkedIn(area.Language));
+                return Picture(new ChartFragment { Block = chart, Area = area, Shrunk = shrunk, W = area.Width, H = h }, chart.OwnAlignment, chart.SpaceBefore, chart.SpaceAfter, parent is null ? null : chart.DescriptionIn(area), chart.MarkedIn(area.Language));
             }
             default: throw new NotSupportedException($"Unknown block type {block.GetType().Name}.");
         }
@@ -2985,9 +3025,9 @@ internal static partial class LayoutEngine
             return ctx.ImageRoom;
         }
 
-        List<Fragment> Picture(PictureFragment picture, TextAlignment alignment, double before, double after, string? altText, string? spokenIn = null)
+        List<Fragment> Picture(PictureFragment picture, TextAlignment? alignment, double before, double after, string? altText, string? spokenIn = null)
         {
-            picture.X = alignment switch { TextAlignment.Center => (width - picture.W) / 2, TextAlignment.Right => width - picture.W, _ => 0 };
+            picture.X = alignment switch { TextAlignment.Center => (width - picture.W) / 2, TextAlignment.Right => width - picture.W, null when ctx.RightToLeft => width - picture.W, _ => 0 };
             (picture.TopSpace, picture.Height, picture.TrailingSpace) = (before, picture.H + after, after);
             if (parent != null && altText != null)
             {
@@ -3048,7 +3088,7 @@ internal static partial class LayoutEngine
         {
             // A break that nothing follows does nothing.
             while (parts.Count > 0 && parts[^1].Count == 0) parts.RemoveAt(parts.Count - 1);
-            if (parts.Count > 0) result.Add(new ColumnsFragment(columns, column, parts));
+            if (parts.Count > 0) result.Add(new ColumnsFragment(columns, column, parts) { FromRight = ctx.RightToLeft });
             parts = [[]];
         }
     }
@@ -3219,11 +3259,11 @@ internal static partial class LayoutEngine
 
     // Not a choice within LayoutParagraph, and not one within the iterator: the loops of both were measurably slower then, for every
     // paragraph.
-    private static IEnumerable<Token> Tokenize(Paragraph p, LayoutContext ctx, ResolvedStyle baseStyle)
-        => NeedsFallback(p, baseStyle) ? InFontsThatHaveIt(p, ctx, baseStyle) : Words(p, ctx, baseStyle, divided: false);
+    private static IEnumerable<Token> Tokenize(Paragraph p, LayoutContext ctx, ResolvedStyle baseStyle, bool turns)
+        => NeedsFallback(p, baseStyle) ? InFontsThatHaveIt(p, ctx, baseStyle, turns) : Words(p, ctx, baseStyle, divided: false, turns);
 
     /// <summary>The words of a paragraph. <paramref name="divided"/>: they are divided into fonts after this, so what shows nothing is still in them.</summary>
-    private static IEnumerable<Token> Words(Paragraph p, LayoutContext ctx, ResolvedStyle baseStyle, bool divided)
+    private static IEnumerable<Token> Words(Paragraph p, LayoutContext ctx, ResolvedStyle baseStyle, bool divided, bool turns)
     {
         // A carriage return breaks the line, and is one break with what it may be the start of: a line feed, also at the
         // start of the next text, or a line break that was added after it. So it waits for what follows.
@@ -3288,6 +3328,8 @@ internal static partial class LayoutEngine
             }
             int i = taken;
             taken = 0;
+            // Code beside text from right to left keeps an order of its own: "code()" is not to be shown as "()code".
+            if (turns && inline.IsCode && i == 0) text = "\u2068" + text + "\u2069";
             while (i < text.Length)
             {
                 char c = text[i];
@@ -3313,7 +3355,7 @@ internal static partial class LayoutEngine
                     string word = text[start..i];
                     string? marks = i == text.Length && inline.Kind == InlineKind.Text ? MarksAfter(p, ref n, ref taken, style, inline, baseStyle) : null;
                     // Only now, with its marks: how many of them were taken is counted in the text as it is.
-                    word = divided ? word + marks : LineBreaks.WithoutHidden(word + marks);
+                    word = divided ? word + marks : LineBreaks.WithoutHidden(word + marks, keepSteering: turns);
                     if (word.Length > 0) yield return new Token(TokenKind.Word, word, style, LinkOf(inline), target, inline.Kind, IsCode: inline.IsCode);
                     if (marks is not null) break;
                 }
@@ -3394,6 +3436,9 @@ internal static partial class LayoutEngine
         if (p.Group != null) format.LeftIndent = Math.Min(format.LeftIndent, MostIndent(width));
         var style = format.Text;
         var align = format.Alignment;
+        // The places of the lines are counted from the side they begin at. An alignment that was given is a side of the paper.
+        bool fromRight = format.Language is { } its ? IsRightToLeft(its) : ctx.RightToLeft, turns = fromRight || MayTurn(p);
+        if (fromRight) align = !format.AlignmentGiven || align == TextAlignment.Right ? TextAlignment.Left : align == TextAlignment.Left ? TextAlignment.Right : align;
         // Border lines and their padding lie inside the indents and take their room from the text.
         var insets = format.BorderInsets(width);
         double insetLeft = insets?.Left ?? 0, insetRight = insets?.Right ?? 0;
@@ -4055,7 +4100,7 @@ internal static partial class LayoutEngine
                 // A line under the text around it has nothing to do in a field, and neither has a place above or beneath that text.
                 Field = field, LinkOf = inline, Style = s with { Underline = false, Shift = 0, Extras = null }, Font = FontOf(s with { Underline = false, Shift = 0, Size = inLine, Extras = null }),
                 Width = wide + gap, Gap = gap, Height = high, Below = below, Says = says, OfButton = ofButton,
-                Alignment = field is TextField text ? text.Alignment ?? align : TextAlignment.Left,
+                Alignment = field is TextField text ? text.Alignment ?? (fromRight && align != TextAlignment.Center ? align == TextAlignment.Right ? TextAlignment.Left : TextAlignment.Right : align) : fromRight ? TextAlignment.Right : TextAlignment.Left,
             });
             usedWidth += wide + gap;
             before = null;
@@ -4185,7 +4230,7 @@ internal static partial class LayoutEngine
             ideographs |= inline.Kind == InlineKind.CarriedValue || LineBreaks.MayHaveIdeographs(inline.Text);
             holds |= ideographs || LineBreaks.MayHoldWords(inline.Text);
         }
-        foreach (var t in Tokenize(p, ctx, style))
+        foreach (var t in Tokenize(p, ctx, style, turns))
         {
             if (space != null && t.Kind != TokenKind.Space) PlaceSpaces(t);
             switch (t.Kind)
@@ -4256,6 +4301,8 @@ internal static partial class LayoutEngine
             return LayoutParagraph(p, width, ctx, inherited, parent, previous, alignOverride, tagIsParent, besideMarker: true, label);
         }
 
+        if (turns) FindLevels(lines, DirectionOf(p, fromRight, said: format.Language != null || (ctx.Direction ?? ctx.Document?.RightToLeft) != null), fromRight, width, atStart: align == TextAlignment.Left);
+
         // Structure: list items become L > LI > (Lbl, LBody); everything else is a P or heading. A heading with a number is
         // no list item: the number is its Lbl, in the heading and in front of its text.
         PdfStructureElement? tag = null, markerTag = null;
@@ -4310,8 +4357,8 @@ internal static partial class LayoutEngine
             double boxLeft = format.LeftIndent + Math.Min(0, format.FirstLineIndent);
             result.Add(new BorderedParagraphFragment
             {
-                Lines = lines, Left = pens?.Left, Top = pens?.Top, Right = pens?.Right, Bottom = pens?.Bottom,
-                BoxX = boxLeft, BoxWidth = rightEdge + insetRight - boxLeft, TopInset = inset.Top, BottomInset = inset.Bottom,
+                Lines = lines, Left = fromRight ? pens?.Right : pens?.Left, Top = pens?.Top, Right = fromRight ? pens?.Left : pens?.Right, Bottom = pens?.Bottom,
+                BoxX = fromRight ? width - rightEdge - insetRight : boxLeft, BoxWidth = rightEdge + insetRight - boxLeft, TopInset = inset.Top, BottomInset = inset.Bottom,
                 SpaceAfter = format.SpaceAfter, WidowControl = format.WidowControl, TopSpace = format.SpaceBefore, KeepWithNext = format.KeepWithNext,
                 OnNoPaper = ctx.Setup?.Effective.Height < BorderedParagraphFragment.LowestPaper, KeepsWordsWhole = unlessCut != null && (!ctx.InCell || ctx.InColumns), InColumns = ctx.InColumns,
             }.Measure());
@@ -4454,6 +4501,12 @@ internal static partial class LayoutEngine
         var tableTag = t.Boxes is null ? parent?.AddChild("Table") : null;
         var tableStyle = t.TextStyle.ApplyTo(inherited);
         var defaultBorders = t.DefaultBorders();
+        // Where the columns run from the right, the first one is at the right end of what a document from right to left has room for, and of the table elsewhere.
+        bool aroundFromRight = ctx.RightToLeft;
+        var (directionAround, direction) = (ctx.Direction, t.RightToLeft ?? ctx.Direction);
+        ctx.Direction = direction;
+        bool fromRight = ctx.RightToLeft;
+        double rightEnd = aroundFromRight ? width : offsets[^1];
         var rows = new List<RowFragment>();
         var minHeights = new double[tableRows.Count];
         var exact = new double?[tableRows.Count]; // the height of each row that has an exact one
@@ -4523,7 +4576,7 @@ internal static partial class LayoutEngine
                 int rowSpan = cell is null ? 1 : Math.Clamp(cell.RowSpan, 1, limit - r);
                 var box = new RowFragment.CellBox
                 {
-                    X = offsets[col], Width = offsets[col + span] - offsets[col],
+                    X = fromRight ? rightEnd - offsets[col + span] : offsets[col], Width = offsets[col + span] - offsets[col],
                     Background = cell?.Background ?? row.Background,
                     VAlign = cell?.VerticalAlignment ?? VerticalAlignment.Top,
                     Borders = cell?.Borders ?? defaultBorders[only is { Number: CarriedRows.Forward } ? 2 : Table.BordersOf(r, headerRows)],
@@ -4540,7 +4593,9 @@ internal static partial class LayoutEngine
                 if (box.Tag != null && t.Boxes is null) box.Tag.OwnAttributes = TableAttributes(isHeader, span, rowSpan);
                 if (cell != null)
                 {
-                    var align = cell.AlignmentIn(columns[col]);
+                    var align = cell.AlignmentIn(columns[col], fromRight);
+                    // Code runs from left to right in any document.
+                    if (t.Boxes is { IsCode: true }) ctx.Direction = false;
                     double room = ctx.ImageRoom;
                     var (inCell, inColumns, most, placed) = (ctx.InCell, ctx.InColumns, ctx.MaxLinesInCell, ctx.Placed);
                     if (t.Boxes is null) ctx.Placed = null;
@@ -4551,6 +4606,7 @@ internal static partial class LayoutEngine
                     ctx.ImageAbove += underHeaders;
                     ctx.PaddingBeneath += t.CellPadding;
                     box.Content = LayoutBlocks(cell.BlockList, Math.Max(1, box.Width - 2 * padding), ctx, cell.TextStyle.ApplyTo(rowStyle), box.Tag, align, mergeSingleParagraph: t.Boxes is null);
+                    ctx.Direction = direction;
                     ctx.ImageAbove -= underHeaders;
                     ctx.PaddingBeneath -= t.CellPadding;
                     ctx.ImageRoom = room;
@@ -4623,6 +4679,10 @@ internal static partial class LayoutEngine
             }
             rows.Add(frag);
         }
+
+        if (fromRight)
+            foreach (var row in rows) foreach (var c in row.Cells) (c.Borders, c.BordersAtStart) = (Turned(c.Borders), Turned(c.BordersAtStart));
+        ctx.Direction = directionAround;
 
         // Row heights: single-row cells first, then stretch the last row of each span if its cell needs more.
         var heights = new double[rows.Count];

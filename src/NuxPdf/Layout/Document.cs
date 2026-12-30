@@ -108,6 +108,14 @@ public sealed class Document
     /// </summary>
     public string? Language { get => Spoken.Tag; set => (Spoken.Tag, _languageGuessed) = (value, false); }
     internal readonly SpokenLanguage Spoken = new();
+    /// <summary>
+    /// Whether the document runs from right to left. Null, the default: the <see cref="Language"/> says it, so that it does for "he" and not for "en". Text, lists, tables,
+    /// text columns, boxes beside one another, indents and tab stops then begin at the right. Left and right alignments that are set stay sides of the paper.
+    /// <see cref="Table.RightToLeft"/> says it for one table and <see cref="Paragraph.Language"/> for one paragraph. Hebrew words in any document are written from right to left without it.
+    /// </summary>
+    /// <remarks>Hebrew comes out right. The letters of Arabic and other scripts that join are put in order, but not joined yet, and a warning says so.</remarks>
+    public bool? RightToLeft { get; set; }
+    internal bool TurnsRight => RightToLeft ?? Spoken.RightToLeft;
     private bool _languageGuessed = true;
     /// <summary>
     /// The patterns that say where words can be divided at the end of a line, one entry for each language. While it is empty, which it is at the start,
@@ -733,6 +741,7 @@ public sealed class Document
         pdf.Info.Subject = Subject;
         pdf.Language = Language;
         if (!PrintScaling) pdf.PrintScaling = false;
+        if (TurnsRight) pdf.ReadFromRight();
         pdf.PdfA = PdfA;
         pdf.PdfUA = PdfUA;
         pdf.MaxImageResolution = MaxImageResolution;
@@ -741,6 +750,7 @@ public sealed class Document
         bool tagged = Tagged || PdfUA != PdfUALevel.None;
         pdf.TagsUnwanted = !Tagged && tagged;
         var root = tagged ? pdf.Structure.Root : null;
+        if (root is not null && TurnsRight) root.OwnAttributes = new Objects.PdfDictionary { ["O"] = new Objects.PdfName("Layout"), ["WritingMode"] = new Objects.PdfName("RlTb") };
         var style = BaseTextStyle();
 
         // Page counts and page references are only known after layout, so repeat until they settle. There is a count for
@@ -805,6 +815,7 @@ public sealed class Document
             {
                 PdfWarningKind.ScriptNotSupported => LayoutWarningKind.ScriptNotSupported,
                 PdfWarningKind.FontWeightNotDrawn => LayoutWarningKind.FontWeightNotDrawn,
+                PdfWarningKind.TextLooksReversed => LayoutWarningKind.TextLooksReversed,
                 _ => LayoutWarningKind.MissingCharacter,
             }, message, rc.PageNumber, null)));
         if (notInALanguage)

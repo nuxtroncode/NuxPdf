@@ -278,7 +278,7 @@ public sealed class PdfComment
                 case PdfCommentKind.TextBox:
                     g.DrawRectangle(new PdfPen(ink, 0.75), color, 1, 1, Math.Max(0.1, w - 2), Math.Max(0.1, h - 2));
                     double letters = 10;
-                    var side = TextAlignment.Left;
+                    var side = PdfGraphics.DirectionOf(Text) == 1 ? TextAlignment.Right : TextAlignment.Left;
                     cut = Write(g, PdfFontFamily.Arimo.Regular, ref letters, PdfColor.Black, new PdfRect(5, 4, w - 10, h - 8), side, VerticalAlignment.Top);
                     SayHowItLooks(dict, letters, side);
                     break;

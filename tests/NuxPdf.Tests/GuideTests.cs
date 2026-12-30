@@ -1570,6 +1570,17 @@ public static class GuideTests
             True(boxes[1].Count > 1 && boxes[1][0].Size is > 7 and < 14, "it is wrapped, and smaller");
             True(boxes[2][0].Size == 7 && Text(2).EndsWith("...", StringComparison.Ordinal), "the longest has the smallest size and is shortened: " + Text(2));
         },
+        ["TextFromRightToLeft"] = run =>
+        {
+            Equal("", run.Printed.GetValueOrDefault("TextFromRightToLeft") ?? "", "no warning");
+            var texts = PageContent.Of(run.Open("quote.pdf").Pages.Single()).Texts;
+            string Line(string part) => string.Concat(texts.Where(text => Math.Abs(text.Y - texts.First(one => one.Value.Contains(part, StringComparison.Ordinal)).Y) < 0.01).OrderBy(text => text.X).Select(text => text.Value)).Trim();
+            // As it is seen, from the left: each Hebrew word from its last letter to its first.
+            Equal("1042 ריחמ תעצה", Line("1042"));
+            Equal("1,480.00" + "2" + "(Example 200) הדובע ןחלוש", Line("1,480.00").Replace("  ", " "));
+            Equal("1 ךותמ 1 דומע", Line("דומע"));
+            True(texts.Where(text => text.Value.Contains("ריחמ", StringComparison.Ordinal)).All(text => text.Right > 0), "the words are there");
+        },
         ["AFontThatHasTheCharacters"] = run =>
         {
             string[] printed = run.Printed["AFontThatHasTheCharacters"].TrimEnd('\n').Split('\n');

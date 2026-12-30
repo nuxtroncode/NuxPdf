@@ -5,7 +5,7 @@ using NuxPdf.Barcodes;
 namespace NuxPdf.Layout;
 
 /// <summary>Writes a flow document as Rich Text Format for word processors.</summary>
-internal sealed class RtfWriter
+internal sealed partial class RtfWriter
 {
     private readonly Document _doc;
     private readonly List<string> _fonts = new();
@@ -270,6 +270,7 @@ internal sealed class RtfWriter
             var format = _doc.Styles.FormatOf(added, baseStyle);
             sheet.Append("{\\s").Append(ParagraphStyleCollection.RtfNumber(added)).Append("\\sbasedon").Append(ParagraphStyleCollection.RtfNumber(added.BasedOn!));
             if (format.OutlineLevel > 0) sheet.Append("\\outlinelevel").Append(format.OutlineLevel - 1);
+            Turn(format, null);
             ParagraphFormat(sheet, format, list: false);
             RunFormat(sheet, format.Text);
             // No name holds a semicolon, which would end it here: a style cannot be added under such a name.
@@ -279,6 +280,7 @@ internal sealed class RtfWriter
         var sb = new RtfText();
         sb.Append("{\\rtf1\\ansi\\ansicpg1252\\deff0\\uc1");
         if (_doc.Hyphenates && RtfLanguage(_doc.Language) is { } spoken) sb.Append("\\deflang").Append(spoken);
+        if (_doc.TurnsRight && RtfLanguage(_doc.Language) is { } fromRight) sb.Append("\\adeflang").Append(fromRight);
         sb.Append("\n{\\fonttbl");
         for (int i = 0; i < _fonts.Count; i++)
         {
@@ -391,7 +393,7 @@ internal sealed class RtfWriter
         // Neither has it one for the shapes of an SVG picture. One without a description is decoration, and says nothing.
         if (blocks.Any(static block => block is ImageBlock { Image.Vector: not null }))
             blocks = [.. blocks.Select(block => block is ImageBlock { Image.Vector: not null } picture
-                ? new Paragraph(picture.AltText ?? "") { Alignment = picture.Alignment, SpaceBefore = picture.SpaceBefore, SpaceAfter = picture.SpaceAfter } : block)];
+                ? new Paragraph(picture.AltText ?? "") { OwnAlignment = picture.OwnAlignment, SpaceBefore = picture.SpaceBefore, SpaceAfter = picture.SpaceAfter } : block)];
         // A form field is the paragraphs that it is in the PDF.
         if (blocks.Any(static block => block is FormField))
             blocks = blocks.SelectMany(block =>
@@ -467,7 +469,7 @@ internal sealed class RtfWriter
                 case ImageBlock im:
                 {
                     var (w, h) = im.SizeIn(width);
-                    Picture(sb, depth, im.Alignment, im.SpaceBefore, im.SpaceAfter, im.Image.IsJpeg, im.Image.PixelWidth, im.Image.PixelHeight, w, h, im.Image.ToFile().Span);
+                    Picture(sb, depth, im.OwnAlignment, im.SpaceBefore, im.SpaceAfter, im.Image.IsJpeg, im.Image.PixelWidth, im.Image.PixelHeight, w, h, im.Image.ToFile().Span);
                     sb.Append(end).Append('\n');
                     break;
                 }
@@ -477,7 +479,7 @@ internal sealed class RtfWriter
                     double size = qr.SizeIn(width);
                     int border = qr.Border, across = qr.Code.Size + 2 * border;
                     var (file, pixels, _) = CodePicture.Png(across, across, (x, y) => qr.Code.IsDark(x - border, y - border));
-                    Picture(sb, depth, qr.Alignment, qr.SpaceBefore, qr.SpaceAfter, false, pixels, pixels, size, size, file);
+                    Picture(sb, depth, qr.OwnAlignment, qr.SpaceBefore, qr.SpaceAfter, false, pixels, pixels, size, size, file);
                     sb.Append(end).Append('\n');
                     break;
                 }
@@ -486,7 +488,7 @@ internal sealed class RtfWriter
                     var (w, h) = dm.SizeIn(width);
                     const int border = DataMatrix.QuietZone;
                     var (file, across, down) = CodePicture.Png(dm.Code.Columns + 2 * border, dm.Code.Rows + 2 * border, (x, y) => dm.Code.IsDark(x - border, y - border));
-                    Picture(sb, depth, dm.Alignment, dm.SpaceBefore, dm.SpaceAfter, false, across, down, w, h, file);
+                    Picture(sb, depth, dm.OwnAlignment, dm.SpaceBefore, dm.SpaceAfter, false, across, down, w, h, file);
                     sb.Append(end).Append('\n');
                     break;
                 }
@@ -499,7 +501,7 @@ internal sealed class RtfWriter
                     var dark = new bool[bar.Bars.Width];
                     foreach (var one in bar.Bars.All) Array.Fill(dark, true, one.At, one.Width);
                     var (file, across, down) = CodePicture.Png(dark.Length, 1, (x, _) => dark[x]);
-                    Picture(sb, depth, bar.Alignment, bar.SpaceBefore, bar.SpaceAfter, false, across, down, w, h, file);
+                    Picture(sb, depth, bar.OwnAlignment, bar.SpaceBefore, bar.SpaceAfter, false, across, down, w, h, file);
                     if (bar.ShowText)
                     {
                         sb.Append("\\line{");
@@ -524,9 +526,9 @@ internal sealed class RtfWriter
     }
 
     /// <summary>Begins a paragraph with a picture in it, given as a PNG or a JPEG file.</summary>
-    private void Picture(RtfText sb, int depth, TextAlignment alignment, double before, double after, bool jpeg, int pixelWidth, int pixelHeight, double width, double height, ReadOnlySpan<byte> file)
+    private void Picture(RtfText sb, int depth, TextAlignment? alignment, double before, double after, bool jpeg, int pixelWidth, int pixelHeight, double width, double height, ReadOnlySpan<byte> file)
     {
-        sb.Append("\\pard").Append(Place(depth)).Append(AlignWord(alignment)).Append("\\sb").Append(Twips(before)).Append("\\sa").Append(Twips(after))
+        sb.Append("\\pard").Append(Place(depth)).Append(AlignWord(alignment ?? (FromRight ? TextAlignment.Right : TextAlignment.Left))).Append("\\sb").Append(Twips(before)).Append("\\sa").Append(Twips(after))
           .Append("{\\pict").Append(jpeg ? "\\jpegblip" : "\\pngblip")
           .Append("\\picw").Append(pixelWidth).Append("\\pich").Append(pixelHeight)
           .Append("\\picwgoal").Append(Twips(width)).Append("\\pichgoal").Append(Twips(height)).Append('\n');
@@ -633,8 +635,10 @@ internal sealed class RtfWriter
 
     private static string AlignWord(TextAlignment a) => a switch { TextAlignment.Center => "\\qc", TextAlignment.Right => "\\qr", TextAlignment.Justify => "\\qj", _ => "\\ql" };
 
-    private void RunFormat(RtfText sb, ResolvedStyle s)
+    // text: what is written in it, for text that may run from right to left.
+    private void RunFormat(RtfText sb, ResolvedStyle s, string? text = null)
     {
+        if (_mixed) sb.Append("\\ltrch");
         sb.Append("\\f").Append(Font(s.Font)).Append("\\fs").Append((int)Math.Round(s.Size * 2)).Append("\\cf").Append(Color(s.Color));
         if (s.Bold) sb.Append("\\b");
         if (s.Italic) sb.Append("\\i");
@@ -644,6 +648,7 @@ internal sealed class RtfWriter
         if (s.Extras?.Highlight is { } behind) sb.Append("\\chshdng0\\chcbpat").Append(Color(behind));
         if (s.Extras is { LetterSpacing: not 0 and var apart }) sb.Append("\\expnd").Append((int)Math.Round(Math.Clamp(apart, -1000, 1000) * 4)).Append("\\expndtw").Append(Twips(apart));
         if (s.Shift > 0) sb.Append("\\super"); else if (s.Shift < 0) sb.Append("\\sub");
+        if (_mixed) DirectionOfRun(sb, s, text);
         sb.Append(' ');
     }
 
@@ -653,6 +658,7 @@ internal sealed class RtfWriter
         var format = _doc.Styles.FormatOf(p, inherited, alignOverride);
         var style = format.Text;
         bool list = p.ListMarker is { Length: > 0 };
+        Turn(format, p);
         if (format.PageBreakBefore) BreakPage(sb, depth);
         sb.Append("\\pard\\plain").Append(Place(depth));
         // The language of the text, by which a word processor chooses its own dictionary, and whether it divides words.
@@ -677,7 +683,8 @@ internal sealed class RtfWriter
             // A paragraph that is in the document twice has its bookmarks where it is first: a name is defined once.
             foreach (var n in names.Where(_bookmarksWritten.Add)) sb.Append("{\\*\\bkmkstart ").Append(n).Append("}{\\*\\bkmkend ").Append(n).Append('}');
         }
-        if (list) { sb.Append('{'); RunFormat(sb, style); sb.Append(EscapeLine(p.ListMarker!)).Append("\\tab }"); }
+        if (list) { sb.Append('{'); RunFormat(sb, style, p.ListMarker); sb.Append(EscapeLine(p.ListMarker!)).Append("\\tab }"); }
+        Embed(sb, style, begin: true);
         bool returned = false; // the text before ended with a carriage return, which is not written yet
         var last = BreakAtEnd(p);
         // A word processor breaks the lines itself, and has no such rule: no-break spaces say it.
@@ -690,12 +697,12 @@ internal sealed class RtfWriter
             var s = inline.Kind == InlineKind.Footnote ? p.StyleOfMark(n, style) : inline.Style?.ApplyTo(style) ?? style;
             if (inline is { Kind: not InlineKind.Text } or { Text.Length: > 0 })
             {
-                if (returned && inline.Kind != InlineKind.LineBreak && !(inline.Kind == InlineKind.Text && inline.Text[0] == '\n')) sb.Append("\\line ");
+                if (returned && inline.Kind != InlineKind.LineBreak && !(inline.Kind == InlineKind.Text && inline.Text[0] == '\n')) { sb.Append("\\line "); Embed(sb, style, begin: true); }
                 returned = inline.Kind == InlineKind.Text && text is [.., '\r'];
             }
             switch (inline.Kind)
             {
-                case InlineKind.LineBreak: if (n != last.Inline) sb.Append("\\line "); break;
+                case InlineKind.LineBreak: if (n != last.Inline) { sb.Append("\\line "); Embed(sb, style, begin: true); } break;
                 case InlineKind.Tab: sb.Append("\\tab "); break;
                 case InlineKind.Field:
                 {
@@ -714,7 +721,9 @@ internal sealed class RtfWriter
                     RunFormat(sb, s);
                     sb.Append("\\chftn{\\footnote ");
                     var normal = _doc.BaseTextStyle();
+                    var around = (_turned, _mixed, _plain, _embedded);
                     Paragraph(sb, _notes[(Footnote)inline.Target!], normal with { Size = normal.Size * Footnote.Scale }, 0, null, "");
+                    (_turned, _mixed, _plain, _embedded) = around;
                     sb.Append("}}");
                     break;
                 }
@@ -734,12 +743,13 @@ internal sealed class RtfWriter
                 default:
                     // The address stands in quotes in the field instruction. Percent-encoded as a URI, it holds no
                     // quote, backslash or brace that could end the quotes, the instruction or the group.
-                    if (inline.Link != null) Field(sb, "HYPERLINK \"" + Escape(Objects.LinkAddress.Encode(inline.Link)) + "\"", Escape(text), s);
-                    else if (inline.Target != null) Field(sb, "HYPERLINK \\\\l \"" + BookmarkFor(inline.Target) + "\"", Escape(text), s);
-                    else { sb.Append('{'); RunFormat(sb, s); sb.Append(Escape(text)).Append('}'); }
+                    if (inline.Link != null) Field(sb, "HYPERLINK \"" + Escape(Objects.LinkAddress.Encode(inline.Link)) + "\"", Escape(WithSigns(text)), s, text);
+                    else if (inline.Target != null) Field(sb, "HYPERLINK \\\\l \"" + BookmarkFor(inline.Target) + "\"", Escape(WithSigns(text)), s, text);
+                    else { sb.Append('{'); RunFormat(sb, s, text); sb.Append(Escape(WithSigns(text, inline.IsCode))).Append('}'); }
                     break;
             }
         }
+        Embed(sb, style, begin: false);
         sb.Append(terminator).Append('\n');
 
         void Before(string prefix, ResolvedStyle s)
@@ -783,15 +793,19 @@ internal sealed class RtfWriter
     /// <param name="list">Whether the paragraph has a list marker, which hangs in the indent.</param>
     private void ParagraphFormat(RtfText sb, ParagraphFormat format, bool list)
     {
-        sb.Append(AlignWord(format.Alignment));
+        if (_turned) sb.Append(_plain ? "\\ltrpar" : "\\rtlpar");
+        sb.Append(AlignWord(_turned && !format.AlignmentGiven ? TextAlignment.Right : format.Alignment));
         // A word processor draws the border lines of a paragraph outside its indents, and NuxPdf inside them.
         // With the indents moved in by the room the lines take, lines and text are where the PDF has them.
         var insets = format.BorderInsets(_rightEdge);
         double leftIndent = format.LeftIndent + (insets?.Left ?? 0), rightIndent = format.RightIndent + (insets?.Right ?? 0);
+        if (_turned && _plain) (leftIndent, rightIndent) = (rightIndent, leftIndent);
         sb.Append("\\li").Append(Twips(leftIndent)).Append("\\ri").Append(Twips(rightIndent));
+        // Where a paragraph runs from right to left, these two say that the indents are counted from where its lines begin and end.
+        if (_turned) sb.Append("\\lin").Append(Twips(leftIndent)).Append("\\rin").Append(Twips(rightIndent));
         // A list marker hangs in the indent, followed by a tab to the text position.
         double marker = list ? Math.Min(format.LeftIndent, 18) : 0;
-        sb.Append("\\fi").Append(Twips(list ? -marker : format.FirstLineIndent));
+        sb.Append("\\fi").Append(Twips(list ? -marker : _turned && _plain ? 0 : format.FirstLineIndent));
         sb.Append("\\sb").Append(Twips(format.SpaceBefore)).Append("\\sa").Append(Twips(format.SpaceAfter));
         // A negative \sl value means "exactly" in RTF.
         if (format.LineHeight is > 0) sb.Append("\\sl-").Append(ExactLine(format.LineHeight.Value)).Append("\\slmult0");
@@ -801,9 +815,9 @@ internal sealed class RtfWriter
         if (insets is { } inset)
         {
             ParagraphBorder(sb, "t", format.Borders!.Top, inset.Top);
-            ParagraphBorder(sb, "l", format.Borders.Left, inset.Left);
+            ParagraphBorder(sb, _turned ? "r" : "l", format.Borders.Left, inset.Left);
             ParagraphBorder(sb, "b", format.Borders.Bottom, inset.Bottom);
-            ParagraphBorder(sb, "r", format.Borders.Right, inset.Right);
+            ParagraphBorder(sb, _turned ? "l" : "r", format.Borders.Right, inset.Right);
         }
         if (list) sb.Append("\\tx").Append(Twips(leftIndent));
         foreach (var stop in format.TabStops)
@@ -836,10 +850,10 @@ internal sealed class RtfWriter
         catch (System.Globalization.CultureNotFoundException) { return null; }
     }
 
-    private void Field(RtfText sb, string instruction, string result, ResolvedStyle s)
+    private void Field(RtfText sb, string instruction, string result, ResolvedStyle s, string? text = null)
     {
         sb.Append("{\\field{\\*\\fldinst ").Append(instruction).Append("}{\\fldrslt {");
-        RunFormat(sb, s);
+        RunFormat(sb, s, text);
         sb.Append(result).Append("}}}");
     }
 
@@ -908,6 +922,9 @@ internal sealed class RtfWriter
         var mergeLeft = new int[columnCount];
         var mergeSource = new TableCell?[columnCount];
         double savedRight = _rightEdge;
+        var direction = _direction;
+        _direction = t.RightToLeft ?? _direction;
+        bool fromRight = FromRight;
         // At the top of a page there is no space before a table in the PDF, so space that fills the page leaves no page blank.
         bool startsPage = FillsPage(t.SpaceBefore, outside);
         if (startsPage && t.RowList.Count > 0) BreakPage(sb, outside);
@@ -948,7 +965,7 @@ internal sealed class RtfWriter
             }
 
             var definition = new RtfText();
-            definition.Append("\\trowd\\trgaph").Append(Twips(t.CellPadding)).Append("\\trpaddl").Append(Twips(t.CellPadding)).Append("\\trpaddr").Append(Twips(t.CellPadding))
+            definition.Append("\\trowd").Append(fromRight ? "\\trqr\\rtlrow" : "").Append("\\trgaph").Append(Twips(t.CellPadding)).Append("\\trpaddl").Append(Twips(t.CellPadding)).Append("\\trpaddr").Append(Twips(t.CellPadding))
               .Append("\\trpaddt").Append(Twips(t.CellPadding)).Append("\\trpaddb").Append(Twips(t.CellPadding)).Append("\\trpaddfl3\\trpaddfr3\\trpaddft3\\trpaddfb3");
             if (r < headerRows) definition.Append("\\trhdr");
             if (!t.AllowRowsToSplit || _keepLines) definition.Append("\\trkeep");
@@ -980,7 +997,9 @@ internal sealed class RtfWriter
                 double cellWidth = offsets[slot.Col + slot.Span] - offsets[slot.Col];
                 cellWidth -= 2 * LayoutEngine.SidePadding(t.CellPadding + slot.Cell.OwnPadding, cellWidth);
                 _rightEdge = cellWidth;
-                Blocks(sb, slot.Cell.BlockList, slot.Cell.TextStyle.ApplyTo(rowStyle), cellWidth, depth, slot.Cell.AlignmentIn(columns[slot.Col]), cellEnd: true);
+                if (t.Boxes is { IsCode: true }) _direction = false;
+                Blocks(sb, slot.Cell.BlockList, slot.Cell.TextStyle.ApplyTo(rowStyle), cellWidth, depth, slot.Cell.AlignmentIn(columns[slot.Col], fromRight), cellEnd: true);
+                _direction = t.RightToLeft ?? direction;
             }
             if (outside > 0)
             {
@@ -991,6 +1010,7 @@ internal sealed class RtfWriter
             else (_nested ? sb.Append(definition) : sb).Append("\\row\n");
         }
         _rightEdge = savedRight;
+        _direction = direction;
         bool fills = FillsPage(t.SpaceAfter, outside);
         sb.Append("\\pard").Append(Place(outside)).Append("\\sb0\\sa0\\sl-").Append(fills ? 1 : GapLine(t.SpaceAfter)).Append("\\slmult0\\fs2").Append(end).Append('\n');
         if (fills && t.RowList.Count > 0)

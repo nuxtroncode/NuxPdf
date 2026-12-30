@@ -35,7 +35,7 @@ public sealed partial class PdfDocument
     /// <summary>
     /// Lists each character of a text that the face would draw without a glyph of its own: before anything of the
     /// text is written, so that what is done about it can also be to refuse the text. A text with two characters or
-    /// more that are written from right to left is listed too: one alone reads the same either way. Those the face
+    /// more that are written from right to left is listed too, where their letters join: one alone has none to join with. Those the face
     /// lacks do not count, as nothing of them is there to be read: the message for a missing character says it of them.
     /// A mark that is drawn beside its letter (<see cref="PdfFontFace.IsBeside"/>) is listed as well, also where the letter
     /// is in a text of its own before this one, but for the scripts that come out wrong in any font: these are listed by their name.
@@ -45,11 +45,11 @@ public sealed partial class PdfDocument
         var face = font.Face;
         if (face.HasAscii && System.Text.Ascii.IsValid(text)) return;
         if (Fonts.JoinedCharacters.HasMarks(text)) { CheckWithMarks(page, font, text, continues); return; }
-        int rightToLeft = 0;
+        int notJoined = 0;
         foreach (var rune in text.EnumerateRunes())
             if (face.Missing(rune.Value) is int missing and >= 0) CharacterMissing(page, font, text, missing);
-            else if (IsRightToLeft(rune.Value)) rightToLeft++;
-        if (rightToLeft > 1) ReadsBackwards(page, face, text);
+            else if (IsNotJoined(rune.Value)) notJoined++;
+        if (notJoined > 1) ListScripts(page, face, text);
     }
 
     /// <summary>
@@ -59,7 +59,7 @@ public sealed partial class PdfDocument
     private void CheckWithMarks(PdfPage page, PdfFont font, string text, bool continues)
     {
         var face = font.Face;
-        int before = continues ? 0 : -1, rightToLeft = 0, last = 0, letter = 0;
+        int before = continues ? 0 : -1, notJoined = 0, last = 0, letter = 0;
         foreach (var rune in text.EnumerateRunes())
         {
             bool listed = rune.Value is >= 0x900 and <= 0x17FF && IsOfScriptNotDrawnRight(page, face, text, letter, last, rune.Value);
@@ -68,9 +68,9 @@ public sealed partial class PdfDocument
             if (last is not ((>= 0xE38 and <= 0xE3A) or (>= 0xEB8 and <= 0xEBA) or 0xEBC)) letter = last;
             if (face.IsBeside(rune.Value, ref before)) { if (!listed) CharacterMissing(page, font, text, rune.Value, before); }
             else if (face.Missing(rune.Value) is int missing and >= 0) CharacterMissing(page, font, text, missing);
-            else if (IsRightToLeft(rune.Value)) rightToLeft++;
+            else if (IsNotJoined(rune.Value)) notJoined++;
         }
-        if (rightToLeft > 1) ReadsBackwards(page, face, text);
+        if (notJoined > 1) ListScripts(page, face, text);
     }
 
     /// <summary>A script whose letters none of the built-in fonts has, and the fonts of the package NuxPdf.Fonts.MoreLanguages have all of (NUXPDF-286).</summary>
@@ -198,7 +198,7 @@ public sealed partial class PdfDocument
             ? $" Use an embedded font that {has} (the built-in Arimo, Tinos and Cousine have Latin, Greek, Cyrillic and Vietnamese), or keep this one and add one as a fallback ({Fallback}); {nameof(PdfFontFace)}.{nameof(PdfFontFace.CanDisplay)} tells beforehand whether a font has every character of a text."
             : $" Use a font that {has}, or keep this one and add one that has it as a fallback ({Fallback}); {nameof(PdfFontFace)}.{nameof(PdfFontFace.CanDisplay)} tells beforehand whether a font has every character of a text.";
         // Said here, so that a font that has the character is not looked for in vain.
-        if (IsRightToLeft(codePoint)) what += " The character is of a script written from right to left, and NuxPdf draws it from left to right in any font, so a text of them reads backwards.";
+        if (IsNotJoined(codePoint)) what += " The letters of its script join, and NuxPdf does not join them in any font.";
         return what;
     }
 }

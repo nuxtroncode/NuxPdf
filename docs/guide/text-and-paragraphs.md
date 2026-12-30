@@ -775,6 +775,59 @@ doc.Save("garden-letter.pdf");
   columns can have no rows for sums [carried forward](tables.md#carried-forward-brought-forward).
 - In [RTF](#rtf-output-is-experimental) the text is in one column.
 
+## Text from right to left
+
+A document in Hebrew runs from right to left when its `Language` says so:
+
+```csharp sample=TextFromRightToLeft
+using NuxPdf;
+using NuxPdf.Layout;
+
+// The language says the direction: the text, the list and the columns of the table begin at the right.
+var doc = new Document { Title = "הצעת מחיר", Language = "he" };
+var section = doc.AddSection();
+section.AddHeading("הצעת מחיר 1042");
+section.AddParagraph("שלום רב, תודה על פנייתך. המחירים בשקלים וכוללים מע״מ.");
+
+var table = section.AddTable();
+table.AddColumn(200);
+table.AddColumn(60, TextAlignment.Right);
+table.AddColumn(80, TextAlignment.Right);
+table.AddHeaderRow("פריט", "כמות", "מחיר");
+table.AddRow("שולחן עבודה (Example 200)", "2", "1,480.00");
+table.AddRow("כיסא משרדי", "4", "1,960.00");
+table.AddRow("סה״כ", "", "3,440.00");
+
+section.AddBullet("ההצעה בתוקף עד 31.3.2027.");
+section.AddBullet("לשאלות: office@example.com או 03-555-0142.");
+section.Footer.AddParagraph("עמוד ").AddPageNumber().AddText(" מתוך ").AddPageCount();
+
+doc.Save("quote.pdf");
+foreach (var warning in doc.Warnings) Console.WriteLine(warning.Message);
+```
+
+- **`Language` decides**, that of the document or of a paragraph: `"he"`, `"yi"`, `"ar"`, `"fa"` and the others that are written so. `doc.RightToLeft = true` or `false` goes before it,
+  and `table.RightToLeft` says it for one table and what is in it.
+- **What begins at the right:** text, lists with their markers, the first column of a table, text columns, boxes beside one another, pictures, indents, tab stops, the
+  line above footnotes, and new form fields. Charts have their titles at the right; their bars, lines and scales run from the left as always.
+- **`TextAlignment.Left` and `Right` are sides of the paper.** Leave `Alignment` alone, and text begins where its language does. Set to `Left`, it stands at the left. One case is different:
+  `AddColumn(80, TextAlignment.Left)` is the same as `AddColumn(80)`, and begins at the right. For a column at the left, write `table.AddColumn(80).Alignment = TextAlignment.Left`.
+- **`LeftIndent`, `Borders.Left` and `TabStop.Left` count from where the text begins**, so that they are at the right here.
+- **Mixed lines:** Latin words, amounts, dates, telephone numbers and brackets come in the order that Unicode sets for them (UAX 9). A plus or a minus stays in front of its
+  number, `-12.50`, also where a browser puts it behind. A paragraph with Latin letters only, such as an address in English, keeps its order and stands at the right.
+- Beside a Latin name that begins or ends with a sign, as ".NET" and "C#" do, write the invisible mark U+200E on the side of the sign, or the sign goes to the other side of the name.
+- **In a document in another language**, Hebrew words are put in their order without a setting, and the paragraph stays at the left.
+- **Vowel points** (niqqud) are drawn, but some stand beside their letters.
+- **Do not turn the text around yourself.** A program that did so for older versions gets it turned a second time. Where a Hebrew word begins with a letter that only ends words
+  (ם, ן, ך, ף or ץ), `doc.Warnings` says so (`TextLooksReversed`). To keep such a text as it is, put U+202D before it and U+202C behind it.
+- A screen reader gets the text in the order of reading. Words without vowel points are found when a reader searches for them; words with points are not found in every viewer. Some viewers
+  copy a line with both directions in another order, or with its brackets the wrong way round.
+- Text that is drawn with `DrawString` and `DrawText` is put in order too. It begins where you place it: see [Draw](drawing.md).
+- The letters of Arabic, Persian and Urdu are in the right order, but not joined yet, and a [warning](fonts.md#languages) says so.
+- **No native reader has checked the Hebrew that NuxPdf makes.** The order of the text gives every result that Unicode's own test files ask for. Have a page read before you send out many.
+- In [RTF](#rtf-output-is-experimental) paragraphs, tables and words have their direction, and the word processor puts the text in order. LibreOffice shows footnotes
+  at the left all the same.
+
 ## Styles
 
 A style is formatting with a name. Define it once on the document, and every paragraph that uses it
@@ -1063,10 +1116,9 @@ borders, tables with spans and borders, images, footnotes, links and bookmarks. 
 
 ## Not supported
 
-- Text written from right to left, such as Hebrew and Arabic. It is drawn from left to right, so it reads
-  backwards: see [Fonts](fonts.md#text-written-from-right-to-left).
-- Scripts whose letters have to be put together, such as Arabic, Hindi and Tamil. For each of these scripts, and for those written from right to
-  left, `doc.Warnings` has a warning of the kind `ScriptNotSupported`: see [Languages](fonts.md#languages).
+- Scripts whose letters have to be put together, such as Arabic, Hindi and Tamil. For each of these scripts, `doc.Warnings` has a warning of the
+  kind `ScriptNotSupported`: see [Languages](fonts.md#languages).
+- Vowel points in the values of form fields, and a chart whose bars or time run from the right.
 - Ligatures.
 - Patterns for hyphenation in NuxPdf itself: [a package beside it](#divide-words-at-the-end-of-a-line) has them for some languages. Words that change where they are divided,
   as "Schiffahrt" did in the old German spelling, are divided without the change.

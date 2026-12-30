@@ -897,6 +897,9 @@ public sealed partial class PdfDocument : IDisposable
     /// <summary>How many bookmarks of a file are read. A test sets it lower, so as not to write a million.</summary>
     internal int OutlineLimit = PdfOutline.MaxItems;
 
+    /// <summary>Tells viewers that the document is read from right to left, which matters where they show two pages beside one another.</summary>
+    internal void ReadFromRight() => OwnCatalog.GetOrCreateDict("ViewerPreferences").Set("Direction", "R2L");
+
     /// <summary>
     /// Whether the viewer's print dialog may scale pages to fit the paper (the default). Set it to false for
     /// documents that must print at exact size, such as label sheets and forms fed into pre-printed stock.
