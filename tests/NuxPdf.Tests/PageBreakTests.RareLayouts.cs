@@ -56,29 +56,67 @@ public static partial class PageBreakTests
         Assert.Empty(doc.Warnings);
     }
 
-    /// <summary>Space and a heading that stay together, and more headings beneath them: the first heading goes with the others to the next page.</summary>
+    /// <summary>
+    /// Space and a heading that stay together beneath text, and more headings beneath them: where what follows has no room there, the first heading goes with the
+    /// others to the next page, and the space stays with the text.
+    /// </summary>
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
     [InlineData(2)]
     public static void AHeadingBeneathSpaceInAKeptGroupIsNotLeftAlone(int more)
     {
-        int beneath = 0;
-        for (double space = 520; space <= 640; space += 5)
+        int parted = 0;
+        for (double space = 400; space <= 550; space += 5)
         {
             var doc = Doc(out var s);
+            s.AddParagraph(Lines("A", 5));
             var group = s.AddKeepTogether();
             group.AddSpacer(space);
             group.AddHeading("H001");
             for (int i = 0; i < more; i++) s.AddHeading($"H{i + 2:000}");
-            s.AddParagraph(Lines("B", 4));
-            var pages = Pages(doc);
-            string where = Where(pages, "H", "B");
-            True(where.Split(" | ").All(page => !page.Contains('H') || page.Contains($"H{more + 1} B")), $"{space} points: {where}");
-            Equal(1, Regex.Count(where, "H"), $"pages with headings, {space} points:");
-            if (pages.Count == 2 && pages[0].Texts.Count == 0) beneath++;
+            s.AddParagraph(Lines("B", 45));
+            string where = Where(Pages(doc), "A", "H", "B");
+            if (where.StartsWith($"A5 | H{more + 1} B")) parted++;
+            else True(where.StartsWith($"A5 H{more + 1} B"), $"{space} points: {where}");
         }
-        True(beneath > 0, "headings that went to the page after the space");
+        True(parted > 0, "headings that went to the page after the space");
+    }
+
+    /// <summary>
+    /// Such a group whose heading fits on no page with what follows it, or that starts a page: it is not taken apart, as that would leave a page with nothing but the
+    /// space, part two headings, or send a footnote to the page after its mark.
+    /// </summary>
+    [Theory]
+    [InlineData(false, 1, 40, 46, "H1 | T46")]
+    [InlineData(true, 2, 20, 45, "A3 | H2 T45")] // here it is
+    [InlineData(true, 2, 20, 46, "A3 H2 | T46")]
+    public static void AGroupOfSpaceAndHeadingsIsNotTakenApartForNothing(bool above, int headings, double space, int lines, string expected)
+    {
+        var doc = Doc(out var s);
+        if (above) s.AddParagraph(Lines("A", 3));
+        var group = s.AddKeepTogether();
+        group.AddSpacer(space);
+        for (int i = 1; i <= headings; i++) group.AddHeading($"H{i:000}", i);
+        var t = s.AddTable();
+        t.AddColumn();
+        t.AddRow(Lines("T", lines));
+        Equal(expected, Where(Pages(doc), "A", "H", "T"));
+    }
+
+    /// <summary>With a heading right above such a group its own heading stays too: otherwise the one above would be alone.</summary>
+    [Fact]
+    public static void AGroupOfSpaceAndAHeadingBeneathAHeadingIsNotTakenApart()
+    {
+        var doc = Doc(out var s);
+        s.AddParagraph(Lines("A", 3));
+        s.AddHeading("H001");
+        var group = s.AddKeepTogether();
+        group.AddSpacer(200);
+        group.AddHeading("H002");
+        var box = s.AddSideBySide().AddBox();
+        box.AddImage(PdfImage.FromBytes(HostileFiles.PngOfZeros(40, 60, colorType: 0, bitDepth: 8)), 400);
+        Equal("A3 H2", Where(Pages(doc), "A", "H").Split(" | ")[0]);
     }
 
     /// <summary>

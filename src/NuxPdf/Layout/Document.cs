@@ -1800,7 +1800,7 @@ public sealed class Document
                         if (together && (inLong || run + MoreToStart(last, RoomForGroup() - run) + foot.Alone([.. foot.NotesOfKept(fragments, i), .. nextStart.Value.Notes]) > RoomForGroup() + 0.01))
                         {
                             // Beneath space alone the heading would be alone too: it goes with what follows, and the space stays.
-                            if (i == 0 && !placedAny && fragments.TrueForAll(static f => f is GapFragment || f.StartsHeading || f.Carried) && fragments[0] is GapFragment && HeadingAtEnd(fragments) > 0)
+                            if (i == 0 && !placedAny && HeadingLeavesSpace())
                             {
                                 TakeApart(b);
                                 parted = true;
@@ -1809,6 +1809,21 @@ public sealed class Document
                             fragments[^1].KeepWithNext = endsKept[b] = false;
                             i--;
                             continue;
+                        }
+                        // Whether these are headings beneath space that has room here, on a page that holds more than space and no heading right above them, and a
+                        // page has room for all the headings and the start of what follows, with the notes of both. Otherwise they stay as they are: nothing is
+                        // gained, a page is empty, or the heading above is alone.
+                        bool HeadingLeavesSpace()
+                        {
+                            int first = fragments.FindIndex(static f => f is not GapFragment);
+                            if (first <= 0 || HeadingAtEnd(fragments) == 0 || !fragments.TrueForAll(static f => f is GapFragment || f.StartsHeading || f.Carried)) return false;
+                            double space = lead, headings = 0;
+                            for (int k = 0; k < first; k++) space += (k == 0 ? 0 : fragments[k].TopSpace) + fragments[k].Height;
+                            for (int k = first; k < fragments.Count; k++) headings += (k == first ? 0 : fragments[k].TopSpace) + fragments[k].Height;
+                            if (atTop || OnlySpace(page) || b > 0 && endsKept[b - 1] || y + space > foot.Floor + 0.01) return false;
+                            var follows = NextBlocksStart(b, headings, foot.NotesOfKept(fragments, first), fragments[^1].MinimumHeight, heading: true, HeadingAtEnd(fragments));
+                            double all = headings + follows.Height;
+                            return !follows.Long && all + MoreToStart(follows.Last, RoomForGroup() - all) + foot.Alone([.. foot.NotesOfKept(fragments, first), .. follows.Notes]) <= RoomForGroup() + 0.01;
                         }
                         inLongChain |= inLong;
                         if (inLong && f.StartsHeading) text = StartBeneath(b, f.Height, ref headingsApart);
