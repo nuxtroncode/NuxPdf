@@ -58,7 +58,7 @@ Serbian works in both its alphabets. For each language a test draws a sentence o
 and capital, in regular and bold. No letter is missing, and another program reads the same text out of the file. **No native
 reader has checked the texts.** Set `Language` to the language of the document, so that a screen reader says it right.
 
-**Hebrew** works with these fonts too, from right to left: see
+**Hebrew** works with these fonts too, from right to left and with vowel points: see
 [Text from right to left](text-and-paragraphs.md#text-from-right-to-left).
 
 Good to know:
@@ -619,10 +619,11 @@ For text that is drawn, give the two faces: `new PdfFont(bold, 12).WithFallback(
 
 ## Text written from right to left
 
-Arimo, Tinos and Cousine have the Hebrew letters. How a document runs from right to left is in
+Arimo, Tinos and Cousine have the Hebrew letters and the vowel points. How a document runs from right to left is in
 [Text from right to left](text-and-paragraphs.md#text-from-right-to-left). For the fonts:
 
-- **Vowel points** stand where their outlines are, which can be beside the letter. No warning says so.
+- **Vowel points** stand where the font says it, in its table `GPOS`. A letter with a dot is drawn as the one character that the font has for
+  the two. In a font that says nothing about points, they stand where their outlines are, which can be beside the letter.
 - **Arabic, Persian, Urdu, Syriac and N'Ko** need a font file of yours. The words are in the right order, but the letters of a word are not joined, in no font.
   A [`ScriptNotSupported` warning](#languages) says so, once for each script. One such letter alone has none to join with and gives no warning.
 - Characters the font does not have give a `MissingCharacter` warning, as in any text.

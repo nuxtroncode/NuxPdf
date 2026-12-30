@@ -277,6 +277,20 @@ internal sealed class TrueTypeFontFace : PdfFontFace
     /// <summary>The width of a glyph as the font's /W writes it, in thousandths of the font size: to two decimals.</summary>
     private double WidthInFile(int gid) => Math.Round(GlyphAdvanceUnits(gid) * (1000.0 / _unitsPerEm), 2);
 
+    private Fonts.MarkPlaces? _marks;
+    internal override (double X, double Y)[]? PlacesOfMarks(int[] letterAndMarks)
+    {
+        if (!_tables.TryGetValue("GPOS", out var gpos)) return null;
+        bool hasGsub = _tables.TryGetValue("GSUB", out var gsub);
+        _marks ??= new(_data.AsMemory(gpos.Offset, gpos.Length), hasGsub ? _data.AsMemory(gsub.Offset, gsub.Length) : default);
+        int[] glyphs = Array.ConvertAll(letterAndMarks, GlyphFor);
+        var places = _marks.Of(glyphs);
+        if (letterAndMarks.Length == 2 && Fonts.MarkPlaces.HasNoCharacter(letterAndMarks[0], letterAndMarks[1]) && !_cff && hasGsub
+            && _marks.Together(glyphs[0], glyphs[1]) is > 0 and var both && both < _numGlyphs && GlyphLocation(both) is (var data, > 10 and var length)
+            && Fonts.MarkPlaces.SecondIn(_data.AsSpan(data, length), glyphs[0], glyphs[1]) is { } its) places = [places[0], its];
+        return Array.ConvertAll(places, at => ((double)at.X / _unitsPerEm, (double)at.Y / _unitsPerEm));
+    }
+
     internal override double WrittenAdvance(int codePoint) => codePoint < 32 ? 0 : WidthInFile(GlyphFor(codePoint)) / 1000;
 
     public override string FamilyName => _familyName;

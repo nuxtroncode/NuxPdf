@@ -108,8 +108,8 @@ public sealed partial class PdfGraphics
             index += rune.Utf16SequenceLength;
             int c = face.Printable(rune.Value);
             if (c < 0) continue;
-            // A mark has its origin where its letter has it: the outlines are made for that in many fonts.
             if (letter >= 0 && Layout.LineBreaks.IsMark(rune)) { glyphs.Add((c, glyphs[letter].X, 0)); previous = c; continue; }
+            PlaceMarks();
             if (previous >= 0) pen -= face.GetKerning(previous, c) * font.Size;
             pen -= face.GetAdvance(c) * font.Size + font.LetterSpacing;
             if (c == ' ' && at >= from) pen -= spaceExtra;
@@ -117,6 +117,7 @@ public sealed partial class PdfGraphics
             glyphs.Add((mirrored != c && face.Has(mirrored) ? mirrored : c, pen, 0));
             (previous, letter) = (c, c == ' ' ? -1 : glyphs.Count - 1);
         }
+        PlaceMarks();
         // For those who read by the tags: it takes no room in the layout, and lies on the last letter, so that nothing is outside the line.
         if (spaceAdded) glyphs.Add((' ', pen, 0));
         if (glyphs.Count == 0) return;
@@ -169,5 +170,20 @@ public sealed partial class PdfGraphics
         Op(font.SyntheticBold ? " 0 Tr ET" : " ET");
         Op("EMC");
         Drawn();
+
+        // The marks after a letter go where the font wants them. Where it has a glyph for the letter with one of them, that is drawn: the dot of "\u05E9\u05C1" is part of it.
+        void PlaceMarks()
+        {
+            if (letter < 0 || letter == glyphs.Count - 1) return;
+            var (its, left, _) = glyphs[letter];
+            var marks = Enumerable.Range(letter + 1, glyphs.Count - letter - 1).OrderBy(k => MarkPlaces.Rank(glyphs[k].Character)).ToList();
+            for (int k = 0; k < marks.Count;)
+                if (MarkPlaces.Join(its, glyphs[marks[k]].Character) is > 0 and var both && face.Has(both)) { its = both; glyphs[marks[k]] = (-1, 0, 0); marks.RemoveAt(k); }
+                else k++;
+            glyphs[letter] = (its, left, 0);
+            if (marks.Count > 0 && face.PlacesOfMarks([its, .. marks.Select(k => glyphs[k].Character)]) is { } places)
+                for (int k = 0; k < marks.Count; k++) glyphs[marks[k]] = (glyphs[marks[k]].Character, left + places[k + 1].X * font.Size, places[k + 1].Y * font.Size);
+            for (int k = glyphs.Count - 1; k > letter; k--) if (glyphs[k].Character < 0) glyphs.RemoveAt(k);
+        }
     }
 }
