@@ -104,7 +104,7 @@ in your program, with `X509Chain` of .NET, before you accept the file.
 
 ## What may be added after signing
 
-A PDF can be added to without changing what was signed: that is how a second person signs. It is also how files are forged. NuxPdf compares the document that was signed with the one that the file shows now.
+A PDF can be added to without changing what was signed: that is how a second person signs. It is also how files are forged. NuxPdf compares the document that was signed with the one that the file shows now. It does the same with the document after every save in between: a change that a later save took back is named all the same.
 
 | Added | Is it a problem? |
 | --- | --- |

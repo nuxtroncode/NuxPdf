@@ -116,6 +116,7 @@ public static class PdfSignatureCheckerRandomTests
     {
         // Alone too: beside other changes it is seldom what a file is refused for.
         if (random.Next(20) == 0) return WithAnotherFont(file, random, trailer);
+        if (random.Next(20) == 0 && !trailer.Contains("Encrypt", StringComparison.Ordinal)) return Tricked(SavedPacked(file, [(Info, "<</Title (Contract)>>")]), file, [.. new PdfReader(file).Places], random, trailer);
         if (random.Next(4) == 0) return DamagedPdfs.Damage(file, random);
         // One to three more saves that are whole, so that only what is in them can give them away.
         for (int saves = random.Next(1, 4); saves > 0; saves--)
@@ -159,7 +160,7 @@ public static class PdfSignatureCheckerRandomTests
         string hidden = $"{number} 0 obj\n{Text("Anna pays Ben 900 euros")}\nendobj\n";
         string[] ways = ["endstream endobj ", "endstream\nendobj\n", "", "x ", "trailer <<>> "];
         string way = ways[random.Next(ways.Length)] + hidden;
-        switch (random.Next(10))
+        switch (random.Next(13))
         {
             case 0: return Saved(file, [(65, RawPdf.Stream("", Encoding.Latin1.GetBytes(way)))], trailer: trailer, size: 90);
             case 1: return Saved(file, [(Note, NoteBody.Replace("A note", way.Replace("(", "\\(").Replace(")", "\\)")))], trailer: trailer, size: 90);
@@ -167,6 +168,17 @@ public static class PdfSignatureCheckerRandomTests
             case 3: return Saved(file, [(Note, NoteBody[..^2] + $" /More 66 0 R>>"), (66, RawPdf.Stream("", Encoding.Latin1.GetBytes(way)))], trailer: trailer, size: 90);
             case 4: return Remarked(file, random.Next(2) == 0 ? way.ReplaceLineEndings(" ") : way);
             case 5: return WithAnotherFont(file, random, trailer);
+            // The table of a packed save with the number of another object, which has a row or not.
+            case 6 when added.Contains("71 0 obj", StringComparison.Ordinal):
+                string row = random.Next(3) == 0 ? "70 2]" : $"70 1 {number} 1]";
+                return [.. before, .. Encoding.Latin1.GetBytes(added.Replace("71 0 obj", $"{number} 0 obj").Replace("70 2]", row))];
+            // Other contents for a page, put back by the next save, plainly or packed.
+            case 7 when !trailer.Contains("Encrypt", StringComparison.Ordinal):
+                int from = text.LastIndexOf("\n3 0 obj\n", StringComparison.Ordinal) + 9, to = text.IndexOf("\nendobj", from, StringComparison.Ordinal);
+                if (from < 9 || to < 0) return file;
+                string page = text[from..to];
+                byte[] other = Saved(file, [(Page, page.Replace("/Contents 4 0 R", "/Contents 11 0 R"))], trailer: trailer, size: 90);
+                return random.Next(2) == 0 ? Saved(other, [(Page, page)], trailer: trailer, size: 90) : SavedPacked(other, [(Page, page)]);
             // A digit of the table or of a number, one for another.
             default:
                 var digits = Enumerable.Range(0, added.Length).Where(i => char.IsAsciiDigit(added[i])).ToList();
@@ -235,6 +247,9 @@ public static class PdfSignatureCheckerRandomTests
             string before = Fonts(changed[..one.SignedLength], null, out var said), later = Fonts(changed, said, out _);
             if (before != later) return $"the fonts were {before} and are {later}, and nothing says so";
         }
+        // Nor was there a save after which it showed something else.
+        for (int its = all.IndexOf("%%EOF", end - 1, StringComparison.Ordinal); its >= 0; its = all.IndexOf("%%EOF", its + 5, StringComparison.Ordinal))
+            if (Shown(changed[..(its + 5)]) is var then && then != shown) return $"up to byte {its + 5} it showed something else:\n{then}\nand not\n{shown}";
         string after = Shown(changed);
         return after == shown ? null : $"it shows something else:\n{after}\nand not\n{shown}";
     }
