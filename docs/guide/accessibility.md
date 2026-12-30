@@ -51,6 +51,8 @@ doc.Save("accessible.pdf");
 ```
 
 - A `Title`, and the `Language` of the text. It starts as `"en-US"`; for `PdfUA` you have to set it, also to that.
+  Where most of the text is in another alphabet than that language, such as Russian in a document that is still `"en-US"`, `doc.Warnings` has a warning of the kind
+  `LanguageMismatch`. Only sentences outside of tables count for that: names, addresses, lists of parts, quotations and a second language beside the first are no reason for it. German that is marked as English is not found out: both have the same letters.
 - Real headings, made with `AddHeading`, in order: level 2 beneath level 1. One without text does not count.
 - An `altText` for every picture that tells the reader something. A picture without one counts as
   decoration: it gets no tag, a screen reader skips it, and nothing warns of it. With `PdfUA` it is refused, and
@@ -102,7 +104,7 @@ And this is left to you. No program tells you of it:
 and in its own language. Three things to look at:
 
 - **A part without tags.** `Warnings` then has one of the kind `TagsIncomplete`, and a file made with `Merge` does not say that all of it is tagged. Tag every part.
-- **The title and the language** of the whole. Set `Info.Title`. `Merge` sets `Language` where all parts have the same.
+- **The title and the language** of the whole. Set `Info.Title`. `Merge` sets `Language` where all parts have the same, and so does `ImportPages` into a `new PdfDocument()`.
 - **Pages taken out of a document.** Of a table that goes over two pages, the second page comes without the header row, which is on the first. And the first heading that is left can be
   one of level 2. A tag that also holds something on a page that stays behind comes without its words, such as the description of a picture or the summary of
   a table: they can tell what is on that page.
@@ -205,8 +207,8 @@ pdf.Save("certificate.pdf");
 - With `pdf.PdfUA = PdfUALevel.UA1` a save is refused where something was drawn outside of a tag and not marked as decoration. Set it before you add
   form fields with `page.AddField` or [comments](comments.md) with `page.AddComment`, so that they get their tags. A table cannot have header cells here, which only the tables of a `Document` have.
 - For text in another language than that of the document, set the `Language` of its element:
-  `element.Language = "es"`. In a flowing `Document`, set the `Language` of the paragraph: `paragraph.Language = "es"`. Some words
-  of a paragraph cannot have another language than the rest.
+  `element.Language = "es"`. In a flowing `Document`, set the `Language` of the paragraph: `paragraph.Language = "es"`, and for
+  some words of it `AddText("buena fe", new TextStyle { Language = "es" })`: see [Words in another language](text-and-paragraphs.md#words-in-another-language).
 
 ## Say that a file is PDF/UA
 

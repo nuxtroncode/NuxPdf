@@ -49,7 +49,8 @@ foreach (var warning in doc.Warnings) Console.WriteLine(warning);
 - The same names after `AddParagraph` put the field in the line of text and return the paragraph. A text field or a drop-down
   without a `width` takes what is left of the line, and several share it. For more than a width, use `AddField` with an object of your own.
 - **The name** is what a program finds the value by. It is not shown on the page. Upper and lower case differ, and a dot makes a group, such as `address.city`.
-- `Lines = 3` makes a text field of three lines, in which the Enter key starts a new one. `MaxLength` is the greatest number of
+- `Lines = 3` makes a text field of three lines, in which the Enter key starts a new one
+  ([with Thai in it, Adobe Reader may show such a field empty](forms.md#names-in-japanese-thai-and-other-scripts)). `MaxLength` is the greatest number of
   characters. `Value` is what the field starts with, `IsChecked` for a check box and a radio button.
 - `ReadOnly = true` keeps people from changing a field. A program still can.
 - `Required = true` tells the viewer that the field has to be filled in. Many show such a field with a red border. Nothing on the page says it: put a star in the label.
@@ -121,7 +122,7 @@ page.AddField(new PdfRect(72, 600, 200, 20), new TextField("customer.number") { 
 page.AddField(new PdfRect(72, 630, 14, 14), new CheckBox("customer.agrees") { Label = "The customer agrees" });
 
 // The fields are in the form at once, and can be set as those of any other file.
-pdf.Form!["customer.number"].SetValue("2027-0113");
+pdf.Form["customer.number"].SetValue("2027-0113");
 pdf.Save("contract-to-fill-in.pdf");
 ```
 
@@ -150,7 +151,8 @@ puts one at a fixed place. NuxPdf itself signs nothing: [Sign PDFs](signing.md#p
   Arimo: an OpenType font with outlines in CFF, a font of symbols, and one whose license does not allow to embed it for editing. Helvetica,
   Times and Courier are not embedded.
 - A letter outside Western Europe that people type, such as `Ł` or `Я`, is shown in a font of the viewer.
-- A field has one font. The others that `WithFallback` gives a font are for the text around the field and for its label, not for what is in it.
+- The text a field starts with is drawn in its font. Where that lacks a character, it is drawn in the first of the fonts given with `WithFallback` that has all of the text, then
+  in Arimo, or in several of them. For values you set later, give the form a font: [`pdf.Form.Font`](forms.md#names-in-japanese-thai-and-other-scripts).
 
 ## Names that are there twice
 
@@ -175,7 +177,7 @@ The form is a form like any other, also before it is saved: `doc.Render()` gives
 | A drop-down without `Options` | `InvalidOperationException` when the document is saved or rendered | Give it the texts to choose from, or leave the field out. |
 | Two radio buttons of one name with `IsChecked = true` | `InvalidOperationException` when the document is saved or rendered | Set it on one of them. |
 | A field `address` and a field `address.city` | `InvalidOperationException` when the document is saved or rendered | `address` is a group then. Give the field another name, such as `address.street`. |
-| A `Value` with no room in its field, or with characters that no built-in font has | No exception: `doc.Warnings` has a warning of the kind `ContentClipped`, with the name of the field | Make the field wider, give it more `Lines`, or set a shorter value. |
+| A `Value` with no room in its field, or with characters that neither its font, a fallback font nor a built-in font has | No exception: `doc.Warnings` has a warning of the kind `ContentClipped`, with the name of the field | Make the field wider, give it more `Lines`, or set a shorter value. |
 | A field that is higher than the room in its text frame, or that starts beneath the paper | It is made lower where it can be; where not, `doc.Warnings` has a warning of the kind `ContentClipped` with its name | Give it a smaller text or fewer `Lines`, or put the frame higher. |
 | A field with no room at all: a `Width` of 0, or beneath what is cut off in a row of an exact height | No exception: the field is left out, and `doc.Warnings` has a warning of the kind `ContentClipped` with its name | Give it a width, or make the row higher. |
 

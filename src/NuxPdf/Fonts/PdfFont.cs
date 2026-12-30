@@ -271,9 +271,13 @@ public abstract class PdfFontFace
         if (HasAscii && System.Text.Ascii.IsValid(text)) return true;
         text = Joined(text);
         bool marks = Fonts.JoinedCharacters.HasMarks(text);
-        int before = -1;
+        var placed = marks ? Fonts.LetterWithMarks.In(text, this) : null;
+        int before = -1, at = 0;
         foreach (var rune in text.EnumerateRunes())
-            if (marks && IsBeside(rune.Value, ref before) || Missing(rune.Value) >= 0) return false;
+        {
+            if (marks && IsBeside(rune.Value, ref before) && !Fonts.LetterWithMarks.ArePlacedAt(placed, at) || Missing(rune.Value) >= 0) return false;
+            at += rune.Utf16SequenceLength;
+        }
         return true;
     }
 
@@ -352,8 +356,17 @@ public abstract class PdfFontFace
     /// <summary>Kerning between two code points as a fraction of the font size.</summary>
     internal virtual double GetKerning(int leftCodePoint, int rightCodePoint) => 0;
 
+    /// <summary>The font that draws a character: this one, but where several draw a text together (<see cref="FontsInOrder"/>).</summary>
+    internal virtual PdfFontFace For(int codePoint) => this;
+
     /// <summary>How far the origin of a mark is from that of its letter, in units of the font size; null where the font does not say.</summary>
     internal virtual (double X, double Y)[]? PlacesOfMarks(int[] letterAndMarks) => null;
+
+    /// <summary>A letter and the marks after it as the face draws them, or null where it draws them one after the other as any characters.</summary>
+    internal virtual Fonts.LetterWithMarks? WithMarks(string letterAndMarks) => null;
+
+    /// <summary>Whether a character is an accent that the font gives a width and that takes none, as it stands on its letter.</summary>
+    internal virtual bool TakesNoRoom(int codePoint) => false;
 
     /// <summary>
     /// The advance width of a code point that a reader of the file goes by, as a fraction of the font size: the
@@ -400,6 +413,8 @@ internal abstract class FontBinding
     /// the one <see cref="PdfFontFace.WithKerning"/> gives for it.
     /// </summary>
     public abstract void Encode(string text, StringBuilder sb, bool kerning);
+    /// <summary>The same for one glyph of a letter with marks. Only a face that has such letters (<see cref="PdfFontFace.WithMarks"/>) is asked.</summary>
+    public virtual void Encode(Fonts.LetterWithMarks.Glyph glyph, StringBuilder sb) => throw new NotSupportedException();
     /// <summary>Called right before saving so the font objects reflect everything drawn.</summary>
     public virtual void Finish() { }
     /// <summary>How many glyphs text has given the font so far: what <see cref="Forget"/> goes back to.</summary>

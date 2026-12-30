@@ -28,15 +28,15 @@ public static class NamesTheFontLacksTests
     private static PdfDocument Set(byte[] file, params string[] values)
     {
         var doc = PdfDocument.Open(file);
-        foreach (string value in values) doc.Form!["f"].SetValue(value);
+        foreach (string value in values) doc.Form["f"].SetValue(value);
         return doc;
     }
 
     private static PdfDictionary Acro(PdfDocument doc) => doc.Catalog.GetDict("AcroForm")!;
     private static bool AsksViewers(PdfDocument doc) => Acro(doc).Get("NeedAppearances") is PdfBool { Value: true };
     private static string? Drawn(PdfDocument doc, string name = "f") =>
-        doc.Form![name].Dictionary.GetDict("AP")?.Get("N")?.Resolve() is PdfStream stream ? Encoding.Latin1.GetString(stream.Decode()) : null;
-    private static string? Da(PdfDocument doc) => (doc.Form!["f"].Dictionary.Get("DA") as PdfString)?.ToText();
+        doc.Form[name].Dictionary.GetDict("AP")?.Get("N")?.Resolve() is PdfStream stream ? Encoding.Latin1.GetString(stream.Decode()) : null;
+    private static string? Da(PdfDocument doc) => (doc.Form["f"].Dictionary.Get("DA") as PdfString)?.ToText();
     private static string Fonts(PdfDocument doc) => string.Join(' ', Acro(doc).GetDict("DR")!.GetDict("Font")!.Entries.Keys);
     private static double Size(PdfDocument doc) => double.Parse(Regex.Match(Drawn(doc)!, @"/NuxF (\S+) Tf").Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
 
@@ -45,7 +45,7 @@ public static class NamesTheFontLacksTests
     {
         byte[] saved = TestOutput.Record(doc.ToArray());
         var again = PdfDocument.Open(saved);
-        var font = again.Form!["f"].Dictionary.GetDict("AP")!.Get("N")!.Resolve() is PdfStream ap ? ap.Dictionary.GetDict("Resources")!.GetDict("Font")!.GetDict("NuxF")! : null;
+        var font = again.Form["f"].Dictionary.GetDict("AP")!.Get("N")!.Resolve() is PdfStream ap ? ap.Dictionary.GetDict("Resources")!.GetDict("Font")!.GetDict("NuxF")! : null;
         return (font?.GetName("BaseFont")?.Split('+')[^1].Replace("-Regular", "", StringComparison.Ordinal) ?? "none", TextOf(saved));
     }
 
@@ -53,7 +53,7 @@ public static class NamesTheFontLacksTests
     private static string TextOf(byte[] saved)
     {
         var doc = PdfDocument.Open(saved);
-        if (doc.Form is { } form) form.Flatten();
+        doc.Form.Flatten();
         return string.Join(' ', IndependentReader.TextOf(TestOutput.Record(doc.ToArray())).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
     }
 
@@ -169,10 +169,10 @@ public static class NamesTheFontLacksTests
             var doc = Next(Set(Form(), "Łukasz"));
             Equal("0 0 1 rg /NuxF-Arimo 10 Tf", Da(doc));
             Equal("F NuxF-Arimo", Fonts(doc), "the fonts of the form:");
-            doc.Form!["f"].SetValue("Żaneta");
+            doc.Form["f"].SetValue("Żaneta");
             doc = Next(doc);
             Equal("0 0 1 rg /NuxF-Arimo 10 Tf", Da(doc), "set once more:");
-            doc.Form!["f"].SetValue("Ann");
+            doc.Form["f"].SetValue("Ann");
             Equal("/F 10 Tf 0 0 1 rg", Da(doc), "plain letters:");
             Equal("F", Fonts(doc), "the fonts then:");
             Equal(Drawn(plain), Drawn(doc), "the drawing then:");
@@ -186,7 +186,7 @@ public static class NamesTheFontLacksTests
     {
         var doc = Set(Form(da: "", form: "/DA (/F 0 Tf 0 g)"), "Łukasz");
         Equal("0 g /NuxF-Arimo 0 Tf", Da(doc));
-        doc.Form!["f"].SetValue("");
+        doc.Form["f"].SetValue("");
         Equal(null, Da(doc), "the field is empty:");
         // Nothing is left to write, so no font is put into the form for it.
         doc = Set(Form(font: "/Subtype /Type0 /BaseFont /Helvetica"), "Łukasz", "");
@@ -203,7 +203,7 @@ public static class NamesTheFontLacksTests
         foreach (char c in "AzéßğŻ'9€ΩщЯ") Assert.Contains($"<{(int)c:X4}>", map);
         // A form without fields to type in has only what is drawn.
         var flat = Set(Form(), "Łukasz");
-        flat.Form!.Flatten();
+        flat.Form.Flatten();
         True(flat.ToArray().Length < Set(Form(), "Łukasz").ToArray().Length / 2, "a flattened form has the font without them");
     }
 
@@ -248,11 +248,11 @@ public static class NamesTheFontLacksTests
             if (list) Assert.Contains("Eve", text);
             // It is what Flatten draws of the value where another program set it: the places, the turning, the chosen row.
             var other = Set(Form(field, rect: "20 100 280 140"), value);
-            other.Form!["f"].Dictionary.Remove("AP");
+            other.Form["f"].Dictionary.Remove("AP");
             other = PdfDocument.Open(other.ToArray());
-            other.Form!.Flatten();
+            other.Form.Flatten();
             var flattened = Assert.Single(other.Pages[0].Dictionary.GetDict("Resources")!.GetDict("XObject")!.Entries.Values.Select(form => (PdfStream)form.Resolve()));
-            var set = (PdfStream)doc.Form!["f"].Dictionary.GetDict("AP")!.Get("N")!.Resolve();
+            var set = (PdfStream)doc.Form["f"].Dictionary.GetDict("AP")!.Get("N")!.Resolve();
             string Written(PdfStream drawing) => Encoding.Latin1.GetString(drawing.Decode()) + string.Join(' ', drawing.Dictionary.GetArray("Matrix")?.Items.Select(n => ((PdfNumber)n).Value) ?? []);
             Equal(Written(flattened), Written(set), field + ", " + value);
         }
@@ -269,7 +269,7 @@ public static class NamesTheFontLacksTests
         Equal(("Cousine-Bold", "Ann"), Shown(Set(Form(da: "/CoBo 10 Tf 0 g"), "Ann")));
         foreach (string symbols in new[] { "ZaDb", "Symbol", "Wingdings", "Barcode" })
             Equal(PdfWarningKind.FieldNotDrawn, Assert.Single(Set(Form(da: $"/{symbols} 10 Tf 0 g"), "Ann").Warnings).Kind, symbols);
-        Assert.Contains("its font /F1 is not in the form's resources", Assert.Throws<PdfNotSupportedException>(() => PdfDocument.Open(Form("/V (Ann)", da: "/F1 10 Tf 0 g")).Form!.Flatten()).Message);
+        Assert.Contains("its font /F1 is not in the form's resources", Assert.Throws<PdfNotSupportedException>(() => PdfDocument.Open(Form("/V (Ann)", da: "/F1 10 Tf 0 g")).Form.Flatten()).Message);
     }
 
     /// <summary>One of these that is emptied shows its background and border and nothing else, as it did.</summary>
@@ -291,7 +291,7 @@ public static class NamesTheFontLacksTests
         foreach (bool strict in new[] { false, true })
         {
             var doc = PdfDocument.Open(Form(), new PdfOpenOptions { Strict = strict });
-            doc.Form!["f"].SetValue("山田 Taro");
+            doc.Form["f"].SetValue("山田 Taro");
             Equal(null, Drawn(doc));
             True(AsksViewers(doc), "the field is left to the viewer");
             var warning = Assert.Single(doc.Warnings);
@@ -303,10 +303,11 @@ public static class NamesTheFontLacksTests
             Equal("F", Fonts(doc), "the fonts of the form:");
             Equal("山田 Taro", doc.Form["f"].Value);
         }
-        // A letter and a mark that have no joined form: to normalize the text does not help. It does in a field with a box
+        // A letter and a mark that have no joined form are drawn where the font has a place for the mark. Where it has none, to normalize the text does not help. It does in a field with a box
         // for each character, where the two stay apart.
-        string alone = Assert.Single(Set(Form(), "q\u0308").Warnings).Message;
-        Assert.Contains("has a mark that is placed on the character before it (U+0308)", alone);
+        Equal(0, Set(Form(), "q\u0308").Warnings.Count, "a mark with a place:");
+        string alone = Assert.Single(Set(Form(), "q\u20DD").Warnings).Message;
+        Assert.Contains("has a mark that is placed on the character before it (U+20DD)", alone);
         Assert.DoesNotContain("Normalize", alone);
         Assert.Contains("String.Normalize()", Assert.Single(Set(Form("/Ff 16777216 /MaxLen 8"), "Zoe\u0308").Warnings).Message);
         Equal(0, Set(Form("/Ff 16777216 /MaxLen 8"), "Zo\u00EB").Warnings.Count, "normalized:");
@@ -334,7 +335,7 @@ public static class NamesTheFontLacksTests
         True(!Encoding.Latin1.GetString(doc.ToArray()).Contains("DefaultAppearanceBefore"), "nothing of it is left");
 
         doc = PdfDocument.Open(saved);
-        doc.Form!.Flatten();
+        doc.Form.Flatten();
         doc.CompressObjects = false;
         True(!Encoding.Latin1.GetString(doc.ToArray()).Contains("DefaultAppearanceBefore"), "nor on a flattened page");
     }
@@ -349,13 +350,13 @@ public static class NamesTheFontLacksTests
         var doc = Set(file, "plain");
         Equal(da, Da(doc));
         True(Drawn(doc)!.Contains("/F 10 Tf"), Drawn(doc)!);
-        True(!doc.Form!["f"].Dictionary.ContainsKey("XXNuxPdfDA"), "the key goes");
+        True(!doc.Form["f"].Dictionary.ContainsKey("XXNuxPdfDA"), "the key goes");
 
         // Merged, each of the two has its own back.
         var both = PdfDocument.Merge(PdfDocument.Open(file), PdfDocument.Open(file));
         foreach (string name in new[] { "f", "f_2" })
         {
-            both.Form![name].SetValue("plain");
+            both.Form[name].SetValue("plain");
             Equal("/F 10 Tf " + (da is null ? "0 g" : "0 0 1 rg"), (both.Form[name].Dictionary.Get("DA") as PdfString)?.ToText() ?? (Acro(both).Get("DA") as PdfString)?.ToText());
         }
     }
@@ -365,12 +366,12 @@ public static class NamesTheFontLacksTests
     public static void EachFieldOfOneFontKeepsItsOwnDefaultAppearance()
     {
         var doc = PdfDocument.Merge(PdfDocument.Open(Form(da: "/F 10 Tf 1 0 0 rg")), PdfDocument.Open(Form(da: "/F 9 Tf 0 0 1 rg")));
-        string Own(string name) => ((PdfString)doc.Form![name].Dictionary.Get("DA")!).ToText();
+        string Own(string name) => ((PdfString)doc.Form[name].Dictionary.Get("DA")!).ToText();
         var (first, second) = (Own("f"), Own("f_2"));
         True(first != second, "two settings");
-        foreach (string name in new[] { "f", "f_2" }) doc.Form![name].SetValue("\u0141ukasz");
+        foreach (string name in new[] { "f", "f_2" }) doc.Form[name].SetValue("\u0141ukasz");
         doc = PdfDocument.Open(doc.ToArray());
-        foreach (string name in new[] { "f", "f_2" }) doc.Form![name].SetValue("plain");
+        foreach (string name in new[] { "f", "f_2" }) doc.Form[name].SetValue("plain");
         Equal((first, second), (Own("f"), Own("f_2")));
     }
 
@@ -391,7 +392,7 @@ public static class NamesTheFontLacksTests
             "<</Type /Annot /Subtype /Widget /FT /Tx /T (f) /V (x) /F 4 /Rect [20 100 220 120] /P 3 0 R /AP <</N 5 0 R>>>>",
             $"<</Type /XObject /Subtype /Form /BBox [0 0 200 20] /Resources <</Properties <</DefaultAppearanceBefore {kept}>>>> /Length {Content.Length}>>\nstream\n{Content}\nendstream");
         var doc = PdfDocument.Open(file);
-        doc.Form!.Flatten();
+        doc.Form.Flatten();
         doc.CompressObjects = false;
         Equal(stays, Encoding.Latin1.GetString(doc.ToArray()).Contains("DefaultAppearanceBefore"));
     }
@@ -401,11 +402,11 @@ public static class NamesTheFontLacksTests
     public static void AFieldThatWasDrawnAnewElsewhereKeepsTheFont()
     {
         var doc = PdfDocument.Open(Set(Form(), "\u0141ukasz").ToArray());
-        doc.Form!["f"].Dictionary["AP"] = new PdfDictionary { ["N"] = new PdfRef(PdfStream.Create("/Tx BMC EMC"u8.ToArray(), compress: false, new PdfDictionary { ["BBox"] = new PdfArray(0, 0, 260, 20) })) };
+        doc.Form["f"].Dictionary["AP"] = new PdfDictionary { ["N"] = new PdfRef(PdfStream.Create("/Tx BMC EMC"u8.ToArray(), compress: false, new PdfDictionary { ["BBox"] = new PdfArray(0, 0, 260, 20) })) };
         doc = PdfDocument.Open(doc.ToArray());
         foreach (string value in new[] { "plain", "\u0141ukasz", "plain" })
         {
-            doc.Form!["f"].SetValue(value);
+            doc.Form["f"].SetValue(value);
             Equal(0, doc.Warnings.Count, value + ", warnings:");
             True(Drawn(doc)!.Contains("0 0 1 rg") && Da(doc)!.Contains("/NuxF-Arimo 10 Tf"), Drawn(doc)!);
             True(Fonts(doc).Contains("NuxF-Arimo"), "the font is in the form");
@@ -425,12 +426,12 @@ public static class NamesTheFontLacksTests
     public static void WithoutTheBuiltInFontsTheValueIsStoredWithAWarning()
     {
         var doc = PdfDocument.Open(Form());
-        doc.Form!.LoadFamily = family => throw new InvalidOperationException("not loaded", new FileNotFoundException("NuxPdf.Fonts"));
+        doc.OwnForm!.LoadFamily = family => throw new InvalidOperationException("not loaded", new FileNotFoundException("NuxPdf.Fonts"));
         doc.Form["f"].SetValue("Łukasz");
         Equal("Łukasz", doc.Form["f"].Value);
         True(AsksViewers(doc), "the field is left to the viewer");
         Assert.Contains("Deploy NuxPdf.Fonts.dll with the program", Assert.Single(doc.Warnings).Message);
-        doc.Form.LoadFamily = null;
+        doc.OwnForm!.LoadFamily = null;
         doc.Form["f"].SetValue("Łukasz");
         Equal(("Arimo", "Łukasz"), Shown(doc), "and with it again:");
     }
@@ -442,13 +443,13 @@ public static class NamesTheFontLacksTests
         var doc = Set(Form(), "Łukasz");
         var target = PdfDocument.Open(Form());
         target.ImportPages(doc);
-        Equal("0 0 1 rg /NuxF-Arimo 10 Tf", (target.Form!["f_2"].Dictionary.Get("DA") as PdfString)?.ToText());
+        Equal("0 0 1 rg /NuxF-Arimo 10 Tf", (target.Form["f_2"].Dictionary.Get("DA") as PdfString)?.ToText());
         Assert.Contains("NuxF-Arimo", Fonts(target));
         Assert.Contains("Łukasz", TextOf(TestOutput.Record(target.ToArray())));
-        doc.Form!.Flatten();
+        doc.Form.Flatten();
         Assert.Contains("Łukasz", IndependentReader.TextOf(TestOutput.Record(doc.ToArray())));
         doc = Set(Form(), "Łukasz");
-        doc.Form!.Flatten();
+        doc.Form.Flatten();
         Assert.Contains("Łukasz", IndependentReader.TextOf(TestOutput.Record(doc.ToArray())));
     }
 
@@ -469,7 +470,7 @@ public static class NamesTheFontLacksTests
             var target = PdfDocument.Open(Form(font: "/Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding", form: "/DA (/F 5 Tf 0 g)"));
             target.ImportPages(source);
             Assert.Contains("NuxF-Arimo", Fonts(target));
-            var field = target.Form!["f_2"];
+            var field = target.Form["f_2"];
             field.SetValue("Ann");
             Equal(back, (field.Dictionary.Get("DA") as PdfString)?.ToText(), "the setting it has back:");
             Equal("Helvetica", Acro(target).GetDict("DR")!.GetDict("Font")!.GetDict("F_2")!.GetName("BaseFont"));
@@ -482,7 +483,7 @@ public static class NamesTheFontLacksTests
     public static void TheFontLeavesTheFormWithTheLastFieldDrawnInIt()
     {
         var doc = Set(Form(), "Łukasz");
-        doc.Form!["other"].SetValue("Żaneta");
+        doc.Form["other"].SetValue("Żaneta");
         doc.Form["f"].SetValue("Ann");
         Equal("F NuxF-Arimo", Fonts(doc), "one field still has it:");
         doc.Form["other"].SetValue("Ann");
@@ -501,21 +502,21 @@ public static class NamesTheFontLacksTests
     {
         int plain = Set(Form(), "Ann").ToArray().Length;
         var doc = PdfDocument.Open(Form());
-        foreach (bool own in new[] { plainFirst, !plainFirst }) doc.Form![own ? "other" : "f"].SetValue(own ? "Plain" : "Łódź");
+        foreach (bool own in new[] { plainFirst, !plainFirst }) doc.Form[own ? "other" : "f"].SetValue(own ? "Plain" : "Łódź");
         doc = PdfDocument.Open(TestOutput.Record(doc.ToArray()));
-        doc.Form!["f"].SetValue("Plain");
+        doc.Form["f"].SetValue("Plain");
         Equal("F", Fonts(doc), "the fonts of the form:");
         byte[] saved = TestOutput.Record(doc.ToArray());
         True(saved.Length < plain + 1500, $"the font is no longer in the file: {saved.Length} bytes, {plain} with one plain field");
         Equal("Plain Plain", TextOf(saved));
 
         doc = Set(Form(), "Łódź");
-        doc.Form!["other"].SetValue("Żaneta");
+        doc.Form["other"].SetValue("Żaneta");
         doc = PdfDocument.Open(doc.ToArray());
-        doc.Form!["f"].SetValue("Plain");
+        doc.Form["f"].SetValue("Plain");
         Equal("F NuxF-Arimo", Fonts(doc), "one field of the opened file still has it:");
         doc = PdfDocument.Open(doc.ToArray());
-        doc.Form!["other"].SetValue("Plain");
+        doc.Form["other"].SetValue("Plain");
         Equal("F", Fonts(doc), "none has it:");
         True(doc.ToArray().Length < plain + 1500, "and it is no longer in the file");
     }

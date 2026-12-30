@@ -398,9 +398,9 @@ public static partial class DamagedFileTests
             "<</Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Contents 4 0 R /Annots [5 0 R]>>", Content,
             "<</Type /Annot /Subtype /Widget /FT /Tx /T (notes) /Rect [10 10 100 30] /P 3 0 R /V 6 0 R>>",
             RawPdf.Stream("/Filter /FlateDecode", Packed(Encoding.ASCII.GetBytes(new string('n', 50_000)))));
-        Equal(50_000, PdfDocument.Open(file, Limit(50_000, strict)).Form!["notes"].Value!.Length, "with room for it, the value is read:");
+        Equal(50_000, PdfDocument.Open(file, Limit(50_000, strict)).Form["notes"].Value!.Length, "with room for it, the value is read:");
         var doc = PdfDocument.Open(file, Limit(10_000, strict));
-        var refused = Assert.Throws<PdfFormatException>(() => doc.Form!["notes"].Value);
+        var refused = Assert.Throws<PdfFormatException>(() => doc.Form["notes"].Value);
         Assert.Equal("The stream of object 6 unpacks to more than 10,000 bytes." + LimitOfTheFile, refused.Message);
     }
 

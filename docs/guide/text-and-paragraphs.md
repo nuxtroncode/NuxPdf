@@ -26,7 +26,7 @@ section.AddParagraph("Keep to the marked path. The birds on the cliff breed unti
 var paragraph = section.AddParagraph();
 paragraph.AddText("Mix ").AddBold("bold").AddText(", ").AddItalic("italic");
 paragraph.AddText(" and ");
-var styled = new TextStyle { Color = PdfColor.Red, Underline = true, Size = 14 };
+var styled = new TextStyle { Color = PdfColor.Red, Underline = true, FontSize = 14 };
 paragraph.AddText("styled", styled);
 paragraph.AddText(" text in one paragraph. Water is H");
 paragraph.AddText("2", new TextStyle { Subscript = true }).AddText("O.");
@@ -40,11 +40,13 @@ doc.Save("text.pdf");
   of its level, `doc.Styles.Heading1` to `Heading6`, which you can change: see
   [Headings and their styles](#headings-and-their-styles).
 - `AddText`, `AddBold` and `AddItalic` return the paragraph, so they can be chained.
-- A `TextStyle` can set `Font`, `Size`, `Color`, `Bold`, `Italic`, `Underline`, `Superscript`,
+- A `TextStyle` can set `Font`, `FontSize`, `Color`, `Bold`, `Italic`, `Underline`, `Superscript`,
   `Subscript`, and the three of [Text that is struck through, marked or spaced out](#text-that-is-struck-through-marked-or-spaced-out). What it leaves unset comes from the paragraph's `TextStyle`, then from the named style of
   the paragraph if it has one, then from the `TextStyle` of the table cell, the row and the table or of
   the text frame that the paragraph is in, and in the end from the document's `Font`, `FontSize` and
   `TextColor`.
+- `FontSize` of a `TextStyle` and of a named style was called `Size` up to the eighth preview. The old name still sets the same value, with a
+  warning of the compiler. Version 1.0.0 no longer has it.
 - `Superscript` and `Subscript` do not change the height of a line, unless a whole line is raised or lowered and has
   both, or sizes that differ: then it is as high as its letters need. Such a line has no other text to be above or
   beneath, so it is placed as a line of small letters.
@@ -67,7 +69,7 @@ using NuxPdf.Layout;
 
 var doc = new Document { Title = "Offer" };
 var kicker = doc.Styles.Add("Kicker");
-kicker.Size = 9;
+kicker.FontSize = 9;
 kicker.LetterSpacing = 2;           // points added after each letter
 doc.PageSetup.Size = new PageSize(612, 264);    // a third of a Letter sheet
 var section = doc.AddSection();
@@ -182,7 +184,7 @@ keep text together:
    Korean text breaks at its spaces.
 11. Not at the spaces before `?`, `!`, `:`, `;`, `»` or `›` that stands alone, as in the French "Où est-il ?", nor after a
    `«` or `‹` that stands alone. Where the word and its mark are wider than the line, it breaks there after all.
-12. With `doc.KeepOneLetterWordsWithNext = true`, not after a word of one letter in Polish, Czech or Slovak text (`Language`), as
+12. With `doc.KeepOneLetterWordsWithNext = true`, not after a word of one letter in Polish, Czech or Slovak text (`Language` of the document, the paragraph or the words), as
    in "w domu", unless a row of such words is wider than the line. It is off until you set it.
 13. Everything else stays together: digits beside a hyphen or slash, a hyphen that starts a word, two
    slashes, a dash before a closing mark.
@@ -234,6 +236,8 @@ section.AddParagraph("The workshop is responsible for the maintenance of the bic
 section.AddParagraph("Sample Maintenance Limited").Hyphenate = false;
 // A paragraph in another language: a screen reader says it in that one, and it is divided by the patterns for German.
 section.AddParagraph("Verbindlich ist die englische Fassung.").Language = "de";
+// Some words in another language: only they are said and divided in German.
+section.AddParagraph("The contract calls this ").AddText("Treu und Glauben", new TextStyle { Language = "de" }).AddText(", which is good faith.");
 
 doc.Save("hyphenation.pdf");
 foreach (var warning in doc.Warnings) Console.WriteLine(warning.Message);
@@ -261,7 +265,7 @@ foreach (var warning in doc.Warnings) Console.WriteLine(warning.Message);
   `new HyphenationPatterns("sv", text)` takes the **text** of a file, not its path: one for TeX, or the patterns alone with spaces or line ends between
   them. Reading a large one takes some hundredths of a second, so keep the object: it can be used for many documents, on several threads too.
 - **The language decides.** Patterns for "de" are used for text in "de", "de-DE" and "de-AT"; those for "en-GB" are not used for "en-US". Where two fit, the longer
-  name wins. The language of the text is `doc.Language`, or the `Language` of a paragraph or a style. `doc.Language` is "en-US" until you set it: a
+  name wins. The language of the text is `doc.Language`, the `Language` of a paragraph or a style, or that of [some words](#words-in-another-language). `doc.Language` is "en-US" until you set it: a
   warning of the kind `NoHyphenation` says that no text was in a language with patterns.
 - With patterns, all text is divided, but not headings and their titles in a table of contents. `Hyphenate = false` on a paragraph or a style keeps its words whole there too, and
   `doc.Styles.Heading1.Hyphenate = true` divides headings. To keep one word whole, such as a name, put a word joiner (U+2060) in it.
@@ -279,6 +283,20 @@ foreach (var warning in doc.Warnings) Console.WriteLine(warning.Message);
 - A text of more than 2,000,000 characters or 2,000 different letters, or with a pattern of more than 64 letters, is refused with an `ArgumentException`.
 - The file says that the hyphen at the end of the line stands for a soft hyphen (U+00AD), as the PDF standard asks for. A program that copies, searches or reads the text aloud can tell by it
   that both parts are one word.
+
+## Words in another language
+
+`new TextStyle { Language = "de" }` says that some words of a paragraph are in another language than the rest, as in
+`AddText("Treu und Glauben", new TextStyle { Language = "de" })`. `AddLink` takes such a style too.
+
+- **A screen reader says these words in their language.** They have a tag of their own (`Span`) with it in the PDF.
+- They are divided by the patterns for their language, where the document has some, and stay whole where it has none. A word that is in two languages is divided by the patterns
+  for the one that most of its letters are in.
+- `KeepOneLetterWordsWithNext` goes by their language too.
+- Nothing of their look changes. A name, a word that readers of the text know anyway, or one that is in the dictionary of the language of the text needs no language of its own.
+- On the `TextStyle` of a paragraph, a table, a row, a cell or a text frame it is the language of the paragraphs in it. One that has a `Language` itself, or in its named style, keeps that.
+- A heading is in one language where it stands in a table of contents and in the bookmarks. So is what a screen reader is told of words that `MaxLines` leaves out.
+- In a [Markdown text](markdown.md#html-in-a-text), write `<span lang="de">Treu und Glauben</span>`.
 
 ## Alignment, indents and spacing
 
@@ -308,7 +326,7 @@ justified.FirstLineIndent = 18;
 justified.LineSpacing = 1.5;
 
 var small = section.AddParagraph("Small grey text for a whole paragraph.");
-small.TextStyle = new TextStyle { Size = 9, Color = PdfColor.Gray };
+small.TextStyle = new TextStyle { FontSize = 9, Color = PdfColor.Gray };
 
 section.AddPageBreak();
 section.AddParagraph("This paragraph starts the second page.");
@@ -862,8 +880,8 @@ var doc = new Document { Title = "Trail notes" };
 
 // Every document has the styles Normal and Heading1 to Heading6. Normal
 // is the base style: what it sets holds for the whole document.
-doc.Styles.Normal.Size = 10;
-doc.Styles.Heading1.Size = 18;
+doc.Styles.Normal.FontSize = 10;
+doc.Styles.Heading1.FontSize = 18;
 doc.Styles.Heading1.Color = PdfColor.FromRgb(0, 70, 140);
 
 // A style of your own, for the text beneath the headings.
@@ -922,7 +940,7 @@ doc.Save("styles.pdf");
 - What is set on a paragraph itself wins over its style, value by value. The `TextStyle` of a run of
   text inside the paragraph wins over both.
 - `Normal` holds for the whole document: text in tables, headers, footers and text frames as well. Its
-  `Font`, `Size` and `Color` are the document's `Font`, `FontSize` and `TextColor` under another name.
+  `Font`, `FontSize` and `Color` are the document's `Font`, `FontSize` and `TextColor`.
   Set either and you have set both.
 - Styles are read when the document is saved, by `Save`, `Render` and `ToRtf`. So the order does not
   matter: a style that you change after its paragraphs were added still applies to all of them, and a
@@ -935,7 +953,7 @@ doc.Save("styles.pdf");
 
 | Property of a style | What it sets |
 |---|---|
-| `Font`, `Size`, `Color`, `Bold`, `Italic`, `Underline`, `Strikethrough`, `Highlight`, `LetterSpacing` | The text of the paragraph |
+| `Font`, `FontSize`, `Color`, `Bold`, `Italic`, `Underline`, `Strikethrough`, `Highlight`, `LetterSpacing` | The text of the paragraph |
 | `Alignment`, `SpaceBefore`, `SpaceAfter`, `LineSpacing`, `LineHeight` | As on a paragraph |
 | `LeftIndent`, `RightIndent`, `FirstLineIndent` | As on a paragraph |
 | `KeepWithNext`, `PageBreakBefore`, `WidowControl`, `MaxLines`, `Language`, `Hyphenate` | As on a paragraph |
@@ -1009,16 +1027,16 @@ using NuxPdf.Layout;
 var doc = new Document { Title = "Handbook" };
 
 // The look of all headings of a level is in the style of that level.
-doc.Styles.Heading1.Size = 16;
+doc.Styles.Heading1.FontSize = 16;
 
 doc.PageSetup.Size = PageSize.A5;
 var section = doc.AddSection();
 // One heading larger than the rest: set the size on that heading.
 // It stays bold, as its style says. The size of the others is
 // read from their style. A heading's own TextStyle holds only what
-// was set on that heading: title.TextStyle.Size is null before this.
+// was set on that heading: title.TextStyle.FontSize is null before this.
 var title = section.AddHeading("Handbook");
-title.TextStyle.Size = doc.Styles.Heading1.Size + 12;
+title.TextStyle.FontSize = doc.Styles.Heading1.FontSize + 12;
 
 // What is set on a heading adds to its style, a whole TextStyle
 // too: this heading is italic, and still bold and 16 points.
@@ -1050,15 +1068,15 @@ doc.Save("heading-styles.pdf");
   heading styles have an `OutlineLevel` of 1 to 6, and a paragraph in a style with such a level is a
   heading, however it got the style.
 - To change all headings of a level, change their style: `doc.Styles.Heading2.Color = PdfColor.Gray`.
-- To change one heading, set the value on that heading: `heading.TextStyle.Size = 28`,
+- To change one heading, set the value on that heading: `heading.TextStyle.FontSize = 28`,
   `heading.SpaceBefore += 10`. What you do not set stays as the style has it. A whole `TextStyle`
   given to a heading adds to its style in the same way, value by value: in the sample,
   `hours.TextStyle = new TextStyle { Italic = true }` makes that heading italic and leaves it bold and 16
   points.
 - The look of a heading is in its style, and the heading's own `TextStyle` holds only what your code set on
-  that heading: on a new heading `heading.TextStyle.Size` reads `null`, and `other.TextStyle = heading.TextStyle`
+  that heading: on a new heading `heading.TextStyle.FontSize` reads `null`, and `other.TextStyle = heading.TextStyle`
   gives the other paragraph what was set on the heading and not the look of a heading. Read or change
-  the look through the style of the document, as the sample does with `doc.Styles.Heading1.Size`, and
+  the look through the style of the document, as the sample does with `doc.Styles.Heading1.FontSize`, and
   give a paragraph the look of a heading without making it one through a style that is based on the
   heading style and has the outline level 0, as the sample does with `Banner`.
 - A style that is based on a heading style makes headings too:
@@ -1104,6 +1122,7 @@ borders, tables with spans and borders, images, footnotes, links and bookmarks. 
 - **Divided words.** Where the document has patterns, the RTF asks the word processor to divide words itself, with its own dictionary for the language, so
   words can be divided elsewhere than in the PDF. It is not asked where RTF has no number for the language, nor in a program with `InvariantGlobalization`,
   as .NET does not know those numbers then. It can divide a name in code that stands within a line of a Markdown text, but not a block of code.
+- **[Words in another language](#words-in-another-language)** have it in the RTF too, where RTF has a number for the language.
 - **Where lines break** is for the word processor to say. With `KeepOneLetterWordsWithNext` the RTF has no-break spaces after the words of one letter.
 - **Warnings.** Writing RTF adds nothing to `doc.Warnings`: only laying out the PDF does. A bookmark that two
   paragraphs have is written once, where links lead in the PDF.
@@ -1144,11 +1163,10 @@ borders, tables with spans and borders, images, footnotes, links and bookmarks. 
 
 - Scripts whose letters have to be put together, such as Arabic, Hindi and Tamil. For each of these scripts, `doc.Warnings` has a warning of the
   kind `ScriptNotSupported`: see [Languages](fonts.md#languages).
-- Vowel points in the values of form fields, and a chart whose bars or time run from the right.
+- A chart whose bars or time run from the right.
 - Ligatures.
 - Patterns for hyphenation in NuxPdf itself: [a package beside it](#divide-words-at-the-end-of-a-line) has them for some languages. Words that change where they are divided,
   as "Schiffahrt" did in the old German spelling, are divided without the change.
-- A language for some words of a paragraph: it is for the whole paragraph.
 - Chinese and Japanese lines that all end at the same right edge: `TextAlignment.Justify` makes only spaces wider.
 - Columns of different width, a picture or a heading across some of the columns, and footnotes beneath their own column.
 - Endnotes, footnotes that are numbered per page or section or with letters or symbols, and a mark of your own for a note.

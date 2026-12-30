@@ -236,6 +236,90 @@ public static class ReadTextTests
             }
     }
 
+    /// <summary>Raised figures in many lines cut each into pieces, and are no sign of columns: a price stays whole, with its cents.</summary>
+    [Fact]
+    public static void RaisedFiguresInRunningTextMakeNoColumns()
+    {
+        var raised = new TextStyle { Superscript = true };
+        foreach (bool tagged in new[] { false, true })
+            foreach (string text in new[]
+            {
+                "word11 word12 word13 word14 word15 16.^99 17m^2|word18 19.^99 20.^99 21m^2 22m^2 23.^99 24.^99 25.^99 26m^2 27m^2 word28|word29 30m^2 word31|word32 33.^99 34.^99 35.^99 36m^2 word37 word38",
+                "11m^2 word12 13m^2 14m^2 15.^99 word16 17m^2 word18 19m^2|word20 21m^2 22.^99 23.^99 word24 25m^2 word26 27.^99 28m^2 29m^2|30.^99 31m^2 32m^2 33m^2 34m^2 word35 word36 word37",
+            })
+            {
+                var doc = new Document { Title = "Prices", Language = "en-GB", Tagged = tagged };
+                var section = doc.AddSection();
+                foreach (string line in text.Split('|'))
+                {
+                    var paragraph = section.AddParagraph("");
+                    foreach (string word in line.Split(' '))
+                    {
+                        string[] parts = word.Split('^');
+                        paragraph.AddText(parts[0]);
+                        if (parts.Length > 1) paragraph.AddText(parts[1], raised);
+                        paragraph.AddText(" ");
+                    }
+                }
+                Equal(text.Replace("^", "").Replace('|', '\n'), Read(doc).Text, $"tagged {tagged}");
+            }
+    }
+
+    /// <summary>Two short columns with raised cents beneath a paragraph with some stay columns, and the rows of a table with long cells stay rows.</summary>
+    [Fact]
+    public static void RaisedFiguresLeaveShortColumnsAndTablesAsTheyAre()
+    {
+        var raised = new TextStyle { Superscript = true };
+        void Prices(Paragraph paragraph, int from, int to)
+        {
+            for (int i = from; i <= to; i++) paragraph.AddText($"{(i > from ? " " : "")}{i},").AddText("99", raised);
+        }
+        static string All(int from, int to) => string.Join(' ', Enumerable.Range(from, to - from + 1).Select(i => $"{i},99"));
+        var doc = new Document { Title = "Prices", Language = "en-GB", Tagged = false };
+        var section = doc.AddSection();
+        Prices(section.AddParagraph(""), 10, 40);
+        var boxes = section.AddSideBySide();
+        Prices(boxes.AddBox().AddParagraph(""), 41, 54);
+        Prices(boxes.AddBox().AddParagraph(""), 55, 68);
+        Equal(string.Join(' ', All(10, 40), All(41, 54), All(55, 68)), Read(doc).Text.Replace('\n', ' '));
+
+        doc = new Document { Title = "Prices", Language = "en-GB", Tagged = false };
+        var table = doc.AddSection().AddTable();
+        for (int i = 1; i <= 2; i++)
+        {
+            var row = table.AddRow("", "Note that is as long as the text of the item beside it", "", "5 EUR");
+            row.Cells[0].AddParagraph("Item").AddText("2", raised).AddText(" with a text that is longer than its cell is wide");
+            Prices(row.Cells[2].AddParagraph(""), 10 + i, 10 + i);
+        }
+        var lines = Read(doc).Lines.Select(line => line.Text).ToList();
+        for (int i = 1; i <= 2; i++) True(lines.Exists(line => line.StartsWith("Item2 with", StringComparison.Ordinal) && line.Contains(" Note that", StringComparison.Ordinal) && line.EndsWith($" 1{i},99 5 EUR", StringComparison.Ordinal)), string.Join('|', lines));
+    }
+
+    [Fact]
+    public static void PricesOfNeighbouringColumnsAreNotOneText()
+    {
+        // The text of both columns first, then the prices: the left one ends close to where the right column begins.
+        string Shown(double room) => Drawn(g =>
+        {
+            void Price(double x, string euros, string cents, string tail)
+            {
+                var large = new PdfFont(PdfFontFamily.Arimo.Regular, 14);
+                var small = new PdfFont(PdfFontFamily.Arimo.Regular, 7);
+                g.DrawString(euros, large, PdfColor.Black, x, 160);
+                g.DrawString(cents, small, PdfColor.Black, x += large.MeasureWidth(euros), 154);
+                g.DrawString(tail, Font, PdfColor.Black, x + small.MeasureWidth(cents), 160);
+            }
+            for (int i = 1; i <= 4; i++) g.DrawString($"the left column, line {i}", Font, PdfColor.Black, 50, 80 + i * 15);
+            for (int i = 1; i <= 7; i++) if (i != 5) g.DrawString($"the right column, line {i}", Font, PdfColor.Black, 220, 80 + i * 15);
+            double wide = new PdfFont(PdfFontFamily.Arimo.Regular, 14).MeasureWidth("1 299,") + new PdfFont(PdfFontFamily.Arimo.Regular, 7).MeasureWidth("95");
+            Price(220 - room - wide, "1 299,", "95", "");
+            Price(220, "18,", "69", " each");
+        }).Pages[0].ReadText().Text;
+        foreach (double room in (double[])[5, 7, 10, 13])
+            Equal("the left column, line 1\nthe left column, line 2\nthe left column, line 3\nthe left column, line 4\n1 299,95\n"
+                + "the right column, line 1\nthe right column, line 2\nthe right column, line 3\nthe right column, line 4\n18,69 each\nthe right column, line 6\nthe right column, line 7", Shown(room));
+    }
+
     [Fact]
     public static void RaisedFiguresElsewhere()
     {
@@ -291,7 +375,7 @@ public static class ReadTextTests
     public static void WhatAFormFieldShowsStandsBehindItsLabel()
     {
         var pdf = PdfDocument.Open(Asset("form.pdf"));
-        pdf.Form!["name"].SetValue("Ada Lovelace");
+        pdf.Form["name"].SetValue("Ada Lovelace");
         // Not before it was saved: the page shows it then.
         var read = RoundTrip(pdf).Pages[0].ReadText();
         Equal(1, read.Find("Ada Lovelace").Count, read.Text);

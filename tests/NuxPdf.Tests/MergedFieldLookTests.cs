@@ -53,7 +53,7 @@ public static class MergedFieldLookTests
     private static string FontOf(PdfDocument doc, string field)
     {
         PdfObject? da = null;
-        for (var d = doc.Form![field].Dictionary; d is not null && da is null; d = d.GetDict("Parent")) da = d.Get("DA");
+        for (var d = doc.Form[field].Dictionary; d is not null && da is null; d = d.GetDict("Parent")) da = d.Get("DA");
         da ??= FormOf(doc).Get("DA");
         string text = Encoding.Latin1.GetString(((PdfString)da!).Bytes);
         string key = text[(text.IndexOf('/') + 1)..].Split(' ')[0];
@@ -62,7 +62,7 @@ public static class MergedFieldLookTests
 
     private static int AlignmentOf(PdfDocument doc, string field)
     {
-        for (var d = doc.Form![field].Dictionary; d is not null; d = d.GetDict("Parent")) if (d.Get("Q") is PdfNumber q) return q.AsInt;
+        for (var d = doc.Form[field].Dictionary; d is not null; d = d.GetDict("Parent")) if (d.Get("Q") is PdfNumber q) return q.AsInt;
         return FormOf(doc).GetInt("Q");
     }
 
@@ -72,7 +72,7 @@ public static class MergedFieldLookTests
         Equal(0, doc.Warnings.Count, "warnings:");
         foreach (var (name, font, alignment) in expected)
         {
-            var field = doc.Form![name];
+            var field = doc.Form[name];
             Equal(font, FontOf(doc, name), $"font of {name}:");
             Equal(alignment, AlignmentOf(doc, name), $"alignment of {name}:");
             field.SetValue("NEW VALUE");
@@ -100,7 +100,7 @@ public static class MergedFieldLookTests
     {
         byte[] Filled(PdfDocument doc)
         {
-            foreach (var field in doc.Form!.Fields) field.SetValue("iiii");
+            foreach (var field in doc.Form.Fields) field.SetValue("iiii");
             foreach (var page in doc.Pages) page.Rotation = turn;
             return doc.ToArray();
         }
@@ -130,7 +130,7 @@ public static class MergedFieldLookTests
         var doc = Merged(Simple("first", Courier, "/Q 2"), group);
         Looks(doc, ("first", "Courier", 2), ("group.one", "Helvetica", 1), ("group.two", "Times-Roman", 1));
         Equal("/F1_2 12 Tf", FormOf(doc).GetArray("Fields")![1].Resolve() is PdfDictionary copy ? Encoding.Latin1.GetString(((PdfString)copy.Get("DA")!).Bytes) : "");
-        True(!doc.Form!["group.one"].Dictionary.ContainsKey("DA"), "the field beneath still takes it from above");
+        True(!doc.Form["group.one"].Dictionary.ContainsKey("DA"), "the field beneath still takes it from above");
     }
 
     [Fact]
@@ -217,7 +217,7 @@ public static class MergedFieldLookTests
         byte[] target = Form("/DR <</Font <</F1 {F}>> /ExtGState <</G1 <</CA 1>>>>>>", Courier, ["first /DA (/F1 9 Tf)"]);
         byte[] source = Form("/DR <</Font <</F1 {F}>> /ExtGState <</G1 <</CA .5>>>> /ColorSpace <</C1 /DeviceRGB>>>>", Helvetica, [$"second /DA {RawPdf.Hex(Encoding.Latin1.GetBytes(appearance))}"]);
         var doc = Merged(target, source);
-        Equal(becomes, Encoding.Latin1.GetString(((PdfString)doc.Form!["second"].Dictionary.Get("DA")!).Bytes));
+        Equal(becomes, Encoding.Latin1.GetString(((PdfString)doc.Form["second"].Dictionary.Get("DA")!).Bytes));
         if (becomes.Contains("G1_2")) Equal(0.5, FormOf(doc).GetDict("DR")!.GetDict("ExtGState")!.GetDict("G1_2")!.GetNumber("CA"));
     }
 
@@ -247,7 +247,7 @@ public static class MergedFieldLookTests
         byte[] other = Form("/DA (/Helv 14 Tf 0 g) /DR <</Font <</Helv {F}>>>>", Courier, ["first"]);
         doc = turned ? Merged(without, other) : Merged(other, without);
         Equal("none", FontOf(doc, "lost"));
-        foreach (var field in doc.Form!.Fields) field.SetValue("text");
+        foreach (var field in doc.Form.Fields) field.SetValue("text");
         doc.Form.Flatten();
         Equal("Arimo-Regular Courier", string.Join(' ', IndependentFonts(doc)));
     }
@@ -274,7 +274,7 @@ public static class MergedFieldLookTests
     {
         byte[] source = Form("", Helvetica, ["second /DA (/F1 14 Tf) /DR <</Font <</F1 {F}>>>>"]);
         var doc = Merged(Simple("first", Courier), source);
-        Equal("/F1 14 Tf", Encoding.Latin1.GetString(((PdfString)doc.Form!["second"].Dictionary.Get("DA")!).Bytes));
+        Equal("/F1 14 Tf", Encoding.Latin1.GetString(((PdfString)doc.Form["second"].Dictionary.Get("DA")!).Bytes));
         Equal("Helvetica", doc.Form["second"].Dictionary.GetDict("DR")!.GetDict("Font")!.GetDict("F1")!.GetName("BaseFont"));
     }
 
@@ -309,14 +309,14 @@ public static class MergedFieldLookTests
         byte[] source = Form("/DR <</Font <</F1 {F}>>>>", Helvetica, ["b /DA {1}", "c /DA {1}"], "(/F1 14 Tf)");
         var doc = Merged(Simple("a", Courier), source);
         Looks(doc, ("a", "Courier", 0), ("b", "Helvetica", 0), ("c", "Helvetica", 0));
-        True(ReferenceEquals(doc.Form!["b"].Dictionary.Get("DA"), doc.Form["c"].Dictionary.Get("DA")), "both have the same string");
+        True(ReferenceEquals(doc.Form["b"].Dictionary.Get("DA"), doc.Form["c"].Dictionary.Get("DA")), "both have the same string");
     }
 
     [Fact]
     public static void AButtonGetsNoAlignment()
     {
         byte[] box = Simple("box", Helvetica, field: "/FT /Btn");
-        True(!Merged(Simple("first", Courier, "/Q 2"), box).Form!["box"].Dictionary.ContainsKey("Q"), "no /Q");
+        True(!Merged(Simple("first", Courier, "/Q 2"), box).Form["box"].Dictionary.ContainsKey("Q"), "no /Q");
     }
 
     [Fact]
@@ -339,7 +339,7 @@ public static class MergedFieldLookTests
             var doc = Merged([.. versions.Select((version, i) => Simple("f" + i, Deep(version, depth)))]);
             for (int i = 0; i < versions.Length; i++)
             {
-                string name = Encoding.Latin1.GetString(((PdfString)(doc.Form!["f" + i].Dictionary.Get("DA") ?? FormOf(doc).Get("DA"))!).Bytes)[1..].Split(' ')[0];
+                string name = Encoding.Latin1.GetString(((PdfString)(doc.Form["f" + i].Dictionary.Get("DA") ?? FormOf(doc).Get("DA"))!).Bytes)[1..].Split(' ')[0];
                 PdfObject at = FormOf(doc).GetDict("DR")!.GetDict("Font")!.GetDict(name)!.Get("X")!;
                 while (at is PdfArray list) at = list.Items[0].Resolve();
                 Equal((double)versions[i], ((PdfNumber)at).Value, $"what the font of form {i + 1} says, {depth} deep:");
@@ -478,7 +478,7 @@ public static class MergedFieldLookTests
         Cost(20);
         var (few, many) = (Cost(500), Cost(2_000));
         True(many.Bytes < 6 * few.Bytes, $"2,000 forms took {many.Bytes >> 20} MB, and 500 took {few.Bytes >> 20} MB");
-        Assert.Equal(Enumerable.Range(0, 2_000).Select(i => sameNames ? i == 0 ? "a" : $"a_{i + 1}" : "a" + i), many.Merged.Form!.Fields.Select(field => field.Name));
+        Assert.Equal(Enumerable.Range(0, 2_000).Select(i => sameNames ? i == 0 ? "a" : $"a_{i + 1}" : "a" + i), many.Merged.Form.Fields.Select(field => field.Name));
     }
 
     /// <summary>The names that are taken are known after each way in which the form changes between two documents that come.</summary>
@@ -487,7 +487,7 @@ public static class MergedFieldLookTests
     {
         PdfDocument Source(params string[] names) => PdfDocument.Open(Form("/DA (/F1 14 Tf 0 g) /DR <</Font <</F1 {F}>>>>", Courier, names));
         var doc = PdfDocument.Open(Form("/DA (/F1 14 Tf 0 g) /DR <</Font <</F1 {F}>>>>", Courier, ["a", "a_3"]));
-        string Names() => string.Join(' ', doc.Form!.Fields.Select(field => field.Name));
+        string Names() => string.Join(' ', doc.Form.Fields.Select(field => field.Name));
         var paged = Source("a", "b", "a_2");
         doc.ImportPages(Source("a"));
         doc.ImportPages(Source("a", "b"));
@@ -498,9 +498,9 @@ public static class MergedFieldLookTests
         Equal("a a_3 a_2 a_4 b a_5 b_2 a_2_3 a_2_2 b_2_2", Names());
         doc.RemovePage(2);
         doc.ImportPages(Source("a"));
-        doc.Form!["b"].Dictionary.SetText("T", "a_9");
+        doc.Form["b"].Dictionary.SetText("T", "a_9");
         doc.ImportPages(Source("b", "a_9"));
-        Equal("", string.Join(' ', doc.Form!.Fields.GroupBy(field => field.Name).Where(group => group.Count() > 1).Select(group => group.Key)), "names that two have:");
+        Equal("", string.Join(' ', doc.Form.Fields.GroupBy(field => field.Name).Where(group => group.Count() > 1).Select(group => group.Key)), "names that two have:");
         Assert.Contains(" b ", Names() + " ");
     }
 }

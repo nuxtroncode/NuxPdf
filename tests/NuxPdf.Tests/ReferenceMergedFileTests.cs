@@ -92,7 +92,7 @@ public static class ReferenceMergedFileTests
     public static void EveryPersonsFieldsHoldAndShowThatPersonsValues()
     {
         var saved = PdfDocument.Open(Forms.Value, Strict);
-        var form = saved.Form!;
+        var form = saved.Form;
         Equal(3 * People.Length, form.Fields.Count, "Fields:");
 
         for (int i = 0; i < People.Length; i++)
@@ -118,11 +118,11 @@ public static class ReferenceMergedFileTests
     public static void ChangingOnePersonsFieldsLeavesTheOthersAsTheyAre()
     {
         var pdf = PdfDocument.Open(Forms.Value);
-        pdf.Form!["name_3"].SetValue("Somebody Else");
+        pdf.Form["name_3"].SetValue("Somebody Else");
         pdf.Form["agree_3"].SetChecked(!People[2].Agrees);
         pdf.Form["color_3"].SetValue("red");
 
-        var form = RoundTrip(pdf).Form!;
+        var form = RoundTrip(pdf).Form;
 
         for (int i = 0; i < People.Length; i++)
         {
@@ -203,7 +203,7 @@ public static class ReferenceMergedFileTests
         Assert.Equal(uploads.Select(upload => upload.FileName), saved.Outline.Items.Select(item => item.Title));
         for (int i = 0; i < uploads.Length; i++) Assert.Same(saved.Pages[3 * i], saved.Outline.Items[i].Page);
         // Five of the six bring the same form, and each keeps fields of its own.
-        Equal(5 * 3, saved.Form!.Fields.Select(field => field.Name).Distinct().Count(), "Fields:");
+        Equal(5 * 3, saved.Form.Fields.Select(field => field.Name).Distinct().Count(), "Fields:");
     }
 
     [Fact]

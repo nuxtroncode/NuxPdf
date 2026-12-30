@@ -55,7 +55,7 @@ public static partial class ConcurrencyTests
         };
         // Changes to the styles that every document starts with: they must stay in this document.
         doc.Styles.Normal.SpaceAfter = 2 + kind;
-        doc.Styles.Heading1.Size = 14 + kind;
+        doc.Styles.Heading1.FontSize = 14 + kind;
         doc.Styles.Heading2.Color = kind % 2 == 0 ? PdfColor.Blue : PdfColor.Red;
         doc.Styles.Normal.TabStops.Add(new TabStop(200 + kind * 5));
         var label = doc.Styles.Add("Label");

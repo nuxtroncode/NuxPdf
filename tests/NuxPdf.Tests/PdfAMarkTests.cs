@@ -169,9 +169,9 @@ public static class PdfAMarkTests
         });
         True(SaysPdfA(locked), "control");
         pdf = PdfDocument.Open(locked);
-        pdf.Form!["name"].SetValue("Ann");
+        pdf.Form["name"].SetValue("Ann");
         byte[] filled = pdf.ToArray();
-        Equal("Ann", PdfDocument.Open(filled).Form!["name"].Value);
+        Equal("Ann", PdfDocument.Open(filled).Form["name"].Value);
         True(!SaysPdfA(filled), "filled in");
         pdf = PdfDocument.Open(locked, "change-me");
         pdf.Security.RemoveEncryption();
@@ -417,11 +417,11 @@ public static class PdfAMarkTests
         Equal(0, Warned(pdf).Count);
         foreach (string value in new[] { "Ann", "Bob" })
         {
-            pdf.Form!["name"].SetValue(value);
+            pdf.Form["name"].SetValue(value);
             for (int save = 0; save < 2; save++)
             {
                 byte[] filled = pdf.ToArray();
-                Equal(value, PdfDocument.Open(filled).Form!["name"].Value);
+                Equal(value, PdfDocument.Open(filled).Form["name"].Value);
                 True(!SaysPdfUa(filled), "filled in");
             }
         }

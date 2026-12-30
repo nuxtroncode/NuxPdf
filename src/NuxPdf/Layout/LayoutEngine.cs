@@ -824,6 +824,9 @@ internal sealed class ChartFragment : PictureFragment
         g.Restore();
         if (spoken != null) g.EndLanguage();
         if (message != null) rc?.Warn(LayoutWarningKind.ChartIncomplete, Block, page => $"Page {page}: {message}");
+        // One chart stands for all of the document.
+        if (rc != null && LanguageFit.NoCultures && LanguageFit.Problem(Block, Area.Language, noCultures: true) is { } unlike)
+            rc.Warn(LayoutWarningKind.LanguageMismatch, Block, page => $"Page {page}: {unlike}", once: rc);
     }
 }
 
@@ -1095,10 +1098,12 @@ internal class Piece
     /// <summary>Whether it shows nothing by itself: a space or a tab, whatever leader that has, and no form field.</summary>
     public bool IsBlank => string.IsNullOrWhiteSpace(Text) && this is not FieldPiece;
 
+    public Piece Copy() => (Piece)MemberwiseClone();
+
     /// <summary>A copy of a page number that shows another one.</summary>
     public Piece WithPageNumber(PageNo page)
     {
-        var copy = (Piece)MemberwiseClone();
+        var copy = Copy();
         copy.Text = Font.Face.Joined(page.Text(Number!.InFile));
         copy.Width = Font.MeasureWidth(copy.Text);
         return copy;
@@ -1160,14 +1165,16 @@ internal sealed class NumberedParagraph
 {
     private readonly List<(List<Piece> Pieces, double SpaceExtra)> _lines;
     private readonly Func<PageNo, List<LineFragment>> _layOut;
+    private readonly TextAlignment _align;
     private List<LineFragment> _again = new();
     private PageNo _page;
     // How many lines may still be laid out again. All lines of the paragraph are, for each page it is drawn on, so a
     // long one that has many pages would take a time that grows with the square of its length.
     private long _left;
 
-    public NumberedParagraph(List<LineFragment> lines, Func<PageNo, List<LineFragment>> layOut)
+    public NumberedParagraph(List<LineFragment> lines, Func<PageNo, List<LineFragment>> layOut, TextAlignment align = TextAlignment.Left)
     {
+        _align = align;
         _lines = lines.ConvertAll(line => (line.Pieces, line.SpaceExtra));
         _layOut = layOut;
         _left = 10L * lines.Count + 10_000;
@@ -1177,7 +1184,8 @@ internal sealed class NumberedParagraph
     /// A line with the number of the given page. Where that is not the one it was laid out with, the line is as it is
     /// in the paragraph laid out for that page, so that what is beside the number is in its place. Where the lines
     /// would be broken elsewhere, the line keeps its text and its places and has the number in them: the lines beside
-    /// it may be on another page, and no word may be in two of them or in none. So it does where the paragraph was laid
+    /// it may be on another page, and no word may be in two of them or in none. What is beside a number that is wider than the one
+    /// before makes room for it. So it does where the paragraph was laid
     /// out again for so many pages that its lines come to ten times their number and 10,000 more.
     /// </summary>
     public (List<Piece> Pieces, double SpaceExtra) LineOn(PageNo page, int index)
@@ -1219,12 +1227,16 @@ internal sealed class NumberedParagraph
         }
         if (_page == page && _sameLines && TextBeside(_again[index].Pieces) == TextBeside(line.Pieces)) return (_again[index].Pieces, _again[index].SpaceExtra);
         // The first piece of a number that was cut has all of it.
-        return (WithNumber(line.Pieces, page), line.SpaceExtra);
+        var pieces = line.Pieces.FindAll(static piece => piece.Number is null or { DigitsBefore: 0 });
+        // Most often the line was laid out for the widest number. Not in a document whose page numbers never settle.
+        if (!pieces.Exists(piece => piece.Number != null && piece.WithPageNumber(page).Width > piece.Width)) return (WithNumber(pieces, page), line.SpaceExtra);
+        pieces = pieces.ConvertAll(static piece => piece.Copy());
+        return (pieces, OwnPageNumbers.Write(pieces, line.SpaceExtra, page, _align, atStops: null));
     }
 
     /// <summary>The pieces of a line with the number of a page in them, each where it was.</summary>
-    internal static List<Piece> WithNumber(List<Piece> pieces, PageNo page) =>
-        pieces.Where(piece => piece.Number is null or { DigitsBefore: 0 }).Select(piece => piece.Number is null ? piece : piece.WithPageNumber(page)).ToList();
+    private static List<Piece> WithNumber(List<Piece> pieces, PageNo page) =>
+        pieces.ConvertAll(piece => piece.Number is null ? piece : piece.WithPageNumber(page));
 
     // The text of a line with one mark for each page number that starts on it.
     internal static string TextBeside(List<Piece> pieces) =>
@@ -1386,6 +1398,8 @@ internal sealed partial class LineFragment : Fragment
                 // The hyphen at a soft hyphen where the line breaks: in the content of its paragraph, read as the
                 // soft hyphen. Inside a link it is content of the link's element, where it is in the text, and not part of the link's area.
                 var ofLink = tagged && Tag != null && first.HyphenOf != null ? rc!.LinkTag(Tag, first.HyphenOf, make: false) : null;
+                // So it is where the word is in another language than its paragraph.
+                if (tagged && first.Style.Extras?.Language is { } divided) ofLink = (ofLink ?? Tag)?.ForWordsIn(divided);
                 g.Tag(ofLink is null ? Tag : null);
                 if (ofLink is null) g.DrawReplacedString(first.Text, LineBreaks.SoftHyphen.ToString(), first.Font, first.Style.Color, x + first.X, y + Baseline - first.Style.Rise);
                 else g.DrawReplacedString(first.Text, LineBreaks.SoftHyphen.ToString(), first.Font, first.Style.Color, x + first.X, y + Baseline - first.Style.Rise, ofLink);
@@ -1439,7 +1453,8 @@ internal sealed partial class LineFragment : Fragment
             // text and the area of each line and each formatting it has (ISO 14289-1, 7.18.5). What is blank of a link that
             // has begun is content of that element too, so that it is read where it is.
             PdfStructureElement? linkTag = Tag != null && tagged && first.LinkOf != null ? rc!.LinkTag(Tag, first.LinkOf, isLink) : null;
-            g.Tag(linkTag ?? Tag);
+            var into = linkTag ?? Tag;
+            g.Tag(tagged && first.Style.Extras?.Language is { } spoken ? into?.ForWordsIn(spoken) : into);
             // The space that the line is broken at, or that a tab stands for, behind the last letter: a reader that goes by the
             // tags sees neither the end of a line nor the gap of a tab (ISO 32000-1, 14.8.2.5). It has no part in the layout and shows nothing.
             bool addSpace = g.IsTagged && WordEndsBefore(j, ref nextText) && Piece.Drawn(first.Font.Face, text, last: true) is not (' ' or -1) && first.Font.Face.Has(' ');
@@ -1909,6 +1924,10 @@ internal sealed class RowFragment : TableRowsFragment
     public sealed class CellBox
     {
         public double X, Width, Height, ContentHeight;
+        /// <summary>What of the height is beneath the room for text of the page, and holds nothing: the padding beneath a picture that fills the page (<see cref="EndAt"/>).</summary>
+        public double Cut;
+        /// <summary>The height that is drawn.</summary>
+        public double Shown => Height - Cut;
         /// <summary>The padding of a <see cref="Box"/>, beside that of the row, on every side and in each of its parts.</summary>
         public double Padding;
         public PdfColor? Background;
@@ -1934,7 +1953,8 @@ internal sealed class RowFragment : TableRowsFragment
         /// <summary>How far beneath the padding the content starts, for its place at the top, in the middle or at the bottom.</summary>
         public double Aligned(double padding)
         {
-            double free = Height - 2 * (padding + Padding) - ContentHeight;
+            double free = Shown - 2 * (padding + Padding) - ContentHeight;
+            if (Cut > 0) free = Math.Max(0, free);
             return VAlign switch { VerticalAlignment.Center => free / 2, VerticalAlignment.Bottom => free, _ => 0 };
         }
 
@@ -2094,7 +2114,9 @@ internal sealed class RowFragment : TableRowsFragment
         {
             var hc = CloneBox(c);
             var tc = CloneBox(c);
-            (hc.Content, tc.Content) = DivideCell(c.Content, room - 2 * c.Padding, keeping, dropSpace, Padding + c.Padding, made, starts);
+            // A picture that was made smaller to fill a page has the padding beneath it past the bottom of the page: it is there with what is beside it.
+            bool fills = starts && c.Content is [{ MadeSmaller: true } picture, ..] && picture.Height - picture.TrailingSpace is var high && high > room - 2 * c.Padding + 0.01 && high <= room + Padding - 2 * c.Padding + 0.01;
+            (hc.Content, tc.Content) = DivideCell(c.Content, room - 2 * c.Padding + (fills ? Padding : 0), keeping, dropSpace, Padding + c.Padding, made, starts);
             // Blank space is no part of its own: a part holds more than space, and space left at the foot of a
             // part ends there. Where only space is left, nothing goes on to a next part.
             if (tc.Content.All(f => f is GapFragment)) tc.Content = [];
@@ -2103,7 +2125,8 @@ internal sealed class RowFragment : TableRowsFragment
             if (Boxes != null && tc.Content.Count == 0 && c.Content.Count > 0) (tc.Background, tc.Borders) = (null, null);
             bool ends = tc.Content.Count > 0 && hc.Content.Count > 0 && hc.Content[^1] is GapFragment { Endless: true };
             endless |= ends;
-            moved |= ends || hc.Content.Any(f => f is not GapFragment);
+            // Such a picture alone does not settle how the row is divided: where nothing beside it fits, the first piece of each cell is placed.
+            moved |= ends || !(fills && keeping != Keeping.Forced) && hc.Content.Any(f => f is not GapFragment);
             left |= tc.Content.Count > 0;
             head.Cells.Add(hc);
             tail.Cells.Add(tc);
@@ -2303,6 +2326,29 @@ internal sealed class RowFragment : TableRowsFragment
         }
         // What is cut off is not shown.
         return c.Clipped ? Math.Min(most, c.Height) : most;
+    }
+
+    /// <summary>
+    /// Lets the borders and the backgrounds of rows whose picture fills the page end with the room for text, as far beneath the top of the piece as the
+    /// room says: only the padding beneath the picture is past it. Not above the end of what is in the row.
+    /// </summary>
+    internal static void EndAt(Fragment f, double room)
+    {
+        if (f is SpanGroupFragment group) group.EndRowsAt(room);
+        if (f is ColumnsFragment columns) foreach (var column in columns.Placed(0, 0)) foreach (var (piece, _, y, _) in column) EndAt(piece, room - y);
+        if (f is not RowFragment { MadeSmaller: true } row) return;
+        double end = Math.Max(room, row.Cells.Max(c => Reach(c, row.Padding, 0, room)));
+        foreach (var c in row.Cells)
+        {
+            c.Cut = Math.Max(0, c.Height - end - 0.01) > 0 ? c.Height - end : 0;
+            double y = row.Padding + c.Padding + row.StartOf(c, room);
+            for (int i = 0; i < c.Content.Count; i++)
+            {
+                if (i > 0) y += c.Content[i].TopSpace;
+                EndAt(c.Content[i], room - y);
+                y += c.Content[i].Height;
+            }
+        }
     }
 
     // The parts of a row are the row the warnings name.
@@ -2581,7 +2627,7 @@ internal sealed class RowFragment : TableRowsFragment
     internal void DrawBackground(PdfGraphics g, double x, double y)
     {
         foreach (var c in Cells)
-            if (c.Background is { } bg) g.DrawBox(null, bg, c.BackgroundEnd, x + c.X, y, c.Width, c.Height, c.Radius);
+            if (c.Background is { } bg) g.DrawBox(null, bg, c.BackgroundEnd, x + c.X, y, c.Width, c.Shown, c.Radius);
     }
 
     // Joined rows are kept above the bottom of the page wherever they are drawn.
@@ -2615,7 +2661,7 @@ internal sealed class RowFragment : TableRowsFragment
         {
             double cy = ContentTop(c, y, rc);
             if (c.Clipped) DrawClipped(c, g, x, y, cy, rc);
-            else if (rc != null && c.ReachesCorners) rc.WithCorners(new PdfRect(x + c.X, y, c.Width, c.Height), c.Radius, () => DrawContent(c, g, x, cy, rc));
+            else if (rc != null && c.ReachesCorners) rc.WithCorners(new PdfRect(x + c.X, y, c.Width, c.Shown), c.Radius, () => DrawContent(c, g, x, cy, rc));
             else DrawContent(c, g, x, cy, rc);
         }
         if (rc?.TextOffPaper == true && Source != null)
@@ -2636,10 +2682,10 @@ internal sealed class RowFragment : TableRowsFragment
             foreach (var c in Cells)
             {
                 if (c.Borders is not { } b) continue;
-                double l = x + c.X, r = l + c.Width, t = y, bt = y + c.Height;
+                double l = x + c.X, r = l + c.Width, t = y, bt = y + c.Shown;
                 if (Borders.OnePen(b.Left, b.Top, b.Right, b.Bottom))
                 {
-                    g.DrawBox(b.Left, null, null, l, t, c.Width, c.Height, c.Radius);
+                    g.DrawBox(b.Left, null, null, l, t, c.Width, c.Shown, c.Radius);
                     continue;
                 }
                 if (b.Top != null) g.DrawLine(b.Top, l, t, r, t);
@@ -3454,6 +3500,8 @@ internal static partial class LayoutEngine
             if (hyphenation is null) ctx.MissedPatterns = true; else ctx.FoundPatterns = true;
             if (!format.Hyphenate) hyphenation = null;
         }
+        bool otherLanguages = false;            // whether some words are in another language than the paragraph
+        bool wholeWords = unlessCut != null;    // whether words are divided by patterns, of any language
         var lines = new List<LineFragment>();
         var current = new List<Piece>();
         // Spaces are kept wherever they are. Those that follow the last word wait here: where the line is broken
@@ -3535,6 +3583,8 @@ internal static partial class LayoutEngine
         // kerning between them is measured, as it is drawn.
         Piece MakePiece(string text, ResolvedStyle s, bool space, Inline? linkOf)
         {
+            // Words that are said to be in the language that the paragraph has anyway are like all others.
+            if (s.Extras?.Language is { } its && string.Equals(its, format.Language ?? ctx.Document?.Language, StringComparison.OrdinalIgnoreCase)) s = s with { Extras = s.Extras.InTheLanguageAround };
             var font = FontOf(s);
             text = font.Face.Joined(text);
             var pc = new Piece { Text = text, Style = s, Font = font, LinkOf = linkOf, Width = font.MeasureWidth(text), IsSpace = space };
@@ -3838,8 +3888,29 @@ internal static partial class LayoutEngine
         {
             var end = group[^1];
             bool stays = LineBreaks.StaysWithBefore(next.Text);
-            if (!stays && !LineBreaks.KeepsNext(end.Text) && !(oneLetterWords && LineBreaks.IsOneLetter(end.Text))) return false;
+            if (!stays && !LineBreaks.KeepsNext(end.Text) && !(KeepsOneLetter(end) && LineBreaks.IsOneLetter(end.Text))) return false;
             return (stays || StartsWord()) && !next.IsCode && !groupIsCode && !end.IsSpace && end.Target is not Footnote && spacesHeld < LineBreaks.MostHeld;
+        }
+
+        bool KeepsOneLetter(Piece pc) => pc.Style.Extras?.Language is { } its ? ctx.Document is { KeepOneLetterWordsWithNext: true } && LineBreaks.IsForOneLetterWords(its) : oneLetterWords;
+
+        // The patterns for a group in a paragraph with words in several languages: those for the language that most of its letters are in.
+        void FindPatterns()
+        {
+            if (ctx.Document is not { Hyphenates: true } document) return;
+            string? language = null;
+            int most = 0;
+            for (int k = 0; k < group.Count;)
+            {
+                string? its = group[k].Style.Extras?.Language;
+                int letters = 0;
+                for (; k < group.Count && group[k].Style.Extras?.Language == its; k++) if (group[k].Target is not Footnote) letters += group[k].Text.Count(char.IsLetter);
+                if (letters > most) (language, most) = (its, letters);
+            }
+            if (most == 0) return;
+            unlessCut = document.PatternsFor(language ?? format.Language);
+            hyphenation = format.Hyphenate ? unlessCut : null;
+            if (unlessCut is null) ctx.MissedPatterns = true; else ctx.FoundPatterns = wholeWords = true;
         }
 
         // Whether nothing but a space, or the start of the group, is before its last piece.
@@ -3898,6 +3969,7 @@ internal static partial class LayoutEngine
         void PlaceGroup(bool last = false)
         {
             if (group.Count == 0) return;
+            if (otherLanguages) FindPatterns();
             DivideGroup();
             bool looked = false;
             if (hyphenation != null)
@@ -4014,7 +4086,7 @@ internal static partial class LayoutEngine
                                 width += ((previous >= 0 ? face.GetKerning(previous, cp) : 0) + face.GetAdvance(cp)) * pc.Font.Size + pc.Font.LetterSpacing;
                                 previous = cp;
                             }
-                            if (end >= text.Length || Rune.DecodeFromUtf16(text.AsSpan(end), out rune, out length) != System.Buffers.OperationStatus.Done || !LineBreaks.IsMark(rune)) break;
+                            if (end >= text.Length || Rune.DecodeFromUtf16(text.AsSpan(end), out rune, out length) != System.Buffers.OperationStatus.Done || !LineBreaks.StaysWithLetter(rune)) break;
                             end += length;
                         }
                         // Two slashes stay together.
@@ -4196,7 +4268,7 @@ internal static partial class LayoutEngine
                     string text = kept[^1].Text;
                     int to = text.Length;
                     do to -= to > 1 && char.IsLowSurrogate(text[to - 1]) ? 2 : 1;
-                    while (to > 0 && Rune.DecodeFromUtf16(text.AsSpan(to), out var next, out _) == System.Buffers.OperationStatus.Done && LineBreaks.IsMark(next));
+                    while (to > 0 && Rune.DecodeFromUtf16(text.AsSpan(to), out var next, out _) == System.Buffers.OperationStatus.Done && LineBreaks.StaysWithLetter(next));
                     CutLast(to);
                 }
             }
@@ -4229,6 +4301,9 @@ internal static partial class LayoutEngine
         {
             ideographs |= inline.Kind == InlineKind.CarriedValue || LineBreaks.MayHaveIdeographs(inline.Text);
             holds |= ideographs || LineBreaks.MayHoldWords(inline.Text);
+            if (inline.Style?.Language is null) continue;
+            otherLanguages = true;
+            holds |= ctx.Document is { KeepOneLetterWordsWithNext: true } && LineBreaks.IsForOneLetterWords(inline.Style.Language);
         }
         foreach (var t in Tokenize(p, ctx, style, turns))
         {
@@ -4341,7 +4416,7 @@ internal static partial class LayoutEngine
         // A marker whose text starts on the next line is not left alone at the end of a page.
         if (besideMarker && lines.Count > 1 && lines[0].Pieces.Count == 0) lines[0].KeepWithNext = lines[0].MarkerAlone = true;
         if (marked && ctx.NumberInCells is null) LayoutNotes(lines, p, ctx, tag);
-        if (numbered && ctx.NumberInCells is null) NumberLines(lines, p, width, ctx.Again, inherited, alignOverride, ctx.MaxLinesInCell);
+        if (numbered && ctx.NumberInCells is null) NumberLines(lines, align, p, width, ctx.Again, inherited, alignOverride, ctx.MaxLinesInCell);
         if (ownNumber && ctx.NumberInCells is null) NoteOwnNumber(lines, align, p, width, ctx, inherited, previous, alignOverride);
 
         var result = new List<Fragment>();
@@ -4360,7 +4435,7 @@ internal static partial class LayoutEngine
                 Lines = lines, Left = fromRight ? pens?.Right : pens?.Left, Top = pens?.Top, Right = fromRight ? pens?.Left : pens?.Right, Bottom = pens?.Bottom,
                 BoxX = fromRight ? width - rightEdge - insetRight : boxLeft, BoxWidth = rightEdge + insetRight - boxLeft, TopInset = inset.Top, BottomInset = inset.Bottom,
                 SpaceAfter = format.SpaceAfter, WidowControl = format.WidowControl, TopSpace = format.SpaceBefore, KeepWithNext = format.KeepWithNext,
-                OnNoPaper = ctx.Setup?.Effective.Height < BorderedParagraphFragment.LowestPaper, KeepsWordsWhole = unlessCut != null && (!ctx.InCell || ctx.InColumns), InColumns = ctx.InColumns,
+                OnNoPaper = ctx.Setup?.Effective.Height < BorderedParagraphFragment.LowestPaper, KeepsWordsWhole = wholeWords && (!ctx.InCell || ctx.InColumns), InColumns = ctx.InColumns,
             }.Measure());
             return result;
         }
@@ -4376,7 +4451,7 @@ internal static partial class LayoutEngine
         }
         // No page and no column of text ends in the middle of a word that the patterns divided: the line goes to the next one with the rest of the word. More such lines in a
         // row than that are there only in a column that is very narrow, and are divided anywhere.
-        if (unlessCut != null && (!ctx.InCell || ctx.InColumns))
+        if (wholeWords && (!ctx.InCell || ctx.InColumns))
             for (int n = 0, row = 0; n < lines.Count - 1; n++)
             {
                 row = lines[n].EndsHyphenated ? row + 1 : 0;
@@ -4429,13 +4504,13 @@ internal static partial class LayoutEngine
 
     // Lets each line of a paragraph in a cell that shows the number of its page be drawn with that of the page it is
     // drawn on, and be found by the next pass. A method of its own: what it keeps costs other paragraphs nothing.
-    private static void NumberLines(List<LineFragment> lines, Paragraph p, double width, LayoutContext again, ResolvedStyle inherited, TextAlignment? alignOverride, int? mostLines)
+    private static void NumberLines(List<LineFragment> lines, TextAlignment align, Paragraph p, double width, LayoutContext again, ResolvedStyle inherited, TextAlignment? alignOverride, int? mostLines)
     {
         var paragraph = new NumberedParagraph(lines, page =>
         {
             (again.NumberInCells, again.MaxLinesInCell) = (page, mostLines);
             return LinesOf(LayoutParagraph(p, width, again, inherited, alignOverride: alignOverride));
-        });
+        }, align);
         for (int k = 0; k < lines.Count; k++)
             foreach (var pc in lines[k].Pieces)
             {

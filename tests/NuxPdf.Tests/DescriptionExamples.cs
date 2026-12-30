@@ -85,8 +85,8 @@ public static class DescriptionExamples
         #region Example
         // using NuxPdf;
         var pdf = PdfDocument.Open("form.pdf");
-        // Form is null when the file has no form.
-        if (pdf.Form?.FindField("name") is { } field) field.SetValue("Ada Lovelace");
+        // Null too when the file has no form.
+        if (pdf.Form.FindField("name") is { } field) field.SetValue("Ada Lovelace");
         pdf.Save("filled.pdf");
         #endregion
     }
@@ -510,7 +510,7 @@ public static class DescriptionExamples
         // using NuxPdf; using NuxPdf.Layout;
         using var pdf = PdfDocument.Open("letter.pdf");
         pdf.Pages[0].AddField(new PdfRect(100, 600, 200, 20), new TextField("reference") { MaxLength = 12 });
-        pdf.Form!["reference"].SetValue("2027-0113");
+        pdf.Form["reference"].SetValue("2027-0113");
         pdf.Save("letter-with-field.pdf");
         #endregion
     }

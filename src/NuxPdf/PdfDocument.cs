@@ -35,17 +35,20 @@ public sealed partial class PdfDocument : IDisposable
     private readonly Dictionary<double, PdfRef> _opacity = new();
     private readonly Dictionary<PdfDocument, Importer> _importers = new();
     private readonly Dictionary<PdfDocument, PlacedPages> _placedPages = new();
-    private PdfForm? _form;
-    internal PdfForm? FormAsRead => _form;
+    // What a program has, one for the document, and the form as it was read, which is null as long as nothing asked for it and where there is none.
+    private PdfForm? _formShown;
+    private FormAsRead? _form;
+    internal FormAsRead? FormAsRead => _form;
 
     /// <summary>
-    /// The fields whose value does not show in full, and those that were set to a value the form does not allow them.
+    /// The fields whose value does not show in full, those that were set to a value the form does not allow them, and those that a viewer may show empty.
     /// Kept here, as importing pages makes the form anew.
     /// </summary>
-    internal readonly PdfForm.FieldWarnings CutValues = new(PdfWarningKind.FieldValueCut), ValuesNotAllowed = new(PdfWarningKind.FieldValueNotAllowed), CutComments = new(PdfWarningKind.CommentTextCut);
+    internal readonly FormAsRead.FieldWarnings CutValues = new(PdfWarningKind.FieldValueCut), ValuesNotAllowed = new(PdfWarningKind.FieldValueNotAllowed), CutComments = new(PdfWarningKind.CommentTextCut),
+        MayShowEmpty = new(PdfWarningKind.FieldMayShowEmpty);
 
     /// <summary>The places of fields whose value could not be drawn when it was set.</summary>
-    internal readonly PdfForm.FieldWarnings ValuesNotDrawn = new(PdfWarningKind.FieldNotDrawn);
+    internal readonly FormAsRead.FieldWarnings ValuesNotDrawn = new(PdfWarningKind.FieldNotDrawn);
 
     /// <summary>
     /// Set while NuxPdf has a form ask viewers to draw its fields (/NeedAppearances) and the file did not: the form, what it had under
@@ -756,8 +759,8 @@ public sealed partial class PdfDocument : IDisposable
     /// </summary>
     private void TellOfLostFieldEntries()
     {
-        if (_file is null || !_file.TakeLeftOutSince(PdfForm.LostFromAForm)) return;
-        try { if (CatalogAsItIs.GetDict("AcroForm") is { } acro) PdfForm.TellOfLostEntries(this, acro); }
+        if (_file is null || !_file.TakeLeftOutSince(FormAsRead.LostFromAForm)) return;
+        try { if (CatalogAsItIs.GetDict("AcroForm") is { } acro) FormAsRead.TellOfLostEntries(this, acro); }
         // Reading a field can be refused: it is in an object stream that unpacks to more than is allowed, for one.
         // Whoever asks for the warnings is not thrown that: Form throws it when the form is asked for.
         catch (PdfFormatException) { }
@@ -768,7 +771,7 @@ public sealed partial class PdfDocument : IDisposable
     {
         if (_removedPages.Count == 0) return;
         // After an import the form is read anew when it is asked for.
-        var form = _form ?? (ValuesNotDrawn.None && CutValues.None && ValuesNotAllowed.None ? null : Form);
+        var form = _form ?? (ValuesNotDrawn.None && CutValues.None && ValuesNotAllowed.None && MayShowEmpty.None ? null : OwnForm);
         form?.Follow();
     }
 
@@ -925,8 +928,11 @@ public sealed partial class PdfDocument : IDisposable
     public string? Language
     {
         get => CatalogAsItIs.GetText("Lang");
-        set { OwnCatalog.SetText("Lang", value); LanguageGuessed = false; }
+        set { OwnCatalog.SetText("Lang", value); LanguageGuessed = LanguageCame = false; }
     }
+
+    /// <summary>The language is that of the pages that were imported, and nobody has set it here. It goes when pages in another one follow.</summary>
+    internal bool LanguageCame;
 
     /// <summary>For PDF/UA: the language is the one that a <see cref="Layout.Document"/> starts with, and nobody has named it.</summary>
     internal bool LanguageGuessed;
@@ -1509,6 +1515,7 @@ public sealed partial class PdfDocument : IDisposable
     /// that goes over several pages, such as a table, the part on the imported pages comes. When only some pages have tags, <see cref="Warnings"/> says so
     /// (<see cref="PdfWarningKind.TagsIncomplete"/>), and so it does when the tags of a source are damaged or more than NuxPdf reads and stay behind: more than 1,000,000, or nested 500 levels deep.
     /// What the program draws on a page that came with its tags is decoration, unless it uses <see cref="Structure"/> of this document.</para>
+    /// <para>A new document without a <see cref="Language"/> gets that of the pages, for as long as all that come have the same one. One that is set stays.</para>
     /// <para>Bookmarks that lead to the pages come along and follow those of this document. One whose page does not come stays behind,
     /// and those beneath it move up. A bookmark without a page comes with one beneath it, and one that opens a web address or another
     /// file when all pages come in one call. Scripts behind a bookmark never come. <see cref="PdfImportOptions"/> puts the bookmarks of the source
@@ -1622,6 +1629,7 @@ public sealed partial class PdfDocument : IDisposable
         using var ofSource = source.TakeTurn();
         source.Security.RequireOwnerAccess("copy its pages");
         int has = source._pages.Count;
+        bool isEmpty = _pages.Count == 0 && Language is null;
         if (start < 0 || start > has)
             throw new ArgumentOutOfRangeException(nameof(start), start, string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"Pages cannot be imported from index {start}: {nameof(source)} has {Counted(has)}, counted from 0."));
@@ -1655,6 +1663,14 @@ public sealed partial class PdfDocument : IDisposable
         foreach (var page in added) _pageOf[page.Dict] = page;
         _neededByTheRest = null;
         importer.BringWhatDescribes(from, start, added, comes, options);
+        if (added.Count > 0 && (isEmpty || LanguageCame))
+        {
+            // One that nobody named is none.
+            string? its = source.LanguageGuessed ? null : source.Language;
+            // Not by the property, which marks this document as changed by more than imports.
+            if (isEmpty && its is not null) { CatalogAsItIs.SetText("Lang", its); LanguageCame = true; }
+            else if (LanguageCame && its != Language) { CatalogAsItIs.Remove("Lang"); LanguageCame = false; }
+        }
         if (added.Count > 0) importer.TellOfAttachments(_pages.Count - added.Count + 1, asked: comes.Files is not null, comes.Tags?.Files);
         return added;
     }
@@ -1711,28 +1727,47 @@ public sealed partial class PdfDocument : IDisposable
         bool guessed = documents.Any(d => d.LanguageGuessed);
         if (documents.Length > 0 && (result._structure is not null || !guessed) && documents[0].Language is { } language && documents.All(d => d.Language == language))
             (result.Language, result.LanguageGuessed) = (language, guessed);
+        else result.CatalogAsItIs.Remove("Lang");
         if (documents.Length > 0 && documents.All(d => d.MaxImageResolution == documents[0].MaxImageResolution)) result.MaxImageResolution = documents[0].MaxImageResolution;
         return result;
     }
 
-    /// <summary>The interactive form, or null if the document has no form fields.</summary>
+    /// <summary>The interactive form. In a document without form fields it is there too, with no <see cref="PdfForm.Fields"/>.</summary>
     /// <exception cref="PdfFormatException">
     /// The form is damaged and the document was opened with <see cref="PdfOpenOptions.Strict"/>; or the file was made so
     /// that reading its form takes far more than its size: the names of its fields have more than 50 million characters
     /// together, and 100 for each field, or its fields name the same places on the pages more than 100,000 times again, and 10
     /// times for each field.
     /// </exception>
-    public PdfForm? Form
+    public PdfForm Form
     {
         get
         {
             using var turn = TakeTurn();
+            _ = OwnForm;
+            return _formShown ??= new PdfForm(this);
+        }
+    }
+
+    /// <summary>The form as it was read, or null for a document without one, which is not changed by the question.</summary>
+    internal FormAsRead? OwnForm
+    {
+        get
+        {
+            using var turn = TakeTurn();
+            if (_form is null && CatalogAsItIs.GetDict("AcroForm") is null) return null;
             // A field hands out its dictionary, which leads to its widgets and their pages.
             Touch();
-            if (_form is null && Catalog.GetDict("AcroForm") is { } acro) _form = new PdfForm(this, acro);
+            if (_form is null && OwnCatalog.GetDict("AcroForm") is { } acro) _form = new FormAsRead(this, acro);
             return _form;
         }
     }
+
+    /// <summary>The same for a program that has the form already: it was told of as a change when the program was given it.</summary>
+    internal FormAsRead? FormNow => _form ?? OwnForm;
+
+    /// <summary>See <see cref="PdfForm.Font"/>.</summary>
+    internal PdfFontFamily? FontOfForm => _formShown?.Font;
 
     /// <summary>The structure that NuxPdf makes for the document, or null: for one without tags, and for a file that came with its own.</summary>
     internal PdfStructureTree? OwnStructure => _structure;
@@ -1742,7 +1777,7 @@ public sealed partial class PdfDocument : IDisposable
     private NewFields? _newFields;
 
     /// <summary>The form that new fields go into: the one the document has, or a new one. The reasons to refuse a field have been looked at before.</summary>
-    internal PdfForm FormForNewFields()
+    internal FormAsRead FormForNewFields()
     {
         var catalog = OwnCatalog;
         if (catalog.GetDict("AcroForm") is not { } acro)
@@ -1752,10 +1787,10 @@ public sealed partial class PdfDocument : IDisposable
             catalog["AcroForm"] = new PdfRef(acro = new PdfDictionary { ["Fields"] = new PdfArray() });
         }
         // Asked first: after that nothing tells the form's own fields from new ones.
-        else if (PdfForm.OnlyXfa(this, acro)) FormWasOnlyXfa = true;
-        var form = Form!;
-        PdfForm.XfaIsBehind(this, acro, PdfForm.XfaLacksNew);
-        if (FormWasOnlyXfa) Log.Note(PdfWarningKind.XfaFormNotRead, PdfForm.XfaBesideNew);
+        else if (FormAsRead.OnlyXfa(this, acro)) FormWasOnlyXfa = true;
+        var form = OwnForm!;
+        FormAsRead.XfaIsBehind(this, acro, FormAsRead.XfaLacksNew);
+        if (FormWasOnlyXfa) Log.Note(PdfWarningKind.XfaFormNotRead, FormAsRead.XfaBesideNew);
         return form;
     }
 
@@ -1768,7 +1803,7 @@ public sealed partial class PdfDocument : IDisposable
     internal void RemoveForm()
     {
         // Without its XFA form there is nothing to make the pages from, and nothing may ask for it.
-        if (Catalog.GetDict("AcroForm") is { } acro) PdfForm.TakeOutXfa(this, acro);
+        if (Catalog.GetDict("AcroForm") is { } acro) FormAsRead.TakeOutXfa(this, acro);
         Catalog.Remove("AcroForm");
         _form = null;
     }

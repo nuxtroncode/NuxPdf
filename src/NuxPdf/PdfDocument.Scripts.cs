@@ -15,7 +15,7 @@ public sealed partial class PdfDocument
         /// <summary>For a script whose letters join: what a program may have done that makes it right. Null for the others.</summary>
         public string? Unless { get; init; }
 
-        /// <summary>For Thai and Lao: only a mark that runs into another one or into its letter comes out wrong.</summary>
+        /// <summary>For Thai and Lao: only a mark that runs into another one or into its letter comes out wrong, in a font that has no place for it.</summary>
         public bool OnlyWhereMarksMeet { get; init; }
 
         public bool Has(int codePoint)
@@ -30,7 +30,7 @@ public sealed partial class PdfDocument
         Joined = BeforeAndAround + ", and joined letters are not formed",
         Under = BeforeAndAround + ", and letters that belong under another one are not put there",
         UnderAlone = "vowel signs are not joined to their letters, and letters that belong under another one are not put there",
-        Tones = "marks above and under a letter run into one another or into the letter, and a line can end in the middle of a word";
+        Tones = "a mark runs into another one or into its letter";
 
     /// <summary>
     /// The scripts that come out wrong. A change that draws one of them right takes its line out, and with it goes the warning; the
@@ -106,10 +106,44 @@ public sealed partial class PdfDocument
         if (at < 0) return false;
         var script = ScriptsNotDrawnRight[at];
         if ((_scriptsListed & 1 << at) != 0 || StandsAfterItsLetter(codePoint) || face.Missing(codePoint) >= 0) return true;
-        int block = script.At[0].First;
-        if (!script.OnlyWhereMarksMeet || IsAboveAnother(before - block, codePoint - block) || MeetsItsLetter(face, letter, codePoint, block)) ListScript(page, text, at, codePoint);
+        if (!script.OnlyWhereMarksMeet || RunsIntoAnother(face, letter, before, codePoint, script.At[0].First)) ListScript(page, text, at, codePoint, face);
         return true;
     }
+
+    private static bool RunsIntoAnother(PdfFontFace face, int letter, int before, int mark, int block) =>
+        IsAboveAnother(before - block, mark - block) || MeetsItsLetter(face, letter, mark, block);
+
+    /// <summary>Whether a character is a mark of Thai or Lao: they stand above or under the letter before them as they come, but where two of them meet.</summary>
+    internal static bool IsThaiOrLaoMark(int codePoint) => codePoint is >= 0xE00 and <= 0xEFF && Fonts.JoinedCharacters.IsMark((char)codePoint);
+
+    /// <summary>As for the text of a page, for the value of a form field: Thai and Lao are listed where a mark runs into another one or into its letter. The value is not in the message.</summary>
+    internal void CheckMarksOfField(PdfFontFace face, List<string> lines, string field)
+    {
+        foreach (string line in lines)
+        {
+            if (!Fonts.JoinedCharacters.HasMarks(line)) continue;
+            int before = 0, letter = 0, index = 0;
+            var letters = Fonts.LetterWithMarks.In(line, face);
+            foreach (char c in line)
+            {
+                bool placed = Fonts.LetterWithMarks.ArePlacedAt(letters, index++);
+                int at = c is < '\u0E00' or > '\u0EFF' ? -1 : Array.FindIndex(ScriptsNotDrawnRight, script => script.Has(c));
+                if (at >= 0 && !placed && (_scriptsListed & 1 << at) == 0 && (IsThaiOrLaoMark(c) || c is '\u0E33' or '\u0EB3')
+                    && RunsIntoAnother(face, letter, before, c, ScriptsNotDrawnRight[at].At[0].First))
+                {
+                    _scriptsListed |= 1 << at;
+                    var script = ScriptsNotDrawnRight[at];
+                    _log.Note(PdfWarningKind.ScriptNotSupported, $"The value of the form field '{field}' is in the {script.Name} script, and the font {face.For(letter).Name} does not say where the marks of a letter stand: {script.Wrong}. "
+                        + "The value is drawn like that. Use a font that says it in its table GPOS. This is said once for each script, however many texts are in it.");
+                }
+                before = c;
+                if (!IsUnder(c)) letter = c;
+            }
+        }
+    }
+
+    /// <summary>Whether a character is a vowel sign of Thai or Lao beneath its letter: a mark above that letter goes by the letter all the same.</summary>
+    private static bool IsUnder(int c) => c is (>= 0xE38 and <= 0xE3A) or (>= 0xEB8 and <= 0xEBA) or 0xEBC;
 
     /// <summary>
     /// Whether a mark is a sign that stands after its letter as a character of its own, which is how it is drawn: the vowel signs and end signs
@@ -176,7 +210,7 @@ public sealed partial class PdfDocument
         static bool IsHebrewLetter(char c) => c is >= '\u05D0' and <= '\u05EA';
     }
 
-    private void ListScript(PdfPage page, string text, int at, int codePoint)
+    private void ListScript(PdfPage page, string text, int at, int codePoint, PdfFontFace? face = null)
     {
         if ((_scriptsListed & 1 << at) != 0) return;
         _scriptsListed |= 1 << at;
@@ -186,7 +220,10 @@ public sealed partial class PdfDocument
         string where = number > 0 ? Say($"on page {number}") : "on a page that is not in the document";
         string script = name.Length == 0 ? Say($"a script that is written from right to left (the first character of it is U+{codePoint:X4})")
             : name == languages ? $"the {name} script" : $"the {name} script (for {languages})";
-        string message = $"The text that begins \"{Beginning(text)}\" {where} is in {script}, and NuxPdf cannot put the letters of that script together yet: {wrong}. "
+        string message = face is not null && ScriptsNotDrawnRight[at].OnlyWhereMarksMeet
+            ? $"The text that begins \"{Beginning(text)}\" {where} is in {script}, and the font {face.Name} does not say where the marks of a letter stand: {wrong}. "
+            + $"Use a font that says it in its table GPOS. This is said once for each script, however many texts are in it."
+            : $"The text that begins \"{Beginning(text)}\" {where} is in {script}, and NuxPdf cannot put the letters of that script together yet: {wrong}. "
             + $"No other font helps. Put such a text in as a picture ({nameof(PdfImage)}). "
             + (unless is null ? "" : $"Where the program has put the letters {unless}, there is nothing to do. ")
             + "This is said once for each script, however many texts are in it.";

@@ -139,7 +139,7 @@ internal static class FlattenForms
         new("A centred line that ends with a space", "name", "centred \nnot", null, LiftedBy.CombsAndSpacedLines,
             ("name", "Ff", Many), ("name", "Q", new PdfNumber(1))),
         new("Arabic", "name", "سلام", "its text is in a script from right to left whose letters NuxPdf does not join (U+0633)", LiftedBy.Never),
-        new("A mark no character joins", "name", "x\u0301", "its text has a mark that is placed on the character before it (U+0301), which NuxPdf does not draw", LiftedBy.Never),
+        new("A mark without a place", "name", "x\u20DD", "its text has a mark that is placed on the character before it (U+20DD), which NuxPdf does not draw", LiftedBy.Never),
         new("Chinese", "name", "漢字", "the built-in font Arimo has no character U+6F22", LiftedBy.Never),
         new("A symbol font", "name", "4", "its font /Helv is a symbol font", LiftedBy.Never, ("/font", "BaseFont", new PdfName("ZapfDingbats"))),
         new("Other operators in /DA", "name", "Ada", "its default appearance (/DA) is not one font, a size and a colour", LiftedBy.Never,
@@ -154,7 +154,7 @@ internal static class FlattenForms
     private static PdfDocument Filled(string asset, string text)
     {
         var doc = PdfDocument.Open(Asset(asset));
-        foreach (var field in doc.Form!.Fields)
+        foreach (var field in doc.Form.Fields)
         {
             if (field.IsReadOnly) continue;
             if (field.Type == PdfFieldType.Text) field.SetValue(text);
@@ -166,7 +166,7 @@ internal static class FlattenForms
 
     private static PdfDocument Set(PdfDocument doc, params (string Field, string Value)[] values)
     {
-        foreach (var (field, value) in values) doc.Form![field].SetValue(value);
+        foreach (var (field, value) in values) doc.Form[field].SetValue(value);
         return doc;
     }
 
@@ -197,7 +197,7 @@ internal static class FlattenForms
     public static byte[] Flattened(PdfDocument doc)
     {
         doc.Reproducible = true;
-        doc.Form!.Flatten();
+        doc.Form.Flatten();
         return TestOutput.Record(doc.ToArray());
     }
 
@@ -211,7 +211,7 @@ internal static class FlattenForms
     {
         doc.Reproducible = true;
         byte[] before = doc.ToArray();
-        string message = Assert.Throws<PdfNotSupportedException>(() => doc.Form!.Flatten()).Message;
+        string message = Assert.Throws<PdfNotSupportedException>(() => doc.Form.Flatten()).Message;
         True(message.Contains($"'{field}': {reason}", StringComparison.Ordinal), $"'{field}': {reason}; is not what this says: {message}");
         True(message.EndsWith(" Nothing has been changed.", StringComparison.Ordinal), "the message says that nothing has been changed: " + message);
         True(value.Trim().Length < 2 || !message.Contains(value.Trim(), StringComparison.Ordinal), "the value is not in the message: " + message);

@@ -68,7 +68,7 @@ public static class DescriptionExampleTests
         [nameof(DescriptionExamples.ImportPages)] = ("merged.pdf", "", pdf => Widths(pdf) is [100, 200, 300, 400]),
         [nameof(DescriptionExamples.Encrypt)] = ("protected.pdf", "open-me", pdf => !pdf.Security.HasOwnerAccess
             && pdf.Security.Permissions == (PdfPermissions.Print | PdfPermissions.ExtractForAccessibility)),
-        [nameof(DescriptionExamples.FindField)] = ("filled.pdf", "", pdf => pdf.Form!["name"].Value == "Ada Lovelace"),
+        [nameof(DescriptionExamples.FindField)] = ("filled.pdf", "", pdf => pdf.Form["name"].Value == "Ada Lovelace"),
         [nameof(DescriptionExamples.SaveAndRestore)] = ("draft.pdf", "", pdf => !ContentOf(pdf.Pages[1]).Contains(" gs\n")
             // The line is drawn after the Q that ends the opacity and the turn.
             && Regex.IsMatch(ContentOf(pdf.Pages[0]), @"\nq\n/\S+ gs\n[^Q]* Tj ET\nQ\n[^Q]*72 740 m 540 740 l S\n")),
@@ -87,14 +87,14 @@ public static class DescriptionExampleTests
         [nameof(DescriptionExamples.FontWithFallback)] = ("badge.pdf", "", pdf => string.Join("|", Texts(pdf).Select(text => text.Font + ":" + text.Value)) == "Arimo-Bold:Ben Okafor |DejaVuSans-Bold:\u2713"),
         [nameof(DescriptionExamples.PageSetup)] = ("landscape.pdf", "", pdf => pdf.Pages.Single().Size == PageSize.A4.Landscape()
             && Math.Abs(Texts(pdf).Single().X - PdfUnit.Mm(20)) < 0.001),
-        [nameof(DescriptionExamples.FormField)] = ("application.pdf", "", pdf => pdf.Form!["name"].Value == "" && pdf.Form["country"].Value == "Ireland" && pdf.Form["country"].Options.SequenceEqual(["", "France", "Ireland", "Spain"])
+        [nameof(DescriptionExamples.FormField)] = ("application.pdf", "", pdf => pdf.Form["name"].Value == "" && pdf.Form["country"].Value == "Ireland" && pdf.Form["country"].Options.SequenceEqual(["", "France", "Ireland", "Spain"])
             && pdf.Form["kind"].Value == "single" && pdf.Form["kind"].States.SequenceEqual(["single", "family"]) && !pdf.Form["rules"].IsChecked),
         [nameof(DescriptionExamples.AddFootnote)] = ("revenue.pdf", "", pdf => PageContent.Of(pdf.Pages.Single()).AllText.EndsWith("Without the boats taken back under the guarantee.", StringComparison.Ordinal)),
         [nameof(DescriptionExamples.AddCarriedForwardRow)] = ("payments.pdf", "", pdf => PageContent.OfAll(pdf.ToArray()) is [var first, var second]
             && first.Texts[^2].Value == "Carried forward" && first.Texts[^1].Value == first.Texts[^3].Value
             && second.Texts[3].Value == "Brought forward" && second.Texts[4].Value == first.Texts[^1].Value),
-        [nameof(DescriptionExamples.AddFieldInALine)] = ("born.pdf", "", pdf => pdf.Form!["born"].MaxLength == 10 && pdf.Form["birthplace"].Type == PdfFieldType.Text),
-        [nameof(DescriptionExamples.AddFieldOnAPage)] = ("letter-with-field.pdf", "", pdf => pdf.Form!["reference"] is { Value: "2027-0113", MaxLength: 12 }),
+        [nameof(DescriptionExamples.AddFieldInALine)] = ("born.pdf", "", pdf => pdf.Form["born"].MaxLength == 10 && pdf.Form["birthplace"].Type == PdfFieldType.Text),
+        [nameof(DescriptionExamples.AddFieldOnAPage)] = ("letter-with-field.pdf", "", pdf => pdf.Form["reference"] is { Value: "2027-0113", MaxLength: 12 }),
         [nameof(DescriptionExamples.AddSection)] = ("report.pdf", "", pdf => pdf.Info.Title == "Report" && pdf.Outline.Items.Single().Title == "Summary"),
         [nameof(DescriptionExamples.HeaderAndFooter)] = ("numbered.pdf", "", pdf => Texts(pdf).Any(text => text is { Value: "Annual report", Artifact: "Header" })
             && Texts(pdf).Any(text => text is { Value: "Page 1 of 1", Artifact: "Footer" })),

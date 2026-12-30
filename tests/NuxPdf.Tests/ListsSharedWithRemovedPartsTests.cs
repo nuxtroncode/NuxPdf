@@ -132,7 +132,7 @@ public static class ListsSharedWithRemovedPartsTests
             "<</Type /Annot /Subtype /Widget /FT /Tx /T (f) /Rect [0 0 9 9] /P 3 0 R>>", "<</Type /StructElem /S /Form /ID (GONE) /P 5 0 R /Pg 3 0 R /K <</Type /OBJR /Obj 6 0 R>>>>", "<</Type /StructElem /S /P /ID (KEPT) /P 5 0 R /Pg 3 0 R /K 0>>",
             "<</Limits [(GONE) (KEPT)] /Kids [10 0 R]>>", "<</Names [(GONE) 7 0 R (KEPT) 8 0 R]>>");
         var doc = PdfDocument.Open(file);
-        doc.Form!.Flatten();
+        doc.Form.Flatten();
         string text = PageTests.Reachable(TestOutput.Record(doc.ToArray())).Text;
         Assert.DoesNotContain("GONE", text);
         Assert.Contains("KEPT", text);
@@ -145,7 +145,7 @@ public static class ListsSharedWithRemovedPartsTests
     {
         byte[] file = TwoPages("/AcroForm <</Fields [7 0 R 8 0 R 9 0 R]>>", "/Annots [9 0 R]", "/Annots [6 0 R]", "[6 0 R]", "<</Type /Annot /Subtype /Widget /Rect [0 0 9 9] /P 4 0 R /Parent 7 0 R>>",
             "<</T (GONE1) /FT /Tx /V (GONE) /Kids 5 0 R>>", "<</T (GONE2) /FT /Tx /V (GONE) /Kids 5 0 R>>", "<</Type /Annot /Subtype /Widget /Rect [0 0 9 9] /P 3 0 R /T (KEPT) /FT /Tx /V (KEPT)>>");
-        Equal("KEPT", string.Join(' ', WithoutTheSecond(file).Form!.Fields.Select(field => field.Name)));
+        Equal("KEPT", string.Join(' ', WithoutTheSecond(file).Form.Fields.Select(field => field.Name)));
     }
 
     /// <summary>A program can write over the bytes of a long name between two calls: the field that comes next has the name as it is by then.</summary>
@@ -159,7 +159,7 @@ public static class ListsSharedWithRemovedPartsTests
         target.ImportPages(source, 0, 1);
         name.Bytes[0] = (byte)'B';
         target.ImportPages(source, 1, 1);
-        Equal("A B", string.Join(' ', target.Form!.Fields.Select(field => field.Name[..1])));
+        Equal("A B", string.Join(' ', target.Form.Fields.Select(field => field.Name[..1])));
     }
 
     [Fact]
@@ -196,7 +196,7 @@ public static class ListsSharedWithRemovedPartsTests
             ["<</Type /StructTreeRoot /K [8 0 R 9 0 R 10 0 R 11 0 R]>>", Field, "[0 <</Type /OBJR /Obj 6 0 R>> 5]",
             .. Enumerable.Range(0, 4).Select(i => $"<</Type /StructElem /S /P /P 5 0 R /T (t{i}) /ActualText (GONE) /Pg {3 + i % 2} 0 R /K 7 0 R>>")]);
         var doc = PdfDocument.Open(file);
-        doc.Form!.Flatten();
+        doc.Form.Flatten();
         byte[] saved = TestOutput.Record(doc.ToArray());
         Assert.DoesNotContain("GONE", PageTests.Reachable(saved).Text);
         // The drawing is content of the first page, with the number after the highest there, in the tag that is looked at first: the last.
@@ -214,7 +214,7 @@ public static class ListsSharedWithRemovedPartsTests
             "<</Type /StructElem /S /Form /T (GONE a) /Pg 3 0 R /K 7 0 R>>", "<</Type /StructElem /S /Sect /T (KEPT) /Pg 3 0 R /K [0 10 0 R]>>", "<</Type /StructElem /S /Form /T (GONE b) /Pg 3 0 R /K 7 0 R>>",
             "<</Type /StructElem /S /Form /T (GONE c) /Pg 3 0 R /K <</Type /OBJR /Obj 6 0 R>>>>", "<</Type /StructElem /S /Form /T (GONE d) /Pg 3 0 R /K 7 0 R>>");
         var doc = PdfDocument.Open(file);
-        doc.Form!.Flatten();
+        doc.Form.Flatten();
         byte[] saved = TestOutput.Record(doc.ToArray());
         Equal("KEPT(0)", Tags(PdfDocument.Open(saved)));
         Assert.DoesNotContain("GONE", PageTests.Reachable(saved).Text);

@@ -110,7 +110,7 @@ public static class GuideTests
     /// <summary>What an independent program says of the signatures of a file, whose names have to be these. Without one the test is skipped, so this comes last in it.</summary>
     private static string SignedAs(Run run, string file, string names)
     {
-        var fields = run.Open(file).Form!.Dictionary.GetArray("Fields")!.Items.Select(item => (PdfDictionary)item.Resolve()).Where(field => field.GetName("FT") == "Sig");
+        var fields = run.Open(file).OwnForm!.Dictionary.GetArray("Fields")!.Items.Select(item => (PdfDictionary)item.Resolve()).Where(field => field.GetName("FT") == "Sig");
         Equal(names, string.Join(", ", fields.Select(field => ((PdfString)field.GetDict("V")!.Get("Name")!).ToText())));
         return SignatureReader.Read((run.Bytes(file), ""))[0];
     }
@@ -143,6 +143,8 @@ public static class GuideTests
         Directory.CreateDirectory(Path.Combine(folder, "noto"));
         File.WriteAllBytes(Path.Combine(folder, "noto", "NotoSansJP[wght].ttf"), HostileFiles.WithTable(File.ReadAllBytes(Asset("DejaVuSans.ttf")), "cmap",
             HostileFiles.CharacterMapOfGroups([(0x20u, 0x7Eu, 3u), (0x4E2Du, 0x4E2Du, 100u), (0x592Au, 0x592Au, 101u), (0x7530u, 0x7530u, 102u), (0x90CEu, 0x90CEu, 103u)])));
+        // A font with the characters of the sample alone, under the name that the guide gives: no font for Japanese is in the repository.
+        File.WriteAllBytes(Path.Combine(folder, "NotoSansJP-Regular.ttf"), TestFonts.WithCharacters(TestFonts.BuiltIn("Arimo-Regular"), "Noto Sans JP", "田中太郎"));
         Write("a.pdf", GuideInputs.Report());
         Write("b.pdf", GuideInputs.Plan());
         Write("our-letter.pdf", GuideInputs.Letter());
@@ -226,7 +228,7 @@ public static class GuideTests
         kept.AddParagraph("Pictures of the boat: ").AddLink("www.example.com/boat", "https://www.example.com/boat");
         var pdf = PdfDocument.Open(doc.Render().ToArray());
         var form = PdfDocument.Open(GuideInputs.Form().ToArray());
-        form.Form!["name"].SetValue("Eva Lindgren");
+        form.Form["name"].SetValue("Eva Lindgren");
         pdf.ImportPages(form);
         pdf.Trailer.GetDict("Info")!["Company"] = PdfString.FromText("SecretCompany");
 
@@ -1167,7 +1169,7 @@ public static class GuideTests
             Equal("", run.Printed["BeforeYouPassAFileOn"], "the file has no layers;");
             var pdf = run.Open("to-pass-on.pdf");
             Equal("Application", pdf.Info.Title);
-            True(pdf.Info.Author is null && pdf.Form is not { Fields.Count: > 0 }, "no author and no field");
+            True(pdf.Info.Author is null && pdf.Form.Fields.Count == 0, "no author and no field");
             Equal(1, Annotations(pdf.Pages[0]), "the link stays, and nothing else");
             if (IndependentReader.Name is not null) Assert.Contains("Eva Lindgren", IndependentReader.TextOf(run.Bytes("to-pass-on.pdf")));
         },
@@ -1234,7 +1236,7 @@ public static class GuideTests
             Equal(string.Concat(Places.Select((place, i) => FormattableString.Invariant($"page {i + 1}: {place.X} from the left, {place.Y} from the top, {place.Width} wide, {place.Height} high\n"))),
                 run.Printed["WhereAFieldStands"]);
             var pdf = run.Open("two-places-filled.pdf");
-            var field = pdf.Form!["reference"];
+            var field = pdf.Form["reference"];
             Equal("2027-0001-A", field.Value);
             Equal(20, field.MaxLength);
             Equal(0, pdf.Warnings.Count);
@@ -1272,13 +1274,19 @@ public static class GuideTests
         ["ReadAKnownLayout"] = run => Equal("To pay: 1248.00\n", run.Printed["ReadAKnownLayout"]),
         ["ACertificate"] = run =>
         {
-            var page = run.Open("attendance.pdf").Pages.Single();
-            Close(PageSize.A4.Height, page.Width, 0.01, "A4 across");
-            var lines = PageContent.Of(page).Texts.GroupBy(text => Math.Round(text.Y, 1)).OrderBy(line => line.Key).ToList();
-            Equal(5, lines.Count, "the lines of the certificate: the long name takes one;");
-            foreach (var line in lines) Close(page.Width / 2, (line.Min(text => text.X) + line.Max(text => text.ShownRight)) / 2, 1, "the middle of a line");
-            True((lines[1].Max(text => text.ShownRight) - lines[1].Min(text => text.X)) / (page.Width - PdfUnit.Mm(40)) is > 0.93 and < 0.97, "the name is nearly as wide as the frame");
-            Close(page.Height / 2, (lines[0].Key + lines[4].Key) / 2, 20, "the lines are in the middle of the page");
+            var pdf = run.Open("attendance.pdf");
+            Equal(2, pdf.Pages.Count, "a page for each name;");
+            foreach (var page in pdf.Pages)
+            {
+                Close(PageSize.A4.Height, page.Width, 0.01, "A4 across");
+                var lines = PageContent.Of(page).Texts.GroupBy(text => Math.Round(text.Y, 1)).OrderBy(line => line.Key).ToList();
+                Equal(5, lines.Count, "the lines of the certificate: the long name takes one;");
+                foreach (var line in lines) Close(page.Width / 2, (line.Min(text => text.X) + line.Max(text => text.ShownRight)) / 2, 1, "the middle of a line");
+                Close(page.Height / 2, (lines[0].Key + lines[4].Key) / 2, 25, "the lines are in the middle of the page");
+                double wide = (lines[1].Max(text => text.ShownRight) - lines[1].Min(text => text.X)) / (page.Width - PdfUnit.Mm(40));
+                if (page == pdf.Pages[0]) Close(60, TextStarts(page).Max(start => start.Size), 0.01, "the size of a short name");
+                else True(wide is > 0.93 and < 0.97, "the long name is nearly as wide as the frame");
+            }
         },
         ["StampEveryPage"] = run =>
         {
@@ -1324,7 +1332,7 @@ public static class GuideTests
             run.Printed["ListTheFields"]),
         ["AFormToFillIn"] = run =>
         {
-            var form = run.Open("application.pdf").Form!;
+            var form = run.Open("application.pdf").Form;
             Equal("name, address, country, kind, from, paid-by, rules", string.Join(", ", form.Fields.Select(field => field.Name)));
             Equal(", , Ireland, single, , , Off", string.Join(", ", form.Fields.Select(field => field.Value)));
             Equal("|France|Ireland|Spain", string.Join("|", form["country"].Options), "the empty entry is the first");
@@ -1341,7 +1349,7 @@ public static class GuideTests
         },
         ["FieldsInATable"] = run =>
         {
-            var form = run.Open("questions.pdf").Form!;
+            var form = run.Open("questions.pdf").Form;
             Equal(16, form.Fields.Count);
             Equal("yes, no", string.Join(", ", form["swim.answer"].States));
             Equal(40, form["drive.remark"].MaxLength);
@@ -1355,7 +1363,7 @@ public static class GuideTests
         ["AFieldOnAPageOfAFile"] = run =>
         {
             var pdf = run.Open("contract-to-fill-in.pdf");
-            Equal("2027-0113", pdf.Form!["customer.number"].Value);
+            Equal("2027-0113", pdf.Form["customer.number"].Value);
             Equal(PdfFieldType.CheckBox, pdf.Form["customer.agrees"].Type);
             Equal(12, pdf.Form["customer.number"].MaxLength);
             Equal("Customer number, The customer agrees", string.Join(", ", pdf.Form.Fields.Select(field => field.Dictionary.GetText("TU"))));
@@ -1366,7 +1374,7 @@ public static class GuideTests
         },
         ["FillInAForm"] = run =>
         {
-            var form = run.Open("filled.pdf").Form!;
+            var form = run.Open("filled.pdf").Form;
             Equal("Rosa Winter", form["name"].Value);
             True(form["agree"].IsChecked, "the box is checked");
             Equal("blue", form["color"].Value);
@@ -1380,7 +1388,7 @@ public static class GuideTests
                 var filled = run.Open("filled-locked.pdf", password);
                 Equal(password.Length > 0, filled.Security.HasOwnerAccess, "the owner's rights with the publisher's password only");
                 Equal(PdfPermissions.Print | PdfPermissions.FillForms, filled.Security.Permissions, "the publisher's permissions");
-                Equal("Rosa Winter", filled.Form!["name"].Value);
+                Equal("Rosa Winter", filled.Form["name"].Value);
                 True(filled.Form["agree"].IsChecked, "the box is checked");
             }
         },
@@ -1389,7 +1397,7 @@ public static class GuideTests
             foreach (string person in new[] { "Ada", "Grace", "Linus" })
             {
                 var filled = run.Open($"locked-{person}.pdf");
-                Equal(person, filled.Form!["name"].Value);
+                Equal(person, filled.Form["name"].Value);
                 True(!filled.Security.HasOwnerAccess, "the copy is locked as the form was");
             }
         },
@@ -1397,18 +1405,27 @@ public static class GuideTests
         {
             var pdf = run.Open("all-forms.pdf");
             Equal("", run.Printed["FillInForManyInOneFile"], "no name is cut off;");
-            True(pdf.Form is not { Fields.Count: > 0 }, "no field is left");
+            True(pdf.Form.Fields.Count == 0, "no field is left");
             Equal(3 * run.Open("form.pdf").Pages.Count, pdf.Pages.Count, "the pages of three forms");
             string text = IndependentReader.Name is null ? "Ada Grace Linus" : IndependentReader.TextOf(run.Bytes("all-forms.pdf"));
             int[] at = [text.IndexOf("Ada", StringComparison.Ordinal), text.IndexOf("Grace", StringComparison.Ordinal), text.IndexOf("Linus", StringComparison.Ordinal)];
             True(at[0] >= 0 && at[0] < at[1] && at[1] < at[2], "each value is on the page of its own form, in order: " + text);
         },
-        ["FlattenAForm"] = run => True(run.Open("flattened.pdf").Form is not { Fields.Count: > 0 }, "no field is left"),
+        ["FlattenAForm"] = run => True(run.Open("flattened.pdf").Form.Fields.Count == 0, "no field is left"),
+        ["FillInWithAFontOfYourOwn"] = run =>
+        {
+            Equal("", run.Printed["FillInWithAFontOfYourOwn"], "no warning:");
+            var pdf = run.Open("filled-in.pdf");
+            Equal("田中太郎", pdf.Form["name"].Value);
+            // The reader reads pages and no fields, so the value is made part of the page first.
+            pdf.Form.Flatten();
+            if (IndependentReader.Name is not null) Assert.Contains("田中太郎", IndependentReader.TextOf(pdf.ToArray()));
+        },
         ["CheckForCutValues"] = run =>
         {
             Equal("", run.Printed["CheckForCutValues"]);
             var flattened = run.Open("flattened.pdf");
-            True(flattened.Form is not { Fields.Count: > 0 }, "the shorter value shows in full, so the form is flattened");
+            True(flattened.Form.Fields.Count == 0, "the shorter value shows in full, so the form is flattened");
             Assert.Contains("Rosa Winter", IndependentReader.TextOf(flattened.ToArray()));
             Assert.DoesNotContain("Lighthouse", IndependentReader.TextOf(flattened.ToArray()));
         },
@@ -1466,9 +1483,9 @@ public static class GuideTests
         ["SignInFieldsWithATimestamp"] = run =>
         {
             Equal("valid part, valid whole", SignedAs(run, "lease-2.pdf", "Anna Example, Ben Example"));
-            var before = run.Open("lease.pdf").Form!;
+            var before = run.Open("lease.pdf").Form;
             Equal("start Text, landlord Signature, tenant Signature", string.Join(", ", before.Fields.Select(field => field.Name + " " + field.Type)));
-            Equal((false, false, true), (before["start"].IsReadOnly, run.Open("lease-1.pdf").Form!["start"].IsReadOnly, run.Open("lease-2.pdf").Form!["start"].IsReadOnly), "the start can be changed until Ben has signed");
+            Equal((false, false, true), (before["start"].IsReadOnly, run.Open("lease-1.pdf").Form["start"].IsReadOnly, run.Open("lease-2.pdf").Form["start"].IsReadOnly), "the start can be changed until Ben has signed");
             Equal(2, TimeStampTests.StampsIn(run.Bytes("lease-2.pdf")), "time stamps");
         },
         ["AWrongPassword"] = run => Equal("That is not the password.\n", run.Printed["AWrongPassword"]),
@@ -1509,7 +1526,7 @@ public static class GuideTests
         {
             Equal("country takes one of: DE, FR\nsize takes one of: Small, Large\naddress.postcode takes 5 characters at most\n", run.Printed["OptionsAndGreatestLength"]);
             var filled = run.Open("order.pdf");
-            Equal("DE", filled.Form!["country"].Value);
+            Equal("DE", filled.Form["country"].Value);
             Equal("10115", filled.Form["address.postcode"].Value);
             filled.Form.Flatten();
             string text = IndependentReader.TextOf(filled.ToArray());
@@ -1899,7 +1916,7 @@ public static class GuideTests
         ["FormFromAnObject"] = run =>
         {
             Equal("", run.Printed["FormFromAnObject"]);
-            var form = run.Open("registration-17.pdf").Form!;
+            var form = run.Open("registration-17.pdf").Form;
             Equal("Rosa Winter", form["name"].Value);
             True(form["agree"].IsChecked, "the check box is checked");
             Equal("blue", form["color"].Value);
@@ -2017,7 +2034,8 @@ public static class GuideTests
     [InlineData("side-bar.pdf", 2, "PRICES", "Item Price", "Anchor chain, 60 m 570.00")]
     [InlineData("guests.pdf", null, "Ada Winter", "Գրիգոր")]
     [InlineData("stamped-corner.pdf", 3, "Copy for the archive", "Harbour report, page 3")]
-    [InlineData("attendance.pdf", null, "This certifies that Dr. Maximiliane Featherstonehaugh-Winterbottom took part in the course Safety on the Water on 12 June 2027.", "Eva Lindgren, head of the harbour school")]
+    [InlineData("attendance.pdf", 1, "This certifies that Ada Winter took part in the course Safety on the Water on 12 June 2027.")]
+    [InlineData("attendance.pdf", 2, "This certifies that Dr. Maximiliane Featherstonehaugh-Winterbottom took part in the course Safety on the Water on 12 June 2027.", "Eva Lindgren, head of the harbour school")]
     [InlineData("mailing-labels.pdf", null, "To the tenants of flat 1 Mill House, 7 High Street Springfield", "To the tenants of flat 30 Mill House, 7 High Street Springfield")]
     [InlineData("pass.pdf", null, "VISITOR", "Rosa Winter", "Valid until 17:00", "Wear this pass", "hand it back when you leave.")]
     [InlineData("board-papers.pdf", 1, "Board papers, March 2027")]

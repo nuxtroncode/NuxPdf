@@ -17,7 +17,7 @@ public static class BoxesWithKeptAndMarkedTextTests
         var doc = new Document { Title = "Title", Language = "en-GB", PageSetup = new PageSetup { Size = new PageSize(300, 20 * LineHeight + 40), Margins = new Margins(20) } };
         (doc.Styles.Normal.LineHeight, doc.Styles.Normal.SpaceAfter) = (LineHeight, 0);
         var heading = doc.Styles.Heading(1);
-        (heading.SpaceBefore, heading.SpaceAfter, heading.Size) = (0, 0, 11);
+        (heading.SpaceBefore, heading.SpaceAfter, heading.FontSize) = (0, 0, 11);
         section = doc.AddSection();
         return doc;
     }

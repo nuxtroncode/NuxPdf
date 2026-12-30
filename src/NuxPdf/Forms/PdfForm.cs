@@ -40,10 +40,15 @@ public enum PdfFieldType
 
 /// <summary>The interactive form (AcroForm) of a document.</summary>
 /// <remarks>
+/// A document without a form has one with no <see cref="Fields"/>. Nothing of it is in the file: asking for it, setting
+/// <see cref="Font"/> and <see cref="Flatten"/> leave the document as it is. It is the same object for as long as the document is
+/// there, and has the fields that the document has at the time, whether they come with a page that is imported, are added or go.
+/// <para>
 /// A fault in the form of a file is added to <see cref="PdfDocument.Warnings"/> when it is read, and thrown as a
 /// <see cref="PdfFormatException"/> where the file was opened with <see cref="PdfOpenOptions.Strict"/>: two
 /// fields of one name when <see cref="PdfDocument.Form"/> is first used, and a fault in what a field is drawn by when
 /// the field is set or the form is flattened.
+/// </para>
 /// <para>
 /// A form can stand in a file twice: as fields, which are what is here, and as an XFA form (<c>/XFA</c>), from which
 /// some viewers show it. NuxPdf does not read the XFA form. It keeps it while the form is only read, and takes it out,
@@ -53,7 +58,111 @@ public enum PdfFieldType
 /// filled in is in it alone.
 /// </para>
 /// </remarks>
-public sealed partial class PdfForm
+public sealed class PdfForm
+{
+    private readonly PdfDocument _doc;
+
+    internal PdfForm(PdfDocument doc) => _doc = doc;
+
+    /// <summary>
+    /// The fields of the form, none for a document without one. Entries of the file that have one name and one type are one field here, as they are
+    /// to a viewer: see <see cref="PdfFormField.SetValue"/>. A field that was only on pages that have been removed
+    /// (<see cref="PdfDocument.RemovePage"/>) is not among them: it is not saved either.
+    /// </summary>
+    public IReadOnlyList<PdfFormField> Fields => _doc.FormNow?.Fields ?? [];
+
+    /// <summary>
+    /// Looks a field up by its full name and returns null when the form has no such field, where the indexer throws.
+    /// </summary>
+    /// <param name="name">The name of the field, with the names of its parents before it and dots between them:
+    /// "address.city". Upper and lower case differ.</param>
+    /// <example>
+    /// <code>
+    /// // using NuxPdf;
+    /// var pdf = PdfDocument.Open("form.pdf");
+    /// // Null too when the file has no form.
+    /// if (pdf.Form.FindField("name") is { } field) field.SetValue("Ada Lovelace");
+    /// pdf.Save("filled.pdf");
+    /// </code>
+    /// </example>
+    public PdfFormField? FindField(string name) => _doc.FormNow?.FindField(name);
+
+    /// <summary>Gets a field by its fully qualified name (parent and child names joined with dots).</summary>
+    /// <exception cref="KeyNotFoundException">The form has no such field, or the document has no form fields.</exception>
+    public PdfFormField this[string name] => FindField(name) ?? throw (_doc.FormNow is { } form ? form.NoSuchField(name)
+        : new KeyNotFoundException($"There is no field named '{(name is null ? "" : Cut(name))}': the PDF has no form fields. {nameof(FindField)} gives null instead of throwing."));
+
+    /// <summary>
+    /// The font for values that the font of a field cannot write, or null for none: a program that fills in names in Japanese or Thai gives one here
+    /// that has their characters.
+    /// </summary>
+    /// <remarks>
+    /// <para><see cref="PdfFormField.SetValue"/> and <see cref="Flatten"/> draw a value in the font of the field where that can write all of it. Where it cannot, they
+    /// take this font, in bold or italic as the font of the field is; then those of <see cref="PdfFontFamily.WithFallback"/>, one after the other; then the built-in font. The
+    /// first that has every character draws the whole value. Where none has, each character is drawn in the first that has it.</para>
+    /// <para>Set it before the values. The font is embedded with the characters that are used and with the letters of the European languages it has. What a viewer
+    /// draws when somebody types other characters into the field later is up to the viewer.</para>
+    /// <para>A font may say that it must not be embedded in a document that is edited. <see cref="PdfFormField.SetValue"/> passes over it, as the form can still be filled in, and
+    /// <see cref="Flatten"/> does not.</para>
+    /// <para>Text from right to left, as Arabic, and scripts whose letters are put together, as Hindi, are not drawn in this font either.</para>
+    /// </remarks>
+    public PdfFontFamily? Font { get; set; }
+
+    /// <summary>
+    /// Turns every field into ordinary page content and removes the form, so the values can no longer
+    /// be edited and look the same in every viewer. Without a form it does nothing.
+    /// </summary>
+    /// <remarks>
+    /// A field that has an appearance is drawn with it, whoever made it and whatever the file says of its age
+    /// (<c>/NeedAppearances</c>). A text field, drop-down or list that has a value and no appearance, as after
+    /// <see cref="PdfFormField.SetValue"/> could not draw one, is drawn here: in its own font where that font is
+    /// certain to show every character, and else in <see cref="Font"/> or, where that font is of a family of text that NuxPdf knows, in the
+    /// built-in font for that family (Arimo, Tinos or Cousine, bold or italic as the font's name or description
+    /// says), which is embedded once for the document. A field that no font can draw is refused, as below.
+    /// A field that is turned by quarter turns (<c>/MK /R</c>) is drawn turned, one with a box for each character
+    /// with each in the middle of its box, and lines that begin or end with spaces as they are wrapped.
+    /// <see cref="PdfFormField.SetValue"/> draws them so too.
+    /// The form is removed whole, with an XFA form that is beside the fields (<c>/XFA</c>): the pages show the values the
+    /// fields have. The fields leave the document with their values, whatever refers to them, so the value of a password
+    /// field or a hidden one is not saved, unless something else in the file has it as the same object, by an entry
+    /// of the format or in a part of the file that is not looked into so closely. What is drawn stays in the page as it is drawn: of a value that is
+    /// cut off at the edge of its field (<see cref="PdfWarningKind.FieldValueCut"/>), the rest can still be read out of the file.
+    /// In a tagged file the drawing of a field takes the place of the field in its tag.
+    /// </remarks>
+    /// <exception cref="PdfNotSupportedException">
+    /// A field has a value and no appearance, and NuxPdf cannot draw it so that it is certain to come out right.
+    /// The message names such fields, ten at most, and says why. Or the appearance of a widget would be placed on its
+    /// page with a number beyond 2,147,483,647 either way. Or pages list the same fields and annotations over and over, more than
+    /// a million times. Or the file has its form only as an XFA form
+    /// (<c>/XFA</c>), so that what was filled in would be lost. Nothing has been changed.
+    /// </exception>
+    /// <exception cref="PdfFormatException">
+    /// The document was opened with <see cref="PdfOpenOptions.Strict"/>, and what a field would be drawn by has a
+    /// fault that is read only now, as for <see cref="PdfFormField.SetValue"/>; or what a page that has annotations
+    /// names as its content (<c>/Contents</c>) is not a stream or an array of streams, which is looked at
+    /// here because the fields are drawn onto their pages; or something else that a save of the document needs is
+    /// damaged, as all of it is searched for the fields. Or, with Strict or without, the values to be drawn are stored as streams
+    /// that unpack to more together than <see cref="PdfOpenOptions.MaxDecodedSize"/> allows. Nothing has been changed.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// A field is to be drawn in a built-in font, and the assembly NuxPdf.Fonts, which holds the built-in fonts, is
+    /// not deployed with the program. Nothing has been changed.
+    /// </exception>
+    public void Flatten()
+    {
+        using var turn = _doc.TakeTurn();
+        _doc.FormNow?.Flatten();
+    }
+
+    /// <summary>See <see cref="FormAsRead.Cut"/>.</summary>
+    internal static string Cut(string name, int most = 60) => FormAsRead.Cut(name, most);
+}
+
+/// <summary>
+/// The form of a document as it was read from its form dictionary. It is read anew after an import, and is gone when the form is.
+/// What a program has is the <see cref="PdfForm"/> of the document, which asks the one there is at the time.
+/// </summary>
+internal sealed partial class FormAsRead
 {
     private readonly PdfDictionary _acro;
     private List<PdfFormField> _fields = new();
@@ -131,6 +240,9 @@ public sealed partial class PdfForm
     /// <summary>How a test loads a built-in family in place of the assembly NuxPdf.Fonts, as one that is missing.</summary>
     internal Func<string, PdfFontFamily>? LoadFamily;
 
+    /// <summary>Lists Thai and Lao where marks of a drawn value run into one another: the text of a field is no more fitted together than that of a page.</summary>
+    internal void CheckMarks(PdfFormField field, PdfFontFace face, List<string> lines) => _doc.CheckMarksOfField(face, lines, Cut(field.Name));
+
     /// <summary>What a field's Plan gives for a widget that is drawn in a built-in font once no field is refused.</summary>
     internal readonly PdfRef InBuiltIn = new(PdfNull.Instance);
 
@@ -200,25 +312,101 @@ public sealed partial class PdfForm
     /// <summary>The arrows of drop-downs whose value cannot be drawn, so that they have no drawing: the next value has it again.</summary>
     internal readonly Dictionary<PdfDictionary, PdfRef> ArrowsOfUndrawn = new(ReferenceEqualityComparer.Instance);
 
-    // The built-in fonts SetValue draws fields in, by their names in the form's resources (/DR): each with the
+    // The built-in fonts and those of the program that SetValue draws fields in, by their names in the form's resources (/DR): each with the
     // document's font for it, and the resources of the appearances drawn in it.
     private readonly Dictionary<string, (PdfFontFace Face, FontBinding Binding, PdfRef Resources)> _standIns = new(StringComparer.Ordinal);
 
     // The widgets drawn in each of those fonts. Read from the file when it is first needed.
     private Dictionary<string, HashSet<PdfDictionary>>? _standing;
 
+    internal static string KeyOfBuiltIn(string family, bool bold, bool italic) => "NuxF-" + family + (bold ? "B" : "") + (italic ? "I" : "");
+
     /// <summary>The built-in font SetValue draws in, or null where NuxPdf.Fonts.dll is missing or damaged.</summary>
     internal (string Key, PdfFontFace Face, FontBinding Binding, PdfRef Resources)? StandIn(string family, bool bold, bool italic)
     {
-        string key = "NuxF-" + family + (bold ? "B" : "") + (italic ? "I" : "");
+        string key = KeyOfBuiltIn(family, bold, italic);
         if (!_standIns.TryGetValue(key, out var known))
         {
             if (PdfFontFamily.BuiltInOrNull(family, LoadFamily) is not { } loaded) return null;
-            var face = loaded.Get(bold, italic).WithKerning(false);
-            var binding = _doc.BindFace(face);
-            _standIns[key] = known = (face, binding, new PdfRef(new PdfDictionary { ["Font"] = new PdfDictionary { ["NuxF"] = binding.Ref } }));
+            known = DrawsAs(key, loaded.Get(bold, italic).WithKerning(false));
         }
         return (key, known.Face, known.Binding, known.Resources);
+    }
+
+    /// <summary>Notes a font that SetValue draws in under its name in the form's resources.</summary>
+    private (PdfFontFace Face, FontBinding Binding, PdfRef Resources) DrawsAs(string key, PdfFontFace face)
+    {
+        var binding = _doc.BindFace(face);
+        return _standIns[key] = (face, binding, new PdfRef(new PdfDictionary { ["Font"] = new PdfDictionary { ["NuxF"] = binding.Ref } }));
+    }
+
+    // The names in the form's resources of the fonts the program gave.
+    private readonly Dictionary<PdfFontFace, string> _keyOfOwn = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    /// The font of the program that SetValue draws in (<see cref="Font"/>), with its name in the form's resources. A name that the form has already, as
+    /// from an earlier time this font was used, is that of another font: it has other characters, and fields that are drawn in it.
+    /// </summary>
+    private string KeyOfOwn(PdfFontFace face)
+    {
+        if (_keyOfOwn.TryGetValue(face, out string? known)) return known;
+        string name = new(face.Name.Where(char.IsAsciiLetterOrDigit).Take(60).ToArray()), key = "NuxF-Own-" + name;
+        var fonts = _acro.GetDict("DR")?.GetDict("Font");
+        for (int n = 2; _standIns.ContainsKey(key) || fonts?.ContainsKey(key) == true; n++) key = PdfWarningLog.Say($"NuxF-Own-{name}-{n}");
+        DrawsAs(key, face);
+        return _keyOfOwn[face] = key;
+    }
+
+    // The resources of drawings in several fonts, by the numbers of the fonts in the document.
+    private readonly Dictionary<string, PdfRef> _resourcesOfSeveral = new(StringComparer.Ordinal);
+    private readonly Dictionary<FontBinding, int> _numberOf = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    /// What a drawing in fonts of the program needs: its resources, and the name in the form's resources of the font a viewer draws the value in when it
+    /// is changed: the first one that was drawn in. <paramref name="builtIn"/> is the built-in font among them, which has a name of its own.
+    /// </summary>
+    internal (PdfRef Resources, string? Key) ResourcesOf(DrawnInOrder drawn, bool setting, (PdfFontFace Face, string Key)? builtIn)
+    {
+        var used = drawn.Used;
+        string? key = !setting ? null : builtIn is { } one && ReferenceEquals(one.Face, used[0].Face) ? one.Key : KeyOfOwn(used[0].Face);
+        // The built-in font may be new here: where the field's font is a composite one, it is not tried by itself.
+        if (key is not null && !_standIns.ContainsKey(key)) DrawsAs(key, used[0].Face.WithKerning(false));
+        if (used.Count == 1) return (key is null ? BuiltIn(used[0].Face).Resources : _standIns[key].Resources, key);
+        string all = string.Join(' ', used.Select(font => _numberOf.TryGetValue(font.Binding, out int n) ? n : _numberOf[font.Binding] = _numberOf.Count));
+        if (!_resourcesOfSeveral.TryGetValue(all, out var resources))
+        {
+            var fonts = new PdfDictionary();
+            for (int i = 0; i < used.Count; i++) fonts[DrawnInOrder.NameOf(i)] = used[i].Binding.Ref;
+            _resourcesOfSeveral[all] = resources = new PdfRef(new PdfDictionary { ["Font"] = fonts });
+        }
+        return (resources, key);
+    }
+
+    /// <summary>The document's font for a face that a value is drawn in.</summary>
+    internal FontBinding Bound(PdfFontFace face, bool setting) => setting ? _doc.BindFace(face) : BuiltIn(face).Binding;
+
+    // What the program gave: see PdfForm.Font.
+    private PdfFontFamily? Font => _fontThen ?? _doc.FontOfForm;
+    private PdfFontFamily? _fontThen;
+    internal bool HasFont => Font is not null;
+
+    /// <summary>Runs a call that set a field once more, with the font the form had then.</summary>
+    internal void WithFont(PdfFontFamily font, Action call)
+    {
+        _fontThen = font;
+        try { call(); }
+        finally { _fontThen = null; }
+    }
+
+    /// <summary>The font of the style of a field that is being made: its first value is drawn in it.</summary>
+    internal PdfFontFamily? FontOfStyle;
+
+    /// <summary>The fonts that a value is drawn in where that of the field cannot write it, but for the built-in one.</summary>
+    internal PdfFontFace[] FontsOfTheProgram(bool bold, bool italic)
+    {
+        if (Font is null && FontOfStyle is null) return [];
+        return new[] { FontOfStyle, Font }.OfType<PdfFontFamily>().SelectMany(family => (family.Fallback ?? []).Prepend(family))
+            .Select(family => family.Get(bold, italic).Loaded).Distinct().ToArray();
     }
 
     /// <summary>The name of the built-in font that SetValue put into a widget's default appearance, or null.</summary>
@@ -389,6 +577,13 @@ public sealed partial class PdfForm
     /// </summary>
     internal void Allowed(PdfFormField field, string? whyNot) => _doc.ValuesNotAllowed.Say(_doc.Log, field.Dict, whyNot);
 
+    /// <summary>Warns of a field of several lines that shows Thai, once for the field, and withdraws it when it does no longer.</summary>
+    internal void MayShowEmpty(PdfFormField field, bool may) =>
+        _doc.MayShowEmpty.Say(_doc.Log, field.Dict, !may ? null : $"The field '{Cut(field.Name)}' has several lines, and its value has Thai letters. Adobe Reader may show such a field empty, as it did where this was tried, on a computer without its font package for Thai. If nobody has to type in the form any more, call {nameof(Flatten)}: the value is then part of the page, and Adobe Reader showed it.");
+
+    /// <summary>Whether that warning stands.</summary>
+    internal bool MayShowEmptyNow(PdfFormField field) => _doc.MayShowEmpty.Has(field.Dict);
+
     /// <summary>
     /// The fields, or the places of fields, that have a warning of one kind that goes again when the field is set anew, each with its message. Two
     /// fields can have the same message, as a long name is cut in it: it then stays while either has it.
@@ -456,7 +651,7 @@ public sealed partial class PdfForm
         static bool Steers(char c) => char.IsControl(c) || c is '\u2028' or '\u2029';
     }
 
-    internal PdfForm(PdfDocument doc, PdfDictionary acro)
+    internal FormAsRead(PdfDocument doc, PdfDictionary acro)
     {
         _doc = doc;
         _acro = acro;
@@ -696,7 +891,12 @@ public sealed partial class PdfForm
     /// is what they give (see PdfDocument.RequireOnlyFilled). A way of setting a field that is not noted here is
     /// not let through by that: it is refused.
     /// </summary>
-    internal void Filled(PdfFormField field, Action<PdfFormField> call) => _doc.NoteFilled(field.Place, call);
+    internal void Filled(PdfFormField field, Action<PdfFormField> call)
+    {
+        // The call draws the value again in the font that the form has now, which the program can change before it saves.
+        var font = Font;
+        _doc.NoteFilled(field.Place, font is null ? call : again => again.SetIn(font, call));
+    }
 
     /// <summary>The entry of the file at this place among all its entries, or null.</summary>
     internal PdfFormField? EntryAt(int place) => (uint)place < (uint)_entries.Count ? _entries[place] : null;
@@ -704,11 +904,7 @@ public sealed partial class PdfForm
     /// <summary>Every field entry of the file, in its order.</summary>
     internal IReadOnlyList<PdfFormField> Entries => _entries;
 
-    /// <summary>
-    /// The fields of the form. Entries of the file that have one name and one type are one field here, as they are
-    /// to a viewer: see <see cref="PdfFormField.SetValue"/>. A field that was only on pages that have been removed
-    /// (<see cref="PdfDocument.RemovePage"/>) is not among them: it is not saved either.
-    /// </summary>
+    /// <summary>What <see cref="PdfForm.Fields"/> gives.</summary>
     public IReadOnlyList<PdfFormField> Fields
     {
         get
@@ -719,30 +915,14 @@ public sealed partial class PdfForm
         }
     }
 
-    /// <summary>
-    /// Looks a field up by its full name and returns null when the form has no such field, where the indexer throws.
-    /// </summary>
-    /// <param name="name">The name of the field, with the names of its parents before it and dots between them:
-    /// "address.city". Upper and lower case differ.</param>
-    /// <example>
-    /// <code>
-    /// // using NuxPdf;
-    /// var pdf = PdfDocument.Open("form.pdf");
-    /// // Form is null when the file has no form.
-    /// if (pdf.Form?.FindField("name") is { } field) field.SetValue("Ada Lovelace");
-    /// pdf.Save("filled.pdf");
-    /// </code>
-    /// </example>
+    /// <summary>What <see cref="PdfForm.FindField"/> gives.</summary>
     public PdfFormField? FindField(string name)
     {
         FreshNames(name);
         return name is not null && _named.TryGetValue(name, out var field) ? field : null;
     }
 
-    /// <summary>Gets a field by its fully qualified name (parent and child names joined with dots).</summary>
-    public PdfFormField this[string name] => FindField(name) ?? throw NoSuchField(name);
-
-    private KeyNotFoundException NoSuchField(string name)
+    internal KeyNotFoundException NoSuchField(string name)
     {
         string? has = Fields.Count == 0 ? "It has no fields." : "Its fields are: " + string.Join(", ", Fields.Take(10).Select(f => $"'{Cut(f.Name)}'"))
             + (Fields.Count > 10 ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $", and {Fields.Count - 10} more") : "") + ".";
@@ -756,46 +936,7 @@ public sealed partial class PdfForm
     /// <summary>True once <see cref="Flatten"/> has run: a field kept from before can no longer be set.</summary>
     internal bool Flattened { get; private set; }
 
-    /// <summary>
-    /// Turns every field into ordinary page content and removes the form, so the values can no longer
-    /// be edited and look the same in every viewer.
-    /// </summary>
-    /// <remarks>
-    /// A field that has an appearance is drawn with it, whoever made it and whatever the file says of its age
-    /// (<c>/NeedAppearances</c>). A text field, drop-down or list that has a value and no appearance, as after
-    /// <see cref="PdfFormField.SetValue"/> could not draw one, is drawn here: in its own font where that font is
-    /// certain to show every character, and else, where that font is of a family of text that NuxPdf knows, in the
-    /// built-in font for that family (Arimo, Tinos or Cousine, bold or italic as the font's name or description
-    /// says), which is embedded once for the document. A field in any other font is refused, as below.
-    /// A field that is turned by quarter turns (<c>/MK /R</c>) is drawn turned, one with a box for each character
-    /// with each in the middle of its box, and lines that begin or end with spaces as they are wrapped.
-    /// <see cref="PdfFormField.SetValue"/> draws them so too.
-    /// The form is removed whole, with an XFA form that is beside the fields (<c>/XFA</c>): the pages show the values the
-    /// fields have. The fields leave the document with their values, whatever refers to them, so the value of a password
-    /// field or a hidden one is not saved, unless something else in the file has it as the same object, by an entry
-    /// of the format or in a part of the file that is not looked into so closely. What is drawn stays in the page as it is drawn: of a value that is
-    /// cut off at the edge of its field (<see cref="PdfWarningKind.FieldValueCut"/>), the rest can still be read out of the file.
-    /// In a tagged file the drawing of a field takes the place of the field in its tag.
-    /// </remarks>
-    /// <exception cref="PdfNotSupportedException">
-    /// A field has a value and no appearance, and NuxPdf cannot draw it so that it is certain to come out right.
-    /// The message names such fields, ten at most, and says why. Or the appearance of a widget would be placed on its
-    /// page with a number beyond 2,147,483,647 either way. Or pages list the same fields and annotations over and over, more than
-    /// a million times. Or the file has its form only as an XFA form
-    /// (<c>/XFA</c>), so that what was filled in would be lost. Nothing has been changed.
-    /// </exception>
-    /// <exception cref="PdfFormatException">
-    /// The document was opened with <see cref="PdfOpenOptions.Strict"/>, and what a field would be drawn by has a
-    /// fault that is read only now, as for <see cref="PdfFormField.SetValue"/>; or what a page that has annotations
-    /// names as its content (<c>/Contents</c>) is not a stream or an array of streams, which is looked at
-    /// here because the fields are drawn onto their pages; or something else that a save of the document needs is
-    /// damaged, as all of it is searched for the fields. Or, with Strict or without, the values to be drawn are stored as streams
-    /// that unpack to more together than <see cref="PdfOpenOptions.MaxDecodedSize"/> allows. Nothing has been changed.
-    /// </exception>
-    /// <exception cref="InvalidOperationException">
-    /// A field is to be drawn in a built-in font, and the assembly NuxPdf.Fonts, which holds the built-in fonts, is
-    /// not deployed with the program. Nothing has been changed.
-    /// </exception>
+    /// <summary>What <see cref="PdfForm.Flatten"/> does.</summary>
     public void Flatten()
     {
         using var turn = TakeTurn();
@@ -984,6 +1125,7 @@ public sealed partial class PdfForm
         Flattened = true;
         // No field is left for a viewer to draw.
         _doc.ValuesNotDrawn.Clear(_doc.Log);
+        _doc.MayShowEmpty.Clear(_doc.Log);
         // No field is left that a person could type in.
         foreach (var one in _standIns.Values) one.Binding.ForTyping = false;
         _doc.RemoveForm();
@@ -1044,10 +1186,10 @@ public sealed partial class PdfForm
 /// </summary>
 public sealed class PdfFormField
 {
-    private readonly PdfForm _form;
+    private readonly FormAsRead _form;
     private PdfDictionary _dict;
 
-    internal PdfFormField(PdfForm form, PdfDictionary dict, string name) { _form = form; _dict = dict; Name = name; }
+    internal PdfFormField(FormAsRead form, PdfDictionary dict, string name) { _form = form; _dict = dict; Name = name; }
 
     /// <summary>Where the entry is among all the field entries of the file, in the order they are read: the same each time the file is opened.</summary>
     internal int Place { get; set; }
@@ -1107,6 +1249,9 @@ public sealed class PdfFormField
     /// <summary>True when the field, or another entry of the file with its name, is read-only: setting it sets them all.</summary>
     internal bool AnyEntryIsReadOnly => Entries().Any(entry => entry.IsReadOnly);
 
+    /// <summary>Sets the field once more by a call that is repeated: see <see cref="FormAsRead.Filled"/>.</summary>
+    internal void SetIn(PdfFontFamily font, Action<PdfFormField> call) => _form.WithFont(font, () => call(this));
+
     /// <summary>The entries of the file that are this field: itself, and the others of its name and type.</summary>
     internal IEnumerable<PdfFormField> Entries() => _doubles is null ? [this] : _doubles.Where(entry => !_form.Went(entry._dict)).Prepend(this);
 
@@ -1138,8 +1283,8 @@ public sealed class PdfFormField
     /// field, its parents or the form. A field can stand in several places, each with a font, a size and a colour of its
     /// own. What a widget has under the key that is no text, or sets no font, says nothing.
     /// </summary>
-    private PdfString? AppearanceOf(PdfDictionary? widget) => (widget is not null && PdfForm.OwnAppearance(widget) is PdfString own && _form.SetsAFont(own) ? own : null)
-        ?? Line().Select(PdfForm.OwnAppearance).FirstOrDefault(v => v is not null) as PdfString ?? _form.Dictionary.Get("DA") as PdfString;
+    private PdfString? AppearanceOf(PdfDictionary? widget) => (widget is not null && FormAsRead.OwnAppearance(widget) is PdfString own && _form.SetsAFont(own) ? own : null)
+        ?? Line().Select(FormAsRead.OwnAppearance).FirstOrDefault(v => v is not null) as PdfString ?? _form.Dictionary.Get("DA") as PdfString;
 
     /// <summary>The alignment of the text of a place of the field, from where its default appearance comes too.</summary>
     private int QuaddingOf(PdfDictionary widget) => QuaddingGiven(widget) ?? 0;
@@ -1343,7 +1488,7 @@ public sealed class PdfFormField
     /// Whether the name of a drawing of a button is that of an "on" state. One of more than 1,000 characters is none: the PDF
     /// specification allows a name 127 bytes, and it would be written with every box that has the state.
     /// </summary>
-    internal static bool IsState(string name) => name != "Off" && name.Length <= PdfForm.LongestState;
+    internal static bool IsState(string name) => name != "Off" && name.Length <= FormAsRead.LongestState;
 
     /// <summary>The first "on" state that widgets have a drawing for, and whether one of them has a drawing for the state given. All are read.</summary>
     private static (string? First, bool Has) StateOf(IEnumerable<PdfDictionary> widgets, string? state)
@@ -1369,7 +1514,7 @@ public sealed class PdfFormField
     {
         why = null;
         IsCut = false;
-        var existing = PdfForm.NormalAppearance(widget);
+        var existing = FormAsRead.NormalAppearance(widget);
         bool usable = existing?.Value is PdfStream;
         if (Type is PdfFieldType.CheckBox or PdfFieldType.RadioGroup)
         {
@@ -1435,6 +1580,8 @@ public sealed class PdfFormField
     /// <summary>Draws a field that Plan found is drawn in a built-in font.</summary>
     internal PdfRef? DrawInBuiltIn(PdfDictionary widget, out string? why, ref Choice? read) => WriteAppearance(widget, out why, ref read, builtIn: true);
 
+    /// <summary>The name of a font of the program that SetValue did not use, because it may not be embedded in a document that is edited.</summary>
+    private string? _mayNotBeEdited;
     // Whether the last drawing in the field's own font gave up for a reason that lies in that font or its characters,
     // and that reason: where a built-in font does not stand in for it either, the field is refused for it, as before.
     private bool _fontStands;
@@ -1475,8 +1622,8 @@ public sealed class PdfFormField
     /// A value that the field's font cannot write for certain, such as a Polish or Greek name in most forms, is drawn in
     /// the built-in font most like it, which is embedded in the file; the default appearance names that font until the
     /// field is set to a value its own font can write. At a size the field sets itself such a value is drawn smaller
-    /// where it needs more room than the field has, but not below 4 points. A value that cannot be drawn at all, as with a
-    /// character that no built-in font has, is stored and left to the viewer, and <see cref="PdfDocument.Warnings"/> says
+    /// where it needs more room than the field has, but not below 4 points. A font of the program comes before the built-in one: see <see cref="PdfForm.Font"/>. A value that cannot be drawn at all, as with a
+    /// character that no such font has, is stored and left to the viewer, and <see cref="PdfDocument.Warnings"/> says
     /// so until the field is set to a value that can be drawn: see <see cref="PdfWarningKind.FieldNotDrawn"/>.
     /// </para>
     /// <para>
@@ -1510,6 +1657,7 @@ public sealed class PdfFormField
     /// Strict the fault is added to <see cref="PdfDocument.Warnings"/>, and the message says how the field is treated.
     /// </exception>
     /// <exception cref="ArgumentException">A radio group or check box has no state of that name.</exception>
+    /// <exception cref="IOException"><see cref="PdfForm.Font"/> comes from a <see cref="PdfFontCollection"/>, is read only now, and its file cannot be read any more. Nothing has been changed.</exception>
     /// <exception cref="InvalidOperationException">
     /// The field is a push button, a signature or of a type not known. Or it is no longer part of the document: its form has
     /// been flattened, or every page it was on has been removed. Nothing has been changed.
@@ -1543,11 +1691,12 @@ public sealed class PdfFormField
     /// Has a text field or a drop-down that is being made show a value. <paramref name="only"/> are the places that are new, where
     /// the others show the value already: drawing them all for each new one would cost the square of their number.
     /// </summary>
-    internal void Show(string value, IReadOnlyCollection<PdfDictionary>? only)
+    internal void Show(string value, IReadOnlyCollection<PdfDictionary>? only, PdfFontFamily font)
     {
+        _form.FontOfStyle = font;
         _form.Shares = new FieldShares(_form.Entries.Count, setting: true);
         try { SetTextValue(value, only); }
-        finally { _form.Shares = null; }
+        finally { (_form.Shares, _form.FontOfStyle) = (null, null); }
     }
 
     /// <summary>Sets the value of a text field, a drop-down or a list, in every entry and every place it has, or draws it in some places alone.</summary>
@@ -1572,6 +1721,9 @@ public sealed class PdfFormField
                     if (w.GetDict("MK")?.GetArray(color) is { Count: 1 or 3 or 4 } parts) for (int i = 0; i < parts.Count; i++) parts.Number(i);
             }
         }
+        // A font of the program may be read only when it is first asked for, and its file may have gone by then: that is found out here too.
+        if (_form.HasFont || _form.FontOfStyle is not null)
+            foreach (var (entry, w) in places) entry.ReadFontsOfTheProgram(w, value);
         string? whyNot = WhyNotAllowed(value, options);
         HashSet<PdfDictionary>? wereLeft = null;
         bool asked = only is null && _form.CameWithTheRequest;
@@ -1590,6 +1742,8 @@ public sealed class PdfFormField
         // What an entry shows is read once for all its widgets: its value is set, and drawing changes none of it.
         (PdfFormField? Entry, Choice? Read) read = default;
         bool cut = only is not null && _form.IsCutNow(this);
+        // Adobe Reader was seen to leave out a field of several lines with one Thai letter in it. The digits and the sign of the currency were not tried.
+        bool thai = value.AsSpan().ContainsAnyInRange('\u0E01', '\u0E3A') || value.AsSpan().ContainsAnyInRange('\u0E40', '\u0E4E'), empties = only is not null && _form.MayShowEmptyNow(this);
         foreach (var (entry, w) in places)
         {
             if (!ReferenceEquals(read.Entry, entry)) read = (entry, Type == PdfFieldType.Choice ? entry.ReadChoice(options) : null);
@@ -1609,11 +1763,13 @@ public sealed class PdfFormField
             if (ap is not null) w["AP"] = new PdfDictionary { ["N"] = ap }; else w.Remove("AP");
             _form.LeaveToTheViewer(w, left);
             if (asked) _form.WasSet(w, left is null, wereLeft?.Contains(w) == true);
-            cut |= ap is not null && entry.IsCut && !PdfForm.Hidden(w);
+            cut |= ap is not null && entry.IsCut && !FormAsRead.Hidden(w);
+            empties |= thai && ap is not null && entry.HasSeveralLines && !FormAsRead.Hidden(w);
         }
         _form.AskNoLonger();
         _form.Shown(this, cut);
         _form.Allowed(this, whyNot);
+        _form.MayShowEmpty(this, empties);
     }
 
     /// <summary>
@@ -1759,6 +1915,58 @@ public sealed class PdfFormField
         }
     }
 
+    /// <summary>What a place of the field says of its text, and how the letters look that other fonts may draw there, or null where none may.</summary>
+    private (TextState State, string Family, bool Bold, bool Italic)? StyleOfPlace(PdfDictionary widget, bool read) =>
+        AppearanceOf(widget) is { Bytes.Length: <= 1000 } da && _form.Once(da, () => TextStateOf(da, out _)) is { Size: 0 or >= 0.01 } state
+            && StyleOfLetters(FontInForm(state.Key), state.Key, read, orComposite: true) is var (family, bold, italic) ? (state, family, bold, italic) : null;
+
+    /// <summary>
+    /// Has the fonts of the program read that may draw a value in a place of the field, which throws where one cannot be read any more. They are not read for a text that the field's
+    /// own font is certain to show; a drop-down and a list may show other text than the value.
+    /// </summary>
+    private void ReadFontsOfTheProgram(PdfDictionary widget, string value)
+    {
+        if (value.Length == 0 && !IsList) return;
+        // A line end is drawn as a space, and a soft hyphen as a hyphen.
+        if (Type == PdfFieldType.Text && FontOf(widget, out _) is { } own && (value + " -").EnumerateRunes().All(rune => rune.Value is '\n' or '\r' || own.Shows(rune.Value))) return;
+        if (StyleOfPlace(widget, read: true) is var (_, _, bold, italic)) _form.FontsOfTheProgram(bold, italic);
+    }
+
+    /// <summary>
+    /// The fonts that are tried one after the other for a value that the field's own font cannot write: those of the program, each by itself; the built-in one
+    /// (null); and all of them together, each for the characters that no font before it has. Only the built-in one where the program gave none, or where the field's font may show
+    /// other things than letters.
+    /// </summary>
+    private List<FieldFont?> FontsToTry(PdfDictionary widget, bool read, bool setting)
+    {
+        List<FieldFont?> all = [null];
+        _mayNotBeEdited = null;
+        if (!_form.HasFont && _form.FontOfStyle is null) return all;
+        if (StyleOfPlace(widget, read) is not var (state, family, bold, italic)) return all;
+        var own = _form.FontsOfTheProgram(bold, italic).ToList();
+        if (setting)
+        {
+            _mayNotBeEdited = own.Find(face => face is Fonts.TrueTypeFontFace { MayBeEdited: false })?.Name;
+            own.RemoveAll(face => face is Fonts.TrueTypeFontFace { MayBeEdited: false });
+        }
+        // The built-in font by the same name it has where the program gave none.
+        var last = PdfFontFamily.BuiltInOrNull(family, _form.LoadFamily)?.Get(bold, italic).Loaded;
+        own.RemoveAll(face => ReferenceEquals(face, last));
+        if (own.Count == 0) return all;
+        all.InsertRange(0, own.Select(face => InOrder([face])));
+        all.Add(InOrder(last is null ? [.. own] : [.. own, last]));
+        return all;
+
+        FieldFont InOrder(PdfFontFace[] faces)
+        {
+            var fonts = new FontsInOrder(faces);
+            return new FieldFont(fonts.Name, state, fonts, null, new DrawnInOrder(fonts, face => _form.Bound(face, setting)), Colours(state))
+            {
+                Last = last is null ? null : (last, FormAsRead.KeyOfBuiltIn(family, bold, italic)),
+            };
+        }
+    }
+
     /// <summary>A number of an appearance that is beyond what a reader of PDF has to read, or that is not a number.</summary>
     private sealed class NumberBeyondTheLimit : Exception;
 
@@ -1768,10 +1976,13 @@ public sealed class PdfFormField
     private const int LongestDrawn = 1_000_000, MostRows = 10_000;
     private static readonly string TooOften = PdfWarningLog.Say($"its text is long and shown in so many places that they come to more than {DrawnTexts.MostAgain:N0} characters, and {DrawnTexts.MoreForEachEntry:N0} for each field");
 
+    /// <summary>Whether it is a text field that shows several lines. A password is not drawn, however the field is marked.</summary>
+    private bool HasSeveralLines => Type == PdfFieldType.Text && (Flags & (1 << 12 | 1 << 13)) == 1 << 12;
+
     private PdfRef? WriteAppearanceOf(PdfDictionary widget, out string? why, bool bare, ref Choice? read, bool builtIn, bool takeOver, bool setting)
     {
         const int Multiline = 1 << 12, Password = 1 << 13, FileSelect = 1 << 20, Comb = 1 << 24;
-        bool text = Type == PdfFieldType.Text, multiline = text && (Flags & Multiline) != 0, list = IsList;
+        bool text = Type == PdfFieldType.Text, multiline = HasSeveralLines, list = IsList;
         why = "its widget has no rectangle";
         if (widget.GetArray("Rect") is not { Count: >= 4 } rect) return null;
         double w = Math.Abs(rect.Number(2) - rect.Number(0)), h = Math.Abs(rect.Number(3) - rect.Number(1));
@@ -1802,25 +2013,35 @@ public sealed class PdfFormField
             // It is laid out upright, in a box as wide as the side its lines run along, and the appearance is turned.
             if (turned != 180) { (w, h) = (h, w); sb = Background(widget, w, h, out border); }
         }
+        // Which of the fonts of the program draws the field is found again for the drawing, as it was in Plan.
+        bool draws = builtIn;
+        if (builtIn && _form.HasFont) (builtIn, takeOver) = (false, true);
         var chosen = builtIn ? BuiltInFont(widget, out why) : FontOf(widget, out why);
         _fontStands = chosen is null && !builtIn;
         FieldFont f = chosen!;
         // Where the field's own font is what stands in the way, Flatten and SetValue go on in the same pass with a built-in
         // font, and the field is refused for that reason where no built-in font stands in for it either. SetValue first
         // tries the font the form has under the name, where the field has one of that name in resources of its own.
-        bool ofForm = setting;
+        bool ofForm = setting, wasRead = false;
+        List<FieldFont?>? others = null;
+        int tried = 0;
         bool TakeOver(ref string? reason)
         {
-            if (!(takeOver || setting) || !_fontStands || f?.BuiltIn is not null) return false;
+            if (!(takeOver || setting) || !_fontStands) return false;
             _ownWhy ??= reason;
             if (ofForm)
             {
                 ofForm = false;
                 if (FontOf(widget, out _, ofForm: true) is { } other && other.Face != f?.Face) { f = other; return true; }
             }
-            if ((setting ? StandInFont(widget, f is not null, out reason) : BuiltInFont(widget, out reason)) is not { } stand) return false;
-            f = stand;
-            return true;
+            if (others is null) (wasRead, others) = (f is not null, FontsToTry(widget, f is not null, setting));
+            while (tried < others.Count)
+                if ((others[tried++] ?? (setting ? StandInFont(widget, wasRead, out reason) : BuiltInFont(widget, out reason))) is { } stand)
+                {
+                    f = stand;
+                    return true;
+                }
+            return false;
         }
         if (chosen is null && !TakeOver(ref why)) return null;
         // Every character that is drawn needs a code in the font. The lines of a field of several lines are laid out as
@@ -1832,7 +2053,7 @@ public sealed class PdfFormField
         {
             // Drawn in a built-in font only after Plan found the same text certain in the same font.
             if (builtIn) { reason = null; return true; }
-            if (f.BuiltIn is not null) return (reason = BuiltInCertain(f, drawn, multiline)) is null;
+            if (f.BuiltIn is not null) return (reason = BuiltInCertain(f, drawn, multiline, comb: boxes is not null)) is null;
             // On one line too, what shows nothing needs no code, such as the marks of direction around a copied phone number:
             // but for those that are refused, and for three that were always asked for.
             reason = drawn.EnumerateRunes().Where(rune => rune.Value != '\n' && (!multiline ? (IsPassedOver(rune) ? -1 : rune.Value) : rune.Value == Layout.LineBreaks.SoftHyphen ? '-' : f.Face.Steered(rune.Value)) is int drawnAs && drawnAs >= 0 && !f.Shows(drawnAs))
@@ -1887,6 +2108,10 @@ public sealed class PdfFormField
         }
 
         double textEnd = EndOfText(widget, w, h), width = Math.Max(1, textEnd - 4), size = f.Text.Size;
+        // Thai and Lao have marks on two levels above a letter and one beneath it, up to 1.1 of the size: their lines stand further apart, and one line is smaller
+        // where the size is left to NuxPdf. (The rows of a list stay as they are.)
+        bool tall = !list && f.BuiltIn is not null && shown.AsSpan().ContainsAnyInRange('\u0E31', '\u0ECE') && shown.EnumerateRunes().Any(rune => PdfDocument.IsThaiOrLaoMark(rune.Value) || rune.Value is 0xE33 or 0xEB3);
+        double apart = tall ? 1.45 : 1.15, onTop = tall ? 1.1 : 0.9;
         // The lines of a field of several lines: wrapped at the field's width by the widths of its own font, and a
         // line break in the value starts a new line.
         List<string> Wrapped()
@@ -1901,9 +2126,10 @@ public sealed class PdfFormField
             // and as high as the field allows in one line, 12 at most; and smaller where it takes that for all of it
             // to show, as a viewer makes it. A line of 4 points needs a field 6 points high.
             size = list ? 12 : multiline ? 11 : h < 6 ? 0 : Math.Clamp(h - 4, 4, 12);
-            if (multiline) while (size >= 4 && Wrapped().Count * size * 1.15 > h - 4) size -= 0.5;
+            if (multiline) while (size >= 4 && Wrapped().Count * size * apart > h - 4) size -= 0.5;
             else if (places is not null) size = Math.Min(size, Math.Floor(places.LargestSize(shown, f.Face, w, over: false) * 100) / 100);
             else if (!list && new PdfFont(f.Face, 1).MeasureWidth(shown) is var unit && unit * size > width) size = Math.Floor(width / unit * 100) / 100;
+            if (tall && !multiline) size = Math.Min(size, Math.Floor((h / 2 - 1) / 0.82 * 100) / 100);
             if (size < 4) { why = "its text does not fit in the field at 4 points, the smallest size for a field that has none of its own"; return null; }
         }
         else if (f.BuiltIn is not null && !list)
@@ -1918,7 +2144,7 @@ public sealed class PdfFormField
         // by halving: a field can ask for any size, and each try wraps the text.
         double LargestSize(double own)
         {
-            bool Fits(double at) { size = at; return Wrapped().Count * at * 1.15 <= h - 4; }
+            bool Fits(double at) { size = at; return Wrapped().Count * at * apart <= h - 4; }
             double small = 4, large = own;
             if (own <= 4 || Fits(own)) small = own;
             else if (Fits(4)) for (int i = 0; i < 12; i++) if ((small + large) / 2 is var middle && Fits(middle)) small = middle; else large = middle;
@@ -1928,7 +2154,7 @@ public sealed class PdfFormField
         // At a size the field sets itself a character may stand over the lines of its box, as a W beside an I does, but
         // not in the character beside it or over the edge of the field. (Room for the rounding of the widths.)
         if (places is not null && size > places.LargestSize(shown, f.Face, w, over: true) + 0.001) { why = "its characters are too wide for its boxes at the size of its text"; return null; }
-        double leading = size * 1.15;
+        double leading = size * apart;
 
         var rows = new List<(int Option, double Top, string Text)>();
         if (list)
@@ -1955,13 +2181,13 @@ public sealed class PdfFormField
             for (int i = start; i < end && may; i++) if (options[i].Display.Length > TextsOnce.Long) may = MayDraw(options[i].Display, options[i].Display.Length);
             if (!may) { why = TooOften; return null; }
             for (int i = start; i < end; i++) rows.Add((i, h - 2 - (i - start) * leading, LineEnds(options[i].Display, ' ')));
-            string Drawn() => string.Concat(rows.Select(row => Drawable(row.Text)));
+            string Drawn() => string.Join('\n', rows.Select(row => Drawable(row.Text)));
             while (!Certain(Drawn(), out why)) if (!TakeOver(ref why)) return null;
         }
         // Wrapping keeps the spaces a line of the value begins with, and drops those where a line is broken or ends,
         // which count where text is not placed from the left.
         // Flatten draws a field in a built-in font once no field is refused, so that a refusal costs no drawing.
-        if (takeOver && f.BuiltIn is not null) return _form.InBuiltIn;
+        if (takeOver && !draws && f.BuiltIn is not null) return _form.InBuiltIn;
 
         // A character of a comb may take the whole width of its box, up to the edge of the field.
         double edge = places is null ? 1 : 0;
@@ -1974,7 +2200,7 @@ public sealed class PdfFormField
             const double Apart = 0.5, Tail = 0.22, Accent = 0.22;
             double block = lines.Count * leading;
             if (border > 1 && (list || multiline)) top = Math.Clamp((h - block) / 2, 2, border + 1);
-            double first = multiline ? h - top - size * 0.9 : baseline, last = multiline ? first - (lines.Count - 1) * leading : baseline;
+            double first = multiline ? h - top - size * onTop : baseline, last = multiline ? first - (lines.Count - 1) * leading : baseline;
             // The row of a chosen option is coloured from one side to the other.
             double above = list ? top : h - first - size * (Math.Max(f.Face.CapHeight, 0.72) + (lines.TrueForAll(line => Ascii.IsValid(line)) ? 0 : Accent)) - Apart;
             double below = list ? h - top - block : last - size * Tail - Apart;
@@ -2015,7 +2241,7 @@ public sealed class PdfFormField
                 int stands = list && right ? QuaddingGiven(widget) ?? 2 : quadding;
                 // What has no room is cut where the text ends: at the left where it begins at the right. A drop-down has its arrow there.
                 double x = right ? Math.Min(textEnd - 2, stands switch { 1 => (w + wide) / 2, 2 => textEnd - beside, _ => beside + wide }) - wide : StartOfLine(stands, w, textEnd, beside, wide);
-                ShowText(sb, f, AsSeen(line, right ? 1 : 0), x, y);
+                if (!ShowMarks(sb, f, size, line, right ? 1 : 0, x, y)) ShowText(sb, f, AsSeen(line, right ? 1 : 0), x, y);
                 end = right ? textEnd - x : x + wide;
             }
             else end = ShowLine(sb, f, size, quadding, w, textEnd, beside, line, y);
@@ -2025,7 +2251,7 @@ public sealed class PdfFormField
         if (list) for (int i = 0; i < rows.Count; i++) Show(lines[i], rows[i].Top + 2 - top - size * 0.9, choice!.Picked.Contains(rows[i].Option));
         else if (multiline)
         {
-            double y = h - top - size * 0.9;
+            double y = h - top - size * onTop;
             foreach (string line in lines) { Show(line, y); y -= leading; }
         }
         else
@@ -2046,9 +2272,11 @@ public sealed class PdfFormField
             }
         }
         sb.Append("ET Q EMC");
-        if (setting && f.Key is { } key)
+        var (resources, named) = f.BuiltIn is DrawnInOrder drawnIn ? _form.ResourcesOf(drawnIn, setting, f.Last) : (f.Resources, f.Key);
+        if (f.Face is FontsInOrder) _form.CheckMarks(this, f.Face, lines);
+        if (setting && named is { } key)
             _standsIn = (key, new PdfString(Encoding.Latin1.GetBytes(f.Colour + "/" + key + " " + Num(f.Text.Size <= 0 ? 0 : size) + " Tf")));
-        return Finish(sb, w, h, WithArrow(f.Resources, widget), turned);
+        return Finish(sb, w, h, WithArrow(resources, widget), turned);
     }
 
     /// <summary>
@@ -2211,11 +2439,19 @@ public sealed class PdfFormField
     /// </summary>
     private sealed record FieldFont(string Name, TextState Text, PdfFontFace Face, PdfObject? Resources, FontBinding? BuiltIn = null, string Colour = "", string? Key = null)
     {
+        /// <summary>Among fonts of the program: the built-in one that comes last, and its name in the form's resources.</summary>
+        public (PdfFontFace Face, string Key)? Last { get; init; }
+
         /// <summary>Whether a character, as it is drawn, has a code in the font for certain; one that is not drawn has.</summary>
         public bool Shows(int drawn) => BuiltIn is null ? ((FieldFace)Face).Shows(drawn) : Face.Printable(drawn) is var printed && (printed < 0 || Face.Has(printed));
 
         /// <summary>The operators that set the font, the size and the colour.</summary>
-        public string Operators(double size) => BuiltIn is null ? Text.Operators(size) : Colour + "/NuxF " + Num(size) + " Tf";
+        public string Operators(double size)
+        {
+            if (BuiltIn is not DrawnInOrder own) return BuiltIn is null ? Text.Operators(size) : Colour + "/NuxF " + Num(size) + " Tf";
+            own.Start(Num(size));
+            return Colour.TrimEnd();
+        }
     }
 
     /// <summary>
@@ -2268,20 +2504,30 @@ public sealed class PdfFormField
         // The default appearance has been read, and is one font, a size and a colour: else the font was not the reason.
         why = _ownWhy;
         if (AppearanceOf(widget) is not { Bytes.Length: <= 1000 } da || _form.Once(da, () => TextStateOf(da, out _)) is not { Size: 0 or >= 0.01 } state) return null;
-        var font = Line().Append(_form.Dictionary).Select(d => d.GetDict("DR")?.GetDict("Font")?.GetDict(state.Key)).FirstOrDefault(found => found is not null);
-        if (TextFontOf(font, state.Key) is not var (family, bold, italic))
-        {
-            if (!read && (font is not null || SymbolNames.Any(name => state.Key.Contains(name, StringComparison.OrdinalIgnoreCase)))) return null;
-            var descriptor = font?.GetDict("FontDescriptor");
-            int flags = descriptor?.GetInt("Flags") ?? 0;
-            string named = font?.GetName("BaseFont") ?? state.Key;
-            bool Says(string word) => named.Contains(word, StringComparison.OrdinalIgnoreCase);
-            (family, bold, italic) = ((flags & 1) != 0 ? "Cousine" : (flags & 2) != 0 ? "Tinos" : "Arimo", (descriptor?.GetInt("FontWeight") ?? 0) >= 600 || Says("bold"), (flags & 64) != 0 || Says("italic") || Says("oblique"));
-        }
+        if (StyleOfLetters(FontInForm(state.Key), state.Key, read, orComposite: false) is not var (family, bold, italic)) return null;
         if (_form.StandIn(family, bold, italic) is var (key, face, binding, resources))
             return new FieldFont(face.FamilyName, state, face, resources, binding, Colours(state), key);
         why = MissingFonts;
         return null;
+    }
+
+    /// <summary>The font that a field, or else the form, has under a name.</summary>
+    private PdfDictionary? FontInForm(string key) => Line().Append(_form.Dictionary).Select(d => d.GetDict("DR")?.GetDict("Font")?.GetDict(key)).FirstOrDefault(found => found is not null);
+
+    /// <summary>
+    /// The built-in family most like a font of the form that shows letters, bold and italic as that is, or null for one that may show other things. With <paramref name="orComposite"/>
+    /// also a composite font, as forms from East Asia have, unless its name is one of symbols.
+    /// </summary>
+    private static (string Family, bool Bold, bool Italic)? StyleOfLetters(PdfDictionary? font, string key, bool read, bool orComposite)
+    {
+        if (TextFontOf(font, key) is { } known) return known;
+        string named = font?.GetName("BaseFont") ?? key;
+        bool Says(string word) => named.Contains(word, StringComparison.OrdinalIgnoreCase);
+        bool composite = orComposite && font?.GetName("Subtype") == "Type0";
+        if (!read && (font is not null && !composite || SymbolNames.Any(Says))) return null;
+        var descriptor = font?.GetDict("FontDescriptor") ?? (composite ? font!.GetArray("DescendantFonts") is { Count: > 0 } under ? (under[0] as PdfDictionary)?.GetDict("FontDescriptor") : null : null);
+        int flags = descriptor?.GetInt("Flags") ?? 0;
+        return ((flags & 1) != 0 ? "Cousine" : (flags & 2) != 0 ? "Tinos" : "Arimo", (descriptor?.GetInt("FontWeight") ?? 0) >= 600 || Says("bold"), (flags & 64) != 0 || Says("italic") || Says("oblique"));
     }
 
     // Acrobat's names for its two symbol fonts, and what the names of others have in common.
@@ -2294,6 +2540,8 @@ public sealed class PdfFormField
         + (why == MissingFonts ? "Deploy NuxPdf.Fonts.dll with the program, next to NuxPdf.dll: it is installed with the NuxPdf package."
             // Elsewhere a mark is joined with its letter already, where one character is both.
             : (Flags & 1 << 24) != 0 && why!.Contains(MarkText, StringComparison.Ordinal) ? $"Normalizing the text ({nameof(String)}.{nameof(string.Normalize)}()) may join each mark with its letter into one character that can be drawn."
+            : _mayNotBeEdited is { } font ? $"The font {font} was not used: it says that it may not be embedded in a document that is edited (fsType in its table OS/2). {nameof(PdfForm.Flatten)} can draw the value in it."
+            : why!.Contains(HasNoCharacter, StringComparison.Ordinal) || why.Contains(HasTheCharacter, StringComparison.Ordinal) ? $"To have it drawn, give the form a font that has its characters ({nameof(PdfForm)}.{nameof(PdfForm.Font)}) before you set the value."
             : $"To be sure of what is seen, set a value that can be drawn, or draw the text on the page in a font that has its characters ({nameof(PdfGraphics)}.{nameof(PdfGraphics.DrawString)}).");
 
     /// <summary>
@@ -2387,29 +2635,40 @@ public sealed class PdfFormField
     /// that is not drawn does: a control character, which the own font would not draw either; a byte order mark on one
     /// line, which the own font refuses there too and drops where lines are laid out; U+FFFD, which is what is read
     /// where the file has half of a surrogate pair or bytes that are no character, so that what the text says is not
-    /// known; or a character the font has no glyph for. A text of which nothing would be drawn is refused for what the
+    /// known; or a character the font has no glyph for. Marks are drawn where the font has a place for them at their letter, and those of Thai and Lao also where they come without one, but none in a box of its own. A text of which nothing would be drawn is refused for what the
     /// own font gave.
     /// </summary>
-    private string? BuiltInCertain(FieldFont f, string drawn, bool multiline)
+    private string? BuiltInCertain(FieldFont f, string drawn, bool multiline, bool comb)
     {
-        bool printed = false;
+        bool printed = false, own = f.Face is FontsInOrder;
         string? stands = null;
+        int at = 0, letter = 0;    // the Hebrew letter that a point belongs to
+        var letters = comb ? null : LetterWithMarks.In(drawn, f.Face);
         foreach (var rune in drawn.EnumerateRunes())
         {
             int c = rune.Value;
+            bool placed = LetterWithMarks.ArePlacedAt(letters, at);
+            at += rune.Utf16SequenceLength;
             // No mark and no letter that joins comes before U+0300.
-            if (c >= 0x300 && Unshaped(rune) is { } unshaped) return unshaped;
+            if (c >= 0x300)
+            {
+                if (!comb && c is >= 0x591 and <= 0x5C7 && Layout.LineBreaks.IsMark(rune) && letter > 0) placed = ReferenceEquals(f.Face.For(letter), f.Face.For(c)) && f.Face.Has(c);
+                else if (!Layout.LineBreaks.IsMark(rune)) letter = c is >= 0x5D0 and <= 0x5F2 or >= 0xFB1D and <= 0xFB4F ? c : 0;
+                if (!placed && (comb || !PdfDocument.IsThaiOrLaoMark(c)) && Unshaped(rune) is { } unshaped) return unshaped;
+            }
+            else letter = 0;
             // Every built-in font has the printable characters of ASCII.
-            if (c is >= 0x20 and < 0x7F) { printed = true; continue; }
+            if (c is >= 0x20 and < 0x7F && (!own || f.Face.Has(c))) { printed = true; continue; }
             if (c == '\n' || stands is not null) continue;
-            if (c < 0xA0) stands = $"its text has the control character U+{c:X4}, which NuxPdf does not draw";
+            if (c is < 0x20 or (>= 0x7F and < 0xA0)) stands = $"its text has the control character U+{c:X4}, which NuxPdf does not draw";
             else if (c == 0xFEFF && !multiline) stands = "its text has a byte order mark (U+FEFF), which NuxPdf does not draw on one line";
             else if (c == 0xFFFD) stands = "its text has a character that cannot be read (U+FFFD), such as half of a surrogate pair";
             else
             {
                 printed |= f.Face.Printable(c) >= 0;
                 int drawnAs = !multiline ? c : c == Layout.LineBreaks.SoftHyphen ? '-' : f.Face.Steered(c);
-                if (drawnAs >= 0 && !f.Shows(drawnAs)) stands = $"the built-in font {f.Name} has no character U+{c:X4}";
+                if (drawnAs >= 0 && !f.Shows(drawnAs)) stands = f.Face is FontsInOrder { Count: > 1 } ? $"none of the fonts {f.Name} {HasTheCharacter} U+{c:X4}"
+                    : own ? $"the font {f.Name} {HasNoCharacter} U+{c:X4}" : $"the built-in font {f.Name} {HasNoCharacter} U+{c:X4}";
             }
         }
         return stands ?? (printed ? null : _ownWhy);
@@ -2419,6 +2678,7 @@ public sealed class PdfFormField
     private static bool IsPassedOver(Rune rune) =>
         PdfFontFace.IsNeverShown(rune.Value) && rune.Value is not (0x200B or 0x2060 or 0xFEFF) && Unshaped(rune) is null;
 
+    private const string HasNoCharacter = "has no character", HasTheCharacter = "has the character";
     private const string MarkText = "its text has a mark that is placed on the character before it";
 
     /// <summary>Why a character cannot be drawn one after the other from the left, or null when it can.</summary>
@@ -2720,9 +2980,9 @@ public sealed class PdfFormField
         return own;
     }
 
-    /// <summary>Whether a drawing has something that is of use to a field alone: the arrow of a drop-down, or what <see cref="PdfForm.KeepsBefore"/> reads.</summary>
+    /// <summary>Whether a drawing has something that is of use to a field alone: the arrow of a drop-down, or what <see cref="FormAsRead.KeepsBefore"/> reads.</summary>
     internal static bool HasOfField(PdfStream drawing, bool dropDown) =>
-        drawing.Dictionary.GetDict("Resources") is { } of && (dropDown && ArrowIn(drawing.Dictionary) is not null || PdfForm.ForgetBefore(new PdfDictionary(of)));
+        drawing.Dictionary.GetDict("Resources") is { } of && (dropDown && ArrowIn(drawing.Dictionary) is not null || FormAsRead.ForgetBefore(new PdfDictionary(of)));
 
     /// <summary>The drawing of a field without that, for a page on which there is nothing to choose or to type any more. Many fields can share one.</summary>
     internal static PdfRef WithoutOfField(PdfRef from, bool dropDown, Dictionary<PdfStream, PdfRef> made)
@@ -2732,7 +2992,7 @@ public sealed class PdfFormField
         var dict = new PdfDictionary(drawing.Dictionary);
         var resources = new PdfDictionary(dict.GetDict("Resources")!);
         dict["Resources"] = resources;
-        PdfForm.ForgetBefore(resources);
+        FormAsRead.ForgetBefore(resources);
         PdfRef Same() => made[drawing] = new PdfRef(new PdfStream(dict, drawing.RawData) { Origin = drawing.Origin, OriginNumber = drawing.OriginNumber, Home = drawing.Home });
         if (!dropDown || ArrowIn(dict) is null) return Same();
         string content = Encoding.Latin1.GetString(drawing.Decode());
@@ -2811,6 +3071,8 @@ public sealed class PdfFormField
         const double Digit = 0.62, Missing = 0.04, Beside = 0.06, Accent = 0.12, Tail = 0.12, Underscore = 0.16;
         double capital = f.Face.CapHeight, above = (h - edge - y) / size, below = (y - edge) / size;
         bool right = end > w - edge + Beside * size;
+        // Two marks above one letter of Thai or Lao: the upper one tells one word from another.
+        if (above < 1 && w >= 2 && h >= 2 && line.AsSpan().ContainsAnyInRange('\u0E31', '\u0ECE') && HasTwoAbove(line)) return true;
         // Nobody reads a place that is less than 2 points wide or high.
         if (!right && above >= capital + Accent && below >= Underscore - Missing || w < 2 || h < 2) return false;
         int seen = line.Length;
@@ -2832,12 +3094,21 @@ public sealed class PdfFormField
         return false;
     }
 
+    /// <summary>Whether a tone mark of Thai or Lao stands on another mark.</summary>
+    private static bool HasTwoAbove(string line)
+    {
+        for (int i = 1; i < line.Length; i++)
+            if (line[i] is (>= '\u0E48' and <= '\u0E4C') or (>= '\u0EC8' and <= '\u0ECC') && (line[i - 1] is '\u0E31' or (>= '\u0E34' and <= '\u0E37') or '\u0EB1' or (>= '\u0EB4' and <= '\u0EB7') or '\u0EBB'
+                || i + 1 < line.Length && line[i + 1] is '\u0E33' or '\u0EB3')) return true;
+        return false;
+    }
+
     /// <summary>One line of text with its baseline at <paramref name="y"/>, placed as the field's quadding says, so far from the sides. Gives where it ends.</summary>
     private static double ShowLine(StringBuilder sb, FieldFont f, double size, int quadding, double width, double textEnd, double beside, string line, double y)
     {
         double textWidth = new PdfFont(f.Face, size).MeasureWidth(line);
         double x = StartOfLine(quadding, width, textEnd, beside, textWidth);
-        ShowText(sb, f, line, x, y);
+        if (!ShowMarks(sb, f, size, line, 0, x, y)) ShowText(sb, f, line, x, y);
         return x + textWidth;
     }
 
@@ -2858,6 +3129,18 @@ public sealed class PdfFormField
     // A drop-down has its arrow at the right: there the text ends before it.
     private static double StartOfLine(int quadding, double width, double textEnd, double beside, double textWidth)
         => Math.Max(2, quadding switch { 1 => Math.Min((width - textWidth) / 2, textEnd - textWidth - 2), 2 => textEnd - textWidth - beside, _ => beside });
+
+    /// <summary>A line with letters that have marks, each glyph in its place, or false where it has none. The own font of a form has no places for marks.</summary>
+    private static bool ShowMarks(StringBuilder sb, FieldFont f, double size, string line, int direction, double x, double y)
+    {
+        if (f.BuiltIn is not { } font || !JoinedCharacters.HasMarks(line) || PdfGraphics.PlacedOfLine(line, f.Face, size, direction) is not { } glyphs) return false;
+        // Nothing of it is beyond the numbers a file can have.
+        foreach (var glyph in glyphs) { Num(glyph.X); Num(glyph.Y); Num(glyph.End ?? 0); }
+        sb.Append("1 0 0 1 ").Append(Num(x + glyphs[0].X)).Append(' ').Append(Num(y)).Append(" Tm ");
+        PdfGraphics.WriteGlyphs(sb, glyphs, f.Face, size, font, wordByWord: false);
+        sb.Append(' ');
+        return true;
+    }
 
     /// <summary>A text in one piece that starts at a point.</summary>
     private static void ShowText(StringBuilder sb, FieldFont f, string line, double x, double y)

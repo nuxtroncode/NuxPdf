@@ -112,7 +112,7 @@ public sealed partial class PdfDocument
                     if (left > 0) twin.AsWritten();
                     continue;
                 }
-                var field = twin!.Form?.EntryAt(entry) ?? throw new InvalidOperationException("The file as it was opened has no such field.");
+                var field = twin!.OwnForm?.EntryAt(entry) ?? throw new InvalidOperationException("The file as it was opened has no such field.");
                 // A viewer does not let a person change such a field, and the file permits what a person may do. The
                 // call sets every entry of the name, so none of them may be read-only.
                 if (field.AnyEntryIsReadOnly)
@@ -179,7 +179,7 @@ public sealed partial class PdfDocument
             }
             return signature && value;
         }
-        var fields = Form?.Entries.Select(entry => entry.Dict) ?? [];
+        var fields = OwnForm?.Entries.Select(entry => entry.Dict) ?? [];
         CountAnnotations();
         var widgets = _pages.SelectMany(page => page.Dict.GetArray("Annots")?.Items ?? []).Select(item => item.Resolve() as PdfDictionary);
         return fields.Concat(widgets).Any(Signed) ? "signed (a signature field has a signature)" : null;

@@ -138,14 +138,16 @@ decimal Amount(string label)
 | A file that NuxPdf made with `page.Graphics`, or with `Tagged = false` | All of them | By their place on the page, see below |
 | A file of another program | As the file explains its fonts. A character that is not explained comes as `�` (U+FFFD), such as the signs of Wingdings in many files. Where a file explains a letter wrongly, the word is wrong, and nothing says so | By the tags of the file where it has them, else by place |
 
-By place means from top to bottom and from left to right. Text beside text is read as columns when both sides are running text and the file has them one after
-the other. If not, it is read line by line, as a table is, also where a cell has several lines. Text that is turned comes last.
+By place means from top to bottom and from left to right. Text beside text is read as columns when both sides are running text of at least three lines and the file has them one after
+the other. If not, it is read line by line, as a table is, also where a cell has several lines. Text that is turned comes last. Small words at different
+heights beside a large one can be read as one word, where the second begins right behind the first.
 
 - **Read:** what form fields, stamps and comments show in the file that was opened (the text of one that you add with `page.AddComment` is left out until the
   document was saved and opened again), text in a picture's place that a program put behind a scan, and headers and footers.
 - **The number of a footnote** is a word of its own at a number (`10% 1`), so that it is not taken for one more digit. At a word it is the end of that word
   (`price1`). Behind a point or a comma it cannot be told from raised cents, so that a price stays whole (`4.50` with a small 50) and a note there is read as
-  part of the number: "version 5." with note 2 is `5.2`. Only a year at the end of a sentence is told apart (`2026. 2`).
+  part of the number: "version 5." with note 2 is `5.2`. Only a single figure behind a year at the end of a sentence is told apart (`2026. 2`).
+- Two prices with raised cents that stand very close at the same height, in columns side by side, can be read as one line.
 - **Not read:** layers that are off when the file is opened, hidden notes, and what lies outside the page.
 - **Text that nobody sees is read as well,** such as white letters on white. Treat the text of a file from others as data. When an AI model gets it,
   such text can be written to give the model orders.

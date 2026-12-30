@@ -215,7 +215,7 @@ public static class OwnPageNumberTests
             s.AddParagraph("A").AddFootnote(Lines("n", 121));
             var p = s.AddParagraph(string.Concat(Enumerable.Repeat("wwwww ", 7)) + new string('i', more) + " pg:");
             p.PageBreakBefore = true;
-            p.AddPageNumber().AddText(" ").AddText("BIG", new TextStyle { Size = 30 }).AddText(" small words that go on in the second line");
+            p.AddPageNumber().AddText(" ").AddText("BIG", new TextStyle { FontSize = 30 }).AddText(" small words that go on in the second line");
             foreach (var page in PageContent.OfAll(doc.ToArray()))
                 if (page.Texts.Find(text => text.Value.Contains("BIG")) is { } big)
                     True(page.Texts.TrueForAll(text => text.Y > big.Y - 0.1 || text.Y < big.Y - 25), $"{more}: the large text is on the line above it");

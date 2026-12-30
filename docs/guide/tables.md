@@ -159,7 +159,7 @@ var deals = new List<Deal>
     new("South", "Larkmoor Farm", "info@larkmoor.example", 12750m, 2980m, null),
 };
 var loss = new TextStyle { Color = PdfColor.FromHex("#B3261E") };
-var small = new TextStyle { Size = 8, Color = PdfColor.Gray };
+var small = new TextStyle { FontSize = 8, Color = PdfColor.Gray };
 
 var doc = new Document { Title = "Deals by region", Language = "en-US" };
 var section = doc.AddSection();
@@ -524,6 +524,8 @@ A row is kept whole: when it does not fit at the bottom of a page, it moves to t
 taller than a page starts where it is, beneath the header rows, and continues on the next pages. Set
 `table.AllowRowsToSplit = true` to let every row continue on the next page instead.
 
+- The first row of a table beneath a heading, and boxes beside one another there, are divided too where they
+  would fit on a page but not together with the heading and their footnotes: the heading is not left alone.
 - A row is divided only where its content may be. Two lines of a paragraph stay together at each end
   (`WidowControl`), a paragraph with `KeepWithNext` stays with what follows it in the cell, and the
   header rows of a table inside the cell stay with its first row.
@@ -541,6 +543,8 @@ taller than a page starts where it is, beneath the header rows, and continues on
   that is taller than a page starts where it is.
 - What cannot be divided, such as a picture or a row with an exact height, is placed whole at the top
   of a page, and the rest of its cell continues on the next page.
+- A picture without a `width` that fills a page stands there beside the text of its row. Beneath header rows that
+  would take more than a quarter of its height the row has a page without them.
 - Space at the end of a part (a spacer, or the space after a table) is dropped there, and a part of
   a row never holds only space. An empty row is a row like any other: one taller than a page is
   placed whole, on a page of its own.

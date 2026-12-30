@@ -207,7 +207,7 @@ public static class RefusedArgumentTests
         True(Assert.Throws<InvalidOperationException>(() => linked.ToArray()).Message.StartsWith("Object 2 of an array in ", StringComparison.Ordinal), "the links");
         var form = PdfDocument.Open(File.ReadAllBytes(Asset("form.pdf")));
         form.Catalog.GetDict("AcroForm")!.GetArray("Fields")!.Items.Insert(0, null!);
-        True(form.Form!.Fields.Count > 0, "the other fields are there");
+        True(form.Form.Fields.Count > 0, "the other fields are there");
         True(Assert.Throws<InvalidOperationException>(() => form.ToArray()).Message.StartsWith("Object 1 of an array in ", StringComparison.Ordinal), "the fields of a form");
         // As before: a null of a PDF, a reference to nothing, and null for an entry that goes.
         Made(page => { page["A"] = new PdfArray([PdfNull.Instance, new PdfRef(null!)]); page["Type"] = new PdfName("Page"); page["B"] = null; }).ToArray();

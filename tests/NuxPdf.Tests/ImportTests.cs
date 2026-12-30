@@ -112,7 +112,7 @@ public static class ImportTests
     /// </summary>
     private static PdfDocument OfAFaultySource(PdfDocument doc) => PdfDocument.Open(doc.ToArray(), new PdfOpenOptions { Strict = true });
 
-    private static string Names(PdfDocument doc) => string.Join(", ", doc.Form?.Fields.Select(field => field.Name) ?? []);
+    private static string Names(PdfDocument doc) => string.Join(", ", doc.Form.Fields.Select(field => field.Name));
 
     private static PdfDictionary FieldAtTop(PdfDocument doc, string name) =>
         doc.Catalog.GetDict("AcroForm")!.GetArray("Fields")!.Items.Select(item => (PdfDictionary)item.Resolve()).Single(field => field.GetText("T") == name);
@@ -140,7 +140,7 @@ public static class ImportTests
 
         var back = PdfDocument.Open(bytes);
         Equal("public, shared, section.first, choice, reset", Names(back));
-        Equal("PUBLIC-VALUE", back.Form!["public"].Value);
+        Equal("PUBLIC-VALUE", back.Form["public"].Value);
         Equal("FIRST-VALUE", back.Form["section.first"].Value);
         Equal("on both", back.Form["shared"].Value);
         var page = back.Pages[0].Dictionary;
@@ -265,14 +265,14 @@ public static class ImportTests
         var merged = PdfDocument.Merge(form, form);
         Equal("name, agree, color, name_2, agree_2, color_2", Names(merged));
 
-        merged.Form!["name"].SetValue("First");
+        merged.Form["name"].SetValue("First");
         merged.Form["name_2"].SetValue("Second");
         merged.Form["agree_2"].SetChecked(true);
         merged.Form["color"].SetValue("red");
         merged.Form["color_2"].SetValue("blue");
         var back = RoundTrip(merged);
         Equal(4, back.Pages.Count);
-        Equal("First", back.Form!["name"].Value);
+        Equal("First", back.Form["name"].Value);
         Equal("Second", back.Form["name_2"].Value);
         True(back.Form["agree_2"].IsChecked && !back.Form["agree"].IsChecked, "one check box of the two is checked");
         Equal("red", back.Form["color"].Value);
@@ -310,16 +310,16 @@ public static class ImportTests
         target.ImportPages(source, 0, 1);
         target.ImportPages(source, 0, 1);
         Equal("x, x_2", Names(target));
-        target.Form!["x"].SetValue("One");
+        target.Form["x"].SetValue("One");
         target.Form["x_2"].SetValue("Two");
         var back = RoundTrip(target);
-        Equal("One", back.Form!["x"].Value);
+        Equal("One", back.Form["x"].Value);
         Equal("Two", back.Form["x_2"].Value);
 
         // A third copy leaves the two that are there as they are, and has the value that the source has.
         target.ImportPages(source, 0, 1);
         Equal("x, x_2, x_3", Names(target));
-        Equal("One", target.Form!["x"].Value);
+        Equal("One", target.Form["x"].Value);
         Equal("Two", target.Form["x_2"].Value);
         Equal("value of x", target.Form["x_3"].Value);
         target.Form["x_3"].SetValue("Three");
@@ -329,7 +329,7 @@ public static class ImportTests
         for (int i = 0; i < 3; i++)
         {
             var field = FieldAtTop(back, names[i]);
-            Equal(values[i], back.Form![names[i]].Value);
+            Equal(values[i], back.Form[names[i]].Value);
             Equal(i, PageThatLists(back, field), names[i] + " is on page");
             True(ReferenceEquals(field.Get("P"), back.Pages[i].Dictionary), names[i] + " names the page it is on");
             True(Drawn(field).Contains("(" + values[i] + ")"), names[i] + " shows its own value");
@@ -522,11 +522,11 @@ public static class ImportTests
     {
         var form = PdfDocument.Open(Asset("form.pdf"));
         var merged = PdfDocument.Merge(form, form);
-        merged.Form!["name"].SetValue("First");
+        merged.Form["name"].SetValue("First");
         merged.Form["name_2"].SetValue("Second");
         merged.Form.Flatten();
         var back = RoundTrip(merged);
-        True(back.Form is null, "the form is gone");
+        True(back.Form.Fields.Count == 0, "the form is gone");
         string DrawnOn(int page) => string.Join("\n", back.Pages[page].Dictionary.GetDict("Resources")!.GetDict("XObject")!.Entries.Values
             .Select(item => item.Resolve()).OfType<PdfStream>().Select(stream => Encoding.Latin1.GetString(stream.Decode())));
         True(DrawnOn(0).Contains("(First)") && !DrawnOn(0).Contains("(Second)"), "the first copy shows what its field held");
@@ -596,7 +596,7 @@ public static class ImportTests
         foreach (var copies in new[] { firstCopies, secondCopies })
             True(ContentOf(back.Pages[copies[0]]).Contains("(First page)") && ContentOf(back.Pages[copies[1]]).Contains("(SECRET page)"), "the widgets are in the order of the source");
         True(Kids(back, "shared_2").TrueForAll(widget => ReferenceEquals(widget.Get("Parent"), FieldAtTop(back, "shared_2"))), "and each names its own field");
-        Equal("on both", back.Form!["shared_2"].Value);
+        Equal("on both", back.Form["shared_2"].Value);
 
         // What the fields of a copy name is of the same copy.
         foreach (string suffix in new[] { "", "_2" })
@@ -622,12 +622,12 @@ public static class ImportTests
         var source = PdfDocument.Open(ThreePageForm().ToArray());
         var target = new PdfDocument();
         target.ImportPages(source);
-        target.Form!["every"].SetValue("Set on the first copies");
+        target.Form["every"].SetValue("Set on the first copies");
 
         // The first page again. The field shown on every page comes a second time, with the one widget.
         target.ImportPages(source, 0, 1);
         Equal("own0, own1, every, own2, own0_2, every_2", Names(target));
-        Equal("EVERY-VALUE", target.Form!["every_2"].Value, "the second field has the value of the source");
+        Equal("EVERY-VALUE", target.Form["every_2"].Value, "the second field has the value of the source");
         Equal("Set on the first copies", target.Form["every"].Value, "and the first keeps its own");
         Equal("WIDGET-0, WIDGET-1, WIDGET-2", Tooltips(target, "every"));
         Equal("WIDGET-0", Tooltips(target, "every_2"));
@@ -649,7 +649,7 @@ public static class ImportTests
         Equal("own0, own1, every, own2, own0_2, own1_2, every_2, own2_2", Names(back));
         Equal("WIDGET-0, WIDGET-1, WIDGET-2", Tooltips(back, "every"));
         Equal("WIDGET-0, WIDGET-1, WIDGET-2", Tooltips(back, "every_2"));
-        Equal("Set on the first copies", back.Form!["every"].Value);
+        Equal("Set on the first copies", back.Form["every"].Value);
         Equal("Set on the second copies", back.Form["every_2"].Value);
         Equal("0, 1, 2", string.Join(", ", Kids(back, "every").Select(widget => PageThatLists(back, widget))));
         Equal("3, 5, 4", string.Join(", ", Kids(back, "every_2").Select(widget => PageThatLists(back, widget))));
@@ -666,14 +666,14 @@ public static class ImportTests
     {
         var form = PdfDocument.Open(Asset("form.pdf"));
         var merged = PdfDocument.Merge(form, form);
-        merged.Form!["name"].SetValue("LEAVES-WITH-ITS-PAGE");
+        merged.Form["name"].SetValue("LEAVES-WITH-ITS-PAGE");
         merged.Form["name_2"].SetValue("Stays");
         merged.RemovePage(0);
         byte[] saved = merged.ToArray();
         Assert.DoesNotContain("LEAVES-WITH-ITS-PAGE", PageTests.Reachable(saved).Text);
         var back = PdfDocument.Open(saved);
         Equal("name_2, agree_2, color_2", Names(back));
-        Equal("Stays", back.Form!["name_2"].Value);
+        Equal("Stays", back.Form["name_2"].Value);
         Equal(4, AnnotationsOf(back.Pages[1]).Count, "the copy that stays has its widgets");
         Equal(1, PageThatLists(back, FieldAtTop(back, "name_2")));
     }
@@ -689,7 +689,7 @@ public static class ImportTests
         var target = new PdfDocument();
         target.ImportPages(source);
         target.ImportPages(source);
-        target.Form!["every_2"].SetValue("Set on the second copies");
+        target.Form["every_2"].SetValue("Set on the second copies");
         // The second copy of the first page goes. The field shown on every page keeps its two other widgets.
         target.RemovePage(3);
         if (savedBetween) Equal("own0, own1, every, own2, own1_2, every_2, own2_2", Names(RoundTrip(target)));
@@ -707,7 +707,7 @@ public static class ImportTests
         Equal("WIDGET-0", Tooltips(back, "every_3"));
         Equal(6, PageThatLists(back, Kids(back, "every_3")[0]) + 1, "the third field is on page");
         Equal(6, PageThatLists(back, FieldAtTop(back, third)) + 1, "and so is the field that the first page has for itself, on page");
-        Equal("Set on the second copies", back.Form!["every_2"].Value);
+        Equal("Set on the second copies", back.Form["every_2"].Value);
         Equal("EVERY-VALUE", back.Form["every_3"].Value, "the third field has the value of the source");
 
         // And once more: a fourth copy.
@@ -781,7 +781,7 @@ public static class ImportTests
         {
             var target = new PdfDocument();
             for (int copy = 0; copy < 3; copy++) target.ImportPages(source, 0, 1);
-            _ = target.Form?.Fields.Count;
+            _ = target.Form.Fields.Count;
             return target.ToArray();
         }, TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
         var (pageObjects, reachable) = PageTests.Reachable(saved);
@@ -1130,19 +1130,19 @@ public static class ImportTests
         var target = new PdfDocument();
         target.ImportPages(source, 0, 1);
         target.RemovePage(0);
-        True(PdfDocument.Open(SavedWithoutItsPages(target)).Form is null, "control: with its only page gone, the form is gone");
+        True(PdfDocument.Open(SavedWithoutItsPages(target)).Form.Fields.Count == 0, "control: with its only page gone, the form is gone");
 
         // The field shown on every page was taken out with the first page. The second page shows it again.
         target.ImportPages(source, 1, 1);
         Equal("own1, every", Names(target));
-        target.Form!["every"].SetValue("Filled in");
+        target.Form["every"].SetValue("Filled in");
         byte[] saved = target.ToArray();
         Assert.DoesNotContain("OWN-VALUE-0", PageTests.Reachable(saved).Text);
         Assert.DoesNotContain("WIDGET-0", PageTests.Reachable(saved).Text);
         var back = PdfDocument.Open(saved);
         Equal("own1, every", Names(back));
         Equal("WIDGET-1", Tooltips(back, "every"));
-        Equal("Filled in", back.Form!["every"].Value);
+        Equal("Filled in", back.Form["every"].Value);
         var widget = (PdfDictionary)back.Pages[0].Dictionary.GetArray("Annots")!.Items[1].Resolve();
         True(ReferenceEquals(widget.Get("Parent"), FieldAtTop(back, "every")), "the widget on the page belongs to the field in the form");
 
@@ -1310,7 +1310,7 @@ public static class ImportTests
         Equal("KID", Tooltips(back, "solo"));
         var widget = (PdfDictionary)back.Pages[1].Dictionary.GetArray("Annots")!.Items[0].Resolve();
         True(ReferenceEquals(widget.Get("Parent"), FieldAtTop(back, "solo")), "the new widget belongs to the field that lists it");
-        Equal("Solo value", back.Form!["solo"].Value);
+        Equal("Solo value", back.Form["solo"].Value);
     }
 
     [Fact]
@@ -1463,7 +1463,7 @@ public static class ImportTests
         FieldTree.IsSound(back);
         Equal("solo", Names(back));
         Equal("KID", Tooltips(back, "solo"));
-        Equal("Solo value", back.Form!["solo"].Value);
+        Equal("Solo value", back.Form["solo"].Value);
     }
 
     [Fact]
@@ -1493,8 +1493,8 @@ public static class ImportTests
         target.ImportPages(a);
         var back = RoundTrip(target);
         Equal("x, x_2", Names(back));
-        back.Form!["x_2"].SetValue("Filled in");
-        Equal("value of x", back.Form!["x"].Value);
+        back.Form["x_2"].SetValue("Filled in");
+        Equal("value of x", back.Form["x"].Value);
     }
 
     [Fact]
@@ -1517,7 +1517,7 @@ public static class ImportTests
         var first = PdfDocument.Open(ThreePageForm().ToArray());
         var between = new PdfDocument();
         between.ImportPages(first, 0, 2);
-        between.Form!["own0"].SetValue("Set in between");
+        between.Form["own0"].SetValue("Set in between");
 
         // Neither the document in between nor the target was saved.
         var target = new PdfDocument();
@@ -1528,7 +1528,7 @@ public static class ImportTests
         Assert.DoesNotContain("WIDGET-1", text);
         var back = PdfDocument.Open(saved);
         Equal("own0, every", Names(back));
-        Equal("Set in between", back.Form!["own0"].Value);
+        Equal("Set in between", back.Form["own0"].Value);
         Equal("WIDGET-0", Tooltips(back, "every"));
     }
 
@@ -1538,14 +1538,14 @@ public static class ImportTests
         var source = PdfDocument.Open(ThreePageForm().ToArray());
         var target = new PdfDocument();
         target.ImportPages(source, 0, 1);
-        target.Form!["every"].SetValue("Set on the target");
-        target.Form!["own0"].SetValue("Also set on the target");
+        target.Form["every"].SetValue("Set on the target");
+        target.Form["own0"].SetValue("Also set on the target");
 
         target.ImportPages(source, 1, 2);
         var back = RoundTrip(target);
         Equal("own0, own1, every, own2", Names(back));
-        Equal("Set on the target", back.Form!["every"].Value);
-        Equal("Also set on the target", back.Form!["own0"].Value);
+        Equal("Set on the target", back.Form["every"].Value);
+        Equal("Also set on the target", back.Form["own0"].Value);
         Equal("WIDGET-0, WIDGET-1, WIDGET-2", Tooltips(back, "every"));
     }
 
@@ -1575,7 +1575,7 @@ public static class ImportTests
         Equal("late, own0, every", Names(target));
         var back = RoundTrip(target);
         Equal("late, own0, every", Names(back));
-        Equal("LATE-VALUE", back.Form!["late"].Value);
+        Equal("LATE-VALUE", back.Form["late"].Value);
         Equal("WIDGET-LATE, WIDGET-0", Tooltips(back, "every"));
     }
 
@@ -1604,20 +1604,20 @@ public static class ImportTests
     [Fact]
     public static void MergingAFormWithItselfGivesEachFieldANameOfItsOwn()
     {
-        var names = PdfDocument.Open(Asset("form.pdf")).Form!.Fields.Select(field => field.Name).ToList();
+        var names = PdfDocument.Open(Asset("form.pdf")).Form.Fields.Select(field => field.Name).ToList();
         Equal("name, agree, color", string.Join(", ", names.OrderBy(name => Array.IndexOf(new[] { "name", "agree", "color" }, name))));
 
         var merged = PdfDocument.Merge(PdfDocument.Open(Asset("form.pdf")), PdfDocument.Open(Asset("form.pdf")), PdfDocument.Open(Asset("form.pdf")));
         Equal(string.Join(", ", names.Concat(names.Select(name => name + "_2")).Concat(names.Select(name => name + "_3"))), Names(merged));
 
         // Each copy is filled in by itself, which is the point of the names.
-        merged.Form!["name"].SetValue("First");
+        merged.Form["name"].SetValue("First");
         merged.Form["name_2"].SetValue("Second");
         merged.Form["color_3"].SetValue("blue");
         merged.Form["agree_2"].SetChecked(true);
         var back = RoundTrip(merged);
         Equal(6, back.Pages.Count);
-        Equal("First", back.Form!["name"].Value);
+        Equal("First", back.Form["name"].Value);
         Equal("Second", back.Form["name_2"].Value);
         True(string.IsNullOrEmpty(back.Form["name_3"].Value), "the third copy was not filled in");
         Equal("blue", back.Form["color_3"].Value);
@@ -1646,7 +1646,7 @@ public static class ImportTests
         // The second document has a field called a_2 itself, so its a cannot become a_2.
         target.ImportPages(OnePageForm("a", "a_2", "c"));
         Equal("a, b, a_3, a_2, c", Names(target));
-        var back = RoundTrip(target).Form!;
+        var back = RoundTrip(target).Form;
         Equal("value of a", back["a"].Value);
         Equal("value of a", back["a_3"].Value);
         Equal("value of a_2", back["a_2"].Value);
@@ -1656,11 +1656,11 @@ public static class ImportTests
     public static void AFormOfTheTargetItselfKeepsItsNames()
     {
         var target = PdfDocument.Open(Asset("form.pdf"));
-        target.Form!["name"].SetValue("Mine");
+        target.Form["name"].SetValue("Mine");
         var source = PdfDocument.Open(Asset("form.pdf"));
-        source.Form!["name"].SetValue("Theirs");
+        source.Form["name"].SetValue("Theirs");
         target.ImportPages(source);
-        var back = RoundTrip(target).Form!;
+        var back = RoundTrip(target).Form;
         Equal("Mine", back["name"].Value);
         Equal("Theirs", back["name_2"].Value);
     }
@@ -1685,7 +1685,7 @@ public static class ImportTests
             return doc;
         }
         var merged = PdfDocument.Merge(PdfDocument.Open(Form("one", "Helv", "Helvetica").ToArray()), PdfDocument.Open(Form("two", "Cour", "Courier").ToArray()));
-        merged.Form!["two"].SetValue("Filled in after merging");
+        merged.Form["two"].SetValue("Filled in after merging");
         var back = RoundTrip(merged);
         var acro = back.Catalog.GetDict("AcroForm")!;
         Equal("Courier, Helvetica", string.Join(", ", acro.GetDict("DR")!.GetDict("Font")!.Entries.Values.Select(font => ((PdfDictionary)font.Resolve()).GetName("BaseFont")).Order()));
@@ -1693,7 +1693,7 @@ public static class ImportTests
         var two = FieldAtTop(back, "two");
         Equal("/Cour 9 Tf 0 g", two.GetText("DA"), "the field keeps what it took from its own form");
         Equal(2, two.GetInt("Q"));
-        Equal("Filled in after merging", back.Form!["two"].Value);
+        Equal("Filled in after merging", back.Form["two"].Value);
         True(Encoding.Latin1.GetString(((PdfStream)two.GetDict("AP")!.Get("N")!).Decode()).Contains("/Cour 9 Tf"), "and is drawn in its own font");
     }
 
@@ -1701,20 +1701,20 @@ public static class ImportTests
     public static void ImportingAPageWithoutWidgetsBringsNoForm()
     {
         var source = PdfDocument.Open(Asset("form.pdf"));
-        Equal(3, source.Form!.Fields.Count);
+        Equal(3, source.Form.Fields.Count);
         Equal(0, source.Pages[1].Dictionary.GetArray("Annots")?.Count ?? 0, "the second page of form.pdf has no widgets");
         var part = new PdfDocument();
         part.ImportPages(source, 1, 1);
-        True(part.Form is null, "no form before saving");
+        True(part.Form.Fields.Count == 0, "no form before saving");
         var back = RoundTrip(part);
-        True(back.Form is null && !back.Catalog.ContainsKey("AcroForm"), "and none in the saved file");
+        True(back.Form.Fields.Count == 0 && !back.Catalog.ContainsKey("AcroForm"), "and none in the saved file");
     }
 
     [Fact]
     public static void ChangingTheSourceAfterImportDoesNotChangeTheTarget()
     {
         var source = PdfDocument.Open(Asset("form.pdf"));
-        string? atImport = source.Form!["name"].Value;
+        string? atImport = source.Form["name"].Value;
         var target = new PdfDocument();
         target.ImportPages(source);
         source.Form["name"].SetValue("LATE-EDIT");
@@ -1723,7 +1723,7 @@ public static class ImportTests
         _ = source.ToArray();
 
         byte[] saved = target.ToArray();
-        Equal(atImport, PdfDocument.Open(saved).Form!["name"].Value);
+        Equal(atImport, PdfDocument.Open(saved).Form["name"].Value);
         Assert.DoesNotContain("LATE-", PageTests.Reachable(saved).Text);
     }
 
@@ -1836,7 +1836,7 @@ public static class ImportTests
         {
             var target = new PdfDocument();
             target.ImportPages(made, 0, 1);
-            _ = target.Form?.Fields.Count;
+            _ = target.Form.Fields.Count;
             return target.ToArray();
         }, cancel);
         True(await Task.WhenAny(work, Task.Delay(TimeSpan.FromSeconds(120), cancel)) == work, "the import and the save finish");

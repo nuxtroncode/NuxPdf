@@ -14,9 +14,12 @@ internal sealed class AddedPart(byte[] d, PdfReader reader)
     // How many numbers a program may leave unused at the end of a table. Each makes other programs keep room for an object.
     private const int MostMissing = 1000;
     private const int LongestRemark = 200;
+    // How far from the end of a file every program still finds the line that leads to its table.
+    private const int EndOfAFile = 1000;
 
-    /// <summary>A save: where it ends and its table begins, how many objects its table has to allow for and how many it says there are, and the objects that something in the file has to lead to.</summary>
-    public sealed record OneSave(int End, int Table, long LeastSize, long Size, IReadOnlyList<int> Numbers);
+    /// <summary>A save: where it ends and its table begins, how many objects its table has to allow for and how many it says there are, the objects that something in the file has to lead to,
+    /// and the number of the table where that says of itself that it is no object, or 0. Nothing may lead to that one.</summary>
+    public sealed record OneSave(int End, int Table, long LeastSize, long Size, IReadOnlyList<int> Numbers, int Unnamed);
 
     // Each signature is followed by the saves of those after it. A save is read once for all of them.
     private readonly Dictionary<(int, long, long), (OneSave? Read, PdfException? Fault)> _read = [];
@@ -44,6 +47,7 @@ internal sealed class AddedPart(byte[] d, PdfReader reader)
             saves.Add(save);
             (at, tableBefore, leastSize) = (save.End, save.Table, save.LeastSize);
         }
+        if (d.Length - d.AsSpan().LastIndexOf("startxref"u8) > EndOfAFile) throw No("the line that leads to the table is too far from the end of the file");
         return saves;
     }
 
@@ -75,7 +79,7 @@ internal sealed class AddedPart(byte[] d, PdfReader reader)
         var known = new Belongs();
         PdfDictionary trailer;
         List<Row> rows;
-        int table, at = from;
+        int table, at = from, tables = 0, unnamed = 0;
         while (true)
         {
             if (!White(ref at)) throw No("the end of a save is missing");
@@ -89,19 +93,18 @@ internal sealed class AddedPart(byte[] d, PdfReader reader)
                 var p = new PdfParser(d, reader, at + 7);
                 trailer = p.ParseObject() as PdfDictionary ?? throw No("the trailer cannot be read");
                 at = p.Pos;
-                if (trailer.ContainsKey("XRefStm")) throw No("a table for old programs and another one for new ones");
                 break;
             }
             var (number, generation, value) = Object(ref at, known);
+            if (!written.TryAdd(number, (table, generation))) throw No(N($"object {number} is there twice"));
             if (value is PdfStream { Dictionary: var says } stream && says.GetName("Type") == "XRef")
             {
                 known.Kinds[table] = (at, "/XRef");
                 if (generation != 0) throw NoTable();
-                (rows, trailer) = (Packed(stream), says);
-                if (rows.RemoveAll(row => row.Number == number && row == new Row(number, 1, table, 0)) > 1) throw NoTable();
+                // The table is an object like the others: its number is that of no other one, and it has a row that leads to it.
+                (rows, trailer, tables) = (Packed(stream), says, number);
                 break;
             }
-            if (!written.TryAdd(number, (table, generation))) throw No(N($"object {number} is there twice"));
             if (value is PdfStream { Dictionary: var holds } pack && holds.GetName("Type") == "ObjStm")
             {
                 known.Kinds[table] = (at, "/ObjStm");
@@ -109,6 +112,7 @@ internal sealed class AddedPart(byte[] d, PdfReader reader)
             }
         }
 
+        if (trailer.ContainsKey("XRefStm")) throw No("a table that names a second one beside it");
         var seen = new HashSet<int>();
         int taken = 0;
         long size = trailer["Size"] is PdfNumber { IsInteger: true } stated ? stated.AsLong : throw No("the table does not say how many objects there are");
@@ -127,12 +131,15 @@ internal sealed class AddedPart(byte[] d, PdfReader reader)
                 if (b >= list.Length || list[b] != number) throw No(N($"the table has object {number} at a place of packed object {a} where that has another one"));
                 taken++;
             }
+            // Some programs write the row of the table for itself as that of an object that is not there. For a number that only tables ever had this says nothing wrong.
+            if (number == tables && type == 0 && (a, b) == (0, ushort.MaxValue) && number >= leastSize) unnamed = number;
+            else if (type != 1 && written.ContainsKey(number)) throw No(N($"the table does not lead to object {number}, which this save has"));
         }
         if (written.Keys.FirstOrDefault(number => !seen.Contains(number)) is var lost and > 0) throw No(N($"object {lost} is in no table"));
         if (taken != packed.Values.Sum(list => list.Length)) throw No("a packed object holds more than the table says");
         if (trailer["Prev"] is not PdfNumber { IsInteger: true } before || before.AsLong != tableBefore) throw No("the table does not lead to the one before it");
         if (size < leastSize) throw No("the table says that there are fewer objects than before");
-        leastSize = Math.Max(leastSize, rows.Count == 0 ? 0 : rows.Max(row => row.Number) + 1L);
+        leastSize = Math.Max(leastSize, rows.Where(row => row.Number != tables).Select(row => row.Number + 1L).DefaultIfEmpty().Max());
         if (trailer["Root"] is not PdfRef root || reader.Trailer["Root"] is not PdfRef last || root.Number != last.Number) throw No("a save leads to another catalog");
         if (trailer.ContainsKey("Encrypt") != reader.Trailer.ContainsKey("Encrypt")) throw No("one save is protected and another is not");
 
@@ -143,7 +150,7 @@ internal sealed class AddedPart(byte[] d, PdfReader reader)
         if (!White(ref at) || Number(ref at) != table) throw No("the last line does not lead to the table");
         if (!White(ref at) || !Is(at, "%%EOF"u8)) throw No("the end of a save is missing");
         NothingHidden(from, at, known);
-        return new(at + 5, table, leastSize, size, [.. rows.Where(row => row.Type != 0 && !packed.ContainsKey(row.Number)).Select(row => row.Number)]);
+        return new(at + 5, table, leastSize, size, [.. rows.Where(row => row.Type != 0 && row.Number != tables && !packed.ContainsKey(row.Number)).Select(row => row.Number)], unnamed);
     }
 
     /// <summary>

@@ -211,7 +211,7 @@ public static class PageNumberInTableTests
         var third = header.AddCell();
         Add(third, "Missing \u0416 ").AddText(" \u0416");
         var boxed = Add(third, "Box ", p => p.Alignment = TextAlignment.Right);
-        boxed.AddText(" x", new TextStyle { Bold = true, Size = 14 });
+        boxed.AddText(" x", new TextStyle { Bold = true, FontSize = 14 });
         boxed.Borders = Borders.All(Pen);
         var fourth = header.AddCell();
         fourth.AddBullet("item ").AddText("n");
@@ -363,6 +363,54 @@ public static class PageNumberInTableTests
         True(keptLines, "a column where the lines are broken elsewhere");
 
         static int LineCount(PageContent page) => page.Texts.Select(text => Math.Round(text.Y, 2)).Distinct().Count();
+    }
+
+    /// <summary>
+    /// Page numbers that never settle: with "9" the row fits on a page and starts page 10, with "10" it is a line taller, is divided and starts
+    /// on page 9. The last pass laid it out with "9" and has it on page 10, where the lines would be broken elsewhere: what is beside
+    /// the number makes room for the second digit (NUXPDF-299).
+    /// </summary>
+    [Theory]
+    [InlineData(TextAlignment.Left)]
+    [InlineData(TextAlignment.Right)]
+    [InlineData(TextAlignment.Center)]
+    [InlineData(TextAlignment.Justify)]
+    public static void ANumberThatIsWiderThanTheOneBeforeStandsOverNothing(TextAlignment align)
+    {
+        int apart = 0;
+        for (double width = 74; width < 86; width++)
+        {
+            var doc = new Document { Font = PdfFontFamily.Arimo };
+            doc.Styles.Normal.SpaceAfter = 0;
+            var s = doc.AddSection();
+            for (int i = 0; i < 7; i++)
+            {
+                s.AddParagraph("page");
+                s.AddPageBreak();
+            }
+            for (int i = 0; i < 48; i++) s.AddParagraph("x");
+            // One line in the first pass, which does not know the page, and two in the others: they are one more, and the last guesses "9".
+            TableCell Cell(double wide)
+            {
+                var t = s.AddTable();
+                (t.CellPadding, t.Border, t.AllowRowsToSplit) = (0, null, false);
+                t.AddColumn(wide);
+                return t.AddRow().AddCell();
+            }
+            Cell(24).AddParagraph("ab ").AddPageReference("end");
+            s.AddParagraph("ten");
+            var cell = Cell(width);
+            cell.AddParagraph("aa [").AddPageNumber().AddText("] bb cc dd ee ff gg hh ii jj", new TextStyle { Bold = true }).Alignment = align;
+            for (int i = 0; i < 49; i++) cell.AddParagraph("r");
+            s.AddParagraph("end").Bookmark = "end";
+            var page = PageContent.OfAll(doc.ToArray()).Single(page => page.Texts.Any(text => text.Value.StartsWith("aa")));
+            var number = page.Texts.Single(text => text.Value.StartsWith("aa"));
+            var after = page.Texts.Single(text => text.Value.StartsWith(']'));
+            Near(number.X + number.Width, after.X, $"the text after \"{number.Value}\" in a column of {width} points:");
+            // Laid out for page 10 it would have less text on this line.
+            if (number.Value == "aa [10" && after.Value.StartsWith("] bb cc dd")) apart++;
+        }
+        True(apart > 0, "a row that was laid out with the shorter number");
     }
 
     // ---- one long paragraph on many pages ---------------------------------------------------------------------

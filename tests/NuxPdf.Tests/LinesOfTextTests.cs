@@ -261,7 +261,7 @@ public static class LinesOfTextTests
         var toText = section.AddParagraph().AddText("Name:\t", Underlined).AddText("Date:");
         toText.TabStops.Add(new TabStop(300, TabAlignment.Right));
         // A tab that is underlined between text that is not, in red at 18 points, and such text for comparison.
-        var red = new TextStyle { Underline = true, Color = PdfColor.Red, Size = 18 };
+        var red = new TextStyle { Underline = true, Color = PdfColor.Red, FontSize = 18 };
         section.AddParagraph().AddText("from").AddText("\t", red).AddText("to");
         section.AddParagraph().AddText("word", red);
         // Underlines that differ in colour or in size are lines of their own, end to end.

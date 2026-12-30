@@ -987,7 +987,7 @@ public sealed partial class PdfPage
     /// // using NuxPdf; using NuxPdf.Layout;
     /// using var pdf = PdfDocument.Open("letter.pdf");
     /// pdf.Pages[0].AddField(new PdfRect(100, 600, 200, 20), new TextField("reference") { MaxLength = 12 });
-    /// pdf.Form!["reference"].SetValue("2027-0113");
+    /// pdf.Form["reference"].SetValue("2027-0113");
     /// pdf.Save("letter-with-field.pdf");
     /// </code>
     /// </example>

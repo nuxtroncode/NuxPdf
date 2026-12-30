@@ -214,6 +214,100 @@ public static class ReadRightToLeftTests
         Equal(null, PdfDocument.Merge().Language);
     }
 
+    /// <summary>Quotation marks stay where they were written in a list and a cell of a document in another language, with tags and without.</summary>
+    [Theory]
+    [InlineData("שלום \"עולם\"")]
+    [InlineData("\"שלום\" עולם")]
+    [InlineData("שלום “עולם”")]
+    [InlineData("שלום „עולם”.")]
+    [InlineData("שלום עולם 'טוב'")]
+    [InlineData("רח' הרצל")]
+    [InlineData("מס' 5")]
+    [InlineData("צה\"ל בא")]
+    public static void QuotationMarksOfAHebrewItemStayWithTheirWords(string text)
+    {
+        var doc = new Document { Title = "Test", Language = "en-GB" };
+        var section = doc.AddSection();
+        section.AddBullet(text);
+        section.AddNumbered(10, text);
+        section.AddTable().AddRow("Peace", text);
+        Equal($"• {text}\n10. {text}\nPeace {text}", RoundTrip(doc.Render()).Pages[0].ReadText().Text);
+    }
+
+    /// <summary>Without tags too, the sign or number of a Hebrew item that stands at its left comes first.</summary>
+    [Theory]
+    [InlineData("שלום עולם")]
+    [InlineData("שלום עולם!")]
+    [InlineData("\"שלום\" עולם")]
+    [InlineData("מחיר: 5")]
+    [InlineData("5 (חמישה)")]
+    [InlineData("שלום ABC")]
+    public static void TheSignOfAListWithoutTagsComesFirst(string text)
+    {
+        var doc = new Document { Title = "Test", Language = "en-GB", Tagged = false };
+        var section = doc.AddSection();
+        section.AddBullet(text);
+        section.AddNumbered(1, text);
+        section.AddNumbered(10, text).AddFootnote("הערה");
+        section.AddParagraph(text);
+        string read = RoundTrip(doc.Render()).Pages[0].ReadText().Text;
+        True(read.StartsWith($"• {text}\n1. {text}\n10. {text}", StringComparison.Ordinal) && read.Contains($"\n{text}\n", StringComparison.Ordinal), read);
+        // Two in a line are cells, not the sign of a list and its text.
+        var table = new Document { Title = "Test", Language = "en-GB", Tagged = false };
+        table.AddSection().AddTable().AddRow("7.", "7.", "1,204", "לקוח");
+        Equal("7. 7. 1,204 לקוח", RoundTrip(table.Render()).Pages[0].ReadText().Text);
+        // In a document in Hebrew it stands at the right.
+        doc.Language = "he";
+        read = RoundTrip(doc.Render()).Pages[0].ReadText().Text;
+        True(read.StartsWith($"• {text}\n1. {text}\n10. {text}", StringComparison.Ordinal), read);
+    }
+
+    /// <summary>Pages that are imported into a new document bring their language, for as long as all have the same and nobody sets one.</summary>
+    [Fact]
+    public static void ImportedPagesBringTheirLanguage()
+    {
+        foreach (bool tagged in new[] { true, false })
+        {
+            PdfDocument File(string? language)
+            {
+                var doc = new Document { Title = "Test", Tagged = tagged };
+                if (language is not null) doc.Language = language;
+                doc.AddSection().AddTable().AddRow("10", "20", "30");
+                return RoundTrip(doc.Render());
+            }
+            PdfDocument hebrew = File("he"), english = File("en-GB"), none = File("he");
+            none.Language = null;
+            string? After(PdfDocument into, params PdfDocument[] from) { foreach (var one in from) into.ImportPages(one); return RoundTrip(into).Language; }
+            var made = new PdfDocument();
+            Equal("he", After(made, hebrew, hebrew));
+            Equal("10 20 30", RoundTrip(made).Pages[0].ReadText().Text);
+            Equal(null, After(new PdfDocument(), hebrew, english), "two languages:");
+            Equal(null, After(new PdfDocument(), hebrew, english, english), "and the last one again:");
+            Equal(null, After(new PdfDocument(), hebrew, none), "one without:");
+            Equal(null, After(new PdfDocument(), none, hebrew), "the first without:");
+            Equal("fr", After(new PdfDocument { Language = "fr" }, hebrew), "set before:");
+            made = new PdfDocument();
+            made.ImportPages(hebrew);
+            made.Language = "fr";
+            Equal("fr", After(made, english), "set after:");
+            made = new PdfDocument();
+            made.AddPage();
+            Equal(null, After(made, hebrew), "with a page of its own:");
+            Equal("en-GB", After(File("en-GB"), hebrew), "a file:");
+            made = new PdfDocument();
+            made.ImportPages(hebrew, 0, 0);
+            Equal(null, made.Language, "no page:");
+            Equal(null, PdfDocument.Merge(hebrew, english).Language, "merged:");
+            Equal("he", PdfDocument.Merge(hebrew, hebrew).Language, "merged:");
+        }
+        // The language that a document starts with is one that nobody named.
+        var unnamed = new Document { Title = "Test" };
+        unnamed.AddSection().AddParagraph("Text");
+        var target = new PdfDocument();
+        target.ImportPages(unnamed.Render());
+        Equal(null, target.Language);
+    }
+
     /// <summary>A label and what stands at a tab behind it are one line, drawn from the left as one piece or as two, whatever the language and however wide the gap.</summary>
     [Theory]
     [InlineData("(abc) Tj 120 0 Td (def) Tj")]

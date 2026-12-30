@@ -26,7 +26,7 @@ public static class FieldOptionTests
             .. own, .. Enumerable.Repeat("null", 15 - own.Length), .. others]));
     }
 
-    private static PdfFormField Field(string field, params string[] others) => Form([field], others).Form!["f"];
+    private static PdfFormField Field(string field, params string[] others) => Form([field], others).Form["f"];
 
     private static string Options(string field, params string[] others) => string.Join("|", Field(field, others).Options);
 
@@ -79,7 +79,7 @@ public static class FieldOptionTests
         foreach (string kind in new[] { List, DropDown, Typed })
         {
             var doc = Form([kind + " /Opt [[(DE) (Germany)] [(Germany) (Austria)] (Other) [<FEFF0141> (Poland)]]"]);
-            var field = doc.Form!["f"];
+            var field = doc.Form["f"];
             string[] shown = ["Germany", "Austria", "Other", "Poland"];
             for (int i = 0; i < field.Options.Count; i++)
             {
@@ -88,7 +88,7 @@ public static class FieldOptionTests
                 Assert.Contains($"({shown[i]}) Tj", Drawn(field));
                 Equal("", Kinds(doc), "warnings:");
             }
-            Equal(3, PdfDocument.Open(doc.ToArray()).Form!["f"] is var again ? again.Options.ToList().IndexOf(again.Value!) : -1, "the value of the saved file is an option:");
+            Equal(3, PdfDocument.Open(doc.ToArray()).Form["f"] is var again ? again.Options.ToList().IndexOf(again.Value!) : -1, "the value of the saved file is an option:");
         }
     }
 
@@ -117,7 +117,7 @@ public static class FieldOptionTests
         foreach (bool strict in new[] { false, true })
         {
             var doc = PdfDocument.Open(Form([field]).ToArray(), new PdfOpenOptions { Strict = strict });
-            doc.Form!["f"].SetValue(value);
+            doc.Form["f"].SetValue(value);
             Equal(value, doc.Form["f"].Value, "the value is stored as it was given:");
             Equal(warned ? NotAllowed : "", Kinds(doc), $"'{value}' in {field}:");
         }
@@ -155,11 +155,11 @@ public static class FieldOptionTests
         Warns(true, "/FT /Tx /Ff 8192 /MaxLen 5", "123456");        // a password too, whose length is not told
         // Five characters of two char each cannot be drawn, which is another warning, and are not too many.
         var doc = Form([five]);
-        doc.Form!["f"].SetValue(string.Concat(Enumerable.Repeat("😀", 5)));
+        doc.Form["f"].SetValue(string.Concat(Enumerable.Repeat("😀", 5)));
         Equal("FieldNotDrawn", Kinds(doc));
         // One with a box for each character is not drawn, and is told of both.
         doc = Form(["/FT /Tx /Ff 16777216 /MaxLen 5"]);
-        doc.Form!["f"].SetValue("123456");
+        doc.Form["f"].SetValue("123456");
         Equal("FieldNotDrawn " + NotAllowed, Kinds(doc));
     }
 
@@ -167,7 +167,7 @@ public static class FieldOptionTests
     public static void TheMessageNamesTheFieldAndNotTheValue()
     {
         var doc = Form(["/T (code) /FT /Tx /Ff 8192 /MaxLen 1234", "/T (land) " + List + Pairs]);
-        doc.Form!["code"].SetValue(new string('q', 1235));
+        doc.Form["code"].SetValue(new string('q', 1235));
         doc.Form["land"].SetValue("Xanadu");
         Equal("The value of the field 'code' is longer than the field allows: 1234 characters at most (/MaxLen, PdfFormField.MaxLength). It is stored whole. A viewer, or a program that reads the form, may cut it or refuse it. Set a shorter value.", doc.Warnings[0].Message);
         Equal("The value of the field 'land' is none of its options, and the field takes no other. It is stored as it was given. A viewer may show nothing chosen, and a program that reads the form may refuse it. Set one of PdfFormField.Options: where an option shows a text that is not its value, that is the value and not the text.", doc.Warnings[1].Message);
@@ -179,7 +179,7 @@ public static class FieldOptionTests
     {
         string name = new('n', 70);
         var doc = Form([$"/T ({name}1) /FT /Tx /MaxLen 3", $"/T ({name}2) /FT /Tx /MaxLen 3", "/T (land) " + List + Pairs]);
-        var form = doc.Form!;
+        var form = doc.Form;
         form["land"].SetValue("x");
         form["land"].SetValue("y");
         var before = doc.Warnings;
@@ -198,7 +198,7 @@ public static class FieldOptionTests
         Equal(NotAllowed, Kinds(doc), "one of them:");
         // The form is made anew when pages come in, and the warning goes all the same.
         doc.ImportPages(PdfDocument.Open(Asset("form.pdf")));
-        doc.Form![name + "2"].SetValue("123");
+        doc.Form[name + "2"].SetValue("123");
         Equal("", Kinds(doc), "none:");
     }
 
@@ -207,7 +207,7 @@ public static class FieldOptionTests
     public static void OnlyAValueThatIsSetIsWarnedOf()
     {
         var doc = Form([DropDown + Pairs + " /V (Xanadu)", "/T (code) /FT /Tx /MaxLen 2 /V (12345)"]);
-        True(doc.Form!["f"].Value == "Xanadu" && doc.Form["f"].Options.Count == 2 && doc.Form["code"].MaxLength == 2, "it is read");
+        True(doc.Form["f"].Value == "Xanadu" && doc.Form["f"].Options.Count == 2 && doc.Form["code"].MaxLength == 2, "it is read");
         doc.Form["code"].SetValue("123");
         doc.Form.Flatten();
         Equal(NotAllowed, Kinds(doc));
@@ -219,8 +219,8 @@ public static class FieldOptionTests
     public static void AFieldThatIsThereTwiceTakesWhatBothTake()
     {
         var doc = Form([List + " /Opt [(a) (b) (c)]", List + " /Opt [(c) (b) (d)]", List, "/T (code) /FT /Tx /MaxLen 8", "/T (code) /FT /Tx /MaxLen 5", "/T (code) /FT /Tx"]);
-        int faults = doc.Form is null ? 0 : doc.Warnings.Count;
-        Equal("b|c", string.Join("|", doc.Form!["f"].Options));
+        int faults = doc.Form.Fields.Count == 0 ? 0 : doc.Warnings.Count;
+        Equal("b|c", string.Join("|", doc.Form["f"].Options));
         Equal(5, doc.Form["code"].MaxLength);
         doc.Form["f"].SetValue("b");
         doc.Form["code"].SetValue("12345");
@@ -246,7 +246,7 @@ public static class FieldOptionTests
         InTime(clock.ElapsedMilliseconds < 3000, $"5 values set among 20,000 options took {clock.ElapsedMilliseconds} ms");
 
         // Fifteen fields of one name that share a list: it is read once.
-        long one = Taken(field, 20_000), many = Taken(Form([.. Enumerable.Repeat(DropDown + " /Opt 20 0 R", 15)], all).Form!["f"], 20_000);
+        long one = Taken(field, 20_000), many = Taken(Form([.. Enumerable.Repeat(DropDown + " /Opt 20 0 R", 15)], all).Form["f"], 20_000);
         True(many < one * 2, $"reading the options of 15 fields took {many:N0} bytes, and those of one {one:N0}");
 
         static long Taken(PdfFormField field, int options)
@@ -270,7 +270,7 @@ public static class FieldOptionTests
         foreach (string kind in new[] { List, DropDown })
         {
             var doc = Form([kind + " /Opt [(a) " + string.Concat(Enumerable.Repeat("20 0 R [20 0 R (x)] [(y) 20 0 R] ", 20)) + "(b)]"], RawPdf.Stream("/Filter /FlateDecode", zeros));
-            var field = doc.Form!["f"];
+            var field = doc.Form["f"];
             // Once before, for the fonts and whatever else is read on the way.
             field.SetValue("a");
             long before = GC.GetAllocatedBytesForCurrentThread();
@@ -285,7 +285,7 @@ public static class FieldOptionTests
         {
             var file = Form([DropDown + " /Opt [(a) 20 0 R]"], RawPdf.Stream("/Filter " + filter, zeros[..50])).ToArray();
             var strict = PdfDocument.Open(file, new PdfOpenOptions { Strict = true });
-            Equal("a", string.Join("|", strict.Form!["f"].Options));
+            Equal("a", string.Join("|", strict.Form["f"].Options));
             strict.Form["f"].SetValue("a");
             strict.Form["f"].SetValue("c");
             Equal("", Kinds(strict), filter + ":");

@@ -63,7 +63,7 @@ public static class SharedStateTests
         Assert.Throws<InvalidOperationException>(() => shared.Add("Mine"));
         Equal(7, shared.Count, "styles of the shared collection");
         Equal(6.0, new Paragraph("Loose").SpaceAfter, "the space after a loose paragraph, after");
-        Equal(20.0, shared.Heading1.Size, "the size of the shared heading style");
+        Equal(20.0, shared.Heading1.FontSize, "the size of the shared heading style");
 
         // The message says what to do instead.
         string message = Assert.Throws<InvalidOperationException>(() => shared.Normal.SpaceAfter = 99).Message;
@@ -76,7 +76,7 @@ public static class SharedStateTests
         doc.Styles.Add("Mine").Bold = true;
         Equal(99.0, doc.Styles.Normal.SpaceAfter, "a document's own base style");
         Equal(8, doc.Styles.Count, "a document's own styles");
-        Equal(20.0, new Document().Styles.Heading1.Size, "a new document's heading style");
+        Equal(20.0, new Document().Styles.Heading1.FontSize, "a new document's heading style");
     }
 
     // ---- the waits between tries of a rename --------------------------------------------------------
@@ -197,6 +197,7 @@ public static class SharedStateTests
         ("NuxPdf.Reading.GlyphCollection.All", "The five tables of glyph numbers, each unpacked once by the first file that needs it and never changed."),
         ("NuxPdf.Reading.ReadingTables.Table", "The table of glyph names, unpacked once by the first file that needs it and never changed."),
         ("NuxPdf.Layout.ParagraphStyleCollection.Default", "Fixed: every change throws (TheStylesOfAParagraphOutsideADocumentCannotBeChanged)."),
+        ("NuxPdf.Layout.LanguageFit.Lacking", "Whether .NET has its data about languages: asked once for the process, and the same as long as it runs."),
         ("NuxPdf.OwnWords.TakesUnchecked", "Only tests set it, each for its own thread, to see the lists of words that nobody has checked. It goes when they are checked."),
         ("NuxPdf.Layout.ParagraphStyleCollection.NoBorders", "A private marker that is compared by reference, never changed and never handed out."),
     };

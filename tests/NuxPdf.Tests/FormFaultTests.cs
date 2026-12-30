@@ -46,26 +46,26 @@ public static class FormFaultTests
     private static void IsLeftToTheViewer(byte[] file, string reason, string? fault)
     {
         var doc = PdfDocument.Open(file);
-        doc.Form!["f"].SetValue("Shown");
+        doc.Form["f"].SetValue("Shown");
         Equal(null, Appearance(doc.Form["f"].Dictionary), "what SetValue drew:");
         True(AsksViewers(doc), "the field is left to the viewer");
-        Equal("Shown", PdfDocument.Open(doc.ToArray()).Form!["f"].Value, "the value is kept:");
+        Equal("Shown", PdfDocument.Open(doc.ToArray()).Form["f"].Value, "the value is kept:");
         Assert.Contains(reason + ". To keep these fields, do not call Flatten, or change what stands in the way. Nothing has been changed.", Assert.Throws<PdfNotSupportedException>(() => doc.Form.Flatten()).Message);
         Equal((fault is null ? "" : fault + " | ") + Left(reason), string.Join(" | ", doc.Warnings.Select(warning => warning.Kind + ": " + warning.Message)), "warnings:");
 
         var strict = PdfDocument.Open(file, Strict);
-        if (fault is null) strict.Form!["f"].SetValue("Shown");
+        if (fault is null) strict.Form["f"].SetValue("Shown");
         else
         {
             for (int time = 0; time < 2; time++)
-                Equal(fault + Advice, "ObjectRepaired: " + Assert.Throws<PdfFormatException>(() => strict.Form!["f"].SetValue("Shown")).Message, "the refusal:");
-            Equal("old", strict.Form!["f"].Value, "the value after the refusal:");
+                Equal(fault + Advice, "ObjectRepaired: " + Assert.Throws<PdfFormatException>(() => strict.Form["f"].SetValue("Shown")).Message, "the refusal:");
+            Equal("old", strict.Form["f"].Value, "the value after the refusal:");
             Equal("BT (old) Tj ET", Appearance(strict.Form["f"].Dictionary), "the drawing after the refusal:");
             True(!AsksViewers(strict), "nothing was changed by the refused call");
             // Flatten has nothing to draw here: the field has its drawing. Without it, the fault is met and thrown.
             strict.Form["f"].Dictionary.Remove("AP");
             Assert.Throws<PdfFormatException>(() => strict.Form.Flatten());
-            True(strict.Form is not null && strict.Pages[0].Dictionary.Get("Annots") is not null, "a refused Flatten changes nothing");
+            True(strict.Form.Fields.Count > 0 && strict.Pages[0].Dictionary.Get("Annots") is not null, "a refused Flatten changes nothing");
         }
     }
 
@@ -186,10 +186,10 @@ public static class FormFaultTests
         foreach (var options in new[] { new PdfOpenOptions(), Strict })
         {
             var doc = PdfDocument.Open(OneField(da, fonts: "/Helv 5 0 R /He#28lv 5 0 R"), options);
-            doc.Form!["f"].SetValue("Shown");
+            doc.Form["f"].SetValue("Shown");
             Equal($"/Tx BMC q 1 1 98 18 re W n BT {drawn} (Shown) Tj ET Q EMC", Appearance(doc.Form["f"].Dictionary), da + ":");
             True(!AsksViewers(doc) && doc.Warnings.Count == 0, "the field is drawn here and nothing is warned of");
-            Equal("Shown", RoundTrip(doc).Form!["f"].Value);
+            Equal("Shown", RoundTrip(doc).Form["f"].Value);
         }
     }
 
@@ -207,7 +207,7 @@ public static class FormFaultTests
         static string? Set(byte[] file)
         {
             var doc = PdfDocument.Open(file);
-            doc.Form!["f"].SetValue("Shown");
+            doc.Form["f"].SetValue("Shown");
             Equal(0, doc.Warnings.Count, "warnings:");
             return Appearance(doc.Form["f"].Dictionary);
         }
@@ -216,9 +216,9 @@ public static class FormFaultTests
         foreach (var (da, key) in new[] { ("/Helv 10 Tf " + string.Concat(Enumerable.Repeat("0 g ", 1 << 18)), "Helv"), ($"/{name} 10 Tf 0 g", name) })
         {
             var hostile = Fields(300, i => "f" + i, da, key);
-            var cost = Cost(() => { foreach (var field in hostile.Form!.Fields) field.SetValue("Ada"); });
+            var cost = Cost(() => { foreach (var field in hostile.Form.Fields) field.SetValue("Ada"); });
             True(cost.Seconds < 20 && cost.Bytes < 64 << 20, $"setting 300 fields with a default appearance of a megabyte took {cost.Seconds:0.0} s and {cost.Bytes >> 20} MB");
-            True(AsksViewers(hostile) && hostile.Form!.Fields.All(field => field.Value == "Ada" && !field.Dictionary.ContainsKey("AP")), "every field has its value and is left to the viewer");
+            True(AsksViewers(hostile) && hostile.Form.Fields.All(field => field.Value == "Ada" && !field.Dictionary.ContainsKey("AP")), "every field has its value and is left to the viewer");
         }
     }
 
@@ -243,13 +243,13 @@ public static class FormFaultTests
         string fault = $"The encoding of a font of the form, 'Helvetica', gives the code of a character as {code}, which is not a whole number (/Differences), so the codes of the names after it are not certain. No text is drawn in it"
             + ": SetValue draws a field that has it in the built-in font Arimo, and so does Flatten where such a field has a value and no drawing.";
         var doc = PdfDocument.Open(file);
-        doc.Form!["f"].SetValue("Shown");
+        doc.Form["f"].SetValue("Shown");
         Assert.Contains(" /NuxF 12 Tf ", Appearance(doc.Form["f"].Dictionary) ?? "nothing was drawn");
         True(!AsksViewers(doc), "nothing is left to the viewer");
         Equal("ObjectRepaired: " + fault, string.Join(" | ", doc.Warnings.Select(warning => warning.Kind + ": " + warning.Message)), "warnings:");
         var strict = PdfDocument.Open(file, Strict);
-        Equal(fault + Advice, Assert.Throws<PdfFormatException>(() => strict.Form!["f"].SetValue("Shown")).Message, "the refusal:");
-        Equal("old", strict.Form!["f"].Value, "the value after the refusal:");
+        Equal(fault + Advice, Assert.Throws<PdfFormatException>(() => strict.Form["f"].SetValue("Shown")).Message, "the refusal:");
+        Equal("old", strict.Form["f"].Value, "the value after the refusal:");
         Equal("BT (old) Tj ET", Appearance(strict.Form["f"].Dictionary), "the drawing after the refusal:");
     }
 
@@ -261,7 +261,7 @@ public static class FormFaultTests
     public static void AWholeNumberWrittenWithAPointIsThatCode(string differences, string written)
     {
         var doc = PdfDocument.Open(OneField("/Helv 12 Tf 0 g", $"/Encoding <</BaseEncoding /WinAnsiEncoding /Differences {differences}>>"), Strict);
-        doc.Form!["f"].SetValue("AB@");
+        doc.Form["f"].SetValue("AB@");
         Assert.Contains($" Tm {written} Tj", Appearance(doc.Form["f"].Dictionary) ?? "nothing was drawn");
         Equal(0, doc.Warnings.Count, "warnings:");
     }
@@ -308,7 +308,7 @@ public static class FormFaultTests
     {
         byte[] file = TwoWidgets(first, second, fields, seventh);
         var doc = PdfDocument.Open(file);
-        var form = doc.Form!;
+        var form = doc.Form;
         Equal(name, string.Join(",", form.Fields.Select(field => field.Name)), "the fields:");
         Equal(OneName(2, name), string.Join(" | ", doc.Warnings.Select(warning => warning.Message)), "warnings:");
         Equal(PdfWarningKind.ObjectRepaired, doc.Warnings[0].Kind);
@@ -322,7 +322,7 @@ public static class FormFaultTests
         byte[] saved = doc.ToArray();
         var back = PdfDocument.Open(saved);
         Equal("new: new | new: new", Shown(back), "saved and opened again:");
-        Equal("new", back.Form![name].Value);
+        Equal("new", back.Form[name].Value);
         back.Form.Flatten();
         Equal("new new", IndependentReader.TextOf(back.ToArray()).Trim(), "what another reader finds on the flattened page:");
 
@@ -336,17 +336,17 @@ public static class FormFaultTests
     {
         // Two values under one name, neither drawn: Flatten draws each entry from its own value, and Value is the first's.
         var doc = PdfDocument.Open(TwoWidgets("/FT /Tx /T (n) /V (one)", "/FT /Tx /T (n) /V (two)"));
-        Equal("one", doc.Form!["n"].Value);
+        Equal("one", doc.Form["n"].Value);
         doc.Form.Flatten();
         Equal("one two", IndependentReader.TextOf(doc.ToArray()).Trim(), "what another reader finds on the flattened page:");
         // The value of one of them cannot be drawn: Flatten names the field, and nothing is changed.
         var omega = PdfDocument.Open(TwoWidgets("/FT /Tx /T (n) /V (one)", "/FT /Tx /T (n) /V <FEFF0633>"));
-        Assert.Contains("'n': its text is in a script from right to left whose letters NuxPdf does not join (U+0633).", Assert.Throws<PdfNotSupportedException>(() => omega.Form!.Flatten()).Message);
+        Assert.Contains("'n': its text is in a script from right to left whose letters NuxPdf does not join (U+0633).", Assert.Throws<PdfNotSupportedException>(() => omega.Form.Flatten()).Message);
         Equal("one: nothing | س: nothing", Shown(omega));
 
         // Each entry is drawn as it says itself: here the second in its own size, placed to the right.
         var styled = PdfDocument.Open(TwoWidgets("/FT /Tx /T (n)", "/FT /Tx /T (n) /DA (/Helv 8 Tf 1 0 0 rg) /Q 2"));
-        styled.Form!["n"].SetValue("new");
+        styled.Form["n"].SetValue("new");
         var drawn = styled.Pages[0].Dictionary.GetArray("Annots")!.Items.Select(item => Appearance((PdfDictionary)item.Resolve())).ToList();
         Equal("/Tx BMC q 1 1 98 18 re W n BT /Helv 10 Tf 0 g 1 0 0 1 2 7.2 Tm (new) Tj ET Q EMC", drawn[0], "the first entry:");
         Equal("/Tx BMC q 1 1 98 18 re W n BT /Helv 8 Tf 1 0 0 rg 1 0 0 1 83.328 7.76 Tm (new) Tj ET Q EMC", drawn[1], "the second entry:");
@@ -357,7 +357,7 @@ public static class FormFaultTests
     {
         const string box = "/FT /Btn /T (agree) /V /Off /AS /Off /AP <</N <</Yes 8 0 R /Off 8 0 R>>>>";
         var doc = PdfDocument.Open(TwoWidgets(box, box.Replace("/Yes", "/On"), "[4 0 R 6 0 R 7 0 R]", "<</FT /Btn /T (agree) /V /Off>>"));
-        var field = doc.Form!.Fields.Single();
+        var field = doc.Form.Fields.Single();
         // The warning is there once the form has been read, and once however often it is asked for.
         Equal(OneName(3, "agree"), string.Join(" | ", doc.Warnings.Select(warning => warning.Message)), "warnings:");
         Equal("Yes,On", string.Join(",", field.States), "the states of every entry:");
@@ -383,7 +383,7 @@ public static class FormFaultTests
 
         // Boxes of one name that all have the state: it is set in every one, by its name or by checking.
         var alike = PdfDocument.Open(TwoWidgets(box, box));
-        alike.Form!["agree"].SetValue("Yes");
+        alike.Form["agree"].SetValue("Yes");
         Equal("/Yes: /Yes | /Yes: /Yes", Shown(alike));
         alike.Form["agree"].SetChecked(false);
         alike.Form["agree"].SetChecked(true);
@@ -409,7 +409,7 @@ public static class FormFaultTests
         page.Dictionary["Annots"] = new PdfArray(fields.Items);
         doc.Catalog["AcroForm"] = new PdfRef(new PdfDictionary { ["Fields"] = fields });
         var opened = PdfDocument.Open(doc.ToArray());
-        var field = opened.Form!.Fields.Single();
+        var field = opened.Form.Fields.Single();
         var cost = Cost(() =>
         {
             field.SetChecked(true);
@@ -434,7 +434,7 @@ public static class FormFaultTests
         {
             string entry = $"/FT /Tx /T ({new string('N', length)}) /V (old)";
             var doc = PdfDocument.Open(TwoWidgets(entry, entry));
-            Equal(1, doc.Form!.Fields.Count, "fields:");
+            Equal(1, doc.Form.Fields.Count, "fields:");
             return doc.Warnings.Single().Message;
         }
         Equal(OneName(2, new string('N', 60)), Warned(60));
@@ -447,7 +447,7 @@ public static class FormFaultTests
     {
         // A text field and a check box: each is a field, the name finds the first, and neither is set with the other.
         var mixed = PdfDocument.Open(TwoWidgets("/FT /Tx /T (n) /V (old)", "/FT /Btn /T (n) /V /Off /AS /Off /AP <</N <</Yes 8 0 R>>>>"));
-        Equal("Text,CheckBox", string.Join(",", mixed.Form!.Fields.Select(field => field.Type)));
+        Equal("Text,CheckBox", string.Join(",", mixed.Form.Fields.Select(field => field.Type)));
         Equal(OneName(2, "n"), mixed.Warnings.Single().Message);
         mixed.Form["n"].SetValue("new");
         Equal("new: new | /Off: /Off", Shown(mixed));
@@ -456,7 +456,7 @@ public static class FormFaultTests
 
         // Entries without a name are not one field: each is set alone, and nothing is warned of.
         var nameless = PdfDocument.Open(TwoWidgets("/FT /Tx /V (old)", "/FT /Tx /V (old)"));
-        Equal(2, nameless.Form!.Fields.Count, "fields without a name:");
+        Equal(2, nameless.Form.Fields.Count, "fields without a name:");
         nameless.Form.Fields[1].SetValue("new");
         Equal("old: nothing | new: new", Shown(nameless));
         Equal(0, nameless.Warnings.Count, "warnings:");
@@ -475,7 +475,7 @@ public static class FormFaultTests
         foreach (var options in new[] { new PdfOpenOptions(), Strict })
         {
             var doc = PdfDocument.Open(file, options);
-            Equal("g,g.x", string.Join(",", doc.Form!.Fields.Select(field => field.Name)), "the fields:");
+            Equal("g,g.x", string.Join(",", doc.Form.Fields.Select(field => field.Name)), "the fields:");
             Equal(0, doc.Warnings.Count, "warnings:");
             doc.Form["g"].SetValue("new");
             Equal("new: new | new: new", Shown(doc));
@@ -483,7 +483,7 @@ public static class FormFaultTests
             // As on main: each of the two entries has the new value, and nothing else of the file is changed.
             var back = PdfDocument.Open(doc.ToArray());
             True(back.Pages[0].Dictionary.GetArray("Annots")!.Items.All(item => ((PdfDictionary)item.Resolve()).GetText("V") == "new"), "each kid has the new value");
-            Equal("new,apart", string.Join(",", back.Form!.Fields.Select(field => field.Value)));
+            Equal("new,apart", string.Join(",", back.Form.Fields.Select(field => field.Value)));
             // The value is the field's, which is the parent: a reader that asks the parent still finds the old one.
             var parent = (PdfDictionary)back.Catalog.GetDict("AcroForm")!.GetArray("Fields")!.Items[0].Resolve();
             KnownDefect.Expect("NUXPDF-69", "a value set through kids without a name of their own is the value of the named field above them", () => Assert.Equal("new", parent.GetText("V")));
@@ -501,17 +501,17 @@ public static class FormFaultTests
     {
         // The parent has no value: the named kid has none before, and none after.
         var none = PdfDocument.Open(TwoWidgets("/Parent 7 0 R", "/Parent 7 0 R", "[7 0 R]", "<</T (g) /FT /Tx /Kids [4 0 R 6 0 R 9 0 R]>>", "<</T (x) /Parent 7 0 R /FT /Tx>>"));
-        string? before = none.Form!["g.x"].Value;
+        string? before = none.Form["g.x"].Value;
         none.Form["g"].SetValue("new");
-        Equal(before, PdfDocument.Open(none.ToArray()).Form!["g.x"].Value, "a named kid of a parent without a value:");
+        Equal(before, PdfDocument.Open(none.ToArray()).Form["g.x"].Value, "a named kid of a parent without a value:");
         True(!((PdfDictionary)none.Catalog.GetDict("AcroForm")!.GetArray("Fields")!.Items[0].Resolve()).ContainsKey("V"), "the parent is given no value");
 
         // A named kid without a value of its own takes the parent's, as it did: the parent is not touched.
         var below = PdfDocument.Open(TwoWidgets("/Parent 7 0 R /V (own) /RV (<p>own</p>)", "/Parent 7 0 R", "[7 0 R]", "<</T (g) /FT /Tx /V (old) /RV (<p>old</p>) /Kids [4 0 R 6 0 R 9 0 R]>>", "<</T (x) /Parent 7 0 R /FT /Tx>>"));
-        Equal("old", below.Form!["g.x"].Value, "the named kid before:");
+        Equal("old", below.Form["g.x"].Value, "the named kid before:");
         below.Form["g"].SetValue("new");
         Equal("new: new | new: new", Shown(below));
-        Equal("old", PdfDocument.Open(below.ToArray()).Form!["g.x"].Value, "the named kid after:");
+        Equal("old", PdfDocument.Open(below.ToArray()).Form["g.x"].Value, "the named kid after:");
         var above = (PdfDictionary)below.Catalog.GetDict("AcroForm")!.GetArray("Fields")!.Items[0].Resolve();
         True(above.GetText("V") == "old" && above.GetText("RV") == "<p>old</p>", "the parent is as it was");
         True(below.Pages[0].Dictionary.GetArray("Annots")!.Items.All(item => !((PdfDictionary)item.Resolve()).ContainsKey("RV")), "the styled text of the old value is gone from what was set");
@@ -559,7 +559,7 @@ public static class FormFaultTests
         byte[] saved = [];
         var cost = Cost(() =>
         {
-            var form = doc.Form!;
+            var form = doc.Form;
             Equal(1, form.Fields.Count, "fields:");
             foreach (var field in form.Fields) field.SetValue("Ada");
             Equal("Ada", form.FindField("same")!.Value);
@@ -576,7 +576,7 @@ public static class FormFaultTests
         var pairs = Fields(2 * names, i => "n" + i / 2);
         var read = Cost(() =>
         {
-            Equal(names, pairs.Form!.Fields.Count, "fields:");
+            Equal(names, pairs.Form.Fields.Count, "fields:");
             for (int time = 0; time < 50; time++)
                 for (int i = 0; i < names; i++) True(pairs.Form.FindField("n" + i) is not null && pairs.Form.FindField("m" + i) is null, "found");
         });
@@ -604,7 +604,7 @@ public static class FormFaultTests
         objects.AddRange(Enumerable.Repeat("<</T (same) /FT /Tx /Kids 4 0 R>>", count));
         objects.AddRange(Enumerable.Repeat("<</Type /Annot /Subtype /Widget /F 4 /Rect [0 0 100 20]>>", count));
         var doc = PdfDocument.Open(RawPdf.Build("/Root 1 0 R", [.. objects]));
-        var cost = Cost(() => doc.Form!["same"].SetValue("Ada"));
+        var cost = Cost(() => doc.Form["same"].SetValue("Ada"));
         True(cost.Seconds < 30 && cost.Bytes < 512 << 20, $"setting {count} entries that share {count} widgets took {cost.Seconds:0.0} s and {cost.Bytes >> 20} MB");
         var widgets = doc.Pages[0].Dictionary.GetArray("Annots")!.Items.Select(item => (PdfDictionary)item.Resolve()).ToList();
         Equal(count, widgets.Count(widget => Appearance(widget)?.Contains("(Ada) Tj") == true), "widgets that show the value:");
@@ -620,12 +620,12 @@ public static class FormFaultTests
         // Each entry is the parent of the next, and the last of the first.
         for (int i = 0; i < depth; i++) objects.Add($"<</T (a) /FT /Tx /Kids [{(i == depth - 1 ? 4 : 5 + i)} 0 R {(i == depth - 1 ? 4 : 5 + i)} 0 R]>>");
         var deep = PdfDocument.Open(RawPdf.Build("/Root 1 0 R", [.. objects]));
-        var cost = Cost(() => Equal(0, deep.Form!.Fields.Count, "fields of a tree that is too deep:"));
+        var cost = Cost(() => Equal(0, deep.Form.Fields.Count, "fields of a tree that is too deep:"));
         True(cost.Seconds < 10 && cost.Bytes < 64 << 20, $"a tree {depth} deep took {cost.Seconds:0.0} s and {cost.Bytes >> 20} MB");
 
         // A circle of two with a field in it: the field is there once, under the name the first way to it gives.
         var round = PdfDocument.Open(TwoWidgets("/T (a) /Kids [6 0 R 7 0 R] /Parent 6 0 R", "/T (b) /Kids [4 0 R 7 0 R] /Parent 4 0 R", "[4 0 R 6 0 R 4 0 R]", "<</T (leaf) /FT /Tx /Parent 4 0 R /V (old)>>"));
-        Equal("a.b.leaf", string.Join(",", round.Form!.Fields.Select(field => field.Name)));
+        Equal("a.b.leaf", string.Join(",", round.Form.Fields.Select(field => field.Name)));
         round.Form["a.b.leaf"].SetValue("new");
         Equal("new", round.Form["a.b.leaf"].Value);
         Equal(0, round.Warnings.Count, "warnings:");

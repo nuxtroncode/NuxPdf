@@ -125,7 +125,7 @@ public static partial class TextColumnsRandomTests
         private Paragraph Text(BlockContainer to, int lines, int depth, string kind = "w")
         {
             var p = to.AddParagraph();
-            p.TextStyle.Size = _r.Next(20) == 0 ? 9 : null;
+            p.TextStyle.FontSize = _r.Next(20) == 0 ? 9 : null;
             string first = "";
             for (int n = 0; n < lines; n++)
             {

@@ -430,7 +430,7 @@ public static class PlacedPageStateTests
         var g = source.Pages[0].Graphics;
         g.SetOpacity(0.2);
         g.DrawRectangle(Dashed, PdfColor.Green, 0, 0, 20, 20);
-        source.Form!.Flatten();
+        source.Form.Flatten();
         var drawn = IndependentReader.Render(TestOutput.Record(source.ToArray()));
         Equal(Black, drawn.Pixel(70, 100), "the area:");
         Equal(White, drawn.Pixel(130, 103), "beside the line, which is one point wide:");

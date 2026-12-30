@@ -38,18 +38,19 @@ public sealed partial class PdfDocument
     /// more that are written from right to left is listed too, where their letters join: one alone has none to join with. Those the face
     /// lacks do not count, as nothing of them is there to be read: the message for a missing character says it of them.
     /// A mark that is drawn beside its letter (<see cref="PdfFontFace.IsBeside"/>) is listed as well, also where the letter
-    /// is in a text of its own before this one, but for the scripts that come out wrong in any font: these are listed by their name.
+    /// is in a text of its own before this one, but for the scripts that come out wrong in any font: these are listed by their name. Gives whether the text has marks.
     /// </summary>
-    internal void CheckCharacters(PdfPage page, PdfFont font, string text, bool continues = false)
+    internal bool CheckCharacters(PdfPage page, PdfFont font, string text, bool continues = false)
     {
         var face = font.Face;
-        if (face.HasAscii && System.Text.Ascii.IsValid(text)) return;
-        if (Fonts.JoinedCharacters.HasMarks(text)) { CheckWithMarks(page, font, text, continues); return; }
+        if (face.HasAscii && System.Text.Ascii.IsValid(text)) return false;
+        if (Fonts.JoinedCharacters.HasMarks(text)) { CheckWithMarks(page, font, text, continues); return true; }
         int notJoined = 0;
         foreach (var rune in text.EnumerateRunes())
             if (face.Missing(rune.Value) is int missing and >= 0) CharacterMissing(page, font, text, missing);
             else if (IsNotJoined(rune.Value)) notJoined++;
         if (notJoined > 1) ListScripts(page, face, text);
+        return false;
     }
 
     /// <summary>
@@ -59,14 +60,17 @@ public sealed partial class PdfDocument
     private void CheckWithMarks(PdfPage page, PdfFont font, string text, bool continues)
     {
         var face = font.Face;
-        int before = continues ? 0 : -1, notJoined = 0, last = 0, letter = 0;
+        int before = continues ? 0 : -1, notJoined = 0, last = 0, letter = 0, at = 0;
+        var letters = Fonts.LetterWithMarks.In(text, face);
         foreach (var rune in text.EnumerateRunes())
         {
-            bool listed = rune.Value is >= 0x900 and <= 0x17FF && IsOfScriptNotDrawnRight(page, face, text, letter, last, rune.Value);
+            bool placed = Fonts.LetterWithMarks.ArePlacedAt(letters, at);
+            at += rune.Utf16SequenceLength;
+            bool listed = !placed && rune.Value is >= 0x900 and <= 0x17FF && IsOfScriptNotDrawnRight(page, face, text, letter, last, rune.Value);
             last = rune.Value;
             // A mark above a letter goes by the letter, also where a vowel sign of Thai or Lao is beneath it.
-            if (last is not ((>= 0xE38 and <= 0xE3A) or (>= 0xEB8 and <= 0xEBA) or 0xEBC)) letter = last;
-            if (face.IsBeside(rune.Value, ref before)) { if (!listed) CharacterMissing(page, font, text, rune.Value, before); }
+            if (!IsUnder(last)) letter = last;
+            if (face.IsBeside(rune.Value, ref before)) { if (!listed && !placed) CharacterMissing(page, font, text, rune.Value, before); }
             else if (face.Missing(rune.Value) is int missing and >= 0) CharacterMissing(page, font, text, missing);
             else if (IsNotJoined(rune.Value)) notJoined++;
         }

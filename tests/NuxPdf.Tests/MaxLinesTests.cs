@@ -154,7 +154,7 @@ public static class MaxLinesTests
     public static void ItLooksLikeTheWordsBeforeItAndIsNoPartOfTheirLink()
     {
         var (doc, p) = Made("", 1);
-        p.AddText("Oak ").AddLink("our long page about tables of oak and other wood", "https://example.com/", new TextStyle { Bold = true, Color = PdfColor.Red, Size = 14 });
+        p.AddText("Oak ").AddLink("our long page about tables of oak and other wood", "https://example.com/", new TextStyle { Bold = true, Color = PdfColor.Red, FontSize = 14 });
         var page = Page(doc);
         var end = page.Texts[^1];
         Equal("…", end.Value);
@@ -300,7 +300,7 @@ public static class MaxLinesTests
     {
         var (doc, p) = Made("Name: ", 1);
         p.AddTextField("name").AddText(" " + new string('m', 14) + " and more");
-        Equal(1, doc.Render().Form!.Fields.Count, "fields:");
+        Equal(1, doc.Render().Form.Fields.Count, "fields:");
         doc.Sections[0].AddParagraph("after");
         Equal("Name: …after", string.Concat(Page(doc).Texts.Select(run => run.Value)));
         // The line is as high as its field.
@@ -316,7 +316,7 @@ public static class MaxLinesTests
         var (doc, p) = Made("", 1, room: 75);
         p.AddTextField("name").AddText(" and more");
         Equal("…", Seen(doc));
-        True(doc.Render().Form is null or { Fields.Count: 0 }, "no field");
+        True(doc.Render().Form.Fields.Count == 0, "no field");
     }
 
     [Fact]
@@ -325,7 +325,7 @@ public static class MaxLinesTests
         var (doc, p) = Made("Name: ", 1);
         p.AddTextField("name").AddText(" as it is in your passport, with all of your first names");
         var pdf = doc.Render();
-        Equal(1, pdf.Form!.Fields.Count, "fields:");
+        Equal(1, pdf.Form.Fields.Count, "fields:");
         Assert.EndsWith("…", Lines(Page(doc))[0]);
         True(Page(doc).Texts.Max(run => run.Right) <= Left + Room + 0.01, "in the room of the text");
     }
@@ -436,7 +436,7 @@ public static class MaxLinesTests
                 (p.Alignment, p.FirstLineIndent, notes) = ((TextAlignment)r.Next(4), r.Next(3) == 0 ? 12 : 0, 0);
                 for (int i = 1 + r.Next(25); i > 0; i--)
                 {
-                    p.AddText(words[r.Next(words.Length)], r.Next(4) == 0 ? new TextStyle { Bold = r.Next(2) == 0, Size = 7 + r.Next(9), LetterSpacing = r.Next(3) } : null);
+                    p.AddText(words[r.Next(words.Length)], r.Next(4) == 0 ? new TextStyle { Bold = r.Next(2) == 0, FontSize = 7 + r.Next(9), LetterSpacing = r.Next(3) } : null);
                     if (r.Next(12) == 0) { p.AddFootnote("note"); notes++; }
                     if (r.Next(15) == 0) p.AddLineBreak(); else if (r.Next(25) == 0) p.AddTab(); else if (r.Next(10) > 0) p.AddText(" ");
                 }

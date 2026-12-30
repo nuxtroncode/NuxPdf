@@ -26,7 +26,7 @@ internal static class GuideInputs
     private static void Footer(Section section, string name)
     {
         var line = section.Footer.AddParagraph($"{name}, page ").AddPageNumber();
-        line.TextStyle = new TextStyle { Size = 8, Color = PdfColor.Gray };
+        line.TextStyle = new TextStyle { FontSize = 8, Color = PdfColor.Gray };
         line.Alignment = TextAlignment.Center;
     }
 

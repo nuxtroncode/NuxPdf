@@ -95,6 +95,7 @@ Files that are attached to a document are not carried over either, with a warnin
 The scripts and the output intents (`/OutputIntents`) of a document stay behind
 too, and no warning says so. A document that you opened, or rendered from a `Document`, and import into keeps its own, and its title and language.
 A file made with `Merge` has no title: set `Info.Title` before you save it. It has a language when all its documents have the same one. Set `Language` otherwise.
+Pages that you import into a `new PdfDocument()` bring their language in the same way, unless you have set one.
 
 So do the parts of a print job (`/DPart`): a file for a printer can divide its pages into parts, one for each
 recipient, with a record of whom each is for (`/DPM`). A page that names its part would bring the records of all,
@@ -386,7 +387,7 @@ var pdf = PdfDocument.Open("received.pdf");
 
 // A page that the reader is not to have, and the fields of the form. Their values stay as text on the page.
 pdf.RemovePage(0);
-pdf.Form?.Flatten();
+pdf.Form.Flatten();
 
 // The title, the author and the rest of the document information, with all metadata beside it.
 pdf.Trailer.GetDict("Info")?.Entries.Clear();

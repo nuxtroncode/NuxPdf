@@ -75,7 +75,7 @@ public static class MergedThenSignedTests
         True(said.All(one => one.StartsWith("valid", StringComparison.Ordinal)), string.Join(", ", said));
 
         var doc = PdfDocument.Open(signed, new PdfOpenOptions { Strict = true });
-        Equal((locks, locks), (doc.Form!["start"].IsReadOnly, doc.Form["start_2"].IsReadOnly));
+        Equal((locks, locks), (doc.Form["start"].IsReadOnly, doc.Form["start_2"].IsReadOnly));
         Equal("Part 1: Mietvertrag; Part 2: Lease", string.Join("; ", doc.Outline.Items.Select(one => one.Title + ": " + string.Join(", ", one.Children.Select(child => child.Title)))));
         Equal("de-DE.csv, en-US.csv", string.Join(", ", doc.Catalog.GetDict("Names")!.GetDict("EmbeddedFiles")!.GetArray("Names")!.Items.Where((_, i) => i % 2 == 0).Select(name => ((PdfString)name.Resolve()).ToText())));
         // Each part has the paper of its language.

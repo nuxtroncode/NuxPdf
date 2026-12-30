@@ -311,7 +311,7 @@ public sealed partial class PdfDocument
             // Several authors are divided over elements, as keywords are.
             changed.Add((key, isDate ? dates.Say : key is "Author" or "Keywords" ? texts.HaveAllOf : texts.Say));
         }
-        if (changed.Count == 0 || CatalogAsItIs.GetDict("AcroForm") is not { } acro || !PdfForm.HasXfa(acro)) return;
+        if (changed.Count == 0 || CatalogAsItIs.GetDict("AcroForm") is not { } acro || !FormAsRead.HasXfa(acro)) return;
 
         var found = new HashSet<string>();
         void Look(string text)

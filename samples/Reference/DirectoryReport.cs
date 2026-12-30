@@ -54,7 +54,7 @@ public static class DirectoryReport
         // "Staff directory" at the left and "Page 2 of 5" at the right
         // margin, on every page.
         var footer = section.Footer.AddParagraph();
-        footer.TextStyle = new TextStyle { Size = 9, Color = PdfColor.DarkGray };
+        footer.TextStyle = new TextStyle { FontSize = 9, Color = PdfColor.DarkGray };
         footer.TabStops.Add(TabStop.RightEdge());
         footer.AddText("Staff directory").AddTab();
         footer.AddText("Page ").AddPageNumber().AddText(" of ").AddPageCount();
@@ -132,7 +132,7 @@ public static class DirectoryReport
         }
 
         var note = section.AddParagraph();
-        note.TextStyle = new TextStyle { Size = 9 };
+        note.TextStyle = new TextStyle { FontSize = 9 };
         note.AddText("1", mark).AddText(" Leads the team of the department.");
 
         // The second part starts on a new page, wherever the table ended.

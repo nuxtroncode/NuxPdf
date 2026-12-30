@@ -215,7 +215,7 @@ public static class ScoreListing
                 var top = firstPage
                     ? section.AddHeading(title, level: 1)
                     : section.AddParagraph(title + " (continued)");
-                top.TextStyle = new TextStyle { Bold = true, Size = 10 };
+                top.TextStyle = new TextStyle { Bold = true, FontSize = 10 };
                 InARow(top);
                 var headings = section.AddParagraph(lines[0]);
                 headings.TextStyle = bold;

@@ -194,10 +194,14 @@ internal static partial class LineBreaks
 
     /// <summary>
     /// The text of each inline of a paragraph with no-break spaces after the words of one letter, for a program that breaks the
-    /// lines itself. What <paramref name="inlines"/> has besides text ends a word, or is one that is no letter.
+    /// lines itself. What <paramref name="inlines"/> has besides text ends a word, or is one that is no letter. Null where no text is in a language
+    /// that asks for it: <paramref name="language"/>, or that of an inline.
     /// </summary>
-    public static string[] WithHeldLetters(List<Inline> inlines)
+    public static string[]? WithHeldLetters(List<Inline> inlines, string? language)
     {
+        bool around = IsForOneLetterWords(language);
+        bool IsAsked(Inline inline) => inline.Style?.Language is { } its ? IsForOneLetterWords(its) : around;
+        if (!inlines.Exists(IsAsked)) return null;
         var texts = new string[inlines.Count];
         var all = new StringBuilder();
         foreach (var inline in inlines)
@@ -207,6 +211,19 @@ internal static partial class LineBreaks
                 InlineKind.LineBreak or InlineKind.Tab or InlineKind.Field => "\n",
                 _ => "0",
             });
+        // The words of the other languages, which have to be there as what the letters stand beside.
+        bool[]? asked = null;
+        if (inlines.Exists(inline => !IsAsked(inline)))
+        {
+            asked = new bool[all.Length];
+            int from = 0;
+            foreach (var inline in inlines)
+            {
+                int length = inline.Kind == InlineKind.Text ? inline.Text.Length : 1;
+                asked.AsSpan(from, length).Fill(IsAsked(inline));
+                from += length;
+            }
+        }
         string text = all.ToString();
         for (int at = 0; at < text.Length;)
         {
@@ -214,7 +231,7 @@ internal static partial class LineBreaks
             while (end < text.Length && !EndsWord(text[end])) end++;
             int next = end;
             while (next < text.Length && text[next] == ' ') next++;
-            if (end > at && next > end && next < text.Length && !EndsWord(text[next]) && IsOneLetter(text[at..end]))
+            if (end > at && next > end && next < text.Length && !EndsWord(text[next]) && asked?[end - 1] != false && IsOneLetter(text[at..end]))
                 for (int i = end; i < next; i++) all[i] = '\u00A0';
             at = Math.Max(next, at + 1);
         }

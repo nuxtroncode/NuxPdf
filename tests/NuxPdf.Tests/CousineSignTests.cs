@@ -137,7 +137,7 @@ public static class CousineSignTests
     public static void AFieldInCourierShowsThem()
     {
         using var form = FlattenForms.Form(("/font", "BaseFont", new NuxPdf.Objects.PdfName("Courier")));
-        form.Form!["name"].SetValue("1250 " + Signs[4]);
+        form.Form["name"].SetValue("1250 " + Signs[4]);
         Assert.Empty(form.Warnings);
         TestOutput.Record(form.ToArray());
         form.Form.Flatten();

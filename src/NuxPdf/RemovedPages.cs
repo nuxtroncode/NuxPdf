@@ -207,13 +207,13 @@ internal sealed class RemovedPages
 
         if (catalog.GetDict("AcroForm") is { } form)
         {
-            bool onlyXfa = PdfForm.OnlyXfa(_doc, form);
+            bool onlyXfa = FormAsRead.OnlyXfa(_doc, form);
             // An XFA form can only show what the file had when it was opened: not a page that was added or imported and removed again.
-            if (onlyXfa && _doc.RemovedAPageOfTheFile) _doc.Log.Note(PdfWarningKind.XfaFormNotRead, PdfForm.XfaMayKeepRemoved);
+            if (onlyXfa && _doc.RemovedAPageOfTheFile) _doc.Log.Note(PdfWarningKind.XfaFormNotRead, FormAsRead.XfaMayKeepRemoved);
             if (form.GetArray("Fields") is { Count: > 0 } fields)
             {
                 PruneFields(fields, 0);
-                if (_fieldWent) PdfForm.XfaIsBehind(_doc, form, fields.Count == 0 ? null : PdfForm.XfaKeepsRemoved);
+                if (_fieldWent) FormAsRead.XfaIsBehind(_doc, form, fields.Count == 0 ? null : FormAsRead.XfaKeepsRemoved);
                 // A form without fields is no form, as after flattening.
                 if (fields.Count == 0 && !onlyXfa) _doc.RemoveForm();
             }

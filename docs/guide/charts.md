@@ -437,6 +437,10 @@ All of them are optional, and set on what the call returns: `var chart = section
 the first words of the description, "Bar chart", are English. NuxPdf marks such a description as English, so that a screen reader reads it with an English voice, also the names
 in it, and writes its numbers and dates the English way: "59,256" where the chart shows "59.256". A description of your own in `AltText` is read in the language of the document.
 
+In a program that runs without the data .NET has about languages (`InvariantGlobalization` in the project file, or a small container image without ICU), numbers and dates are written
+in one way for all languages, such as 1,234.5. In a document in another language than English, a warning of the kind `LanguageMismatch` in `doc.Warnings` says so. Take the setting out, or give the
+chart a `Culture` of your own.
+
 ## What screen readers say
 
 A chart is one figure. Its description has the kind, the title, the targets, the total of a ring and every value, up to 40 values in

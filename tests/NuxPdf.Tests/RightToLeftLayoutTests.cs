@@ -451,7 +451,7 @@ public static class RightToLeftLayoutTests
     public static void AFieldShowsHebrewInItsOrderAndFromTheRight()
     {
         var doc = FlattenForms.Form();
-        doc.Form!["name"].SetValue(H("ABC (12) cd"));
+        doc.Form["name"].SetValue(H("ABC (12) cd"));
         doc.Form.Flatten();
         var text = Assert.Single(Inside(TestOutput.Record(doc.ToArray()), form => Encoding.Latin1.GetString(form.Decode()).Contains("NuxF", StringComparison.Ordinal)).Texts);
         Equal("cd (12) CBA", L(text.Value), "seen:");
@@ -463,7 +463,7 @@ public static class RightToLeftLayoutTests
     public static void BoxesOfAFieldAndTheTitleOfAChartBeginAtTheRight()
     {
         var doc = FlattenForms.Form(("name", "Ff", new PdfNumber(FlattenForms.Comb)), ("name", "MaxLen", new PdfNumber(5)));
-        doc.Form!["name"].SetValue(H("ABC"));
+        doc.Form["name"].SetValue(H("ABC"));
         doc.Form.Flatten();
         var letters = Inside(TestOutput.Record(doc.ToArray()), form => Encoding.Latin1.GetString(form.Decode()).Contains("NuxF", StringComparison.Ordinal)).Texts.OrderBy(text => text.X).ToList();
         Equal("CBA", L(string.Concat(letters.Select(text => text.Value))), "in the boxes:");
@@ -480,7 +480,7 @@ public static class RightToLeftLayoutTests
         PdfForm Form(string language)
         {
             var doc = With(s => { s.AddParagraph(H("AB ")).AddTextField("t", 60); s.Add(new DropDown("d", ["a", H("B")])); }, language: language);
-            return PdfDocument.Open(TestOutput.Record(doc.Render().ToArray())).Form!;
+            return PdfDocument.Open(TestOutput.Record(doc.Render().ToArray())).Form;
         }
         Equal(2, Form("he")["t"].Dictionary.GetInt("Q"), "Hebrew:");
         Equal(0, Form("en")["t"].Dictionary.GetInt("Q"), "English:");
@@ -562,7 +562,7 @@ public static class RightToLeftLayoutTests
             {
                 case 0 or 1:
                     var p = to.AddParagraph(Words(30));
-                    if (r.Next(2) == 0) p.AddText(" " + Words(6), new TextStyle { Underline = r.Next(2) == 0, Highlight = r.Next(2) == 0 ? PdfColor.LightGray : null, Strikethrough = r.Next(2) == 0, Size = r.Next(3) == 0 ? 14 : null });
+                    if (r.Next(2) == 0) p.AddText(" " + Words(6), new TextStyle { Underline = r.Next(2) == 0, Highlight = r.Next(2) == 0 ? PdfColor.LightGray : null, Strikethrough = r.Next(2) == 0, FontSize = r.Next(3) == 0 ? 14 : null });
                     // A paragraph that is set to the left in a cell has the alignment of its column, in any document.
                     if (r.Next(2) == 0) p.Alignment = depth > 0 ? r.Next(2) == 0 ? TextAlignment.Center : TextAlignment.Justify : Side((TextAlignment)r.Next(4));
                     if (r.Next(3) == 0) p.LeftIndent = r.Next(60);

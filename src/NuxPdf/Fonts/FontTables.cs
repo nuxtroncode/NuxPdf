@@ -188,6 +188,25 @@ internal sealed class CharacterMap
         return page[codePoint & 0xFF];
     }
 
+    /// <summary>The characters that have a glyph together with another character, in order.</summary>
+    public int[] SharingAGlyph()
+    {
+        var first = new Dictionary<int, int>(); // the first character of each glyph, and -1 once there was a second
+        var sharing = new List<int>();
+        void Take(int c, int glyph)
+        {
+            if (glyph == 0 || first.TryAdd(glyph, c)) return;
+            if (first[glyph] is >= 0 and var other) sharing.Add(other);
+            first[glyph] = -1;
+            sharing.Add(c);
+        }
+        foreach (var (c, glyph) in _each ?? []) Take(c, glyph);
+        for (int run = 0; run < _first.Length; run++)
+            for (int c = _first[run]; c <= _last[run]; c++) Take(c, _glyph[run] + (c - _first[run]));
+        sharing.Sort();
+        return sharing.ToArray();
+    }
+
     /// <summary>Writes out the glyphs of the 256 characters of a page, from the runs.</summary>
     private ushort[] MakePage(int number)
     {

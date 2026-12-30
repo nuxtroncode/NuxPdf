@@ -307,7 +307,7 @@ public static class TextStringTests
         Equal(SubjectText, doc.Info.Subject, "subject, in UTF-16BE with a language escape");
         Equal(KeywordsText, doc.Info.Keywords, "keywords, in UTF-8");
 
-        var field = doc.Form!.Fields.Single();
+        var field = doc.Form.Fields.Single();
         Equal(FieldNameText, field.Name, "field name");
         Equal(FieldValueText, field.Value, "field value");
         Equal(FieldValueText, doc.Form[FieldNameText].Value, "the field is found by its name");
@@ -325,7 +325,7 @@ public static class TextStringTests
             "<</Type /Pages /Kids [3 0 R] /Count 1>>",
             "<</Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Annots [4 0 R]>>",
             "<</Type /Annot /Subtype /Widget /FT /Tx /Ff 4096 /Rect [20 150 200 170] /P 3 0 R /T (long) /V 5 0 R>>",
-            RawPdf.Stream("", stored))).Form!["long"].Value;
+            RawPdf.Stream("", stored))).Form["long"].Value;
 
         Equal(FieldValueText, ValueOf(FieldValueBytes), "PDFDocEncoding");
         Equal("Grüße — 日本語 😀", ValueOf(Utf16("Grüße — 日本語 😀")), "UTF-16BE");
@@ -343,8 +343,8 @@ public static class TextStringTests
             "<</Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Annots [4 0 R]>>",
             "<</Type /Annot /Subtype /Widget /FT /Tx /Rect [20 150 200 170] /P 3 0 R /T (name) /DA (/F\u0084#41 9 Tf 0 g)>>",
             "<</Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding>>"));
-        doc.Form!["name"].SetValue("Ada");
-        var appearance = (PdfStream)PdfDocument.Open(doc.ToArray()).Form!["name"].Dictionary.GetDict("AP")!.Get("N")!;
+        doc.Form["name"].SetValue("Ada");
+        var appearance = (PdfStream)PdfDocument.Open(doc.ToArray()).Form["name"].Dictionary.GetDict("AP")!.Get("N")!;
         True(Hex(appearance.Decode()).Contains(Hex(Bytes("/F\u0084#41 9 Tf"))), "the font name has the bytes it had");
     }
 
@@ -413,7 +413,7 @@ public static class TextStringTests
     {
         var doc = PdfDocument.Open(FileFromAnotherProducer());
         // Reading the text changes nothing, and neither does setting a value to the text it has.
-        _ = doc.Info.Title + doc.Form!.Fields[0].Value + Bookmark(doc).GetText("Title");
+        _ = doc.Info.Title + doc.Form.Fields[0].Value + Bookmark(doc).GetText("Title");
         doc.Info.Title = TitleText;
         doc.Info.Subject = SubjectText;
         Note(doc).SetText("Contents", NoteText);
@@ -428,7 +428,7 @@ public static class TextStringTests
             ("author", AuthorBytes, info.Get("Author")),
             ("subject", SubjectBytes, info.Get("Subject")),
             ("keywords", KeywordsBytes, info.Get("Keywords")),
-            ("field name", FieldNameBytes, back.Form!.Fields[0].Dictionary.Get("T")),
+            ("field name", FieldNameBytes, back.Form.Fields[0].Dictionary.Get("T")),
             ("field value", FieldValueBytes, back.Form.Fields[0].Dictionary.Get("V")),
             ("bookmark title", BookmarkBytes, Bookmark(back).Get("Title")),
             ("annotation text", NoteBytes, Note(back).Get("Contents")),
@@ -450,13 +450,13 @@ public static class TextStringTests
         const string title = "Отчёт 日本語 😀 — “новый”", value = "Zoë — 5 €";
         var doc = PdfDocument.Open(FileFromAnotherProducer());
         doc.Info.Title = title;
-        doc.Form!.Fields[0].SetValue(value);
+        doc.Form.Fields[0].SetValue(value);
         byte[] saved = doc.ToArray();
 
         var back = PdfDocument.Open(saved);
         Equal(title, back.Info.Title, "a title outside PDFDocEncoding");
         Equal(Hex(Utf16(title)), Hex(((PdfString)back.Trailer.GetDict("Info")!.Get("Title")!).Bytes), "written as UTF-16BE with its mark");
-        Equal(value, back.Form!.Fields[0].Value, "the new field value");
+        Equal(value, back.Form.Fields[0].Value, "the new field value");
         Equal(AuthorText, back.Info.Author, "the author, which was not changed");
         Equal(Hex(AuthorBytes), Hex(((PdfString)back.Trailer.GetDict("Info")!.Get("Author")!).Bytes), "and has the bytes it had");
         Equal(FieldNameText, back.Form.Fields[0].Name);

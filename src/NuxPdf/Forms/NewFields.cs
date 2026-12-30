@@ -16,6 +16,8 @@ internal sealed class NewFields(PdfDocument doc)
     {
         public required PdfRef Ref;
         public required FormField First;
+        /// <summary>The font of its style, whose fallback fonts draw what the one that people type in cannot write.</summary>
+        public required PdfFontFamily Font;
         /// <summary>The objects of the program that it was made of.</summary>
         public readonly HashSet<FormField> Sources = new(ReferenceEqualityComparer.Instance);
         /// <summary>The values that its radio buttons have.</summary>
@@ -69,7 +71,7 @@ internal sealed class NewFields(PdfDocument doc)
     {
         string shown = PdfForm.Cut(field.Name);
         if (field.Fault() is { } fault) throw new InvalidOperationException($"The form field \"{shown}\" {fault}");
-        var there = doc.Form;
+        var there = doc.OwnForm;
         var known = there?.FindField(field.Name);
         var made = known is null ? null : _made.GetValueOrDefault(known.Dict);
         // A button that went with a removed page leaves its value free. The buttons that are left are asked only where that can be.
@@ -120,7 +122,7 @@ internal sealed class NewFields(PdfDocument doc)
         {
             var dict = new PdfDictionary();
             dict.Set("FT", field switch { TextField => "Tx", DropDown => "Ch", _ => "Btn" });
-            made = new Made { Ref = new PdfRef(dict), First = field, PagesGone = doc.PagesRemoved.Count };
+            made = new Made { Ref = new PdfRef(dict), First = field, Font = style.Font, PagesGone = doc.PagesRemoved.Count };
             form.Add(made.Ref, field.Name);
             dict.SetText("TU", field.Name);
             foreach (string key in new[] { "DA", "Q" }) if (!field.IsButton && widget[key] is { } said) dict[key] = said;
@@ -210,7 +212,7 @@ internal sealed class NewFields(PdfDocument doc)
         var unshown = new List<(string, string?)>();
         foreach (var made in _unfinished)
         {
-            var field = doc.Form!.FindField(made.First.Name)!;
+            var field = doc.OwnForm!.FindField(made.First.Name)!;
             var dict = made.Dict;
             long flags = (made.ReadOnly ? 1 : 0) | (made.Required ? 2 : 0) | made.First switch
             {
@@ -235,7 +237,7 @@ internal sealed class NewFields(PdfDocument doc)
             }
             else
             {
-                field.Show(value, made.NewValue is null ? made.Undrawn : null);
+                field.Show(value, made.NewValue is null ? made.Undrawn : null, made.Font);
                 string? notDrawn = made.Undrawn.Select(doc.ValuesNotDrawn.Of).FirstOrDefault(message => message is not null);
                 if (notDrawn is not null || doc.CutValues.Has(dict)) unshown.Add((made.First.Name, notDrawn));
             }
@@ -283,7 +285,7 @@ internal sealed class NewFields(PdfDocument doc)
     // ---- fonts ----------------------------------------------------------------------------------------
 
     /// <summary>The fonts of the form, as an object of their own: the drawings of the fields have them in common.</summary>
-    private static PdfDictionary FontsOf(PdfForm form)
+    private static PdfDictionary FontsOf(FormAsRead form)
     {
         var resources = form.Dictionary.GetOrCreateDict("DR");
         var fonts = resources.GetOrCreateDict("Font");
@@ -313,7 +315,7 @@ internal sealed class NewFields(PdfDocument doc)
     }
 
     /// <summary>The name that the font has in the form, which it is given where it has none. A form of a file can have the name for a font of its own.</summary>
-    private string NameOf((PdfFontFace Face, string Name, PdfRef Font) font, PdfForm form)
+    private string NameOf((PdfFontFace Face, string Name, PdfRef Font) font, FormAsRead form)
     {
         var fonts = FontsOf(form);
         string name = font.Name;

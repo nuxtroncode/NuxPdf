@@ -27,7 +27,7 @@ public static class FontTakeOverTests
 
     private static PdfDocument Set(PdfDocument doc, params (string Field, string Value)[] values)
     {
-        foreach (var (field, value) in values) doc.Form![field].SetValue(value);
+        foreach (var (field, value) in values) doc.Form[field].SetValue(value);
         return doc;
     }
 
@@ -111,7 +111,7 @@ public static class FontTakeOverTests
             var encoding = new PdfDictionary { ["BaseEncoding"] = new PdfName("WinAnsiEncoding"), ["Differences"] = new PdfArray(new PdfObject[] { new PdfNumber(1.5), new PdfName("A") }) };
             var doc = Form(("/font", "BaseFont", new PdfName(font)), ("/font", "Encoding", encoding),
                 ("/font", "FirstChar", new PdfNumber(32)), ("/font", "Widths", new PdfArray(Enumerable.Repeat(500.0, 224).ToArray())), ("name", "V", Text("Ada")));
-            try { doc.Form!.Flatten(); } catch (PdfNotSupportedException) { }
+            try { doc.Form.Flatten(); } catch (PdfNotSupportedException) { }
             True(doc.Warnings.Any(warning => warning.Message.EndsWith(": " + does, StringComparison.Ordinal)), $"{font}: {string.Join(" | ", doc.Warnings.Select(w => w.Message))}");
         }
 
@@ -226,7 +226,7 @@ public static class FontTakeOverTests
         {
             ("漢字 שלום", "the built-in font Arimo has no character U+6F22"), ("שלום سلام", string.Format(Rtl, "0633")),
             ("漢字 سلام", string.Format(Rtl, "0633")), ("abc‮def", string.Format(Turn, "202E")),
-            ("漢字 x\u0301", string.Format(Mark, "0301")), ("Ωmega 漢字", "the built-in font Arimo has no character U+6F22"),
+            ("漢字 x\u20DD", string.Format(Mark, "20DD")), ("Ωmega 漢字", "the built-in font Arimo has no character U+6F22"),
             // Presentation forms, scripts beyond the first plane, and marks that take space or enclose.
             ("Ωmega ﺳ", string.Format(Rtl, "FEB3")), ("Ωmega \U00010900", string.Format(Rtl, "10900")),
             ("Ωmega \U0001E900", string.Format(Rtl, "1E900")),
@@ -272,13 +272,13 @@ public static class FontTakeOverTests
             var refused = Make("سلام");
             for (int time = 0; time < 2; time++)
             {
-                Assert.Contains("'country': its text is in a script from right to left whose letters NuxPdf does not join", Assert.Throws<PdfNotSupportedException>(refused.Form!.Flatten).Message);
+                Assert.Contains("'country': its text is in a script from right to left whose letters NuxPdf does not join", Assert.Throws<PdfNotSupportedException>(refused.Form.Flatten).Message);
                 Equal(Hash(never), Hash(refused.ToArray()), $"page text {pageText}, refusal {time + 1}: the saved bytes;");
             }
             // The same document, saved and set as the refused one was, and never flattened before.
             var straight = Make("سلام");
             straight.ToArray();
-            foreach (var doc in new[] { straight, refused }) doc.Form!["country"].SetValue("XGR");
+            foreach (var doc in new[] { straight, refused }) doc.Form["country"].SetValue("XGR");
             byte[] flattened = Flattened(refused);
             Equal(Hash(Flattened(straight)), Hash(flattened), $"page text {pageText}: flattened after the refusal;");
             Assert.Contains("ΩmegaxyzΕλλάδα", Unspaced(flattened));
@@ -295,7 +295,7 @@ public static class FontTakeOverTests
         var doc = Form(("name", "V", Text("Ω")), ("country", "V", Text("XRU")),
             ("size", "Opt", Options("Small", "Ωmega")), ("size", "V", Text("Ωmega")), ("size", "DA", Operators("/Helv 2000000000 Tf 0 g")));
         Refuses(doc, "size", "its appearance would hold a number beyond 2147483647 either way, or one that is not a number", "Ω");
-        Assert.NotNull(doc.Form);
+        Assert.NotEmpty(doc.Form.Fields);
     }
 
     /// <summary>
@@ -323,10 +323,10 @@ public static class FontTakeOverTests
         foreach (string text in new[] { "", "Квартал" })
         {
             foreach (var doc in new[] { never, refused }) if (text.Length > 0) Write(doc, text);
-            Assert.Contains("'size': its appearance would hold a number beyond", Assert.Throws<PdfNotSupportedException>(refused.Form!.Flatten).Message);
+            Assert.Contains("'size': its appearance would hold a number beyond", Assert.Throws<PdfNotSupportedException>(refused.Form.Flatten).Message);
             Equal(Hash(never.ToArray()), Hash(refused.ToArray()), $"the saved bytes after a refusal, with '{text}' written before it;");
         }
-        foreach (var doc in new[] { never, refused }) doc.Form!["size"].Dictionary["DA"] = Operators("/Helv 10 Tf 0 g");
+        foreach (var doc in new[] { never, refused }) doc.Form["size"].Dictionary["DA"] = Operators("/Helv 10 Tf 0 g");
         byte[] flattened = Flattened(refused);
         Equal(Hash(Flattened(never)), Hash(flattened), "flattened after the refusals;");
         foreach (string text in new[] { "ΩΨΩ", "Россия", "SmallΩmega", "Page", "Квартал" }) Assert.Contains(text, Unspaced(flattened));
@@ -388,8 +388,8 @@ public static class FontTakeOverTests
         foreach (var (what, value, encoding) in new[] { ("own font", "Ada", new PdfName("WinAnsiEncoding")), ("another font", "Ωmega", new PdfName("WinAnsiEncoding")), ("a fault", "Ada", (PdfObject)fault) })
         {
             var doc = Form(("/font", "BaseFont", new PdfName(name)), ("/font", "Encoding", encoding), ("/font", "FirstChar", new PdfNumber(32)), ("/font", "Widths", new PdfArray(Enumerable.Repeat(500.0, 224).ToArray())), ("name", "V", Text(value)));
-            var cost = ThreadCpu.Cost(() => { try { doc.Form!.Flatten(); } catch (PdfNotSupportedException) { } });
-            Equal(what == "own font", doc.Form is null, what + ": flattened;");
+            var cost = ThreadCpu.Cost(() => { try { doc.Form.Flatten(); } catch (PdfNotSupportedException) { } });
+            Equal(what == "own font", doc.Form.Fields.Count == 0, what + ": flattened;");
             True(cost.Bytes < 40 * name.Length, $"{what}: a name of {name.Length} characters took {cost.Seconds:0.00} s and {cost.Bytes >> 10} KB");
         }
     }
@@ -441,13 +441,13 @@ public static class FontTakeOverTests
         var doc = Form(("name", "V", Text("Ωmega")));
         doc.Reproducible = true;
         byte[] before = doc.ToArray();
-        doc.Form!.LoadFamily = family => throw new InvalidOperationException("not loaded", new FileNotFoundException("NuxPdf.Fonts"));
+        doc.OwnForm!.LoadFamily = family => throw new InvalidOperationException("not loaded", new FileNotFoundException("NuxPdf.Fonts"));
         string message = Assert.Throws<InvalidOperationException>(doc.Form.Flatten).Message;
         Equal("The form cannot be flattened, because a field is to be drawn in the built-in font Arimo, and NuxPdf.Fonts.dll, which holds the built-in fonts, is missing or damaged. "
             + "Deploy NuxPdf.Fonts.dll with the program, next to NuxPdf.dll: it is installed with the NuxPdf package. Nothing has been changed.", message, "the message:");
         True(before.AsSpan().SequenceEqual(doc.ToArray()), "the file saves to the same bytes as before the call");
         Assert.Contains("says to deploy `NuxPdf.Fonts.dll` with the program, next to `NuxPdf.dll`", File.ReadAllText(Path.Combine(GuideSamples.PagesFolder, "forms.md")).ReplaceLineEndings(" "));
-        doc.Form.LoadFamily = null;
+        doc.OwnForm!.LoadFamily = null;
         Assert.Contains("Ωmega", Unspaced(Flattened(doc)));
     }
 
@@ -480,7 +480,7 @@ public static class FontTakeOverTests
     public static void TheBuiltInFontIsEmbeddedOnceAndCostsAsMuchAsTheFieldsOwnFont()
     {
         int fields = LongRun.Quick ? 4_000 : 20_000;
-        Many(50, "Ωmega").Form!.Flatten(); // what is loaded once is not counted
+        Many(50, "Ωmega").Form.Flatten(); // what is loaded once is not counted
         PdfDocument WithPageText(PdfDocument doc)
         {
             doc.Pages[^1].Graphics.DrawString("Page", new PdfFont(Arimo.Regular, 12), PdfColor.Black, 20, 20);
@@ -494,7 +494,7 @@ public static class FontTakeOverTests
             for (int time = 0; time < 3; time++)
             {
                 var doc = last = make();
-                costs.Add(ThreadCpu.Cost(doc.Form!.Flatten));
+                costs.Add(ThreadCpu.Cost(doc.Form.Flatten));
             }
             return (costs.Min(cost => cost.Seconds), costs.Min(cost => cost.Bytes));
         }
@@ -530,7 +530,7 @@ public static class FontTakeOverTests
             for (int time = 0; time < 3; time++)
             {
                 var doc = make();
-                costs.Add(ThreadCpu.Cost(() => Assert.Throws<PdfNotSupportedException>(doc.Form!.Flatten)));
+                costs.Add(ThreadCpu.Cost(() => Assert.Throws<PdfNotSupportedException>(doc.Form.Flatten)));
             }
             return (costs.Min(cost => cost.Seconds), costs.Min(cost => cost.Bytes));
         }
@@ -568,7 +568,7 @@ public static class FontTakeOverTests
     public static void FieldsDrawnInABuiltInFontAreShownWhereverTheirPageGoes()
     {
         var flattened = Set(Form(), ("name", "Ωmega"));
-        flattened.Form!.Flatten();
+        flattened.Form.Flatten();
         var imported = new PdfDocument();
         imported.ImportPages(flattened);
         Assert.Contains("Ωmega", Unspaced(imported.ToArray()));

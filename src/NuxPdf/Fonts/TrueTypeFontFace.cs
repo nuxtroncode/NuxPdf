@@ -22,7 +22,7 @@ namespace NuxPdf.Fonts;
 /// The outlines of the glyphs are not read: they are copied into the document as they are.
 /// </para>
 /// </remarks>
-internal sealed class TrueTypeFontFace : PdfFontFace
+internal sealed partial class TrueTypeFontFace : PdfFontFace
 {
     // The face's own copy of the file. It is only ever read.
     private readonly byte[] _data;
@@ -214,6 +214,23 @@ internal sealed class TrueTypeFontFace : PdfFontFace
     /// </summary>
     internal int CodeOf(int gid) => _charset?.CidOf(gid) ?? gid;
 
+    // The characters that share a glyph with another, once that was asked for. It is the same list on every thread.
+    private int[]? _sharing;
+
+    /// <summary>
+    /// The code of a character whose glyph stands for another character in the document already, as the Cyrillic schwa has the
+    /// glyph of the Latin one: a number after those of all glyphs, for which the document gets the glyph a second time. It
+    /// depends on the font and the character alone, so that documents that are merged can still share the font. -1 where there is none:
+    /// outlines in CFF are embedded as they are, and a font can have no more than 65,535 glyphs.
+    /// </summary>
+    private int SecondCodeOf(int codePoint)
+    {
+        if (_cff) return -1;
+        if (Volatile.Read(ref _sharing) is not { } sharing) Volatile.Write(ref _sharing, sharing = _cmap.SharingAGlyph());
+        int at = Array.BinarySearch(sharing, codePoint), code = _numGlyphs + _borrowed.Count + at;
+        return at < 0 || code >= 0xFFFF ? -1 : code;
+    }
+
     internal int GlyphAdvanceUnits(int gid)
     {
         if (gid >= _numGlyphs && _borrowed.Count > 0) gid = _cmap.GlyphOf('0');
@@ -262,7 +279,7 @@ internal sealed class TrueTypeFontFace : PdfFontFace
     }
 
     /// <summary>What a glyph lies in, or null where it has no outline or one in CFF, which is not read.</summary>
-    private (int XMin, int YMin, int XMax, int YMax)? BoxOf(int gid)
+    internal (int XMin, int YMin, int XMax, int YMax)? BoxOf(int gid)
     {
         if (_cff) return null;
         var (offset, length) = GlyphLocation(gid);
@@ -272,7 +289,7 @@ internal sealed class TrueTypeFontFace : PdfFontFace
         (int, int, int, int) Stored() => (S16(offset + 2), S16(offset + 4), S16(offset + 6), S16(offset + 8));
     }
 
-    public override double GetAdvance(int codePoint) => codePoint < 32 ? 0 : (double)GlyphAdvanceUnits(GlyphFor(codePoint)) / _unitsPerEm;
+    public override double GetAdvance(int codePoint) => codePoint < 32 || codePoint is >= 0x300 and < 0x370 && TakesNoRoom(codePoint) ? 0 : (double)GlyphAdvanceUnits(GlyphFor(codePoint)) / _unitsPerEm;
 
     /// <summary>The width of a glyph as the font's /W writes it, in thousandths of the font size: to two decimals.</summary>
     private double WidthInFile(int gid) => Math.Round(GlyphAdvanceUnits(gid) * (1000.0 / _unitsPerEm), 2);
@@ -280,12 +297,11 @@ internal sealed class TrueTypeFontFace : PdfFontFace
     private Fonts.MarkPlaces? _marks;
     internal override (double X, double Y)[]? PlacesOfMarks(int[] letterAndMarks)
     {
-        if (!_tables.TryGetValue("GPOS", out var gpos)) return null;
-        bool hasGsub = _tables.TryGetValue("GSUB", out var gsub);
-        _marks ??= new(_data.AsMemory(gpos.Offset, gpos.Length), hasGsub ? _data.AsMemory(gsub.Offset, gsub.Length) : default);
+        if (!_tables.ContainsKey("GPOS")) return null;
+        _marks ??= new(Lookups);
         int[] glyphs = Array.ConvertAll(letterAndMarks, GlyphFor);
         var places = _marks.Of(glyphs);
-        if (letterAndMarks.Length == 2 && Fonts.MarkPlaces.HasNoCharacter(letterAndMarks[0], letterAndMarks[1]) && !_cff && hasGsub
+        if (letterAndMarks.Length == 2 && Fonts.MarkPlaces.HasNoCharacter(letterAndMarks[0], letterAndMarks[1]) && !_cff
             && _marks.Together(glyphs[0], glyphs[1]) is > 0 and var both && both < _numGlyphs && GlyphLocation(both) is (var data, > 10 and var length)
             && Fonts.MarkPlaces.SecondIn(_data.AsSpan(data, length), glyphs[0], glyphs[1]) is { } its) places = [places[0], its];
         return Array.ConvertAll(places, at => ((double)at.X / _unitsPerEm, (double)at.Y / _unitsPerEm));
@@ -301,10 +317,13 @@ internal sealed class TrueTypeFontFace : PdfFontFace
         : new(_data, _tables, _numGlyphs, _longGlyphIndex, [.. _borrowed.Select(one => one.Glyph)], GlyphAdvanceUnits(_numGlyphs));
 
     /// <summary>A font program with these glyphs, the box all of them lie in, and how many stayed in the weight they are stored in though another is drawn.</summary>
-    internal (byte[] Program, (int XMin, int YMin, int XMax, int YMax) Box, int Left) BuildSubset(IEnumerable<int> usedGlyphs, byte[]? cmap = null)
+    /// <param name="usedGlyphs">The glyphs.</param>
+    /// <param name="cmap">A character map for the font program, or null for none.</param>
+    /// <param name="second">Glyphs that are in it a second time: the number each has there, and the glyph. Null for none.</param>
+    internal (byte[] Program, (int XMin, int YMin, int XMax, int YMax) Box, int Left) BuildSubset(IEnumerable<int> usedGlyphs, byte[]? cmap = null, IReadOnlyDictionary<int, int>? second = null)
     {
         var run = _weight is null ? null : new FontVariations.Run(_weight);
-        byte[] program = Program.Subset(usedGlyphs, cmap, run, GlyphAdvanceUnits, out var box);
+        byte[] program = Program.Subset(usedGlyphs, cmap, run, GlyphAdvanceUnits, out var box, second);
         return (program, box, run?.Left ?? 0);
     }
 
@@ -313,8 +332,10 @@ internal sealed class TrueTypeFontFace : PdfFontFace
     /// may only be embedded to be read and printed, or not at all: a form that is filled in is a document that is edited. The font says it in its table OS/2 (fsType): nothing
     /// set there allows all, and of several the least strict counts.
     /// </summary>
-    internal bool CanBeTypedIn => !_cff && !_symbol && _hasAscii
-        && (!_tables.TryGetValue("OS/2", out var os2) || os2.Length < 10 || (U16(os2.Offset + 8) & 0xE) == 0 || (U16(os2.Offset + 8) & 8) != 0);
+    internal bool CanBeTypedIn => !_cff && !_symbol && _hasAscii && MayBeEdited;
+
+    /// <summary>Whether the font allows that a document it is embedded in is edited: the last part of <see cref="CanBeTypedIn"/>.</summary>
+    internal bool MayBeEdited => (!_tables.TryGetValue("OS/2", out var os2) || os2.Length < 10 || (U16(os2.Offset + 8) & 0xE) == 0 || (U16(os2.Offset + 8) & 8) != 0);
 
     /// <summary>
     /// The font as a simple one with every character of Windows-1252 it has, for the default appearance of form fields: a viewer draws in it what
@@ -512,6 +533,16 @@ internal sealed class TrueTypeFontFace : PdfFontFace
             }
         }
 
+        public override void Encode(LetterWithMarks.Glyph glyph, StringBuilder sb)
+        {
+            int code = _f.CodeOf(glyph.Number);
+            if (!_used.TryGetValue(code, out var known)) Add(code, glyph.Number, glyph.Text);
+            // As below, where it is the glyph of its character and not another form.
+            else if (known.Text != glyph.Text && Rune.TryGetRuneAt(glyph.Text, 0, out var rune) && rune.Utf16SequenceLength == glyph.Text.Length
+                && _f.GlyphFor(rune.Value) == glyph.Number && _f.SecondCodeOf(rune.Value) is >= 0 and var second) Add(code = second, glyph.Number, glyph.Text);
+            sb.Append('<').Append(code.ToString("X4")).Append("> Tj");
+        }
+
         public override void Encode(string text, StringBuilder sb, bool kerning)
         {
             // Kerned text needs a TJ array of strings and adjustments; plain text a single Tj string.
@@ -524,7 +555,9 @@ internal sealed class TrueTypeFontFace : PdfFontFace
                 if (cp < 0) continue;
                 int gid = _f.GlyphFor(cp), code = _f.CodeOf(gid);
                 // A glyph stands for the character it is drawn for: a space for a tab, "-" for a hyphen the face lacks.
-                if (!_used.ContainsKey(code)) Add(code, gid, cp == rune.Value ? rune.ToString() : char.ConvertFromUtf32(cp));
+                if (!_used.TryGetValue(code, out var known)) Add(code, gid, char.ConvertFromUtf32(cp));
+                // It stands for another character already. Glyph 0, for what the face lacks, says nothing of the text.
+                else if (gid != 0 && !IsText(known.Text, cp) && _f.SecondCodeOf(cp) is >= 0 and var second) Add(code = second, gid, char.ConvertFromUtf32(cp));
                 // The setting of the face the text is drawn with. This binding serves both settings of the font.
                 if (previous >= 0 && kerning)
                 {
@@ -542,6 +575,9 @@ internal sealed class TrueTypeFontFace : PdfFontFace
             if (array is null) sb.Append('<').Append(run).Append("> Tj");
             else sb.Append(array).Append('<').Append(run).Append(">] TJ");
         }
+
+        private static bool IsText(string text, int codePoint) =>
+            codePoint < 0x10000 ? text.Length == 1 && text[0] == codePoint : text.Length == 2 && char.ConvertToUtf32(text[0], text[1]) == codePoint;
 
         // Nothing here can fail for a reason that lies in the font file: the constructor of the face has
         // checked every table that is read.
@@ -635,7 +671,8 @@ internal sealed class TrueTypeFontFace : PdfFontFace
             }
             else
             {
-                (var subset, box, left) = _f.BuildSubset(used.Values.Select(one => one.Glyph));
+                (var subset, box, left) = _f.BuildSubset(used.Values.Select(one => one.Glyph),
+                    second: used.Where(one => one.Key != one.Value.Glyph).ToDictionary(one => one.Key, one => one.Value.Glyph));
                 fontFile = PdfStream.Create(subset);
                 fontFile.Dictionary.Set("Length1", (long)subset.Length);
             }

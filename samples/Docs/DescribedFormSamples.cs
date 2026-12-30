@@ -9,7 +9,6 @@ public static class DescribedFormSamples
         var registration = new Registration(17, "Rosa Winter", AcceptsRules: true, Team.South);
 
         var pdf = PdfDocument.Open("form.pdf");
-        var form = pdf.Form ?? throw new InvalidOperationException("form.pdf has no form.");
 
         // On the left the name of a field in the form, on the right what goes into it.
         var values = new Dictionary<string, string?>
@@ -21,9 +20,9 @@ public static class DescribedFormSamples
         foreach (var (field, value) in values)
         {
             // A name that the form does not have throws KeyNotFoundException, which names it.
-            if (value is not null) form[field].SetValue(value);
+            if (value is not null) pdf.Form[field].SetValue(value);
         }
-        form["agree"].SetChecked(registration.AcceptsRules);
+        pdf.Form["agree"].SetChecked(registration.AcceptsRules);
 
         // One that has no room, cannot be drawn, or is none that the form allows.
         var bad = pdf.Warnings.Where(warning => warning.Kind is PdfWarningKind.FieldValueCut or PdfWarningKind.FieldNotDrawn

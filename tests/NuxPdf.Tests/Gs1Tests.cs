@@ -292,28 +292,24 @@ public static class Gs1Tests
     private static bool Same(QrCodeBlock one, QrCodeBlock other) => one.Code.Size == other.Code.Size
         && Enumerable.Range(0, one.Code.Size * one.Code.Size).All(i => one.Code.IsDark(i % one.Code.Size, i / one.Code.Size) == other.Code.IsDark(i % one.Code.Size, i / one.Code.Size));
 
-    /// <summary>The signatures of Preview 5 are there for programs that were built with it, and every way to write a call still has one meaning.</summary>
+    /// <summary>Every way to write a call without gs1 still means plain text, also with the names of the parameters.</summary>
     [Fact]
-    public static void ProgramsBuiltBeforeFindTheCallsTheyWereBuiltWith()
+    public static void ACallWithoutGs1MakesACodeOfPlainText()
     {
-        Type text = typeof(string), number = typeof(double?), place = typeof(double), level = typeof(QrErrorCorrection);
-        foreach (var type in new[] { typeof(BlockContainer), typeof(TextFrame) }) True(type.GetMethod("AddQrCode", [text, number, text, level])?.ReturnType == typeof(QrCodeBlock), type.Name);
-        True(typeof(PdfGraphics).GetMethod("DrawQrCode", [text, place, place, place, level]) != null, "DrawQrCode");
-        True(typeof(QrCodeBlock).GetConstructor([text, level]) != null, "the constructor");
-
         var section = Sheet().AddSection();
         var frame = section.AddTextFrame(0, 0, 90);
         const QrErrorCorrection high = QrErrorCorrection.High;
-        Func<string, double?, string?, QrErrorCorrection, QrCodeBlock> before = section.AddQrCode;
-        QrCodeBlock[] plain = [section.AddQrCode("a"), section.AddQrCode("a", 80), section.AddQrCode("a", 80, "b"), section.AddQrCode("a", 80, "b", high), section.AddQrCode("a", errorCorrection: high), before("a", 80, "b", high),
-            frame.AddQrCode("a"), frame.AddQrCode("a", 80, "b", high), new QrCodeBlock("a"), new QrCodeBlock("a", high)];
+        QrCodeBlock[] plain = [section.AddQrCode("a"), section.AddQrCode("a", 80), section.AddQrCode("a", 80, "b"), section.AddQrCode("a", 80, "b", high), section.AddQrCode("a", errorCorrection: high), section.AddQrCode(text: "a", width: 80, altText: "b", errorCorrection: high),
+            frame.AddQrCode("a"), frame.AddQrCode("a", 80, "b", high), new QrCodeBlock("a"), new QrCodeBlock("a", high),
+            section.AddQrCode(errorCorrection: high, altText: "b", width: null, text: "a"), frame.AddQrCode(text: "a", width: 80, altText: null, errorCorrection: high), new QrCodeBlock(text: "a", errorCorrection: high)];
         True(plain.All(block => !block.Gs1), "plain");
-        Equal("Medium Medium Medium High High High Medium High Medium High", string.Join(" ", plain.Select(block => block.ErrorCorrection)));
+        Equal("Medium Medium Medium High High High Medium High Medium High High High High", string.Join(" ", plain.Select(block => block.ErrorCorrection)));
         QrCodeBlock[] trade = [section.AddQrCode(Product, gs1: true), section.AddQrCode(Product, 80, gs1: true), section.AddQrCode(Product, 80, "b", high, true), frame.AddQrCode(Product, 80, gs1: true), new QrCodeBlock(Product, gs1: true)];
         True(trade.All(block => block.Gs1), "GS1");
         var g = new PdfDocument().AddPage().Graphics;
         g.DrawQrCode("a", 0, 0, 90);
         g.DrawQrCode("a", 0, 0, 90, high);
+        g.DrawQrCode(text: "a", x: 0, y: 0, width: 90, errorCorrection: high);
         g.DrawQrCode(Product, 0, 0, 90, gs1: true);
     }
 

@@ -43,8 +43,8 @@ public static class InABrowserTests
     {
         var pdf = PdfDocument.Open(Asset("form.pdf"), new PdfOpenOptions { AsInABrowser = true });
         pdf.Security.AsInABrowser = true;
-        pdf.Form!["name"].SetValue("Anna");
-        Equal("Anna", PdfDocument.Open(pdf.ToArray()).Form!["name"].Value);
+        pdf.Form["name"].SetValue("Anna");
+        Equal("Anna", PdfDocument.Open(pdf.ToArray()).Form["name"].Value);
     }
 
     [Fact]

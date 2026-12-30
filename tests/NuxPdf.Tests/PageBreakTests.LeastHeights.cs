@@ -439,7 +439,7 @@ public static partial class PageBreakTests
         // The image is made as tall as the page, less the padding above it (NUXPDF-112). The spacer above the table is
         // dropped, the least height moves neither the image nor the text beside it off the page, and what follows is on
         // the next one. A header row, which is not counted when the image is made smaller, is on a page before it. With
-        // padding the row is taller than the page by the padding beneath, and is divided: the text comes first then.
+        // padding the row is taller than the page by the padding beneath, which is blank: it is not divided for that (NUXPDF-234).
         var doc = Doc(out var s, height: 300, width: 400);
         s.AddSpacer(100);
         var t = OneColumn(s, keepRowsTogether);
@@ -454,7 +454,7 @@ public static partial class PageBreakTests
         t.AddRow("T001");
         byte[] file = TestOutput.Record(doc.Render().ToArray());
         var pages = PageContent.OfAll(file);
-        Equal((header ? "H1 | " : "") + (padding > 0 ? "S3 |  | " : "S3 | ") + (header ? "H1 T1" : "T1"), Where(pages, "H", "S", "T"));
+        Equal((header ? "H1 | " : "") + "S3 | " + (header ? "H1 T1" : "T1"), Where(pages, "H", "S", "T"));
         foreach (var text in pages.SelectMany(page => page.Texts)) True(text.Y <= 280.01, $"{text.Shown} is at y={text.Y}");
         var image = System.Text.RegularExpressions.Regex.Match(ContentOf(PdfDocument.Open(file).Pages[pages.Count - 2]), @" 0 0 -([\d.]+) [\d.]+ ([\d.]+) cm /\S+ Do");
         True(image.Success, "the image is on the page before the next row");
@@ -598,7 +598,7 @@ public static partial class PageBreakTests
         var doc = new Document { Font = PdfFontFamily.Helvetica, FontSize = 6 };
         doc.PageSetup = new PageSetup { Size = new PageSize(200, 86), Margins = new Margins(20, 20, 5, 20), FooterDistance = 5 };
         var s = doc.AddSection();
-        var large = new TextStyle { Size = 30 };
+        var large = new TextStyle { FontSize = 30 };
         s.Footer.AddParagraph().AddPageNumber(large).AddText(" MMMMM", large);
         var t = s.AddTable();
         for (int i = 0; i < 3; i++) t.AddColumn();

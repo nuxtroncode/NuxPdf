@@ -38,7 +38,7 @@ public static class StockReport
         AddFooter(section);
 
         var heading = section.AddHeading("Stock list March 2027");
-        heading.TextStyle = new TextStyle { Size = 18, Color = Navy };
+        heading.TextStyle = new TextStyle { FontSize = 18, Color = Navy };
         var intro = section.AddParagraph("Counted on 31 March 2027. Rows with a shaded background are below the minimum.");
         intro.SpaceAfter = 10;
 
@@ -56,13 +56,13 @@ public static class StockReport
     {
         var header = section.Header.AddParagraph("Harbour Supplies, warehouse 2");
         header.Alignment = TextAlignment.Right;
-        header.TextStyle = new TextStyle { Size = 8, Color = PdfColor.Gray };
+        header.TextStyle = new TextStyle { FontSize = 8, Color = PdfColor.Gray };
     }
 
     static void AddFooter(Section section)
     {
         var footer = section.Footer.AddParagraph();
-        footer.TextStyle = new TextStyle { Size = 8, Color = PdfColor.Gray };
+        footer.TextStyle = new TextStyle { FontSize = 8, Color = PdfColor.Gray };
         footer.TabStops.Add(TabStop.RightEdge());
         footer.AddText("Internal, please recycle after use").AddTab();
         footer.AddText("Page ").AddPageNumber().AddText(" of ").AddPageCount();

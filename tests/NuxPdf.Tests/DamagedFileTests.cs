@@ -631,10 +631,10 @@ public static partial class DamagedFileTests
         // ScriptTests have their tests.
         // Nor is AttachmentsNotImported, which is about sound files: AttachmentImportTests has its tests. Nor AnnotationsNotDrawn: PlacedPageTests.
         // The two kinds of an XFA form are no damage either, nor is a field that was not drawn, or not in full: XfaFormTests,
-        // NamesTheFontLacksTests and CutFormValueTests have theirs, and a value the form does not allow: FieldOptionTests. Usage rights that a save took out are none: UsageRightsTests. Nor is a signature that a save broke: BrokenSignatureTests. Nor is a code drawn too small: QrCodeTests, or one with GS1 content as plain text: Gs1Tests. Nor a chart with names that have no room: ChartTests. Nor are pages without tags beside others: ImportTagsTests. Nor is a file that no longer says that it is PDF/A: PdfAMarkTests. Nor is a photo that was not made smaller, whose damage is its own: MaxImageResolutionTests. Nor a font whose weights cannot be read: FontWeightTests. Nor is a stamp without room for its text: CommentTests. Nor is text that was turned by hand: RightToLeftTextTests.
+        // NamesTheFontLacksTests and CutFormValueTests have theirs, and a value the form does not allow: FieldOptionTests. Nor is Thai in a field of several lines: ThaiInAFieldOfSeveralLinesTests. Usage rights that a save took out are none: UsageRightsTests. Nor is a signature that a save broke: BrokenSignatureTests. Nor is a code drawn too small: QrCodeTests, or one with GS1 content as plain text: Gs1Tests. Nor a chart with names that have no room: ChartTests. Nor are pages without tags beside others: ImportTagsTests. Nor is a file that no longer says that it is PDF/A: PdfAMarkTests. Nor is a photo that was not made smaller, whose damage is its own: MaxImageResolutionTests. Nor a font whose weights cannot be read: FontWeightTests. Nor is a stamp without room for its text: CommentTests. Nor is text that was turned by hand: RightToLeftTextTests.
         string source = string.Concat(Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "..", "..", ".."), "DamagedFileTests*.cs").Select(File.ReadAllText));
         foreach (var kind in Enum.GetValues<PdfWarningKind>())
-            True(source.Contains("W(PdfWarningKind." + kind + ",", StringComparison.Ordinal) || kind is PdfWarningKind.WarningsOmitted or PdfWarningKind.MissingCharacter or PdfWarningKind.ScriptNotSupported or PdfWarningKind.AttachmentsNotImported or PdfWarningKind.XfaFormNotRead or PdfWarningKind.XfaFormRemoved or PdfWarningKind.UsageRightsRemoved or PdfWarningKind.FieldValueCut or PdfWarningKind.FieldNotDrawn or PdfWarningKind.FieldValueNotAllowed or PdfWarningKind.AnnotationsNotDrawn or PdfWarningKind.BarcodeTooSmall or PdfWarningKind.ChartIncomplete or PdfWarningKind.ConformanceMarkRemoved or PdfWarningKind.SignatureBroken or PdfWarningKind.ImageIncomplete or PdfWarningKind.Gs1ContentAsText or PdfWarningKind.FontWeightNotDrawn or PdfWarningKind.TagsIncomplete or PdfWarningKind.CommentTextCut or PdfWarningKind.TextLooksReversed,
+            True(source.Contains("W(PdfWarningKind." + kind + ",", StringComparison.Ordinal) || kind is PdfWarningKind.WarningsOmitted or PdfWarningKind.MissingCharacter or PdfWarningKind.ScriptNotSupported or PdfWarningKind.AttachmentsNotImported or PdfWarningKind.XfaFormNotRead or PdfWarningKind.XfaFormRemoved or PdfWarningKind.UsageRightsRemoved or PdfWarningKind.FieldValueCut or PdfWarningKind.FieldNotDrawn or PdfWarningKind.FieldValueNotAllowed or PdfWarningKind.AnnotationsNotDrawn or PdfWarningKind.BarcodeTooSmall or PdfWarningKind.ChartIncomplete or PdfWarningKind.ConformanceMarkRemoved or PdfWarningKind.SignatureBroken or PdfWarningKind.ImageIncomplete or PdfWarningKind.Gs1ContentAsText or PdfWarningKind.FontWeightNotDrawn or PdfWarningKind.TagsIncomplete or PdfWarningKind.CommentTextCut or PdfWarningKind.TextLooksReversed or PdfWarningKind.FieldMayShowEmpty,
                 $"a test above damages a file so that it gives a {kind} warning");
     }
 
@@ -778,7 +778,7 @@ public static partial class DamagedFileTests
         {
             var doc = PdfDocument.Open(file, options);
             True(doc.Security.WasEncrypted && doc.Security.HasOwnerAccess, "opened with the owner password");
-            Equal(3, doc.Form!.Fields.Count);
+            Equal(3, doc.Form.Fields.Count);
         }
         True(!PdfDocument.Open(new MemoryStream(file), new PdfOpenOptions { Password = "user" }).Security.HasOwnerAccess, "the user password opens it for reading");
         Throws<PdfPasswordException>(() => PdfDocument.Open(file, new PdfOpenOptions()));
@@ -942,6 +942,8 @@ public static partial class DamagedFileTests
             ["IO/PdfReader.cs"] = "catch (PdfPasswordException wrong) when (_password.Length > 0 && entry is PdfRef named && ",
             // A number of a field's appearance beyond what a reader reads: the field is left to the viewer (NUXPDF-91).
             ["Forms/PdfForm.cs"] = "catch (NumberBeyondTheLimit)",
+            // Reads no file's data: a number of a program that page content cannot hold. What was written of the call is taken back, and it is thrown on (NUXPDF-283).
+            ["Graphics/PdfGraphics.Marks.cs"] = "catch (ArgumentOutOfRangeException)",
             // Of two types that have no other in common, and only the refusals: the exception that Importer.Enter
             // threw for what is nested too deep, and that of a source in strict mode (NUXPDF-113).
             // The refusals of SetValue and SetChecked, repeated on the file as it was opened: they tell that something

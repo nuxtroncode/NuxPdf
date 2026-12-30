@@ -78,13 +78,21 @@ internal readonly struct FontProgram(byte[] data, IReadOnlyDictionary<string, (i
     /// <param name="weight">Makes the outlines, or null for those that are stored.</param>
     /// <param name="advance">The width of a glyph at that weight.</param>
     /// <param name="box">What all glyphs lie in: what the font says, made larger where a glyph of the weight needs it.</param>
-    public byte[] Subset(IEnumerable<int> usedGlyphs, byte[]? cmap, FontVariations.Run? weight, Func<int, int>? advance, out (int XMin, int YMin, int XMax, int YMax) box)
+    /// <param name="second">Glyphs that are in it a second time, as each stands for two characters (NUXPDF-311): the number each has there, which is after those of
+    /// all others, and the glyph, which is one of those used. Null or empty for none.</param>
+    public byte[] Subset(IEnumerable<int> usedGlyphs, byte[]? cmap, FontVariations.Run? weight, Func<int, int>? advance, out (int XMin, int YMin, int XMax, int YMax) box,
+        IReadOnlyDictionary<int, int>? second = null)
     {
         var keep = new SortedSet<int> { 0 };
         var todo = new Stack<int>(usedGlyphs);
         // The font is made longer only where one of those is used, so that every other file stays as it was.
         int own = glyphs, all = added is not null && todo.Any(g => g >= own) ? own + added.Count : own;
         foreach (int g in todo) if (g >= own && g < all) keep.Add(g);
+        if (second is { Count: > 0 })
+        {
+            all = second.Keys.Max() + 1;
+            keep.UnionWith(second.Keys);
+        }
         // Glyph 0, which is drawn for a character the font does not have, is always kept. Its parts are
         // followed when it is used, and like those of every glyph only once.
         bool followedGlyph0 = false;
@@ -114,13 +122,14 @@ internal readonly struct FontProgram(byte[] data, IReadOnlyDictionary<string, (i
         using var glyf = new MemoryStream();
         var loca = new byte[(all + 1) * 4];
         // At another weight than the stored one every glyph has a width of its own, and only those that are kept have one here.
-        var hmtx = weight is null ? [] : new byte[glyphs * 4];
+        var hmtx = weight is null ? [] : new byte[all * 4];
         int header = tables["head"].Offset;
         box = (S16(header + 36), S16(header + 38), S16(header + 40), S16(header + 42));
-        for (int g = 0; g < all; g++)
+        for (int at = 0; at < all; at++)
         {
-            BinaryPrimitives.WriteUInt32BigEndian(loca.AsSpan(g * 4), (uint)glyf.Length);
-            if (!keep.Contains(g)) continue;
+            BinaryPrimitives.WriteUInt32BigEndian(loca.AsSpan(at * 4), (uint)glyf.Length);
+            if (!keep.Contains(at)) continue;
+            int g = InFont(at);
             // Only the built-in Cousine has some, and that has no other weights.
             if (g >= own)
             {
@@ -130,18 +139,18 @@ internal readonly struct FontProgram(byte[] data, IReadOnlyDictionary<string, (i
             }
             var (off, len) = GlyphLocation(g);
             // The width first: a glyph whose width is not read at the weight stays as it is stored.
-            if (weight is not null) BinaryPrimitives.WriteUInt16BigEndian(hmtx.AsSpan(g * 4), (ushort)advance!(g));
+            if (weight is not null) BinaryPrimitives.WriteUInt16BigEndian(hmtx.AsSpan(at * 4), (ushort)advance!(g));
             if (weight?.Glyph(g, this) is { } varied)
             {
                 glyf.Write(varied.Bytes);
-                BinaryPrimitives.WriteInt16BigEndian(hmtx.AsSpan(g * 4 + 2), (short)varied.Bearing);
+                BinaryPrimitives.WriteInt16BigEndian(hmtx.AsSpan(at * 4 + 2), (short)varied.Bearing);
                 if (varied.Bytes.Length > 0) box = (Math.Min(box.XMin, varied.Box.XMin), Math.Min(box.YMin, varied.Box.YMin), Math.Max(box.XMax, varied.Box.XMax), Math.Max(box.YMax, varied.Box.YMax));
             }
             else
             {
                 if (weight is null) glyf.Write(data, off, len);
                 else glyf.Write(WithoutInstructions(data.AsSpan(off, len)));
-                if (weight is not null) BinaryPrimitives.WriteInt16BigEndian(hmtx.AsSpan(g * 4 + 2), (short)Bearing(g));
+                if (weight is not null) BinaryPrimitives.WriteInt16BigEndian(hmtx.AsSpan(at * 4 + 2), (short)Bearing(g));
             }
             while (glyf.Length % 4 != 0) glyf.WriteByte(0);
         }
@@ -162,10 +171,21 @@ internal readonly struct FontProgram(byte[] data, IReadOnlyDictionary<string, (i
         {
             BinaryPrimitives.WriteUInt16BigEndian(kept["maxp"].AsSpan(4), (ushort)all);
             BinaryPrimitives.WriteUInt16BigEndian(kept["hhea"].AsSpan(34), (ushort)all);
-            // The width, and where the outline begins, which is its own left edge.
-            var widths = kept["hmtx"].AsSpan(0, own * 4).ToArray().ToList();
-            foreach (var one in added!) widths.AddRange([(byte)(addedWidth >> 8), (byte)addedWidth, one[2], one[3]]);
-            kept["hmtx"] = widths.ToArray();
+            var widths = new byte[all * 4];
+            int metrics = U16(tables["hhea"].Offset + 34);
+            for (int at = 0; at < all; at++)
+            {
+                int g = InFont(at);
+                var one = widths.AsSpan(at * 4, 4);
+                if (g < own)
+                {
+                    BinaryPrimitives.WriteUInt16BigEndian(one, U16(tables["hmtx"].Offset + Math.Min(g, metrics - 1) * 4));
+                    BinaryPrimitives.WriteInt16BigEndian(one[2..], (short)Bearing(g));
+                }
+                // The width, and where the outline begins, which is its own left edge. The numbers after those are of no glyph, but for the second ones.
+                else if (added is not null && g - own < added.Count) (one[0], one[1], one[2], one[3]) = ((byte)(addedWidth >> 8), (byte)addedWidth, added[g - own][2], added[g - own][3]);
+            }
+            kept["hmtx"] = widths;
         }
         if (weight is not null)
         {
@@ -174,7 +194,7 @@ internal readonly struct FontProgram(byte[] data, IReadOnlyDictionary<string, (i
             BinaryPrimitives.WriteInt16BigEndian(head.AsSpan(40), (short)box.XMax);
             BinaryPrimitives.WriteInt16BigEndian(head.AsSpan(42), (short)box.YMax);
             kept["hmtx"] = hmtx;
-            BinaryPrimitives.WriteUInt16BigEndian(kept["hhea"].AsSpan(34), (ushort)glyphs);
+            BinaryPrimitives.WriteUInt16BigEndian(kept["hhea"].AsSpan(34), (ushort)all);
             // The instructions and their values are for the stored outlines.
             foreach (string tag in Instructions) kept.Remove(tag);
         }
@@ -205,6 +225,8 @@ internal readonly struct FontProgram(byte[] data, IReadOnlyDictionary<string, (i
         }
         BinaryPrimitives.WriteUInt32BigEndian(span[(headAt + 8)..], 0xB1B0AFBA - Checksum(font, 0, font.Length));
         return font;
+
+        int InFont(int number) => second is not null && second.TryGetValue(number, out int glyph) ? glyph : number;
     }
 
     /// <summary>

@@ -77,7 +77,7 @@ The document cannot be saved as PDF/A-2u, and nothing was saved. 2 things are in
 | PNG, JPEG and SVG pictures, with transparency too, and `SetOpacity` | Allowed. The colors of a picture are taken as sRGB, as in every PDF that NuxPdf makes. A color profile in it is not used: [Images](images.md#colors-of-a-photo) says what that means for photos |
 | A JPEG picture in CMYK, the colors of a printing press | Refused: save the picture as RGB |
 | Tables, links, bookmarks, footnotes, barcodes, charts, page numbers | Allowed |
-| [Form fields](make-forms.md) of your own, filled in or flattened | Allowed, unless a value could not be drawn. The value of a field stays in one font: the fallback fonts are not used for it |
+| [Form fields](make-forms.md) of your own, filled in or flattened | Allowed, unless a value could not be drawn. See [Names in Japanese, Thai and other scripts](forms.md#names-in-japanese-thai-and-other-scripts) |
 | [Attached files](#attach-a-file) | Allowed in `A3u`, refused in `A2u` |
 | [Password protection](password-protection.md) | Refused |
 | A document that was opened from a file, or a page of one, imported or drawn | Refused: see below |

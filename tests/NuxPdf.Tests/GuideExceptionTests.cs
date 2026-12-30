@@ -13,7 +13,7 @@ public static class GuideExceptionTests
     private static PdfString Text(string text) => PdfString.FromText(text);
 
     /// <summary>A form with a push button, a signature field, a field of no known type, a read-only text field and a list box.</summary>
-    internal static PdfForm OtherFields() => OtherDocument().Form!;
+    internal static PdfForm OtherFields() => OtherDocument().Form;
 
     private static PdfDocument OtherDocument()
     {
@@ -59,22 +59,23 @@ public static class GuideExceptionTests
         ("forms E8E2A86D", nameof(Forms_OpeningAFileThatIsNotThereThrowsFileNotFoundOrDirectoryNotFound)),
         ("forms 94EA00A9", nameof(Forms_OpeningAFileThatIsNotAPdfThrowsPdfFormatException)),
         ("forms 6C063B8B", nameof(Forms_OpeningAProtectedFileWithoutItsPasswordThrowsPdfPasswordException)),
-        ("forms C33B52D1", nameof(Forms_APdfWithoutAFormHasNoFormAndUsingItAnywayThrowsNullReference)),
-        ("forms FEB95D92", nameof(Forms_AFieldNameTheFormDoesNotHaveThrowsKeyNotFoundWithTheNameAndFindFieldGivesNull)),
+        ("forms 515D144E", nameof(Forms_APdfWithoutAFormHasNoFieldsAndAskingForOneSaysThatItHasNoForm)),
+        ("forms AF7B5654", nameof(Forms_AFieldNameTheFormDoesNotHaveThrowsKeyNotFoundWithTheNameAndFindFieldGivesNull)),
         ("forms 189F5E0E", nameof(Forms_AnOptionARadioGroupOrCheckBoxDoesNotHaveThrowsArgumentExceptionThatListsTheOptions)),
         ("forms EB3523D0", nameof(Forms_SetValueOnAPushButtonASignatureOrAFieldOfNoKnownTypeThrowsInvalidOperation)),
         ("forms 4F09A405", nameof(Forms_SetValueWithNullThrowsArgumentNullAndAnEmptyTextEmptiesATextField)),
         ("forms AC7E3DA8", nameof(Forms_SetCheckedOnAFieldThatIsNotACheckBoxThrowsInvalidOperation)),
         ("forms 2723709E", nameof(Forms_AReadOnlyFieldIsSetWithoutAnException)),
         ("forms 24DA0DFC", nameof(Forms_AValueThatTheFormDoesNotAllowIsSetWithAWarning)),
-        ("forms 3A77BCBE", nameof(Forms_AValueThatCannotBeDrawnIsSetWithAWarning)),
+        ("forms 1B1DED68", nameof(Forms_AValueThatCannotBeDrawnIsSetWithAWarning)),
+        ("forms 323E1039", nameof(Forms_ThaiInAFieldOfSeveralLinesIsSetWithAWarning)),
         ("forms DED0AB27", nameof(Forms_AValueThatHasNoRoomIsSetWithAWarning)),
         ("forms 008D370C", nameof(Forms_FlattenRefusesAFormWithAFieldItCannotDrawAndChangesNothing)),
         ("forms BB12622D", nameof(Forms_FlattenRefusesADrawingThatWouldBePlacedWithANumberBeyondTheLimitAndChangesNothing)),
         ("forms DBF2339F", nameof(Forms_FlattenInStrictModeRefusesAPageWhoseContentIsNoStreamAndChangesNothing)),
-        ("forms 9DD77789", nameof(Forms_AfterFlattenThePdfHasNoFormAndAFormKeptFromBeforeHasNoFields)),
+        ("forms C7C2B31D", nameof(Forms_AfterFlattenThePdfHasNoFormAndAFormKeptFromBeforeHasNoFields)),
         ("forms 7DD1A607", nameof(Forms_SettingAFieldKeptFromBeforeFlattenThrowsInvalidOperation)),
-        ("forms 7379433E", nameof(Forms_AFieldOfARemovedPageIsNotThereAndIsNotSet)),
+        ("forms D1C5BB2F", nameof(Forms_AFieldOfARemovedPageIsNotThereAndIsNotSet)),
         ("forms 0B984F3A", nameof(Forms_SavingAFormOpenedWithoutItsOwnerPasswordThrowsPdfPasswordExceptionUnlessOnlyValuesWereChangedAndTheFilePermitsIt)),
         ("forms 18945D83", nameof(Forms_AReadOnlyFieldSetWithoutTheOwnerPasswordIsRefusedWhenTheFileIsSaved)),
         ("forms 209F6E9E", nameof(Forms_SavingIntoAFolderThatDoesNotExistThrowsDirectoryNotFound)),
@@ -123,9 +124,24 @@ public static class GuideExceptionTests
     public static void Forms_AValueThatCannotBeDrawnIsSetWithAWarning()
     {
         var pdf = PdfDocument.Open(TestSupport.Asset("form-multiline.pdf"));
-        pdf.Form!["comments"].SetValue("山田");
+        pdf.Form["comments"].SetValue("山田");
         Assert.Equal("山田", pdf.Form["comments"].Value);
         Assert.Equal(PdfWarningKind.FieldNotDrawn, Assert.Single(pdf.Warnings).Kind);
+        pdf.Form.Font = new PdfFontFamily(PdfFontFace.FromBytes(TestFonts.WithCharacters(TestFonts.BuiltIn("Arimo-Regular"), "Test", "山田")));
+        pdf.Form["comments"].SetValue("山田");
+        Assert.Empty(pdf.Warnings);
+    }
+
+    [Fact]
+    public static void Forms_ThaiInAFieldOfSeveralLinesIsSetWithAWarning()
+    {
+        var pdf = PdfDocument.Open(TestSupport.Asset("form-multiline.pdf"));
+        pdf.Form.Font = new PdfFontFamily(PdfFontFace.FromBytes(TestFonts.WithCharacters(TestFonts.BuiltIn("Arimo-Regular"), "Test", "นา")));
+        pdf.Form["comments"].SetValue("นา");
+        Assert.Equal("นา", pdf.Form["comments"].Value);
+        Assert.Equal(PdfWarningKind.FieldMayShowEmpty, Assert.Single(pdf.Warnings).Kind);
+        pdf.Form.Flatten();
+        Assert.Empty(pdf.Warnings);
     }
 
     [Fact]
@@ -133,7 +149,7 @@ public static class GuideExceptionTests
     {
         string value = string.Concat(Enumerable.Repeat("Ada Lovelace ", 7));
         var pdf = PdfDocument.Open(TestSupport.Asset("form.pdf"));
-        pdf.Form!["name"].SetValue(value);
+        pdf.Form["name"].SetValue(value);
         Assert.Equal(value, pdf.Form["name"].Value);
         Assert.Equal(PdfWarningKind.FieldValueCut, Assert.Single(pdf.Warnings).Kind);
         pdf.Form["name"].SetValue("Ada Lovelace");
@@ -156,17 +172,17 @@ public static class GuideExceptionTests
         Assert.Throws<PdfPasswordException>(() => PdfDocument.Open(Protected()));
 
     [Fact]
-    public static void Forms_APdfWithoutAFormHasNoFormAndUsingItAnywayThrowsNullReference()
+    public static void Forms_APdfWithoutAFormHasNoFieldsAndAskingForOneSaysThatItHasNoForm()
     {
         var pdf = PdfDocument.Open(new Document().Render().ToArray());
-        Assert.Null(pdf.Form);
-        Assert.Throws<NullReferenceException>(() => pdf.Form!["name"].SetValue("x"));
+        Assert.Empty(pdf.Form.Fields);
+        Assert.Contains("the PDF has no form fields", Assert.Throws<KeyNotFoundException>(() => pdf.Form["name"].SetValue("x")).Message);
     }
 
     [Fact]
     public static void Forms_AFieldNameTheFormDoesNotHaveThrowsKeyNotFoundWithTheNameAndFindFieldGivesNull()
     {
-        var form = PdfDocument.Open(TestSupport.Asset("form.pdf")).Form!;
+        var form = PdfDocument.Open(TestSupport.Asset("form.pdf")).Form;
         var thrown = Assert.Throws<KeyNotFoundException>(() => form["nmae"]);
         Assert.Contains("'nmae'", thrown.Message);
         Assert.Null(form.FindField("nmae"));
@@ -176,7 +192,7 @@ public static class GuideExceptionTests
     [Fact]
     public static void Forms_AnOptionARadioGroupOrCheckBoxDoesNotHaveThrowsArgumentExceptionThatListsTheOptions()
     {
-        var form = PdfDocument.Open(TestSupport.Asset("form.pdf")).Form!;
+        var form = PdfDocument.Open(TestSupport.Asset("form.pdf")).Form;
         var radio = Assert.Throws<ArgumentException>(() => form["color"].SetValue("purple"));
         Assert.Contains("red, blue", radio.Message);
         var box = Assert.Throws<ArgumentException>(() => form["agree"].SetValue("On"));
@@ -205,7 +221,7 @@ public static class GuideExceptionTests
     [Fact]
     public static void Forms_SetValueWithNullThrowsArgumentNullAndAnEmptyTextEmptiesATextField()
     {
-        var form = PdfDocument.Open(TestSupport.Asset("form.pdf")).Form!;
+        var form = PdfDocument.Open(TestSupport.Asset("form.pdf")).Form;
         foreach (string name in new[] { "name", "agree", "color" })
             Assert.Throws<ArgumentNullException>(() => form[name].SetValue(null!));
         Assert.Throws<ArgumentNullException>(() => OtherFields()["sizes"].SetValue(null!));
@@ -217,7 +233,7 @@ public static class GuideExceptionTests
     [Fact]
     public static void Forms_SetCheckedOnAFieldThatIsNotACheckBoxThrowsInvalidOperation()
     {
-        var form = PdfDocument.Open(TestSupport.Asset("form.pdf")).Form!;
+        var form = PdfDocument.Open(TestSupport.Asset("form.pdf")).Form;
         Assert.Throws<InvalidOperationException>(() => form["color"].SetChecked(true));
         Assert.Throws<InvalidOperationException>(() => form["name"].SetChecked(true));
         form["color"].SetValue("red");   // what to do
@@ -237,7 +253,7 @@ public static class GuideExceptionTests
     public static void Forms_AValueThatTheFormDoesNotAllowIsSetWithAWarning()
     {
         var pdf = OtherDocument();
-        var form = pdf.Form!;
+        var form = pdf.Form;
         form["sizes"].SetValue("Medium");
         Assert.Equal(PdfWarningKind.FieldValueNotAllowed, Assert.Single(pdf.Warnings).Kind);
         // What to do: one of its options, or a shorter text.
@@ -263,9 +279,9 @@ public static class GuideExceptionTests
     public static void Forms_AfterFlattenThePdfHasNoFormAndAFormKeptFromBeforeHasNoFields()
     {
         var pdf = PdfDocument.Open(TestSupport.Asset("form.pdf"));
-        var form = pdf.Form!;
+        var form = pdf.Form;
         form.Flatten();
-        Assert.Null(pdf.Form);
+        Assert.Empty(pdf.Form.Fields);
         Assert.Empty(form.Fields);
         Assert.Throws<KeyNotFoundException>(() => form["name"]);
     }
@@ -274,7 +290,7 @@ public static class GuideExceptionTests
     public static void Forms_FlattenRefusesAFormWithAFieldItCannotDrawAndChangesNothing()
     {
         var pdf = PdfDocument.Open(TestSupport.Asset("form.pdf"));
-        var form = pdf.Form!;
+        var form = pdf.Form;
         form["name"].SetValue("سلام");
         var refused = Assert.Throws<PdfNotSupportedException>(() => form.Flatten());
         Assert.Contains("'name'", refused.Message);
@@ -282,10 +298,10 @@ public static class GuideExceptionTests
         Assert.DoesNotContain("سلام", refused.Message);   // the value is not in the message
         // Nothing has been changed, so the form can be saved as it is, or flattened once the value is one that can be drawn.
         Assert.Same(form, pdf.Form);
-        Assert.Equal("سلام", PdfDocument.Open(pdf.ToArray()).Form!["name"].Value);
+        Assert.Equal("سلام", PdfDocument.Open(pdf.ToArray()).Form["name"].Value);
         form["name"].SetValue("Omega");
         form.Flatten();
-        Assert.Null(pdf.Form);
+        Assert.Empty(pdf.Form.Fields);
     }
 
     [Fact]
@@ -301,11 +317,11 @@ public static class GuideExceptionTests
             appearance);
         var pdf = PdfDocument.Open(file);
         string before = TestSupport.ContentOf(pdf.Pages[0]);
-        string message = Assert.Throws<PdfNotSupportedException>(() => pdf.Form!.Flatten()).Message;
+        string message = Assert.Throws<PdfNotSupportedException>(() => pdf.Form.Flatten()).Message;
         Assert.Contains("beyond 2147483647", message);
         Assert.Contains("a widget of 'f'", message);
         Assert.Equal(before, TestSupport.ContentOf(pdf.Pages[0]));
-        Assert.Single(pdf.Form!.Fields);
+        Assert.Single(pdf.Form.Fields);
     }
 
     [Fact]
@@ -320,15 +336,15 @@ public static class GuideExceptionTests
             "<</Type /Annot /Subtype /Widget /FT /Tx /T (f) /F 4 /Rect [0 0 100 20] /V (old) /P 3 0 R /AP <</N 5 0 R>>>>",
             appearance);
         var strict = PdfDocument.Open(file, new PdfOpenOptions { Strict = true });
-        string message = Assert.Throws<PdfFormatException>(() => strict.Form!.Flatten()).Message;
+        string message = Assert.Throws<PdfFormatException>(() => strict.Form.Flatten()).Message;
         Assert.Contains("page 1 (object 3) names as its content (/Contents) is a number", message);
-        Assert.Single(strict.Form!.Fields);
+        Assert.Single(strict.Form.Fields);
         Assert.NotNull(strict.Pages[0].Dictionary.Get("Annots"));
 
         // Without Strict the form is flattened, the page is left without what could not be used, and a warning says so.
         var pdf = PdfDocument.Open(file);
-        pdf.Form!.Flatten();
-        Assert.Null(pdf.Form);
+        pdf.Form.Flatten();
+        Assert.Empty(pdf.Form.Fields);
         Assert.Equal(PdfWarningKind.ObjectRepaired, Assert.Single(pdf.Warnings).Kind);
         Assert.Contains(" Do", TestSupport.ContentOf(pdf.Pages[0]));
     }
@@ -338,7 +354,7 @@ public static class GuideExceptionTests
     public static void Forms_AFieldOfARemovedPageIsNotThereAndIsNotSet()
     {
         var pdf = PdfDocument.Open(TestSupport.Asset("form.pdf"));
-        var kept = pdf.Form!.Fields.First(field => field.Type == PdfFieldType.Text);
+        var kept = pdf.Form.Fields.First(field => field.Type == PdfFieldType.Text);
         var box = pdf.Form.Fields.First(field => field.Type == PdfFieldType.CheckBox);
         pdf.AddPage();
         pdf.RemovePage(0);
@@ -352,7 +368,7 @@ public static class GuideExceptionTests
     public static void Forms_SettingAFieldKeptFromBeforeFlattenThrowsInvalidOperation()
     {
         var pdf = PdfDocument.Open(TestSupport.Asset("form.pdf"));
-        var (name, agree, color) = (pdf.Form!["name"], pdf.Form["agree"], pdf.Form["color"]);
+        var (name, agree, color) = (pdf.Form["name"], pdf.Form["agree"], pdf.Form["color"]);
         pdf.Form.Flatten();
         Assert.Contains("'name'", Assert.Throws<InvalidOperationException>(() => name.SetValue("Late")).Message);
         Assert.Throws<InvalidOperationException>(() => agree.SetChecked(true));
@@ -365,19 +381,19 @@ public static class GuideExceptionTests
     {
         // The file does not permit filling in.
         var pdf = PdfDocument.Open(Protected(), "open-me");
-        pdf.Form!["name"].SetValue("Ada");
+        pdf.Form["name"].SetValue("Ada");
         Assert.Contains("this one does not", Assert.Throws<PdfPasswordException>(() => pdf.ToArray()).Message);
         // It does, and something else was changed: the message says what is allowed and what was found.
         var permitted = PdfDocument.Open(Protected(permissions: PdfPermissions.FillForms), "open-me");
-        permitted.Form!["name"].SetValue("Ada");
+        permitted.Form["name"].SetValue("Ada");
         permitted.Language = "en";
         string message = Assert.Throws<PdfPasswordException>(() => permitted.ToArray()).Message;
         Assert.Contains("fields that were set by PdfFormField.SetValue and SetChecked, with nothing else changed", message);
         Assert.Contains("the document catalog", message);
         // What to do: change nothing but the values.
         var filled = PdfDocument.Open(Protected(permissions: PdfPermissions.FillForms), "open-me");
-        filled.Form!["name"].SetValue("Ada");
-        Assert.Equal("Ada", PdfDocument.Open(filled.ToArray(), "open-me").Form!["name"].Value);
+        filled.Form["name"].SetValue("Ada");
+        Assert.Equal("Ada", PdfDocument.Open(filled.ToArray(), "open-me").Form["name"].Value);
     }
 
     [Fact]
@@ -387,14 +403,14 @@ public static class GuideExceptionTests
         made.Security.Encrypt("", "change-me", PdfPermissions.FillForms);
         byte[] locked = made.ToArray();
         var pdf = PdfDocument.Open(locked);
-        pdf.Form!["fixed"].SetValue("After");
+        pdf.Form["fixed"].SetValue("After");
         Assert.Equal("After", pdf.Form["fixed"].Value);
         Assert.Contains("the field 'fixed' was set, and the file marks it as read-only", Assert.Throws<PdfPasswordException>(() => pdf.ToArray()).Message);
         // What to do: leave such fields as they are, or open the file with the owner password.
         Assert.NotEmpty(PdfDocument.Open(locked).ToArray());
         var owner = PdfDocument.Open(locked, "change-me");
-        owner.Form!["fixed"].SetValue("After");
-        Assert.Equal("After", PdfDocument.Open(owner.ToArray()).Form!["fixed"].Value);
+        owner.Form["fixed"].SetValue("After");
+        Assert.Equal("After", PdfDocument.Open(owner.ToArray()).Form["fixed"].Value);
     }
 
     [Fact]
@@ -402,8 +418,8 @@ public static class GuideExceptionTests
     {
         // What to do: open it with the owner password.
         var owner = PdfDocument.Open(Protected(), "change-me");
-        owner.Form!["name"].SetValue("Ada");
-        Assert.Equal("Ada", PdfDocument.Open(owner.ToArray(), "open-me").Form!["name"].Value);
+        owner.Form["name"].SetValue("Ada");
+        Assert.Equal("Ada", PdfDocument.Open(owner.ToArray(), "open-me").Form["name"].Value);
     }
 
     [Fact]
@@ -543,7 +559,7 @@ public static class GuideExceptionTests
         Assert.Throws<PdfPasswordException>(() => pdf.ToArray());
         // A file that permits filling in its form is saved with nothing but values changed, and not after Encrypt.
         var permitted = PdfDocument.Open(Protected(permissions: PdfPermissions.FillForms), "open-me");
-        permitted.Form!["name"].SetValue("Ada");
+        permitted.Form["name"].SetValue("Ada");
         Assert.NotEmpty(permitted.ToArray());
         permitted.Security.Encrypt("open-me", "change-me");
         Assert.Contains("Security.Encrypt was called", Assert.Throws<PdfPasswordException>(() => permitted.ToArray()).Message);

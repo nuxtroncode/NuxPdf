@@ -128,7 +128,7 @@ public static class TimeStampTests
     }
 
     /// <summary>How many signatures of a file have a time stamp that is theirs.</summary>
-    internal static int StampsIn(byte[] file) => PdfDocument.Open(file).Form!.Fields.Select((field, at) => (field, at)).Count(one => one.field.Type == PdfFieldType.Signature
+    internal static int StampsIn(byte[] file) => PdfDocument.Open(file).Form.Fields.Select((field, at) => (field, at)).Count(one => one.field.Type == PdfFieldType.Signature
         && SignerOf(file, one.at) is var by && by.UnsignedAttributes.Cast<CryptographicAttributeObject>().Single().Values[0] is var held
         && Rfc3161TimestampToken.TryDecode(held.RawData, out var token, out _) && token.VerifySignatureForSignerInfo(by, out _));
 

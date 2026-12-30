@@ -1,5 +1,6 @@
 using System.Buffers.Text;
 using System.Globalization;
+using NuxPdf.Fonts;
 using NuxPdf.IO;
 using NuxPdf.Objects;
 
@@ -415,6 +416,7 @@ internal sealed class ShownLetters
         if (count == 0) return;
         Work(count);
         if ((_characters += actual.Length) > MostCharacters) throw _work.TooMuch();
+        if (WithTheirMarks(from, actual)) return;
         for (int k = 0; k < count; k++)
         {
             var one = Letters[from + k];
@@ -425,6 +427,52 @@ internal sealed class ShownLetters
             one.Text = actual[a..b];
             Letters[from + k] = one;
         }
+    }
+
+    // The same for a text that has marks on its letters. A mark is drawn above or beneath the line, where it would be a line of its own, so it goes with its letter. Gives false where the
+    // text has none, or where the glyphs do not say which letter each belongs to.
+    private bool WithTheirMarks(int from, string actual)
+    {
+        if (!actual.Skip(1).Any(LetterWithMarks.Takes)) return false;
+        var texts = new List<int>();     // where each letter starts in the text
+        var glyphs = new List<int>();    // and in the list
+        for (int i = 0; i < actual.Length; i++) if (i == 0 || !IsMark(actual[i]) && !char.IsLowSurrogate(actual[i])) texts.Add(i);
+        for (int i = from; i < Letters.Count; i++) if (i == from || !(Letters[i].Text is { Length: > 0 } its && its.All(IsMark))) glyphs.Add(i);
+        if (texts.Count != glyphs.Count)
+        {
+            // One letter whatever it is drawn with.
+            if (!actual.Skip(char.IsSurrogatePair(actual, 0) ? 2 : 1).All(LetterWithMarks.Takes)) return false;
+            texts = [0];
+            glyphs = [from];
+        }
+        for (int k = 0; k < glyphs.Count; k++)
+        {
+            int end = k + 1 < glyphs.Count ? glyphs[k + 1] : Letters.Count;
+            var one = Letters[glyphs[k]];
+            double along = one.EndX - one.X, across = one.EndY - one.Y;
+            for (int i = glyphs[k] + 1; i < end; i++)
+            {
+                var other = Letters[i];
+                // On the line of the letter, also for a mark above it: from where a letter starts to where it ends is the way the text runs.
+                double on = ((other.EndX - one.EndX) * along + (other.EndY - one.EndY) * across) / (along * along + across * across);
+                if (on > 0 && double.IsFinite(on)) (one.EndX, one.EndY) = (one.EndX + on * along, one.EndY + on * across);
+                one.Area = PageLines.Around(one.Area, other.Area);
+            }
+            (one.NextX, one.NextY) = (Letters[end - 1].NextX, Letters[end - 1].NextY);
+            // Behind the letter, also where a mark in the middle of it is drawn last.
+            if ((one.EndX - one.NextX) * along + (one.EndY - one.NextY) * across > 0) (one.NextX, one.NextY) = (one.EndX, one.EndY);
+            // The text says whether there is a space, so none is seen in the way from a mark to the letter after it, or between letters that are set apart.
+            if (end < Letters.Count && Letters[end] is var then && Math.Abs(then.X - one.NextX) + Math.Abs(then.Y - one.NextY) < one.Size) (one.NextX, one.NextY) = (then.X, then.Y);
+            one.Text = actual[texts[k]..(k + 1 < texts.Count ? texts[k + 1] : actual.Length)];
+            // The number of its new place: what is drawn next gets the one after the last that stays.
+            one.Order = from + k;
+            Letters[from + k] = one;
+        }
+        Letters.RemoveRange(from + glyphs.Count, Letters.Count - from - glyphs.Count);
+        return true;
+
+        // U+0E33 of Thai and U+0EB3 of Lao have a vowel after the letter, with a glyph of its own.
+        static bool IsMark(char c) => c is not ('\u0E33' or '\u0EB3') && LetterWithMarks.Takes(c);
     }
 
     private static double Number(ReadOnlySpan<byte> word)

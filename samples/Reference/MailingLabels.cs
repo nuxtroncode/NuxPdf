@@ -92,13 +92,13 @@ public static class MailingLabels
                 string[] lines = addresses[i + label];
 
                 var name = cell.AddParagraph(lines[0]);
-                name.TextStyle = new TextStyle { Bold = true, Size = 14 };
+                name.TextStyle = new TextStyle { Bold = true, FontSize = 14 };
                 // An exact line height, so nothing drifts down the sheet.
                 name.LineHeight = 18;
                 name.SpaceAfter = 0;
 
                 var rest = cell.AddParagraph(string.Join("\n", lines.Skip(1)));
-                rest.TextStyle = new TextStyle { Size = 12 };
+                rest.TextStyle = new TextStyle { FontSize = 12 };
                 rest.LineHeight = 16;
                 rest.SpaceAfter = 0;
             }

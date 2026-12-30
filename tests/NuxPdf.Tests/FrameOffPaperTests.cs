@@ -168,7 +168,7 @@ public static class FrameOffPaperTests
         colors.AddRow("", "").Cells[0].Background = PdfColor.Red;
         Frame(section, 300, 500, 400).AddTable().AddRow("In it", "");
         // Large letters have white at their sides, and stand at the edge with it.
-        Frame(section, -5, 640, 300).AddParagraph("H").TextStyle.Size = 72;
+        Frame(section, -5, 640, 300).AddParagraph("H").TextStyle.FontSize = 72;
         Assert.Empty(Warnings(doc));
     }
 

@@ -33,7 +33,7 @@ internal static class RandomDocuments
             case 0: case 1: case 2:
                 var p = c.AddParagraph();
                 for (int k = 1 + r.Next(3); k > 0; k--)
-                    p.AddText(RandomText(r, r.Next(25)), new TextStyle { Size = r.Next(5) == 0 ? 4 + r.Next(60) : null, Bold = r.Next(2) == 0, Underline = r.Next(4) == 0, Superscript = r.Next(8) == 0 ? true : null, Subscript = r.Next(8) == 0 ? true : null });
+                    p.AddText(RandomText(r, r.Next(25)), new TextStyle { FontSize = r.Next(5) == 0 ? 4 + r.Next(60) : null, Bold = r.Next(2) == 0, Underline = r.Next(4) == 0, Superscript = r.Next(8) == 0 ? true : null, Subscript = r.Next(8) == 0 ? true : null });
                 p.Alignment = (TextAlignment)r.Next(4);
                 p.LeftIndent = r.Next(4) == 0 ? r.Next(700) : 0;
                 p.RightIndent = r.Next(6) == 0 ? r.Next(400) : 0;
@@ -245,7 +245,7 @@ internal static class RandomDocuments
     {
         var texts = new List<string>();
         if (r.Next(3) == 0) doc.Styles.Add("Quote").LeftIndent = r.Next(100);
-        if (r.Next(3) == 0) doc.Styles.Add("Code").Size = 7;
+        if (r.Next(3) == 0) doc.Styles.Add("Code").FontSize = 7;
         foreach (var section in doc.Sections)
             for (int k = 1 + r.Next(4); k > 0; k--)
             {

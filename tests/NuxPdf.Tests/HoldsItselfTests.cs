@@ -434,7 +434,7 @@ public static class HoldsItselfTests
         }
         PdfDocument target;
         if (place == "new") (target = new PdfDocument()).AddPage(); else target = WithResources(place, "");
-        string Fields(PdfDocument doc) => string.Join(' ', doc.Form?.Fields.Select(field => field.Name) ?? []);
+        string Fields(PdfDocument doc) => string.Join(' ', doc.Form.Fields.Select(field => field.Name));
         string had = Fields(target);
         for (int call = 0; call < 2; call++)
         {
@@ -541,7 +541,7 @@ public static class HoldsItselfTests
         Assert.Throws<PdfFormatException>(() => target.ImportPages(source, 1, 1));
         Equal(1, target.Pages.Count, "pages:");
         Assert.Single(target.Warnings);
-        Equal("a", string.Join(' ', RoundTrip(target).Form!.Fields.Select(field => field.Name)), "fields:");
+        Equal("a", string.Join(' ', RoundTrip(target).Form.Fields.Select(field => field.Name)), "fields:");
     }
 
     /// <summary>The font was refused for a page that draws with it, and then a page comes whose field names it in the form.</summary>

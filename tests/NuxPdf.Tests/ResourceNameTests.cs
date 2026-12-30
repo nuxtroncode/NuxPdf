@@ -187,13 +187,13 @@ public static class ResourceNameTests
     private static (double Seconds, long Bytes) FlattenCost(int fields, int onAPage)
     {
         var doc = Form(fields, onAPage);
-        var form = doc.Form!;
+        var form = doc.Form;
         Equal(fields, form.Fields.Count, "fields:");
         var cost = ThreadCpu.Cost(form.Flatten);
         var drawn = doc.Pages.SelectMany(page => Regex.Matches(ContentOf(page), @"/(UbX[0-9]+) Do").Select(match => match.Groups[1].Value)).ToList();
         Equal(string.Join(",", Enumerable.Range(1, fields).Select(n => "UbX" + n)), string.Join(",", drawn), "the names drawn, in the order of the fields:");
         var back = PdfDocument.Open(TestOutput.Record(doc.ToArray()));
-        True(back.Form is null && back.Pages.All(page => !page.Dictionary.ContainsKey("Annots")), "the saved file has no form and no widgets");
+        True(back.Form.Fields.Count == 0 && back.Pages.All(page => !page.Dictionary.ContainsKey("Annots")), "the saved file has no form and no widgets");
         Equal(fields, back.Pages.Sum(page => Regex.Matches(ContentOf(page), @"/UbX[0-9]+ Do").Count(match => XObjects(page).Get(match.Value[1..^3]) is PdfStream)), "names drawn in the saved file that hold a drawing:");
         Equal(0, back.Warnings.Count, "warnings:");
         return cost;
@@ -242,19 +242,19 @@ public static class ResourceNameTests
     public static void AFieldOfManyWidgetsIsFlattenedInTimeByTheirNumber()
     {
         // The only widget of a field that is on shows the value, and has no drawing for it here: that is refused.
-        Assert.Contains("'box': it is on, and has no appearance for that state", Assert.Throws<PdfNotSupportedException>(() => Box(1).Form!.Flatten()).Message);
+        Assert.Contains("'box': it is on, and has no appearance for that state", Assert.Throws<PdfNotSupportedException>(() => Box(1).Form.Flatten()).Message);
         // One of two leaves its state to nobody: it shows nothing, as a viewer shows it.
         var two = Box(2);
-        two.Form!.Flatten();
-        True(two.Form is null && !ContentOf(two.Pages[0]).Contains(" Do"), "two widgets without a state are flattened to nothing");
+        two.Form.Flatten();
+        True(two.Form.Fields.Count == 0 && !ContentOf(two.Pages[0]).Contains(" Do"), "two widgets without a state are flattened to nothing");
 
         const int count = 30_000;
         var many = Box(count);
-        Equal(1, many.Form!.Fields.Count, "fields:");
+        Equal(1, many.Form.Fields.Count, "fields:");
         var cost = ThreadCpu.Cost(many.Form.Flatten);
         string took = $"flattening one field of {count} widgets took {cost.Seconds:0.00} s and {cost.Bytes >> 20} MB";
         True(cost.Bytes < 256 << 20, took);
-        True(many.Form is null && !many.Pages[0].Dictionary.ContainsKey("Annots"), "the form and its widgets are gone");
+        True(many.Form.Fields.Count == 0 && !many.Pages[0].Dictionary.ContainsKey("Annots"), "the form and its widgets are gone");
         InTime(cost.Seconds < 3, took);
     }
 
@@ -277,12 +277,12 @@ public static class ResourceNameTests
     private static (double Seconds, long Bytes) ListCost(int count)
     {
         var doc = List(count);
-        var form = doc.Form!;
+        var form = doc.Form;
         Equal(1, form.Fields.Count, "fields:");
         var cost = ThreadCpu.Cost(form.Flatten);
         Equal(count, Regex.Matches(ContentOf(doc.Pages[0]), @"/UbX[0-9]+ Do").Count, "widgets drawn:");
         var back = PdfDocument.Open(TestOutput.Record(doc.ToArray()));
-        True(back.Form is null && !back.Pages[0].Dictionary.ContainsKey("Annots"), "the saved file has no form and no widgets");
+        True(back.Form.Fields.Count == 0 && !back.Pages[0].Dictionary.ContainsKey("Annots"), "the saved file has no form and no widgets");
         // Each widget shows the rows that have room, eight of them, from the first option, which is chosen and marked.
         foreach (string name in new[] { "UbX1", "UbX" + count })
         {
@@ -341,13 +341,13 @@ public static class ResourceNameTests
         var doc = PdfDocument.Open(System.Text.Encoding.Latin1.GetBytes(file.Replace(place, (long.Parse(place) + 7).ToString("D10"))), new PdfOpenOptions { Strict = strict });
         if (strict && value)
         {
-            Assert.Throws<PdfFormatException>(() => doc.Form!.Flatten());
+            Assert.Throws<PdfFormatException>(() => doc.Form.Flatten());
             return;
         }
-        doc.Form!.Flatten();
+        doc.Form.Flatten();
         Equal(value ? 1 : 0, doc.Warnings.Count, "warnings:");
         var back = PdfDocument.Open(TestOutput.Record(doc.ToArray()));
-        True(back.Form is null && !back.Pages[0].Dictionary.ContainsKey("Annots"), "the saved file has no form and no widget");
+        True(back.Form.Fields.Count == 0 && !back.Pages[0].Dictionary.ContainsKey("Annots"), "the saved file has no form and no widget");
         Equal(value ? 1 : 0, Regex.Matches(ContentOf(back.Pages[0]), @"/UbX[0-9]+ Do").Count, "widgets drawn:");
     }
 

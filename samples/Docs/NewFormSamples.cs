@@ -75,7 +75,7 @@ public static class NewFormSamples
         page.AddField(new PdfRect(72, 630, 14, 14), new CheckBox("customer.agrees") { Label = "The customer agrees" });
 
         // The fields are in the form at once, and can be set as those of any other file.
-        pdf.Form!["customer.number"].SetValue("2027-0113");
+        pdf.Form["customer.number"].SetValue("2027-0113");
         pdf.Save("contract-to-fill-in.pdf");
         #endregion
     }

@@ -128,7 +128,7 @@ from Arimo: ₹, ₽, ₺, ₸, ₼ and ₾. [Fonts](https://www.nuxpdf.com/docs
   gives regular and bold.
 - **Hebrew**, from right to left, with the built-in fonts: set `doc.Language = "he"`. No native reader has checked it yet.
 - **Not yet:** The letters of Arabic, Persian and Urdu are not joined. Hindi, Bengali, Tamil and related scripts come out with letters in the
-  wrong place. In Thai, some marks run into one another or into a letter, and lines break inside words. A warning names the script.
+  wrong place. A warning names the script. Thai needs a font file of your own; its marks stand right, but lines can break inside words.
 
 The guide [says for each language what to do](https://www.nuxpdf.com/docs/languages).
 
@@ -173,7 +173,7 @@ charts other than bars, lines, areas, pies, rings, waterfalls, Gantt charts, hea
 
 **Text**
 
-- Scripts whose letters have to be put together, such as Arabic, Hindi and Tamil, come out wrong, and Thai has faults. `doc.Warnings` names each script and says what is wrong.
+- Scripts whose letters have to be put together, such as Arabic, Hindi and Tamil, come out wrong. `doc.Warnings` names each script and says what is wrong.
 - Chinese, Japanese and Korean need a font file of yours that has the characters. Georgian, Armenian and Amharic need one too, or the package
   `NuxPdf.Fonts.MoreLanguages`.
 - Serbian and Macedonian in italic Cyrillic letters have the shapes that are usual in Russian.
@@ -185,8 +185,8 @@ charts other than bars, lines, areas, pies, rings, waterfalls, Gantt charts, hea
 - Words are divided at the end of a line only where you put a soft hyphen (U+00AD), or once you
   [give the patterns of the language](https://www.nuxpdf.com/docs/text-and-paragraphs#divide-words-at-the-end-of-a-line). The package `NuxPdf.Hyphenation` has
   those of some languages: Danish, English, French, German, Italian, Norwegian, Polish, Portuguese and Spanish.
-- Tinos, Cousine and some other fonts have one glyph for the space and the no-break space. In a document that uses both
-  in such a font, text copied from the PDF has the one that was drawn first in place of the other.
+- Some `.otf` fonts have one glyph for the space and the no-break space. In a document that uses both in a font with CFF
+  outlines, as most of these have, text copied from the PDF has the one that was drawn first in place of the other.
 
 **Pages and tables**
 
@@ -213,7 +213,7 @@ charts other than bars, lines, areas, pies, rings, waterfalls, Gantt charts, hea
   [says what to do](https://www.nuxpdf.com/docs/blazor-webassembly#passwords-and-signing).
 - Files larger than 2 GB cannot be opened.
 - Text that is on a page cannot be changed or taken out. A box drawn over it only hides it: it is still in the file.
-- A form value that NuxPdf cannot draw, such as Chinese or Arabic, is stored and not drawn, and `pdf.Warnings` names the
+- A form value that NuxPdf cannot draw, such as Arabic, or Japanese without a font for it (`pdf.Form.Font`), is stored and not drawn, and `pdf.Warnings` names the
   field. `Flatten()` refuses a form with such a value.
 - A form value too long for its field at the size the form sets is cut off on the page. `pdf.Warnings` names the field:
   look there before you call `Flatten()`.

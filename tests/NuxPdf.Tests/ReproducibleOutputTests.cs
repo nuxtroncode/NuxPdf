@@ -23,7 +23,7 @@ public static class ReproducibleOutputTests
 
     private static void Fill(PdfDocument pdf)
     {
-        foreach (var field in pdf.Form!.Fields)
+        foreach (var field in pdf.Form.Fields)
         {
             if (field.IsReadOnly) continue;
             if (field.Type == PdfFieldType.Text) field.SetValue("Ada Lovelace");
@@ -52,7 +52,7 @@ public static class ReproducibleOutputTests
         ("untagged", _ => { var doc = ReferenceDocuments.Build(ReferenceDocuments.Listing); doc.Tagged = false; return Task.FromResult(On(doc.Render()).ToArray()); }),
         ("form-resaved", _ => Task.FromResult(On(PdfDocument.Open(Asset("form.pdf"))).ToArray())),
         ("form-filled", _ => { var pdf = On(PdfDocument.Open(Asset("form-objstm.pdf"))); Fill(pdf); return Task.FromResult(pdf.ToArray()); }),
-        ("form-flattened", _ => { var pdf = On(PdfDocument.Open(Asset("form-multiline.pdf"))); Fill(pdf); pdf.Form!.Flatten(); return Task.FromResult(pdf.ToArray()); }),
+        ("form-flattened", _ => { var pdf = On(PdfDocument.Open(Asset("form-multiline.pdf"))); Fill(pdf); pdf.Form.Flatten(); return Task.FromResult(pdf.ToArray()); }),
         ("opened-and-changed", _ =>
         {
             var pdf = On(PdfDocument.Open(Asset("form.pdf")));

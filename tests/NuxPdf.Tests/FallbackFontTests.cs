@@ -230,10 +230,13 @@ public static class FallbackFontTests
     [Fact]
     public static void AMarkInATextOfItsOwnIsTakenWithItsLetterFromTheFontThatHasBothAsOne()
     {
-        // Each of the two texts alone is in the asked font, which has the letter and the mark and not the one character for both.
-        var family = new PdfFontFamily(Made("Test Apart", "x\u0308")).WithFallback(new PdfFontFamily(Made("Test Joined", "\u1E8D")));
-        var (_, page) = Laid(s => s.AddParagraph("x").AddText("\u0308").AddText("x"), family);
-        Equal("TestJoined-Regular:\u1E8D|TestApart-Regular:x", string.Join("|", page.Texts.Select(text => text.Font + ":" + text.Value)));
+        // Each of the two texts alone is in the asked font, which has the letter and the mark and not the one character for both, and does not say where the mark goes.
+        var family = new PdfFontFamily(Made("Test Apart", "\u304B\u3099x\u0308")).WithFallback(new PdfFontFamily(Made("Test Joined", "\u304C\u1E8D")));
+        var (_, page) = Laid(s => s.AddParagraph("\u304B").AddText("\u3099").AddText("\u304B"), family);
+        Equal("TestJoined-Regular:\u304C|TestApart-Regular:\u304B", string.Join("|", page.Texts.Select(text => text.Font + ":" + text.Value)));
+        // An accent of a Latin letter it can place, so the letter stays in the font that was asked for (NUXPDF-279).
+        (_, page) = Laid(s => s.AddParagraph("x").AddText("\u0308").AddText("x"), family);
+        Assert.All(page.Texts, text => Equal("TestApart-Regular", text.Font));
     }
 
     [Fact]
@@ -257,7 +260,7 @@ public static class FallbackFontTests
     public static void AnotherFontChangesNeitherTheHeightOfALineNorItsBaseline()
     {
         const string Latin = "Words of Latin text that go on for some lines of the page. ";
-        foreach (var style in new[] { new TextStyle(), new TextStyle { Bold = true }, new TextStyle { Superscript = true }, new TextStyle { Size = 20 } })
+        foreach (var style in new[] { new TextStyle(), new TextStyle { Bold = true }, new TextStyle { Superscript = true }, new TextStyle { FontSize = 20 } })
         {
             void Add(Section s, string word)
             {
@@ -530,7 +533,7 @@ public static class FallbackFontTests
     }
 
     [Fact]
-    public static void AFieldKeepsItsOneFontAndItsLabelTakesTheOthers()
+    public static void AFieldTakesTheOthersOnlyForAValueThatNeedsThem()
     {
         var doc = new Document { Font = Text };
         var section = doc.AddSection();
@@ -542,12 +545,12 @@ public static class FallbackFontTests
         string text = string.Concat(PageContent.Of(pdf.Pages[0]).Texts.Select(run => run.Value));
         Assert.Contains(Yamada + " name", text);
         Assert.Contains("Paid " + Check, text);
-        Equal("Ada", pdf.Form!.Fields.Single(field => field.Name == "name").Value);
+        Equal("Ada", pdf.Form.Fields.Single(field => field.Name == "name").Value);
         // The fields have Arimo, in the resources of the form, and nothing of the others.
         var fonts = pdf.Catalog.GetDict("AcroForm")!.GetDict("DR")!.GetDict("Font")!;
         Assert.DoesNotContain(fonts.Entries.Keys, key => fonts.GetDict(key)!.GetName("BaseFont")!.Contains("Test", StringComparison.Ordinal));
 
-        // A value that this one font lacks is warned about, as it is without other fonts.
+        // A value that the first font lacks is drawn in another one, and warned about without them (NUXPDF-283).
         List<string> Warned(PdfFontFamily font)
         {
             var one = new Document { Font = font };
@@ -555,8 +558,8 @@ public static class FallbackFontTests
             one.Render();
             return one.Warnings.Select(warning => warning.Message).ToList();
         }
-        Assert.NotEmpty(Warned(Text));
-        Equal(string.Join("\n", Warned(PdfFontFamily.Arimo)), string.Join("\n", Warned(Text)));
+        Assert.NotEmpty(Warned(PdfFontFamily.Arimo));
+        Assert.Empty(Warned(Text));
     }
 
     private sealed record Guest(string Name, bool Paid);
@@ -634,7 +637,7 @@ public static class FallbackFontTests
                     {
                         string text = string.Concat(Enumerable.Range(0, r.Next(1, 14)).Select(_ => pieces[r.Next(pieces.Length)]));
                         written.Append(text);
-                        var style = new TextStyle { Bold = r.Next(3) == 0, Underline = r.Next(3) == 0, Size = r.Next(4) == 0 ? 7 + r.Next(12) : null };
+                        var style = new TextStyle { Bold = r.Next(3) == 0, Underline = r.Next(3) == 0, FontSize = r.Next(4) == 0 ? 7 + r.Next(12) : null };
                         if (r.Next(4) == 0) p.AddLink(text, "https://example.org/"); else p.AddText(text, style);
                     }
                 }

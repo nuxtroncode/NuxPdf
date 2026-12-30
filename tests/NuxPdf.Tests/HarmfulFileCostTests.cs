@@ -236,7 +236,7 @@ public static class HarmfulFileCostTests
         Refused(() => new PdfDocument().ImportPages(PdfDocument.Open(file), 0, 1));
         Refused(() => new PdfDocument().ImportPages(Changed(file)));
         Refused(() => PdfDocument.Merge(PdfDocument.Open(file), PdfDocument.Open(file)));
-        Refused(() => PdfDocument.Open(form).Form!.Flatten());
+        Refused(() => PdfDocument.Open(form).Form.Flatten());
         Refused(() => { var doc = PdfDocument.Open(file); doc.RemovePage(3); doc.ToArray(); });
         Refused(() =>
         {

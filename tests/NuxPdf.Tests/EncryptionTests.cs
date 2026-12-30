@@ -18,7 +18,7 @@ public static class EncryptionTests
             Throws<PdfPasswordException>(() => PdfDocument.Open(Asset(name), "nope"));
             var asUser = PdfDocument.Open(Asset(name), "user");
             True(asUser.Security.WasEncrypted && !asUser.Security.HasOwnerAccess, name + ": user access");
-            Equal(3, asUser.Form!.Fields.Count, name + ": content readable");
+            Equal(3, asUser.Form.Fields.Count, name + ": content readable");
             Throws<PdfPasswordException>(() => new PdfDocument().ImportPages(asUser));
             // These files permit filling in, so a copy with nothing but fields set is saved (NUXPDF-142). Anything else is not.
             True(asUser.Security.Permissions.HasFlag(PdfPermissions.FillForms), name + ": permits filling in");
@@ -233,7 +233,7 @@ public static class EncryptionTests
         var doc = PdfDocument.Open(data, "owner");
         True(doc.Security.WasEncrypted && doc.Security.HasOwnerAccess, asset + ": still known to be encrypted");
         True(ContentOf(doc.Pages[0]).Contains("Name:"), asset + ": streams decrypted");
-        Equal(3, doc.Form!.Fields.Count, asset + ": strings decrypted");
+        Equal(3, doc.Form.Fields.Count, asset + ": strings decrypted");
     }
 
     /// <summary>The file up to, and not including, the last place this text is found: its end is cut off.</summary>
@@ -323,7 +323,7 @@ public static class EncryptionTests
         Throws<PdfPasswordException>(() => PdfDocument.Open(data, "nope"));
         var asUser = PdfDocument.Open(data, "user");
         True(asUser.Security.WasEncrypted && !asUser.Security.HasOwnerAccess, what + ": user access");
-        Equal(3, asUser.Form!.Fields.Count, what + ": content readable");
+        Equal(3, asUser.Form.Fields.Count, what + ": content readable");
         var asOwner = PdfDocument.Open(data, "owner");
         True(asOwner.Security.HasOwnerAccess, what + ": owner access");
         True(ContentOf(asOwner.Pages[0]).Contains("Name:"), what + ": streams decrypted");

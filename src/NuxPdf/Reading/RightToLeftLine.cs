@@ -26,12 +26,21 @@ internal static class RightToLeftLine
     /// <param name="work">What this takes is counted there.</param>
     public static List<List<Unit>> Logical(List<List<Unit>> words, HashSet<int> notes, bool isRight, ReadingWork work)
     {
+        // Without tags, the sign of a list at the left stands before a text of its own: in a line from the right it would stand at the right, and with its point in front.
+        // Two of them are cells of a table.
+        if (!isRight && words.Count > 1 && !notes.Contains(0) && !notes.Contains(1) && IsSignOfAList(words[0], words[1][0]) && !(words.Count > 2 && IsSignOfAList(words[1], words[2][0])))
+            return [words[0], .. OneText(words.GetRange(1, words.Count - 1), notes.Select(i => i - 1).ToHashSet(), isRight, work)];
+        return OneText(words, notes, isRight, work);
+    }
+
+    private static List<List<Unit>> OneText(List<List<Unit>> words, HashSet<int> notes, bool isRight, ReadingWork work)
+    {
         var units = new List<Unit>();
         for (int i = 0; i < words.Count; i++)
         {
             if (notes.Contains(i))
             {
-                // Its first figure stays while the rest is put in order: 7. with a note behind the point is written like 7.1, and without it the point would stand at the left.
+                // Its first figure stays while the rest is put in order: 2026. with a note behind the point is written like 2026.1, and without it the point would stand at the left.
                 if (Bidi.Of(units[^1].Text[0]) is Bidi.Kind.EN or Bidi.Kind.ET or Bidi.Kind.CS or Bidi.Kind.ES) units.Add(words[i][0] with { Word = i });
                 continue;
             }
@@ -46,6 +55,15 @@ internal static class RightToLeftLine
         }
         if (read[^1].Count == 0) read.RemoveAt(read.Count - 1);
         return notes.Count == 0 ? read : WithNotes(read, words, notes);
+    }
+
+    private static bool IsSignOfAList(List<Unit> word, Unit next)
+    {
+        if (word.Count > 4 || word[0].Tag >= 0 || word.Exists(one => one.Text.Length != 1)) return false;
+        if (word.Count == 1) return word[0].Text[0] is '\u2022' or '\u25E6' or '\u25AA' or '\u25AB' or '\u25CF' or '\u25CB' or '\u25A0' or '\u25A1' or '\u2023' or '\u00B7';
+        for (int i = 0; i < word.Count - 1; i++) if (!char.IsAsciiDigit(word[i].Text[0])) return false;
+        // A bracket is turned in a line from the right, and "(5" at the end of one looks like "5)": there the gap has to be that of a list.
+        return word[^1].Text[0] == '.' || word[^1].Text[0] == ')' && next.Area.X - word[^1].Area.Right > next.Area.Height * 0.7;
     }
 
     private static List<List<Unit>> WithNotes(List<List<Unit>> read, List<List<Unit>> words, HashSet<int> notes)
@@ -112,23 +130,59 @@ internal static class RightToLeftLine
             read.Add(best.Value.Mirrored[i] && one.Text.Length == 1 && one.Text != " " ? one with { Text = ((char)Bidi.Mirror(one.Text[0])).ToString() } : one);
         }
         // The tags know which part comes first. No one text may do it: in a row of a table each cell is a text of its own, and so are the sign of a list and what stands behind it.
-        if (direction is null && (least.Item1 > 0 || least.Item2 > 0) && ByTags(units, likely, isRight, work) is { } byTags && (least.Item1 > 0 || Odd(byTags) < Odd(read))) return byTags;
+        if (direction is not null) return read;
+        bool differs = least.Item1 > 0 || least.Item2 > 0;
+        if ((differs || Odd(read, quotes: true) > 0) && ByTags(units, likely, isRight, work) is { } byTags)
+        {
+            if (least.Item1 > 0 || differs && Odd(byTags) < Odd(read)) return byTags;
+            // Quotation marks say less than the marks at the end of a sentence do: each word has to be one that stands on the page.
+            if (Odd(byTags, quotes: true) < Odd(read, quotes: true) && HaveSameWords(byTags, units)) return byTags;
+        }
         return read;
     }
 
-    // How many words of a text begin with a mark that ends one, and how many brackets have no other half.
-    private static int Odd(List<Unit> read)
+    // Whether two orders of the same letters have the same words, apart from the order of those and of the letters within them.
+    private static bool HaveSameWords(List<Unit> one, List<Unit> other)
     {
-        int odd = 0, open = 0;
+        static List<(int Word, int Letters)> Words(List<Unit> units)
+        {
+            var words = new List<(int, int)>();
+            for (int i = 0, start = 0; i <= units.Count; i++)
+            {
+                if (i < units.Count && units[i].Text != " ") continue;
+                // One that has letters of two is none of those that stand on the page.
+                if (i > start) words.Add((units[start].Word == units[i - 1].Word ? units[start].Word : -2, i - start));
+                start = i + 1;
+            }
+            words.Sort();
+            return words;
+        }
+        return Words(one).SequenceEqual(Words(other));
+    }
+
+    // How many words of a text begin with a mark that ends one, and how many brackets have no other half. With quotes, also how many quotation marks have none.
+    private static int Odd(List<Unit> read, bool quotes = false)
+    {
+        int odd = 0, open = 0, begun = 0;
         for (int i = 0; i < read.Count; i++)
         {
             char c = read[i].Text[0];
             if (IsEnd(c) && (i == 0 || read[i - 1].Text == " " || Bracket(read[i - 1].Text[0]) > 0)) odd++;
             open += Bracket(c);
             if (open < 0) { odd++; open = 0; }
+            if (!quotes || !IsQuote(c)) continue;
+            bool begins = i == 0 || read[i - 1].Text == " " || Bracket(read[i - 1].Text[0]) > 0, ends = i + 1 == read.Count || read[i + 1].Text == " " || IsEnd(read[i + 1].Text[0]) || Bracket(read[i + 1].Text[0]) < 0;
+            if (begins == ends) continue;
+            // An apostrophe can stand alone: at the end of a short form in Hebrew, and at both ends of a Latin word.
+            bool alone = c is '\'' or '\u2019';
+            if (begins && !(alone && char.IsAsciiLetter(read[i + 1].Text[0]))) begun++;
+            else if (ends && begun > 0) begun--;
+            else if (ends && !alone) odd++;
         }
-        return odd + open;
+        return odd + open + begun;
     }
+
+    private static bool IsQuote(char c) => c is '"' or '\'' or '\u00AB' or '\u00BB' or >= '\u2018' and <= '\u201F' or '\u2039' or '\u203A';
 
     private static bool IsEnd(char c) => c is '.' or ',' or ':' or ';' or '?' or '!';
 

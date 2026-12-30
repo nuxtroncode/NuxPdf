@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using NuxPdf;
+using NuxPdf.Fonts;
 using NuxPdf.Layout;
 using Xunit;
 using static TestSupport;
@@ -103,7 +104,7 @@ public static class MissingCharacterTests
         Equal("More than 100 characters are missing from the fonts of this document. The first 100 are listed, and the others are not.", messages[100]);
 
         // A layout document lists the same, also when many more are drawn.
-        var layout = new Document { Font = PdfFontFamily.Arimo };
+        var layout = new Document { Font = PdfFontFamily.Arimo, Language = "zh" };
         layout.AddSection().AddParagraph(text.ToString() + text);
         Assert.Equal(messages, layout.Render().Warnings.Select(warning => warning.Message));
         Assert.Equal(messages, layout.Warnings.Select(warning => warning.Message));
@@ -249,8 +250,11 @@ public static class MissingCharacterTests
                     if (cp is >= 0xD800 and <= 0xDFFF) text.Append((char)cp); else text.Append(char.ConvertFromUtf32(cp));
                 }
                 string s = text.ToString();
-                int before = -1;
-                var expected = face.Joined(s).EnumerateRunes().Select(rune => face.IsBeside(rune.Value, ref before) ? rune.Value : face.Missing(rune.Value)).Where(cp => cp >= 0).Distinct()
+                int before = -1, place = 0;
+                string joined = face.Joined(s);
+                var placed = LetterWithMarks.In(joined, face);
+                var runes = joined.EnumerateRunes().Select(rune => (Rune: rune, At: (place += rune.Utf16SequenceLength) - rune.Utf16SequenceLength)).ToList();
+                var expected = runes.Select(rune => face.IsBeside(rune.Rune.Value, ref before) && !LetterWithMarks.ArePlacedAt(placed, rune.At) ? rune.Rune.Value : face.Missing(rune.Rune.Value)).Where(cp => cp >= 0).Distinct()
                     .Select(cp => string.Create(CultureInfo.InvariantCulture, $"U+{cp:X4}")).ToList();
                 // Two characters of a script that joins its letters give the other warning about text (NUXPDF-273). Of these, U+0627 is such a character.
                 var all = Drawn(face, s).Doc.Warnings;

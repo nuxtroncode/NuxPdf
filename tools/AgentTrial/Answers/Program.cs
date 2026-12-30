@@ -319,7 +319,7 @@ static void Make(string task, string name, Func<string, string> input, string ou
         {
             var pdf = PdfDocument.Open(input("form.pdf"));
             Fill(pdf, Is("name-without-accent") ? "Zoe Fairhaven" : "Zoë Fairhaven", !Is("not-ticked"), Is("other-color") ? "red" : "blue");
-            if (Is("flattened")) pdf.Form!.Flatten();
+            if (Is("flattened")) pdf.Form.Flatten();
             pdf.Save(output);
             break;
         }
@@ -329,9 +329,9 @@ static void Make(string task, string name, Func<string, string> input, string ou
             foreach (var row in Rows("members.csv"))
             {
                 var pdf = PdfDocument.Open(input("form.pdf"));
-                if (Is("marks-missing")) pdf.Form!["name"].SetValue(row[0]);
+                if (Is("marks-missing")) pdf.Form["name"].SetValue(row[0]);
                 else Fill(pdf, Is("same-person") ? "Ada Ashgrove" : row[0], row[1] == "yes" || Is("all-agree"), row[2]);
-                if (!Is("still-a-form")) pdf.Form!.Flatten();
+                if (!Is("still-a-form")) pdf.Form.Flatten();
                 all.ImportPages(pdf, start: 0, count: Is("first-pages-only") ? 1 : 2);
             }
             all.Save(output);
@@ -440,7 +440,7 @@ static void Make(string task, string name, Func<string, string> input, string ou
 
     static void Fill(PdfDocument pdf, string person, bool agrees, string color)
     {
-        pdf.Form!["name"].SetValue(person);
+        pdf.Form["name"].SetValue(person);
         pdf.Form["agree"].SetChecked(agrees);
         pdf.Form["color"].SetValue(color);
     }

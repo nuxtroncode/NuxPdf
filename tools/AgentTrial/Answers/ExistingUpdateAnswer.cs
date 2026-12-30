@@ -127,7 +127,7 @@ static class ExistingUpdateAnswer
         page.Dictionary["Annots"] = widgets;
         var font = new PdfRef(new PdfDictionary { ["Type"] = new PdfName("Font"), ["Subtype"] = new PdfName("Type1"), ["BaseFont"] = new PdfName("Helvetica"), ["Encoding"] = new PdfName("WinAnsiEncoding") });
         pdf.Catalog["AcroForm"] = new PdfRef(new PdfDictionary { ["Fields"] = fields, ["DA"] = ink, ["DR"] = new PdfDictionary { ["Font"] = new PdfDictionary { ["Helv"] = font } } });
-        pdf.Form!["office.remarks"].SetValue(texts[^1].Value!);
+        pdf.Form["office.remarks"].SetValue(texts[^1].Value!);
     }
 
     /// <param name="is">Whether to make the mistake of this name.</param>
@@ -139,7 +139,7 @@ static class ExistingUpdateAnswer
         string Money(decimal amount) => amount.ToString("0.00", CultureInfo.InvariantCulture);
 
         var pdf = PdfDocument.Open(input);
-        var form = pdf.Form!;
+        var form = pdf.Form;
         form["applicant.full_name"].SetValue(@is("first-name-only") ? Of("person", "first") : $"{Of("person", "first")} {Of("person", "last")}");
         var born = DateOnly.Parse(Of("person", "birthday"), CultureInfo.InvariantCulture);
         form["applicant.birth"].SetValue(@is("date-as-in-the-json") ? Of("person", "birthday") : born.ToString("d MMMM yyyy", CultureInfo.InvariantCulture));

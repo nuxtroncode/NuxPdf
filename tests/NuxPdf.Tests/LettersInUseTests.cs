@@ -605,7 +605,7 @@ public static class LettersInUseTests
         helvetica.Set("Encoding", "WinAnsiEncoding");
         blank.Catalog["AcroForm"] = new PdfDictionary { ["Fields"] = fields, ["DR"] = new PdfDictionary { ["Font"] = new PdfDictionary { ["Helv"] = new PdfRef(helvetica) } } };
         var doc = PdfDocument.Open(blank.ToArray());
-        for (int i = 0; i < 2; i++) doc.Form!["name" + i]!.SetValue("Łódź " + i);
+        for (int i = 0; i < 2; i++) doc.Form["name" + i]!.SetValue("Łódź " + i);
         var opened = RoundTrip(doc);
         if (!listed) opened.Catalog.GetDict("AcroForm")!.Remove("DR");
         static int Most(PdfDocument of) => ((PdfStream)((PdfDictionary)of.Pages[0].Dictionary.GetArray("Annots")!.Items[0].Resolve()).GetDict("AP")!.Get("N")!)

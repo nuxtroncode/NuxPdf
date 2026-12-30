@@ -73,6 +73,19 @@ public static class PdfSignatureCheckerHostileTests
         Equal("64 ", report.Signatures.Count + " " + string.Join(" | ", report.Problems));
     }
 
+    /// <summary>An honest file: a long document that many have signed, one after the other. All of it is looked through, and nothing is given up.</summary>
+    [Fact]
+    public static void ALongDocumentWithManySignaturesHasNoProblem()
+    {
+        const int Count = 1000, Signed = 50;
+        string[] pages = [.. Enumerable.Range(3, Count).Select(_ => "<</Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources <<>>>>")];
+        byte[] file = RawPdf.Build("/Root 1 0 R", ["<</Type /Catalog /Pages 2 0 R>>", $"<</Type /Pages /Kids [{string.Join(' ', Enumerable.Range(3, Count).Select(i => i + " 0 R"))}] /Count {Count}>>", .. pages]);
+        for (int i = 0; i < Signed; i++) file = new PdfSigner(i % 2 == 0 ? Anna : Ben) { FieldName = "s" + i }.Sign(file);
+        var report = Within(file, "many signatures");
+        Equal(Signed, report.Signatures.Count, "signatures");
+        True(report.Problems.Count == 0, string.Join(" | ", report.Problems.Take(3)));
+    }
+
     [Fact]
     public static void LongPropertiesAreNotReadForEverySignatureWithoutEnd()
     {

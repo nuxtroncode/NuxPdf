@@ -87,11 +87,11 @@ public static class DirectStreamTests
         doc.Catalog["AcroForm"] = new PdfDictionary { ["Fields"] = new PdfArray([field]) };
         // In a file that was opened, as a program does it.
         var opened = RoundTrip(doc);
-        var again = opened.Form!.FindField("agree")!.Dictionary.GetDict("AP")!.GetDict("N")!;
+        var again = opened.Form.FindField("agree")!.Dictionary.GetDict("AP")!.GetDict("N")!;
         again["Too"] = again.Get("Yes")!;
         var back = RoundTrip(opened);
         Assert.Empty(back.Warnings);
-        var box = back.Form!.FindField("agree")!;
+        var box = back.Form.FindField("agree")!;
         Assert.Equal(["Yes", "Too"], box.States);
         var n = box.Dictionary.GetDict("AP")!.GetDict("N")!;
         Assert.Same(n["Yes"], n["Too"]);
@@ -352,14 +352,14 @@ public static class DirectStreamTests
         });
         doc.Pages[0].Dictionary["Annots"] = new PdfArray([field]);
         doc.Catalog["AcroForm"] = new PdfDictionary { ["Fields"] = new PdfArray([field]) };
-        doc.Form!.Flatten();
+        doc.Form.Flatten();
         doc.CompressObjects = false;
         byte[] file = doc.ToArray();
         Equal(1, Written(file, "DRAWN-YES"), "the drawing that showed:");
         Equal(0, Written(file, "DRAWN-OFF"), "the other drawing:");
         var back = PdfDocument.Open(file);
         Assert.Empty(back.Warnings);
-        Assert.Null(back.Form);
+        Assert.Empty(back.Form.Fields);
         var drawn = Assert.Single(back.Pages[0].Dictionary.GetDict("Resources")!.GetDict("XObject")!.Entries);
         Assert.Equal("0 0 10 10 re f % DRAWN-YES", TextOf(drawn.Value.Resolve()));
         Assert.Contains($"/{drawn.Key} Do", ContentOf(back.Pages[0]));

@@ -785,7 +785,7 @@ public static class PdfSignatureCheckerTests
         string empty = RawPdf.Stream("/Type /XRef /Size 60 /W [1 4 2] /Index [0 0]", []);
         byte[] room = Unsigned(), prepared = ByHand(Saved(room, [(55, empty)]), new Wanted(Anna), [(AnnaField, FieldOfAnna())]);
         Good(Saved(prepared, Filled), "a save to a file with a table that is not in use", All);
-        Bad(Saved(prepared, Filled, trailer: $"/Root 1 0 R /Info 13 0 R /XRefStm {room.Length + 1}"), "a second table for new programs", "for old programs", All);
+        Bad(Saved(prepared, Filled, trailer: $"/Root 1 0 R /Info 13 0 R /XRefStm {room.Length + 1}"), "a second table for new programs", "names a second one", All);
         // The table leads past the save before it, so the signature that this one added is gone for a program that goes by the tables.
         byte[] twice2 = Saved(saved, [(Content, Text("x"))]);
         string words = Encoding.Latin1.GetString(twice2), prev = $"/Prev {new PdfReader(saved).LastTableAt}", first = $"/Prev {new PdfReader(file).LastTableAt}";
@@ -968,6 +968,170 @@ public static class PdfSignatureCheckerTests
         Row("the table itself has another generation", "", 21 + 5, 0, 1);
     }
 
+    /// <summary>A save that is made of whole objects and a whole table, and in which one object is not where the table says, or a number is that of two.</summary>
+    [Fact]
+    public static void EveryObjectOfASaveIsWhereItsTableSays()
+    {
+        byte[] file = ByAnna();
+        string proofs = CatalogOf(file)[..^2] + " /DSS 50 0 R>>", other = PageBody.Replace("/Contents 4 0 R", "/Contents 11 0 R");
+        (int, string)[] good = [(Catalog, proofs), (50, "<</Certs []>>")];
+        Good(Tabled(file, plain: good), "all plain");
+        Good(Tabled(file, packed: good), "all packed");
+        Good(Tabled(file, plain: good[..1], packed: good[1..]), "one of each");
+        Good(Saved(Tabled(file, plain: good), good), "a later table that says there are fewer objects than the number of the table before it");
+        byte[] earlier = Tabled(file, plain: good);
+        Bad(SavedPackedWith("", earlier, good, trailer: $"/Root 1 0 R /Info 13 0 R /XRefStm {new PdfReader(earlier).LastTableAt}"), "a table for new programs that names a second one", "names a second one");
+        // A number for a page, for what it shows and for an object that is new. As its own table has it, the document is as it was signed.
+        foreach (var (number, body, instead) in new[] { (Page, PageBody, other), (Info, "<</Title (Contract)>>", "<</Title (Another)>>"), (50, "<</Certs []>>", "<<>>") })
+        {
+            (int, string)[] one = [(number, body)], rest = [.. good.Where(which => which.Item1 != number)];
+            Bad(Tabled(file, plain: [.. rest, (number, instead)], packed: one, rowsFor: "packed"), number + " packed and plain", "does not lead to object " + number);
+            Bad(Tabled(file, plain: [.. rest, .. one], packed: [(number, instead)], rowsFor: "plain"), number + " plain and packed", "more than the table says");
+            Bad(Tabled(file, plain: [.. rest, .. one], packed: [(number, instead)]), number + " in two rows", "whole saves");
+            foreach (bool first in new[] { true, false })
+            {
+                Bad(Tabled(file, plain: rest, packed: one, table: number, ownRowFirst: first), $"{number} packed and the table, {first}", "whole saves");
+                Bad(Tabled(file, plain: [.. rest, .. one], table: number, ownRowFirst: first), $"{number} plain and the table, {first}", "twice");
+            }
+            Bad(Tabled(file, plain: rest, table: number, ownRow: false), number + " is the table, and no row says so", "in no table");
+            Bad(Tabled(file, plain: [.. rest, .. one], packed: [], rowsFor: "free" + number), number + " is free and is there", "does not lead to object " + number);
+        }
+        // An object of its own that the table does not lead to.
+        Bad(Tabled(file, plain: [(Content, Text("Anna pays Ben 100 euros"))], table: Content), "what the page shows and the table", "twice");
+        Bad(Tabled(file, plain: good, table: Content, ownRow: false), "the table has the number of what the page shows", "in no table");
+        Bad(Tabled(file, plain: good, ownRow: false), "the table has no row for itself", "in no table");
+        Bad(Tabled(file, plain: good, ownPlace: -1), "the row of the table for itself says another place", "which is not where");
+        // A program that many use says so of its table. With a number that is new, and that nothing leads to, everybody sees the same.
+        Good(Tabled(file, plain: good, ownPlace: null), "the table says that its own number is free");
+        Good(Saved(Tabled(file, plain: good, ownPlace: null), good, size: 90), "and another save after it");
+        Good(Saved(Tabled(file, plain: good, ownPlace: null), [(Catalog, proofs.Replace("50 0", "71 0")), (71, "<</Certs []>>")], size: 90), "a later save that has the number for something else");
+        Bad(Tabled(file, plain: good, ownPlace: null, table: Content), "the same with the number of what the page shows", "does not lead to object 4");
+        Bad(Tabled(file, plain: good, ownPlace: null, table: 51, generation: 0), "with another generation", "does not lead to object 51");
+        Bad(Tabled(file, plain: [(Catalog, proofs.Replace("50 0", "71 0"))], ownPlace: null), "the document leads to it", "leads to object 71");
+        Bad(Saved(Tabled(file, plain: good, ownPlace: null), [(Catalog, proofs.Replace("50 0", "71 0"))], size: 90), "a later save leads to it", "leads to object 71");
+        Bad(Tabled(file, plain: good, packed: [(70, "<<>>")]), "a packed object with the number of the one that holds it", "whole saves");
+        // In a table for old programs too.
+        string text = Encoding.Latin1.GetString(Saved(file, good)), place = $"{PlaceOf(Encoding.Latin1.GetBytes(text), 50):D10} 00000 ";
+        Bad(Encoding.Latin1.GetBytes(text.Replace(place + "n", place + "f")), "free in a table for old programs", "does not lead to object 50");
+        // With two signatures, whichever of the two fields comes first. The table after the first one says that it is no object, and what follows the second one leads to it.
+        foreach (string order in new[] { "8 0 R 9 0 R", "9 0 R 8 0 R" })
+        {
+            byte[] one = ByAnna(objects => objects[Catalog - 1] = objects[Catalog - 1].Replace("8 0 R 9 0 R", order));
+            string store = CatalogOf(one)[..^2] + " /DSS 50 0 R>>";
+            byte[] two = new PdfSigner(Ben) { FieldName = "ben" }.Sign(Tabled(one, plain: [(Catalog, store), (50, "<</Certs []>>")], ownPlace: null));
+            Good(two, "two signatures, " + order);
+            string now = CatalogOf(two);
+            True(now.Contains("50 0 R", StringComparison.Ordinal), "the store is still there");
+            Good(Saved(two, [(Catalog, now), (50, "<</Certs []>>")], size: 90), "two signatures and a save, " + order);
+            Bad(Saved(two, [(Catalog, now.Replace("50 0 R", "71 0 R"))], size: 90), "led to after the second signature, " + order, "Signature \"anna\": What was added after it was signed cannot be judged. The document leads to object 71");
+            Bad(Tabled(two, plain: [(50, "<</Certs []>>")], table: Content, ownRow: false), "a table after both, " + order, "Signature \"anna\"");
+            byte[] between = new PdfSigner(Ben) { FieldName = "ben" }.Sign(Saved(Saved(one, [(Page, other)]), [(Page, PageBody)]));
+            var report = Bad(between, "changed and put back before the second, " + order, "Signature \"anna\"");
+            True(report.Problems.All(problem => !problem.StartsWith("Signature \"ben\"", StringComparison.Ordinal)), "not told of Ben");
+        }
+        // The same in a save that another one follows.
+        Bad(Saved(Tabled(file, packed: [(Page, PageBody)], table: Page), good, size: 90), "an earlier save", "whole saves");
+    }
+
+    /// <summary>The file still has what it showed after a save, whatever a later one says.</summary>
+    [Fact]
+    public static void WhatALaterSaveTakesBackIsToldAllTheSame()
+    {
+        const string Again = "a later save changed it again", For = "for a time, which this signature locks";
+        byte[] file = ByAnna();
+        string proofs = CatalogOf(file)[..^2] + " /DSS 50 0 R>>", other = PageBody.Replace("/Contents 4 0 R", "/Contents 11 0 R");
+        (int, string)[] good = [(Catalog, proofs), (50, "<</Certs []>>")];
+        byte[] changed = Saved(file, [(Page, other)]);
+        Bad(Saved(changed, [(Page, PageBody)]), "a page, put back", Again);
+        Bad(SavedPacked(changed, [(Page, PageBody)]), "put back in packed form", Again);
+        Bad(Saved(Saved(Saved(file, good), [(Page, other)]), [(Page, PageBody)]), "between other saves", Again);
+        Bad(Saved(Tabled(file, plain: good, table: Content), [(Content, Text("Anna pays Ben 100 euros"))], size: 90), "a table with the number of what the page shows", Again);
+        var signed = Bad(new PdfSigner(Ben) { FieldName = "ben" }.Sign(Saved(changed, [(Page, PageBody)])), "and signed by Ben then", Again);
+        Equal(1, signed.Problems.Count(problem => problem.Contains(Again, StringComparison.Ordinal)), "for Anna, and not for Ben");
+        Equal(PdfFinding.No, signed.Signatures[0].ChangesPermitted, "Anna");
+        Equal(PdfFinding.Yes, signed.Signatures[1].ChangesPermitted, "Ben");
+        // What can be accepted has its name, and is accepted.
+        byte[] filled = Saved(Saved(file, [(Amount, AmountBody.Replace("(100)", "(200)")), (Looks, Look("200"))]), [(Amount, AmountBody), (Looks, Look("100"))]);
+        Bad(filled, "a field, and back", "did not accept: Fields", Usual);
+        Good(filled, "a field, and back, accepted", All);
+        byte[] locked = Locking("/Action /Include /Fields [(amount)]");
+        var report = Bad(Saved(Saved(locked, [(Amount, AmountBody.Replace("(100)", "(200)"))]), [(Amount, AmountBody)]), "a field that is locked", For);
+        Equal(PdfFinding.No, report.Signatures[0].ChangesPermitted, "a field that is locked");
+        Good(Saved(Saved(file, good), [(50, "<</Certs [] /CRLs []>>")]), "proofs, and more of them");
+        // A field is filled in after both signatures, and then a proof is added: what the file was in between has the signature of Ben too.
+        byte[] both = new PdfSigner(Ben) { FieldName = "ben" }.Sign(file);
+        Good(Saved(Saved(both, [(Amount, AmountBody.Replace("(100)", "(200)")), (Looks, Look("200"))], size: 90), [(Catalog, CatalogOf(both)[..^2] + " /DSS 50 0 R>>"), (50, "<</Certs []>>")], size: 90), "filled in after two signatures, and a proof", All);
+        // A signature field without a signature, in a certified document, that a later save takes out again.
+        byte[] certified = Certified(2);
+        string catalog = CatalogOf(certified);
+        byte[] field = Saved(certified, [(Catalog, catalog.Replace("9 0 R]", "9 0 R 40 0 R]")), (Page, PageBody.Replace("10 0 R]", "10 0 R 40 0 R]")), (40, BenBody.Replace("(ben)", "(carl)"))]);
+        report = Bad(Saved(field, [(Catalog, catalog), (Page, PageBody)]), "a new signature field, taken out again", "holds no signature");
+        Equal(PdfFinding.No, report.Signatures[0].ChangesPermitted, "a new signature field, taken out again");
+        // One that has a signature, which a later save gives to a field that was there.
+        const string NewField = "A new signature field was added";
+        byte[] signedAnew = ByHand(certified, new Wanted(Ben), [(Catalog, catalog.Replace("9 0 R]", "9 0 R 40 0 R]")), (Page, PageBody.Replace("10 0 R]", "10 0 R 40 0 R]")), (40, BenBody.Replace("(ben)", "(carl)")[..^2] + " /V 41 0 R>>")], number: 41);
+        Bad(signedAnew, "a signature in a new field", NewField);
+        report = Bad(Saved(signedAnew, [(Catalog, catalog), (Page, PageBody), (BenField, BenBody[..^2] + " /V 41 0 R>>")]), "a signature that was in a new field", NewField);
+        Equal(PdfFinding.Unknown, report.Signatures[0].ChangesPermitted, "a signature that was in a new field");
+        // What cannot be judged takes nothing from what was found.
+        byte[] twice = Saved(file, [(Catalog, proofs), (50, "<</Certs [] /Certs []>>")]);
+        Bad(Saved(twice, good), "an entry twice in between", "has an entry twice");
+        report = Bad(Saved(twice, [.. good, (Page, other)]), "an entry twice in between, and another page", "has an entry twice");
+        Equal(PdfFinding.No, report.Signatures[0].ChangesPermitted, "an entry twice in between, and another page");
+        True(report.Problems.Any(problem => problem.Contains("What a page shows", StringComparison.Ordinal)), string.Join(" | ", report.Problems));
+    }
+
+    /// <summary>Programs look for the line that leads to the table near the end of the file. Where they do not find it they put the file together anew.</summary>
+    [Fact]
+    public static void TheEndOfTheFileIsWhereProgramsLookForIt()
+    {
+        byte[] file = ByAnna(), saved = Saved(file, Filled);
+        foreach (char blank in " \n\r\0")
+        {
+            Good([.. saved, .. Encoding.Latin1.GetBytes(new string(blank, 900))], "blanks at the end", All);
+            Bad([.. saved, .. Encoding.Latin1.GetBytes(new string(blank, 1100))], "many blanks at the end", "too far from the end");
+            Bad([.. file, .. Encoding.Latin1.GetBytes(new string(blank, 1100))], "many blanks behind what was signed", "too far from the end");
+        }
+        string text = Encoding.Latin1.GetString(saved);
+        int end = text.LastIndexOf("%%EOF", StringComparison.Ordinal);
+        Bad(Encoding.Latin1.GetBytes(text[..end] + new string(' ', 1100) + text[end..]), "many blanks in the last lines", "too far from the end");
+    }
+
+    /// <summary>A save with a table for new programs. Objects stand by themselves or in packed object 70, and the table can say something else than the truth.</summary>
+    private static byte[] Tabled(byte[] file, (int Number, string Body)[]? plain = null, (int Number, string Body)[]? packed = null, int table = 71, bool ownRow = true, bool ownRowFirst = false, int? ownPlace = 0, int generation = 65535, string rowsFor = "")
+    {
+        var added = new StringBuilder("\n");
+        var rows = new List<(int Number, int Type, int A, int B)>();
+        int Write(int number, string body)
+        {
+            int at = file.Length + added.Length;
+            added.Append($"{number} 0 obj\n{body}\nendobj\n");
+            return at;
+        }
+        foreach (var (number, body) in plain ?? [])
+        {
+            int at = Write(number, body);
+            if (rowsFor == "free" + number) rows.Add((number, 0, 0, 0));
+            else if (rowsFor != "packed" || packed!.All(one => one.Number != number)) rows.Add((number, 1, at, 0));
+        }
+        if (packed is { Length: > 0 })
+        {
+            var (list, bodies) = (new StringBuilder(), new StringBuilder());
+            for (int i = 0; i < packed.Length; i++)
+            {
+                list.Append($"{packed[i].Number} {bodies.Length} ");
+                bodies.Append(packed[i].Body).Append(' ');
+                if (rowsFor != "plain") rows.Add((packed[i].Number, 2, 70, i));
+            }
+            rows.Add((70, 1, Write(70, RawPdf.Stream($"/Type /ObjStm /N {packed.Length} /First {list.Length}", Encoding.Latin1.GetBytes(list.ToString() + bodies))), 0));
+        }
+        int last = file.Length + added.Length;
+        if (ownRow) rows.Insert(ownRowFirst ? 0 : rows.Count, ownPlace is { } off ? (table, 1, last + off, 0) : (table, 0, 0, generation));
+        byte[] data = [.. rows.SelectMany(row => new[] { (byte)row.Type, (byte)(row.A >> 24), (byte)(row.A >> 16), (byte)(row.A >> 8), (byte)row.A, (byte)(row.B >> 8), (byte)row.B })];
+        Write(table, RawPdf.Stream($"/Type /XRef /Size 80 /W [1 4 2] /Index [{string.Join(' ', rows.Select(row => row.Number + " 1"))}] /Root 1 0 R /Info 13 0 R /Prev {new PdfReader(file).LastTableAt}", data));
+        return [.. file, .. Encoding.Latin1.GetBytes(added.Append($"startxref\n{last}\n%%EOF\n").ToString())];
+    }
+
     /// <summary>Its type and its format both say that it is a time stamp, or neither does. Otherwise one part of a program takes it for one, and another does not.</summary>
     [Fact]
     public static void HalfATimeStampIsNone()
@@ -1081,7 +1245,7 @@ public static class PdfSignatureCheckerTests
         Bad(Saved(file, [(Content, Text("Anna pays Ben 100 euros"))]), "the page", Changed);
         Bad(Saved(file, [], $"4 1\n{PlaceOf(plain, Content):D10} 00000 n \n"), "the page that only old programs show", Strange);
         Bad(Saved(file, [], "4 1\n0000000000 00001 f \n"), "no page", Changed);
-        Bad(Saved(file, Filled, trailer: $"/Root 1 0 R /Info 13 0 R /XRefStm {second}"), "the second table named once more", "for old programs");
+        Bad(Saved(file, Filled, trailer: $"/Root 1 0 R /Info 13 0 R /XRefStm {second}"), "the second table named once more", "names a second one");
     }
 
     [Fact]

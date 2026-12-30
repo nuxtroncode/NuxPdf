@@ -456,7 +456,7 @@ public static class ImportTagsTests
         merged.ImportPages(Form("b"));
         string before = Tree(RoundTrip(merged));
         Equal(2, before.Split("Form(OBJR").Length - 1, before);
-        merged.Form!.Flatten();
+        merged.Form.Flatten();
         for (int save = 0; save < 2; save++)
         {
             string after = Tree(RoundTrip(merged));
@@ -478,7 +478,7 @@ public static class ImportTagsTests
         var target = intoADamagedFile ? PdfDocument.Open(Headings("H1", "/ParentTree 5 0 R")) : new PdfDocument();
         target.ImportPages(Form("One"));
         target.ImportPages(Form("Two"));
-        target.Form!.Flatten();
+        target.Form.Flatten();
         byte[] signed = target.ToArray();
         string before = Tree(PdfDocument.Open(signed));
         for (int i = 0; i < 2; i++) signed = new NuxPdf.Signing.PdfSigner(TestCertificates.Of("Anna Example")).Sign(signed);

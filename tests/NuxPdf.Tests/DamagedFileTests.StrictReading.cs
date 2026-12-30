@@ -244,13 +244,13 @@ public static partial class DamagedFileTests
         string fault = "What page 2 (object 5) names as its content (/Contents) is a number, where a stream or an array of streams has to stand. The page has no content, and is saved without the entry.";
 
         var strict = PdfDocument.Open(file, Strict);
-        Assert.Equal(fault + StrictAdvice, Assert.Throws<PdfFormatException>(() => strict.Form!.Flatten()).Message);
-        Equal(2, strict.Form!.Fields.Count, "the fields after the refusal:");
+        Assert.Equal(fault + StrictAdvice, Assert.Throws<PdfFormatException>(() => strict.Form.Flatten()).Message);
+        Equal(2, strict.Form.Fields.Count, "the fields after the refusal:");
         True(strict.Pages.All(page => page.Dictionary.Get("Annots") is not null), "and no page has lost its widget");
         Equal(Drawn + "\n", ContentOf(strict.Pages[0]), "nor has anything been drawn on the first:");
 
         var lax = PdfDocument.Open(file);
-        lax.Form!.Flatten();
+        lax.Form.Flatten();
         Assert.Equal(fault, Assert.Single(lax.Warnings).Message);
         var saved = SavedAfterRepair(lax);
         Assert.Contains(Drawn, ContentOf(saved.Pages[0]));

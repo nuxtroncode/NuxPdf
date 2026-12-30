@@ -52,7 +52,7 @@ public static class TypedTableSamples
             new("South", "Larkmoor Farm", "info@larkmoor.example", 12750m, 2980m, null),
         };
         var loss = new TextStyle { Color = PdfColor.FromHex("#B3261E") };
-        var small = new TextStyle { Size = 8, Color = PdfColor.Gray };
+        var small = new TextStyle { FontSize = 8, Color = PdfColor.Gray };
 
         var doc = new Document { Title = "Deals by region", Language = "en-US" };
         var section = doc.AddSection();

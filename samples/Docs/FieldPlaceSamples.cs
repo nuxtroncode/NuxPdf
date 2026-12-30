@@ -9,7 +9,7 @@ public static class FieldPlaceSamples
         #region Sample: WhereAFieldStands
         #pragma warning disable NUXPDF001
         var pdf = PdfDocument.Open("two-places.pdf");
-        var field = pdf.Form!["reference"];
+        var field = pdf.Form["reference"];
 
         // A greater greatest length.
         field.Dictionary["MaxLen"] = new PdfNumber(20);

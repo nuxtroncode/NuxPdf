@@ -1,6 +1,5 @@
 using NuxPdf.Fonts;
 using System.Collections.Immutable;
-using System.ComponentModel;
 using System.Text;
 using NuxPdf.Barcodes;
 using NuxPdf.Charts;
@@ -257,12 +256,13 @@ public sealed partial class PdfGraphics : IDisposable
     private string N(double v) => PdfNumber.Format(Checked(v));
     private StringBuilder Op(string op) => _sb.Append(op).Append('\n');
     // Appends a number without creating a temporary string; page content is mostly numbers.
-    internal StringBuilder Num(double v)
+    internal StringBuilder Num(double v) => Num(_sb, Checked(v));
+    private static StringBuilder Num(StringBuilder sb, double v)
     {
-        v = Checked(v);
+        if (!(Math.Abs(v) <= MaxNumber)) throw Refusal(v);
         v = Math.Round(v, 4);
-        if (v == 0) return _sb.Append("0 ");
-        return _sb.Append(System.Globalization.CultureInfo.InvariantCulture, $"{v:0.####} ");
+        if (v == 0) return sb.Append("0 ");
+        return sb.Append(System.Globalization.CultureInfo.InvariantCulture, $"{v:0.####} ");
     }
 
     /// <summary>Every number of page content passes here. One that is not a number (NaN) is refused as well.</summary>
@@ -751,13 +751,19 @@ public sealed partial class PdfGraphics : IDisposable
         Checked(x); Checked(y); Checked(font.Size);
         if (text.Length == 0) return;
         text = PdfFontFace.LineEndsAsOne(text);
-        _page.Document.CheckCharacters(_page, font, text, continues);
+        bool marks = _page.Document.CheckCharacters(_page, font, text, continues);
         _page.LongestText = Math.Max(_page.LongestText, text.Length);
         var (binding, name) = _page.Document.BindFont(_page, font.Face);
         Fill(color);
         // Letters far apart look like words of one letter to a program that takes the text out of the file, so it is told the text.
         bool apart = font.LetterSpacing > font.Size * 0.05 && text.Length > 1;
         if (apart) AppendActualText(_sb.Append("/Span <<"), text).Append(">> BDC\n");
+        if (marks && DrawWithMarks(text, font, color, x, y, spaceExtra, from, spaceAdded, binding, name, apart))
+        {
+            if (apart) Op("EMC");
+            Drawn();
+            return;
+        }
         _sb.Append("BT ").Append(PdfName.Token(name)).Append(' ');
         Num(font.Size);
         // A missing italic face is imitated by slanting, a missing bold face by outlining the glyphs.
@@ -1074,15 +1080,6 @@ public sealed partial class PdfGraphics : IDisposable
         if (CodeSize.TooSmall(code, QrCode.QuietZone, width) is { } message) _page.Document.CodeIsTooSmall(_page, message);
         if (!gs1 && Gs1Text.Forgotten("QR code", "GS1 QR Code", text) is { } forgotten) _page.Document.CodeHasGs1AsText(_page, forgotten);
     }
-
-    /// <summary>Draws a QR code. This is the call without the choice of GS1 content, for programs that were built with Preview 5 or earlier.</summary>
-    /// <param name="text">What the code holds.</param>
-    /// <param name="x">The left edge of the square.</param>
-    /// <param name="y">The top edge of the square.</param>
-    /// <param name="width">How wide and high the square is.</param>
-    /// <param name="errorCorrection">How much of the code can be damaged and still be read.</param>
-    [EditorBrowsable(EditorBrowsableState.Never)]
-    public void DrawQrCode(string text, double x, double y, double width, QrErrorCorrection errorCorrection) => DrawQrCode(text, x, y, width, errorCorrection, gs1: false);
 
     /// <summary>Draws a QR code with a light border of so many squares, all of it in a square of the width.</summary>
     internal void DrawCode(QrCode code, double x, double y, double width, int border)

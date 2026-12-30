@@ -2,7 +2,7 @@ using NuxPdf.Objects;
 
 namespace NuxPdf;
 
-public sealed partial class PdfForm
+internal sealed partial class FormAsRead
 {
     // The groups that fields are in, by their full names: "address" for "address.city". The first of each name.
     private readonly Dictionary<string, PdfRef> _groups = new(StringComparer.Ordinal);

@@ -133,6 +133,7 @@ MarkdownLeftOut: A link in a Markdown text leads to "file:///C:/plan.pdf". Its w
 | Lines between two lines of three backticks or `~~~`, or indented by four spaces | Code, on a light background. Spaces are kept, and a line that is too long goes on in the next one |
 | `---` alone in a line | A line across the page |
 | Two spaces or a backslash at the end of a line, or `<br>` | A new line |
+| `<span lang="de">Treu und Glauben</span>` | [Words in another language](text-and-paragraphs.md#words-in-another-language), which a screen reader says in it |
 | Any other tag of HTML, such as `<b>`, `<p>` or `</div>` | Left out, with a warning. **The words between the tags stay**: see [below](#html-in-a-text) |
 | `Dear <name>`, `List<T>` | What it is: only names that HTML has are tags |
 | `![words](address)` | The picture, when your program gives it; else the words, in italic, and a warning |
@@ -143,6 +144,7 @@ A single line end is a space, as Markdown has it. A line in a poem or an address
 
 The rules of Markdown (CommonMark) leave out a paragraph that begins with a tag such as `<p>`. NuxPdf departs from them there, so that no words of a contract are lost:
 
+- `<span lang="de">` and its `</span>` say in which language the words between them are, up to the end of the paragraph at most. `lang` on another tag is not read, and nothing else of the `<span>` is.
 - Only the tags are left out. `<p>Clause 1 is **valid**.</p>` is the paragraph "Clause 1 is **valid**.", and signs of Markdown between tags are read as anywhere.
 - A tag such as `<p>`, `<div>`, `<h1>` or `<li>` begins a new line. Between two cells, `<td>a</td><td>b</td>`, there is a space. It makes no table, no heading and no list.
 - A comment `<!-- ... -->`, a `<script>` and a `<style>` are left out with all that is in them, and have a warning of their own. A comment that has no end is text.
@@ -207,7 +209,7 @@ quote.Italic = true;
 quote.LeftIndent = 24;
 var code = doc.Styles.Add("Code");
 code.Font = PdfFontFamily.Cousine;
-code.Size = 8;
+code.FontSize = 8;
 
 // The pictures you allow, by the names that the text uses for them.
 var pictures = new Dictionary<string, PdfImage> { ["logo"] = PdfImage.FromFile("logo.png") };

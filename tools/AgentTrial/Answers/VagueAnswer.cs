@@ -99,7 +99,7 @@ static class VagueAnswer
             for (int n = 0; n < pair.Length; n++)
             {
                 both.AddColumn();
-                row[n].AddParagraph(pair[n].Key.ToUpperInvariant()).TextStyle = new TextStyle { Bold = true, Size = 13, Color = PdfColor.FromHex("#7A4B1E") };
+                row[n].AddParagraph(pair[n].Key.ToUpperInvariant()).TextStyle = new TextStyle { Bold = true, FontSize = 13, Color = PdfColor.FromHex("#7A4B1E") };
                 var table = row[n].AddTable();
                 table.Border = null;
                 table.CellPadding = 2;
@@ -132,8 +132,8 @@ static class VagueAnswer
                     row[n].Alignment = TextAlignment.Center;
                     row[n].AddParagraph().AddBold(three[n].Name);
                     var price = row[n].AddParagraph($"€ {(three[n].Price % 1 == 0 ? three[n].Price.ToString("#,0", Irish) : three[n].Price.ToString("N2", Irish))}");
-                    price.TextStyle = new TextStyle { Size = 16, Color = PdfColor.FromHex("#B03A2E") };
-                    row[n].AddParagraph(three[n].Pack).TextStyle = new TextStyle { Size = 8, Color = PdfColor.Gray };
+                    price.TextStyle = new TextStyle { FontSize = 16, Color = PdfColor.FromHex("#B03A2E") };
+                    row[n].AddParagraph(three[n].Pack).TextStyle = new TextStyle { FontSize = 8, Color = PdfColor.Gray };
                 }
             }
         }

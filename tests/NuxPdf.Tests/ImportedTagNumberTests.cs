@@ -121,7 +121,7 @@ public static class ImportedTagNumberTests
         Equal(string.Join(", ", Enumerable.Repeat(Private, copies)), Of(target));
         // The links, the fields and the note are there as before.
         Equal(4, target.Pages.First(page => page.Dictionary.ContainsKey("PieceInfo")).Dictionary.GetArray("Annots")!.Count, "annotations");
-        True(target.Form!.Fields.Count >= 2, "the fields came along");
+        True(target.Form.Fields.Count >= 2, "the fields came along");
     }
 
     /// <summary>A field that is shown on a page and has others beneath it is copied in a way of its own.</summary>
@@ -151,7 +151,7 @@ public static class ImportedTagNumberTests
     {
         var target = PdfDocument.Merge(PdfDocument.Open(RawPdf.Build("/Root 1 0 R", "<</Type /Catalog /Pages 2 0 R /AcroForm <</Fields [5 0 R]>>>>", "<</Type /Pages /Kids [3 0 R] /Count 1>>",
             $"<</Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Annots [{listed}]>>", "null", field, other, "<</Type /Annot /Subtype /Text /Rect [0 0 9 9] /Popup 6 0 R /StructParent 44>>")));
-        Equal(1, target.Form!.Fields.Count, "fields");
+        Equal(1, target.Form.Fields.Count, "fields");
         // Not kept for qpdf, which warns of one of these fields.
         Equal("", string.Join(", ", Numbers(PdfDocument.Open(target.ToArray()))));
     }
@@ -207,7 +207,7 @@ public static class ImportedTagNumberTests
             "<</Type /StructElem /S /P /P 6 0 R /Pg 3 0 R /K <</Type /MCR /Pg 3 0 R /Stm 5 0 R /MCID 0>>>>"));
         target.ImportPages(PdfDocument.Open(Tagged()));
         if (removed) { target.RemovePage(2); target.RemovePage(1); }
-        else target.Form!.Flatten();
+        else target.Form.Flatten();
         Equal(removed ? "Form 32" : "Form 32, private 99", Of(target));
     }
 

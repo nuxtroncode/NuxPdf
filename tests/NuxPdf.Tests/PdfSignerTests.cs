@@ -397,7 +397,7 @@ public static class PdfSignerTests
             byte[] signed = new PdfSigner(TestCertificates.Of("Ben Example")) { FieldName = "ben", Password = password }.Sign(file);
             if (password.Length == 0) TestOutput.Record(signed);
             True(signed.AsSpan().StartsWith(file), "the bytes before");
-            var form = PdfDocument.Open(signed, new PdfOpenOptions { Password = password }).Form!;
+            var form = PdfDocument.Open(signed, new PdfOpenOptions { Password = password }).Form;
             Equal("note:True other:False", string.Join(' ', form.Fields.Where(field => field.Type == PdfFieldType.Text).Select(field => $"{field.Name}:{field.IsReadOnly}")));
             files.Add((signed, password));
         }

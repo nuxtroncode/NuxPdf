@@ -136,8 +136,8 @@ public static class PdfATests
         Equal(PdfALevel.A3u, pdf.PdfA);
         Equal("3", Xmp(RoundTrip(pdf)).Descendants(Id + "part").Single().Value);
         // Its field is filled and made part of the page afterwards.
-        pdf.Form!["name"].SetValue("Joe");
-        Equal("Joe", RoundTrip(pdf).Form!["name"].Value);
+        pdf.Form["name"].SetValue("Joe");
+        Equal("Joe", RoundTrip(pdf).Form["name"].Value);
         pdf.Form.Flatten();
         Equal("3", Xmp(RoundTrip(pdf)).Descendants(Id + "part").Single().Value);
     }
@@ -278,7 +278,7 @@ public static class PdfATests
     public static void AFieldThatCannotShowItsValueIsRefused()
     {
         var pdf = Made(p => p.Pages[0].AddField(new PdfRect(100, 600, 200, 20), new TextField("name")));
-        pdf.Form!["name"].SetValue("\u4E2D");
+        pdf.Form["name"].SetValue("\u4E2D");
         Equal("The document has a form field with a value that could not be drawn, and leaves that to the viewer. PdfDocument.Warnings (of what Render() gives, for a Document) names the field and says why.", OnlyObstacle(pdf));
         pdf.Form["name"].SetValue("Ann");
         RoundTrip(pdf);

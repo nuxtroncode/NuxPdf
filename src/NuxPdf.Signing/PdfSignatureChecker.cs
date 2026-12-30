@@ -115,14 +115,22 @@ public sealed class PdfSignatureChecker
             _earlier.Add(earlier);
             return earlier;
         }
+        /// <summary>The file as it was after a save, by where that ends.</summary>
+        public Dictionary<int, PdfReader> States { get; } = [];
+        public PdfReader At(int end, Func<PdfReader> open) => States.TryGetValue(end, out var state) ? state : States[end] = Keep(open());
+        /// <summary>For a save, by where it ends: whether it added nothing but signatures and proofs to what the file was before it, and whether a signature field is among that.</summary>
+        public Dictionary<int, (bool Same, bool NewField)> Steady { get; } = [];
         /// <summary>Whether that is more than can have a reason.</summary>
         public bool IsTooMuch => _earlier.Sum(one => one.UnpackedBytes) > most;
         private X509Certificate2Collection? _certificates;
         /// <summary>The certificates that the file has anywhere: in its signatures and time stamps, and in its store of proofs. Whoever made the file chose them.</summary>
         public X509Certificate2Collection Certificates() => _certificates ??= CertificatesOf(file, signatures);
         public AddedPart Added => added;
-        /// <summary>The saves, by where they end, of which every object is known to belong to the document.</summary>
-        public HashSet<int> Whole { get; } = [];
+        /// <summary>
+        /// The saves, by where they end, of which every object is known to belong to the document, and how many tables without a name nothing in it leads to.
+        /// An earlier signature is followed by more of these than a later one, by the same and others.
+        /// </summary>
+        public Dictionary<int, int> Whole { get; } = [];
         /// <summary>For the state of the file after a save, by where that ends: the signatures it shows, each by its value.</summary>
         public Dictionary<int, List<(string Name, string Value)>> Shown { get; } = [];
         /// <summary>How many values have been compared.</summary>
@@ -257,35 +265,87 @@ public sealed class PdfSignatureChecker
     {
         check.ChangesPermitted = PdfFinding.Yes;
         if (check.SignedLength == pdf.Length) return;
+        // What was found before something could not be judged counts all the same.
+        RevisionComparison? compared = null;
+        long? level = null;
+        bool said = false, newField = false, judged = false, again = false;
         try
         {
             var saves = work.Added.Read(check.SignedLength, signed.LastTableAt, Math.Min(signed.Trailer.GetInt("Size"), signed.HighestNumber + 1L), Math.Max(signed.Trailer.GetInt("Size"), signed.HighestNumber + 1L));
             if (saves.Count == 0) return;
-            var (level, locks) = Rules(signed, its);
+            (level, var locks) = Rules(signed, its);
             // Those that were in the signed document are no further ones, this one too.
-            var since = file.WrittenFrom(check.SignedLength).Select(number => SignatureIn(file.GetRef(number))).ToHashSet(ReferenceEqualityComparer.Instance);
-            var compared = new RevisionComparison(signed, file, all.Where(since.Contains), locks, ref work.Steps);
+            var further = Further(file, all, check.SignedLength);
+            compared = new RevisionComparison(signed, file, further, locks, ref work.Steps);
             check.Changes = compared.Changes;
-            if (file.KeysTwice!.Count > 0) throw new PdfFormatException("A part of the file has an entry twice, and which of the two counts is not known.");
-            RequireNoneGone(pdf, file, saves, all, work);
-            if (compared.Other.Count > 0) check.Found.Add("The document was changed after it was signed: " + string.Join("; ", compared.Other) + ".");
             check.ChangesPermitted = Permitted(compared, level);
-            // Each further signature is a save of its own. What another one did has a name in Changes, or it is one of the things that are let pass.
-            if ((compared.Changes & ~PdfSignatureChanges.Signatures) == 0 && saves.Count > all.Count(since.Contains))
-                check.Told.Add("The file was saved again after it was signed. No change of the document was found: at most the date of the last change, the name of a program, or a part that nothing uses.");
-            var beyond = compared.Changes & ~AcceptedChanges & ~PdfSignatureChanges.Other;
-            if (beyond != 0) check.Found.Add($"Something was added after it was signed that you did not accept: {beyond}.");
-            if (compared.Locked is { } field) check.Found.Add($"The form field \"{PdfForm.Cut(field)}\" was changed, which this signature locks.");
-            else if (check.ChangesPermitted == PdfFinding.No && compared.Other.Count == 0) check.Found.Add("Something was added after it was signed that this signature does not permit.");
-            // Of comments and properties a signature need not say anything. Then it is for the program to accept them or not.
-            else if (level is not null && compared.NewSignatureField && check.ChangesPermitted == PdfFinding.Unknown) check.Found.Add("A new signature field was added, and whether this certification permits that is not known.");
+            newField = compared.NewSignatureField;
+            if (said = compared.Other.Count > 0) check.Found.Add("The document was changed after it was signed: " + string.Join("; ", compared.Other) + ".");
+            RequireNoneTwice(file);
+            RequireNoneGone(pdf, file, saves, all, work);
+            // A change that a later save took back was made all the same: the file still has what it showed then.
+            int from = EndOf(pdf, check.SignedLength);
+            work.States.TryAdd(from, signed);
+            foreach (var save in saves.SkipLast(1))
+            {
+                var then = work.At(save.End, () => Open(pdf[..save.End]));
+                // Most saves add a signature or proofs to the one before. Such a save is looked at once for all signatures, or many signatures would take very long.
+                if (!work.Steady.TryGetValue(save.End, out var steady))
+                {
+                    var step = new RevisionComparison(work.States[from], then, Further(then, SignaturesOf(then), from), new PreparedSignature.Locks(), ref work.Steps);
+                    RequireNoneTwice(then);
+                    work.Steady[save.End] = steady = ((step.Changes & ~(PdfSignatureChanges.Signatures | PdfSignatureChanges.Proofs)) == 0, step.NewSignatureField);
+                }
+                from = save.End;
+                if (steady.Same && (!steady.NewField || newField || level is null)) continue;
+                var before = new RevisionComparison(signed, then, Further(then, SignaturesOf(then), check.SignedLength), locks, ref work.Steps);
+                check.Changes |= before.Changes;
+                newField |= before.NewSignatureField;
+                var permitted = Permitted(before, level);
+                if (permitted == PdfFinding.No || check.ChangesPermitted == PdfFinding.Yes) check.ChangesPermitted = permitted;
+                if (before.Other.Except(compared.Other).ToList() is { Count: > 0 } back)
+                {
+                    said = true;
+                    check.Found.Add("The document was changed after it was signed, and a later save changed it again: " + string.Join("; ", back) + ".");
+                }
+                if (before.Locked is { } locked && compared.Locked is null)
+                {
+                    said = true;
+                    check.Found.Add($"The form field \"{PdfForm.Cut(locked)}\" was changed for a time, which this signature locks.");
+                }
+            }
+            (judged, again) = (true, saves.Count > further.Count);
         }
         catch (PdfException e)
         {
             check.Changes |= PdfSignatureChanges.Other;
-            check.ChangesPermitted = PdfFinding.Unknown;
+            if (check.ChangesPermitted != PdfFinding.No) check.ChangesPermitted = PdfFinding.Unknown;
             check.Found.Add("What was added after it was signed cannot be judged. " + Why(e));
         }
+        if (compared is null) return;
+        // Each further signature is a save of its own. What another one did has a name in Changes, or it is one of the things that are let pass.
+        if (judged && again && (check.Changes & ~PdfSignatureChanges.Signatures) == 0)
+            check.Told.Add("The file was saved again after it was signed. No change of the document was found: at most the date of the last change, the name of a program, or a part that nothing uses.");
+        var beyond = check.Changes & ~AcceptedChanges & ~PdfSignatureChanges.Other;
+        if (beyond != 0) check.Found.Add($"Something was added after it was signed that you did not accept: {beyond}.");
+        if (compared.Locked is { } field) check.Found.Add($"The form field \"{PdfForm.Cut(field)}\" was changed, which this signature locks.");
+        else if (check.ChangesPermitted == PdfFinding.No && !said) check.Found.Add("Something was added after it was signed that this signature does not permit.");
+        // Of comments and properties a signature need not say anything. Then it is for the program to accept them or not.
+        else if (level is not null && newField && check.ChangesPermitted == PdfFinding.Unknown) check.Found.Add("A new signature field was added, and whether this certification permits that is not known.");
+    }
+
+    private static void RequireNoneTwice(PdfReader file)
+    {
+        if (file.KeysTwice!.Count > 0) throw new PdfFormatException("A part of the file has an entry twice, and which of the two counts is not known.");
+    }
+
+    private static IEnumerable<PdfDictionary> SignaturesOf(PdfReader file) => Find(file).Select(one => one.Value);
+
+    /// <summary>Those of the signatures of a file that were written to it from a place on.</summary>
+    private static List<PdfDictionary> Further(PdfReader file, IEnumerable<PdfDictionary> all, int from)
+    {
+        var since = file.WrittenFrom(from).Select(number => SignatureIn(file.GetRef(number))).ToHashSet(ReferenceEqualityComparer.Instance);
+        return [.. all.Where(since.Contains)];
     }
 
     private static PdfFinding Permitted(RevisionComparison compared, long? level)
@@ -336,16 +396,18 @@ public sealed class PdfSignatureChecker
     private void RequireNoneGone(byte[] pdf, PdfReader file, List<AddedPart.OneSave> saves, List<PdfDictionary> all, Work work)
     {
         var there = all.Select(ValueOf).ToHashSet();
+        var unnamed = new HashSet<int>();
         foreach (var save in saves)
         {
             int end = save.End;
+            if (save.Unnamed > 0) unnamed.Add(save.Unnamed);
             bool last = end == saves[^1].End, known = work.Shown.TryGetValue(end, out var shown);
-            if (!work.Whole.Contains(end) || !last && !known)
+            if (!work.Whole.TryGetValue(end, out int tables) || tables < unnamed.Count || !last && !known)
             {
                 if (!last && work.IsTooMuch) throw new PdfFormatException(TooMuch);
-                var then = last ? file : work.Keep(Open(pdf[..end]));
-                RequireUsed(then, save.Numbers, work);
-                work.Whole.Add(end);
+                var then = last ? file : work.At(end, () => Open(pdf[..end]));
+                RequireUsed(then, save.Numbers, unnamed, work);
+                work.Whole[end] = unnamed.Count;
                 if (!last && !known) work.Shown[end] = shown = [.. Find(then).Select(one => (one.Name, ValueOf(one.Value)))];
             }
             if (last) continue;
@@ -354,20 +416,22 @@ public sealed class PdfSignatureChecker
         }
     }
 
-    /// <summary>Refuses an object that the document does not lead to, and that another program could take for a part of it.</summary>
-    private static void RequireUsed(PdfReader file, IReadOnlyList<int> numbers, Work work)
+    /// <summary>Refuses an object that the document does not lead to, and that another program could take for a part of it; and a table that is no object to its own save, and that the document leads to.</summary>
+    private static void RequireUsed(PdfReader file, IReadOnlyList<int> numbers, HashSet<int> unnamed, Work work)
     {
         var wanted = numbers.ToHashSet();
         var met = new HashSet<int>();
         var open = new Stack<PdfObject>();
         foreach (string key in new[] { "Root", "Info", "Encrypt" }) if (file.Trailer[key] is { } from) open.Push(from);
-        while (wanted.Count > 0 && open.TryPop(out var next))
+        while ((wanted.Count > 0 || unnamed.Count > 0) && open.TryPop(out var next))
         {
             RevisionComparison.Count(ref work.Steps, 1, file);
             if (next is PdfRef to) { if (met.Add(to.Number)) { wanted.Remove(to.Number); open.Push(to.Resolve()); } }
             else if (next is PdfArray list) foreach (var item in list.Items) open.Push(item);
             else if (((next as PdfStream)?.Dictionary ?? next as PdfDictionary) is { } dict) foreach (var item in dict.Entries.Values) open.Push(item);
         }
+        foreach (int number in unnamed)
+            if (met.Contains(number) && file.GetRef(number).Resolve() is PdfNull) throw new PdfFormatException(FormattableString.Invariant($"The document leads to object {number}, which the table says is not there."));
         // Programs that fill in a form leave a font or a description of the form behind that nothing uses. What has data of its own, or could be taken for the
         // beginning of a document or for a page, is not left behind like that.
         foreach (int number in wanted.Order())

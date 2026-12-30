@@ -181,8 +181,7 @@ public sealed class PdfFontFamily
     /// <para>The height of a line and the place of its letters are those of this family, whatever the others are. Bold and italic text
     /// has the bold or italic face of each family, imitated where a family has none. A font is put into the file only when a
     /// character is taken from it, and once however many families it is in.</para>
-    /// <para>It is for the text of a <see cref="Document"/>. What is typed into a form field is in this family alone, as a field has one
-    /// font, and RTF names this family alone. For text that is drawn there is <see cref="PdfFont.WithFallback"/>.</para>
+    /// <para>It is for the text of a <see cref="Document"/>. The value a form field starts with is drawn in the first of them that has all of it. RTF names this family alone. For text that is drawn there is <see cref="PdfFont.WithFallback"/>.</para>
     /// </remarks>
     /// <param name="families">The other families, the one to ask first at the front. They come after those this family has
     /// already, and each brings its own along. With none the result is this family.</param>

@@ -51,17 +51,17 @@ internal sealed class OwnPageNumbers
             for (int k = 0; same && k < lines.Count; k++) same = NumberedParagraph.TextBeside(again[k].Pieces) == NumberedParagraph.TextBeside(lines[k].Pieces);
             for (int k = 0; k < lines.Count; k++)
                 if (same) (lines[k].Pieces, lines[k].SpaceExtra) = (again[k].Pieces, again[k].SpaceExtra);
-                else Write(lines[k], page, shown.Align, ctx);
+                else lines[k].SpaceExtra = Write(lines[k].Pieces, lines[k].SpaceExtra, page, shown.Align, ctx.AtStops);
         }
     }
 
     /// <summary>
     /// Writes the number of a page into a line that was laid out with another one. The line stays where its alignment and its tab stops have it, and
-    /// is longer or shorter by what the number is: a justified one has that from its spaces, as far as they were made wider.
+    /// is longer or shorter by what the number is: a justified one has that from its spaces, as far as they were made wider. Returns what each of
+    /// these is wider by then.
     /// </summary>
-    private static void Write(LineFragment line, PageNo page, TextAlignment align, LayoutContext ctx)
+    internal static double Write(List<Piece> pieces, double spaceExtra, PageNo page, TextAlignment align, Dictionary<Piece, (double Left, List<Piece> Line)>? atStops)
     {
-        var pieces = line.Pieces;
         double left = pieces.Exists(static piece => piece.IsTab) ? 0 : align switch { TextAlignment.Right => 1, TextAlignment.Center => 0.5, _ => 0 }, wider = 0;
         foreach (var piece in pieces.FindAll(static piece => piece.Number != null))
         {
@@ -69,15 +69,15 @@ internal sealed class OwnPageNumbers
             bool rest = piece.Number!.DigitsBefore > 0;
             if (!rest) piece.Text = piece.Font.Face.Joined(page.Text(piece.Number.InFile));
             double more = (rest ? 0 : piece.Font.MeasureWidth(piece.Text)) - piece.Width;
-            LayoutContext.Widen(pieces, piece, more, ctx.AtStops is { } stops && stops.TryGetValue(piece, out var at) ? at.Left : left);
+            LayoutContext.Widen(pieces, piece, more, atStops != null && atStops.TryGetValue(piece, out var at) ? at.Left : left);
             if (rest) pieces.Remove(piece);
             wider += more;
         }
-        if (!line.Justified || wider == 0) return;
+        if (spaceExtra == 0 || wider == 0) return spaceExtra;
         int spaces = 0;
         for (int k = pieces.FindIndex(static piece => !piece.IsSpace); k >= 0 && k < pieces.Count; k++) if (pieces[k].IsSpace) spaces += pieces[k].Text.Length;
-        if (spaces == 0) return;
-        double each = Math.Max(-line.SpaceExtra, -wider / spaces), moved = 0;
+        if (spaces == 0) return spaceExtra;
+        double each = Math.Max(-spaceExtra, -wider / spaces), moved = 0;
         bool started = false;
         foreach (var piece in pieces)
         {
@@ -87,6 +87,6 @@ internal sealed class OwnPageNumbers
             piece.Width += each * piece.Text.Length;
             moved += each * piece.Text.Length;
         }
-        line.SpaceExtra += each;
+        return spaceExtra + each;
     }
 }

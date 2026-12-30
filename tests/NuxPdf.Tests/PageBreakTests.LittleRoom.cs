@@ -242,7 +242,7 @@ public static partial class PageBreakTests
         var doc = Paper(out var s, 300, 200, 20, 10);
         var p = s.AddParagraph();
         p.LineHeight = lineHeight;
-        p.AddText("Big ", new TextStyle { Size = 40 }).AddLink("small", "https://example.org/", new TextStyle { Size = 9 });
+        p.AddText("Big ", new TextStyle { FontSize = 40 }).AddLink("small", "https://example.org/", new TextStyle { FontSize = 9 });
         byte[] file = doc.ToArray();
         var area = ((NuxPdf.Objects.PdfDictionary)Assert.Single(Annotations(file)!.Items.Select((_, i) => Annotations(file)![i]))!).GetArray("Rect")!;
         double stands = Assert.Single(PageContent.OfAll(file)[0].Texts, t => t.Shown == "small").Y;

@@ -16,7 +16,7 @@ public static class MarkRoutesTests
 
     private static Action<PdfDocument> Draw(Action<PdfGraphics> what) => pdf => what(pdf.Pages[0].Graphics);
     private static Action<PdfDocument> Path(Action<PdfPathBuilder> what) => Draw(g => g.DrawPath(Pen, null, what));
-    private static Action<PdfDocument> Field(Action<PdfFormField> what) => pdf => what(pdf.Form!["name"]);
+    private static Action<PdfDocument> Field(Action<PdfFormField> what) => pdf => what(pdf.Form["name"]);
     private static Action<PdfDocument> Bookmark(Action<PdfOutlineItem> what) => pdf => what(pdf.Outline.Items[0]);
     private static Action<PdfDocument> Get(Func<PdfDocument, object?> what) => pdf => what(pdf);
     private static PdfDocument Other() => PdfDocument.Open(File);
@@ -114,9 +114,11 @@ public static class MarkRoutesTests
         ["PdfDocument.PrintScaling set"] = pdf => pdf.PrintScaling = false,
         ["PdfDocument.RemovePage"] = pdf => pdf.RemovePage(1),
         ["PdfDocument.Trailer"] = pdf => pdf.Trailer.Set("Own", 1L),
-        ["PdfForm.Fields"] = Get(pdf => pdf.Form!.Fields),
-        ["PdfForm.FindField"] = Get(pdf => pdf.Form!.FindField("name")),
-        ["PdfForm.Flatten"] = pdf => pdf.Form!.Flatten(),
+        ["PdfForm.Fields"] = Get(pdf => pdf.Form.Fields),
+        ["PdfForm.FindField"] = Get(pdf => pdf.Form.FindField("name")),
+        ["PdfForm.Font"] = Get(pdf => pdf.Form.Font),
+        ["PdfForm.Font set"] = pdf => pdf.Form.Font = PdfFontFamily.Tinos,
+        ["PdfForm.Flatten"] = pdf => pdf.Form.Flatten(),
         ["PdfForm.Item"] = Field(_ => { }),
         ["PdfFormField.Dictionary"] = Field(f => f.Dictionary.Set("Own", 1L)),
         ["PdfFormField.IsChecked"] = Field(f => _ = f.IsChecked),
@@ -124,7 +126,7 @@ public static class MarkRoutesTests
         ["PdfFormField.MaxLength"] = Field(f => _ = f.MaxLength),
         ["PdfFormField.Name"] = Field(f => _ = f.Name),
         ["PdfFormField.Options"] = Field(f => _ = f.Options),
-        ["PdfFormField.SetChecked"] = pdf => pdf.Form!["box"].SetChecked(true),
+        ["PdfFormField.SetChecked"] = pdf => pdf.Form["box"].SetChecked(true),
         ["PdfFormField.SetValue"] = Field(f => f.SetValue("New")),
         ["PdfFormField.States"] = Field(f => _ = f.States),
         ["PdfFormField.Type"] = Field(f => _ = f.Type),
@@ -144,8 +146,7 @@ public static class MarkRoutesTests
         ["PdfGraphics.DrawPath"] = Path(p => p.MoveTo(0, 0).LineTo(9, 9)),
         ["PdfGraphics.DrawPolygon"] = Draw(g => g.DrawPolygon(Pen, null, (0, 0), (9, 9), (0, 9))),
         ["PdfGraphics.DrawDataMatrix"] = Draw(g => g.DrawDataMatrix("a", 0, 0, 90)),
-        ["PdfGraphics.DrawQrCode(string text, double x, double y, double width, QrErrorCorrection errorCorrection = QrErrorCorrection.Medium"] = Draw(g => g.DrawQrCode("a", 0, 0, 90)),
-        ["PdfGraphics.DrawQrCode(string text, double x, double y, double width, QrErrorCorrection errorCorrection)"] = Draw(g => g.DrawQrCode("a", 0, 0, 90, QrErrorCorrection.High)),
+        ["PdfGraphics.DrawQrCode"] = Draw(g => g.DrawQrCode("a", 0, 0, 90)),
         ["PdfGraphics.DrawChart"] = Draw(g => g.DrawChart(Chart.Bar(null, new[] { 1, 2 }, i => i, i => i), 0, 0, 200, 150)),
         ["PdfGraphics.DrawRectangle(PdfPen? pen, PdfColor? fill, PdfRect"] = Draw(g => g.DrawRectangle(null, PdfColor.Red, Area)),
         ["PdfGraphics.DrawRectangle(PdfPen? pen, PdfColor? fill, double"] = Draw(g => g.DrawRectangle(null, PdfColor.Red, 0, 0, 9, 9)),

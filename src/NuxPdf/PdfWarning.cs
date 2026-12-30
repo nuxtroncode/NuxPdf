@@ -179,7 +179,7 @@ public enum PdfWarningKind
     /// <summary>
     /// A text was drawn into the document with a character its font cannot show: it is drawn as the font's box
     /// for a missing character, or as '?' in a standard font. Or with a mark, such as U+0301, that the font has no one
-    /// character for together with its letter and draws beside the letter instead of on it. The message
+    /// character for together with its letter and no place on it, and draws beside the letter. The message
     /// names the character, the font and the page it is first drawn on. A font can have others for what it lacks
     /// (<see cref="PdfFontFamily.WithFallback"/>, <see cref="PdfFont.WithFallback"/>): then only a character that none of them has is
     /// listed, and the message names them all. Listed once for each font and character, for the first 100; one more warning of
@@ -242,7 +242,7 @@ public enum PdfWarningKind
     FieldValueCut = 20,
     /// <summary>
     /// A text was drawn into the document in a script that NuxPdf cannot write yet. In Arabic, Hindi, Bengali, Tamil and related scripts, letters that belong
-    /// together are not put together, and in Thai and Lao a mark can run into another one or into its letter. The message names the script and says what is
+    /// together are not put together, and in Thai and Lao a mark can run into another one or into its letter where the font does not say its place. The message names the script and says what is
     /// wrong with it, how the first such text begins and which page it is on. Listed once for each script, however many texts are in it, and only where
     /// it comes out wrong: a Hindi text whose vowel signs all stand after their letters gives none, and neither does one Arabic letter alone. Characters the font cannot show give a
     /// <see cref="MissingCharacter"/> warning instead. It is not about the file, so a document opened with <see cref="PdfOpenOptions.Strict"/> lists it too.
@@ -250,7 +250,7 @@ public enum PdfWarningKind
     ScriptNotSupported = 21,
     /// <summary>
     /// <see cref="PdfFormField.SetValue"/> stored a value that it could not draw, neither in the field's own font nor in
-    /// a built-in one, and left the field to the viewer: the file asks viewers to draw its fields
+    /// one the program gave (<see cref="PdfForm.Font"/>) or a built-in one, and left the field to the viewer: the file asks viewers to draw its fields
     /// (<c>/NeedAppearances</c>). The message names the field, says why, and never gives the value. A viewer may leave
     /// characters out, and many draw all other fields anew too, which can change how they look. No longer listed once the
     /// field is set to a value that can be drawn, or went with a removed page. <see cref="PdfForm.Flatten"/> refuses a form
@@ -394,6 +394,15 @@ public enum PdfWarningKind
     /// page, and how a text is kept as it is. Listed once. It is not about a file, so a document opened with <see cref="PdfOpenOptions.Strict"/> lists it too.
     /// </summary>
     TextLooksReversed = 35,
+    /// <summary>
+    /// <see cref="PdfFormField.SetValue"/> put a value with Thai letters into a field of several lines. It is stored and drawn, but Adobe Reader may show the field empty,
+    /// as it did where this was tried, on a computer without its font package for Thai. It showed the same value in a field of one line. Where nobody has to type in the form any more,
+    /// <see cref="PdfForm.Flatten"/> makes the value part of the page, and Adobe Reader showed that. The message names the field and never gives the value. Listed once for a field,
+    /// however many places it has, and no longer once it is set to a value without Thai letters, went with a removed page, or was flattened. A field that NuxPdf makes with such
+    /// a value has the warning too. Not listed for a value that was in the file, nor for one that could not be drawn (<see cref="FieldNotDrawn"/>). It is no damage of the
+    /// file, so a document opened with <see cref="PdfOpenOptions.Strict"/> lists it too.
+    /// </summary>
+    FieldMayShowEmpty = 36,
 }
 
 /// <summary>

@@ -57,7 +57,7 @@ public static partial class ConcurrencyTests
         public byte[] Template { get; } = File.ReadAllBytes(Asset("form.pdf"));
 
         // Settings that can be changed, used in every document and changed by none.
-        public TextStyle Small { get; } = new() { Font = PdfFontFamily.Courier, Size = 7 };
+        public TextStyle Small { get; } = new() { Font = PdfFontFamily.Courier, FontSize = 7 };
         public PageSetup Narrow { get; } = new() { Size = PageSize.A4, Margins = new Margins(60) };
         public Borders Underlined { get; } = Borders.Horizontal(PdfPen.Black(0.25));
 
@@ -115,7 +115,7 @@ public static partial class ConcurrencyTests
         header.AddText("Statement " + word).AddTab().AddText("Page ").AddPageNumber().AddText(" of ").AddPageCount();
         section.Footer.AddParagraph()
             .AddText(Mark(person) + "std ", kit.Small)
-            .AddPageNumber(new TextStyle { Font = kit.Cousine, Size = 7 });
+            .AddPageNumber(new TextStyle { Font = kit.Cousine, FontSize = 7 });
 
         section.AddHeading("Statement for " + word);
         section.AddTableOfContents();
@@ -204,7 +204,7 @@ public static partial class ConcurrencyTests
     private static PdfDocument Form(Kit kit, int person)
     {
         var form = PdfDocument.Open(kit.Template);
-        form.Form!["name"].SetValue("Person " + person);
+        form.Form["name"].SetValue("Person " + person);
         using (var g = form.Pages[0].CreateGraphics()) g.DrawString("Copy " + Word(person), new PdfFont(kit.DejaVu.Regular, 9), PdfColor.Gray, 20, 20);
         if (person % 2 == 0) form.Form.Flatten();
         return form;
@@ -753,7 +753,7 @@ public static partial class ConcurrencyTests
         {
             int who = thread;
             Same(Alone("form " + who, kit => Saved(Form(kit, who), who)), Snapshot.Of(filled[thread]), $"the form filled in by thread {thread}");
-            if (who % 2 == 1) Equal("Person " + who, PdfDocument.Open(filled[thread], OwnerPassword).Form!["name"].Value);   // the others were flattened
+            if (who % 2 == 1) Equal("Person " + who, PdfDocument.Open(filled[thread], OwnerPassword).Form["name"].Value);   // the others were flattened
         }
         True(shared.Template.AsSpan().SequenceEqual(File.ReadAllBytes(Asset("form.pdf"))), "the bytes every thread opened the template from are untouched");
     }

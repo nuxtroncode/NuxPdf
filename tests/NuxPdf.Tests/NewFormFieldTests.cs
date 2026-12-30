@@ -49,7 +49,7 @@ public static class NewFormFieldTests
         return Encoding.Latin1.GetString(((PdfStream)(state is null ? normal : ((PdfDictionary)normal).Get(state)!)).Decode());
     }
 
-    internal static PdfFormField Field(PdfDocument pdf, string name) => pdf.Form![name];
+    internal static PdfFormField Field(PdfDocument pdf, string name) => pdf.Form[name];
 
     // ---- what each kind is ------------------------------------------------------------------------------
 
@@ -66,7 +66,7 @@ public static class NewFormFieldTests
             section.Add(new RadioButton("kind", "family member") { Label = "Family", IsChecked = true });
             section.Add(new DropDown("country", ["France", "Ireland"]) { Value = "Ireland", Required = true });
         });
-        Equal("name, notes, news, rules, kind, country", string.Join(", ", pdf.Form!.Fields.Select(field => field.Name)));
+        Equal("name, notes, news, rules, kind, country", string.Join(", ", pdf.Form.Fields.Select(field => field.Name)));
         Equal((PdfFieldType.Text, "Ada", 40, false), (Field(pdf, "name").Type, Field(pdf, "name").Value, Field(pdf, "name").MaxLength, Field(pdf, "name").IsReadOnly));
         Equal((PdfFieldType.Text, "One\nTwo", null, true), (Field(pdf, "notes").Type, Field(pdf, "notes").Value, Field(pdf, "notes").MaxLength, Field(pdf, "notes").IsReadOnly));
         Equal((PdfFieldType.CheckBox, true), (Field(pdf, "news").Type, Field(pdf, "news").IsChecked));
@@ -78,7 +78,7 @@ public static class NewFormFieldTests
         Equal("2, 4097, 0, 0, 49152, 131074", string.Join(", ", pdf.Form.Fields.Select(field => field.Dictionary.GetInt("Ff"))));
         Equal("Name, notes, news, The rules, kind, country", string.Join(", ", pdf.Form.Fields.Select(field => field.Dictionary.GetText("TU"))));
         Equal("Single, Family", string.Join(", ", WidgetsOn(pdf.Pages[0]).Where(widget => NameOf(widget) == "kind").Select(widget => widget.GetText("TU"))));
-        True(!pdf.Form.Dictionary.ContainsKey("NeedAppearances"), "viewers are not asked to draw what is drawn");
+        True(!pdf.OwnForm!.Dictionary.ContainsKey("NeedAppearances"), "viewers are not asked to draw what is drawn");
         foreach (var widget in WidgetsOn(pdf.Pages[0]))
         {
             Equal(4, widget.GetInt("F"), "a field is printed");
@@ -116,7 +116,7 @@ public static class NewFormFieldTests
     {
         string appearance = Encoding.Latin1.GetString(((PdfString)Field(pdf, field).Dictionary.Get("DA")!).Bytes);
         string name = Regex.Match(appearance, @"/(\S+) \S+ Tf").Groups[1].Value;
-        var font = pdf.Form!.Dictionary.GetDict("DR")!.GetDict("Font")!.GetDict(name)!;
+        var font = pdf.OwnForm!.Dictionary.GetDict("DR")!.GetDict("Font")!.GetDict(name)!;
         return (font.GetName("BaseFont")!, font);
     }
 
@@ -191,9 +191,9 @@ public static class NewFormFieldTests
     public static void OneFontServesAllFieldsAndNoneIsThereWithoutTextFields()
     {
         var many = Made(section => { for (int i = 0; i < 20; i++) section.AddTextField("f" + i); });
-        Equal(1, many.Form!.Dictionary.GetDict("DR")!.GetDict("Font")!.Entries.Count);
+        Equal(1, many.OwnForm!.Dictionary.GetDict("DR")!.GetDict("Font")!.Entries.Count);
         var boxes = Made(section => section.AddCheckBox("box"));
-        Equal("ZaDb", string.Join(", ", boxes.Form!.Dictionary.GetDict("DR")!.GetDict("Font")!.Entries.Keys));
+        Equal("ZaDb", string.Join(", ", boxes.OwnForm!.Dictionary.GetDict("DR")!.GetDict("Font")!.Entries.Keys));
     }
 
     // ---- the empty entry of a drop-down -----------------------------------------------------------------
@@ -219,10 +219,10 @@ public static class NewFormFieldTests
         var pdf = new PdfDocument();
         var field = new DropDown("d", ["a", "b"]);
         pdf.AddPage().AddField(new PdfRect(20, 20, 90, 18), field);
-        Equal("|a|b", string.Join("|", pdf.Form!["d"].Options));
+        Equal("|a|b", string.Join("|", pdf.Form["d"].Options));
         field.Required = true;
         pdf.AddPage().AddField(new PdfRect(20, 20, 90, 18), field);
-        Equal("a|b", string.Join("|", pdf.Form!["d"].Options));
+        Equal("a|b", string.Join("|", pdf.Form["d"].Options));
         Equal("a|b", string.Join("|", Field(RoundTrip(pdf), "d").Options));
     }
 
@@ -258,9 +258,9 @@ public static class NewFormFieldTests
                 Equal(0, pdf.Warnings.Count, "warnings");
             }
         }
-        pdf.Form!.Flatten();
+        pdf.Form.Flatten();
         pdf = RoundTrip(pdf);
-        True(pdf.Form is null && !pdf.Pages[0].ExtractsText(), "an empty one leaves no text");
+        True(pdf.Form.Fields.Count == 0 && !pdf.Pages[0].ExtractsText(), "an empty one leaves no text");
     }
 
     private static bool ExtractsText(this PdfPage page) => ContentOf(page).Contains("Tj");
@@ -351,7 +351,7 @@ public static class NewFormFieldTests
         string none = Assert.Throws<InvalidOperationException>(() => doc.Render()).Message;
         True(none.Contains("\"d\" has no Options"), none);
         field.Options.Add("x");
-        Equal("|x", string.Join("|", doc.Render().Form!["d"].Options));
+        Equal("|x", string.Join("|", doc.Render().Form["d"].Options));
     }
 
     [Theory]
@@ -372,11 +372,11 @@ public static class NewFormFieldTests
             $"<</Type /XObject /Subtype /Form /BBox [0 0 4.4 2.8] /Length {tick.Length}>>\nstream\n{tick}\nendstream",
             "<</Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding>>");
         var pdf = PdfDocument.Open(file);
-        pdf.Form!["f"].SetValue("set");
+        pdf.Form["f"].SetValue("set");
         string drawing = Drawing(WidgetsOn(pdf.Pages[0]).Single());
         True(!drawing.Contains("DropDownArrow") && drawing.Contains("q 1 1 198 18 re W n"), drawing);
         pdf = PdfDocument.Open(file);
-        pdf.Form!.Flatten();
+        pdf.Form.Flatten();
         var drawn = (PdfStream)pdf.Pages[0].Dictionary.GetDict("Resources")!.GetDict("XObject")!.Entries.Values.Single().Resolve();
         Equal(Content, Encoding.Latin1.GetString(drawn.Decode()));
     }
@@ -388,7 +388,7 @@ public static class NewFormFieldTests
         {
             foreach (string value in new[] { "", "Oslo" }) section.Add(new DropDown("d" + value, ["Oslo", "Rome"]) { Value = value });
         });
-        pdf.Form!.Flatten();
+        pdf.Form.Flatten();
         pdf = RoundTrip(pdf);
         var drawn = pdf.Pages[0].Dictionary.GetDict("Resources")!.GetDict("XObject")!.Entries.Values.Select(item => (PdfStream)item.Resolve()).ToList();
         Equal(2, drawn.Count);
@@ -401,7 +401,7 @@ public static class NewFormFieldTests
     public static void TheArrowIsBackAfterAValueThatCannotBeDrawn()
     {
         var pdf = Made(section => section.AddDropDown("d", ["Oslo", "\u65e5\u672c"]));
-        pdf.Form!["d"].SetValue("\u65e5\u672c");
+        pdf.Form["d"].SetValue("\u65e5\u672c");
         True(!WidgetsOn(pdf.Pages[0]).Single().ContainsKey("AP"), "no drawing");
         pdf.Form["d"].SetValue("Oslo");
         True(Drawing(WidgetsOn(pdf.Pages[0]).Single()).Contains("/DropDownArrow Do"), "the arrow is there again");
@@ -427,7 +427,7 @@ public static class NewFormFieldTests
         // A viewer that draws the fields anew takes the mark from there.
         var pdf = Made(section => { section.AddCheckBox("c"); section.AddRadioButton("r", "x"); });
         foreach (var widget in WidgetsOn(pdf.Pages[0])) Equal("/ZaDb 0 Tf 0.1 0.1 0.1 rg", widget.GetText("DA"));
-        Equal("ZapfDingbats", pdf.Form!.Dictionary.GetDict("DR")!.GetDict("Font")!.GetDict("ZaDb")!.GetName("BaseFont"));
+        Equal("ZapfDingbats", pdf.OwnForm!.Dictionary.GetDict("DR")!.GetDict("Font")!.GetDict("ZaDb")!.GetName("BaseFont"));
     }
 
     [Fact]
@@ -448,7 +448,7 @@ public static class NewFormFieldTests
         void Add(string value) => page.AddField(new PdfRect(20, 20, 9, 9), new RadioButton("r", value) { IsChecked = true });
         Add("a");
         Assert.Throws<InvalidOperationException>(() => Add("b"));
-        pdf.Form!["r"].SetValue("Off");
+        pdf.Form["r"].SetValue("Off");
         Add("b");
         Equal("b", pdf.Form["r"].Value);
         Assert.Throws<InvalidOperationException>(() => Add("c"));
@@ -473,8 +473,8 @@ public static class NewFormFieldTests
         {
             foreach (string name in new[] { "address.city", "name", "address.home.street", "address.zip", "address.home.no" }) section.AddTextField(name);
         });
-        Equal("address.city, address.home.street, address.home.no, address.zip, name", string.Join(", ", pdf.Form!.Fields.Select(field => field.Name)));
-        var top = pdf.Form.Dictionary.GetArray("Fields")!.Items.Select(item => (PdfDictionary)item.Resolve()).ToList();
+        Equal("address.city, address.home.street, address.home.no, address.zip, name", string.Join(", ", pdf.Form.Fields.Select(field => field.Name)));
+        var top = pdf.OwnForm!.Dictionary.GetArray("Fields")!.Items.Select(item => (PdfDictionary)item.Resolve()).ToList();
         Equal("address, name", string.Join(", ", top.Select(field => field.GetText("T"))));
         Equal(3, top[0].GetArray("Kids")!.Count);
     }
@@ -599,7 +599,7 @@ public static class NewFormFieldTests
         Equal((LayoutWarningKind.DuplicateFieldName, 2), (warning.Kind, warning.PageNumber));
         True(ReferenceEquals(second, warning.Source), "the source is the second object");
         True(warning.Message.Contains("page 2") && warning.Message.Contains("page 1"), warning.Message);
-        Equal(1, pdf.Form!.Fields.Count);
+        Equal(1, pdf.Form.Fields.Count);
         Equal("x", Field(pdf, "a").Value);
         Equal(2, Field(pdf, "a").Dictionary.GetInt("Ff"));
         Equal(2, Places(pdf, "a").Count);
@@ -657,7 +657,7 @@ public static class NewFormFieldTests
         Equal((LayoutWarningKind.ContentClipped, 2), (warning.Kind, warning.PageNumber));
         True(ReferenceEquals(field, warning.Source) && warning.Message.Contains("\"a\""), warning.Message);
         Equal("Much too long for this", Field(RoundTrip(pdf), "a").Value);
-        pdf.Form!["a"].SetValue("Short");
+        pdf.Form["a"].SetValue("Short");
         True(!pdf.Warnings.Any(one => one.Kind == PdfWarningKind.FieldValueCut), "the warning of the document goes with the value");
     }
 
@@ -670,7 +670,7 @@ public static class NewFormFieldTests
         Equal(LayoutWarningKind.ContentClipped, doc.Warnings.Single().Kind);
         pdf = RoundTrip(pdf);
         Equal("日本", Field(pdf, "a").Value);
-        True(pdf.Form!.Dictionary.Get("NeedAppearances") is PdfBool { Value: true }, "the viewer is asked to draw it");
+        True(pdf.OwnForm!.Dictionary.Get("NeedAppearances") is PdfBool { Value: true }, "the viewer is asked to draw it");
     }
 
     [Theory]
@@ -680,7 +680,7 @@ public static class NewFormFieldTests
     {
         var pdf = Made(section => section.AddTextField("a").Value = value);
         Equal(value, Field(pdf, "a").Value);
-        pdf.Form!.Flatten();
+        pdf.Form.Flatten();
         if (IndependentReader.Name is not null) True(IndependentReader.TextOf(TestOutput.Record(pdf.ToArray())).Contains(value), "another reader finds it");
     }
 }

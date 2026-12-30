@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 
 namespace NuxPdf.Layout;
@@ -20,7 +19,11 @@ public sealed class TextStyle
     /// The font size in points; null inherits it. Superscript and subscript are drawn at 0.62 of it.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is below 0, larger than 2,147,483,647 or not a number.</exception>
-    public double? Size { get => _size; set => _size = GivenNumber.Size(value, "The size of text", nameof(value)); }
+    public double? FontSize { get => _size; set => _size = GivenNumber.Size(value, "The size of text", nameof(value)); }
+
+    /// <summary>The old name of <see cref="FontSize"/>, with the same value. Version 1.0.0 no longer has it.</summary>
+    [Obsolete("Size is now called FontSize, as on Document. Write FontSize: version 1.0.0 no longer has Size.")]
+    public double? Size { get => FontSize; set => FontSize = value; }
     private double? _size;
     /// <summary>The color of the text and of its underline; null inherits it.</summary>
     public PdfColor? Color { get; set; }
@@ -54,27 +57,42 @@ public sealed class TextStyle
     /// <summary>Smaller text lowered below the baseline, as in "H2O".</summary>
     public bool? Subscript { get; set; }
 
+    /// <summary>
+    /// The language of the words, such as "de" or "fr-CA", where they are in another one than the text around them, as in "The contract calls this Treu und
+    /// Glauben"; null is the language of what is around them. A screen reader then says them in it, and they are divided by the patterns of that language.
+    /// It changes nothing of how they look. On the text style of a paragraph, a table, a row, a cell or a text frame it is the language of the paragraphs in it, unless
+    /// one has a <see cref="Paragraph.Language"/> of its own.
+    /// </summary>
+    /// <exception cref="ArgumentException">The value is no name of a language.</exception>
+    public string? Language { get => _language; set => _language = Paragraph.CheckLanguage(value); }
+    private string? _language;
+
     internal ResolvedStyle ApplyTo(ResolvedStyle s)
     {
         // Most cells, rows and tables say nothing of their text, and share the style of what they are in.
-        if (Font is null && Size is null && Color is null && Bold is null && Italic is null && Underline is null && Superscript is null && Subscript is null
-            && Strikethrough is null && Highlight is null && LetterSpacing is null) return s;
+        if (Font is null && FontSize is null && Color is null && Bold is null && Italic is null && Underline is null && Superscript is null && Subscript is null
+            && Strikethrough is null && Highlight is null && LetterSpacing is null && _language is null) return s;
         // Setting either property decides the position; leaving both unset inherits it.
         sbyte shift = Superscript == true ? (sbyte)1 : Subscript == true ? (sbyte)-1 : Superscript.HasValue || Subscript.HasValue ? (sbyte)0 : s.Shift;
-        return new(Font ?? s.Font, Size ?? s.Size, Color ?? s.Color, Bold ?? s.Bold, Italic ?? s.Italic, Underline ?? s.Underline, shift,
-            TextExtras.Over(s.Extras, Strikethrough, Highlight, LetterSpacing));
+        return new(Font ?? s.Font, FontSize ?? s.Size, Color ?? s.Color, Bold ?? s.Bold, Italic ?? s.Italic, Underline ?? s.Underline, shift,
+            TextExtras.Over(s.Extras, Strikethrough, Highlight, LetterSpacing, _language));
     }
 }
 
 /// <summary>What few texts have. One reference in the style of every piece of text, null for nearly all of them.</summary>
-internal sealed record TextExtras(bool Strikethrough, PdfColor? Highlight, double LetterSpacing)
+internal sealed record TextExtras(bool Strikethrough, PdfColor? Highlight, double LetterSpacing, string? Language = null)
 {
-    public static TextExtras? Over(TextExtras? inherited, bool? strikethrough, PdfColor? highlight, double? letterSpacing)
+    public static TextExtras? Over(TextExtras? inherited, bool? strikethrough, PdfColor? highlight, double? letterSpacing, string? language = null)
     {
-        if (strikethrough is null && highlight is null && letterSpacing is null) return inherited;
-        var made = new TextExtras(strikethrough ?? inherited?.Strikethrough ?? false, highlight ?? inherited?.Highlight, letterSpacing ?? inherited?.LetterSpacing ?? 0);
-        return made is { Strikethrough: false, Highlight: null, LetterSpacing: 0 } ? null : made;
+        if (strikethrough is null && highlight is null && letterSpacing is null && language is null) return inherited;
+        var made = new TextExtras(strikethrough ?? inherited?.Strikethrough ?? false, highlight ?? inherited?.Highlight, letterSpacing ?? inherited?.LetterSpacing ?? 0, language ?? inherited?.Language);
+        return made.OrNone;
     }
+
+    private TextExtras? OrNone => this is { Strikethrough: false, Highlight: null, LetterSpacing: 0, Language: null } ? null : this;
+
+    /// <summary>The same without the language, for text that is in the language of its paragraph.</summary>
+    public TextExtras? InTheLanguageAround => (this with { Language = null }).OrNone;
 }
 
 /// <summary>A text style with every property decided, after inherited values are filled in.</summary>
@@ -85,7 +103,7 @@ internal sealed record TextExtras(bool Strikethrough, PdfColor? Highlight, doubl
 /// <param name="Italic">Whether the italic face is used.</param>
 /// <param name="Underline">Whether the text is underlined.</param>
 /// <param name="Shift">1 for superscript, -1 for subscript, 0 for text on the baseline.</param>
-/// <param name="Extras">Its line through the text, highlight and letter spacing, or null for none of them.</param>
+/// <param name="Extras">Its line through the text, highlight, letter spacing and language, or null for none of them.</param>
 internal sealed record ResolvedStyle(PdfFontFamily Font, double Size, PdfColor Color, bool Bold, bool Italic, bool Underline, sbyte Shift = 0, TextExtras? Extras = null)
 {
     internal const double ShiftedScale = 0.62;
@@ -586,9 +604,9 @@ public sealed class Paragraph : Block
     /// </summary>
     /// <remarks>
     /// <para>
-    /// So the look of a heading is not in this property. <c>section.AddHeading("Scope").TextStyle.Size</c> reads
-    /// null: the size of a heading is that of its style, <c>document.Styles.Heading1.Size</c>, where it is
-    /// changed for every heading of the level. <c>heading.TextStyle.Size = 24</c> makes one heading larger than
+    /// So the look of a heading is not in this property. <c>section.AddHeading("Scope").TextStyle.FontSize</c> reads
+    /// null: the size of a heading is that of its style, <c>document.Styles.Heading1.FontSize</c>, where it is
+    /// changed for every heading of the level. <c>heading.TextStyle.FontSize = 24</c> makes one heading larger than
     /// the rest and leaves it bold.
     /// </para>
     /// <para>
@@ -1198,7 +1216,7 @@ public sealed class Paragraph : Block
     /// <param name="language">Its language, and whether its words may be divided (<see cref="ParagraphStyleCollection.LanguageOf"/>).</param>
     internal Paragraph AsFootnote(string number, double size, int digits, (string? Language, bool? Hyphenate) language)
     {
-        double indent = (TextStyle.Size ?? size) * (0.6 + 0.4 * digits);
+        double indent = (TextStyle.FontSize ?? size) * (0.6 + 0.4 * digits);
         var shown = (Paragraph)MemberwiseClone();
         (shown.OwnKeepWithNext, shown.OwnPageBreakBefore, shown.OwnOutlineLevel, shown.BordersSet, shown.OwnBorders, shown.ListMarker) = (false, false, 0, true, null, null);
         bool plain = OwnStyle is null && OwnStyleName is null, hangs = plain && OwnLeftIndent is null && OwnFirstLineIndent is null && OwnAlignment is null or TextAlignment.Left or TextAlignment.Justify;
@@ -1405,8 +1423,8 @@ public partial class BlockContainer
     /// The heading is a paragraph in the heading style of its level, "Heading1" to "Heading6", which
     /// <see cref="Document.Styles"/> holds: bold, larger for the higher levels, and kept on the same page as
     /// the block after it. Change that style to change every heading of the level:
-    /// <c>document.Styles.Heading1.Size = 18</c>. Change the heading itself to change one:
-    /// <c>heading.TextStyle.Size = 24</c>, <c>heading.SpaceBefore += 10</c>.
+    /// <c>document.Styles.Heading1.FontSize = 18</c>. Change the heading itself to change one:
+    /// <c>heading.TextStyle.FontSize = 24</c>, <c>heading.SpaceBefore += 10</c>.
     /// </para>
     /// <para>
     /// It is the style that makes the paragraph a heading, through its
@@ -1560,13 +1578,6 @@ public partial class BlockContainer
     /// <paramref name="errorCorrection"/> is not one of <see cref="QrErrorCorrection"/>. Nothing is added.</exception>
     public QrCodeBlock AddQrCode(string text, double? width = null, string? altText = null, QrErrorCorrection errorCorrection = QrErrorCorrection.Medium, bool gs1 = false) =>
         Add(new QrCodeBlock(text, errorCorrection, gs1) { Width = QrCodeBlock.CheckWidth(width, nameof(width)), AltText = altText });
-    /// <summary>Adds a QR code. This is the call without the choice of GS1 content, for programs that were built with Preview 5 or earlier.</summary>
-    /// <param name="text">What the code holds.</param>
-    /// <param name="width">How wide and high it is in points, or null.</param>
-    /// <param name="altText">What screen readers say, or null.</param>
-    /// <param name="errorCorrection">How much of the code can be damaged and still be read.</param>
-    [EditorBrowsable(EditorBrowsableState.Never)]
-    public QrCodeBlock AddQrCode(string text, double? width, string? altText, QrErrorCorrection errorCorrection) => AddQrCode(text, width, altText, errorCorrection, gs1: false);
     /// <summary>
     /// Adds a Data Matrix beneath what was added before and returns its block: the small code of squares on parts, medicine and labels, which takes less room than a QR code.
     /// </summary>
@@ -1883,13 +1894,6 @@ public sealed class TextFrame : Block
     /// <paramref name="errorCorrection"/> is not one of <see cref="QrErrorCorrection"/>.</exception>
     public QrCodeBlock AddQrCode(string text, double? width = null, string? altText = null, QrErrorCorrection errorCorrection = QrErrorCorrection.Medium, bool gs1 = false) =>
         Content.AddQrCode(text, width, altText, errorCorrection, gs1);
-    /// <summary>Adds a QR code. This is the call without the choice of GS1 content, for programs that were built with Preview 5 or earlier.</summary>
-    /// <param name="text">What the code holds.</param>
-    /// <param name="width">How wide and high it is in points, or null.</param>
-    /// <param name="altText">What screen readers say, or null.</param>
-    /// <param name="errorCorrection">How much of the code can be damaged and still be read.</param>
-    [EditorBrowsable(EditorBrowsableState.Never)]
-    public QrCodeBlock AddQrCode(string text, double? width, string? altText, QrErrorCorrection errorCorrection) => AddQrCode(text, width, altText, errorCorrection, gs1: false);
     /// <summary>
     /// Adds a Data Matrix to the frame and returns its block, as <see cref="BlockContainer.AddDataMatrix"/> does.
     /// </summary>

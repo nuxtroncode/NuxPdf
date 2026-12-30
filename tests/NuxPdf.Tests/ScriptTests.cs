@@ -68,9 +68,10 @@ public static class ScriptTests
     public static void EachScriptIsNamedOnceWithWhatIsWrong(string word, string named)
     {
         string message = Only(Drawn(All, "a", word, "b " + word));
-        Assert.StartsWith($"The text that begins \"{word}\" on page 1 is in {(named.StartsWith('a') ? "" : "the ")}{named}, and NuxPdf cannot ", message);
+        Assert.StartsWith($"The text that begins \"{word}\" on page 1 is in {(named.StartsWith('a') ? "" : "the ")}{named}, and {(word[0] is >= '\u0E00' and <= '\u0EFF' ? "the font " : "NuxPdf cannot ")}", message);
         var script = Assert.Single(PdfDocument.ScriptsNotDrawnRight, one => one.Name == named.Split(" script")[0] || one.Name.Length == 0 && named.StartsWith('a'));
-        Assert.Contains($" yet: {script.Wrong}. No other font helps. Put such a text in as a picture (PdfImage). ", message);
+        // In Thai and Lao it is the font that does not say where the marks go (NUXPDF-279).
+        Assert.Contains(script.OnlyWhereMarksMeet ? $" stand: {script.Wrong}. Use a font that says it in its table GPOS. " : $" yet: {script.Wrong}. No other font helps. Put such a text in as a picture (PdfImage). ", message);
         Assert.EndsWith("This is said once for each script, however many texts are in it.", message);
         Equal(script.Unless is not null, message.Contains("there is nothing to do", StringComparison.Ordinal), "right where the program has turned it round:");
     }
@@ -217,7 +218,7 @@ public static class ScriptTests
 
         static void One(Action<Section> fill)
         {
-            var doc = new Document { Font = new PdfFontFamily(All) };
+            var doc = new Document { Font = new PdfFontFamily(All), Language = "hi" };
             fill(doc.AddSection());
             var pdf = doc.Render();
             TestOutput.Record(pdf.ToArray());
