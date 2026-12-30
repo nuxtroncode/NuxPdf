@@ -145,8 +145,8 @@ public static class HostileSvgTests
     {
         foreach (string file in Directory.GetFiles(Asset("svg"), "*.svg")) Assert.Null(On(256, () => Assert.NotNull(PdfImage.FromFile(file)), refused: false));
         string? message = null;
-        // Well below what this picture needs: code that .NET has compiled anew after many calls takes less of the stack, and how much less differs from run to run.
-        On(160, () => message = Assert.Throws<PdfNotSupportedException>(() => PdfImage.FromBytes(Svg(Many("<g opacity=\".9\" transform=\"rotate(1)\" style=\"transform-box:fill-box\">", 15) + Many("<g transform=\"rotate(1)\" style=\"transform-box:fill-box\">", 80) + Rect + Many("</g>", 95)))).Message);
+        // Less than .NET itself wants to be left, so the first look at the stack says no. With more, it depends on the run which limit is met first: code that .NET has compiled anew after many calls takes less of the stack.
+        On(64, () => message = Assert.Throws<PdfNotSupportedException>(() => PdfImage.FromBytes(Svg(Many("<g opacity=\".9\" transform=\"rotate(1)\" style=\"transform-box:fill-box\">", 15) + Many("<g transform=\"rotate(1)\" style=\"transform-box:fill-box\">", 80) + Rect + Many("</g>", 95)))).Message);
         Assert.StartsWith("The SVG picture needs more room on the stack than the thread that NuxPdf runs on has left.", message);
     }
 
