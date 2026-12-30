@@ -67,7 +67,7 @@ if (form is null)
 }
 
 // A text field.
-form["name"].SetValue("Ada Lovelace");
+form["name"].SetValue("Rosa Winter");
 // A check box.
 form["agree"].SetChecked(true);
 // A group of radio buttons: the name of one of its options.
@@ -300,11 +300,11 @@ if (form is null)
     return;
 }
 
-form["name"].SetValue("Ada Lovelace, Countess of Lovelace, 12 St James's Square, London");
+form["name"].SetValue("Rosa Winter, Friends of the Old Lighthouse, 12 Harbour Road, Springfield");
 if (IsCut())
 {
     // Try a shorter value. The warning goes when that one shows in full.
-    form["name"].SetValue("Ada Lovelace");
+    form["name"].SetValue("Rosa Winter");
 }
 
 if (IsCut())
@@ -352,7 +352,7 @@ if (form is null)
     return;
 }
 
-form["name"].SetValue("Ada Lovelace");
+form["name"].SetValue("Rosa Winter");
 
 // The values become part of the page, and the fields are gone.
 form.Flatten();
@@ -672,7 +672,7 @@ var pdf = PdfDocument.Open("locked-form.pdf");
 Console.WriteLine($"Opened with the owner's rights: {pdf.Security.HasOwnerAccess}.");
 Console.WriteLine($"The file permits: {pdf.Security.Permissions}.");
 
-pdf.Form!["name"].SetValue("Ada Lovelace");
+pdf.Form!["name"].SetValue("Rosa Winter");
 pdf.Form["agree"].SetChecked(true);
 // Saved with the passwords and the permissions of the publisher.
 pdf.Save("filled-locked.pdf");

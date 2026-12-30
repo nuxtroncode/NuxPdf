@@ -13,12 +13,15 @@ using NuxPdf;
 using NuxPdf.Layout;
 
 var doc = new Document { Title = "Field guide" };
+doc.PageSetup.Size = new PageSize(612, 396);    // half a Letter sheet
 var section = doc.AddSection();
 
 // Level 1 is the largest. Levels go down to 6.
 section.AddHeading("Field guide");
 section.AddHeading("Before you leave", level: 2);
 section.AddParagraph("Check the weather and tell someone where you are going.");
+section.AddHeading("On the way", level: 2);
+section.AddParagraph("Keep to the marked path. The birds on the cliff breed until July.");
 
 var paragraph = section.AddParagraph();
 paragraph.AddText("Mix ").AddBold("bold").AddText(", ").AddItalic("italic");
@@ -66,9 +69,11 @@ var doc = new Document { Title = "Offer" };
 var kicker = doc.Styles.Add("Kicker");
 kicker.Size = 9;
 kicker.LetterSpacing = 2;           // points added after each letter
+doc.PageSetup.Size = new PageSize(612, 264);    // a third of a Letter sheet
 var section = doc.AddSection();
 
 section.AddParagraph("DRAFT 3", kicker);
+section.AddHeading("Offer 1042");
 
 // An old price. Say it in words too: a screen reader does not say that text is struck through.
 section.AddParagraph("Oak table, was ")
@@ -108,6 +113,7 @@ var products = new[]
 };
 
 var doc = new Document { Title = "Autumn list" };
+doc.PageSetup.Size = new PageSize(612, 396);    // half a Letter sheet
 var section = doc.AddSection();
 foreach (var product in products)
 {
@@ -215,7 +221,7 @@ using NuxPdf;
 using NuxPdf.Layout;
 
 var doc = new Document { Title = "Maintenance agreement", Language = "en-GB" };
-doc.PageSetup.Margins = new Margins(72, 200, 72, 200);
+doc.PageSetup = new PageSetup { Size = new PageSize(315, 298), Margins = new Margins(36, 60, 36, 60) };
 // From the package NuxPdf.Hyphenation, for each language of the document.
 doc.Hyphenation.Add(LanguagePatterns.For("en-GB"));
 doc.Hyphenation.Add(LanguagePatterns.For("de"));
@@ -281,6 +287,7 @@ using NuxPdf;
 using NuxPdf.Layout;
 
 var doc = new Document { Title = "Paragraph formatting" };
+doc.PageSetup.Size = new PageSize(612, 396);    // half a Letter sheet
 var section = doc.AddSection();
 
 // Sizes are in points: 72 to the inch.
@@ -389,6 +396,7 @@ using NuxPdf;
 using NuxPdf.Layout;
 
 var doc = new Document { Title = "Consent form" };
+doc.PageSetup.Size = new PageSize(612, 264);    // a third of a Letter sheet
 var section = doc.AddSection();
 
 // A box: the same pen on all four sides, and 6 points between the lines and the text.
@@ -445,12 +453,14 @@ using NuxPdf;
 using NuxPdf.Layout;
 
 var doc = new Document { Title = "Lists and links" };
+doc.PageSetup.Size = new PageSize(612, 396);    // half a Letter sheet
 var section = doc.AddSection();
+section.AddHeading("Rowing day");
 
-section.AddBullet("First point");
-section.AddBullet("A point beneath it", level: 1);
-section.AddNumbered(1, "Step one");
-section.AddNumbered(2, "Step two");
+section.AddBullet("Bring clothes that may get wet");
+section.AddBullet("and dry ones for the way home", level: 1);
+section.AddNumbered(1, "Sign in at the boathouse");
+section.AddNumbered(2, "Choose a life jacket");
 
 section.AddParagraph()
     .AddText("Read more at ")
@@ -466,6 +476,7 @@ section.AddParagraph()
 
 section.AddPageBreak();
 section.AddHeading("Appendix", level: 2).Bookmark = "appendix";
+foreach (string rule in new[] { "Keep to the right.", "Keep clear of the ferry.", "Nobody rows alone." }) section.AddBullet(rule);
 
 doc.Save("lists-and-links.pdf");
 ```
@@ -524,7 +535,7 @@ var section = doc.AddSection();
 
 for (int i = 1; i <= 120; i++)
 {
-    var entry = section.AddNumbered(i, $"Entry {i} of the list of references.");
+    var entry = section.AddNumbered(i, $"Harbour log, volume {i}, {140 + i * 37 % 90} pages.");
     // Room for a number of three digits and the gap after it, for every entry of the list.
     entry.LeftIndent = 26;
 }
@@ -542,7 +553,9 @@ using NuxPdf;
 using NuxPdf.Layout;
 
 var doc = new Document { Title = "Annual report" };
+doc.PageSetup.Size = new PageSize(612, 396);    // half a Letter sheet
 var section = doc.AddSection();
+section.AddHeading("Annual report");
 
 section.AddParagraph("Net revenue rose to 59.8 million")
     .AddFootnote("Without the boats taken back under the guarantee.")
@@ -592,7 +605,10 @@ using NuxPdf;
 using NuxPdf.Layout;
 
 var doc = new Document { Title = "Boats by yard" };
-var table = doc.AddSection().AddTable();
+doc.PageSetup.Size = new PageSize(612, 396);    // half a Letter sheet
+var section = doc.AddSection();
+section.AddHeading("Boats by yard");
+var table = section.AddTable();
 table.AddColumn(200);
 table.AddColumn(100, TextAlignment.Right);
 
@@ -601,7 +617,7 @@ const string blank = "\u2007";
 var raised = new TextStyle { Superscript = true };
 
 (string Yard, string Boats, string? Note)[] yards =
-    [("Kiel", "1,204", null), ("Oslo", "986", "Without the boats on loan."), ("Riga", "2,310", null)];
+    [("Kiel", "1,204", null), ("Oslo", "986", "Without the boats on loan."), ("Riga", "2,310", null), ("Cork", "745", null), ("Porto", "1,068", null)];
 var header = table.AddHeaderRow("Yard");
 header.AddCell().AddParagraph("Boats").AddText(blank, raised);
 foreach (var (yard, boats, note) in yards)
@@ -625,9 +641,11 @@ using NuxPdf;
 using NuxPdf.Layout;
 
 var doc = new Document { Title = "Price list" };
+doc.PageSetup.Size = new PageSize(612, 396);    // half a Letter sheet
 var section = doc.AddSection();
+section.AddHeading("Price list");
 
-foreach (var (item, price) in new[] { ("Coffee", "3.50"), ("Sandwich", "8.25") })
+foreach (var (item, price) in new[] { ("Coffee", "3.50"), ("Tea with lemon", "3.20"), ("Hot chocolate", "4.10"), ("Sandwich", "8.25"), ("Soup of the day", "6.75"), ("Apple cake", "4.80") })
 {
     var line = section.AddParagraph();
     // A stop at the right margin: the price ends there, led up to by dots.
@@ -686,7 +704,10 @@ using NuxPdf;
 using NuxPdf.Layout;
 
 var doc = new Document { Title = "Sign-up sheet" };
+doc.PageSetup.Size = new PageSize(612, 264);    // a third of a Letter sheet
 var section = doc.AddSection();
+section.AddHeading("Sign-up sheet");
+section.AddParagraph("I would like to come along on 19 June.");
 var underlined = new TextStyle { Underline = true };
 
 // The underline of a tab runs as far as the tab does: here from
@@ -879,6 +900,10 @@ section.AddHeading("The way back");
 var last = section.AddParagraph("Return the way you came.", body);
 last.FirstLineIndent = 0;
 
+section.AddHeading("What to bring");
+section.AddParagraph("Water, something to eat, and a map on paper. There is no signal on the north side of the ridge.", body);
+section.AddParagraph("Dogs are welcome on a lead. In May and June the ewes have their lambs on the upper meadow.", note);
+
 doc.Save("styles.pdf");
 ```
 
@@ -986,6 +1011,7 @@ var doc = new Document { Title = "Handbook" };
 // The look of all headings of a level is in the style of that level.
 doc.Styles.Heading1.Size = 16;
 
+doc.PageSetup.Size = PageSize.A5;
 var section = doc.AddSection();
 // One heading larger than the rest: set the size on that heading.
 // It stays bold, as its style says. The size of the others is

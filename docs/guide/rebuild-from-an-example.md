@@ -57,7 +57,7 @@ where numbers in brackets such as `(01)` stand beneath them, or EAN-13 or UPC-A 
 using NuxPdf;
 using NuxPdf.Layout;
 
-var items = Enumerable.Range(1, 60).Select(n => (Name: $"Item {n}", Price: 9.5m * n)).ToList();
+var items = Enumerable.Range(1, 60).Select(n => (Name: $"Anchor chain, {n} m", Price: 9.5m * n)).ToList();
 double bar = PdfUnit.Mm(40), edge = PdfUnit.Mm(15);
 
 // The text keeps clear of the bar, and goes on to as many pages as it needs.

@@ -41,6 +41,7 @@ var due = new DateTime(2027, 3, 31);
 
 // Language tells a screen reader how to say the text. The built-in fonts have the letters.
 var doc = new Document { Title = "Faktura 42", Language = culture.Name };
+doc.PageSetup.Size = new PageSize(595, 281);    // a third of an A4 sheet
 var section = doc.AddSection();
 section.AddHeading(doc.Title);
 section.AddParagraph("Dziękujemy za zamówienie!");
@@ -78,6 +79,7 @@ var culture = CultureInfo.GetCultureInfo("ka-GE");
 var doc = new Document { Title = "ანგარიშ-ფაქტურა 42", Language = culture.Name };
 // From the package NuxPdf.Fonts.MoreLanguages: Georgian, Armenian and Amharic, behind the built-in font.
 doc.Font = PdfFontFamily.Arimo.WithFallback(LanguageFonts.All);
+doc.PageSetup.Size = new PageSize(595, 281);    // a third of an A4 sheet
 var section = doc.AddSection();
 section.AddHeading(doc.Title);
 section.AddParagraph("გმადლობთ შეკვეთისთვის!");

@@ -6,7 +6,7 @@ public static class DrawingSamples
     {
         #region Sample: FitTextIntoABox
         var pdf = new PdfDocument();
-        var g = pdf.AddPage(PageSize.Letter).Graphics;
+        var g = pdf.AddPage(new PageSize(294, 288)).Graphics;
         // Text is measured by drawing it on a page that is never saved.
         var trial = new PdfDocument().AddPage(PageSize.Letter).Graphics;
 

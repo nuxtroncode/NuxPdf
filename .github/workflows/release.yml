@@ -82,6 +82,7 @@ jobs:
         run: |
           gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name nuget-package --dir packages
           gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name sbom --dir sbom
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name examples --dir examples
       - name: Make the build provenance
         id: attest
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
@@ -90,6 +91,7 @@ jobs:
             packages/*.nupkg
             packages/*.snupkg
             sbom/*.spdx.json
+            examples/*.zip
       - name: Keep the proof for the release
         env:
           BUNDLE: ${{ steps.attest.outputs.bundle-path }}
@@ -128,6 +130,8 @@ jobs:
           # The list of what is inside each package, made where the packages were packed.
           gh run download "$GITHUB_RUN_ID" --name sbom --dir sbom
           gh run download "$GITHUB_RUN_ID" --name provenance --dir provenance
+          # The PDFs that the samples of the guide make, for the website.
+          gh run download "$GITHUB_RUN_ID" --name examples --dir examples
       - name: Find the tagged commit
         # A tag made with "git tag -a" is an object of its own; this is the commit it names. The
         # tag is named in full, and show-ref --verify looks for exactly that ref: nothing named like
@@ -166,7 +170,7 @@ jobs:
           case "$VERSION" in *-*) options+=(--prerelease) ;; esac
           files=()
           while read -r id; do files+=("packages/$id.$VERSION.nupkg" "packages/$id.$VERSION.snupkg" "sbom/$id.$VERSION.spdx.json"); done < tools/packages.txt
-          files+=("provenance/NuxPdf.$VERSION.intoto.jsonl")
+          files+=("provenance/NuxPdf.$VERSION.intoto.jsonl" "examples/NuxPdf.$VERSION.examples.zip")
           url=$(gh release create "$TAG" "${options[@]}" "${files[@]}")
           {
             echo "### Draft release for $TAG"
@@ -178,5 +182,6 @@ jobs:
             echo '```'
             (cd packages && sha256sum -- *.nupkg *.snupkg)
             (cd sbom && sha256sum -- *.spdx.json)
+            (cd examples && sha256sum -- *.zip)
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

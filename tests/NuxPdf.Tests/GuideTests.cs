@@ -1,6 +1,9 @@
 using System.Globalization;
+using System.IO.Compression;
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using NuxPdf;
 using NuxPdf.Layout;
@@ -30,7 +33,8 @@ public static class GuideTests
     private const string UpdateVariable = "NUXPDF_UPDATE_GUIDE";
 
     /// <summary>What running the samples left behind.</summary>
-    private sealed record Run(string Folder, Dictionary<string, string> Printed, Dictionary<string, Exception> Failed)
+    /// <param name="Made">The PDFs that each sample wrote, as they were right after it. A later sample may write a file of the same name.</param>
+    private sealed record Run(string Folder, Dictionary<string, string> Printed, Dictionary<string, Exception> Failed, SortedDictionary<string, List<GuideExamples.Made>> Made)
     {
         public string Path(string file) => System.IO.Path.Combine(Folder, file);
         public byte[] Bytes(string file) => File.ReadAllBytes(Path(file));
@@ -122,13 +126,15 @@ public static class GuideTests
     private static void Prepare(string folder)
     {
         void Copy(string asset, string? name = null) => File.Copy(Asset(asset), Path.Combine(folder, name ?? asset));
-        Copy("form.pdf");
-        Copy("logo.png");
-        Copy("logo.png", "chart.png");
+        void Write(string name, PdfDocument pdf) => File.WriteAllBytes(Path.Combine(folder, name), pdf.ToArray());
+        Write("form.pdf", GuideInputs.Form());
+        File.Copy(GuideInputs.Picture("logo.png"), Path.Combine(folder, "logo.png"));
+        File.Copy(GuideInputs.Picture("chart.png"), Path.Combine(folder, "chart.png"));
         Copy(Path.Combine("svg", "logo.svg"), "logo.svg");
         Copy(Path.Combine("svg", "plan.svg"), "plan.svg");
-        File.WriteAllBytes(Path.Combine(folder, "contract.pdf"), Numbered("Contract", 2));
-        Copy("photo.jpg");
+        Write("contract.pdf", GuideInputs.Contract());
+        File.Copy(GuideInputs.Picture("harbour.jpg"), Path.Combine(folder, "photo.jpg"));
+        File.Copy(GuideInputs.Picture("harbour.jpg"), Path.Combine(folder, "site.jpg"));
         // The folder of fonts an application brings along.
         Directory.CreateDirectory(Path.Combine(folder, "fonts"));
         Copy("DejaVuSans.ttf", Path.Combine("fonts", "DejaVuSans.ttf"));
@@ -137,48 +143,39 @@ public static class GuideTests
         Directory.CreateDirectory(Path.Combine(folder, "noto"));
         File.WriteAllBytes(Path.Combine(folder, "noto", "NotoSansJP[wght].ttf"), HostileFiles.WithTable(File.ReadAllBytes(Asset("DejaVuSans.ttf")), "cmap",
             HostileFiles.CharacterMapOfGroups([(0x20u, 0x7Eu, 3u), (0x4E2Du, 0x4E2Du, 100u), (0x592Au, 0x592Au, 101u), (0x7530u, 0x7530u, 102u), (0x90CEu, 0x90CEu, 103u)])));
-        File.WriteAllBytes(Path.Combine(folder, "a.pdf"), Numbered("A", 3));
-        File.WriteAllBytes(Path.Combine(folder, "b.pdf"), Numbered("B", 2));
+        Write("a.pdf", GuideInputs.Report());
+        Write("b.pdf", GuideInputs.Plan());
+        Write("our-letter.pdf", GuideInputs.Letter());
         File.WriteAllBytes(Path.Combine(folder, "received.pdf"), Received());
         File.WriteAllBytes(Path.Combine(folder, "received-signed.pdf"), SignedFiles.ByAnna());
         File.WriteAllBytes(Path.Combine(folder, "company-root.cer"), SignedFiles.Root.RawData);
-        File.WriteAllBytes(Path.Combine(folder, "letterhead.pdf"), CornerPages(90));
-        File.WriteAllBytes(Path.Combine(folder, "slides.pdf"), CornerPages(0, 90, 180, 270));
-        // A file with bookmarks: each heading of a document is one.
-        var chapters = new Document();
-        var body = chapters.AddSection();
-        body.AddHeading("Chapter 1");
-        body.AddHeading("Section 1.1", level: 2);
-        body.AddPageBreak();
-        body.AddHeading("Chapter 2");
-        File.WriteAllBytes(Path.Combine(folder, "chapters.pdf"), chapters.Render().ToArray());
-        foreach (string region in new[] { "north", "south" })
-        {
-            var sales = new Document { Title = region };
-            sales.AddSection().AddParagraph(region);
-            var made = sales.Render();
-            made.AttachFile("sales.csv", Encoding.UTF8.GetBytes("region;" + region), "text/csv", PdfAttachmentRelationship.Data);
-            made.Save(Path.Combine(folder, region + ".pdf"));
-        }
+        Write("letterhead.pdf", GuideInputs.Letterhead());
+        Write("slides.pdf", GuideInputs.Slides());
+        // The same sample runs a second time in a folder of its own, with pages that are turned and cropped.
+        string corners = Directory.CreateDirectory(Path.Combine(folder, "corners")).FullName;
+        File.WriteAllBytes(Path.Combine(corners, "our-letter.pdf"), Numbered("A", 3));
+        File.WriteAllBytes(Path.Combine(corners, "letterhead.pdf"), CornerPages(90));
+        File.WriteAllBytes(Path.Combine(corners, "slides.pdf"), CornerPages(0, 90, 180, 270));
+        Write("chapters.pdf", GuideInputs.Handbook());
+        foreach (string region in new[] { "north", "south" }) Write(region + ".pdf", GuideInputs.Region(region));
         File.WriteAllText(Path.Combine(folder, "members.json"), Members);
         File.WriteAllText(Path.Combine(folder, "upload.pdf"), "This is a text file that somebody named upload.pdf.");
         // A PNG file of a hundred bytes whose header claims 30,000 by 30,000 pixels, and a font with eleven
         // bytes of its kerning overwritten (a sample of the code review behind NUXPDF-28).
         File.WriteAllBytes(Path.Combine(folder, "upload.png"), HostileFiles.Png(30_000, 30_000, colorType: 2, bitDepth: 8, interlaced: false, HostileFiles.Zlib(new byte[10])));
         Copy(Path.Combine("damaged", "DejaVuSans-Bold-kerning-classes-65535.ttf"), "upload.ttf");
-        File.WriteAllBytes(Path.Combine(folder, "site.jpg"), new TestJpeg { Width = 1200, Height = 900, Of = JpegMadeSmallerTests.Scene, Step = 1 }.ToFile());
 
         // Data of an invoice that another program made: a byte order mark, Windows line ends and white space, all of which have to stay.
         File.WriteAllBytes(Path.Combine(folder, "invoice-data.xml"), InvoiceData);
         File.SetLastWriteTimeUtc(Path.Combine(folder, "invoice-data.xml"), InvoiceDataChanged);
 
         // A file that lost its end: everything from its cross-reference table on is missing.
-        var whole = PdfDocument.Open(Numbered("Report", 2));
+        var whole = PdfDocument.Open(GuideInputs.Plan().ToArray());
         whole.CompressObjects = false;
         string report = Encoding.Latin1.GetString(whole.ToArray());
         File.WriteAllBytes(Path.Combine(folder, "cut-off.pdf"), Encoding.Latin1.GetBytes(report[..(report.LastIndexOf("\nxref\n", StringComparison.Ordinal) + 1)]));
 
-        var secret = PdfDocument.Open(Numbered("Protected", 1));
+        var secret = PdfDocument.Open(GuideInputs.Confidential().ToArray());
         secret.Security.Encrypt("open-me", "change-me", PdfPermissions.Print);
         secret.Save(Path.Combine(folder, "protected.pdf"));
 
@@ -189,11 +186,7 @@ public static class GuideTests
 
         // Contracts to search: one with the words over the end of a line, one that is a picture, and one that forbids copying.
         Directory.CreateDirectory(Path.Combine(folder, "contracts"));
-        var lease = new Document { Title = "Lease" };
-        lease.AddSection().AddParagraph("The notice\nperiod is three months.");
-        lease.Sections[0].AddPageBreak();
-        lease.Sections[0].AddParagraph("A shorter Notice Period needs both signatures.");
-        lease.Render().Save(Path.Combine(folder, "contracts", "lease.pdf"));
+        Write(Path.Combine("contracts", "lease.pdf"), GuideInputs.Lease());
         var scan = new PdfDocument();
         var sheet = scan.AddPage(PageSize.A4);
         sheet.Graphics.DrawImage(PdfImage.FromFile(Asset("photo.jpg")), 0, 0, sheet.Width, sheet.Height);
@@ -208,7 +201,7 @@ public static class GuideTests
         bill.Render().Save(Path.Combine(folder, "bill.pdf"));
 
         // A form as many are published: anyone opens it, it permits filling in, and only the publisher can change it.
-        var locked = PdfDocument.Open(Asset("form.pdf"));
+        var locked = PdfDocument.Open(GuideInputs.Form().ToArray());
         locked.Security.Encrypt("", "the-publisher", PdfPermissions.Print | PdfPermissions.FillForms);
         locked.Save(Path.Combine(folder, "locked-form.pdf"));
     }
@@ -226,11 +219,14 @@ public static class GuideTests
 
         var doc = new Document { Title = "SecretTitle", Author = "SecretAuthor" };
         doc.AddSection().AddHeading("SecretPage");
-        doc.AddSection().AddHeading("Second page");
-        doc.Sections[1].AddParagraph().AddLink("A link", "https://www.nuxpdf.com");
+        var kept = doc.AddSection();
+        kept.AddHeading("Application for a berth");
+        kept.AddParagraph("I would like to rent a berth for a sailing boat of eight metres, from April to October 2027. The boat has a motor of 6 horsepower and is insured.");
+        kept.AddParagraph("I sail with two friends, mostly at weekends. A berth near the ramp would help us, because one of us uses a wheelchair.");
+        kept.AddParagraph("Pictures of the boat: ").AddLink("www.example.com/boat", "https://www.example.com/boat");
         var pdf = PdfDocument.Open(doc.Render().ToArray());
-        var form = PdfDocument.Open(Asset("form.pdf"));
-        form.Form!["name"].SetValue("Shown");
+        var form = PdfDocument.Open(GuideInputs.Form().ToArray());
+        form.Form!["name"].SetValue("Eva Lindgren");
         pdf.ImportPages(form);
         pdf.Trailer.GetDict("Info")!["Company"] = PdfString.FromText("SecretCompany");
 
@@ -312,6 +308,13 @@ public static class GuideTests
             });
             kids.Add(widget);
             page.Dictionary["Annots"] = new PdfArray(new PdfObject[] { widget });
+            using var g = page.CreateGraphics();
+            PdfFont bold = new(PdfFontFamily.Arimo.Bold, 20), regular = new(PdfFontFamily.Arimo.Regular, 11);
+            g.DrawString(kids.Count == 1 ? "Delivery note" : "Packing list", bold, PdfColor.FromHex("#0B3C5D"), 40, 34);
+            g.DrawString(kids.Count == 1 ? "Reference" : "Reference, as on the delivery note", regular, PdfColor.Black, 40, kids.Count == 1 ? 66 : 62);
+            g.DrawRectangle(new PdfPen(PdfColor.Gray, 0.75), null, place.X, place.Y, place.Width, place.Height);
+            string[] goods = kids.Count == 1 ? ["To: Quillworth Boats, 7 High Street, Springfield", "By our own van, on 12 March 2027, before noon", "Received by:"] : ["Box 1: twelve lamps", "Box 2: posts and screws", "On a reel: 180 m of cable"];
+            for (int i = 0; i < goods.Length; i++) g.DrawString(goods[i], regular, PdfColor.Black, 40, 130 + i * 22);
         }
         made.Catalog["AcroForm"] = new PdfRef(new PdfDictionary { ["Fields"] = new PdfArray(new PdfObject[] { field }), ["DA"] = FlattenForms.Operators("/Helv 10 Tf 0 g"),
             ["DR"] = FlattenForms.One("Font", FlattenForms.One("Helv", new PdfDictionary { ["Type"] = new PdfName("Font"), ["Subtype"] = new PdfName("Type1"), ["BaseFont"] = new PdfName("Helvetica"), ["Encoding"] = new PdfName("WinAnsiEncoding") })) });
@@ -322,13 +325,21 @@ public static class GuideTests
     {
         static PdfString Text(string text) => PdfString.FromText(text);
         var made = new PdfDocument();
-        var page = made.AddPage();
+        var page = made.AddPage(PageSize.Letter);
+        PdfFont bold = new(PdfFontFamily.Arimo.Bold, 20), regular = new(PdfFontFamily.Arimo.Regular, 10);
+        page.Graphics.DrawString("Order a rain jacket", bold, PdfColor.FromHex("#0B3C5D"), 72, 60);
+        foreach (var (caption, y) in new[] { ("Country", 88), ("Size", 128), ("Postcode", 178) })
+        {
+            page.Graphics.DrawString(caption, regular, PdfColor.Black, 72, y);
+            page.Graphics.DrawRectangle(new PdfPen(PdfColor.Gray, 0.75), null, 72, y + 4, 200, caption == "Size" ? 30 : 20);
+        }
+        page.Graphics.DrawString("We send it within three days. The jacket costs 48.00 with the postage.", regular, PdfColor.Black, 72, 240);
         PdfRef Field(string name, string type, int flags, double top)
         {
             var field = new PdfDictionary
             {
                 ["Type"] = new PdfName("Annot"), ["Subtype"] = new PdfName("Widget"), ["P"] = page.Ref, ["F"] = new PdfNumber(4),
-                ["Rect"] = new PdfArray(72, top - 20, 272, top), ["FT"] = new PdfName(type), ["T"] = Text(name), ["Ff"] = new PdfNumber(flags),
+                ["Rect"] = new PdfArray(72, top - (name == "size" ? 30 : 20), 272, top), ["FT"] = new PdfName(type), ["T"] = Text(name), ["Ff"] = new PdfNumber(flags),
             };
             return new PdfRef(field);
         }
@@ -337,7 +348,7 @@ public static class GuideTests
         var size = Field("size", "Ch", 0, 660);
         ((PdfDictionary)size.Value)["Opt"] = new PdfArray(new PdfObject[] { Text("Small"), Text("Large") });
         // The greatest length stands on the group that the field is in.
-        var postcode = Field("postcode", "Tx", 0, 620);
+        var postcode = Field("postcode", "Tx", 0, 610);
         var address = new PdfRef(new PdfDictionary { ["T"] = Text("address"), ["MaxLen"] = new PdfNumber(5), ["Kids"] = new PdfArray(new PdfObject[] { postcode }) });
         ((PdfDictionary)postcode.Value)["Parent"] = address;
         page.Dictionary["Annots"] = new PdfArray(new PdfObject[] { country, size, postcode });
@@ -355,7 +366,7 @@ public static class GuideTests
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         };
         Prepare(folder);
-        var run = new Run(folder, new(), new());
+        var run = new Run(folder, new(), new(), new(StringComparer.Ordinal));
         string before = Directory.GetCurrentDirectory();
         var console = Console.Out;
         // The samples do not go online: the time stamp server is one of the tests, and it sees what a real one would.
@@ -367,6 +378,7 @@ public static class GuideTests
         try
         {
             Directory.SetCurrentDirectory(folder);
+            GuideExamples.TakeWritten(folder); // the files the samples read are not what they make
             foreach (var method in SampleMethods())
             {
                 using var printed = new StringWriter();
@@ -379,6 +391,7 @@ public static class GuideTests
                 catch (TargetInvocationException e) { run.Failed[method.Name] = e.InnerException ?? e; }
                 catch (Exception e) when (typeof(Task).IsAssignableFrom(method.ReturnType)) { run.Failed[method.Name] = e; }
                 run.Printed[method.Name] = printed.ToString().ReplaceLineEndings("\n");
+                if (GuideExamples.TakeWritten(folder) is { Count: > 0 } made) run.Made[method.Name] = made;
             }
             // The one that checks a file is asked about one more: a second person of the same company signed, whose box can cover the text.
             File.WriteAllBytes("received-signed.pdf", new NuxPdf.Signing.PdfSigner(SignedFiles.Ben) { Box = new(0, new(0, 0, 300, 300)) }.Sign(SignedFiles.ByAnna()));
@@ -386,6 +399,8 @@ public static class GuideTests
             Console.SetOut(again);
             SampleMethods().Single(method => method.Name == "CheckASignedFile").Invoke(null, null);
             run.Printed["CheckASignedFile, signed by two"] = again.ToString().ReplaceLineEndings("\n");
+            Directory.SetCurrentDirectory(Path.Combine(folder, "corners"));
+            PageOnPageSamples.APageOnAPage();
         }
         finally
         {
@@ -534,7 +549,7 @@ public static class GuideTests
             True(!tags.Contains("alert") && tags.Contains("P[\"Our plan of the site: plan\"]"), tags);
             Equal(1, pdf.Pages.Single().Dictionary.GetArray("Annots")!.Count, "links");
         },
-        ["MarkdownWithSigns"] = run => Equal("Document[L[LI[Lbl[\"•\"] LBody[P[\"✓ The invoice is paid\"]]] LI[Lbl[\"•\"] LBody[P[\"⚠ The address is new → ask the customer\"]]]]]",
+        ["MarkdownWithSigns"] = run => Equal("Document[H1[\"Order 1042\"] L[LI[Lbl[\"•\"] LBody[P[\"✓ The invoice is paid\"]]] LI[Lbl[\"•\"] LBody[P[\"⚠ The address is new → ask the customer\"]]] LI[Lbl[\"•\"] LBody[P[\"✓ The parts are in the shop\"]]] LI[Lbl[\"•\"] LBody[P[\"✓ The van is free on Friday\"]]]]]",
             TagTree.Of(run.Open("checked.pdf")), "the tags"),
         ["MarkdownWithALook"] = run =>
         {
@@ -626,8 +641,8 @@ public static class GuideTests
         {
             var texts = run.Open("references.pdf").Pages.Select(PageContent.Of).SelectMany(page => page.Texts).ToList();
             Equal(240, texts.Count, "a number and a text for each entry");
-            foreach (var text in texts.Where(t => t.Value.StartsWith("Entry"))) Close(72 + 26, text.X, 0.01, "the text of every entry starts at the indent");
-            foreach (var number in texts.Where(t => t.Value.EndsWith('.') && !t.Value.StartsWith("Entry"))) Close(72 + 26 - 4.4, number.Right, 0.01, "every number ends a gap before it");
+            foreach (var text in texts.Where(t => t.Value.StartsWith("Harbour"))) Close(72 + 26, text.X, 0.01, "the text of every entry starts at the indent");
+            foreach (var number in texts.Where(t => t.Value.EndsWith('.') && !t.Value.StartsWith("Harbour"))) Close(72 + 26 - 4.4, number.Right, 0.01, "every number ends a gap before it");
         },
         ["Footnotes"] = run =>
         {
@@ -650,7 +665,7 @@ public static class GuideTests
             var lines = page.Lines.OrderBy(line => line.Y1).ThenBy(line => line.X1).ToList();
             Equal(3, lines.Count, "lines to write on");
             // The first starts where "Name: " ends and ends at the stop, 300 points from the left margin of 72.
-            Close(page.Texts.Single().Right, lines[0].X1, 0.01, "where the line after the name starts");
+            Close(page.Texts.Single(text => text.Value.StartsWith("Name")).Right, lines[0].X1, 0.01, "where the line after the name starts");
             Close(72 + 300, lines[0].X2, 0.01, "where the line after the name ends");
             // The two beneath it: from the margin to 200 points, a gap of 40, and on to the right margin.
             Close(lines[1].Y1, lines[2].Y1, 0.0001, "the two lines side by side are level");
@@ -663,14 +678,14 @@ public static class GuideTests
             var lines = TextStarts(page).GroupBy(start => Math.Round(start.Y, 1)).OrderBy(line => line.Key)
                 .Select(line => line.OrderBy(start => start.X).ToList()).ToList();
             // A heading, two paragraphs of two lines in the style Body, a note of two lines, a heading and one line.
-            Equal(9, lines.Count, "lines of text");
+            Equal(13, lines.Count, "lines of text, four of them in the last part");
             double lineHeight = new PdfFont(PdfFontFamily.Arimo.Regular, 10).LineHeight;
 
             // Both headings are in the style Heading1, which the sample made 18 points and blue.
             Equal("18, 18", string.Join(", ", new[] { lines[0][0].Size, lines[7][0].Size }), "the size of the headings");
-            Equal(2, Regex.Matches(ContentOf(page), @"0 0\.2745 0\.549 rg BT /\S+ 18 Tf").Count, "headings in the colour of their style");
+            Equal(3, Regex.Matches(ContentOf(page), @"0 0\.2745 0\.549 rg BT /\S+ 18 Tf").Count, "headings in the colour of their style");
             // All other text is 10 points, from the style Normal.
-            True(lines.Where((_, index) => index is not (0 or 7)).All(line => line.All(start => start.Size == 10)), "the text beneath the headings is 10 points");
+            True(lines.Where((_, index) => index is not (0 or 7 or 9)).All(line => line.All(start => start.Size == 10)), "the text beneath the headings is 10 points");
 
             // Body: justified, the first line indented by 18 points, and no space after the paragraph.
             Close(72 + 18, lines[1][0].X, 0.01, "where the first Body paragraph starts");
@@ -721,7 +736,7 @@ public static class GuideTests
         ["TableFromObjects"] = run =>
         {
             var texts = PageContent.OfAll(run.Bytes("order-lines.pdf")).Single().Texts;
-            Equal("Item|Description|Quantity|Price|Delivery|Amount|BN-120|Park bench, oak|4|389.50|9 Mar 2027|1,558.00|PL-004|Hedge plants, |hornbeam|250|1.35|337.50|Total|254|1,895.50",
+            Equal("Order 2027-118|Item|Description|Quantity|Price|Delivery|Amount|BN-120|Park bench, oak|4|389.50|9 Mar 2027|1,558.00|PL-004|Hedge plants, |hornbeam|250|1.35|337.50|Total|254|1,895.50",
                 string.Join("|", texts.Select(text => text.Value)), "the texts, with an empty cell where the date is null");
             // The amounts end at the right margin of A4, 523.28, less the padding of 4. "Total" is at the left of the table.
             foreach (var text in texts.Where(text => text.Value is "Amount" or "1,558.00" or "337.50" or "1,895.50")) Close(519.28, text.Right, 0.01, text.Value);
@@ -731,8 +746,8 @@ public static class GuideTests
         {
             var pdf = run.Open("deals.pdf");
             var page = PageContent.Of(pdf.Pages.Single());
-            Equal("Customer|E-mail|Revenue|Margin|North|Fairhaven Boats|Second year|office@fairhaven.example|18,200|4,100|Tidewater Tours|9,400|-350|Total North|27,600|3,750|" +
-                "South|Hillside Farm|info@hillside.example|12,750|2,980|Total South|12,750|2,980", string.Join("|", page.Texts.Select(text => text.Value)));
+            Equal("Deals by region|Customer|E-mail|Revenue|Margin|North|Quillworth Boats|Second year|office@quillworth.example|18,200|4,100|Pebblecove Tours|9,400|-350|Total North|27,600|3,750|" +
+                "South|Larkmoor Farm|info@larkmoor.example|12,750|2,980|Total South|12,750|2,980", string.Join("|", page.Texts.Select(text => text.Value)));
             Equal("-350", string.Join(", ", page.Texts.Where(text => text.Color.R > 0.6).Select(text => text.Value)), "in red");
             Equal(8.0, page.Texts.Single(text => text.Value == "Second year").Size, "the smaller line");
             // The links are underlined.
@@ -742,22 +757,25 @@ public static class GuideTests
         ["TableBordersAndColors"] = run =>
         {
             var lines = PageContent.OfAll(run.Bytes("table-styled.pdf")).Single().Lines;
-            Equal("0.5, 0.5, 0.5, 0.5, 1, 1", string.Join(", ", lines.Select(line => line.Width.ToString(CultureInfo.InvariantCulture))), "thin lines beneath two rows of two cells, and one above the total");
+            Equal("0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 1, 1", string.Join(", ", lines.Select(line => line.Width.ToString(CultureInfo.InvariantCulture))), "thin lines beneath four rows of two cells, and one above the total");
         },
         ["TableSpans"] = run =>
         {
-            // In the order they are drawn: Monday, Morning, Algebra, Room 12, Biology, Lab 3.
-            var starts = TextStarts(run.Open("table-spans.pdf").Pages.Single());
-            Equal(6, starts.Count, "six cells have text");
-            Close(306, starts[0].X + WidthOf("Monday") / 2, 1.5, "Monday is centered across the three columns");
-            Close((starts[2].Y + starts[4].Y) / 2, starts[1].Y, 0.05, "Morning is in the middle of the two rows it covers");
-            True(starts[1].X < starts[2].X && Math.Abs(starts[2].X - starts[4].X) < 0.01, "Biology is under Algebra, not under Morning");
+            var page = PageContent.OfAll(run.Bytes("table-spans.pdf")).Single();
+            PageContent.Text Of(string text, int which = 0) => page.Texts.Where(found => found.Value == text).ElementAt(which);
+            var title = Of("Week of 11 January 2027");
+            Close(306, (title.X + title.Right) / 2, 0.05, "the title is centered across the four columns");
+            Close((Of("English, room 4").Y + Of("Music, hall").Y) / 2, Of("Morning").Y, 0.05, "Morning is in the middle of the two rows it covers");
+            Close(Of("Monday").X, Of("Biology, lab 3").X, 0.01, "Biology is under Monday, not under Morning");
+            var project = page.Fills.Single(fill => Math.Abs(fill.Color.G - 0xF1 / 255.0) < 0.002).Area;
+            Close(540, project.Right, 0.6, "the project days reach to the right margin");
+            Close(Of("Tuesday").X, Of("Project days in the workshop").X, 0.01, "and begin on Tuesday");
         },
         ["TableCellContent"] = run =>
         {
             var pdf = run.Open("table-cells.pdf");
             Equal(1, pdf.Pages.Count);
-            Equal(1, Count(pdf.Pages[0], "XObject"), "the logo");
+            Equal(1, Count(pdf.Pages[0], "XObject"), "the photo");
         },
         ["SideBySide"] = run =>
         {
@@ -775,7 +793,7 @@ public static class GuideTests
             True(band.Round && band.Area.Width == 468, "the band has round corners and the whole width");
             Equal((PdfColor.FromHex("#12355B"), PdfColor.FromHex("#1F7A8C")), (band.From, band.To), "its colors");
             Equal(2, page.Fills.Count(fill => fill.Round), "cells of the header row that are cut off at the corners");
-            Equal(2, page.Shapes.Count, "badges");
+            Equal(5, page.Shapes.Count, "badges");
             foreach (var badge in page.Shapes) Near(badge.Area.Height / 2, badge.Points[0].X - badge.Area.X, "the ends are half circles");
         },
         ["LongTable"] = run => True(run.Open("long-table.pdf").Pages.Count > 3, "200 rows take several pages"),
@@ -787,7 +805,7 @@ public static class GuideTests
             Equal(26 + 28 + 10 + 3 * 2, rows.Sum(page => page.Count - 3), "rows beneath the three texts of the header rows");
             foreach (var page in rows)
             {
-                Equal("Orders by region, Order, Amount", string.Join(", ", page.Take(3)), "both header rows are on every page");
+                Equal("Orders by region, Customer, Amount", string.Join(", ", page.Take(3)), "both header rows are on every page");
                 True(!page[3].StartsWith("Total"), $"{page[3]} is the first row of a page");
                 True(page[^1].Contains(' '), $"{page[^1]}, the name of a group, is the last row of a page");
             }
@@ -795,24 +813,25 @@ public static class GuideTests
         ["TableRowHeight"] = run =>
         {
             string content = ContentOf(run.Open("sign-in.pdf").Pages.Single());
-            // The lines of each cell are a rectangle. The table starts at the top margin, 72 points down, and
-            // each of its 21 rows is 24 points beneath the one before, also the one whose text does not fit.
+            // The lines of each cell are a rectangle. Beneath the header row, each of the 21 rows is 24 points
+            // beneath the one before, also the one whose text does not fit.
             var cells = Regex.Matches(content, @"([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+) re S");
-            Equal(21 * 3, cells.Count, "cells that have their lines");
+            Equal(22 * 3, cells.Count, "cells that have their lines");
+            double top = Number(cells[0].Groups[2]) + Number(cells[0].Groups[4]);
             for (int row = 0; row < 21; row++)
             {
-                Close(72 + row * 24, Number(cells[row * 3].Groups[2]), 0.01, $"the top of row {row + 1}");
-                Close(24, Number(cells[row * 3].Groups[4]), 0.01, $"the height of row {row + 1}");
+                Close(top + row * 24, Number(cells[row * 3 + 3].Groups[2]), 0.01, $"the top of row {row + 1}");
+                Close(24, Number(cells[row * 3 + 3].Groups[4]), 0.01, $"the height of row {row + 1}");
             }
-            Close(72 + 504, Number(cells[^1].Groups[2]) + Number(cells[^1].Groups[4]), 0.01, "where the 21 rows end");
+            Close(top + 504, Number(cells[^1].Groups[2]) + Number(cells[^1].Groups[4]), 0.01, "where the 21 rows end");
             // The text of two lines is in the second cell of the third row: 30 points from the left margin, and
             // as wide as the 30 and the 150 points of the other columns leave. It is cut off at that cell.
             var clip = Regex.Matches(content, @"(?m)^q\n([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+) re W n$").Single();
             Close(72 + 30, Number(clip.Groups[1]), 0.01, "the left side of the cell the text is cut off at");
-            Close(72 + 2 * 24, Number(clip.Groups[2]), 0.01, "its top");
+            Close(top + 2 * 24, Number(clip.Groups[2]), 0.01, "its top");
             Close(468 - 30 - 150, Number(clip.Groups[3]), 0.01, "its width");
             Close(24, Number(clip.Groups[4]), 0.01, "its height");
-            Equal("Row 3 (header rows counted) of a table in the text of a section on page 1, the row that begins \"3 Ada Lovelace Analytical Engi...\", " +
+            Equal("Row 4 (header rows counted) of a table in the text of a section on page 1, the row that begins \"3 Eva Lindgren Friends of the...\", " +
                 "has an exact height of 24 points and the content in column 2 is taller, so it was cut off at the bottom edge of its cell: " +
                 "a row height of 33.3 points shows all of it.\n", run.Printed["TableRowHeight"]);
         },
@@ -821,7 +840,7 @@ public static class GuideTests
             var page = run.Open("a4-landscape.pdf").Pages.Single();
             Near(PageSize.A4.Height, page.Width, "width");
             Near(PageSize.A4.Width, page.Height, "height");
-            var text = TextStarts(page).Single();
+            var text = TextStarts(page)[0];
             Close(PdfUnit.Mm(20), text.X, 0.01, "the left margin");
             True(text.Y > PdfUnit.Mm(20) && text.Y < PdfUnit.Mm(20) + 12, "the first line is just beneath the top margin");
         },
@@ -830,8 +849,8 @@ public static class GuideTests
         {
             var pages = run.Open("quotation.pdf").Pages.Select(page => string.Concat(PageContent.Of(page).Texts.Select(text => text.Value))).ToList();
             Equal(2, pages.Count);
-            Assert.StartsWith("Northwind Traders12 Harbor Street, PortlandPage 1 of 2Item 1 of", pages[0]);
-            Assert.StartsWith("Northwind Traders, quotation 2027-0113", pages[1]);
+            Assert.StartsWith("Tillerby Traders12 Harbour Road, SpringfieldPage 1 of 2Cabin 1: new", pages[0]);
+            Assert.StartsWith("Tillerby Traders, quotation 2027-0113", pages[1]);
             Assert.EndsWith("after delivery.Page 2 of 2", pages[1]);
             Assert.DoesNotContain("Terms", pages[0]);
         },
@@ -856,7 +875,7 @@ public static class GuideTests
             var pages = pdf.Pages.Select(page => string.Concat(PageContent.Of(page).Texts.Select(text => text.Value))).ToList();
             Equal(3, pages.Count);
             Assert.Contains("Page i", pages[0]);
-            Assert.Matches(@"Results[ .]*1Appendix A: Measurements[ .]*A-1", pages[0]);
+            Assert.Matches(@"Results[ .]*1Clear water[ .]*1After rain[ .]*1Next year[ .]*1Appendix A: Measurements[ .]*A-1", pages[0]);
             Assert.Contains("Page 1", pages[1]);
             Assert.Contains("Page A-1", pages[2]);
             Assert.Contains("This is page 3 of 3 in the file.", pages[2]);
@@ -964,10 +983,10 @@ public static class GuideTests
         {
             Equal("", run.Printed["BarcodesInATable"], "warnings;");
             var codes = WhiteSquares(run.Open("stock.pdf").Pages.Single());
-            Equal(4, codes.Count, "two codes in each row");
+            Equal(12, codes.Count, "two codes in each row");
             Close(113 * 3 * 72 / 203.0, codes[0].Width, 0.01, "a barcode has its usual width in its column");
             Close(29 * 1.92, codes[1].Width, 0.01, "a QR code has its usual width too");
-            Equal("9521234000013|SHELF:A-07|9521234000020|SHELF:C-12", TextsOfCodes(run, "stock.pdf", [.. codes]));
+            Equal("9521234000013|SHELF:A-07|9521234000020|SHELF:C-12|9521234000037|SHELF:A-02|9521234000044|SHELF:D-01|9521234000051|SHELF:B-05|9521234000068|SHELF:B-11", TextsOfCodes(run, "stock.pdf", [.. codes]));
         },
         ["ALabelForAPallet"] = run =>
         {
@@ -1042,7 +1061,7 @@ public static class GuideTests
         {
             Equal("", run.Printed["AChartInEachRow"], "warnings;");
             var bars = PageContent.Of(run.Open("products-with-charts.pdf").Pages.Single()).Fills.Where(fill => fill.Color.B > 0.7 && fill.Color.R < 0.2).ToList();
-            Equal(18, bars.Count);
+            Equal(6 * 7, bars.Count);
             True(Math.Abs(bars[11].Area.Height / bars[0].Area.Height - 134.0 / 42) < 0.02, "a bar of one row can be compared with that of another");
         },
         ["ChartsInBlackAndWhite"] = run =>
@@ -1103,7 +1122,7 @@ public static class GuideTests
             var pdf = run.Open("drawing.pdf");
             Equal(1, pdf.Pages.Count);
             Equal("Drawing", pdf.Info.Title);
-            Equal(1, Count(pdf.Pages[0], "XObject"), "the logo");
+            Equal(1, Count(pdf.Pages[0], "XObject"), "the photo");
         },
         ["MeasureAndPlaceText"] = run =>
         {
@@ -1150,14 +1169,14 @@ public static class GuideTests
             Equal("Application", pdf.Info.Title);
             True(pdf.Info.Author is null && pdf.Form is not { Fields.Count: > 0 }, "no author and no field");
             Equal(1, Annotations(pdf.Pages[0]), "the link stays, and nothing else");
-            if (IndependentReader.Name is not null) Assert.Contains("Shown", IndependentReader.TextOf(run.Bytes("to-pass-on.pdf")));
+            if (IndependentReader.Name is not null) Assert.Contains("Eva Lindgren", IndependentReader.TextOf(run.Bytes("to-pass-on.pdf")));
         },
         ["OpenChangeAndMerge"] = run =>
         {
             // a.pdf without its first page, and the two pages of b.pdf.
             Pages(run, "draft-and-b.pdf", 4);
             string first = IndependentReader.Name is null ? "" : IndependentReader.TextOf(run.Bytes("draft-and-b.pdf"), page: 1);
-            True(IndependentReader.Name is null || first.Contains("DRAFT") && first.Contains("A, page 2"), "the stamp is on what was the second page: " + first);
+            True(IndependentReader.Name is null || first.Contains("DRAFT") && first.Contains("Harbour report, page 2"), "the stamp is on what was the second page: " + first);
         },
         ["MergeWithAttachedFiles"] = run =>
         {
@@ -1170,8 +1189,8 @@ public static class GuideTests
         ["ABookmarkForEachFile"] = run =>
         {
             var pdf = run.Open("merged-with-bookmarks.pdf");
-            Equal(2 + 3, pdf.Pages.Count, "the two pages of chapters.pdf and the three of a.pdf, which has no bookmarks");
-            Equal("chapters [Chapter 1, Chapter 2], a []", string.Join(", ", pdf.Outline.Items.Select(item => $"{item.Title} [{string.Join(", ", item.Children.Select(child => child.Title))}]")));
+            Equal(2 + 3, pdf.Pages.Count, "the two pages of chapters.pdf and the three of a.pdf");
+            Equal("chapters [Chapter 1, Chapter 2], a [Harbour report 2026, Visitors and income, What comes next]", string.Join(", ", pdf.Outline.Items.Select(item => $"{item.Title} [{string.Join(", ", item.Children.Select(child => child.Title))}]")));
             True(ReferenceEquals(pdf.Pages[0], pdf.Outline.Items[0].Page) && ReferenceEquals(pdf.Pages[1], pdf.Outline.Items[0].Children[1].Page) && ReferenceEquals(pdf.Pages[2], pdf.Outline.Items[1].Page), "each leads to the copy of its page");
         },
         ["AddANewPage"] = run =>
@@ -1228,11 +1247,11 @@ public static class GuideTests
         ["APageOnAPage"] = run =>
         {
             var letter = run.Open("on-letterhead.pdf");
-            Equal(3, letter.Pages.Count, "the letterhead is not a page of the letter;");
+            Equal(2, letter.Pages.Count, "the letterhead is not a page of the letter;");
             True(letter.Catalog.GetDict("StructTreeRoot") is not null, "the page says that the letter keeps its tags");
             Pages(run, "two-to-a-sheet.pdf", 2);
             foreach (string file in new[] { "on-letterhead.pdf", "two-to-a-sheet.pdf" }) Equal(0, run.Open(file).Warnings.Count, file);
-            if (IndependentReader.Name is not null) Assert.Contains("A, page 3", IndependentReader.TextOf(run.Bytes("on-letterhead.pdf"), page: 3));
+            if (IndependentReader.Name is not null) Assert.Contains("How we would go about it", IndependentReader.TextOf(run.Bytes("on-letterhead.pdf"), page: 2));
         },
         // The sample checks what it makes itself, and throws when something is not as it says.
         ["TestYourPdf"] = _ => { },
@@ -1256,10 +1275,10 @@ public static class GuideTests
             var page = run.Open("attendance.pdf").Pages.Single();
             Close(PageSize.A4.Height, page.Width, 0.01, "A4 across");
             var lines = PageContent.Of(page).Texts.GroupBy(text => Math.Round(text.Y, 1)).OrderBy(line => line.Key).ToList();
-            Equal(3, lines.Count, "the lines of the certificate: the long name takes one;");
+            Equal(5, lines.Count, "the lines of the certificate: the long name takes one;");
             foreach (var line in lines) Close(page.Width / 2, (line.Min(text => text.X) + line.Max(text => text.ShownRight)) / 2, 1, "the middle of a line");
-            True(lines[1].Max(text => text.ShownRight) - lines[1].Min(text => text.X) > 0.97 * (page.Width - PdfUnit.Mm(40)), "the name is as wide as the room between the margins");
-            True(lines[0].Key > page.Height * 0.4 && lines[2].Key < page.Height * 0.6, "the three lines are in the middle of the page");
+            True((lines[1].Max(text => text.ShownRight) - lines[1].Min(text => text.X)) / (page.Width - PdfUnit.Mm(40)) is > 0.93 and < 0.97, "the name is nearly as wide as the frame");
+            Close(page.Height / 2, (lines[0].Key + lines[4].Key) / 2, 20, "the lines are in the middle of the page");
         },
         ["StampEveryPage"] = run =>
         {
@@ -1323,7 +1342,7 @@ public static class GuideTests
         ["FieldsInATable"] = run =>
         {
             var form = run.Open("questions.pdf").Form!;
-            Equal(6, form.Fields.Count);
+            Equal(16, form.Fields.Count);
             Equal("yes, no", string.Join(", ", form["swim.answer"].States));
             Equal(40, form["drive.remark"].MaxLength);
             Equal("Can you swim? Yes, Can you swim? No", string.Join(", ", form["swim.answer"].Dictionary.GetArray("Kids")!.Items.Select(kid => ((PdfDictionary)kid.Resolve()).GetText("TU"))));
@@ -1348,7 +1367,7 @@ public static class GuideTests
         ["FillInAForm"] = run =>
         {
             var form = run.Open("filled.pdf").Form!;
-            Equal("Ada Lovelace", form["name"].Value);
+            Equal("Rosa Winter", form["name"].Value);
             True(form["agree"].IsChecked, "the box is checked");
             Equal("blue", form["color"].Value);
         },
@@ -1361,7 +1380,7 @@ public static class GuideTests
                 var filled = run.Open("filled-locked.pdf", password);
                 Equal(password.Length > 0, filled.Security.HasOwnerAccess, "the owner's rights with the publisher's password only");
                 Equal(PdfPermissions.Print | PdfPermissions.FillForms, filled.Security.Permissions, "the publisher's permissions");
-                Equal("Ada Lovelace", filled.Form!["name"].Value);
+                Equal("Rosa Winter", filled.Form!["name"].Value);
                 True(filled.Form["agree"].IsChecked, "the box is checked");
             }
         },
@@ -1390,8 +1409,8 @@ public static class GuideTests
             Equal("", run.Printed["CheckForCutValues"]);
             var flattened = run.Open("flattened.pdf");
             True(flattened.Form is not { Fields.Count: > 0 }, "the shorter value shows in full, so the form is flattened");
-            Assert.Contains("Ada Lovelace", IndependentReader.TextOf(flattened.ToArray()));
-            Assert.DoesNotContain("Countess", IndependentReader.TextOf(flattened.ToArray()));
+            Assert.Contains("Rosa Winter", IndependentReader.TextOf(flattened.ToArray()));
+            Assert.DoesNotContain("Lighthouse", IndependentReader.TextOf(flattened.ToArray()));
         },
         ["ProtectWithAPassword"] = run =>
         {
@@ -1565,7 +1584,7 @@ public static class GuideTests
         },
         ["CarriedForward"] = run =>
         {
-            foreach (var (count, total) in new[] { (0, "0.00"), (1, "10.25"), (500, "5,125.00") })
+            foreach (var (count, total) in new[] { (0, "0.00"), (1, "22.25"), (500, "23,338.25") })
             {
                 var pdf = run.Open($"statement-{count}.pdf");
                 True(count < 500 ? pdf.Pages.Count == 1 : pdf.Pages.Count > 10, $"the statement with {count} payments has {pdf.Pages.Count} pages");
@@ -1580,7 +1599,7 @@ public static class GuideTests
                     string[] last = lines[^1].Split('|');
                     Equal(page < pdf.Pages.Count - 1 ? "Carried forward" : "Total", last[0], $"the last row of page {page + 1}");
                     carried = last[1];
-                    Equal((payments * 10.25m).ToString("N2", CultureInfo.GetCultureInfo("en-US")), carried, $"the sum at the end of page {page + 1}");
+                    Equal(Enumerable.Range(1, payments).Sum(n => 10m + n % 7 * 12.25m).ToString("N2", CultureInfo.GetCultureInfo("en-US")), carried, $"the sum at the end of page {page + 1}");
                 }
                 Equal(count, payments, "payments");
                 Equal(total, carried, "the total");
@@ -1594,8 +1613,9 @@ public static class GuideTests
             {
                 var lines = Lines(pdf.Pages[page]);
                 var texts = PageContent.Of(pdf.Pages[page]).Texts;
-                string last = lines.Last(line => line.StartsWith("1 March", StringComparison.Ordinal));
-                string sum = (int.Parse(last.Split('|')[1], CultureInfo.InvariantCulture) * 12.5m).ToString("N2", CultureInfo.GetCultureInfo("en-US"));
+                string last = lines.Last(line => line.Contains(" March|", StringComparison.Ordinal));
+                decimal[] amounts = [12.5m, 30, 45, 18.75m];
+                string sum = Enumerable.Range(1, int.Parse(last.Split('|')[1], CultureInfo.InvariantCulture)).Sum(number => amounts[number % 4]).ToString("N2", CultureInfo.GetCultureInfo("en-US"));
                 if (page < pdf.Pages.Count - 1)
                 {
                     Equal("Carried forward|" + sum, lines[^1]);
@@ -1743,7 +1763,7 @@ public static class GuideTests
             True(!pdf.PrintScaling, "the viewer is asked not to scale");
             True(pdf.Catalog.GetDict("StructTreeRoot") is null, "the page says that what is drawn is not tagged. When that changes, change the page.");
             var page = pdf.Pages.Single();
-            Near(PageSize.Letter.Height, page.Height, "height");
+            Near(264, page.Height, "height");
             string content = ContentOf(page);
             var text = TextStarts(page);
             Equal(5, text.Count, "three lines that are drawn, and two lines of wrapped text");
@@ -1766,7 +1786,7 @@ public static class GuideTests
             Equal(1 + 3 + 1, pdf.Pages.Count, "the cover, the three pages of a.pdf and the first of b.pdf");
             Equal("Board papers", pdf.Info.Title);
             Equal("en-US", pdf.Language);
-            Equal("Board papers, March 2027", string.Join(", ", pdf.Outline.Items.Select(item => item.Title)), "the bookmarks come along:");
+            Equal("Board papers, March 2027, Harbour report 2026, Visitors and income, What comes next, Open day on 12 June 2027", string.Join(", ", pdf.Outline.Items.Select(item => item.Title)), "the bookmarks come along:");
             True(pdf.Catalog.GetDict("StructTreeRoot") is not null, "the page says imported pages keep their tags. When that changes, change the page.");
         },
         ["APictureAndAFontOfYourOwn"] = run =>
@@ -1880,7 +1900,7 @@ public static class GuideTests
         {
             Equal("", run.Printed["FormFromAnObject"]);
             var form = run.Open("registration-17.pdf").Form!;
-            Equal("Ada Lovelace", form["name"].Value);
+            Equal("Rosa Winter", form["name"].Value);
             True(form["agree"].IsChecked, "the check box is checked");
             Equal("blue", form["color"].Value);
         },
@@ -1909,49 +1929,103 @@ public static class GuideTests
         True(wrong.Count == 0, string.Join("\n", wrong));
     }
 
+    /// <summary>
+    /// The PDFs of the samples in one ZIP file, which the website shows beside them (<see cref="GuideExamples"/>). Every run makes
+    /// it and reads it back; with the environment variable NUXPDF_EXAMPLES it is also written to the file that this names.
+    /// </summary>
+    [Fact]
+    public static void ThePdfsOfTheSamplesGoIntoOneFileForTheWebsite()
+    {
+        var run = Samples.Value;
+        True(run.Failed.Count == 0, "These samples threw: " + string.Join(", ", run.Failed.Keys));
+        byte[] zip = GuideExamples.Zip(run.Made);
+
+        using var archive = new ZipArchive(new MemoryStream(zip));
+        byte[] Read(string name)
+        {
+            using var from = archive.GetEntry(name)!.Open();
+            using var to = new MemoryStream();
+            from.CopyTo(to);
+            return to.ToArray();
+        }
+        using var list = JsonDocument.Parse(Read(GuideExamples.ListName));
+        Equal(GuideExamples.Version, list.RootElement.GetProperty("version").GetString());
+        var listed = new List<string> { GuideExamples.ListName };
+        var noted = new List<string>();
+        foreach (var sample in list.RootElement.GetProperty("samples").EnumerateObject())
+            foreach (var file in sample.Value.EnumerateArray())
+            {
+                string name = sample.Name + "/" + file.GetProperty("file").GetString();
+                listed.Add(name);
+                if (file.TryGetProperty("note", out _)) noted.Add(name);
+                byte[] pdf = Read(name);
+                Equal(Convert.ToHexStringLower(SHA256.HashData(pdf)), file.GetProperty("sha256").GetString(), name);
+                string? password = file.TryGetProperty("password", out var given) ? given.GetString() : null;
+                True(PdfDocument.Open(pdf, password ?? "").Pages.Count > 0, name + " opens as the list says");
+                // A password that the list does not name would leave a reader of the website before a closed file.
+                if (password is not null) Throws<PdfPasswordException>(() => PdfDocument.Open(pdf));
+            }
+        Equal(string.Join("\n", listed), string.Join("\n", archive.Entries.Select(entry => entry.FullName)), "the list names every file of the archive");
+
+        // Every PDF that the archive leaves out is in the list of those without a link, and that list names nothing else.
+        var made = run.Made.SelectMany(sample => sample.Value.Select(file => sample.Key + "/" + file.File)).ToList();
+        foreach (string left in GuideExamples.WithoutLink.Keys)
+            True(made.RemoveAll(name => name == left || name.StartsWith(left + "/", StringComparison.Ordinal)) > 0, left + " is in the list of samples without a link, and there is no such PDF");
+        Equal(string.Join("\n", made.Order(StringComparer.Ordinal)), string.Join("\n", listed.Skip(1).Order(StringComparer.Ordinal)), "the PDFs with a link");
+        // Those that are signed, and no others, say why a viewer does not trust them.
+        Equal("SignADocument/agreement.pdf, SignAFileThatCameIn/contract-signed.pdf, SignAboveALine/contract-with-a-line.pdf, SignInFieldsWithATimestamp/lease-1.pdf, SignInFieldsWithATimestamp/lease-2.pdf, SignWithAKeyElsewhere/agreement-signed-by-both.pdf",
+            string.Join(", ", noted.Order(StringComparer.Ordinal)));
+
+        // What a sample wrote is its own, also when it is a file that was there before or that another one writes too.
+        Equal("table.pdf", string.Join(", ", run.Made["TableBasics"].Select(made => made.File)));
+        True(!run.Made.ContainsKey("AWrongPassword"), "a sample that only reads makes no PDF");
+
+        if (Environment.GetEnvironmentVariable(GuideExamples.Variable) is { Length: > 0 } path) File.WriteAllBytes(path, zip);
+    }
+
     /// <summary>Text that a reader that is not NuxPdf must find in what the samples made.</summary>
     [Theory]
-    [InlineData("hello.pdf", null, "Hello, PDF", "Made with NuxPdf.", "Widgets 42")]
+    [InlineData("hello.pdf", null, "Hello, PDF", "Made with NuxPdf.", "Visitors this week", "Sat 340")]
     [InlineData("borders.pdf", null, "Ask us about anything that is not clear.", "Signature")]
     [InlineData("lists-and-links.pdf", 1, "which is on page 2.")]
     [InlineData("footnotes.pdf", null, "Net revenue rose to 59.8 million", "Work began in March.")]
     [InlineData("tab-stops.pdf", null, "Coffee", "3.50", "Centered on 300")]
     [InlineData("styles.pdf", null, "The ridge trail", "Return the way you came.")]
     [InlineData("heading-styles.pdf", null, "Handbook", "Visitors", "Welcome!")]
-    [InlineData("table-spans.pdf", null, "Monday", "Algebra Room 12", "Biology Lab 3")]
-    [InlineData("long-table.pdf", 2, "Order Customer")]
+    [InlineData("table-spans.pdf", null, "Week of 11 January 2027", "Algebra, room 12", "Project days in the workshop")]
+    [InlineData("long-table.pdf", 2, "Order Customer Amount")]
     // The second of these lines is beneath the edge of its cell and is not shown. It is text of the file all the same.
-    [InlineData("sign-in.pdf", null, "Ada Lovelace Analytical Engines Ltd")]
-    [InlineData("header-footer.pdf", 2, "Annual report", "Northwind Traders Page 2 of ")]
+    [InlineData("sign-in.pdf", null, "Eva Lindgren Friends of the Old Lighthouse")]
+    [InlineData("header-footer.pdf", 2, "Annual report", "Tillerby Traders Page 2 of ")]
     [InlineData("sections.pdf", 2, "Appendix", "This section is landscape")]
     [InlineData("own-font.pdf", null, "Regular and bold come from the two files.")]
     [InlineData("own-font-drawn.pdf", null, "Drawn in bold", "Drawn in italic")]
     [InlineData("embedded-font.pdf", null, "Regular and bold come from two resources.")]
-    [InlineData("labels.pdf", null, "Recipient 1 ", "Recipient 30", "Springfield, PA 16000")]
+    [InlineData("labels.pdf", null, "Ada Birch ", "Rosa Winter", "Springfield, PA 16000")]
     [InlineData("frames.pdf", null, "Office use only", "Registration", "return it by 1 March.", "Signature:")]
     [InlineData("drawing.pdf", null, "Hello", "wrapped to its width")]
-    [InlineData("merged.pdf", 4, "B, page 1")]
+    [InlineData("merged.pdf", 4, "Open day, page 1")]
     [InlineData("advising-forms.pdf", 3, "Advising form for Linus")]
-    [InlineData("pages-2-and-3.pdf", 1, "A, page 2")]
-    [InlineData("page-3.pdf", null, "A, page 3")]
-    [InlineData("rearranged.pdf", 1, "A, page 3")]
-    [InlineData("rearranged.pdf", 2, "A, page 2")]
-    [InlineData("flattened.pdf", 1, "Ada Lovelace")]
+    [InlineData("pages-2-and-3.pdf", 1, "Harbour report, page 2")]
+    [InlineData("page-3.pdf", null, "Harbour report, page 3")]
+    [InlineData("rearranged.pdf", 1, "Harbour report, page 3")]
+    [InlineData("rearranged.pdf", 2, "Harbour report, page 2")]
+    [InlineData("flattened.pdf", 1, "Rosa Winter")]
     [InlineData("accessible.pdf", null, "Enrollment report", "Engineering 412")]
-    [InlineData("report.pdf", 1, "Example Valley Residents' Association", "Staff directory Page 1 of 5", "No. Name Ext. 1 Person 1 2001")]
-    [InlineData("report.pdf", 5, "Example Valley Residents' Association", "Staff directory Page 5 of 5", "No. Name Ext.", "120 Person 120 2120")]
-    [InlineData("side-bar.pdf", 2, "PRICES", "Item Price", "Item 60 570.00")]
+    [InlineData("report.pdf", 1, "Example Valley Residents' Association", "Staff directory Page 1 of 5", "No. Name Ext. 1 Ada Abbott 2001")]
+    [InlineData("report.pdf", 5, "Example Valley Residents' Association", "Staff directory Page 5 of 5", "No. Name Ext.", "120 Tom Okafor 2120")]
+    [InlineData("side-bar.pdf", 2, "PRICES", "Item Price", "Anchor chain, 60 m 570.00")]
     [InlineData("guests.pdf", null, "Ada Winter", "Գրիգոր")]
-    [InlineData("stamped-corner.pdf", 3, "Copy for the archive", "A, page 3")]
-    [InlineData("attendance.pdf", null, "This certifies that Dr. Maximiliane Featherstonehaugh-Winterbottom took part in the course.")]
-    [InlineData("mailing-labels.pdf", null, "Recipient 1 1 Example Street Springfield", "Recipient 30 30 Example Street Springfield")]
+    [InlineData("stamped-corner.pdf", 3, "Copy for the archive", "Harbour report, page 3")]
+    [InlineData("attendance.pdf", null, "This certifies that Dr. Maximiliane Featherstonehaugh-Winterbottom took part in the course Safety on the Water on 12 June 2027.", "Eva Lindgren, head of the harbour school")]
+    [InlineData("mailing-labels.pdf", null, "To the tenants of flat 1 Mill House, 7 High Street Springfield", "To the tenants of flat 30 Mill House, 7 High Street Springfield")]
     [InlineData("pass.pdf", null, "VISITOR", "Rosa Winter", "Valid until 17:00", "Wear this pass", "hand it back when you leave.")]
     [InlineData("board-papers.pdf", 1, "Board papers, March 2027")]
-    [InlineData("board-papers.pdf", 4, "A, page 3")]
-    [InlineData("board-papers.pdf", 5, "B, page 1")]
+    [InlineData("board-papers.pdf", 4, "Harbour report, page 3")]
+    [InlineData("board-papers.pdf", 5, "Open day, page 1")]
     [InlineData("welcome.pdf", null, "Welcome", "Regular and bold are your font.", "Member number EV-0042")]
     // Money and dates by British rules, 45 x 720.00 + 1,310.45 and 20% of it, and the long description whole.
-    [InlineData("invoice-2027-014.pdf", 1, "Northwind Traders 12 Harbour Road Springfield", "Date: 5 March 2027 Please pay by 4 April 2027", "Description Quantity Unit price Amount Workshop, day 1 1.5 £480.00 £720.00", "Invoice 2027-014 Page 1 of 2")]
+    [InlineData("invoice-2027-014.pdf", 1, "Tillerby Traders 12 Harbour Road Springfield", "Date: 5 March 2027 Please pay by 4 April 2027", "Description Quantity Unit price Amount Workshop, day 1 1.5 £480.00 £720.00", "Invoice 2027-014 Page 1 of 2")]
     [InlineData("invoice-2027-014.pdf", 2, "Description Quantity Unit price Amount", "£1,310.45", "seat reservations", "Net £33,710.45", "VAT 20% £6,742.09", "Total £40,452.54", "Invoice 2027-014 Page 2 of 2")]
     [InlineData("invoice-2027-015.pdf", 1, "Ada Winter Date: 5 March 2027 Due on receipt", "Nothing to invoice", "Total £0.00", "Page 1 of 1")]
     [InlineData("clean.pdf", null, "Repair order", "Jules Fairhaven", "Brakes", "1.5 £42.00 £63.00", "Total £126.00", "Page 1 of 1")]
@@ -1975,7 +2049,7 @@ public static class GuideTests
         for (int page = 1; page <= 3; page++)
         {
             string text = IndependentReader.TextOf(Samples.Value.Bytes("stamped.pdf"), page: page);
-            Assert.Contains($"A, page {page}", text);
+            Assert.Contains($"Harbour report, page {page}", text);
             Assert.Contains("DRAFT", string.Concat(text.Where(c => !char.IsWhiteSpace(c))));
         }
     }
@@ -1995,7 +2069,7 @@ public static class GuideTests
     [Fact]
     public static void APagePlacedOnAPageIsDrawnUprightAndCropped()
     {
-        var sheets = IndependentReader.RenderAll(Samples.Value.Bytes("two-to-a-sheet.pdf"));
+        var sheets = IndependentReader.RenderAll(Samples.Value.Bytes(Path.Combine("corners", "two-to-a-sheet.pdf")));
         Equal(2, sheets.Count);
         for (int i = 0; i < 4; i++)
         {
@@ -2005,7 +2079,7 @@ public static class GuideTests
             Shown(sheets[i / 2], (PageSize.A4.Width - across * scale) / 2, i % 2 * half + (half - down * scale) / 2, across * scale, down * scale, 40 * scale, $"slide {i + 1}");
         }
         // The letterhead is turned by 90 degrees: 200 by 300 points, and is drawn as high as the page, 792 points, in the middle.
-        foreach (var page in IndependentReader.RenderAll(Samples.Value.Bytes("on-letterhead.pdf"))) Shown(page, 42, 0, 528, 792, 40 * 2.64, "the letterhead");
+        foreach (var page in IndependentReader.RenderAll(Samples.Value.Bytes(Path.Combine("corners", "on-letterhead.pdf")))) Shown(page, 42, 0, 528, 792, 40 * 2.64, "the letterhead");
 
         static void Shown(RenderedPage page, double x, double y, double width, double height, double corner, string what)
         {

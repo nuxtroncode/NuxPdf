@@ -129,7 +129,7 @@ Wrapped first, then made smaller, and shortened only when the smallest size you 
 using NuxPdf;
 
 var pdf = new PdfDocument();
-var g = pdf.AddPage(PageSize.Letter).Graphics;
+var g = pdf.AddPage(new PageSize(294, 288)).Graphics;
 // Text is measured by drawing it on a page that is never saved.
 var trial = new PdfDocument().AddPage(PageSize.Letter).Graphics;
 
@@ -179,7 +179,7 @@ A width is always needed: there is no `DrawPage(page, x, y)`.
 using NuxPdf;
 
 // A letterhead under every page of a letter.
-var letter = PdfDocument.Open("a.pdf");
+var letter = PdfDocument.Open("our-letter.pdf");
 var paper = PdfDocument.Open("letterhead.pdf").Pages[0];
 foreach (var page in letter.Pages)
 {

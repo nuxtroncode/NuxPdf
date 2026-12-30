@@ -6,7 +6,7 @@ public static class PageOnPageSamples
     {
         #region Sample: APageOnAPage
         // A letterhead under every page of a letter.
-        var letter = PdfDocument.Open("a.pdf");
+        var letter = PdfDocument.Open("our-letter.pdf");
         var paper = PdfDocument.Open("letterhead.pdf").Pages[0];
         foreach (var page in letter.Pages)
         {

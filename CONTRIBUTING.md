@@ -126,6 +126,11 @@ Getting started in place of the page of that name here.
   stops doing what its comments say: where a sample promises a position or a size, the check
   measures it. Numbers in the prose of a page are not tested, so check them against the code when
   you write them.
+- **The website shows the PDF beside its sample.** The tests put every PDF that a sample saves into one ZIP file
+  with a list. With the environment variable `NUXPDF_EXAMPLES` set to the path of a file, they write it there. So a sample
+  should make something worth looking at: by good data, a logo or a photo, a smaller paper, and not by more code. Names of companies and people
+  are made up. The password of a protected PDF goes into `GuideExamples`, and so does a sample whose PDF shows nothing, with the reason:
+  it has no link.
 - **A page needs** `title`, `description` (160 characters at most) and a whole-number `order` of
   its own at the top, then one `# ` heading that repeats the title. Its file name is lower-case
   letters, digits and hyphens. Use plain Markdown: no images and no HTML, which the website does not

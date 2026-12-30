@@ -36,7 +36,8 @@ public static class AssistantSamples
         var head = table.AddHeaderRow("No.", "Name", "Ext.");    // shown again at the top of every page
         head.Background = accent;
         head.TextStyle = new TextStyle { Bold = true, Color = PdfColor.White };
-        for (int i = 1; i <= 120; i++) table.AddRow(i.ToString(), $"Person {i}", (2000 + i).ToString());
+        string[] first = ["Ada", "Ben", "Eva", "Jon", "Rosa", "Tom"], last = ["Abbott", "Birch", "Hill", "Lindgren", "Okafor"];
+        for (int i = 0; i < 120; i++) table.AddRow($"{i + 1}", $"{first[i % 6]} {last[i % 5]}", $"{2001 + i}");
 
         doc.Save("report.pdf");
         #endregion
@@ -46,7 +47,7 @@ public static class AssistantSamples
     {
         #region Sample: MailingLabels
         // A Letter sheet of 30 labels: 3 across and 10 down, each 2 5/8 inches wide and 1 inch high.
-        var addresses = Enumerable.Range(1, 30).Select(n => $"Recipient {n}\n{n} Example Street\nSpringfield");
+        var addresses = Enumerable.Range(1, 30).Select(n => $"To the tenants of flat {n}\nMill House, 7 High Street\nSpringfield");
 
         // PrintScaling = false asks the viewer to print at exact size.
         var doc = new Document { Title = "Mailing labels", PrintScaling = false };
@@ -85,7 +86,7 @@ public static class AssistantSamples
         // Asks the viewer to print at exact size.
         pdf.PrintScaling = false;
         // Positions are in points from the top-left corner of the page. y grows downwards.
-        var g = pdf.AddPage(PageSize.Letter).Graphics;
+        var g = pdf.AddPage(new PageSize(612, 264)).Graphics;
         var small = new PdfFont(PdfFontFamily.Arimo.Bold, 9);
         var normal = new PdfFont(PdfFontFamily.Arimo.Regular, 11);
 
@@ -113,15 +114,15 @@ public static class AssistantSamples
         #region Sample: MergeIntoOneFile
         // A cover page made here, then pages of two files, in this order.
         var cover = new Document { Title = "Board papers" };
-        cover.AddSection().AddHeading("Board papers, March 2027");
+        var front = cover.AddSection();
+        front.AddHeading("Board papers, March 2027");
+        front.AddImage(PdfImage.FromFile("photo.jpg"), width: 468, altText: "The harbour at sunrise");
 
         var merged = new PdfDocument();
         // Render() gives the PdfDocument of a Document. Nothing has to be saved first.
         merged.ImportPages(cover.Render());
-        // Every page of a.pdf.
-        merged.ImportPages(PdfDocument.Open("a.pdf"));
-        // The first page of b.pdf only. Pages are counted from 0.
-        merged.ImportPages(PdfDocument.Open("b.pdf"), start: 0, count: 1);
+        merged.ImportPages(PdfDocument.Open("a.pdf"));                        // every page of it
+        merged.ImportPages(PdfDocument.Open("b.pdf"), start: 0, count: 1);    // the first page only: pages are counted from 0
 
         // A merged file has no title and no language until you give it them.
         merged.Info.Title = "Board papers";
@@ -140,8 +141,8 @@ public static class AssistantSamples
         var logo = PdfImage.FromFile("logo.png");
 
         var doc = new Document { Title = "Welcome letter", Language = "en-US" };
-        // The name of the family as the font file gives it, not the name of the file.
-        doc.Font = fonts.GetFamily("DejaVu Sans");
+        doc.PageSetup.Size = new PageSize(612, 396);    // half a Letter sheet
+        doc.Font = fonts.GetFamily("DejaVu Sans");      // the name of the family in the font file, not that of the file
         var section = doc.AddSection();
 
         // The width is in points and the height follows. altText is what a screen reader says.

@@ -1525,7 +1525,7 @@ public partial class BlockContainer
     /// // using NuxPdf; using NuxPdf.Layout;
     /// var doc = new Document();
     /// var logo = PdfImage.FromFile("logo.png");
-    /// doc.AddSection().AddImage(logo, width: 120, altText: "Northwind Traders");
+    /// doc.AddSection().AddImage(logo, width: 120, altText: "Tillerby Traders");
     /// doc.Save("logo.pdf");
     /// </code>
     /// </example>

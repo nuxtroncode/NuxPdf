@@ -14,7 +14,8 @@ using NuxPdf.Layout;
 
 // A Letter sheet of 30 labels: three across and ten down,
 // each 2 5/8 inches wide and 1 inch high.
-var recipients = Enumerable.Range(1, 30).Select(n => $"Recipient {n}").ToList();
+string[] first = ["Ada", "Ben", "Eva", "Jon", "Rosa"], last = ["Birch", "Example", "Hill", "Lindgren", "Okafor", "Winter"];
+var recipients = Enumerable.Range(0, 30).Select(n => $"{first[n % 5]} {last[n / 5]}").ToList();
 
 // Without this it would be a sheet with nothing on it.
 if (recipients.Count == 0)
@@ -116,6 +117,7 @@ office.AddParagraph("Received: ________");
 // top margin.
 section.AddHeading("Registration");
 section.AddParagraph("Fill in this form and return it by 1 March.");
+foreach (string what in new[] { "Name", "Street", "Town", "Telephone", "Boat" }) section.AddParagraph($"{what}: ______________________________");
 
 // Measured from the margins, which is the default: 6 inches beneath the
 // top margin.
@@ -164,7 +166,8 @@ double height = PageSize.A4.Width - margins.Top - margins.Bottom;
 
 // A table of one cell that fills the page, with what it holds in its middle.
 var table = doc.AddSection().AddTable();
-table.Border = null;
+table.Border = new PdfPen(PdfColor.FromHex("#1F4E79"), 4);    // the frame
+table.TextStyle = new TextStyle { Size = 16 };
 table.CellPadding = 0;
 table.AddColumn();
 var row = table.AddRow();
@@ -175,11 +178,15 @@ cell.VerticalAlignment = VerticalAlignment.Center;
 
 // On one line whatever its length: 60 points, or less for a name that would be too wide.
 double at60 = new PdfFont(PdfFontFamily.Arimo.Bold, 60).MeasureWidth(name);
-double size = Math.Min(60, 60 * 0.99 * width / at60);
+double size = Math.Min(60, 60 * 0.95 * width / at60);
 
 cell.AddParagraph("This certifies that");
-cell.AddParagraph(name).TextStyle = new TextStyle { Bold = true, Size = size };
-cell.AddParagraph("took part in the course.");
+cell.AddParagraph(name).TextStyle = new TextStyle { Bold = true, Size = size, Color = PdfColor.FromHex("#1F4E79") };
+cell.AddParagraph("took part in the course Safety on the Water on 12 June 2027.");
+
+// A line to sign on, and who signs.
+cell.AddParagraph("______________________________").SpaceBefore = 70;
+cell.AddParagraph("Eva Lindgren, head of the harbour school");
 
 doc.Save("attendance.pdf");
 ```

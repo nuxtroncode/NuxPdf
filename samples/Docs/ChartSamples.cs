@@ -104,12 +104,18 @@ public static class ChartSamples
             new("Desk lamp", 18.50m, [42, 45, 40, 51, 58, 62]),
             new("Office chair", 149m, [90, 96, 88, 101, 120, 134]),
             new("Notebook, A5", 3.20m, [12, 9, 15, 11, 8, 10]),
+            new("Bookshelf", 212m, [31, 35, 33, 40, 44, 41]),
+            new("Floor lamp", 64m, [70, 66, 58, 52, 47, 45]),
+            new("Filing cabinet", 180m, [22, 25, 27, 24, 30, 36]),
+            new("Standing desk", 420m, [55, 61, 72, 80, 95, 110]),
         };
         // The same range for each chart, or a small bar in one row would be as high as a large one in the next.
         int highest = products.Max(product => product.Sold.Max());
 
         var doc = new Document { Title = "Products", Language = "en-US" };
-        var table = doc.AddSection().AddTable<Product>(CultureInfo.GetCultureInfo("en-US"));
+        var section = doc.AddSection();
+        section.AddHeading("Our products");
+        var table = section.AddTable<Product>(CultureInfo.GetCultureInfo("en-US"));
         table.AddColumn("Product", product => product.Name);
         table.AddColumn("Price", product => product.Price, "C2", width: 70);
         table.AddColumn("Sold, January to June", (cell, product) =>
@@ -179,6 +185,7 @@ public static class ChartSamples
             [("Salaries", 412000), ("Materials", 158000), ("Rent", 96000), ("Marketing", 61000), ("Travel", 23500), ("Software", 18400), ("Insurance", 11200), ("Training", 5200)];
 
         var doc = new Document { Title = "Costs of the year", Language = "en-US" };
+        doc.PageSetup.Size = new PageSize(612, 396);    // half a Letter sheet
         var pie = doc.AddSection().AddPieChart("Costs of the year", costs, cost => cost.Name, cost => cost.Amount);
         pie.Format = "C0";
         doc.Save("costs.pdf");
@@ -186,7 +193,7 @@ public static class ChartSamples
 
         // At a fixed place: the left and the top edge, the width and the height, in points.
         var pdf = new PdfDocument();
-        var page = pdf.AddPage(PageSize.Letter);
+        var page = pdf.AddPage(new PageSize(612, 396));
         page.Graphics.DrawChart(Chart.Pie("Costs of the year", costs, cost => cost.Name, cost => cost.Amount), 72, 72, 300, 180);
         pdf.Save("costs-at-a-fixed-place.pdf");
         foreach (var warning in pdf.Warnings) Console.WriteLine(warning);
@@ -219,10 +226,13 @@ public static class ChartSamples
     public static void GoalsWithProgress()
     {
         #region Sample: GoalsWithProgress
-        Goal[] goals = [new("New customers", 172, 200), new("Orders", 1310, 1000), new("Stores opened", 0, 4), new("Training days", 45, null)];
+        Goal[] goals = [new("New customers", 172, 200), new("Orders", 1310, 1000), new("Stores opened", 0, 4), new("Training days", 45, null),
+            new("Repairs finished", 88, 120), new("Open days", 3, 6), new("Boats hired out", 640, 800), new("Trees planted", 27, 30)];
 
         var doc = new Document { Title = "Goals", Language = "en-US" };
-        var table = doc.AddSection().AddTable<Goal>(CultureInfo.GetCultureInfo("en-US"));
+        var section = doc.AddSection();
+        section.AddHeading("Goals for 2027");
+        var table = section.AddTable<Goal>(CultureInfo.GetCultureInfo("en-US"));
         table.AddColumn("Goal", goal => goal.Name);
         table.AddColumn("Now", goal => goal.Now, "N0", width: 60);
         table.AddColumn("Target", goal => goal.Target, "N0", width: 60);
@@ -252,6 +262,7 @@ public static class ChartSamples
         ];
 
         var doc = new Document { Title = "Plan for the new shop", Language = "en-US" };
+        doc.PageSetup.Size = new PageSize(612, 396);    // half a Letter sheet
         var section = doc.AddSection();
         var chart = section.AddGanttChart("Plan for the new shop", plan, job => job.Name, job => job.Start, job => job.End, milestone: job => job.IsMilestone);
         // DateTime.Today for the day on which the program runs. Left out, there is no such line.
@@ -275,6 +286,7 @@ public static class ChartSamples
                       select new Visit(days[day], hour, 70 - 6 * Math.Abs(hour - 12 - day % 2) + 7 * day)).ToList();
 
         var doc = new Document { Title = "Visitors", Language = "en-US" };
+        doc.PageSetup.Size = new PageSize(612, 396);    // half a Letter sheet
         var section = doc.AddSection();
         // The column, the row and the value of each object.
         section.AddHeatMap("Visitors by hour", visits, visit => visit.Hour, visit => visit.Day, visit => visit.Count);

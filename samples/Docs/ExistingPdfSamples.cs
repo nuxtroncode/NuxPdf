@@ -22,7 +22,10 @@ public static class ExistingPdfSamples
         foreach (string student in new[] { "Ada", "Grace", "Linus" })
         {
             var doc = new Document { Title = "Advising form" };
-            doc.AddSection().AddHeading($"Advising form for {student}");
+            var section = doc.AddSection();
+            section.AddHeading($"Advising form for {student}");
+            section.AddParagraph("Choose three courses for the autumn, and bring this form to your adviser by 3 May.");
+            foreach (string choice in new[] { "First", "Second", "Third" }) section.AddParagraph($"{choice} choice: ______________________________");
 
             // Nothing has to be saved first.
             all.ImportPages(doc.Render());

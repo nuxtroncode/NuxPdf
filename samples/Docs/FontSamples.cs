@@ -30,7 +30,11 @@ public static class FontSamples
         // From the package NuxPdf.Fonts.MoreLanguages, behind the font of the document.
         doc.Font = PdfFontFamily.Arimo.WithFallback(LanguageFonts.All);
 
-        var table = doc.AddSection().AddTable();
+        doc.PageSetup.Size = new PageSize(595, 421);    // half an A4 sheet
+        var section = doc.AddSection();
+        section.AddHeading("The word invoice in three languages");
+        var table = section.AddTable();
+        table.CellPadding = 8;
         table.AddHeaderRow("Language", "Word");
         table.AddRow("Georgian", "ინვოისი");
         table.AddRow("Armenian", "Հաշիվ");
@@ -66,6 +70,7 @@ public static class FontSamples
         doc.Font = PdfFontFamily.Tinos;
         doc.FontSize = 12;
 
+        doc.PageSetup.Size = new PageSize(612, 396);    // half a Letter sheet
         var section = doc.AddSection();
         section.AddParagraph("Body text in Tinos.");
         section.AddParagraph()
@@ -75,6 +80,9 @@ public static class FontSamples
             .AddText("Cousine", new TextStyle { Font = PdfFontFamily.Cousine })
             .AddText(".");
 
+        foreach (var family in new[] { PdfFontFamily.Arimo, PdfFontFamily.Tinos, PdfFontFamily.Cousine })
+            section.AddParagraph("Boats, buoys and 1,204 berths").TextStyle = new TextStyle { Font = family, Size = 24 };
+        
         doc.Save("fonts.pdf");
         #endregion
     }
@@ -90,6 +98,7 @@ public static class FontSamples
         var doc = new Document { Title = "A font of your own" };
         doc.Font = fonts.GetFamily("DejaVu Sans");
 
+        doc.PageSetup.Size = new PageSize(612, 396);    // half a Letter sheet
         var section = doc.AddSection();
         section.AddParagraph()
             .AddText("Regular and ")
@@ -98,6 +107,9 @@ public static class FontSamples
         // The folder has no italic file, so italic is the regular face, slanted.
         section.AddParagraph().AddItalic("Italic is made from the regular file.");
 
+        foreach (double size in new double[] { 14, 20, 28, 36 })
+            section.AddParagraph("Boats, buoys and berths").TextStyle = new TextStyle { Size = size };
+        
         doc.Save("own-font.pdf");
         #endregion
     }

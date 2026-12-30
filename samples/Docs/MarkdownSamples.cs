@@ -66,6 +66,7 @@ public static class MarkdownSamples
         }
 
         var doc = new Document { Title = "Delivery note 118", Language = "en-GB" };
+        doc.PageSetup.Size = new PageSize(595, 281);    // a third of an A4 sheet
         var section = doc.AddSection();
         section.AddHeading("Delivery note 118");
         section.AddParagraph("Note of the customer:");
@@ -85,8 +86,12 @@ public static class MarkdownSamples
     {
         #region Sample: MarkdownWithSigns
         string answer = """
+            ## Order 1042
+
             - ✅ The invoice is paid
             - ⚠ The address is new → ask the customer
+            - ✅ The parts are in the shop
+            - ✅ The van is free on Friday
             """;
 
         // Text in Arimo, and what Arimo lacks from DejaVu Sans. That has ⚠ and ✓, but not ✅.
@@ -94,6 +99,7 @@ public static class MarkdownSamples
         var text = PdfFontFamily.Arimo.WithFallback(fonts.GetFamily("DejaVu Sans"));
 
         var doc = new Document { Title = "Checked", Language = "en-GB", Font = text, PdfUA = PdfUALevel.UA1 };
+        doc.PageSetup.Size = new PageSize(595, 281);    // a third of an A4 sheet
         doc.AddSection().AddMarkdown(answer.Replace("✅", "✓"));
         doc.Save("checked.pdf");
         #endregion

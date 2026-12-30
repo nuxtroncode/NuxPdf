@@ -144,15 +144,15 @@ grep -q -F "\"${key//\\/\\\\}" "$assets" && grep -q -F '"packageFolders": {' "$a
 grep -q -F "\"NuxPdf/$version\": {" "$assets" && grep -q -F '"docs/guide/ai-assistants.md"' "$assets" && grep -q -F '"AGENTS.md"' "$assets" \
   || problem "$assets does not list the files of the guide under libraries, in NuxPdf/$version"
 
-# The five programs, taken from the page as the installed package has it. The fourth merges two
-# PDF files and the fifth reads a picture and a folder of fonts: the files they name are put there.
+# The five programs, taken from the page as the installed package has it. The fourth reads a picture and
+# merges two PDF files, and the fifth reads a picture and a folder of fonts: the files they name are put there.
 awk -v folder="$work/programs" '
   /^```csharp sample=/ { count++; out = folder "/" count ".cs"; next }
   /^```/ { out = ""; next }
   out != "" { print > out }' "$installed/docs/guide/ai-assistants.md"
 count=$(find "$work/programs" -name '*.cs' | wc -l)
 [ "$count" -eq 5 ] || problem "the page of the installed package shows $count programs, expected 5"
-cp "$repository/tests/assets/logo.png" "$work/files/"
+cp "$repository/tests/assets/logo.png" "$repository/tests/assets/photo.jpg" "$work/files/"
 cp "$repository/tests/assets/DejaVuSans.ttf" "$repository/tests/assets/DejaVuSans-Bold.ttf" "$work/files/fonts/"
 for number in 1 2 3 4 5; do
   program="$work/programs/$number.cs"

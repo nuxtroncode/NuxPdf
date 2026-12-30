@@ -46,10 +46,16 @@ var parts = new List<Part>
 {
     new("Brake cable", "9521234000013", "A-07"),
     new("Saddle, black", "9521234000020", "C-12"),
+    new("Bell, brass", "9521234000037", "A-02"),
+    new("Pump", "9521234000044", "D-01"),
+    new("Front light", "9521234000051", "B-05"),
+    new("Lock with two keys", "9521234000068", "B-11"),
 };
 
 var doc = new Document { Title = "Stock", Language = "en-GB" };
-var table = doc.AddSection().AddTable<Part>(CultureInfo.GetCultureInfo("en-GB"));
+var section = doc.AddSection();
+section.AddHeading("Spare parts");
+var table = section.AddTable<Part>(CultureInfo.GetCultureInfo("en-GB"));
 table.AddColumn("Part", part => part.Name);
 // Columns that are drawn. A code is made smaller to fit its column: leave it the width it needs, and the padding.
 table.AddColumn("In shops", (cell, part) => cell.AddBarcode(part.Ean, BarcodeType.Ean13), width: 135);
