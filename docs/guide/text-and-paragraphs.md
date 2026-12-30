@@ -1137,6 +1137,11 @@ borders, tables with spans and borders, images, footnotes, links and bookmarks. 
   word processor takes one of its own for these.
 - **Carried forward and brought forward rows** of a [table](tables.md#carried-forward-brought-forward) are left out: only the word
   processor knows where its pages end.
+- **LibreOffice leaves text out, without a word, in large rows of tables.** What it does not divide at the end of a page it cuts off there. The PDF
+  has all of the text. A row that may be taller than a page is therefore not marked to stay whole (`\trkeep`), and tall blank space in a cell is several
+  short lines. That is not enough for every document: text can still be missing where such a row holds tables, cells over several rows, footnotes or blocks that
+  are kept together. A footnote in or near a row that goes on on the next page can also keep LibreOffice busy without end, so that the file does not open.
+  Keep rows shorter than a page, and look at the whole file in LibreOffice before you rely on it. This was not looked at in Microsoft Word.
 - **A table inside a table cell** is written as a nested table of RTF. A program that does not know these
   shows its cells below one another, without borders.
 - **Border lines** are all solid, whatever the dash pattern of the pen, and at most 3.75 points thick, which is
