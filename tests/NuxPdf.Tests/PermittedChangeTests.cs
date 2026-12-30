@@ -33,7 +33,7 @@ public static class PermittedChangeTests
         ["a stamp"] = (doc => doc.Pages[0].Graphics.DrawString("PAID", new PdfFont(PdfFontFamily.Arimo.Regular, 30), PdfColor.Black, 50, 90), Modify),
         ["the title"] = (doc => doc.Info.Title = "Another", Modify),
         ["a link"] = (doc => doc.Pages[1].AddLink(new PdfRect(0, 0, 9, 9), "https://example.com/"), Modify | Annotate),
-        ["the content through the objects"] = (doc => ((PdfStream)doc.Pages[1].Dictionary.GetArray("Contents")![0]).RawData = "0 0 9 9 re f"u8.ToArray(), Modify),
+        ["the content through the objects"] = (doc => doc.Pages[1].Dictionary.GetArray("Contents")!.Items[0] = new PdfRef(PdfStream.Create("0 0 9 9 re f"u8.ToArray())), Modify),
         ["an attachment"] = (doc => doc.AttachFile("a.txt", "Hello"u8.ToArray()), Modify),
         ["the size of a page"] = (doc => doc.Pages[1].Dictionary["CropBox"] = new PdfArray(0, 0, 100, 100), Modify),
         ["a page more"] = (doc => doc.AddPage().Graphics.DrawString("New", new PdfFont(PdfFontFamily.Arimo.Regular, 12), PdfColor.Black, 9, 20), Assemble),
@@ -72,6 +72,7 @@ public static class PermittedChangeTests
                 var again = PdfDocument.Open(saved);
                 Equal((takes | also, false, PdfEncryptionAlgorithm.Aes256), (again.Security.Permissions, again.Security.HasOwnerAccess, again.Security.Algorithm), name);
                 True(PdfDocument.Open(saved, "owner").Security.HasOwnerAccess, name + ": the owner password");
+                EveryStreamIsRead(saved, name);
             }
         }
         foreach (var missing in new[] { Modify, Assemble, Annotate }.Where(one => takes.HasFlag(one)))
@@ -89,10 +90,33 @@ public static class PermittedChangeTests
         var all = PdfDocument.Open(Locked(PdfPermissions.All));
         change(all);
         Equal(PdfPermissions.All, PdfDocument.Open(all.ToArray()).Security.Permissions);
+        // Opened with the owner password, the same.
+        var owned = PdfDocument.Open(Locked(PdfPermissions.None), "owner");
+        change(owned);
+        foreach (byte[] saved in new[] { all.ToArray(), owned.ToArray(), owned.ToArray() }) EveryStreamIsRead(TestOutput.Record(saved, "owner"), name);
         // A user password is another matter: such a file goes by its owner password, as before.
         var user = PdfDocument.Open(Locked(PdfPermissions.All, "user"), "user");
         change(user);
         Assert.Throws<PdfPasswordException>(() => user.ToArray());
+    }
+
+    /// <summary>A file opens also when a stream in it was encrypted twice or not at all, or is not packed as it says. So every one is unpacked.</summary>
+    private static void EveryStreamIsRead(byte[] file, string name)
+    {
+        var doc = PdfDocument.Open(file, "owner");
+        var seen = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
+        var left = new Stack<PdfObject>([doc.Catalog]);
+        int streams = 0;
+        while (left.TryPop(out var next))
+        {
+            var value = next.Resolve();
+            if (!seen.Add(value)) continue;
+            if (value is PdfStream stream) { stream.Decode(); streams++; }
+            if (value is PdfArray array) foreach (var item in array.Items) left.Push(item);
+            if ((value as PdfDictionary ?? (value as PdfStream)?.Dictionary) is { } dict) foreach (var item in dict.Entries.Values) left.Push(item);
+        }
+        True(streams >= 4, $"{name}: {streams} streams");
+        Equal("", string.Join("\n", doc.Warnings), name + ": warnings;");
     }
 
     /// <summary>The tags of an accessible document follow its pages, and that is part of taking a page out.</summary>
