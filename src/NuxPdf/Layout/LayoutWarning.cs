@@ -126,8 +126,8 @@ public enum LayoutWarningKind
     /// </summary>
     FootnoteOnLaterPage = 14,
     /// <summary>
-    /// A chart does not show all it was given: names were cut or left out for want of room, it is too low for its values, it has more series than colors or
-    /// more than three targets, areas could not be added up, a pie has a value below 0, the total of a ring is left out, a total of a waterfall is not the sum of its
+    /// A chart does not show all it was given: names were cut or left out for want of room, it is too low for its values, the bars of a series are too
+    /// small to be seen beside much larger values, it has more series than colors or more than three targets, areas could not be added up, a pie has a value below 0, the total of a ring is left out, a total of a waterfall is not the sum of its
     /// steps, or a task of a Gantt chart ends before it starts.
     /// The message says all of it, and what to change. Given once for a chart. <see cref="LayoutWarning.Source"/> is the <see cref="Chart"/>.
     /// </summary>

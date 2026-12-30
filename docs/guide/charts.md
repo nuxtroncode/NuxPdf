@@ -172,6 +172,7 @@ public record Month(DateOnly First, decimal Sales, decimal Plan, int Shop, int W
 
 - **`AddLine` puts a line over bars**, on the same axis: the plan, the year before, an average. It works over one bar, over groups and with `Stacked`. The bars stay
   upright, so names that are too long are cut, and `Horizontal = true` is refused. A line chart takes another line with `AddSeries`.
+  There is one axis for both. Bars of 1 to 3 under a line of 100 to 300 are too small to be seen, and a warning says so: make two charts of it.
 - **`AddTarget("Goal", 50000)` draws a dashed line across** bars or lines, with the name and the value in the legend. The axis always reaches it. A `decimal` needs `(double)`.
   With a line or a target the values of bars are read from the axis: they do not stand above the bars. Those inside the parts of stacked bars stay, except where the line goes through one.
 - **`Filled = true` makes areas of a line chart**, from 0 to each line. With several, all lines stay visible, but up to three are easy to read. With `Stacked = true` as well
@@ -454,7 +455,7 @@ and its last row. For a long plan, a table of the tasks is better to listen to t
 ## When there is no room
 
 A chart is always drawn. `doc.Warnings`, or `pdf.Warnings` for `DrawChart`, then has one warning of the kind `ChartIncomplete` for it, which says all
-that is not shown and what to change: names that were cut or left out, a chart too low for its values, more series than colors, more than three targets,
+that is not shown and what to change: names that were cut or left out, a chart too low for its values, bars too small to be seen beside the much larger values of another series, a line or a target, more series than colors, more than three targets,
 areas that cannot be added up, a value below 0 in a pie, a total that is not in its ring, a total of a waterfall that is not the sum of its steps, and a task of a Gantt chart that ends
 before it starts.
 

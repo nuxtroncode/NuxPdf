@@ -48,6 +48,7 @@ internal sealed partial class ChartPainter
                 end = x + wide / 2;
             }
         }
+        if (!valued) NoteHidden(right - start);
         for (int i = 0; i < _count; i++)
         {
             double middle = top + band * (i + 0.5), y = middle - thick * side / 2, more = zero, less = zero;

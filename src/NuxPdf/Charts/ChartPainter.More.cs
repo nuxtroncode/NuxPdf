@@ -79,6 +79,35 @@ internal sealed partial class ChartPainter
         return false;
     }
 
+    // ---- bars that nobody sees ----------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Says which series has bars that are all too small to be seen, because the axis has to reach the much larger values of another series, a line or a target.
+    /// One small bar beside large ones is what a chart is there to show. Not asked where the values stand on the bars, and what a range of the values does is meant.
+    /// </summary>
+    /// <param name="room">The points that the bars have from the lowest value to the highest.</param>
+    private void NoteHidden(double room)
+    {
+        // Less than this is hardly more than the line of 0. In a very low chart that is so of bars that are not small beside the others.
+        const double seen = 2, leastRoom = 100;
+        var (low, high, _) = _ends ??= Ends();
+        // Halves, as the difference of very large values would be infinite.
+        double extent = Math.Max(high, 0) / 2 - Math.Min(low, 0) / 2;
+        bool Hidden(double size) => size / 2 / extent * Math.Max(room, leastRoom) < seen;
+        var bars = _series.ConvertAll(s => (s.Name, Sizes: s.Values.Where(v => !double.IsNaN(v) && v != 0).Select(Math.Abs).ToList())).FindAll(s => s.Sizes.Count > 0);
+        var hidden = bars.FindAll(s => Hidden(s.Sizes.Max()));
+        if (hidden.Count < bars.Count) hidden.RemoveAll(s => s.Sizes.Count == 1);
+        if (hidden.Count == 0) return;
+        var largest = bars.Select(s => (s.Name, Size: s.Sizes.Max()))
+            .Concat(Over.Select(line => (line.Name, Size: line.Values.Where(v => !double.IsNaN(v)).Select(Math.Abs).DefaultIfEmpty().Max())))
+            .Concat(Targets.Select(target => (Name: (string?)target.Name, Size: Math.Abs(target.Value)))).MaxBy(one => one.Size);
+        // Very many parts of a stack are each small, and none of them hides the others.
+        if (Hidden(largest.Size)) return;
+        string first = hidden[0].Name is { } name ? $"\"{Shown(name)}\"" : "that without a name";
+        _said.Add($"{(hidden.Count > 1 ? $"the bars of {hidden.Count} series, the first {first}," : hidden[0].Name is null ? "its bars" : "the bars of " + first)} are too small to be seen beside " +
+            $"the much larger values of {(largest.Name is { } other ? $"\"{Shown(other)}\"" : "the other bars")}. Make two charts of it, or give the values in units that bring them closer together");
+    }
+
     // ---- areas --------------------------------------------------------------------------------------------------------
 
     private bool Adds => _chart is { Kind: ChartKind.Line, Filled: true, Stacked: true } && _series.Count > 1;
