@@ -182,7 +182,7 @@ keep text together:
    Korean text breaks at its spaces.
 11. Not at the spaces before `?`, `!`, `:`, `;`, `»` or `›` that stands alone, as in the French "Où est-il ?", nor after a
    `«` or `‹` that stands alone. Where the word and its mark are wider than the line, it breaks there after all.
-12. With `doc.KeepOneLetterWordsWithNext = true`, not after a word of one letter in Polish, Czech or Slovak text (`Language`), as
+12. With `doc.KeepOneLetterWordsWithNext = true`, not after a word of one letter in Polish, Czech or Slovak text (`Language` of the document, the paragraph or the words), as
    in "w domu", unless a row of such words is wider than the line. It is off until you set it.
 13. Everything else stays together: digits beside a hyphen or slash, a hyphen that starts a word, two
    slashes, a dash before a closing mark.
@@ -234,6 +234,8 @@ section.AddParagraph("The workshop is responsible for the maintenance of the bic
 section.AddParagraph("Sample Maintenance Limited").Hyphenate = false;
 // A paragraph in another language: a screen reader says it in that one, and it is divided by the patterns for German.
 section.AddParagraph("Verbindlich ist die englische Fassung.").Language = "de";
+// Some words in another language: only they are said and divided in German.
+section.AddParagraph("The contract calls this ").AddText("Treu und Glauben", new TextStyle { Language = "de" }).AddText(", which is good faith.");
 
 doc.Save("hyphenation.pdf");
 foreach (var warning in doc.Warnings) Console.WriteLine(warning.Message);
@@ -261,7 +263,7 @@ foreach (var warning in doc.Warnings) Console.WriteLine(warning.Message);
   `new HyphenationPatterns("sv", text)` takes the **text** of a file, not its path: one for TeX, or the patterns alone with spaces or line ends between
   them. Reading a large one takes some hundredths of a second, so keep the object: it can be used for many documents, on several threads too.
 - **The language decides.** Patterns for "de" are used for text in "de", "de-DE" and "de-AT"; those for "en-GB" are not used for "en-US". Where two fit, the longer
-  name wins. The language of the text is `doc.Language`, or the `Language` of a paragraph or a style. `doc.Language` is "en-US" until you set it: a
+  name wins. The language of the text is `doc.Language`, the `Language` of a paragraph or a style, or that of [some words](#words-in-another-language). `doc.Language` is "en-US" until you set it: a
   warning of the kind `NoHyphenation` says that no text was in a language with patterns.
 - With patterns, all text is divided, but not headings and their titles in a table of contents. `Hyphenate = false` on a paragraph or a style keeps its words whole there too, and
   `doc.Styles.Heading1.Hyphenate = true` divides headings. To keep one word whole, such as a name, put a word joiner (U+2060) in it.
@@ -279,6 +281,20 @@ foreach (var warning in doc.Warnings) Console.WriteLine(warning.Message);
 - A text of more than 2,000,000 characters or 2,000 different letters, or with a pattern of more than 64 letters, is refused with an `ArgumentException`.
 - The file says that the hyphen at the end of the line stands for a soft hyphen (U+00AD), as the PDF standard asks for. A program that copies, searches or reads the text aloud can tell by it
   that both parts are one word.
+
+## Words in another language
+
+`new TextStyle { Language = "de" }` says that some words of a paragraph are in another language than the rest, as in
+`AddText("Treu und Glauben", new TextStyle { Language = "de" })`. `AddLink` takes such a style too.
+
+- **A screen reader says these words in their language.** They have a tag of their own (`Span`) with it in the PDF.
+- They are divided by the patterns for their language, where the document has some, and stay whole where it has none. A word that is in two languages is divided by the patterns
+  for the one that most of its letters are in.
+- `KeepOneLetterWordsWithNext` goes by their language too.
+- Nothing of their look changes. A name, a word that readers of the text know anyway, or one that is in the dictionary of the language of the text needs no language of its own.
+- On the `TextStyle` of a paragraph, a table, a row, a cell or a text frame it is the language of the paragraphs in it. One that has a `Language` itself, or in its named style, keeps that.
+- A heading is in one language where it stands in a table of contents and in the bookmarks. So is what a screen reader is told of words that `MaxLines` leaves out.
+- In a [Markdown text](markdown.md#html-in-a-text), write `<span lang="de">Treu und Glauben</span>`.
 
 ## Alignment, indents and spacing
 
@@ -1104,6 +1120,7 @@ borders, tables with spans and borders, images, footnotes, links and bookmarks. 
 - **Divided words.** Where the document has patterns, the RTF asks the word processor to divide words itself, with its own dictionary for the language, so
   words can be divided elsewhere than in the PDF. It is not asked where RTF has no number for the language, nor in a program with `InvariantGlobalization`,
   as .NET does not know those numbers then. It can divide a name in code that stands within a line of a Markdown text, but not a block of code.
+- **[Words in another language](#words-in-another-language)** have it in the RTF too, where RTF has a number for the language.
 - **Where lines break** is for the word processor to say. With `KeepOneLetterWordsWithNext` the RTF has no-break spaces after the words of one letter.
 - **Warnings.** Writing RTF adds nothing to `doc.Warnings`: only laying out the PDF does. A bookmark that two
   paragraphs have is written once, where links lead in the PDF.
@@ -1148,7 +1165,6 @@ borders, tables with spans and borders, images, footnotes, links and bookmarks. 
 - Ligatures.
 - Patterns for hyphenation in NuxPdf itself: [a package beside it](#divide-words-at-the-end-of-a-line) has them for some languages. Words that change where they are divided,
   as "Schiffahrt" did in the old German spelling, are divided without the change.
-- A language for some words of a paragraph: it is for the whole paragraph.
 - Chinese and Japanese lines that all end at the same right edge: `TextAlignment.Justify` makes only spaces wider.
 - Columns of different width, a picture or a heading across some of the columns, and footnotes beneath their own column.
 - Endnotes, footnotes that are numbered per page or section or with letters or symbols, and a mark of your own for a note.

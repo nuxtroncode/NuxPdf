@@ -532,6 +532,7 @@ NuxPdf.Layout.TextStyle.Color: PdfColor? { get; set; }
 NuxPdf.Layout.TextStyle.Font: PdfFontFamily? { get; set; }
 NuxPdf.Layout.TextStyle.Highlight: PdfColor? { get; set; }
 NuxPdf.Layout.TextStyle.Italic: bool? { get; set; }
+NuxPdf.Layout.TextStyle.Language: string? { get; set; }
 NuxPdf.Layout.TextStyle.LetterSpacing: double? { get; set; }
 NuxPdf.Layout.TextStyle.Size: double? { get; set; }
 NuxPdf.Layout.TextStyle.Strikethrough: bool? { get; set; }

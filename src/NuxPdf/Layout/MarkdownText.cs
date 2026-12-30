@@ -500,8 +500,12 @@ internal sealed class MarkdownText
     }
 
     /// <summary>The length of the HTML tag that a text starts with, or 0.</summary>
-    private static int Tag(ReadOnlySpan<char> text)
+    private static int Tag(ReadOnlySpan<char> text) => Tag(text, out _);
+
+    /// <summary>The same, with the language that the tag says its words are in (lang="de"), or null.</summary>
+    private static int Tag(ReadOnlySpan<char> text, out string? language)
     {
+        language = null;
         int at = 1;
         bool closing = at < text.Length && text[at] == '/';
         if (closing) at++;
@@ -517,7 +521,10 @@ internal sealed class MarkdownText
             if (closing) return 0;
             if (text[at] == '/') return at + 1 < text.Length && text[at + 1] == '>' ? at + 2 : 0;
             if (at == spaces || !(char.IsAsciiLetter(text[at]) || text[at] is '_' or ':')) return 0;
+            int attribute = at;
             while (at < text.Length && (char.IsAsciiLetterOrDigit(text[at]) || text[at] is '_' or ':' or '.' or '-')) at++;
+            // The first counts, as in HTML.
+            bool says = language is null && text[attribute..at].Equals("lang", StringComparison.OrdinalIgnoreCase);
             int equals = at;
             while (equals < text.Length && text[equals] is ' ' or '\t' or '\n') equals++;
             if (equals == text.Length || text[equals] != '=') continue;
@@ -528,12 +535,21 @@ internal sealed class MarkdownText
             {
                 int end = text[(at + 1)..].IndexOf(text[at]);
                 if (end < 0) return 0;
+                if (says) language = text.Slice(at + 1, end).ToString();
                 at += end + 2;
                 continue;
             }
             int value = at;
             while (at < text.Length && text[at] is not (' ' or '\t' or '\n' or '"' or '\'' or '=' or '<' or '>' or '`')) at++;
             if (at == value) return 0;
+            if (says) language = text[value..at].ToString();
         }
+    }
+
+    /// <summary>Whether a tag is that of a "span", its end or its start, and the language that this says. A name that no language has is none.</summary>
+    public static (bool Starts, bool Ends, string? Language) Span(string html)
+    {
+        if (!NameOf(html).Equals("span", StringComparison.OrdinalIgnoreCase) || Tag(html, out string? language) == 0) return default;
+        return html[1] == '/' ? (false, true, null) : (true, false, language != null && PdfDocument.IsLanguage(language) ? language : null);
     }
 }

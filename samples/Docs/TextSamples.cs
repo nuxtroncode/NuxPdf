@@ -105,6 +105,8 @@ public static class TextSamples
         section.AddParagraph("Sample Maintenance Limited").Hyphenate = false;
         // A paragraph in another language: a screen reader says it in that one, and it is divided by the patterns for German.
         section.AddParagraph("Verbindlich ist die englische Fassung.").Language = "de";
+        // Some words in another language: only they are said and divided in German.
+        section.AddParagraph("The contract calls this ").AddText("Treu und Glauben", new TextStyle { Language = "de" }).AddText(", which is good faith.");
 
         doc.Save("hyphenation.pdf");
         foreach (var warning in doc.Warnings) Console.WriteLine(warning.Message);

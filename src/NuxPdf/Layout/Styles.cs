@@ -859,6 +859,9 @@ public sealed class ParagraphStyleCollection : IReadOnlyCollection<ParagraphStyl
         // From the paragraph's style towards the base style: the first style that sets a value decides it.
         for (var style = own; style is { IsBase: false }; style = style.Parent) values.Take(style, text: true);
         var text = paragraph.TextStyle.ApplyTo(values.TextOver(inherited));
+        // A language that is given with the formatting of the text is that of the paragraph. Only words in it have one of their own.
+        values.Language = paragraph.TextStyle.Language ?? values.Language ?? inherited.Extras?.Language;
+        if (text.Extras is { Language: not null } extras) text = text with { Extras = extras.InTheLanguageAround };
 
         // The alignment is the one value that a paragraph, a style, a table cell and the base style can all
         // set. A paragraph that is left-aligned itself has the alignment of its cell, as it always had.
@@ -893,7 +896,7 @@ public sealed class ParagraphStyleCollection : IReadOnlyCollection<ParagraphStyl
     /// <param name="marked">For the text of a footnote, the paragraph with its mark, which stands in place of the base style.</param>
     internal (string? Language, bool? Hyphenate) LanguageOf(Paragraph paragraph, Paragraph? marked = null)
     {
-        var (language, hyphenate) = (paragraph.OwnLanguage, paragraph.OwnHyphenate);
+        var (language, hyphenate) = (paragraph.TextStyle.Language ?? paragraph.OwnLanguage, paragraph.OwnHyphenate);
         for (var style = StyleOf(paragraph); style is { IsBase: false }; style = style.Parent) (language, hyphenate) = (language ?? style.Language, hyphenate ?? style.Hyphenate);
         (string? Language, bool? Hyphenate) around = marked != null ? LanguageOf(marked) : (Normal.Language, Normal.Hyphenate ?? (HeadingOf(paragraph).OutlineLevel == 0 ? null : false));
         return (language ?? around.Language, hyphenate ?? around.Hyphenate);

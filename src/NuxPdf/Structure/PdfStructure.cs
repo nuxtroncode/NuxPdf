@@ -67,6 +67,11 @@ public sealed class PdfStructureElement
     public PdfStructureElement AddChild(string type) => _depth < MaxDepth ? new(type ?? throw new ArgumentNullException(nameof(type)), this)
         : throw new InvalidOperationException(PdfWarningLog.Say($"Structure elements can be nested {MaxDepth} levels deep, and this one would be deeper. No sound document needs that: add it to an element further up."));
 
+    /// <summary>For words in another language: the element that this one ends with, where that is for words in the same language, or a new one.</summary>
+    internal PdfStructureElement ForWordsIn(string language) =>
+        Kids is [.., PdfStructureElement { Type: "Span", _forWords: true } last] && last.Language == language ? last : new("Span", this) { Language = language, _forWords = true };
+    private bool _forWords;
+
     /// <summary>Adds the element to the tree now, even if it stays empty (an empty table cell, for example).</summary>
     public void Attach()
     {

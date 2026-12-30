@@ -647,6 +647,7 @@ internal sealed partial class RtfWriter
         // Any color: \highlight knows sixteen.
         if (s.Extras?.Highlight is { } behind) sb.Append("\\chshdng0\\chcbpat").Append(Color(behind));
         if (s.Extras is { LetterSpacing: not 0 and var apart }) sb.Append("\\expnd").Append((int)Math.Round(Math.Clamp(apart, -1000, 1000) * 4)).Append("\\expndtw").Append(Twips(apart));
+        if (RtfLanguage(s.Extras?.Language) is { } language) sb.Append("\\lang").Append(language);
         if (s.Shift > 0) sb.Append("\\super"); else if (s.Shift < 0) sb.Append("\\sub");
         if (_mixed) DirectionOfRun(sb, s, text);
         sb.Append(' ');
@@ -688,7 +689,7 @@ internal sealed partial class RtfWriter
         bool returned = false; // the text before ended with a carriage return, which is not written yet
         var last = BreakAtEnd(p);
         // A word processor breaks the lines itself, and has no such rule: no-break spaces say it.
-        var texts = _doc.KeepOneLetterWordsWithNext && LineBreaks.IsForOneLetterWords(format.Language ?? _doc.Language) ? LineBreaks.WithHeldLetters(p.Inlines) : null;
+        var texts = _doc.KeepOneLetterWordsWithNext ? LineBreaks.WithHeldLetters(p.Inlines, format.Language ?? _doc.Language) : null;
         for (int n = 0; n < p.Inlines.Count; n++)
         {
             var inline = p.Inlines[n];
@@ -721,9 +722,9 @@ internal sealed partial class RtfWriter
                     RunFormat(sb, s);
                     sb.Append("\\chftn{\\footnote ");
                     var normal = _doc.BaseTextStyle();
-                    var around = (_turned, _mixed, _plain, _embedded);
+                    var around = (_turned, _mixed, _plain, _embedded, _language);
                     Paragraph(sb, _notes[(Footnote)inline.Target!], normal with { Size = normal.Size * Footnote.Scale }, 0, null, "");
-                    (_turned, _mixed, _plain, _embedded) = around;
+                    (_turned, _mixed, _plain, _embedded, _language) = around;
                     sb.Append("}}");
                     break;
                 }

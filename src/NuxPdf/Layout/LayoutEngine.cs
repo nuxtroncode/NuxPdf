@@ -1386,6 +1386,8 @@ internal sealed partial class LineFragment : Fragment
                 // The hyphen at a soft hyphen where the line breaks: in the content of its paragraph, read as the
                 // soft hyphen. Inside a link it is content of the link's element, where it is in the text, and not part of the link's area.
                 var ofLink = tagged && Tag != null && first.HyphenOf != null ? rc!.LinkTag(Tag, first.HyphenOf, make: false) : null;
+                // So it is where the word is in another language than its paragraph.
+                if (tagged && first.Style.Extras?.Language is { } divided) ofLink = (ofLink ?? Tag)?.ForWordsIn(divided);
                 g.Tag(ofLink is null ? Tag : null);
                 if (ofLink is null) g.DrawReplacedString(first.Text, LineBreaks.SoftHyphen.ToString(), first.Font, first.Style.Color, x + first.X, y + Baseline - first.Style.Rise);
                 else g.DrawReplacedString(first.Text, LineBreaks.SoftHyphen.ToString(), first.Font, first.Style.Color, x + first.X, y + Baseline - first.Style.Rise, ofLink);
@@ -1439,7 +1441,8 @@ internal sealed partial class LineFragment : Fragment
             // text and the area of each line and each formatting it has (ISO 14289-1, 7.18.5). What is blank of a link that
             // has begun is content of that element too, so that it is read where it is.
             PdfStructureElement? linkTag = Tag != null && tagged && first.LinkOf != null ? rc!.LinkTag(Tag, first.LinkOf, isLink) : null;
-            g.Tag(linkTag ?? Tag);
+            var into = linkTag ?? Tag;
+            g.Tag(tagged && first.Style.Extras?.Language is { } spoken ? into?.ForWordsIn(spoken) : into);
             // The space that the line is broken at, or that a tab stands for, behind the last letter: a reader that goes by the
             // tags sees neither the end of a line nor the gap of a tab (ISO 32000-1, 14.8.2.5). It has no part in the layout and shows nothing.
             bool addSpace = g.IsTagged && WordEndsBefore(j, ref nextText) && Piece.Drawn(first.Font.Face, text, last: true) is not (' ' or -1) && first.Font.Face.Has(' ');
@@ -3454,6 +3457,8 @@ internal static partial class LayoutEngine
             if (hyphenation is null) ctx.MissedPatterns = true; else ctx.FoundPatterns = true;
             if (!format.Hyphenate) hyphenation = null;
         }
+        bool otherLanguages = false;            // whether some words are in another language than the paragraph
+        bool wholeWords = unlessCut != null;    // whether words are divided by patterns, of any language
         var lines = new List<LineFragment>();
         var current = new List<Piece>();
         // Spaces are kept wherever they are. Those that follow the last word wait here: where the line is broken
@@ -3535,6 +3540,8 @@ internal static partial class LayoutEngine
         // kerning between them is measured, as it is drawn.
         Piece MakePiece(string text, ResolvedStyle s, bool space, Inline? linkOf)
         {
+            // Words that are said to be in the language that the paragraph has anyway are like all others.
+            if (s.Extras?.Language is { } its && string.Equals(its, format.Language ?? ctx.Document?.Language, StringComparison.OrdinalIgnoreCase)) s = s with { Extras = s.Extras.InTheLanguageAround };
             var font = FontOf(s);
             text = font.Face.Joined(text);
             var pc = new Piece { Text = text, Style = s, Font = font, LinkOf = linkOf, Width = font.MeasureWidth(text), IsSpace = space };
@@ -3838,8 +3845,29 @@ internal static partial class LayoutEngine
         {
             var end = group[^1];
             bool stays = LineBreaks.StaysWithBefore(next.Text);
-            if (!stays && !LineBreaks.KeepsNext(end.Text) && !(oneLetterWords && LineBreaks.IsOneLetter(end.Text))) return false;
+            if (!stays && !LineBreaks.KeepsNext(end.Text) && !(KeepsOneLetter(end) && LineBreaks.IsOneLetter(end.Text))) return false;
             return (stays || StartsWord()) && !next.IsCode && !groupIsCode && !end.IsSpace && end.Target is not Footnote && spacesHeld < LineBreaks.MostHeld;
+        }
+
+        bool KeepsOneLetter(Piece pc) => pc.Style.Extras?.Language is { } its ? ctx.Document is { KeepOneLetterWordsWithNext: true } && LineBreaks.IsForOneLetterWords(its) : oneLetterWords;
+
+        // The patterns for a group in a paragraph with words in several languages: those for the language that most of its letters are in.
+        void FindPatterns()
+        {
+            if (ctx.Document is not { Hyphenates: true } document) return;
+            string? language = null;
+            int most = 0;
+            for (int k = 0; k < group.Count;)
+            {
+                string? its = group[k].Style.Extras?.Language;
+                int letters = 0;
+                for (; k < group.Count && group[k].Style.Extras?.Language == its; k++) if (group[k].Target is not Footnote) letters += group[k].Text.Count(char.IsLetter);
+                if (letters > most) (language, most) = (its, letters);
+            }
+            if (most == 0) return;
+            unlessCut = document.PatternsFor(language ?? format.Language);
+            hyphenation = format.Hyphenate ? unlessCut : null;
+            if (unlessCut is null) ctx.MissedPatterns = true; else ctx.FoundPatterns = wholeWords = true;
         }
 
         // Whether nothing but a space, or the start of the group, is before its last piece.
@@ -3898,6 +3926,7 @@ internal static partial class LayoutEngine
         void PlaceGroup(bool last = false)
         {
             if (group.Count == 0) return;
+            if (otherLanguages) FindPatterns();
             DivideGroup();
             bool looked = false;
             if (hyphenation != null)
@@ -4229,6 +4258,9 @@ internal static partial class LayoutEngine
         {
             ideographs |= inline.Kind == InlineKind.CarriedValue || LineBreaks.MayHaveIdeographs(inline.Text);
             holds |= ideographs || LineBreaks.MayHoldWords(inline.Text);
+            if (inline.Style?.Language is null) continue;
+            otherLanguages = true;
+            holds |= ctx.Document is { KeepOneLetterWordsWithNext: true } && LineBreaks.IsForOneLetterWords(inline.Style.Language);
         }
         foreach (var t in Tokenize(p, ctx, style, turns))
         {
@@ -4360,7 +4392,7 @@ internal static partial class LayoutEngine
                 Lines = lines, Left = fromRight ? pens?.Right : pens?.Left, Top = pens?.Top, Right = fromRight ? pens?.Left : pens?.Right, Bottom = pens?.Bottom,
                 BoxX = fromRight ? width - rightEdge - insetRight : boxLeft, BoxWidth = rightEdge + insetRight - boxLeft, TopInset = inset.Top, BottomInset = inset.Bottom,
                 SpaceAfter = format.SpaceAfter, WidowControl = format.WidowControl, TopSpace = format.SpaceBefore, KeepWithNext = format.KeepWithNext,
-                OnNoPaper = ctx.Setup?.Effective.Height < BorderedParagraphFragment.LowestPaper, KeepsWordsWhole = unlessCut != null && (!ctx.InCell || ctx.InColumns), InColumns = ctx.InColumns,
+                OnNoPaper = ctx.Setup?.Effective.Height < BorderedParagraphFragment.LowestPaper, KeepsWordsWhole = wholeWords && (!ctx.InCell || ctx.InColumns), InColumns = ctx.InColumns,
             }.Measure());
             return result;
         }
@@ -4376,7 +4408,7 @@ internal static partial class LayoutEngine
         }
         // No page and no column of text ends in the middle of a word that the patterns divided: the line goes to the next one with the rest of the word. More such lines in a
         // row than that are there only in a column that is very narrow, and are divided anywhere.
-        if (unlessCut != null && (!ctx.InCell || ctx.InColumns))
+        if (wholeWords && (!ctx.InCell || ctx.InColumns))
             for (int n = 0, row = 0; n < lines.Count - 1; n++)
             {
                 row = lines[n].EndsHyphenated ? row + 1 : 0;

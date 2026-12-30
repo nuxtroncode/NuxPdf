@@ -15,10 +15,12 @@ internal sealed partial class RtfWriter
     private bool _turned;   // the paragraph that is being written begins at the right
     private bool _mixed;    // it does, or has letters from right to left
     private bool _plain;    // it has letters from left to right alone, whose order is their own also where it begins at the right
+    private string? _language; // the language it has itself
 
     /// <summary>Finds the direction of a paragraph that is written next, or, without one, of an entry of the style sheet.</summary>
     private void Turn(ParagraphFormat format, Paragraph? p)
     {
+        _language = format.Language;
         _turned = format.Language is { } its ? LayoutEngine.IsRightToLeft(its) : FromRight;
         _plain = _turned && p is { ListMarker: null or "" } && !p.Inlines.Exists(static inline => inline.Kind == InlineKind.Tab || inline.Text.Contains('\t'))
             && Bidi.Letters(string.Concat(p.Inlines.Select(static inline => inline.Text))) is (0, > 0);
@@ -52,6 +54,8 @@ internal sealed partial class RtfWriter
         sb.Append("\\rtlch\\af").Append(Font(s.Font)).Append("\\afs").Append((int)Math.Round(s.Size * 2));
         if (s.Bold) sb.Append("\\ab");
         if (s.Italic) sb.Append("\\ai");
+        // Of such letters a word processor takes the language from here, and that of the others from \lang.
+        if (RtfLanguage(s.Extras?.Language ?? _language) is { } language) sb.Append("\\alang").Append(language);
     }
 
     /// <summary>The text with a left-to-right mark before each sign that belongs to a number, which would be shown behind the number otherwise.</summary>

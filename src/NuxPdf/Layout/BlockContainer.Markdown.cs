@@ -10,7 +10,7 @@ public partial class BlockContainer
     /// styles of the document.
     /// </summary>
     /// <remarks>
-    /// <para>What is read is CommonMark, and tables, text struck out and points with a checkbox. The tags of HTML are left out and the words between them stay, a picture that <paramref name="images"/> does not give is its description, and a link that leads elsewhere
+    /// <para>What is read is CommonMark, and tables, text struck out and points with a checkbox. The tags of HTML are left out and the words between them stay (a "span" with a "lang" says the language of its words), a picture that <paramref name="images"/> does not give is its description, and a link that leads elsewhere
     /// than to an address with http, https or mailto is its words. <see cref="Document.Warnings"/> says so (<see cref="LayoutWarningKind.MarkdownLeftOut"/>). Nothing is
     /// loaded from a file or a network, and no text makes this throw.</para>
     /// <para>A quotation and a block of code have the styles "Quote" and "Code" where the document has styles with these names by then, and else a look of their own.</para>
@@ -364,17 +364,19 @@ internal sealed class MarkdownBlocks
         // What a tag that is left out asks for before the next words, and whether the line has none yet.
         var gap = MarkdownGap.None;
         bool atStart = true;
-        string? link = null;
+        string? link = null, language = null;
+        List<(string? Before, bool Read)>? spans = null;    // the "span" tags that are open
         foreach (var piece in pieces)
         {
             foreach (int kind in piece.Closes ?? []) Change(kind, -1);
-            bool leftOut = IsLeftOut(piece, into);
+            bool ofLanguage = piece.Part == MarkdownPart.Html && IsOfLanguage(piece.Text), leftOut = !ofLanguage && IsLeftOut(piece, into);
             switch (piece.Part)
             {
                 case MarkdownPart.Text or MarkdownPart.Code when piece.Text.Length > 0: AddPiece(piece.Text, piece.Part == MarkdownPart.Code); break;
                 case MarkdownPart.SoftBreak: AddPiece(" ", isCode: false); break;
                 case MarkdownPart.Html when leftOut: gap = (MarkdownGap)Math.Max((int)gap, (int)MarkdownText.Gap(piece.Text)); break;
-                // A "<br>" is the one tag that is read: a cell of a table has no other way to a second line.
+                case MarkdownPart.Html when ofLanguage: break;
+                // A "<br>" is read too: a cell of a table has no other way to a second line.
                 case MarkdownPart.HardBreak or MarkdownPart.Html when !leftOut: into.AddLineBreak(); (gap, atStart) = (MarkdownGap.None, true); break;
                 case MarkdownPart.LinkStart when !leftOut: link = Address(piece.Url); break;
                 case MarkdownPart.LinkEnd: link = null; break;
@@ -382,6 +384,18 @@ internal sealed class MarkdownBlocks
                 case MarkdownPart.PictureEnd: pictures--; break;
             }
             foreach (int kind in piece.Opens ?? []) Change(kind, 1);
+        }
+
+        // Whether a tag says where words in another language start or end: <span lang="de">, the one way Markdown has.
+        bool IsOfLanguage(string tag)
+        {
+            var (starts, ends, its) = MarkdownText.Span(tag);
+            if (starts) (spans ??= []).Add((language, its != null));
+            if (starts) language = its ?? language;
+            if (!ends || spans is not [.., var last]) return its != null;
+            spans.RemoveAt(spans.Count - 1);
+            language = last.Before;
+            return last.Read;
         }
 
         void Change(int kind, int by)
@@ -403,6 +417,7 @@ internal sealed class MarkdownBlocks
             if (struck > 0) (style ??= new()).Strikethrough = true;
             if (isCode) (style ??= new()).Font = _code?.Font ?? PdfFontFamily.Cousine;
             if (link != null) { style ??= new(); (style.Color, style.Underline) = (PdfColor.Blue, true); }
+            if (language != null) (style ??= new()).Language = language;
             text = WithoutBreaks(text);
             if (isCode) into.AddCode(text, style, link);
             else if (link != null) into.AddLink(text, link, style);

@@ -54,27 +54,42 @@ public sealed class TextStyle
     /// <summary>Smaller text lowered below the baseline, as in "H2O".</summary>
     public bool? Subscript { get; set; }
 
+    /// <summary>
+    /// The language of the words, such as "de" or "fr-CA", where they are in another one than the text around them, as in "The contract calls this Treu und
+    /// Glauben"; null is the language of what is around them. A screen reader then says them in it, and they are divided by the patterns of that language.
+    /// It changes nothing of how they look. On the text style of a paragraph, a table, a row, a cell or a text frame it is the language of the paragraphs in it, unless
+    /// one has a <see cref="Paragraph.Language"/> of its own.
+    /// </summary>
+    /// <exception cref="ArgumentException">The value is no name of a language.</exception>
+    public string? Language { get => _language; set => _language = Paragraph.CheckLanguage(value); }
+    private string? _language;
+
     internal ResolvedStyle ApplyTo(ResolvedStyle s)
     {
         // Most cells, rows and tables say nothing of their text, and share the style of what they are in.
         if (Font is null && Size is null && Color is null && Bold is null && Italic is null && Underline is null && Superscript is null && Subscript is null
-            && Strikethrough is null && Highlight is null && LetterSpacing is null) return s;
+            && Strikethrough is null && Highlight is null && LetterSpacing is null && _language is null) return s;
         // Setting either property decides the position; leaving both unset inherits it.
         sbyte shift = Superscript == true ? (sbyte)1 : Subscript == true ? (sbyte)-1 : Superscript.HasValue || Subscript.HasValue ? (sbyte)0 : s.Shift;
         return new(Font ?? s.Font, Size ?? s.Size, Color ?? s.Color, Bold ?? s.Bold, Italic ?? s.Italic, Underline ?? s.Underline, shift,
-            TextExtras.Over(s.Extras, Strikethrough, Highlight, LetterSpacing));
+            TextExtras.Over(s.Extras, Strikethrough, Highlight, LetterSpacing, _language));
     }
 }
 
 /// <summary>What few texts have. One reference in the style of every piece of text, null for nearly all of them.</summary>
-internal sealed record TextExtras(bool Strikethrough, PdfColor? Highlight, double LetterSpacing)
+internal sealed record TextExtras(bool Strikethrough, PdfColor? Highlight, double LetterSpacing, string? Language = null)
 {
-    public static TextExtras? Over(TextExtras? inherited, bool? strikethrough, PdfColor? highlight, double? letterSpacing)
+    public static TextExtras? Over(TextExtras? inherited, bool? strikethrough, PdfColor? highlight, double? letterSpacing, string? language = null)
     {
-        if (strikethrough is null && highlight is null && letterSpacing is null) return inherited;
-        var made = new TextExtras(strikethrough ?? inherited?.Strikethrough ?? false, highlight ?? inherited?.Highlight, letterSpacing ?? inherited?.LetterSpacing ?? 0);
-        return made is { Strikethrough: false, Highlight: null, LetterSpacing: 0 } ? null : made;
+        if (strikethrough is null && highlight is null && letterSpacing is null && language is null) return inherited;
+        var made = new TextExtras(strikethrough ?? inherited?.Strikethrough ?? false, highlight ?? inherited?.Highlight, letterSpacing ?? inherited?.LetterSpacing ?? 0, language ?? inherited?.Language);
+        return made.OrNone;
     }
+
+    private TextExtras? OrNone => this is { Strikethrough: false, Highlight: null, LetterSpacing: 0, Language: null } ? null : this;
+
+    /// <summary>The same without the language, for text that is in the language of its paragraph.</summary>
+    public TextExtras? InTheLanguageAround => (this with { Language = null }).OrNone;
 }
 
 /// <summary>A text style with every property decided, after inherited values are filled in.</summary>
@@ -85,7 +100,7 @@ internal sealed record TextExtras(bool Strikethrough, PdfColor? Highlight, doubl
 /// <param name="Italic">Whether the italic face is used.</param>
 /// <param name="Underline">Whether the text is underlined.</param>
 /// <param name="Shift">1 for superscript, -1 for subscript, 0 for text on the baseline.</param>
-/// <param name="Extras">Its line through the text, highlight and letter spacing, or null for none of them.</param>
+/// <param name="Extras">Its line through the text, highlight, letter spacing and language, or null for none of them.</param>
 internal sealed record ResolvedStyle(PdfFontFamily Font, double Size, PdfColor Color, bool Bold, bool Italic, bool Underline, sbyte Shift = 0, TextExtras? Extras = null)
 {
     internal const double ShiftedScale = 0.62;
