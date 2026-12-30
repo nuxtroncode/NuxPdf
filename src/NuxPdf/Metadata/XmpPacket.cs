@@ -454,10 +454,17 @@ internal static class XmpPacket
     {
         public Node? Parent;
         public string Prefix = "", Local = "", Namespace = "";
-        public readonly List<Attribute> Attributes = new();
-        public readonly List<Node> Children = new();
+        // A packet can have a million elements that have none of these, so each is made when there is something for it.
+        private List<Attribute>? _attributes;
+        private List<Node>? _children;
+        private StringBuilder? _more;
+        private string _text = "";
+        public IReadOnlyList<Attribute> Attributes => _attributes ?? (IReadOnlyList<Attribute>)[];
+        public IReadOnlyList<Node> Children => _children ?? (IReadOnlyList<Node>)[];
+        public void Add(Attribute attribute) => (_attributes ??= new(1)).Add(attribute);
+        public void Add(Node child) => (_children ??= new(1)).Add(child);
         public Dictionary<string, string>? Declared;      // prefix to namespace, as declared on this element
-        public readonly StringBuilder Text = new();       // the character data directly in the element
+        public string Text => _more?.ToString() ?? _text; // the character data directly in the element
         public bool HasText { get; private set; }         // whether some of it is not white space
         public bool EmptyTag;                             // written as <name/>
         // Start is the "<" of the start tag and End is after the ">" of the end tag. The content lies between
@@ -465,13 +472,16 @@ internal static class XmpPacket
         public int Start, ContentStart, ContentEnd, End;
 
         public string Name => Prefix.Length > 0 ? Prefix + ":" + Local : Local;
+        public bool IsNamed(ReadOnlySpan<char> name) => Prefix.Length == 0 ? name.SequenceEqual(Local)
+            : name.Length == Prefix.Length + 1 + Local.Length && name[Prefix.Length] == ':' && name.StartsWith(Prefix) && name[(Prefix.Length + 1)..].SequenceEqual(Local);
         public bool Is(string ns, string local) => Namespace == ns && Local == local;
 
         // Whether there is text is noted here: to look through a StringBuilder of many parts takes time by their square.
-        public void Append(ReadOnlySpan<char> text)
+        public void Append(string text)
         {
-            Text.Append(text);
-            HasText = HasText || text.ContainsAnyExcept(" \t\r\n");
+            if (_text.Length == 0) _text = text;
+            else (_more ??= new(_text)).Append(text);
+            HasText = HasText || text.AsSpan().ContainsAnyExcept(" \t\r\n");
         }
     }
 
@@ -509,7 +519,7 @@ internal static class XmpPacket
             else if (At(s, i, "<![CDATA["))
             {
                 int end = After(s, "]]>", i + 9);
-                current?.Append(s.AsSpan(i + 9, end - 3 - (i + 9)));
+                current?.Append(s[(i + 9)..(end - 3)]);
                 i = end;
             }
             else if (At(s, i, "<!")) throw new XmlException("A declaration in an XMP packet.");
@@ -527,7 +537,7 @@ internal static class XmpPacket
                 // elements does not depend on the check before it.
                 if (depth >= DeepestNesting) throw new XmlException("Elements that are nested too deep.");
                 var node = StartTag(s, i, current);
-                if (current is null) root ??= node; else current.Children.Add(node);
+                if (current is null) root ??= node; else current.Add(node);
                 if (node.EmptyTag) i = node.End;
                 else { current = node; i = node.ContentStart; depth++; }
             }
@@ -540,7 +550,9 @@ internal static class XmpPacket
         var node = new Node { Parent = parent, Start = at };
         int p = at + 1, nameStart = p;
         while (p < s.Length && !IsSpace(s[p]) && s[p] is not ('>' or '/')) p++;
-        SplitName(s[nameStart..p], out node.Prefix, out node.Local);
+        // The items of a list have one name, which is kept once.
+        if (parent is { Children: [.., var before] } && before.IsNamed(s.AsSpan(nameStart, p - nameStart))) (node.Prefix, node.Local) = (before.Prefix, before.Local);
+        else SplitName(s[nameStart..p], out node.Prefix, out node.Local);
         while (true)
         {
             int space = p;
@@ -570,7 +582,7 @@ internal static class XmpPacket
             a.Value = Unescape(s.AsSpan(a.ValueStart, a.ValueEnd - a.ValueStart));
             a.IsDeclaration = a.Prefix == "xmlns" || (a.Prefix.Length == 0 && a.Local == "xmlns");
             if (a.IsDeclaration) (node.Declared ??= new(StringComparer.Ordinal))[a.Prefix.Length == 0 ? "" : a.Local] = a.Value;
-            node.Attributes.Add(a);
+            node.Add(a);
         }
         // A declaration counts for the element it is on, and for its other attributes, wherever it stands in the tag.
         node.Namespace = Lookup(node, node.Prefix) ?? "";
@@ -801,12 +813,14 @@ internal static class XmpPacket
         /// <summary>The texts in an element and in everything beneath it, those in attributes too.</summary>
         private static List<string> Texts(Node element)
         {
+            // Most are items of a list, of which there can be a million.
+            if (element.Attributes.Count == 0 && element.Children.Count == 0) return element.HasText ? [element.Text] : [];
             var texts = new List<string>();
             var pending = new Stack<Node>();
             pending.Push(element);
             while (pending.TryPop(out var node))
             {
-                if (node.HasText) texts.Add(node.Text.ToString());
+                if (node.HasText) texts.Add(node.Text);
                 foreach (var a in node.Attributes)
                     if (!a.IsDeclaration && a.Namespace != XmlNamespace && !(a.Namespace == RdfNamespace && a.Local is "parseType" or "about")) texts.Add(a.Value);
                 foreach (var child in node.Children) pending.Push(child);
@@ -954,7 +968,7 @@ internal static class XmpPacket
         /// The items of a property that is written as one container of the given kind with nothing but plain items
         /// in it, or null when it is written any other way.
         /// </summary>
-        private static List<Node>? Items(Node property, string container)
+        private static IReadOnlyList<Node>? Items(Node property, string container)
         {
             if (property.HasText || property.Children.Count != 1) return null;
             var list = property.Children[0];
@@ -981,11 +995,11 @@ internal static class XmpPacket
                     // The item for x-default is the one that counts. Without one, the item that says what the
                     // document information said is the one that is meant, and not the first, which may be a
                     // translation. An item for another language that has the same text follows it.
-                    string? before = alternatives.Find(IsDefaultLanguage)?.Text.ToString() ?? old;
-                    if (before != null && alternatives.Exists(item => item.Text.ToString() == before))
+                    string? before = alternatives.FirstOrDefault(IsDefaultLanguage)?.Text ?? old;
+                    if (before != null && alternatives.Any(item => item.Text == before))
                     {
                         foreach (var item in alternatives)
-                            if (item.Text.ToString() == before) SetText(item, value); else Remove(item);
+                            if (item.Text == before) SetText(item, value); else Remove(item);
                         return;
                     }
                     // No item says it: the property is written anew.
@@ -1035,8 +1049,8 @@ internal static class XmpPacket
         private void Add(Property property, string value)
         {
             // Where the packet keeps the properties of this namespace, or else where it has a prefix for it.
-            var into = _descriptions.Find(d => d.Children.Exists(c => c.Namespace == property.Namespace)
-                                               || d.Attributes.Exists(a => !a.IsDeclaration && a.Namespace == property.Namespace))
+            var into = _descriptions.Find(d => d.Children.Any(c => c.Namespace == property.Namespace)
+                                               || d.Attributes.Any(a => !a.IsDeclaration && a.Namespace == property.Namespace))
                 ?? _descriptions.Find(d => PrefixFor(d, property.Namespace) != null)
                 ?? (_descriptions.Count > 0 ? _descriptions[0] : null);
             if (into is null) { _withoutDescription.Add((property, value)); return; }

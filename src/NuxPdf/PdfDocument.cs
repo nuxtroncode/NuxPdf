@@ -1178,6 +1178,8 @@ public sealed partial class PdfDocument : IDisposable
         public readonly HashSet<PdfDictionary> Above = new(ReferenceEqualityComparer.Instance);
         /// <summary>The lists of kids that were gone through.</summary>
         public readonly HashSet<PdfArray> Lists = new(ReferenceEqualityComparer.Instance);
+        /// <summary>What was said to be listed more than once. A file can list one page a million times, and it is said once.</summary>
+        public readonly HashSet<PdfObject> SaidTwice = new(ReferenceEqualityComparer.Instance);
     }
 
     /// <summary>The place where the page tree lists a node, as a message starts with it.</summary>
@@ -1215,7 +1217,9 @@ public sealed partial class PdfDocument : IDisposable
         {
             // A page that is listed twice would be one page object at two places in the document, and a group
             // that is listed beneath itself would never end.
-            _log.Add(PdfWarningKind.PageTreeNodeSkipped, walk.Above.Contains(node)
+            bool beneathItself = walk.Above.Contains(node);
+            if (!beneathItself && !walk.SaidTwice.Add(nodeRef)) return;
+            _log.Add(PdfWarningKind.PageTreeNodeSkipped, beneathItself
                 ? PdfWarningLog.Say($"{ListedAt(parent, index)} is {Named(nodeRef, "a group of pages")}, a group of pages that this entry is itself beneath. It was skipped, because a group cannot be one of the pages it holds.")
                 : PdfWarningLog.Say($"The page tree lists {Named(nodeRef, "one of its nodes")} more than once. It is used where it comes first and was skipped after that, so the document may have fewer pages than a viewer shows for the file."),
                 NumberOf(nodeRef));
