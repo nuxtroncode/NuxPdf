@@ -37,6 +37,20 @@ PATTERNS = {
     "hyph-pt": "BSD-3-Clause",
 }
 
+# The sections of THIRD-PARTY-NOTICES.md. A section that is not here stops the list, so that what a package comes to
+# hold of somebody else is not left out of it without a word. The last three are of files that no package holds.
+SECTIONS = {
+    "Arimo, Tinos and Cousine fonts (shipped in NuxPdf.Fonts)", "Noto Sans fonts (shipped in NuxPdf.Fonts.MoreLanguages)",
+    "Hyphenation patterns (shipped in NuxPdf.Hyphenation)", "Adobe Core 14 font metrics", "Data for reading the text of a PDF",
+    "Unicode Character Database", "DejaVu fonts (tests only)", "Latin Modern (tests only)", "Test PDFs",
+}
+
+# The data of others for reading the text of a PDF, which the section of that name describes.
+READING = [
+    ("Data-Adobe-Mapping-Resources", "Adobe's mapping resources for PDF (mapping-resources-pdf)", "20230118", "Copyright 1990-2023 Adobe. All rights reserved."),
+    ("Data-Adobe-Glyph-List", "Adobe Glyph List (agl-aglfn)", "2.0", "Copyright 2002-2019 Adobe (http://www.adobe.com/)."),
+]
+
 
 def fail(message):
     print(f"FAIL: {message}", file=sys.stderr)
@@ -103,6 +117,12 @@ def embedded(package_id, entries):
         section = re.search(r"^## Adobe Core 14 font metrics\n(.*?)(?=^## )", notices, re.MULTILINE | re.DOTALL)
         if section is None or "## Unicode Character Database" not in notices:
             fail("THIRD-PARTY-NOTICES.md in NuxPdf no longer has the sections that tools/sbom.py reads")
+        unknown = sorted(set(re.findall(r"^## (.+?)\s*$", notices, re.MULTILINE)) - SECTIONS)
+        if unknown:
+            fail(f"THIRD-PARTY-NOTICES.md has a section that tools/sbom.py does not know: {', '.join(unknown)}")
+        if "## Data for reading the text of a PDF" in notices:
+            found += [component(identifier, name, "BSD-3-Clause", copyright_text, versionInfo=release)
+                      for identifier, name, release, copyright_text in READING]
         licences.append({"licenseId": adobe, "name": "Terms of Adobe's Core 14 AFM files", "extractedText": section[1].strip()})
         found.append(component("Data-Adobe-Core14-AFM", "Glyph widths from Adobe's Core 14 AFM files", adobe,
                                "Copyright (c) 1985, 1987, 1989, 1990, 1991, 1992, 1993, 1997 Adobe Systems Incorporated. All Rights Reserved."))
