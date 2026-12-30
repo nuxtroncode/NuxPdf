@@ -229,6 +229,8 @@ public static class LettersWithMarksTests
         var doc = new Document { Font = new PdfFontFamily(face) };
         doc.AddSection().AddParagraph(text);
         TestOutput.Record(doc.ToArray());
+        // The font says where the marks stand.
+        Assert.DoesNotContain(doc.Warnings, one => one.Kind == LayoutWarningKind.ScriptNotSupported);
     }
 
     /// <summary>Programs that take out the text go by where a glyph ends: the last one of a letter with marks ends where the letter does.</summary>

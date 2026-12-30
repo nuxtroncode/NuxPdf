@@ -92,6 +92,8 @@ internal sealed partial class TrueTypeFontFace
         {
             var one = all[i];
             var box = BoxOf(one.Glyph);
+            // The ring of a second U+0E33 stands on the vowel of the first, which is no letter with places for marks, and meets nothing there.
+            if (one.Mark && !one.Placed && i > 1 && !all[i - 1].Mark && characters[one.From] is 0xE33 or 0xEB3) continue;
             if (one.Mark && !one.Placed)
             {
                 int side = one.From == one.To ? LetterWithMarks.SideOf(characters[one.From]) : 0;
