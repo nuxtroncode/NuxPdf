@@ -81,7 +81,7 @@ public static class FontSamples
             .AddText(".");
 
         foreach (var family in new[] { PdfFontFamily.Arimo, PdfFontFamily.Tinos, PdfFontFamily.Cousine })
-            section.AddParagraph("Boats, buoys and 1,204 berths").TextStyle = new TextStyle { Font = family, Size = 28 };
+            section.AddParagraph("Boats, buoys and 1,204 berths").TextStyle = new TextStyle { Font = family, Size = 24 };
         
         doc.Save("fonts.pdf");
         #endregion

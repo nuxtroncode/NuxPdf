@@ -42,6 +42,8 @@ internal static class GuideExamples
         ["CarriedForward/statement-0.pdf"] = "it is empty on purpose: a statement without payments",
         ["CarriedForward/statement-1.pdf"] = "it has one line on purpose: a statement with one payment",
         ["DrawWithAFontOfYourOwn"] = SameLook,
+        ["FillInALockedFormForMany/locked-Grace.pdf"] = "it is the first file with another name",
+        ["FillInALockedFormForMany/locked-Linus.pdf"] = "it is the first file with another name",
         ["FontsInsideTheApplication"] = SameLook,
         ["InvoiceFromYourClasses/invoice-2027-015.pdf"] = "it is empty on purpose: an invoice without lines",
         ["MeasureAndPlaceText"] = NothingToSee,
