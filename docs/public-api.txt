@@ -7,6 +7,8 @@ NuxPdf.BarcodeType.Ean13 = 1
 NuxPdf.BarcodeType.Gs1_128 = 3
 NuxPdf.BarcodeType.UpcA = 2
 NuxPdf.BarcodeType: enum of int, in NuxPdf
+NuxPdf.Gs1Content.Of(params ValueTuple<string, string>[] values): static string
+NuxPdf.Gs1Content: static class, in NuxPdf
 NuxPdf.InvoiceProfile.Basic = 2
 NuxPdf.InvoiceProfile.BasicWL = 1
 NuxPdf.InvoiceProfile.EN16931 = 3

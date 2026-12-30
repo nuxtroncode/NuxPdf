@@ -145,6 +145,55 @@ public static class Gs1Tests
         Equal(0, pdf.Warnings.Count, "warnings;");
     }
 
+    // ---- identifiers and values given apart --------------------------------------------------------
+
+    [Fact]
+    public static void ValuesGivenApartMakeTheSameContentForEveryCode()
+    {
+        string text = Gs1Content.Of(("01", "09521234000129"), ("17", "271231"), ("10", "A1234"));
+        Equal("(01)09521234000129(17)271231(10)A1234", text);
+        var section = Sheet().AddSection();
+        Equal(text, section.AddBarcode(text, BarcodeType.Gs1_128).Value);
+        True(section.AddQrCode(text, gs1: true).Gs1 && section.AddDataMatrix(text, gs1: true).Gs1, "GS1");
+    }
+
+    [Theory]
+    [InlineData("10", "A7(17)301231", "The value \"A7(17)301231\" of (10) has a bracket in it, which NuxPdf does not take: it could not be told from the next identifier.")]
+    [InlineData("10", "A7)", "The value \"A7)\" of (10) has a bracket in it, which NuxPdf does not take: it could not be told from the next identifier.")]
+    [InlineData("10", "A7\u001D17301231", "\"(10)A7 17301231\": U+001D (character 3 of the value) cannot be in GS1 content, which has only A to Z, a to z, 0 to 9 and ! \" % & ' * + , - . / : ; < = > ? _")]
+    [InlineData("10", "", "(10) has no value after it.")]
+    [InlineData("01", "09521234000129", "(01) is in \"(01)09521234000129(01)09521234000129\" twice. A code holds each application identifier once.")]
+    [InlineData("(10)", "A7", "\"(10)\" is not a GS1 application identifier that NuxPdf knows (GS1 General Specifications 26.0). It is given without brackets, as in \"01\".")]
+    [InlineData("10)A(21", "A7", "\"10)A(21\" is not a GS1 application identifier that NuxPdf knows (GS1 General Specifications 26.0). It is given without brackets, as in \"01\".")]
+    public static void AValueGivenApartNeverBringsAnIdentifierOfItsOwn(string identifier, string value, string message)
+    {
+        var refused = Assert.Throws<ArgumentException>(() => Gs1Content.Of(("01", "09521234000129"), (identifier, value)));
+        Equal(("values", $"{message} (Parameter 'values')"), (refused.ParamName, refused.Message));
+    }
+
+    /// <summary>Whatever is typed, it ends in an exception or in a code with these two identifiers and no others.</summary>
+    [Fact]
+    public static void NoTypedValueChangesWhatElseIsInTheCode()
+    {
+        var random = new Random(251);
+        const string signs = "A7()()10172130 \u001D\u001E*-é";
+        int taken = 0;
+        for (int i = 0; i < 20_000; i++)
+        {
+            string value = string.Concat(Enumerable.Range(0, random.Next(0, 9)).Select(_ => signs[random.Next(signs.Length)]));
+            string text;
+            try { text = Gs1Content.Of(("10", value), ("21", "S1")); }
+            catch (ArgumentException) { continue; }
+            taken++;
+            Equal($"10{value}\u001D21S1", Gs1Text.Read(text, "text"));
+        }
+        True(taken > 1000, $"{taken} values were taken");
+        Assert.Throws<ArgumentNullException>(() => Gs1Content.Of(null!));
+        Assert.Throws<ArgumentNullException>(() => Gs1Content.Of(("10", null!)));
+        Assert.Throws<ArgumentNullException>(() => Gs1Content.Of((null!, "A")));
+        Assert.Throws<ArgumentException>(() => Gs1Content.Of());
+    }
+
     // ---- GS1-128 --------------------------------------------------------------------------------
 
     [Fact]

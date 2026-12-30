@@ -88,6 +88,12 @@ internal static class Gs1Text
     public static string? Forgotten(Bars bars) => bars.Type != BarcodeType.Code128 || !IsContent(bars.Value) ? null :
         $"The barcode \"{CodeSize.Shown(bars.Value, 40)}\" holds GS1 content as plain text, with its brackets, which scanners in shops, warehouses and pharmacies do not understand. Use {nameof(BarcodeType)}.{nameof(BarcodeType.Gs1_128)} for a GS1-128.";
 
+    /// <summary>What is wrong with one identifier, given without brackets, and its value; null when both are right.</summary>
+    public static string? RefusalOf(string identifier, string value) =>
+        !Takes.TryGetValue(identifier, out string? takes) ? $"\"{CodeSize.Shown(identifier, 10)}\" is not a GS1 application identifier that NuxPdf knows (GS1 General Specifications 26.0). It is given without brackets, as in \"01\"." :
+        value.AsSpan().ContainsAny('(', ')') ? $"The value \"{CodeSize.Shown(value, 40)}\" of ({identifier}) has a bracket in it, which NuxPdf does not take: it could not be told from the next identifier." :
+        Refusal(identifier, value, takes);
+
     private static string? Refusal(string text, out string content)
     {
         content = "";

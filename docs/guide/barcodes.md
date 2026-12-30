@@ -106,6 +106,7 @@ beneath. For a QR code and a Data Matrix, say `gs1: true`: `section.AddQrCode("(
   day, two digits each. Letters, digits and the signs ``! " % & ' * + , - . / : ; < = > ? _`` are allowed, and no spaces.
 - **Refuse `(` in a value that comes from outside**, such as a lot number that somebody typed. GS1 allows brackets in a value, and NuxPdf does not: a `(` always begins the next number. So a lot of
   `A7(17)301231` is no error. It puts an expiry date into the code that your program never gave.
+  `Gs1Content.Of` refuses it for you, as it takes each value apart: `section.AddDataMatrix(Gs1Content.Of(("01", product), ("10", lot)), gs1: true)`. What it gives is good for all three codes.
 - **What is not checked:** which values belong together, codes of countries and currencies, places on the map, bank accounts, coupons, and whether a number is yours.
 - **A GS1-128 has room for 48 characters**, brackets not counted. The number of a pallet, (00), has a barcode of its own, as in the example.
 - To save room, put values that always have the same length first, such as (01) and (17), and those that do not, such as (10) and (21), last.
