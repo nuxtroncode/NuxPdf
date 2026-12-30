@@ -74,8 +74,8 @@ Good to know:
   A space inside an amount, as in `1 250,00 €`, has to be a no-break space (U+00A0), or the line can break there.
 - Serbian and Macedonian in Cyrillic letters have the shapes that are usual in Russian. In italic text, readers there expect
   others for some letters, such as г, д, п and т.
-- Azerbaijani `ə` and Kazakh `ә` are one glyph in these fonts. In a document that has both, copied text has the one that was drawn
-  first.
+- Azerbaijani `ə` and Kazakh `ә` look the same in these fonts and are two characters. Each is copied and found as itself, also in a
+  document that has both.
 - Letters with two marks for which there is no one character work too: Yoruba, Igbo and Navajo, Lithuanian with the accents of a dictionary, and accents on
   Greek and Cyrillic letters. See [Marks on letters](#marks-on-letters).
 
@@ -676,9 +676,9 @@ A mark that is not joined is a glyph of its own, and NuxPdf puts it where it bel
 - A letter and a mark that the font has no one character for are not put together from the two glyphs.
 - Korean text whose syllables are in separate letters (jamo), as in file names on macOS, is not joined:
   call `string.Normalize()` on it.
-- Tinos, Cousine and some other fonts have one glyph for the space and the no-break space. In a document
-  that uses both in such a font, text copied from the PDF has the one that was drawn first in place of the
-  other. Arimo has a glyph for each.
+- Two characters that share one glyph in a font with CFF outlines, which most `.otf` files have. In a document that uses both,
+  such as the space and the no-break space, text copied from the PDF has the one that was drawn first in place of the other. In the
+  built-in fonts, and in other fonts with TrueType outlines, each is copied and found as itself.
 - A character that the font does not have is taken from another font only where you [give one](#characters-from-another-font). Without, it is drawn
   as the font's box for a missing character, or as `?` in the standard fonts, and warned about.
 - Emoji in color: they are drawn in the color of the text, from a font that has them as outlines, and are missing from one that has them only in color. The parts of a joined emoji, such as a

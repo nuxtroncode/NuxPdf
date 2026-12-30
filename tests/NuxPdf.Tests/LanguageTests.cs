@@ -58,26 +58,23 @@ public static class LanguageTests
     public static void TheTextIsReadBackAsItWasWritten(string name)
     {
         var family = Families[name];
-        // The Latin and the Cyrillic schwa are one glyph in these fonts, so Kazakh is not in one file with Azerbaijani.
-        foreach (var languages in Languages.All.GroupBy(language => language.Code == "kk"))
-        {
-            var pdf = new PdfDocument();
-            var written = new List<string>();
-            foreach (var language in languages)
-                foreach (var face in new[] { family.Regular, family.Bold! })
-                {
-                    string text = TextOf(language);
-                    using var g = pdf.AddPage(new PageSize(4000, 80)).CreateGraphics();
-                    var font = new PdfFont(face, 12);
-                    g.DrawString(text, font, PdfColor.Black, 20, 30);
-                    g.DrawString(text.Normalize(NormalizationForm.FormD), font, PdfColor.Black, 20, 60);
-                    written.Add(text);
-                    written.Add(text);
-                }
-            Equal(0, pdf.Warnings.Count, "warnings:");
-            string read = IndependentReader.TextOf(TestOutput.Record(pdf.ToArray()));
-            Assert.Equal(Regex.Replace(string.Join(' ', written), @"\s+", " "), read);
-        }
+        // All in one file, also Azerbaijani and Kazakh, whose schwas are one glyph in these fonts.
+        var pdf = new PdfDocument();
+        var written = new List<string>();
+        foreach (var language in Languages.All)
+            foreach (var face in new[] { family.Regular, family.Bold! })
+            {
+                string text = TextOf(language);
+                using var g = pdf.AddPage(new PageSize(4000, 80)).CreateGraphics();
+                var font = new PdfFont(face, 12);
+                g.DrawString(text, font, PdfColor.Black, 20, 30);
+                g.DrawString(text.Normalize(NormalizationForm.FormD), font, PdfColor.Black, 20, 60);
+                written.Add(text);
+                written.Add(text);
+            }
+        Equal(0, pdf.Warnings.Count, "warnings:");
+        string read = IndependentReader.TextOf(TestOutput.Record(pdf.ToArray()));
+        Assert.Equal(Regex.Replace(string.Join(' ', written), @"\s+", " "), read);
     }
 
     [Fact]

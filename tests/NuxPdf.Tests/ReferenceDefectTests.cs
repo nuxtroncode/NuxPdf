@@ -4,18 +4,10 @@ using Xunit;
 
 /// <summary>
 /// What building the reference documents of samples/Reference showed that NuxPdf did wrongly. Each test is
-/// the smallest document that shows one defect and asserts the right behaviour. Those that are fixed are
-/// ordinary tests now. One that is not fixed yet is marked as a known defect, so it fails when the defect is
-/// fixed: the builder that works around it can then be written the way its comment says.
+/// the smallest document that showed one defect and asserts the right behaviour. All of them are fixed.
 /// </summary>
 public static class ReferenceDefectTests
 {
-    /// <summary>
-    /// The ticket these were found by. A defect that has no ticket of its own yet is marked with it: when it gets
-    /// one, the number goes into that test's trait and its call of <see cref="KnownDefect.Expect(string, string, Action)"/>.
-    /// </summary>
-    private const string FoundBy = "NUXPDF-41";
-
     private static PageContent FirstPage(Document doc) => PageContent.OfAll(doc.Render().ToArray())[0];
 
     // samples/Reference/ScoreListing.cs wrote the first space of a line as a no-break space because of this, until
@@ -55,41 +47,19 @@ public static class ReferenceDefectTests
         Assert.Equal(9 * 6.0, line.Width, tolerance: 0.1);
     }
 
-    // A fixed-width listing whose lines start with a no-break space gives a reader no ordinary space at all:
-    // a search for "Ashgrove, Alex" in the saved file finds nothing in a reader that tells the two apart.
-    // Cause: TrueTypeFontFace.cs, Binding.Encode: "_used.TryAdd(gid, ...)". In Cousine the space and the no-break
-    // space are one glyph, and the /ToUnicode map gives a glyph the character it was first used for. (Arimo has a
-    // glyph for each, so there the two are read as what they are.)
-    [Fact]
-    [Trait("KnownDefect", FoundBy)]
-    public static void AnOrdinarySpaceIsReadAsOneAfterANoBreakSpaceInTheSameFont()
+    // A fixed-width listing whose lines start with a no-break space gave a reader no ordinary space at all: in Cousine the two
+    // are one glyph, which was read as the one it was first used for (NUXPDF-41). Now each is read as itself (NUXPDF-311).
+    [Theory]
+    [InlineData("12\u00A0km to go")]
+    [InlineData("to go 12\u00A0km")]
+    public static void ASpaceAndANoBreakSpaceAreReadAsThemselvesInTheSameFont(string text)
     {
         var doc = new Document();
         doc.Font = PdfFontFamily.Cousine;
-        doc.AddSection().AddParagraph("12\u00A0km to go");
+        doc.AddSection().AddParagraph(text);
 
         // What the saved file says its glyphs stand for: the text of the run, through the font's /ToUnicode map.
-        string read = Assert.Single(FirstPage(doc).Texts).Value;
-        Assert.StartsWith("12", read);
-        Assert.Equal("12 km to go".Length, read.Length);
-
-        KnownDefect.Expect(FoundBy, "an ordinary space is read as U+0020 after a no-break space was drawn in the same font", () =>
-        {
-            // Whatever the no-break space itself is read as, the two spaces after it are ordinary ones.
-            Assert.Equal("km to go", read[3..]);
-        });
-    }
-
-    // The other way round holds today: an ordinary space first, and a later no-break space is read as a space,
-    // which is how most producers write it.
-    [Fact]
-    public static void ANoBreakSpaceIsReadAsASpaceAfterAnOrdinarySpaceInTheSameFont()
-    {
-        var doc = new Document();
-        doc.Font = PdfFontFamily.Cousine;
-        doc.AddSection().AddParagraph("to go 12\u00A0km");
-
-        Assert.Equal("to go 12 km", Assert.Single(FirstPage(doc).Texts).Value);
+        Assert.Equal(text, Assert.Single(FirstPage(doc).Texts).Value);
     }
 
     // The value "1200 Example Street, Springfield, PA 16000" of samples/Reference/FilledForm.cs had an underline

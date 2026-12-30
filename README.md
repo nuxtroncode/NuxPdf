@@ -185,8 +185,8 @@ charts other than bars, lines, areas, pies, rings, waterfalls, Gantt charts, hea
 - Words are divided at the end of a line only where you put a soft hyphen (U+00AD), or once you
   [give the patterns of the language](https://www.nuxpdf.com/docs/text-and-paragraphs#divide-words-at-the-end-of-a-line). The package `NuxPdf.Hyphenation` has
   those of some languages: Danish, English, French, German, Italian, Norwegian, Polish, Portuguese and Spanish.
-- Tinos, Cousine and some other fonts have one glyph for the space and the no-break space. In a document that uses both
-  in such a font, text copied from the PDF has the one that was drawn first in place of the other.
+- Some `.otf` fonts have one glyph for the space and the no-break space. In a document that uses both in a font with CFF
+  outlines, as most of these have, text copied from the PDF has the one that was drawn first in place of the other.
 
 **Pages and tables**
 
