@@ -536,7 +536,10 @@ internal sealed partial class TrueTypeFontFace : PdfFontFace
         public override void Encode(LetterWithMarks.Glyph glyph, StringBuilder sb)
         {
             int code = _f.CodeOf(glyph.Number);
-            if (!_used.ContainsKey(code)) Add(code, glyph.Number, glyph.Text);
+            if (!_used.TryGetValue(code, out var known)) Add(code, glyph.Number, glyph.Text);
+            // As below, where it is the glyph of its character and not another form.
+            else if (known.Text != glyph.Text && Rune.TryGetRuneAt(glyph.Text, 0, out var rune) && rune.Utf16SequenceLength == glyph.Text.Length
+                && _f.GlyphFor(rune.Value) == glyph.Number && _f.SecondCodeOf(rune.Value) is >= 0 and var second) Add(code = second, glyph.Number, glyph.Text);
             sb.Append('<').Append(code.ToString("X4")).Append("> Tj");
         }
 

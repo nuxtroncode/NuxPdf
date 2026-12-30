@@ -32,7 +32,7 @@ public static class LettersAlikeTests
     {
         var map = Regex.Matches(Encoding.ASCII.GetString(((PdfStream)FontOf(page).Get("ToUnicode")!).Decode()), "(?m)^<([0-9A-F]{4})> <([0-9A-F]{4})>$")
             .Where(match => match.Groups[1].Value != "0000").ToDictionary(match => match.Groups[1].Value, match => (char)Convert.ToInt32(match.Groups[2].Value, 16));
-        string codes = string.Concat(Regex.Matches(ContentOf(page), "<([0-9A-F]+)>").Select(match => match.Groups[1].Value));
+        string codes = string.Concat(Regex.Matches(Regex.Replace(ContentOf(page), "/ActualText <[0-9A-F]+>", ""), "<([0-9A-F]+)>").Select(match => match.Groups[1].Value));
         return string.Concat(Enumerable.Range(0, codes.Length / 4).Select(i => map[codes.Substring(i * 4, 4)]));
     }
 
@@ -148,6 +148,24 @@ public static class LettersAlikeTests
         WidthsAgree(read.Pages[0]);
         var pictures = IndependentReader.RenderEveryPage(file);
         True(pictures[0].Rgb.AsSpan().SequenceEqual(pictures[1].Rgb), "the two pages look the same");
+    }
+
+    /// <summary>A letter with an accent that Unicode has no one character for: its letter stands for itself too, not only the text that is said for the whole (/ActualText).</summary>
+    [Fact]
+    public static void WithAnAccentEachIsItselfToo()
+    {
+        const string text = "\u0259\u04D9\u0301 \u04D9 \u0259\u0301", other = "\u04D9\u0301 \u0259\u0301";
+        foreach (var family in Families)
+        {
+            byte[] file = TestOutput.Record(Drawn(family.Regular, text, other).ToArray());
+            using var read = PdfDocument.Open(file);
+            Equal(text, Said(read.Pages[0]), $"{family.Regular.Name}:");
+            Equal(other, Said(read.Pages[1]), $"{family.Regular.Name}:");
+            Equal(text, read.Pages[0].ReadText().Text, $"{family.Regular.Name}, read:");
+            WidthsAgree(read.Pages[0]);
+        }
+        // Without the other one there is no second glyph.
+        Equal(2, CidFontOf(RoundTrip(Drawn(PdfFontFamily.Tinos.Regular, "\u04D9\u0301")).Pages[0]).GetArray("W")!.Count / 2, "glyphs:");
     }
 
     /// <summary>With one of the two there is no second glyph, whichever it is.</summary>
