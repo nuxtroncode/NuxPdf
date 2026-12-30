@@ -214,6 +214,26 @@ public static class ReadRightToLeftTests
         Equal(null, PdfDocument.Merge().Language);
     }
 
+    /// <summary>Quotation marks stay where they were written in a list and a cell of a document in another language, with tags and without.</summary>
+    [Theory]
+    [InlineData("שלום \"עולם\"")]
+    [InlineData("\"שלום\" עולם")]
+    [InlineData("שלום “עולם”")]
+    [InlineData("שלום „עולם”.")]
+    [InlineData("שלום עולם 'טוב'")]
+    [InlineData("רח' הרצל")]
+    [InlineData("מס' 5")]
+    [InlineData("צה\"ל בא")]
+    public static void QuotationMarksOfAHebrewItemStayWithTheirWords(string text)
+    {
+        var doc = new Document { Title = "Test", Language = "en-GB" };
+        var section = doc.AddSection();
+        section.AddBullet(text);
+        section.AddNumbered(10, text);
+        section.AddTable().AddRow("Peace", text);
+        Equal($"• {text}\n10. {text}\nPeace {text}", RoundTrip(doc.Render()).Pages[0].ReadText().Text);
+    }
+
     /// <summary>Without tags too, the sign or number of a Hebrew item that stands at its left comes first.</summary>
     [Theory]
     [InlineData("שלום עולם")]

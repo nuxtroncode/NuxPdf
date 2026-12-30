@@ -130,23 +130,59 @@ internal static class RightToLeftLine
             read.Add(best.Value.Mirrored[i] && one.Text.Length == 1 && one.Text != " " ? one with { Text = ((char)Bidi.Mirror(one.Text[0])).ToString() } : one);
         }
         // The tags know which part comes first. No one text may do it: in a row of a table each cell is a text of its own, and so are the sign of a list and what stands behind it.
-        if (direction is null && (least.Item1 > 0 || least.Item2 > 0) && ByTags(units, likely, isRight, work) is { } byTags && (least.Item1 > 0 || Odd(byTags) < Odd(read))) return byTags;
+        if (direction is not null) return read;
+        bool differs = least.Item1 > 0 || least.Item2 > 0;
+        if ((differs || Odd(read, quotes: true) > 0) && ByTags(units, likely, isRight, work) is { } byTags)
+        {
+            if (least.Item1 > 0 || differs && Odd(byTags) < Odd(read)) return byTags;
+            // Quotation marks say less than the marks at the end of a sentence do: each word has to be one that stands on the page.
+            if (Odd(byTags, quotes: true) < Odd(read, quotes: true) && HaveSameWords(byTags, units)) return byTags;
+        }
         return read;
     }
 
-    // How many words of a text begin with a mark that ends one, and how many brackets have no other half.
-    private static int Odd(List<Unit> read)
+    // Whether two orders of the same letters have the same words, apart from the order of those and of the letters within them.
+    private static bool HaveSameWords(List<Unit> one, List<Unit> other)
     {
-        int odd = 0, open = 0;
+        static List<(int Word, int Letters)> Words(List<Unit> units)
+        {
+            var words = new List<(int, int)>();
+            for (int i = 0, start = 0; i <= units.Count; i++)
+            {
+                if (i < units.Count && units[i].Text != " ") continue;
+                // One that has letters of two is none of those that stand on the page.
+                if (i > start) words.Add((units[start].Word == units[i - 1].Word ? units[start].Word : -2, i - start));
+                start = i + 1;
+            }
+            words.Sort();
+            return words;
+        }
+        return Words(one).SequenceEqual(Words(other));
+    }
+
+    // How many words of a text begin with a mark that ends one, and how many brackets have no other half. With quotes, also how many quotation marks have none.
+    private static int Odd(List<Unit> read, bool quotes = false)
+    {
+        int odd = 0, open = 0, begun = 0;
         for (int i = 0; i < read.Count; i++)
         {
             char c = read[i].Text[0];
             if (IsEnd(c) && (i == 0 || read[i - 1].Text == " " || Bracket(read[i - 1].Text[0]) > 0)) odd++;
             open += Bracket(c);
             if (open < 0) { odd++; open = 0; }
+            if (!quotes || !IsQuote(c)) continue;
+            bool begins = i == 0 || read[i - 1].Text == " " || Bracket(read[i - 1].Text[0]) > 0, ends = i + 1 == read.Count || read[i + 1].Text == " " || IsEnd(read[i + 1].Text[0]) || Bracket(read[i + 1].Text[0]) < 0;
+            if (begins == ends) continue;
+            // An apostrophe can stand alone: at the end of a short form in Hebrew, and at both ends of a Latin word.
+            bool alone = c is '\'' or '\u2019';
+            if (begins && !(alone && char.IsAsciiLetter(read[i + 1].Text[0]))) begun++;
+            else if (ends && begun > 0) begun--;
+            else if (ends && !alone) odd++;
         }
-        return odd + open;
+        return odd + open + begun;
     }
+
+    private static bool IsQuote(char c) => c is '"' or '\'' or '\u00AB' or '\u00BB' or >= '\u2018' and <= '\u201F' or '\u2039' or '\u203A';
 
     private static bool IsEnd(char c) => c is '.' or ',' or ':' or ';' or '?' or '!';
 
