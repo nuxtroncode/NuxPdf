@@ -268,10 +268,11 @@ been checked in LibreOffice Writer, and only briefly in Microsoft Word. The guid
 
 ## What can change after version 1
 
-From 1.0.0 on, NuxPdf follows [semantic versioning](https://semver.org). A new third number cures faults, a new second number adds something, and code that
-was written against 1.0.0 goes on working with both. Only a new first number, such as 2.0.0, may take away or change a public name.
+This is a release candidate, so a name can still change if a fault makes that necessary. The plan from 1.0.0 on is
+[semantic versioning](https://semver.org): a new third number cures faults, a new second number adds something, and only a new first
+number, such as 2.0.0, takes away or changes a public name.
 
-These can change in any version:
+These can change in any version, also after 1.0.0:
 
 - **The low-level objects** in `NuxPdf.Objects`, and the properties that give them. Using one is the compiler error `NUXPDF001` until you allow it.
 - **RTF export,** which is experimental.
