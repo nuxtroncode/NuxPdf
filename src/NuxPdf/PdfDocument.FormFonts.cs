@@ -281,7 +281,7 @@ public sealed partial class PdfDocument
                 {
                     case (PdfNull, PdfNull): continue;
                     case (PdfBool x, PdfBool y) when x.Value == y.Value: continue;
-                    case (PdfNumber x, PdfNumber y) when x.Value == y.Value: continue;
+                    case (PdfNumber x, PdfNumber y) when x.Value == y.Value && x.AsLong == y.AsLong: continue;
                     case (PdfName x, PdfName y) when x.Value == y.Value: continue;
                     case (PdfString x, PdfString y) when x.Bytes.AsSpan().SequenceEqual(y.Bytes): continue;
                     case (PdfArray x, PdfArray y) when x.Count == y.Count:

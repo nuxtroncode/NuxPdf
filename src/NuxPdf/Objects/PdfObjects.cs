@@ -91,27 +91,30 @@ public sealed class PdfBool : PdfObject
 [Experimental(LowLevel.Id, Message = LowLevel.Message)]
 public sealed class PdfNumber : PdfObject
 {
+    // The whole number, or the bits of the one with decimals: a file can have a million numbers, so there is one field for both.
+    private readonly long _held;
     /// <summary>
-    /// The number. A whole number is held as a <see cref="double"/> too, so one beyond 2 to the power of 53 can lose
-    /// its last digits.
+    /// The number. A <see cref="double"/> does not have room for every whole number beyond 2 to the power of 53, so
+    /// such a one can lose its last digits here. <see cref="AsLong"/> has them all, and so has the file that is saved.
     /// </summary>
-    public double Value { get; }
+    public double Value => IsInteger ? _held : BitConverter.Int64BitsToDouble(_held);
     /// <summary>
     /// Whether the number is written without decimals: true for one made from a <see cref="long"/> or an
     /// <see cref="int"/>, and false for one made from a <see cref="double"/>, 5.0 included.
     /// </summary>
     public bool IsInteger { get; }
     /// <summary>Makes a whole number.</summary>
-    public PdfNumber(long value) { Value = value; IsInteger = true; }
+    public PdfNumber(long value) { _held = value; IsInteger = true; }
     /// <summary>
     /// Makes a number that may have decimals, of which 12 are written. One that is not a number (NaN) or infinite is
     /// written as 0, and one beyond 3.403E+38 either way, the largest that a PDF can hold, as about that.
     /// </summary>
-    public PdfNumber(double value) { Value = value; IsInteger = false; }
+    public PdfNumber(double value) { _held = BitConverter.DoubleToInt64Bits(value); IsInteger = false; }
     /// <summary>
     /// The number rounded to a whole one; a half goes to the even neighbor, so 2.5 gives 2 and 3.5 gives 4.
+    /// One made from a whole number is that number.
     /// </summary>
-    public long AsLong => (long)Math.Round(Value);
+    public long AsLong => IsInteger ? _held : (long)Math.Round(Value);
 
     /// <summary>
     /// The largest real number that a PDF may hold, either way (ISO 32000-1, annex C, which gives it in four

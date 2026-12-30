@@ -211,7 +211,7 @@ public sealed partial class PdfDocument
             {
                 case (PdfNull, PdfNull): return true;
                 case (PdfBool x, PdfBool y): return x.Value == y.Value;
-                case (PdfNumber x, PdfNumber y): return x.IsInteger == y.IsInteger && x.Value.Equals(y.Value);
+                case (PdfNumber x, PdfNumber y): return x.IsInteger == y.IsInteger && x.Value.Equals(y.Value) && x.AsLong == y.AsLong;
                 case (PdfName x, PdfName y): return x.Value == y.Value;
                 case (PdfString x, PdfString y): return x.Bytes.AsSpan().SequenceEqual(y.Bytes);
                 case (PdfDictionary x, PdfDictionary y) when !itself && (_pairs.ContainsKey(x) || _paired.Contains(y)):
