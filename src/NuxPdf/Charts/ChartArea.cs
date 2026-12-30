@@ -30,6 +30,8 @@ internal sealed class ChartRows
     public string[] Names = [];
     /// <summary>The culture for the dates of all rows.</summary>
     public System.Globalization.CultureInfo? DateCulture;
+    /// <summary>The same rows with names in English, for a description that is marked as that. Made once for all parts.</summary>
+    public ChartRows? InEnglish;
     public double NameRoom;
     public double[] Heights = [];
     /// <summary>The height of what stands above and beneath the rows of each part.</summary>

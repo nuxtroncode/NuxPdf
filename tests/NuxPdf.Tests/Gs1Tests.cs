@@ -282,7 +282,7 @@ public static class Gs1Tests
         True(QrText.Parts("10A%B", 1, gs1: true).Any(part => part.Way != QrText.Parts("10AB", 1, gs1: true)[0].Way), "a part of another way");
 
         var block = new QrCodeBlock(Product, gs1: true);
-        Equal((true, Product, "QR code: " + Product), (block.Gs1, block.Text, block.Description));
+        Equal((true, Product, "QR code: " + Product), (block.Gs1, block.Text, block.DescriptionIn("en-US")));
         block.ErrorCorrection = QrErrorCorrection.High;
         True(block.Gs1 && Same(block, new QrCodeBlock(Product, QrErrorCorrection.High, gs1: true)), "it stays a GS1 QR Code with another level");
         True(!Same(block, new QrCodeBlock(Product, QrErrorCorrection.High)), "and is another code than its plain text");

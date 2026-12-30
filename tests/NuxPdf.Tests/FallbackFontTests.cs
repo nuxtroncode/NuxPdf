@@ -241,10 +241,10 @@ public static class FallbackFontTests
     {
         var without = Made("Test Without", Kanji);
         Equal("1:" + Yamada + "|0:\u00AD|1:" + Tarou, Parts(Yamada + "\u00AD" + Tarou, without));
-        // Both ways the line ends with a hyphen.
+        // Both ways the line ends with a hyphen. The word joiner keeps the line from ending one sign later.
         foreach (var (face, hyphen) in new[] { (without, "Arimo-Regular"), (Japanese, "TestKanji-Regular") })
         {
-            var (_, page) = Laid(s => s.AddParagraph("Name: " + Yamada + "\u00AD" + Tarou), PdfFontFamily.Arimo.WithFallback(new PdfFontFamily(face)), width: 40 + 65);
+            var (_, page) = Laid(s => s.AddParagraph("Name: " + Yamada + "\u00AD" + Tarou[0] + "\u2060" + Tarou[1]), PdfFontFamily.Arimo.WithFallback(new PdfFontFamily(face)), width: 40 + 65);
             var drawn = page.Texts.Single(text => text.ActualText == "\u00AD");
             Equal("-", drawn.Value);
             Equal(hyphen, drawn.Font);
@@ -699,7 +699,8 @@ public static class FallbackFontTests
     [Fact]
     public static void ALongNameOfAChartIsCutAsWideAsItIsDrawn()
     {
-        string name = string.Concat(Enumerable.Repeat(Kanji, 12));
+        // It breaks between any two signs, so it is cut only where it has no room on all the lines there are.
+        string name = string.Concat(Enumerable.Repeat(Kanji, 60));
         var pdf = new PdfDocument();
         var chart = Chart.Bar(null, new[] { 1 }, i => name, i => i);
         chart.Horizontal = true;

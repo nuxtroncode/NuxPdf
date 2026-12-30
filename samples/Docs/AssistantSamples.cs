@@ -11,7 +11,7 @@ public static class AssistantSamples
     {
         #region Sample: ReportWithATable
         var doc = new Document { Title = "Staff directory", Language = "en-US" };
-        // Without this the paper is Letter with margins of one inch.
+        // Without this the paper is Letter, as the language is that of the United States, with margins of one inch.
         doc.PageSetup = new PageSetup { Size = PageSize.A4, Margins = new Margins(PdfUnit.Mm(20)) };
         var section = doc.AddSection();
 

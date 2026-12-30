@@ -890,6 +890,49 @@ public static partial class DamagedFileTests
         Equal(shown[1] + "\n", ContentOf(doc.Pages[0]));
     }
 
+    [Theory]
+    // The table before the last one is the stream itself, or a table that names the stream as the one before it.
+    [InlineData(false)]
+    [InlineData(true)]
+    public static void AStreamThatATableNamesTwiceStillLeadsToTheTableBeforeIt(bool withATableBetween)
+    {
+        // NUXPDF-271. Three saves. The first has a table, the second a cross-reference stream that names it (/Prev). The last table
+        // names that stream both for new readers (/XRefStm) and as the one before it (/Prev). Reading it for the one is not reading
+        // what comes before it for the other: the text of the page is in the first save alone, and was lost without a warning.
+        var sb = new StringBuilder("%PDF-1.5\n");
+        var at = new int[6];
+        void Add(int number, string body)
+        {
+            at[number] = sb.Length;
+            sb.Append(number).Append(" 0 obj\n").Append(body).Append("\nendobj\n");
+        }
+        string Line() => sb.Length.ToString(CultureInfo.InvariantCulture) + "\n%%EOF\n";
+        Add(4, Content);
+        string end = Line();
+        int first = sb.Length;
+        sb.Append(CultureInfo.InvariantCulture, $"xref\n0 1\n0000000000 65535 f \n4 1\n{at[4]:D10} 00000 n \ntrailer\n<</Size 5 /Root 1 0 R>>\nstartxref\n{end}");
+        Add(1, Catalog);
+        Add(2, Pages);
+        Add(3, "<</Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Contents 4 0 R>>");
+        byte[] rows = [.. new[] { 1, 2, 3 }.SelectMany(number => new byte[] { 1, (byte)(at[number] >> 8), (byte)at[number], 0 })];
+        end = Line();
+        Add(5, RawPdf.Stream($"/Type /XRef /Size 6 /Index [1 3] /W [1 2 1] /Root 1 0 R /Prev {first}", rows));
+        sb.Append("startxref\n").Append(end);
+        int before = at[5];
+        if (withATableBetween)
+        {
+            end = Line();
+            before = sb.Length;
+            sb.Append(CultureInfo.InvariantCulture, $"xref\n0 0\ntrailer\n<</Size 6 /Root 1 0 R /Prev {at[5]}>>\nstartxref\n{end}");
+        }
+        end = Line();
+        sb.Append(CultureInfo.InvariantCulture, $"xref\n0 0\ntrailer\n<</Size 6 /Root 1 0 R /XRefStm {at[5]} /Prev {before}>>\nstartxref\n{end}");
+        byte[] file = Encoding.Latin1.GetBytes(sb.ToString());
+
+        // Nothing of it is damaged, so there is nothing to warn of.
+        Equal(Drawn + "\n", ContentOf(PdfDocument.Open(file, Strict).Pages[0]));
+    }
+
     [Fact]
     public static void WithBytesBeforeTheHeaderTheStreamThatATableNamesIsNotTakenForTheTableBeforeIt()
     {

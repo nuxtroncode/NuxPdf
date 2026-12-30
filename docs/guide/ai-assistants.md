@@ -22,7 +22,7 @@ beside the assembly. A few lines compile and do something you did not mean: see 
 
 1. **Look in the project first:** its data, its other PDFs, a logo, its instructions.
 2. **Decide the form yourself:** margins, fonts, page numbers, the look. Paper and language are those of the project's other
-   PDFs, or else go by the country of the data: Letter in the United States and Canada, A4 nearly everywhere else. Set both.
+   PDFs, or else go by the country of the data. Always set `Language` with its country, such as "en-GB": the paper follows it, Letter in the United States and Canada, A4 nearly everywhere else. Set the size where it is to be another, and always for drawn pages, which do not follow.
    For every new PDF read [Good documents](good-documents.md): what each kind needs, and three looks. **Never leave a table in its
    default look,** a gray grid: also a plain list gets the look of the first program below, in a color
    from the logo or the project, or else one that suits the business, not that of the program.
@@ -59,7 +59,7 @@ using NuxPdf;
 using NuxPdf.Layout;
 
 var doc = new Document { Title = "Staff directory", Language = "en-US" };
-// Without this the paper is Letter with margins of one inch.
+// Without this the paper is Letter, as the language is that of the United States, with margins of one inch.
 doc.PageSetup = new PageSetup { Size = PageSize.A4, Margins = new Margins(PdfUnit.Mm(20)) };
 var section = doc.AddSection();
 
@@ -253,7 +253,7 @@ without a form (`pdf.Form` is `null`), and a `/` in a file name made from a name
 | Do not assume | In NuxPdf |
 |---|---|
 | That a size has a type of its own, or is written as text with its unit | Every size and position is a `double` in points, 72 to the inch: `PdfUnit.Cm(2)`, `PdfUnit.Mm(20)`, `PdfUnit.Inch(0.5)` |
-| That the paper is A4, or that a new `PageSetup` starts from the document's | The paper is Letter with margins of 72 points until you set `doc.PageSetup`, and `section.PageSetup` starts as a copy of that, made when you first read it: in an A4 document, `section.PageSetup.Landscape = true` gives A4 landscape, for this section alone. Do not test it for `null`: reading it, also in a debugger or a serializer, makes the section's own copy. A new `PageSetup` starts from Letter and 72 points again: `section.PageSetup = new PageSetup { Landscape = true }` gives Letter landscape there. Margins are `new Margins(top, right, bottom, left)` |
+| That the paper is always Letter or always A4, or that a new `PageSetup` starts from the document's | Until you set `doc.PageSetup.Size`, the paper goes by the country in `doc.Language`: Letter for `"en-US"`, which a document starts with, A4 for `"en-GB"` or `"de"`. Margins are 72 points. `section.PageSetup` starts as a copy of `doc.PageSetup`, made when you first read it: in an A4 document, `section.PageSetup.Landscape = true` gives A4 landscape, for this section alone. Do not test it for `null`: reading it, also in a debugger or a serializer, makes the section's own copy. A new `PageSetup` has no size of its own and margins of 72 points again: in an A4 document in American English `section.PageSetup = new PageSetup { Landscape = true }` gives Letter landscape. Margins are `new Margins(top, right, bottom, left)` |
 | That y is measured upwards from the bottom of the page | `page.Graphics` measures from the top-left corner, and y grows downwards. Text drawn off the page is not reported |
 | That `DrawString` takes a box and an alignment, or that its y is the top of the text | `g.DrawString(text, font, color, x, y)` draws one line that stands on y, with a space for each line break and tab. For a box: `g.DrawText(text, font, color, new PdfRect(x, y, width, height), TextAlignment.Center)` |
 | That a font is found by the name of one installed on the computer, or that a character it lacks, such as ✓ or 山, is taken from another one by itself | Installed fonts are never used. Built in: `new PdfFont(PdfFontFamily.Arimo.Bold, 12)`, `doc.Font = PdfFontFamily.Tinos`. From your files: `new PdfFontCollection().AddFolder("fonts").GetFamily("DejaVu Sans")`, which throws `PdfFontNotFoundException` for a name that is not registered. A character no font was given for is a box or `?`, and only the warnings say so. Give the fonts to ask: `family.WithFallback(otherFamily)` for a document, `font.WithFallback(otherFace)` for `DrawString`, `DrawText` and `MeasureString` |

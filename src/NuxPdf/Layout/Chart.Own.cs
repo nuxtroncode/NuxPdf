@@ -7,10 +7,12 @@ namespace NuxPdf.Layout;
 public abstract partial class Chart
 {
     /// <summary>
-    /// The name of the bar that a waterfall adds at its end where it was made without totals: "Total" unless it is set. Null for no such bar. Change it in a document
-    /// that is not in English. The other kinds of chart pass over it.
+    /// The name of the bar that a waterfall adds at its end where it was made without totals: "Total". Null for no such bar.
+    /// It is English in every document: set it in one that is not in English. The other kinds of chart pass over it.
     /// </summary>
-    public string? TotalText { get; set; } = "Total";
+    public string? TotalText { get => _totalText; set => (_totalText, HasOwnTotalText) = (value, true); }
+    private string? _totalText = OwnWords.English.Total;
+    internal bool HasOwnTotalText { get; private set; }
 
     /// <summary>
     /// The day or the time at which a Gantt chart has a dashed line, with its date beneath it: <c>chart.Today = DateTime.Today</c>. Null, as it is unless it is set, for none,

@@ -15,7 +15,7 @@ using NuxPdf.Layout;
 var doc = new Document { Title = "A4 landscape" };
 doc.PageSetup = new PageSetup
 {
-    // Without this, the paper is PageSize.Letter.
+    // Without this, the paper goes by doc.Language: PageSize.Letter for "en-US".
     Size = PageSize.A4,
     Landscape = true,
     // All four margins. Or: new Margins(top, right, bottom, left).
@@ -26,6 +26,12 @@ doc.AddSection().AddParagraph("A4, landscape, with 20 mm margins.");
 doc.Save("a4-landscape.pdf");
 ```
 
+- **Without a size the paper goes by `doc.Language`,** by the country in it: Letter for the United States, Canada, Mexico, the
+  Philippines and nine other countries of America (Belize, Chile, Colombia, Costa Rica, El Salvador, Guatemala, Nicaragua,
+  Panama, Venezuela), and A4 for all others. The list is that of Unicode (CLDR). A language without a country is taken for its
+  main one: "en" has Letter, "de", "fr" and "es" have A4. "es-419", Latin America, has Letter. A size you set always wins.
+- The language can be set after the sections. Set it before you work out places from `doc.PageSetup.Size`: that is
+  the size at the moment you read it. For labels, forms on printed paper and frames at fixed places, set the size too.
 - `PageSize` has `Letter`, `Legal`, `Tabloid`, `A3`, `A4` and `A5`. For any other size write
   `new PageSize(width, height)`, in points. A width or height that is 0, below 0, NaN or infinite is no size:
   setting `PageSetup.Size` to it throws `ArgumentOutOfRangeException`.
@@ -320,9 +326,9 @@ without any section is saved as one empty page, so a report with nothing to say 
 - Set the document's `PageSetup` first. A section that has its own copy does not follow a later change
   to the document's. A section whose `PageSetup` you never read or set follows it, and so does one
   whose `PageSetup` you set back to `null`.
-- A new `PageSetup` does not start from the document's. It is Letter with margins of one inch, so
-  `appendix.PageSetup = new PageSetup { Landscape = true }` would put the appendix of this A4 report on
-  Letter paper.
+- A new `PageSetup` does not start from the document's. It has no size of its own, so its paper goes by the
+  language, and margins of one inch: `appendix.PageSetup = new PageSetup { Landscape = true }` would put the
+  appendix of this A4 report, which is in American English, on Letter paper.
 
 ## Not supported
 

@@ -17,7 +17,7 @@ internal static partial class LayoutEngine
             if ((inline.Style?.Font ?? baseStyle.Font).Fallback is null || inline.Kind is InlineKind.LineBreak or InlineKind.Tab or InlineKind.Field) continue;
             // What a number or the mark of a note will be is not known here. A mark can belong to the letter of the text before it.
             if (inline.Kind != InlineKind.Text || JoinedCharacters.HasMarks(inline.Text)
-                || !FaceOf(inline.Style?.ApplyTo(baseStyle) ?? baseStyle).CanDisplay(inline.Text)) return true;
+                || !FaceOf(inline.Style?.ApplyTo(baseStyle) ?? baseStyle).HasItself(inline.Text)) return true;
         }
         return false;
     }
@@ -60,7 +60,7 @@ internal static partial class LayoutEngine
 
     private static IEnumerable<Token> Divided(List<Token> together)
     {
-        if (together.TrueForAll(static t => FaceOf(t.Style).CanDisplay(t.Text)))
+        if (together.TrueForAll(static t => FaceOf(t.Style).HasItself(t.Text)))
         {
             foreach (var t in together)
                 if (Shown(t) is { Text.Length: > 0 } shown) yield return shown;

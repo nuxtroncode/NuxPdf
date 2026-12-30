@@ -209,6 +209,15 @@ public sealed class PdfGraphics : IDisposable
         BeginMarkedContent(element);
     }
 
+    /// <summary>Within the content of an element: what is drawn until <see cref="EndLanguage"/> is in another language than the element says of itself.</summary>
+    internal void BeginLanguage(string language)
+    {
+        _sb.Append("/Span <</Lang <FEFF");
+        foreach (char c in language) _sb.Append(((int)c).ToString("X4", System.Globalization.CultureInfo.InvariantCulture));
+        _sb.Append(">>> BDC\n");
+    }
+    internal void EndLanguage() => Op("EMC");
+
     /// <summary>Whether what is drawn now belongs to a structure element.</summary>
     internal bool IsTagged => _openTag != null;
 
@@ -696,7 +705,7 @@ public sealed class PdfGraphics : IDisposable
     /// <exception cref="ArgumentNullException"><paramref name="text"/> or <paramref name="font"/> is null. Nothing is drawn.</exception>
     public void DrawString(string text, PdfFont font, PdfColor color, double x, double y)
     {
-        if (font?.Fallback is not null && text is not null && !font.Face.CanDisplay(text)) DrawInParts(text, font, color, x, y);
+        if (font?.Fallback is not null && text is not null && !font.Face.HasItself(text)) DrawInParts(text, font, color, x, y);
         else DrawSpacedString(font is null || text is null ? text! : font.Face.Joined(text), font!, color, x, y, 0, 0);
     }
 

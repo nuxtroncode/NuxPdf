@@ -13,18 +13,29 @@ public sealed class Document
     /// <see cref="AddSection"/>: in a section put into this list directly, a paragraph is laid out the same but reads
     /// as if the document had no styles of its own.
     /// </summary>
-    public Collection<Section> Sections => _sections ?? Interlocked.CompareExchange(ref _sections, new(SectionList), null) ?? _sections;
+    public Collection<Section> Sections => _sections ?? Interlocked.CompareExchange(ref _sections, new SectionsOf(this), null) ?? _sections;
     private Collection<Section>? _sections;
     internal readonly List<Section> SectionList = new();
+    /// <summary>The list as a program has it: a section that is put into it learns the language of the document, by which its paper goes.</summary>
+    private sealed class SectionsOf(Document document) : Collection<Section>(document.SectionList)
+    {
+        protected override void InsertItem(int index, Section item) { base.InsertItem(index, item); if (item != null) item.Spoken = document.Spoken; }
+        protected override void SetItem(int index, Section item) { base.SetItem(index, item); if (item != null) item.Spoken = document.Spoken; }
+    }
     /// <summary>
     /// Paper size, orientation and margins for every section that has no <see cref="Section.PageSetup"/> of its own.
-    /// The default is US Letter, portrait, with margins of 72 points.
+    /// The default is portrait, with margins of 72 points, on the paper that is usual in the country of <see cref="Language"/>: US Letter for "en-US", which
+    /// a document has from the start, and A4 for "en-GB" or "de". See <see cref="Layout.PageSetup.Size"/>.
     /// </summary>
     /// <exception cref="ArgumentNullException">The value is null.</exception>
     public PageSetup PageSetup
     {
-        get => _pageSetup;
-        set => _pageSetup = value ?? throw new ArgumentNullException(nameof(PageSetup), $"{nameof(PageSetup)} is null. Give a new {nameof(Layout.PageSetup)} for US Letter with margins of 72 points.");
+        get => _pageSetup.Of(Spoken);
+        set
+        {
+            if (value is null) throw new ArgumentNullException(nameof(PageSetup), $"{nameof(PageSetup)} is null. Give a new {nameof(Layout.PageSetup)} for margins of 72 points and the paper that goes by the language.");
+            _pageSetup = value.Of(Spoken);
+        }
     }
     private PageSetup _pageSetup = new();
     /// <summary>
@@ -93,9 +104,10 @@ public sealed class Document
     public string? Subject { get; set; }
     /// <summary>
     /// Natural language of the text as a BCP 47 tag, such as "en-GB"; screen readers use it to pick a voice. It is "en-US" until it is set. For <see cref="PdfUA"/> it has to be set, also to "en-US".
+    /// Where the program sets no size, the paper goes by its country: see <see cref="Layout.PageSetup.Size"/>.
     /// </summary>
-    public string? Language { get => _language; set => (_language, _languageGuessed) = (value, false); }
-    private string? _language = "en-US";
+    public string? Language { get => Spoken.Tag; set => (Spoken.Tag, _languageGuessed) = (value, false); }
+    internal readonly SpokenLanguage Spoken = new();
     private bool _languageGuessed = true;
     /// <summary>
     /// The patterns that say where words can be divided at the end of a line, one entry for each language. While it is empty, which it is at the start,
@@ -104,6 +116,13 @@ public sealed class Document
     /// </summary>
     public Collection<HyphenationPatterns> Hyphenation => _hyphenation ??= new();
     private Collection<HyphenationPatterns>? _hyphenation;
+
+    /// <summary>
+    /// Whether a word of one letter, such as "w" or "z", goes to the next line with the word after it in Polish, Czech and Slovak text, as readers there
+    /// expect. False until it is set. The language is that of <see cref="Language"/>, or of <see cref="Paragraph.Language"/>; other text stays as it is.
+    /// An RTF file has no-break spaces there. The titles and names of a chart are not changed.
+    /// </summary>
+    public bool KeepOneLetterWordsWithNext { get; set; }
 
     /// <summary>Whether there are patterns at all.</summary>
     internal bool Hyphenates => _hyphenation is { Count: > 0 };
@@ -226,7 +245,7 @@ public sealed class Document
     /// </example>
     public Section AddSection()
     {
-        var s = new Section { Document = this };
+        var s = new Section { Document = this, Spoken = Spoken };
         SectionList.Add(s);
         return s;
     }
@@ -942,7 +961,7 @@ public sealed class Document
             ctx.Run = shown.Count - 1;
             ctx.PageCount = guess[ctx.Run];
             ctx.Format = ctx.Formats[ctx.Run];
-            var setup = section.OwnPageSetup ?? PageSetup;
+            var setup = (section.OwnPageSetup ?? PageSetup).In(Language);
             var size = setup.Effective;
             ctx.Setup = setup;
             double contentWidth = Math.Max(1, size.Width - setup.Margins.Left - setup.Margins.Right);

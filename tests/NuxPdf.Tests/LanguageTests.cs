@@ -13,7 +13,7 @@ public static class LanguageTests
         ["Arimo"] = PdfFontFamily.Arimo, ["Tinos"] = PdfFontFamily.Tinos, ["Cousine"] = PdfFontFamily.Cousine,
     };
 
-    /// <summary>The money signs that the guide says Cousine lacks.</summary>
+    /// <summary>The money signs that the font file of Cousine lacks: its faces have them from Arimo (NUXPDF-298).</summary>
     private const string NotInCousine = "₹₽₺₸₼₾";
 
     // The letters stand apart, as people read an alphabet.
@@ -22,7 +22,7 @@ public static class LanguageTests
     private static IEnumerable<PdfFontFace> Faces(PdfFontFamily family) => new[] { family.Regular, family.Bold, family.Italic, family.BoldItalic }.OfType<PdfFontFace>();
 
     [Fact]
-    public static void EveryFaceHasEveryCharacterButTheMoneySignsTheGuideNames()
+    public static void EveryFaceHasEveryCharacter()
     {
         foreach (var (name, family) in Families)
         {
@@ -31,32 +31,22 @@ public static class LanguageTests
                 foreach (var language in Languages.All)
                 {
                     string missing = string.Concat(TextOf(language).EnumerateRunes().Select(rune => rune.ToString()).Where(c => !face.CanDisplay(c)));
-                    string known = name == "Cousine" ? string.Concat(language.Sentence.Where(NotInCousine.Contains)) : "";
-                    Equal(known, missing, $"{face.Name}, {language.Name}, characters that are missing:");
+                    Equal("", missing, $"{face.Name}, {language.Name}, characters that are missing:");
                 }
         }
     }
 
-    /// <summary>The way round that the guide gives: Cousine with Arimo behind it has all six signs, in each face, and they can be read back.</summary>
+    /// <summary>All money signs are in all three families, and the README and the guide say of Cousine which it has from Arimo.</summary>
     [Fact]
-    public static void CousineTakesTheMoneySignsItLacksFromArimo()
+    public static void TheMoneySignsAreInEachFamily()
     {
         const string signs = "$€£¥¢₤₦₩₪₫₱₴₵₡₲₮" + NotInCousine;
-        foreach (var family in new[] { PdfFontFamily.Arimo, PdfFontFamily.Tinos }) foreach (var face in Faces(family)) Equal("", string.Concat(signs.Where(c => !face.CanDisplay(c.ToString()))), $"{face.Name} lacks:");
-        foreach (var face in Faces(PdfFontFamily.Cousine)) Equal(NotInCousine, string.Concat(signs.Where(c => !face.CanDisplay(c.ToString()))), $"{face.Name} lacks:");
-
-        var doc = new Document { Font = PdfFontFamily.Cousine.WithFallback(PdfFontFamily.Arimo) };
-        var section = doc.AddSection();
-        string text = string.Join(' ', NotInCousine.Select(sign => $"1250.00 {sign}"));
-        for (int k = 0; k < 4; k++) section.AddParagraph().AddText(text, new TextStyle { Bold = k % 2 == 1, Italic = k > 1 });
-        string read = IndependentReader.TextOf(TestOutput.Record(doc.ToArray()));
-        Equal(0, doc.Warnings.Count, "warnings:");
-        Equal(string.Join(' ', Enumerable.Repeat(text, 4)), read);
-
+        foreach (var family in Families.Values) foreach (var face in Faces(family)) Equal("", string.Concat(signs.Where(c => !face.CanDisplay(c.ToString()))), $"{face.Name} lacks:");
+        foreach (var face in Faces(PdfFontFamily.Cousine)) Equal(NotInCousine, string.Concat(signs.Where(c => !face.HasItself(c.ToString()))), $"{face.Name} has from Arimo:");
         foreach (string file in new[] { "README.md", "docs/guide/fonts.md" })
         {
             string page = Regex.Replace(File.ReadAllText(Path.Combine(GuideSamples.RepositoryRoot, file)), @"\s+", " ");
-            True(page.Contains($"lacks six money signs: {string.Join(", ", NotInCousine.SkipLast(1))} and {NotInCousine[^1]}.", StringComparison.Ordinal), $"{file} names the signs that Cousine lacks");
+            True(page.Contains($"six money signs from Arimo: {string.Join(", ", NotInCousine.SkipLast(1))} and {NotInCousine[^1]}.", StringComparison.Ordinal), $"{file} names the signs that Cousine has from Arimo");
         }
     }
 
@@ -74,11 +64,11 @@ public static class LanguageTests
             var pdf = new PdfDocument();
             var written = new List<string>();
             foreach (var language in languages)
-                foreach (var (face, other) in new[] { (family.Regular, PdfFontFamily.Arimo.Regular), (family.Bold!, PdfFontFamily.Arimo.Bold!) })
+                foreach (var face in new[] { family.Regular, family.Bold! })
                 {
                     string text = TextOf(language);
                     using var g = pdf.AddPage(new PageSize(4000, 80)).CreateGraphics();
-                    var font = new PdfFont(face, 12).WithFallback(other);
+                    var font = new PdfFont(face, 12);
                     g.DrawString(text, font, PdfColor.Black, 20, 30);
                     g.DrawString(text.Normalize(NormalizationForm.FormD), font, PdfColor.Black, 20, 60);
                     written.Add(text);

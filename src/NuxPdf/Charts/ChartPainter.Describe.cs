@@ -13,31 +13,32 @@ internal sealed partial class ChartPainter
     public string Describe()
     {
         if (IsOwn) return DescribeOwn();
-        var says = new StringBuilder(_chart.Kind switch { ChartKind.Bar => "Bar chart", ChartKind.Line => _chart.Filled ? "Area chart" : "Line chart", _ => _chart.Ring ? "Ring chart" : "Pie chart" });
+        var says = new StringBuilder(_chart.Kind switch { ChartKind.Bar => _words.Bar, ChartKind.Line => _chart.Filled ? _words.Area : _words.Line, _ => _chart.Ring ? _words.Ring : _words.Pie });
         if (!string.IsNullOrWhiteSpace(_chart.Title)) says.Append(": ").Append(_chart.Title.Trim().TrimEnd('.'));
         says.Append('.');
-        if (Empty) return says.Append(' ').Append(_chart.EmptyText).Append('.').ToString();
+        if (Empty) return says.Append(' ').Append(EmptyText).Append('.').ToString();
         // With its year for each: who listens to one value has not heard the year of the first.
         string? form = !AllDates || _chart.LabelFormat != null ? null : ChartLabels.Unit(_labels.Select(l => ChartLabels.Date(l)!.Value)) switch { 'y' => "yyyy", 'M' => "MMM yyyy", 'd' => "d MMM yyyy", 't' => "d MMM yyyy HH:mm", _ => "d MMM yyyy HH:mm:ss" };
         string Name(int i) => form is null ? FullName(Names()[i]) : ChartLabels.Date(_labels[i])!.Value.ToString(form, _dateCulture);
         string Value(ChartSeries of, int i) => double.IsNaN(of.Values[i]) ? "\u2013" : Said(of.At(i));
         foreach (var series in _series.Concat(Over))
         {
-            says.Append(Over.Contains(series) ? " Line " : " ");
+            says.Append(Over.Contains(series) ? $" {_words.OverLine} " : " ");
             if (series.Name != null) says.Append(series.Name).Append(": ");
             if (_count * (_series.Count + Over.Count) <= MostSaid)
                 says.AppendJoin("; ", Enumerable.Range(0, _count).Select(i => $"{Name(i)}: {Value(series, i)}{(_chart.Kind == ChartKind.Pie && series.Values[i] > 0 ? $" ({Percent(Share(series.Values[i]))})" : "")}"));
             else
             {
                 var there = Enumerable.Range(0, _count).Where(i => !double.IsNaN(series.Values[i])).ToList();
-                if (there.Count == 0) { says.Append(_chart.EmptyText).Append('.'); continue; }
+                if (there.Count == 0) { says.Append(EmptyText).Append('.'); continue; }
                 int low = there.MinBy(i => series.Values[i]), high = there.MaxBy(i => series.Values[i]);
-                says.Append($"{there.Count} values from {Name(there[0])}: {Value(series, there[0])} to {Name(there[^1])}: {Value(series, there[^1])}; lowest {Name(low)}: {Value(series, low)}; highest {Name(high)}: {Value(series, high)}");
+                string One(int i) => $"{Name(i)}: {Value(series, i)}";
+                says.Append(OwnWords.With(_words.ValuesFromTo, there.Count, One(there[0]), One(there[^1]))).Append(OwnWords.With(_words.LowestHighest, One(low), One(high)));
             }
             says.Append('.');
         }
-        foreach (var target in Targets) says.Append($" Target {target.Name}: {Said(TargetNumber(target))}.");
-        if (_chart is { Kind: ChartKind.Pie, Ring: true } && Total() is { } total) says.Append($" Total: {Said(total)}.");
+        foreach (var target in Targets) says.Append($" {_words.Target} {target.Name}: {Said(TargetNumber(target))}.");
+        if (_chart is { Kind: ChartKind.Pie, Ring: true } && Total() is { } total) says.Append($" {_words.Total}: {Said(total)}.");
         return says.ToString();
     }
 

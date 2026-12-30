@@ -2012,6 +2012,8 @@ internal sealed partial class PdfReader
     private HashSet<long> ReadTablesFrom(long offset, out int end)
     {
         var visited = new HashSet<long>();
+        // The streams that were read because a table names them for new readers (/XRefStm), and what they say.
+        var named = new Dictionary<long, PdfDictionary>();
         bool first = true;
         end = 0;
         // A file that was changed after it was made has a table for each change. Each names the one before it.
@@ -2019,18 +2021,24 @@ internal sealed partial class PdfReader
         // read, so nothing is missing, and the reading stops there.
         while (visited.Add(offset))
         {
-            var dict = ReadXrefSection((int)offset, null, out var free, out int ends);
+            // Such a stream can also be the table before another one (/Prev). Its entries are there already then, and what is left
+            // to follow is the table before it: without that, all that only older saves have was lost, and nothing said so (NUXPDF-271).
+            HashSet<int>? free = null;
+            int ends = 0;
+            if (!named.TryGetValue(offset, out var dict)) dict = ReadXrefSection((int)offset, null, out free, out ends);
             if (first) { Trailer = dict; first = false; end = ends; }
             // A file written for readers old and new has, beside a table, a cross-reference stream that the
             // trailer of the table names (/XRefStm). It lists the objects that only new readers can read,
             // those in object streams, and the table has them as free, to hide them from old readers. So
             // for those objects the stream is what counts (ISO 32000-1, 7.5.8.4): an object it has in use
             // takes the place of the free entry of this table. Everything else stays first come, first kept.
-            if (dict.Get("XRefStm") is PdfNumber hybrid && visited.Add(Placed(hybrid.AsLong)))
-                ReadXrefSection(Within(hybrid, "/XRefStm", offset), free, out _, out _);
+            // The stream is looked at before the table that /Prev names. A /Prev of its own counts only where it is that table.
+            if (dict.Get("XRefStm") is PdfNumber hybrid && Placed(hybrid.AsLong) is var stream && !visited.Contains(stream) && !named.ContainsKey(stream))
+                named.Add(stream, ReadXrefSection(Within(hybrid, "/XRefStm", offset), free, out _, out _));
             if (dict.Get("Prev") is not PdfNumber prev) break;
             offset = Within(prev, "/Prev", offset);
         }
+        visited.UnionWith(named.Keys);
         return visited;
     }
 

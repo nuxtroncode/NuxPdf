@@ -53,6 +53,7 @@ output are named where the checking is described.
     tools/AotCheck            a program that CI compiles with Native AOT and runs
     tools/PublicDescriptions  takes internal members out of the packed descriptions
     tools/gen_core_metrics.py generator for the standard-font width tables
+    tools/gen_cousine_signs.py generator for the money signs that Cousine has from Arimo
 
 ## Building and testing
 

@@ -58,12 +58,11 @@ reader has checked the texts.** Set `Language` to the language of the document, 
 
 Good to know:
 
-- Cousine lacks six money signs: ₹, ₽, ₺, ₸, ₼ and ₾. Take them from Arimo: `PdfFontFamily.Cousine.WithFallback(PdfFontFamily.Arimo)`.
-  A sign from Arimo can be wider or narrower than the characters of Cousine, so what follows it in the line may not stand exactly
-  beneath the line above.
-- French has a space before `?`, `!`, `:`, `;` and `»`. Write it as a no-break space (U+00A0), or the mark can start a line. The
-  same holds for a space inside an amount, as in `1 250,00 €`, and for a word of one letter, such as the Polish `w`, that should
-  not end a line.
+- Cousine has six money signs from Arimo: ₹, ₽, ₺, ₸, ₼ and ₾. They are made as wide as its other characters, so amounts beneath each
+  other stay in line. [Fonts that you name](#characters-from-another-font) for missing characters are asked for these signs first.
+- French has a space before `?`, `!`, `:`, `;` and `»`. The mark [stays on the line of its word](text-and-paragraphs.md#where-a-line-breaks), also after
+  an ordinary space. Words of one letter, such as the Polish `w`, go to the next line with the word after them once `doc.KeepOneLetterWordsWithNext` is `true`.
+  A space inside an amount, as in `1 250,00 €`, has to be a no-break space (U+00A0), or the line can break there.
 - Serbian and Macedonian in Cyrillic letters have the shapes that are usual in Russian. In italic text, readers there expect
   others for some letters, such as г, д, п and т.
 - Azerbaijani `ə` and Kazakh `ә` are one glyph in these fonts. In a document that has both, copied text has the one that was drawn
@@ -76,8 +75,7 @@ Good to know:
 - **Korean, Armenian, Georgian and Amharic** work, tried with the Noto fonts, Georgian capitals included. Armenian letters that a
   font can join in pairs, such as մ and ի, are drawn side by side. In Amharic a line breaks at a space, and not after the word
   mark `፡`: put a zero-width space (U+200B) after it.
-- **Chinese and Japanese** can be read, but a line can begin with `。` or `）`, and a text can go on in a new line after a Latin
-  word.
+- **Chinese and Japanese** work, and lines [break where readers expect it](text-and-paragraphs.md#where-a-line-breaks).
 - Take a font file of one weight, such as `NotoSansGeorgian-Regular.ttf`. From a file that holds all weights (a variable font),
   the Noto fonts for Chinese, Japanese and Korean came out in the thinnest, with no warning.
 

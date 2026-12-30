@@ -222,10 +222,11 @@ internal sealed partial class ChartPainter
         string One((int Row, int Column) cell) => $"{row(cell.Row)}, {column(cell.Column)}: {Said(_series[0].At(objects[cell.Row, cell.Column]))}";
         var there = new List<(int Row, int Column)>();
         for (int r = First; r <= Last; r++) for (int c = 0; c < columns.Count; c++) if (!double.IsNaN(values[r, c])) there.Add((r, c));
-        string words = _area.IsPart ? $"Rows {First + 1} to {Last + 1} of {rows.Count}, {PartNames}. " : "";
-        if (there.Count == 0) return words + _chart.EmptyText;
+        string words = _area.IsPart ? $"{OwnWords.With(_words.RowsOf, First + 1, Last + 1, rows.Count)}, {PartNames}. " : "";
+        if (there.Count == 0) return words + EmptyText;
         if (there.Count <= MostSaid) return words + string.Join("; ", there.Select(One));
-        return words + $"{there.Count} values in {Last - First + 1} row{(First == Last ? "" : "s")} and {columns.Count} column{(columns.Count == 1 ? "" : "s")}; lowest {One(there.MinBy(cell => values[cell.Row, cell.Column]))}; highest {One(there.MaxBy(cell => values[cell.Row, cell.Column]))}";
+        return words + (_words == OwnWords.English ? $"{there.Count} values in {Last - First + 1} row{(First == Last ? "" : "s")} and {columns.Count} column{(columns.Count == 1 ? "" : "s")}" : OwnWords.With(_words.Grid, there.Count, Last - First + 1, columns.Count))
+            + OwnWords.With(_words.LowestHighest, One(there.MinBy(cell => values[cell.Row, cell.Column])), One(there.MaxBy(cell => values[cell.Row, cell.Column])));
 
         Func<int, string> Spoken(List<object?> keys, (string, string)[]? names)
         {

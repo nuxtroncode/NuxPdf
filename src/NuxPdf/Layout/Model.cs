@@ -159,20 +159,41 @@ public readonly record struct Margins(double Top, double Right, double Bottom, d
 /// </example>
 public sealed class PageSetup
 {
-    /// <summary>The size of the paper; <see cref="PageSize.Letter"/> unless it is set.</summary>
+    /// <summary>
+    /// The size of the paper. Unless it is set, it is the one that is usual in the country of <see cref="Document.Language"/>: <see cref="PageSize.Letter"/> for "en-US",
+    /// as a document has it from the start, and for Canada, Mexico, the Philippines and some countries of Latin America, and <see cref="PageSize.A4"/> for all others. A language
+    /// without a country is taken for its main one: "en" has Letter, "de" and "es" have A4. Set the language before you work out places from this size. Where several documents have
+    /// one <see cref="PageSetup"/> without a size, each is laid out on its own paper, and this is that of the document whose <see cref="Document.PageSetup"/>, or whose section, was read last.
+    /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">
     /// The width or the height set is not a number from 0.000000000001 to 2,147,483,647. The size stays as it was.
     /// </exception>
     public PageSize Size
     {
-        get => _size;
+        get => _size ?? UsualPaper.For(Spoken is { } its ? its.Tag : "en-US");
         set
         {
             PdfPage.CheckNewSize(value, nameof(value), "PageSetup.Size");
             _size = value;
         }
     }
-    private PageSize _size = PageSize.Letter;
+    private PageSize? _size;
+    /// <summary>The language of the document it was last given to or read from. Null where it was given to none.</summary>
+    internal SpokenLanguage? Spoken;
+    /// <summary>These settings, as those of a document in this language: one object can be given to several, and says the size of the one it is read from.</summary>
+    internal PageSetup Of(SpokenLanguage? spoken)
+    {
+        if (spoken != null && !ReferenceEquals(Spoken, spoken)) Spoken = spoken;
+        return this;
+    }
+    /// <summary>The settings for a document in this language: these, or a copy with the size that goes by it. One object can be given to several documents.</summary>
+    internal PageSetup In(string? language)
+    {
+        if (_size != null) return this;
+        var sized = Clone();
+        sized._size = UsualPaper.For(language);
+        return sized;
+    }
     /// <summary>
     /// Whether the longer side of the paper goes across. The default is false, which takes <see cref="Size"/> as it
     /// is: a size that is wider than high stays so.
@@ -196,8 +217,8 @@ public sealed class PageSetup
     private double _footerDistance = 36;
 
     /// <summary>
-    /// A copy to change for one section without changing this one. A new <see cref="PageSetup"/> starts from US
-    /// Letter instead.
+    /// A copy to change for one section without changing this one. A new <see cref="PageSetup"/> starts without a <see cref="Size"/> of its own
+    /// instead.
     /// </summary>
     public PageSetup Clone() => (PageSetup)MemberwiseClone();
     internal PageSize Effective => Landscape ? Size.Landscape() : Size;
@@ -2609,21 +2630,26 @@ public sealed class Section : BlockContainer
     /// <remarks>
     /// A section that was put into the list <see cref="Document.Sections"/> directly, and not made with
     /// <see cref="Document.AddSection"/>, does not know its document: its first read gives it a new
-    /// <see cref="Layout.PageSetup"/>, which is Letter with margins of 72 points. Until then it follows the document as well.
+    /// <see cref="Layout.PageSetup"/>, with margins of 72 points and the paper that goes by the language of the document. Until then it follows the document as well.
     /// </remarks>
     [AllowNull]
     public PageSetup PageSetup
     {
         get
         {
-            if (Volatile.Read(ref _pageSetup) is { } own) return own;
+            if (Volatile.Read(ref _pageSetup) is { } own) return own.Of(Spoken);
             // Threads that read it at the same time get one copy, so that none changes a copy the section does not have.
-            var copy = Document?.PageSetup?.Clone() ?? new PageSetup();
+            var copy = (Document?.PageSetup?.Clone() ?? new PageSetup()).Of(Spoken);
             return Interlocked.CompareExchange(ref _pageSetup, copy, null) ?? copy;
         }
-        set => Volatile.Write(ref _pageSetup, value);
+        set
+        {
+            Volatile.Write(ref _pageSetup, value?.Of(Spoken));
+        }
     }
     private PageSetup? _pageSetup;
+    /// <summary>The language of the document whose list of sections it was last put into, also directly. Null before.</summary>
+    internal SpokenLanguage? Spoken;
 
     /// <summary>
     /// The number of the first page of the section, 1 or more, or null, as it is unless it is set: then the section counts

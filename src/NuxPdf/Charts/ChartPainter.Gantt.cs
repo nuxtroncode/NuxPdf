@@ -225,13 +225,13 @@ internal sealed partial class ChartPainter
         string Dates(ChartTask t) => t.Milestone || t.Start == t.End ? On(MarkOf(t)) is { Length: > 0 } one ? one : "\u2013" : $"{On(t.Start)} \u2013 {On(t.End)}".Trim();
         string One(int i) => $"{Plan.Names[i]}: {Dates(tasks[i])}";
         int count = Last - First + 1;
-        string words = _area.IsPart ? $"Tasks {First + 1} to {Last + 1} of {_count}" : count > MostSaid ? $"{count} tasks" : "";
+        string words = _area.IsPart ? OwnWords.With(_words.TasksOf, First + 1, Last + 1, _count) : count > MostSaid ? OwnWords.With(_words.Tasks, count) : "";
         if (count > MostSaid)
         {
             var dates = tasks.Skip(First).Take(count).SelectMany(t => new[] { t.Start, t.End }).Where(d => d != null).ToList();
-            words += (dates.Count == 0 ? "" : $", {On(dates.Min())} \u2013 {On(dates.Max())}") + $". First {One(First)}; last {One(Last)}";
+            words += (dates.Count == 0 ? "" : $", {On(dates.Min())} \u2013 {On(dates.Max())}") + OwnWords.With(_words.FirstLast, One(First), One(Last));
         }
         else words += (words == "" ? "" : ". ") + string.Join("; ", Enumerable.Range(First, count).Select(One));
-        return words + (Plan.Today != null ? $". Today: {On(_chart.Today)}" : "");
+        return words + (Plan.Today != null ? $". {_words.Today}: {On(_chart.Today)}" : "");
     }
 }

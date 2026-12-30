@@ -105,6 +105,7 @@ internal sealed class PreparedSignature
         RequireAllowed(signatures, catalog.GetDict("Perms")?.GetDict("DocMDP"), into, wanted.FieldName);
         RequireSettledContent(catalog, form);
 
+        _language = catalog.GetText("Lang");
         var now = DateTimeOffset.Now;
         var signature = new PdfDictionary();
         signature.Set("Type", "Sig");
@@ -211,7 +212,7 @@ internal sealed class PreparedSignature
         long turned = widget.GetDict("MK")?.GetInt("R") ?? 0;
         turned = ((turned % 360) + 360) % 360;
         var size = turned is 90 or 270 ? new PdfSize(height, width) : new PdfSize(width, height);
-        widget["AP"] = new PdfDictionary { ["N"] = Drawn(size, (int)turned, wanted, now, out var drawing) };
+        widget["AP"] = new PdfDictionary { ["N"] = Drawn(size, (int)turned, wanted, now, _language, out var drawing) };
         _changed.Add(at);
         return drawing;
     }
@@ -328,6 +329,9 @@ internal sealed class PreparedSignature
         }
     }
 
+    /// <summary>The language that the file says it is in: the words in the box go by it.</summary>
+    private string? _language;
+
     /// <summary>A new signature field on a page. It is one object with its place there: some viewers find no signature where they are two.</summary>
     private PdfRef NewField(string name, PdfDictionary signature, SignatureWanted wanted, DateTimeOffset now, out PdfReader? drawing)
     {
@@ -359,7 +363,7 @@ internal sealed class PreparedSignature
                 look.Set("R", (long)shown.Rotation);
                 widget["MK"] = look;
             }
-            widget["AP"] = new PdfDictionary { ["N"] = Drawn(new PdfSize(area.Width, area.Height), shown.Rotation, wanted, now, out drawing) };
+            widget["AP"] = new PdfDictionary { ["N"] = Drawn(new PdfSize(area.Width, area.Height), shown.Rotation, wanted, now, _language, out drawing) };
         }
         else widget["Rect"] = new PdfArray(0, 0, 0, 0);
         var made = new PdfRef(widget);
@@ -383,7 +387,7 @@ internal sealed class PreparedSignature
         long key = Math.Max(root.GetInt("ParentTreeNextKey"), pairs.Count < 2 ? 0 : (long)pairs.Number(pairs.Count - 2) + 1);
 
         var (widget, page) = ((PdfDictionary)field.Value, ((PdfDictionary)field.Value)["P"]!);
-        widget.SetText("TU", Words(wanted, now).ReplaceLineEndings(", "));
+        widget.SetText("TU", Words(wanted, now, _language).ReplaceLineEndings(", "));
         widget.Set("StructParent", key);
         ((PdfDictionary)page.Resolve()).Set("Tabs", "S");
 
@@ -391,7 +395,7 @@ internal sealed class PreparedSignature
         place.Set("Type", "OBJR");
         var tag = new PdfDictionary { ["P"] = rootAt, ["Pg"] = page, ["K"] = place };
         tag.Set("S", "Form");
-        if (string.IsNullOrEmpty(wanted.Reason)) tag.SetText("Lang", "en");   // The words are English. The reason in them is the signer's, in a language that nobody told.
+        if (string.IsNullOrEmpty(wanted.Reason) && OwnWords.For(_language) == OwnWords.English) tag.SetText("Lang", "en");   // The reason in them is the signer's, in a language that nobody told.
         var made = new PdfRef(tag);
         // Beside the tag that holds the others, and not in it: that would be written once more, with a number for each paragraph.
         Add(root, rootAt, "K", made);
@@ -425,11 +429,11 @@ internal sealed class PreparedSignature
     }
 
     /// <summary>What the box says where the program does not draw it itself.</summary>
-    private static string Words(SignatureWanted wanted, DateTimeOffset now) =>
-        $"Signed by {wanted.Name}\n{now.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture)}" + (string.IsNullOrEmpty(wanted.Reason) ? "" : "\n" + wanted.Reason);
+    private static string Words(SignatureWanted wanted, DateTimeOffset now, string? language) =>
+        $"{OwnWords.With(OwnWords.For(language).SignedBy, wanted.Name)}\n{now.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture)}" + (string.IsNullOrEmpty(wanted.Reason) ? "" : "\n" + wanted.Reason);
 
     /// <summary>What a box shows, drawn as the page of a small document of its own, whose objects are then added.</summary>
-    private static PdfRef Drawn(PdfSize size, int turned, SignatureWanted wanted, DateTimeOffset now, out PdfReader drawing)
+    private static PdfRef Drawn(PdfSize size, int turned, SignatureWanted wanted, DateTimeOffset now, string? language, out PdfReader drawing)
     {
         var (width, height) = (size.Width, size.Height);
         var small = new PdfDocument();
@@ -437,7 +441,7 @@ internal sealed class PreparedSignature
         if (wanted.Draw is not null) wanted.Draw(graphics, size);
         else
         {
-            string text = Words(wanted, now);
+            string text = Words(wanted, now, language);
             var area = new PdfRect(3, 2, Math.Max(1, width - 6), Math.Max(1, height - 4));
             var tried = new PdfDocument().AddPage(new PageSize(width, height)).Graphics;
             double points = 12;

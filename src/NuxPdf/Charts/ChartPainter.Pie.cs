@@ -37,7 +37,7 @@ internal sealed partial class ChartPainter
         {
             var others = kept.Where(i => values[i] > 0 && !stay.Contains(i)).ToList();
             var sum = ChartSum.Of(others.Select(_series[0].At));
-            slices.Add(new($"{_chart.OtherText} ({others.Count})", Math.Min(double.MaxValue, sum.Value), double.IsFinite(sum.Value) ? sum.Number : double.MaxValue, others.Sum(i => Share(values[i])), Rest));
+            slices.Add(new($"{_chart.OwnOtherText ?? _words.Other} ({others.Count})", Math.Min(double.MaxValue, sum.Value), double.IsFinite(sum.Value) ? sum.Number : double.MaxValue, others.Sum(i => Share(values[i])), Rest));
         }
         return _slices = slices;
     }

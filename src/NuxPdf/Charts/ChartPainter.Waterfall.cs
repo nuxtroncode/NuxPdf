@@ -20,7 +20,7 @@ internal sealed partial class ChartPainter
         {
             if (given.Length > 2 && given[^1] != 0 && Math.Abs(given.SkipLast(1).Where(v => !double.IsNaN(v)).Sum() - given[^1]) <= near)
                 _said.Add($"its last value, \"{Shown(names[^1].Item1)}\", is the sum of all before it and is added once more. If it is a total, give {nameof(total)} a function that says so: the end is then not added by itself");
-            if (_chart.TotalText is { } end) { names.Add((end, "")); values.Add(double.NaN); numbers.Add(null); total.Add(true); }
+            if ((_chart.HasOwnTotalText ? _chart.TotalText : _words.Total) is { } end) { names.Add((end, "")); values.Add(double.NaN); numbers.Add(null); total.Add(true); }
         }
         (_isTotal, _from, _to, _names) = ([.. total], new double[values.Count], new double[values.Count], [.. names]);
         bool beyond = false;
@@ -213,7 +213,7 @@ internal sealed partial class ChartPainter
             + (double.IsNaN(values[i]) ? "\u2013" : (values[i] > 0 && !_isTotal[i] ? _culture.NumberFormat.PositiveSign : "") + Said(_series[0].At(i)));
         if (_count <= MostSaid) return string.Join("; ", Enumerable.Range(0, _count).Select(One));
         var steps = Enumerable.Range(0, _count).Where(i => !_isTotal[i] && !double.IsNaN(values[i])).ToList();
-        string words = $"{_count} values from {One(0)} to {One(_count - 1)}";
-        return steps.Count == 0 ? words : words + $"; lowest step {One(steps.MinBy(i => values[i]))}; highest step {One(steps.MaxBy(i => values[i]))}";
+        string words = OwnWords.With(_words.ValuesFromTo, _count, One(0), One(_count - 1));
+        return steps.Count == 0 ? words : words + OwnWords.With(_words.LowestHighestStep, One(steps.MinBy(i => values[i])), One(steps.MaxBy(i => values[i])));
     }
 }

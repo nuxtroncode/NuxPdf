@@ -17,7 +17,8 @@ internal sealed partial class ChartPainter
     private bool InRows => _chart.Kind is ChartKind.Gantt or ChartKind.HeatMap;
     private int First => _area.FirstRow;
     private int Last => Math.Min(_area.LastRow, Plan.Names.Length - 1);
-    private ChartRows Plan => _rows ??= _area.Rows ?? (_chart.Kind == ChartKind.Gantt ? GanttRows() : HeatRows());
+    private ChartRows Plan => _rows ??= _inEnglish && _area.Rows is { } drawn ? drawn.InEnglish ??= MadeRows() : _area.Rows ?? MadeRows();
+    private ChartRows MadeRows() => _chart.Kind == ChartKind.Gantt ? GanttRows() : HeatRows();
     private ChartRows? _rows;
 
     private double PartHeight { get { double height = Plan.Around; for (int i = First; i <= Last; i++) height += Plan.Heights[i]; return height; } }

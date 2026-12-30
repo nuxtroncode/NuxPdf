@@ -5,8 +5,11 @@ using NuxPdf.Objects;
 
 namespace NuxPdf.Fonts;
 
-/// <summary>A TrueType font file whose glyph index was checked: a font as it was loaded, or one that NuxPdf embedded.</summary>
-internal readonly struct FontProgram(byte[] data, IReadOnlyDictionary<string, (int Offset, int Length)> tables, int glyphs, bool longIndex)
+/// <summary>
+/// A TrueType font file whose glyph index was checked: a font as it was loaded, or one that NuxPdf embedded. The outlines that are <c>added</c> to it have the numbers after
+/// those of its own, all with one width, and are no parts of others: the font of the file has a width for each glyph then (NUXPDF-298).
+/// </summary>
+internal readonly struct FontProgram(byte[] data, IReadOnlyDictionary<string, (int Offset, int Length)> tables, int glyphs, bool longIndex, IReadOnlyList<byte[]>? added = null, int addedWidth = 0)
 {
     // The tables of an embedded font, and those of them that it cannot do without.
     private static readonly string[] Needed = ["head", "loca", "glyf", "hhea", "maxp", "hmtx"], Instructions = ["cvt ", "fpgm", "prep"];
@@ -62,6 +65,9 @@ internal readonly struct FontProgram(byte[] data, IReadOnlyDictionary<string, (i
     {
         var keep = new SortedSet<int> { 0 };
         var todo = new Stack<int>(usedGlyphs);
+        // The font is made longer only where one of those is used, so that every other file stays as it was.
+        int own = glyphs, all = added is not null && todo.Any(g => g >= own) ? own + added.Count : own;
+        foreach (int g in todo) if (g >= own && g < all) keep.Add(g);
         // Glyph 0, which is drawn for a character the font does not have, is always kept. Its parts are
         // followed when it is used, and like those of every glyph only once.
         bool followedGlyph0 = false;
@@ -89,16 +95,20 @@ internal readonly struct FontProgram(byte[] data, IReadOnlyDictionary<string, (i
         }
 
         using var glyf = new MemoryStream();
-        var loca = new byte[(glyphs + 1) * 4];
-        for (int g = 0; g < glyphs; g++)
+        var loca = new byte[(all + 1) * 4];
+        for (int g = 0; g < all; g++)
         {
             BinaryPrimitives.WriteUInt32BigEndian(loca.AsSpan(g * 4), (uint)glyf.Length);
             if (!keep.Contains(g)) continue;
-            var (off, len) = GlyphLocation(g);
-            glyf.Write(data, off, len);
+            if (g >= own) glyf.Write(added![g - own]);
+            else
+            {
+                var (off, len) = GlyphLocation(g);
+                glyf.Write(data, off, len);
+            }
             while (glyf.Length % 4 != 0) glyf.WriteByte(0);
         }
-        BinaryPrimitives.WriteUInt32BigEndian(loca.AsSpan(glyphs * 4), (uint)glyf.Length);
+        BinaryPrimitives.WriteUInt32BigEndian(loca.AsSpan(all * 4), (uint)glyf.Length);
 
         var head = data.AsSpan(tables["head"].Offset, tables["head"].Length).ToArray();
         BinaryPrimitives.WriteUInt32BigEndian(head.AsSpan(8), 0);  // checkSumAdjustment, patched below
@@ -111,6 +121,15 @@ internal readonly struct FontProgram(byte[] data, IReadOnlyDictionary<string, (i
         foreach (var tag in new[] { "hhea", "maxp", "hmtx", "cvt ", "fpgm", "prep" })
             if (tables.TryGetValue(tag, out var t)) kept[tag] = data.AsSpan(t.Offset, t.Length).ToArray();
 
+        if (all > own)
+        {
+            BinaryPrimitives.WriteUInt16BigEndian(kept["maxp"].AsSpan(4), (ushort)all);
+            BinaryPrimitives.WriteUInt16BigEndian(kept["hhea"].AsSpan(34), (ushort)all);
+            // The width, and where the outline begins, which is its own left edge.
+            var widths = kept["hmtx"].AsSpan(0, own * 4).ToArray().ToList();
+            foreach (var one in added!) widths.AddRange([(byte)(addedWidth >> 8), (byte)addedWidth, one[2], one[3]]);
+            kept["hmtx"] = widths.ToArray();
+        }
         if (cmap is not null) kept["cmap"] = cmap;
         int n = kept.Count;
         int pow = 1, log = 0;

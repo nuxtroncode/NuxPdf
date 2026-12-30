@@ -192,7 +192,7 @@ internal sealed class RtfWriter
         for (int i = 0; i < _doc.SectionList.Count; i++)
         {
             var section = _doc.SectionList[i];
-            var setup = section.OwnPageSetup ?? _doc.PageSetup;
+            var setup = (section.OwnPageSetup ?? _doc.PageSetup).In(_doc.Language);
             var size = setup.Effective;
             double width = Math.Max(1, size.Width - setup.Margins.Left - setup.Margins.Right); // as in the PDF, where the margins leave none
             _rightEdge = width;
@@ -262,7 +262,7 @@ internal sealed class RtfWriter
         // written as a paragraph writes it. This comes before the tables of fonts and colours are written, for
         // a style can have a font or a colour that no paragraph uses. A tab stop at the right edge is written
         // for the text width of the first section, whose page is the page of the file.
-        var first = (_doc.SectionList.FirstOrDefault()?.OwnPageSetup ?? _doc.PageSetup);
+        var first = (_doc.SectionList.FirstOrDefault()?.OwnPageSetup ?? _doc.PageSetup).In(_doc.Language);
         _rightEdge = Math.Max(1, first.Effective.Width - first.Margins.Left - first.Margins.Right);
         var sheet = new RtfText();
         foreach (var added in _doc.Styles.Added)
@@ -387,7 +387,7 @@ internal sealed class RtfWriter
         // RTF has no drawing that every word processor shows: what a screen reader says of a chart, all its values where they are few, stands in its place.
         if (blocks.Any(static block => block is Chart))
             blocks = [.. blocks.Select(block => block is Chart chart
-                ? new Paragraph(chart.DescriptionIn(chart.AreaIn(width, style, _doc.Language))) { SpaceBefore = chart.SpaceBefore, SpaceAfter = chart.SpaceAfter } : block)];
+                ? new Paragraph(chart.DescriptionIn(chart.AreaIn(width, style, _doc.Language))) { Language = chart.MarkedIn(_doc.Language), SpaceBefore = chart.SpaceBefore, SpaceAfter = chart.SpaceAfter } : block)];
         // Neither has it one for the shapes of an SVG picture. One without a description is decoration, and says nothing.
         if (blocks.Any(static block => block is ImageBlock { Image.Vector: not null }))
             blocks = [.. blocks.Select(block => block is ImageBlock { Image.Vector: not null } picture
@@ -680,10 +680,13 @@ internal sealed class RtfWriter
         if (list) { sb.Append('{'); RunFormat(sb, style); sb.Append(EscapeLine(p.ListMarker!)).Append("\\tab }"); }
         bool returned = false; // the text before ended with a carriage return, which is not written yet
         var last = BreakAtEnd(p);
+        // A word processor breaks the lines itself, and has no such rule: no-break spaces say it.
+        var texts = _doc.KeepOneLetterWordsWithNext && LineBreaks.IsForOneLetterWords(format.Language ?? _doc.Language) ? LineBreaks.WithHeldLetters(p.Inlines) : null;
         for (int n = 0; n < p.Inlines.Count; n++)
         {
             var inline = p.Inlines[n];
-            string text = n == last.Inline ? inline.Text.Remove(last.At, last.Length) : inline.Text;
+            string text = texts?[n] ?? inline.Text;
+            if (n == last.Inline) text = text.Remove(last.At, last.Length);
             var s = inline.Kind == InlineKind.Footnote ? p.StyleOfMark(n, style) : inline.Style?.ApplyTo(style) ?? style;
             if (inline is { Kind: not InlineKind.Text } or { Text.Length: > 0 })
             {

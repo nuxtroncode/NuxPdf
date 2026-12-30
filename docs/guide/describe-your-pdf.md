@@ -69,7 +69,7 @@ only for a file, an assistant sometimes left no program, also with NuxPdf named:
 | Say | For example |
 |---|---|
 | That you want the code | "Write a method that makes ...", or "Write it as C# code in this project" |
-| Paper, and which way up | A4, margins of 20 mm. Without it the paper is Letter |
+| Paper, and which way up | A4, margins of 20 mm. Without it the paper goes by the country of the language: Letter for American English, A4 for British |
 | The parts, in their order, and where each stands | Heading, address, a table, the total beneath its last column |
 | Which data goes where, by the names in your code | The column "Unit price" is `InvoiceLine.UnitPrice` |
 | How dates, numbers and money are written | "5 March 2027", pounds with two decimals, as in Britain |

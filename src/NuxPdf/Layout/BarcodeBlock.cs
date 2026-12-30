@@ -73,7 +73,7 @@ public sealed class BarcodeBlock : Block
     public BarcodeBlock(string value, BarcodeType type = BarcodeType.Code128) => Bars = new Bars(value, type, nameof(value), nameof(type));
 
     internal Bars Bars { get; }
-    internal string Description => string.IsNullOrWhiteSpace(AltText) ? "Barcode: " + CodeSize.Shown(Value, 100) : AltText;
+    internal string DescriptionIn(string? language) => string.IsNullOrWhiteSpace(AltText) ? OwnWords.For(language).Barcode + ": " + CodeSize.Shown(Value, 100) : AltText;
 
     /// <summary>The size the barcode is shown at where there is room for the given width.</summary>
     internal (double Width, double Height) SizeIn(double available)

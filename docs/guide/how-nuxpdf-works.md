@@ -26,8 +26,9 @@ report, then merge it with other files, draw on its pages or protect it with a p
 - A document has one or more sections. Most documents have one.
 - Sizes are in points, and there are 72 points to an inch. `PdfUnit.Inch(1)`, `PdfUnit.Mm(25.4)` and
   `PdfUnit.Cm(2.54)` all give 72.
-- Unless you say otherwise, the paper is Letter with margins of one inch, the text is 11-point Arimo, and
-  the file is tagged for screen readers.
+- Unless you say otherwise, the language is American English and the paper Letter with margins of one inch, the text is
+  11-point Arimo, and the file is tagged for screen readers. With another `doc.Language` the paper is the one that is
+  usual in its country: see [Page size](page-setup.md).
 - A program that uses NuxPdf can be published trimmed, and as a single file.
 
 ## See where everything stands

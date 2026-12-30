@@ -88,8 +88,9 @@ internal static class PaymentRules
 
     /// <summary>
     /// How long the IBANs of the SEPA countries are. The countries: European Payments Council, "Overview SEPA Scheme Participants" (EPC171-26, 12 June 2026).
-    /// Jersey, Guernsey and the Isle of Man have GB, the French overseas departments FR and Åland FI. The lengths: IBAN Registry of SWIFT, the registration authority
-    /// for ISO 13616, release 36 of June 2012, and for Vatican City, which came later, the list of IBAN countries of PostFinance, with which all others agree.
+    /// That list alone decides: the registry below does not mark AL, MD, ME, MK and RS as countries of SEPA. Jersey, Guernsey and the Isle of Man have GB, the French
+    /// overseas departments FR and Åland FI. The lengths: IBAN Registry of SWIFT, the registration authority for ISO 13616, with entries up to September 2026. All 42
+    /// were compared with it on 30 December 2026.
     /// </summary>
     private const string SepaLengths =
         "AD24 AL28 AT20 BE16 BG22 CH21 CY28 CZ24 DE22 DK18 EE20 ES24 FI18 FR27 GB22 GI23 GR27 HR21 HU28 IE22 IS26 IT27 " +

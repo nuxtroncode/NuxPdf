@@ -79,6 +79,7 @@ internal static class FontRuns
     // -1 where none has it.
     private static int FirstWith(string unit, int at, int fonts, Func<int, int, PdfFontFace> face)
     {
+        for (int k = 0; k < fonts; k++) if (face(at, k).HasItself(unit)) return k;
         for (int k = 0; k < fonts; k++) if (face(at, k).CanDisplay(unit)) return k;
         // A mark that every font draws beside its letter: better so than as two boxes.
         if (unit.Length > 1)
