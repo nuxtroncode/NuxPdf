@@ -72,7 +72,9 @@ doc.Save("header-footer.pdf");
 - `AddPageNumber()` in a table in the text writes the number of the page its line stands on, in a row that
   is divided between pages too. In a header row that is repeated it is the number of each page. The row has
   room for the widest of these, so its text is broken into lines at the same places on every page. On a page
-  with a shorter number a line may end a little short of its edge.
+  with a shorter number a line may end a little short of its edge. A number that is wider than its column is cut
+  and goes on in the next line. Where the page ends between the two lines, both show the number of the page
+  the number starts on.
 - `PageSetup.HeaderDistance` and `FooterDistance` say how far the header and the footer are from the
   edge of the paper. Both are half an inch (36 points) unless you set them.
 - A header that reaches past the top margin moves the text down, and a footer that reaches past the
@@ -273,7 +275,7 @@ doc.Save("hire-agreement.pdf");
 
 - `AddPageBreak()` always starts a new page. `AddPageBreak(unlessRoomFor: 200)` starts one only where less than 200 points are
   left for text, without the room that footnotes take. Put it above a heading, not between the heading and its text. More
-  than a page has room for counts as a whole page. It does nothing in a table cell, a text frame, a header or a footer.
+  than a page has room for counts as a whole page. It does nothing in text in columns, a table cell, a text frame, a header or a footer.
 - `AddKeepTogether()` returns a place to add blocks to, as a section is one: text, headings, tables, pictures, another
   `AddKeepTogether()`. They go to the next page together where they do not all fit on this one. A heading right above them goes along, and so
   do their footnotes. The space under the last of them needs no room.

@@ -78,7 +78,7 @@ public sealed class PdfGraphics : IDisposable
         _sb.Append("cm\n");
         // Content added to a PDF that someone else tagged is not part of its structure; mark it as an
         // artifact so the file stays consistent for assistive technology.
-        if (page.Document.HasForeignStructure) { _sb.Append("/Artifact BMC\n"); _foreignArtifact = true; }
+        if (page.DrawnFor is null && page.Document.HasForeignStructure) { _sb.Append("/Artifact BMC\n"); _foreignArtifact = true; }
     }
 
     /// <summary>
@@ -970,20 +970,37 @@ public sealed class PdfGraphics : IDisposable
     /// Draws an image stretched to a rectangle, given by its top-left corner, width and height in points. The
     /// overload without a height keeps the shape of the image.
     /// </summary>
+    /// <remarks>What of an SVG image is not drawn is in <see cref="PdfDocument.Warnings"/> (<see cref="PdfWarningKind.ImageIncomplete"/>).</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="image"/> is null. Nothing is drawn.</exception>
     public void DrawImage(PdfImage image, double x, double y, double width, double height)
     {
         using var mine = Begin();
         ArgumentNullException.ThrowIfNull(image);
+        Show(image, x, y, width, height);
+        _page.Document.ImageIsIncomplete(_page, image);
+    }
+
+    /// <summary>Operators that were made elsewhere, each number of them in reach, with nothing of the graphics state left changed but the color of fills.</summary>
+    internal void Raw(StringBuilder operators) { using var turn = Begin(); _sb.Append(operators); }
+
+    /// <summary>The same as <see cref="DrawImage(PdfImage, double, double, double, double)"/> for the layout, which lists itself what is not drawn.</summary>
+    internal void Show(PdfImage image, double x, double y, double width, double height)
+    {
+        using var mine = Begin();
         // Refused before the picture is registered on the page, so that one that is not drawn is not saved with it.
         Checked(width); Checked(-height); Checked(x); Checked(y + height);
-        string name = _page.Document.BindImage(_page, image);
-        var (across, down) = Lengths(width, height);
-        _page.NoteImage(image, across, down);
+        string name = image.Vector is null ? _page.Document.BindImage(_page, image) : _page.Document.BindVector(_page, image, _depth, _changed.SeeThrough);
+        if (image.Vector is null)
+        {
+            var (across, down) = Lengths(width, height);
+            _page.NoteImage(image, across, down);
+        }
         _sb.Append("q ");
         Num(width); _sb.Append("0 0 "); Num(-height); Num(x); Num(y + height);
         Drawn();
         _sb.Append("cm ");
+        // Its shapes say their colors themselves, but the outline of imitated bold text takes the dashes that hold.
+        if (image.Vector is not null && _changed.Dashed) _sb.Append("[] 0 d ");
         if (image.OrientationMatrix is { } turn) { foreach (double v in turn) Num(v); _sb.Append("cm "); }
         _sb.Append(PdfName.Token(name)).Append(" Do Q\n");
     }

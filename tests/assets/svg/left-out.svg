@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
+  <defs>
+    <filter id="shadow"><feDropShadow dx="2" dy="2"/></filter>
+    <pattern id="stripes" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M0 0h2v4H0z"/></pattern>
+    <marker id="arrow" markerWidth="4" markerHeight="4"><path d="M0 0L4 2 0 4z"/></marker>
+    <path id="wave" d="M10 80q40-30 80 0"/>
+  </defs>
+  <rect x="10" y="10" width="50" height="30" fill="steelblue" filter="url(#shadow)"/>
+  <rect x="70" y="10" width="50" height="30" fill="tomato" style="filter:url(#shadow);mix-blend-mode:multiply"/>
+  <rect x="130" y="10" width="50" height="30" fill="url(#stripes) wheat" stroke="black"/>
+  <path d="M10 60h80" stroke="black" marker-end="url(#arrow)"/>
+  <text font-family="Example Sans" x="100" y="60" text-decoration="underline">Text</text>
+  <text><textPath href="#wave">Along a line</textPath></text>
+  <image href="photo.jpg" x="150" y="50" width="40" height="40"/>
+  <circle cx="170" cy="70" r="15"><animate attributeName="r" to="20" dur="1s"/></circle>
+</svg>

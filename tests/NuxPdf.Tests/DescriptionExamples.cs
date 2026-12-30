@@ -589,4 +589,19 @@ public static class DescriptionExamples
         doc.Save("summary.pdf");
         #endregion
     }
+
+    public static void NewTextColumns()
+    {
+        #region Example
+        // using NuxPdf.Layout;
+        var doc = new Document { Title = "News" };
+        var section = doc.AddSection();
+        section.AddHeading("News from the workshop");
+        var columns = section.AddColumns(2);
+        columns.AddParagraph("The new hall opens in May.");
+        columns.AddColumnBreak();
+        columns.AddParagraph("The old one is for rent.");
+        doc.Save("news.pdf");
+        #endregion
+    }
 }

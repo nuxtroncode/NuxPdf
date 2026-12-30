@@ -9,7 +9,7 @@ public static class ImageSamples
         var doc = new Document { Title = "Images" };
         var section = doc.AddSection();
 
-        // PNG or JPEG. The height follows from the width.
+        // PNG, JPEG or SVG. The height follows from the width.
         var logo = PdfImage.FromFile("logo.png");
         section.AddImage(logo, width: 150, altText: "Northwind Traders logo");
 
@@ -37,6 +37,25 @@ public static class ImageSamples
         section.AddImage(image, width: 40, altText: "Northwind Traders logo");
 
         doc.Save("letter.pdf");
+        #endregion
+    }
+
+    public static void AnSvgImage()
+    {
+        #region Sample: AnSvgImage
+        // The fonts for the text in the drawing, by the names that the drawing gives.
+        var fonts = new PdfFontCollection().AddFolder("fonts");
+        var plan = PdfImage.FromFile("plan.svg", new PdfImageOptions { Fonts = fonts });
+        var logo = PdfImage.FromFile("logo.svg");
+
+        var doc = new Document { Title = "Our new office" };
+        var section = doc.AddSection();
+        section.Header.AddImage(logo, width: 80, altText: "Northwind Traders logo");
+        section.AddImage(plan, width: 400, altText: "Plan: the archive on the left, the office with three desks on the right");
+
+        doc.Save("office.pdf");
+        // Says it when a drawing has something in it that NuxPdf leaves out.
+        foreach (var warning in doc.Warnings) Console.WriteLine(warning.Message);
         #endregion
     }
 
@@ -70,7 +89,7 @@ public static class ImageSamples
         }
         catch (PdfNotSupportedException e)
         {
-            // Not a PNG or JPEG image, damaged, or beyond a limit. The message says which.
+            // Not a PNG, JPEG or SVG image, damaged, or beyond a limit. The message says which.
             Console.WriteLine(e.Message);
         }
         #endregion

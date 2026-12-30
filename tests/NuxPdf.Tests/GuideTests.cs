@@ -125,6 +125,8 @@ public static class GuideTests
         Copy("form.pdf");
         Copy("logo.png");
         Copy("logo.png", "chart.png");
+        Copy(Path.Combine("svg", "logo.svg"), "logo.svg");
+        Copy(Path.Combine("svg", "plan.svg"), "plan.svg");
         File.WriteAllBytes(Path.Combine(folder, "contract.pdf"), Numbered("Contract", 2));
         Copy("photo.jpg");
         // The folder of fonts an application brings along.
@@ -824,6 +826,17 @@ public static class GuideTests
             Equal("What is hired", pages[1].Texts[0].Shown);
             Equal(PageOf("Both sides"), PageOf("The hirer"), "the page of the signatures");
         },
+        ["TextInColumns"] = run =>
+        {
+            var page = Assert.Single(PageContent.OfAll(run.Bytes("garden-letter.pdf")));
+            PageContent.Text At(string start) => page.Texts.First(text => text.Shown.StartsWith(start));
+            Near(At("A greenhouse").Y, At("Tools").Y, "both columns start at the same height");
+            True(At("Tools").X > At("A greenhouse").X + 200, "the text after the break is in the second column");
+            True(At("Dates").Y > page.Texts.Where(text => text.Shown.StartsWith("The large")).Max(text => text.Y) && At("Dates").X == At("A greenhouse").X, "the heading beneath has the full width");
+            var dates = new[] { At("12 June:"), At("3 July:"), At("21 August:") };
+            True(dates[0].Y == dates[1].Y && dates[1].Y == dates[2].Y && dates[0].X < dates[1].X && dates[1].X < dates[2].X, "the dates are beside each other");
+            Equal(1, page.Lines.Count(line => line.IsVertical), "the line between the columns");
+        },
         ["SectionsWithTheirOwnPageSetup"] = run =>
         {
             var pdf = run.Open("sections.pdf");
@@ -849,6 +862,14 @@ public static class GuideTests
             var pictures = run.Open("site-visit.pdf").Pages.Single().Dictionary.GetDict("Resources")!.GetDict("XObject")!;
             // 220 points at 200 to the inch are 611 pixels.
             Equal(611.0, ((NuxPdf.Objects.PdfStream)pictures.Entries.Values.Single().Resolve()).Dictionary.GetNumber("Width"));
+        },
+        ["AnSvgImage"] = run =>
+        {
+            var page = run.Open("office.pdf").Pages.Single();
+            Equal(2, Count(page, "XObject"), "the logo and the plan");
+            var plan = page.Dictionary.GetDict("Resources")!.GetDict("XObject")!.Entries.Values.Select(entry => (PdfStream)entry.Resolve()).Single(form => form.Dictionary.GetDict("Resources")!.GetDict("Font") is not null);
+            Assert.All(plan.Dictionary.GetDict("Resources")!.GetDict("Font")!.Entries.Values, font => Assert.EndsWith("DejaVuSans", ((PdfDictionary)font.Resolve()).GetName("BaseFont")));
+            Equal("", run.Printed["AnSvgImage"], "nothing is left out;");
         },
         ["AnImageYouDoNotTrust"] = run =>
         {

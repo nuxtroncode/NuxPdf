@@ -114,7 +114,7 @@ Console.WriteLine($"The table goes from page {end.FirstPage} to page {end.LastPa
 
 A block that goes over several pages has a box on each, and `FirstPage` and `LastPage` say which. `Kind` and `Details` are text for people.
 
-What is in a text frame, and in boxes side by side (`AddSideBySide`), is listed beneath them, moved to the right. Blocks that stay together (`AddKeepTogether`) are listed
+What is in a text frame, in boxes side by side (`AddSideBySide`) and in columns of text (`AddColumns`), is listed beneath them, moved to the right. Blocks that stay together (`AddKeepTogether`) are listed
 one by one. Where they had to be divided, or a text was shortened (`MaxLines`), a line with `!` has the warning.
 
 Headers and footers are listed too, on every page they are on.

@@ -106,6 +106,24 @@ merged.Save("draft-and-b.pdf");
 
 Pages can also be taken out, moved and turned, forms made, filled in and flattened, and files protected with a password.
 
+## Works with more than 40 languages out of the box
+
+The built-in fonts have the letters, quotation marks and money signs of these 49 languages: Afrikaans, Albanian, Azerbaijani,
+Basque, Belarusian, Bosnian, Bulgarian, Catalan, Croatian, Czech, Danish, Dutch, English, Estonian, Filipino, Finnish, French,
+Galician, German, Greek, Hausa, Hungarian, Icelandic, Indonesian, Irish, Italian, Kazakh, Latvian, Lithuanian, Macedonian, Malay,
+Maltese, Mongolian, Norwegian, Polish, Portuguese, Romanian, Russian, Serbian, Slovak, Slovenian, Spanish, Swahili, Swedish,
+Turkish, Ukrainian, Vietnamese, Welsh and Zulu.
+
+Text in them can be searched and copied. There is nothing to set up. Only Cousine, the monospaced font, lacks six money signs: ₹, ₽,
+₺, ₸, ₼ and ₾. It can [take them from Arimo](https://www.nuxpdf.com/docs/fonts#languages).
+
+- **With a font file of your own:** Korean, Armenian, Georgian and Amharic. Chinese and Japanese can be read, but a line can break
+  in the wrong place.
+- **Not yet:** Hebrew, Arabic, Persian and Urdu read backwards. Hindi, Bengali and Tamil come out with letters in the wrong place.
+  In Thai, tone marks run into vowels, and lines break inside words.
+
+The guide [has the details](https://www.nuxpdf.com/docs/fonts#languages).
+
 ## Where to read on
 
 Each page of the guide is about one task, with whole programs that the tests run:
@@ -117,7 +135,7 @@ Each page of the guide is about one task, with whole programs that the tests run
 | See what stands where on each page, as text or as frames on the page | [How NuxPdf works](https://www.nuxpdf.com/docs/how-nuxpdf-works#see-where-everything-stands) |
 | Save to a stream, use NuxPdf in a web application, share objects between threads | [Saving](https://www.nuxpdf.com/docs/saving), [How NuxPdf works](https://www.nuxpdf.com/docs/how-nuxpdf-works) |
 | Make a PDF in the browser with Blazor WebAssembly | [Blazor WebAssembly](https://www.nuxpdf.com/docs/blazor-webassembly) |
-| Write text, lists, links and styles, mark or shorten text | [Text and paragraphs](https://www.nuxpdf.com/docs/text-and-paragraphs) |
+| Write text, lists, links and styles, text in columns, mark or shorten text | [Text and paragraphs](https://www.nuxpdf.com/docs/text-and-paragraphs) |
 | Put a Markdown text into a document: the answer of an AI model, a customer's note | [Markdown](https://www.nuxpdf.com/docs/markdown) |
 | Make a table from a list of objects, or over many pages, or put boxes side by side | [Tables](https://www.nuxpdf.com/docs/tables) |
 | Set paper size, headers and footers, keep blocks on one page | [Page setup](https://www.nuxpdf.com/docs/page-setup) |
@@ -136,13 +154,15 @@ Each page of the guide is about one task, with whole programs that the tests run
 ## Known limits
 
 **Not in NuxPdf:** HTML to PDF, reading the text of a PDF, turning a page into a picture, checking digital signatures,
-charts other than bars, lines, areas, pies, rings, waterfalls, Gantt charts, heat maps and progress bars, barcodes other than QR code, Code 128, EAN-13 and UPC-A, and text in several columns.
+charts other than bars, lines, areas, pies, rings, waterfalls, Gantt charts, heat maps and progress bars, and barcodes other than QR code, Code 128, EAN-13 and UPC-A.
 
 **Text**
 
 - Hebrew, Arabic and other scripts written from right to left are drawn from left to right, so they read backwards.
-  `doc.Warnings` says where. Scripts that need shaping, such as Arabic and the Indic scripts, come out wrong.
-- Chinese, Japanese and Korean need a font file of yours that has the characters.
+  `doc.Warnings` says where. Scripts that need shaping, such as Arabic and the Indic scripts, come out wrong, and Thai has faults.
+- Chinese, Japanese, Korean, Armenian, Georgian and Amharic need a font file of yours that has the characters. Chinese and Japanese lines
+  can break in the wrong place, such as before a full stop.
+- Serbian and Macedonian in italic Cyrillic letters have the shapes that are usual in Russian.
 - A character the font does not have is drawn as a box or `?`, and `doc.Warnings` names it. Another font is tried only where you
   [give one](https://www.nuxpdf.com/docs/fonts#characters-from-another-font).
 - Of a [Markdown text](https://www.nuxpdf.com/docs/markdown), the tags of HTML are left out, and pictures come only from your program: `doc.Warnings` says what is
@@ -155,6 +175,7 @@ charts other than bars, lines, areas, pies, rings, waterfalls, Gantt charts, hea
 
 **Pages and tables**
 
+- [Columns of text](https://www.nuxpdf.com/docs/text-and-paragraphs#text-in-columns) are equally wide, and are in the text of a section only.
 - Text does not flow around a text frame. Content too tall for the `Height` of a frame runs past its bottom edge, and
   `doc.Warnings` gives the height it needs.
 - Rows joined by a cell that spans them are kept together on a page. When a picture makes them a few points taller than
@@ -188,7 +209,9 @@ charts other than bars, lines, areas, pies, rings, waterfalls, Gantt charts, hea
 
 - A font installed on the computer is not found by its name. Register its file: the guide
   [says how](https://www.nuxpdf.com/docs/fonts#a-font-of-your-own).
-- Pictures are JPEG or PNG. Save others as one of these first.
+- Pictures are JPEG, PNG or SVG. Save others as one of these first.
+- Of an SVG picture, shadows, patterns, arrowheads and some other things are left out, and a warning names them: the guide
+  [lists them](https://www.nuxpdf.com/docs/images#svg-images).
 - Photos are in the file as large as they were given, unless you set `MaxImageResolution`: the guide
   [says how](https://www.nuxpdf.com/docs/images#make-photos-smaller). It leaves pictures in CMYK, PNG pictures with transparency and pictures of a PDF that you opened as they are.
 - A photo in a PNG file with transparency or 16 bits a channel takes up to twice the room it needs when the file is

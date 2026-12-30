@@ -126,6 +126,7 @@ internal sealed class RtfWriter
             else if (block is TextFrame frame) FindBookmarks(frame.Content.BlockList, inText);
             else if (block is SideBySide side) foreach (var box in side.BoxList) FindBookmarks(box.BlockList, inText);
             else if (block is KeptBlocks kept) FindBookmarks(kept.Content.BlockList, inText);
+            else if (block is ColumnsBlock columns) FindBookmarks(columns.Content.BlockList, inText);
             else if (block is Table table)
                 foreach (var row in table.RowList)
                     foreach (var cell in row.CellList) FindBookmarks(cell.BlockList, inText);
@@ -387,6 +388,10 @@ internal sealed class RtfWriter
         if (blocks.Any(static block => block is Chart))
             blocks = [.. blocks.Select(block => block is Chart chart
                 ? new Paragraph(chart.DescriptionIn(chart.AreaIn(width, style, _doc.Language))) { SpaceBefore = chart.SpaceBefore, SpaceAfter = chart.SpaceAfter } : block)];
+        // Neither has it one for the shapes of an SVG picture. One without a description is decoration, and says nothing.
+        if (blocks.Any(static block => block is ImageBlock { Image.Vector: not null }))
+            blocks = [.. blocks.Select(block => block is ImageBlock { Image.Vector: not null } picture
+                ? new Paragraph(picture.AltText ?? "") { Alignment = picture.Alignment, SpaceBefore = picture.SpaceBefore, SpaceAfter = picture.SpaceAfter } : block)];
         // A form field is the paragraphs that it is in the PDF.
         if (blocks.Any(static block => block is FormField))
             blocks = blocks.SelectMany(block =>
@@ -400,7 +405,7 @@ internal sealed class RtfWriter
             bool last = cellEnd && i == blocks.Count - 1;
             string end = last ? CellEnd(depth) : "\\par";
             // What the PDF shows behind blank space that fills the page is on the next one.
-            if (_pageIsFull && blocks[i] is not (PageBreak or Spacer) && IsLaidOut(blocks[i])) BreakPage(sb, depth);
+            if (_pageIsFull && blocks[i] is not (PageBreak or ColumnBreak or Spacer or ColumnsBlock) && IsLaidOut(blocks[i])) BreakPage(sb, depth);
             switch (blocks[i])
             {
                 case Paragraph p:
@@ -435,6 +440,13 @@ internal sealed class RtfWriter
                     if (last && inside.Count == 0) sb.Append("\\pard").Append(Place(depth)).Append(end).Append('\n');
                     break;
                 }
+                // One column over the full width. RTF has columns, but LibreOffice left out lines of text in several (NUXPDF-243).
+                // What has begun on the page and in the section is known from the blocks in them.
+                case ColumnsBlock columns:
+                    Blocks(sb, columns.Content.BlockList, style, width, depth, align);
+                    kept = false;
+                    continue;
+                case ColumnBreak: continue;
                 // RTF has no word for a page break that depends on the room.
                 case PageBreak { UnlessRoomFor: not null }:
                     if (last) sb.Append("\\pard").Append(Place(depth)).Append(end).Append('\n');

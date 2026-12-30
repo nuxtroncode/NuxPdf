@@ -136,7 +136,7 @@ public static class AssistantSamples
         // When the application starts: register the font files of a folder, once, and keep the
         // collection. Fonts that are installed on the computer are not looked up.
         var fonts = new PdfFontCollection().AddFolder("fonts");
-        // Load a picture once too. PNG and JPEG are read.
+        // Load a picture once too. PNG, JPEG and SVG are read.
         var logo = PdfImage.FromFile("logo.png");
 
         var doc = new Document { Title = "Welcome letter", Language = "en-US" };

@@ -101,7 +101,8 @@ public enum LayoutWarningKind
     /// place where a line may break, after a hyphen or a slash that is not between the digits of a number or a date,
     /// anywhere in an address or a path (but not inside an amount such as 1,597,655.41 in what only looks like one), a code
     /// of letters and digits mixed that has 32 characters or more, or a text of more
-    /// than 60, and between the characters of a script without spaces, such as Chinese. It is given for a box of a <see cref="SideBySide"/> too.
+    /// than 60, and between the characters of a script without spaces, such as Chinese. It is given for a box of a <see cref="SideBySide"/> too,
+    /// and once for text in two or more columns (<see cref="TextColumns"/>).
     /// </summary>
     ColumnTooNarrow,
     /// <summary>
@@ -136,15 +137,17 @@ public enum LayoutWarningKind
     /// <summary>A text has more lines than its <see cref="Paragraph.MaxLines"/>, so it was shortened and ends with "…". <see cref="LayoutWarning.Source"/> is the <see cref="Paragraph"/>.</summary>
     TextShortened = 16,
     /// <summary>
-    /// Blocks that were to stay on one page (<see cref="BlockContainer.AddKeepTogether"/>) were divided between pages: no page has room for all of
+    /// Blocks that were to stay on one page (<see cref="BlockContainer.AddKeepTogether"/>) were divided between pages, or between columns (<see cref="TextColumns"/>): no page or column has room for all of
     /// them with their footnotes and the heading right above them, one of them starts a page, or they are in rows of a table that are divided there. Given once for the blocks, on the page they start on.
     /// <see cref="LayoutWarning.Source"/> is the <see cref="BlockContainer"/> that was returned for them.
     /// </summary>
     KeepTogetherDivided = 17,
     /// <summary>
-    /// A JPEG picture was to be made smaller (<see cref="Document.MaxImageResolution"/>) and could not be read to its end, because it is damaged or would take too much memory. It is in the
-    /// file as it was given. Found when the document is saved, by the Save methods and <see cref="Document.ToArray"/> of <see cref="Document"/>. Given once for a picture, on the first
-    /// page it is on. <see cref="LayoutWarning.Source"/> is the first <see cref="ImageBlock"/> that shows it.
+    /// A picture is not shown as its file has it, or may not be. Either an SVG picture has something in it that NuxPdf does not draw, such as a shadow or an arrowhead, or text in a font that was
+    /// not given (<see cref="PdfImageOptions.Fonts"/>): the rest of it is drawn, and the message says all that is left out. Or a JPEG picture was to be made smaller
+    /// (<see cref="Document.MaxImageResolution"/>) and could not be read to its end, because it is damaged or would take too much memory: it is in the file as it was given, and this is found when
+    /// the document is saved, by the Save methods and <see cref="Document.ToArray"/> of <see cref="Document"/>. Given once for a picture, on the first page it is on.
+    /// <see cref="LayoutWarning.Source"/> is the first <see cref="ImageBlock"/> that shows it.
     /// </summary>
     ImageIncomplete = 18,
     /// <summary>
@@ -199,7 +202,7 @@ public sealed class LayoutWarning : IEquatable<LayoutWarning>
     /// The part of the document the warning is about, or null. For a table row with an exact height it is the
     /// <see cref="TableRow"/>; for a cell that spans rows, the row the cell starts in. For
     /// <see cref="LayoutWarningKind.TableMadeNarrower"/>, <see cref="LayoutWarningKind.ColumnWithoutRoom"/> and
-    /// <see cref="LayoutWarningKind.ColumnTooNarrow"/> it is the <see cref="Table"/>, or the <see cref="SideBySide"/> where it is about boxes, for
+    /// <see cref="LayoutWarningKind.ColumnTooNarrow"/> it is the <see cref="Table"/>, or the <see cref="SideBySide"/> where it is about boxes, or the <see cref="TextColumns"/>, for
     /// <see cref="LayoutWarningKind.HeaderOrFooterTooTall"/> the <see cref="Section"/>, for
     /// <see cref="LayoutWarningKind.TextFrameTooSmall"/> the <see cref="TextFrame"/>, for
     /// <see cref="LayoutWarningKind.BarcodeTooSmall"/> the <see cref="QrCodeBlock"/> or the <see cref="BarcodeBlock"/>, for

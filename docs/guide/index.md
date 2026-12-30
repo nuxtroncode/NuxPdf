@@ -13,14 +13,14 @@ One page for each task. Every program on these pages is whole, and the tests of 
 - [Describe your PDF](describe-your-pdf.md): have an AI assistant write the program. What to tell it, and three descriptions with their programs: an invoice from your classes, letters from JSON, a form from an object.
 - [Good documents](good-documents.md): what an invoice, a report, a letter, a price list and other common kinds need and what is easily forgotten, and three designed looks to start from.
 - [Rebuild a PDF from an example](rebuild-from-an-example.md): give an assistant a PDF, a screenshot or a photo, and have it write the code for your own data. A side bar beneath a table that grows.
-- [Text and paragraphs](text-and-paragraphs.md): headings, bold and italic text, alignment, indents, spacing, borders around a paragraph, lists, links, tab stops and named styles, text struck through or marked with a color, and text that ends with "…" after a number of lines.
+- [Text and paragraphs](text-and-paragraphs.md): headings, bold and italic text, alignment, indents, spacing, borders around a paragraph, lists, links, tab stops and named styles, text in columns, text struck through or marked with a color, and text that ends with "…" after a number of lines.
 - [Markdown](markdown.md): put a text written in Markdown into a document, such as the answer of an AI assistant or what a customer typed, and what is left out of it.
 - [Tables](tables.md): columns, a table from a list of objects, header rows that repeat on every page, borders and colors, cells that span, rows of an exact height, tables over many pages, sums carried forward, boxes side by side that are no table, and round corners.
 - [Page size, margins, headers and footers](page-setup.md): paper size, landscape pages, margins, headers and footers with page numbers, others on the first, the last or even pages, blocks that stay together on a page, and sections.
-- [Images](images.md): PNG and JPEG pictures from a file, a stream or bytes, with the description a screen reader needs. Photos made smaller for a small file.
+- [Images](images.md): PNG, JPEG and SVG pictures from a file, a stream or bytes, with the description a screen reader needs. Photos made smaller for a small file.
 - [Barcodes and QR codes](barcodes.md): in a document, a table or at a fixed place, how large they have to be, and a payment code on an invoice.
 - [Charts](charts.md): bar charts, line charts, areas, pies, rings, waterfalls, Gantt charts, heat maps and progress bars from a list of your own objects, also in the rows of a table.
-- [Fonts](fonts.md): the three font families that come with NuxPdf, your own fonts by name, characters from another font, and what happens when a font is not there.
+- [Fonts](fonts.md): the three font families that come with NuxPdf, the languages they work with, your own fonts by name, characters from another font, and what happens when a font is not there.
 - [Labels and fixed positions](labels-and-fixed-positions.md): a sheet of labels printed at exact size, boxes of text at fixed positions on a page, and a certificate with its text in the middle of the page.
 - [Drawing on a page](drawing.md): text, lines, shapes and pictures at exact positions, measuring text, links and bookmarks.
 - [Merge, split and stamp existing PDFs](existing-pdfs.md): open PDF files, merge them, take pages out, remove and move pages, take hidden data out before you pass a file on, stamp every page, and open a file you do not trust.

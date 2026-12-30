@@ -74,7 +74,7 @@ The document cannot be saved as PDF/A-2u, and nothing was saved. 2 things are in
 | Text in Arimo, Tinos, Cousine or a [font of your own](fonts.md) | Allowed: these fonts are in the file |
 | Text in a standard font, such as `PdfFontFace.Helvetica` | Refused, with the font to use in its place |
 | A character that the font lacks, and its [fallback fonts](fonts.md) too | Refused |
-| PNG and JPEG pictures, with transparency too, and `SetOpacity` | Allowed. The colors of a picture are taken as sRGB, as in every PDF that NuxPdf makes. A color profile in it is not used: [Images](images.md#colors-of-a-photo) says what that means for photos |
+| PNG, JPEG and SVG pictures, with transparency too, and `SetOpacity` | Allowed. The colors of a picture are taken as sRGB, as in every PDF that NuxPdf makes. A color profile in it is not used: [Images](images.md#colors-of-a-photo) says what that means for photos |
 | A JPEG picture in CMYK, the colors of a printing press | Refused: save the picture as RGB |
 | Tables, links, bookmarks, footnotes, barcodes, charts, page numbers | Allowed |
 | [Form fields](make-forms.md) of your own, filled in or flattened | Allowed, unless a value could not be drawn. The value of a field stays in one font: the fallback fonts are not used for it |

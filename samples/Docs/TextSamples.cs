@@ -404,4 +404,37 @@ public static class TextSamples
         doc.Save("heading-styles.pdf");
         #endregion
     }
+
+    public static void TextInColumns()
+    {
+        #region Sample: TextInColumns
+        var doc = new Document { Title = "The Garden Letter" };
+        var section = doc.AddSection();
+        section.AddHeading("The Garden Letter");
+
+        // What is added to it runs down the first column, and on in the next.
+        var columns = section.AddColumns(2);
+        columns.Gap = 24;
+        columns.Line = new PdfPen(PdfColor.LightGray, 0.75);
+        columns.AddHeading("A greenhouse for the winter", 2);
+        columns.AddParagraph("The new greenhouse opens on 12 June. It has room for 40 trays, and a bench for those who only want to look.");
+        columns.AddHeading("Water", 2);
+        columns.AddParagraph("The pump by the gate is repaired. Please turn it off when you leave.");
+        // What follows starts the next column.
+        columns.AddColumnBreak();
+        columns.AddHeading("Tools", 2);
+        columns.AddBullet("Bring borrowed tools back by Friday.");
+        columns.AddBullet("The large ladder stays in the shed.");
+
+        // Over the full width again, beneath the columns.
+        section.AddHeading("Dates for the summer", 2);
+        var dates = section.AddColumns(3);
+        foreach (string date in new[] { "12 June: the greenhouse opens", "3 July: summer party", "21 August: seed swap" })
+        {
+            dates.AddParagraph(date);
+        }
+
+        doc.Save("garden-letter.pdf");
+        #endregion
+    }
 }

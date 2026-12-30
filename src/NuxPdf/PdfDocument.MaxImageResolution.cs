@@ -17,7 +17,7 @@ public sealed partial class PdfDocument
     /// <para>Photos (JPEG) are written anew with a quality of 85 of 100, and PNG pictures without loss. Colours stay as they are: like those of every picture they are taken as sRGB.
     /// The bytes of a colour profile stay in the JPEG data, but no viewer uses them, so a photo in a wider colour space, such as Display P3 of a phone, can look a little less strong.
     /// Left as they are: pictures that have less than a quarter too many dots each way, that take fewer than 100,000 bytes, or that would not get smaller; CMYK; PNG pictures with
-    /// transparency, a palette, 16 bits, or fewer than 8; and pictures of files that were opened. A damaged photo is left as it is too, and <see cref="Warnings"/> says so
+    /// transparency, a palette, 16 bits, or fewer than 8; SVG pictures with the photos inside them; and pictures of files that were opened. A damaged photo is left as it is too, and <see cref="Warnings"/> says so
     /// (<see cref="PdfWarningKind.ImageIncomplete"/>).</para>
     /// <para>Do not set it where the reader has to zoom in, as into the photos of an inspection or a claim, drawings and screenshots: what is taken out is gone from the file.</para>
     /// <para>The <see cref="PdfImage"/> itself does not change, so the document can be saved again with another value. <see cref="Merge"/> keeps the value where all documents have the same.</para>

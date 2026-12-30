@@ -76,8 +76,8 @@ public sealed partial class PdfDocument
         if (listed.Count > MostMissingCharacters || !listed.Add((face is Fonts.StandardFontFace, face.Name, codePoint))) return;
         string message = listed.Count > MostMissingCharacters
             ? Say($"More than {MostMissingCharacters} characters are missing from the fonts of this document. The first {MostMissingCharacters} are listed, and the others are not.")
-            : letter >= 0 ? MarkBesideMessage(face, codePoint, letter, _pages.IndexOf(page) + 1)
-            : MissingCharacterMessage(face, codePoint, _pages.IndexOf(page) + 1, font.FallbackFaces());
+            : letter >= 0 ? MarkBesideMessage(face, codePoint, letter, NumberOf(page))
+            : MissingCharacterMessage(face, codePoint, NumberOf(page), font.FallbackFaces());
         _log.Note(PdfWarningKind.MissingCharacter, message);
         _textWarningListed?.Invoke(PdfWarningKind.MissingCharacter, message);
     }

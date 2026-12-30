@@ -1057,4 +1057,37 @@ public static partial class PageBreakTests
         Equal("N1", Where([pages[1]], "S", "P", "Q", "N"));
         True(At(pages[1], "N001") < 40, $"no blank space above the paragraph on the second page: y={At(pages[1], "N001"):0.#}");
     }
+
+    [Theory]
+    [InlineData(0, 235, true)]
+    [InlineData(0, 240, true)]
+    [InlineData(0, 250, false)]
+    [InlineData(0, 300, false)]
+    [InlineData(5, 235, true)]
+    [InlineData(5, 275, false)]
+    public static void ALaterRowThatStartsWithSpaceNearlyAsHighAsThePageShowsItsTextOnThePaper(int above, double space, bool fits)
+    {
+        // A page with 260 points of room, and cells without padding. The second of two joined rows starts with space and has
+        // one line beneath it: nothing of that row can be shown beneath the first, and it was placed at the foot of the
+        // page whole, with its line beneath the paper.
+        foreach (bool divided in new[] { true, false })
+        {
+            var doc = Small(out var s);
+            if (above > 0) s.AddParagraph(Lines("A", above));
+            var t = Spanning(s, "S001", 2, keepRowsTogether: !divided);
+            t.CellPadding = 0;
+            var cell = t.AddRow().AddCell();
+            cell.AddSpacer(space);
+            cell.AddParagraph("Q001");
+            s.AddParagraph("N001");
+            var pages = Pages(doc);
+            string what = $"{above} lines above, {space} points of space, rows divided: {divided}";
+            AllOnce(pages, 280, ("S", 1), ("P", 1), ("Q", 1), ("N", 1));
+            // The row starts the second page, as it does in a table with padding, and fills it.
+            Equal("S1 P1 | Q1 | N1", Where(pages, "S", "P", "Q", "N"), what);
+            Equal(0, doc.Warnings.Count, "warnings, " + what);
+            // A row that fits on a page is whole there. Of a taller one the space is dropped, as at the top of any page.
+            True(fits ? At(pages[1], "Q001") > 20 + space : At(pages[1], "Q001") < 40, $"where the line is on the second page, {what}: {At(pages[1], "Q001")}");
+        }
+    }
 }

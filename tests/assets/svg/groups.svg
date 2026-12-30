@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="400" height="300" viewBox="0 0 400 300">
+  <defs>
+    <clipPath id="round"><circle cx="50" cy="50" r="40"/></clipPath>
+    <clipPath id="two"><rect x="110" y="10" width="50" height="50"/><path d="M130 30v50h50v-50z"/></clipPath>
+    <clipPath id="box" clipPathUnits="objectBoundingBox"><path d="M0 0L1 .5 0 1z"/></clipPath>
+    <clipPath id="both" clip-path="url(#round2)"><rect x="300" y="10" width="40" height="80"/></clipPath>
+    <clipPath id="round2"><circle cx="340" cy="50" r="40"/></clipPath>
+    <clipPath id="hole"><path d="M10 110h80v80h-80zM30 130h40v40h-40z" clip-rule="evenodd"/></clipPath>
+    <clipPath id="word"><text x="100" y="170" font-family="Arial" font-weight="bold" font-size="60">Cut</text></clipPath>
+    <linearGradient id="g"><stop stop-color="white"/><stop offset="1" stop-color="black"/></linearGradient>
+    <mask id="fade"><rect x="210" y="110" width="80" height="80" fill="url(#g)"/></mask>
+    <mask id="shape" mask-type="alpha"><circle cx="350" cy="150" r="35" fill="black" fill-opacity=".7"/></mask>
+    <mask id="unit" maskContentUnits="objectBoundingBox"><rect width="1" height="1" fill="white"/><circle cx=".5" cy=".5" r=".3"/></mask>
+    <mask id="area" maskUnits="userSpaceOnUse" x="110" y="210" width="40" height="80"><rect width="400" height="300" fill="white"/></mask>
+    <symbol id="icon" viewBox="0 0 10 10"><rect width="10" height="10" fill="#def"/><path d="M1 5l3 3 5-7" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
+    <g id="dot"><circle r="8"/><circle r="3" fill="white"/></g>
+  </defs>
+  <rect width="400" height="300" fill="#eee"/>
+  <rect width="100" height="100" fill="tomato" clip-path="url(#round)"/>
+  <rect x="100" width="100" height="100" fill="teal" clip-path="url(#two)"/>
+  <rect x="210" y="10" width="80" height="60" fill="purple" clip-path="url(#box)"/>
+  <rect x="280" width="120" height="100" fill="orange" clip-path="url(#both)"/>
+  <g clip-path="url(#hole)"><rect y="100" width="100" height="100" fill="navy"/><circle cx="50" cy="150" r="60" fill="gold" fill-opacity=".5"/></g>
+  <rect x="100" y="110" width="110" height="80" fill="green" clip-path="url(#word)"/>
+  <rect x="210" y="110" width="80" height="80" fill="red" mask="url(#fade)"/>
+  <g mask="url(#shape)"><rect x="300" y="100" width="50" height="100" fill="blue"/><rect x="350" y="100" width="50" height="100" fill="lime"/></g>
+  <rect x="10" y="210" width="80" height="80" fill="brown" mask="url(#unit)"/>
+  <rect x="100" y="210" width="80" height="80" fill="darkcyan" mask="url(#area)"/>
+  <use href="#icon" x="200" y="210" width="40" height="40" color="crimson"/>
+  <use xlink:href="#icon" x="250" y="210" width="60" height="30" style="color: #063"/>
+  <use href="#dot" x="210" y="275" fill="indigo"/><use href="#dot" transform="translate(240 275) scale(1.5)" fill="olive"/>
+  <svg x="320" y="210" width="70" height="35" viewBox="0 0 20 20" preserveAspectRatio="xMaxYMid slice"><circle cx="10" cy="10" r="10" fill="hotpink"/><path d="M0 0L20 20" stroke="black"/></svg>
+  <image x="270" y="250" width="50" height="40" xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAAB4CAYAAADMtn8nAAADfUlEQVR4Xu3c3W0cNxSAUdk1OL2oFheRFoy0kCJSi3pJerCxQAQL0i40/L+XPOdZwsxI/Hg5+7BPTwAAAAAAAAAAALT50vbrzPDt+8vPGde5579/nq2RwPxzFlkZ5Shin0/Ag+wYaCuB9yfgRkJtJ+x6Ai4g1nlEfY2AHxBrPKL+SMD/E2w+gn46O2DR7uPUmI+awII9xylBbx+waNk55i0DFi2P7BbzNgGLllI7xJw+YOHSKnPIKQMWLaNkizlVwMJlliwhpwhYuKwSPeTQAQuXKKKGHDJg4RJVtJBDBSxcsogScoiAhUtWq0P+uvoPJ14yW71+l03g1Q8Ova2YxksmsHjZ0Yp1PXUCr3hAWGHWNJ42gcXLSWat9ykBz3oYiGTGuh96hJ7xAJDBqCP1sAksXvhtVA9DAh51s5DZiC66BzziJmEXvfvo+g7c++Z28u+fz3/t9DxX/PH3y48rP3eiXu/E3SaweOG6Xr10CbjXzcBJenTTJWBgjeaAe+wicKrWfpoCbr048NTUUXXA4oV+anuqDhhYryrg2t0CeKymq6qAgRiKA67ZJYBrSvsqDhiIoyjg0t0BKFfSWVHAQCwChsQEDIldDrjkXA60udrb5YCBeAQMiQkYEhMwJCZgSEzAkJiAITEBQ2KXA+71RdTA5672djlgIB4BQ2IChsSKAr56LgfqlXRWFDAQS3HAJbsDUKa0r+KAgTiqAi7dJYDP1XRVFTAQQ3XANbsFcF9tT9UB39ReFPitpaOmgEUMbVrivWkOGFinS8CtuwicqEc3XQJ2lIYyPeK9+VJ22c9d/UJqOFWveG+6TeBXPW8OdtO7j+4BO07Dfb3jHTKBTWL4aES8N93fge/xXsypRoX7asgR+r3RDwERzVj3UwK+mfEwEMWs9T7lCP2eIzW7mhXu1CO0IzUnmB3vzZIJ/JZpTHYrwl06gd9a+fDQavX6XT6BTWMyWh3uq1ABv3KsJqoo4YYOWMhEEy3cFAELmdWihpsqYCEzW/RwUwYsZEbLEm7qgN/ygRetskX7VshPoWsImVKZw91mAt8jZh7ZIdotJ/AjYma3aI8K2PvymXaO9tiA3zOd93FKsO9t8yFWKzHnc2q0JvAFgo5HsB+ZwAVEPY9YrxFwI1G3E2s9AQ8i7I+E2p+AF9kxcIHOJ+AEVsYuSgAAAAAAAAAAuOAXKxFAq7VgJwUAAAAASUVORK5CYII="/>
+  <image x="330" y="250" width="33" height="34" preserveAspectRatio="none" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACEAAAARCAYAAAEkmfVUAAAC0ElEQVRIx73WsUtkVxQG8N+wjyhCdFIIFgM+CFhIAhFSCIHMYCEWESys5oAEKwdSTG2hU25hbbGVxV6wtrCNhX/BVptuIEW6hUACWyy8FPeqbyeTsLFIcTjfPe/cj+/cc++Z6WDYx4A0IAaonMPdjDWafjNpzhvDn5tJ0zSazjrNw7YBqXI+/WhbZTINrhITTKOjr1k3jto41cbqObgyEUwTd8EVDhI/BgPUCdFZYVijJtXELK70txNjjIPx33BlsB1cYy3xMjjBSeJtsKcy2MZLHMgf3xd/gAOdlWba1O7U7qJ2l2Zxx7rhip6uXurqRfcZuDKAbRy27Nsiox37Zmb9FfZwqDKQMsk4+JCYYi3y2V7gIvghZZKT4I/EW3SDvcSFykAUksR1FJLEQeSDuk+8j0KSuIpMcp/YCyY6Cwy7pC66xH/FlfVl9J5tlXo5sVlK2U5sz+AlLCU25uZU6uVgM7GLw+Aw8argpcQGloKNxE4r5xKHUamXsSkTjFt2W/yOrGKj4HbOTbuEXRwnziIr2Ei8Cd61StjBUeI0soKL2RKOg+si+zp4k/LDaJdwVHIucdMu4b5IPSv4wd61SrjHZzh9/D5TwjQxLRfqtuDZEqaJ70vOTepYMVywYDFbWnzCsfg/xSu1xDJWsRrFYzW18CfGv3gWT6Umi+jhy0+025n1C1nAEtbm5B/9K1+lFk8iNhNbikX2Y2zNiW/JN26rCFiPJxEbKY+62fw2z+vHeKsdPU9PvC+/vn7B/cj+Ffol/idelMvVl0fko4jIIvqt/L78nvqt+K/lV++jdmyW4b0/Y2fF/4LfSjv2H06gPJ8PrXbsl6G/U/DRDN9l8b+jmdeO8DSvjuV1lOEfiMh34L7Ev34QMacdOyU/yt7T9IRfl/jn/9SOXYxSFjGSR9eotOA6Zbwuj7HviojRnHaMyj+DI/yEUeQWXJb8G4z8BQmqJOUmY1GnAAAAAElFTkSuQmCC"/>
+</svg>

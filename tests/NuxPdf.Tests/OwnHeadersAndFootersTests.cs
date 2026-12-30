@@ -396,6 +396,187 @@ public static class OwnHeadersAndFootersTests
         }
     }
 
+    /// <summary>
+    /// Lines of a long note that fill the last page have less room above a taller footer of that page: the last of them
+    /// go on to a page more, and none runs over the footer.
+    /// </summary>
+    [Fact]
+    public static void LinesOfALongNoteThatHaveNoRoomAboveTheFooterOfTheLastPageGoOnToAPageMore()
+    {
+        foreach (double footer in new[] { 40.0, 70 })
+            for (int length = 3; length < 50; length++)
+            {
+                var doc = NewDocument();
+                var s = doc.AddSection();
+                Block(s.LastPageFooter, footer, "TERMS");
+                s.AddParagraph("mark").AddFootnote(string.Join('\n', Enumerable.Range(1, length).Select(i => "n" + i)));
+                var pages = Render(doc);
+                string what = $"a note of {length} lines and a footer of {footer} points on the last page";
+                Equal(length, pages.Sum(page => page.Texts.Count(text => text.Value.Trim().StartsWith('n'))), "lines of " + what);
+                Equal(pages.Count - 1, pages.FindIndex(page => page.Texts.Exists(text => text.Value == "TERMS")), "the page of the footer, " + what);
+                double terms = pages[^1].Texts.Single(text => text.Value == "TERMS").Y;
+                var over = pages[^1].Texts.Where(text => text.Value.Trim().StartsWith('n') && text.Y > terms - 1).Select(text => text.Value.Trim()).ToList();
+                True(over.Count == 0, $"{what}: {string.Join(" ", over)} on page {pages.Count} is on the footer or beneath it");
+                // The page is not there for the footer alone.
+                True(pages[^1].Texts.Count > 1, $"{what}: page {pages.Count} holds the footer alone");
+            }
+    }
+
+    /// <summary>
+    /// A page that is not the last one any more, as lines of its note go on to one more, keeps the lines that the last page has no room for. Each page was
+    /// cut to what the last has room for, and a note of 120 lines had 7 pages in place of 3.
+    /// </summary>
+    [Fact]
+    public static void APageThatIsNoLongerTheLastKeepsItsLines()
+    {
+        for (int length = 100; length < 140; length++)
+        {
+            var doc = new Document();
+            var s = doc.AddSection();
+            s.LastPageFooter.AddParagraph(string.Join('\n', Enumerable.Repeat("last", 44)));
+            s.AddParagraph("text").AddFootnote(string.Join('\n', Enumerable.Repeat("note", length)));
+            var pages = Render(doc).ConvertAll(page => page.Texts.Count(text => text.Value.Contains("note")));
+            Equal(length, pages.Sum());
+            // The first two pages have room for 122 lines, and the last one for 10.
+            string counts = string.Join(", ", pages);
+            True(pages.Count <= (length <= 61 + 10 ? 2 : length <= 122 + 10 ? 3 : 4), $"{length} lines: {counts}");
+            True(pages[^1] is > 0 and <= 10, $"{length} lines: {counts}");
+        }
+    }
+
+    /// <summary>The lines that go on to one more page are in their order there, behind those that stay.</summary>
+    [Fact]
+    public static void LinesThatGoOnToAPageMoreKeepTheirOrder()
+    {
+        var doc = new Document();
+        var s = doc.AddSection();
+        s.LastPageFooter.AddParagraph(string.Join('\n', Enumerable.Repeat("last", 44)));
+        s.AddParagraph("text").AddFootnote(string.Join('\n', Enumerable.Range(1, 120).Select(i => $"note{i}.")));
+        var pages = Render(doc).ConvertAll(page => page.Texts.Where(text => text.Value.Contains("note")).OrderBy(text => text.Y).Select(text => text.Value.Trim()).ToList());
+        Equal(3, pages.Count);
+        Equal(10, pages[^1].Count);
+        Equal(string.Join(" ", Enumerable.Range(1, 120).Select(i => $"note{i}.")), string.Join(" ", pages.SelectMany(page => page)));
+    }
+
+    /// <summary>
+    /// The page that lines go on to has another header than the one they come from, and less room with it: only what has room there goes on. It
+    /// was measured on the page they come from, and the lines went on once more, to a page that was not needed.
+    /// </summary>
+    [Theory]
+    [InlineData(173, 60, "61, 60, 4, 48")]
+    [InlineData(106, 100, "61, 1, 44")]     // the next page has room for all, and one stays: the page would be empty
+    public static void LinesThatGoOnToAPageMoreHaveRoomBeneathItsHeader(int length, double evenHeader, string expected)
+    {
+        var doc = new Document();
+        var s = doc.AddSection();
+        Block(s.EvenPageHeader, evenHeader, "even");
+        Block(s.LastPageFooter, 150, "last");
+        s.AddParagraph("text").AddFootnote(string.Join('\n', Enumerable.Repeat("note", length)));
+        Equal(expected, string.Join(", ", Render(doc).Select(page => page.Texts.Count(text => text.Value.Contains("note")))));
+    }
+
+    /// <summary>
+    /// The page that lines go on to has less room before it is known to be the last one than as the last one: no more go on than it has room for then, as
+    /// the others would go on once more.
+    /// </summary>
+    [Fact]
+    public static void NoMoreLinesGoOnThanHaveRoomOnThePageBeforeItIsTheLast()
+    {
+        for (int length = 22; length < 30; length++)
+        {
+            var doc = NewDocument();
+            var s = doc.AddSection();
+            Block(s.EvenPageFooter, 90, "even");
+            Block(s.LastPageFooter, 70, "TERMS");
+            s.AddParagraph("mark").AddFootnote(string.Join('\n', Enumerable.Repeat("note", length)));
+            var pages = Render(doc).ConvertAll(page => page.Texts.Count(text => text.Value.Trim() == "note"));
+            Equal(length, pages.Sum());
+            True(pages.Count <= 4, $"{length} lines: {string.Join(", ", pages)}");
+        }
+    }
+
+    /// <summary>
+    /// The header and the footer of the page that lines would go on to are too tall for a page, and those of the page they come from are not: no line goes
+    /// on to stand beneath that footer.
+    /// </summary>
+    [Fact]
+    public static void NoLineGoesOnToAPageWhoseHeaderAndFooterAreTooTall()
+    {
+        // The third page has more lines than have room above the footer, and room for all of them without it.
+        for (int length = 22; length < 30; length++)
+        {
+            var doc = NewDocument();
+            var s = doc.AddSection();
+            Block(s.EvenPageHeader, 80, "even");
+            Block(s.LastPageFooter, 90, "TERMS");
+            s.AddParagraph("mark").AddFootnote(string.Join('\n', Enumerable.Repeat("note", length)));
+            var pages = Render(doc, warns: true);
+            Equal(length, pages.Sum(page => page.Texts.Count(text => text.Value.Trim() == "note")));
+            Equal(4, pages.Count);
+            Equal(0, pages[^1].Texts.Count(text => text.Value.Trim() == "note"), $"lines of a note of {length} on the last page:");
+            Equal(LayoutWarningKind.HeaderOrFooterTooTall, doc.Warnings[^1].Kind);
+        }
+    }
+
+    /// <summary>
+    /// Above the footer of the last page not one line of the note has room: the footer has a page of its own, as beneath text. A line that went on to one more
+    /// page had no room there either, and so on without end.
+    /// </summary>
+    [Fact]
+    public static async Task WhereNoLineOfTheNoteHasRoomOnALastPageTheFooterHasAPageOfItsOwn()
+    {
+        int alone = 0;
+        for (int footer = 60; footer <= 110; footer += 5)
+        {
+            var doc = NewDocument();
+            doc.FontSize = 40;
+            var s = doc.AddSection();
+            Block(s.LastPageFooter, footer, "T");
+            s.AddParagraph("mark").AddFootnote(string.Join('\n', Enumerable.Repeat("note", 30)));
+            var rendering = Task.Run(() => Render(doc, warns: true), TestContext.Current.CancellationToken);
+            True(await Task.WhenAny(rendering, Task.Delay(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken)) == rendering, $"a footer of {footer} points: the layout does not end");
+            var pages = await rendering;
+            Equal(30, pages.Sum(page => page.Texts.Count(text => text.Value.Trim() == "note")));
+            var last = pages[^1].Texts.FindAll(text => text.Value.Trim().Length > 0);
+            Equal(1, pages.Sum(page => page.Texts.Count(text => text.Value.Trim() == "T")));
+            double top = last.Single(text => text.Value.Trim() == "T").Y;
+            True(last.TrueForAll(text => text.Value.Trim() != "note" || text.Y < top - 25), $"a footer of {footer} points is on a note");
+            if (last.Count == 1) alone++;
+        }
+        True(alone > 0, "no footer was alone on its page");
+    }
+
+    /// <summary>Margins that leave no room at all: a page more has none either, also without a line of a note on it, and the layout ends.</summary>
+    [Fact]
+    public static async Task WhereTheMarginsLeaveNoRoomTheLayoutOfALongNoteEnds()
+    {
+        var doc = NewDocument();
+        doc.PageSetup.Margins = new Margins(101, 20, 101, 20);
+        var s = doc.AddSection();
+        s.LastPageFooter.AddParagraph("T");
+        s.AddParagraph("mark").AddFootnote("note\nnote\nnote");
+        var rendering = Task.Run(() => Render(doc, warns: true), TestContext.Current.CancellationToken);
+        True(await Task.WhenAny(rendering, Task.Delay(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken)) == rendering, "the layout does not end");
+        Equal(3, (await rendering).Sum(page => page.Texts.Count(text => text.Value.Trim() == "note")));
+    }
+
+    /// <summary>A footer of the last page that is too tall for any page is on the notes with one page more too: there is none, and the warning says it.</summary>
+    [Fact]
+    public static void AFooterThatIsTooTallForAnyPageGivesTheNotesNoPageMore()
+    {
+        int Pages(double footer)
+        {
+            var doc = NewDocument();
+            var s = doc.AddSection();
+            Block(s.LastPageFooter, footer, "T");
+            s.AddParagraph("mark").AddFootnote(string.Join('\n', Enumerable.Repeat("note", 30)));
+            int pages = Render(doc, warns: true).Count;
+            Equal(footer > 100 ? 1 : 0, doc.Warnings.Count(warning => warning.Kind == LayoutWarningKind.HeaderOrFooterTooTall));
+            return pages;
+        }
+        Equal(Pages(10), Pages(170));
+    }
+
     /// <summary>The page is laid out once more as it was at first: a picture that fills it is not made smaller.</summary>
     [Fact]
     public static void WhereNothingCanMoveThePageStaysAsItWas()

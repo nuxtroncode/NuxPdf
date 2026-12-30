@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300" font-family="Arial, sans-serif" font-size="16">
+  <rect width="400" height="300" fill="white"/>
+  <path d="M200 0v300M10 0v300M390 0v300" stroke="#ddd"/>
+  <text x="10" y="25">Plain text</text>
+  <text x="200" y="25" text-anchor="middle" fill="crimson">In the middle</text>
+  <text x="390" y="25" text-anchor="end" font-weight="700">At the end</text>
+  <text x="10" y="55" font-family="'Times New Roman', serif" font-style="italic">Serif, <tspan font-weight="bold" fill="navy">bold</tspan> and <tspan font-size="24">large</tspan></text>
+  <text x="240" y="55" text-anchor="middle" font-family="monospace">one <tspan fill="green">two</tspan> three</text>
+  <text x="10" y="85">First line<tspan x="10" dy="1.2em">Second line</tspan><tspan x="10" dy="1.2em">Third line</tspan></text>
+  <text text-anchor="middle" y="85"><tspan x="200">Two lines</tspan><tspan x="200" dy="19">in the middle</tspan></text>
+  <text x="300 320 340 360" y="85 90 95 100">Each</text>
+  <text x="300" y="125" dx="0 5 5 5" letter-spacing="0">wide</text>
+  <text x="10" y="160" letter-spacing="4">Spaced</text>
+  <text transform="translate(200 160) rotate(-20)" font-size="20" fill="teal">Turned</text>
+  <text transform="matrix(1.5 0 .3 1 300 160)" opacity=".5">Slanted</text>
+  <text x="10" y="200">  Blanks   and
+     lines  </text>
+  <text x="200" y="200" xml:space="preserve">a   b</text>
+  <text x="300" y="200" style="font: italic bold 20px/1.2 Georgia, serif">Short</text>
+  <text x="10" y="235"><a href="https://example.com">Link</a> after <tspan dy="-5" font-size="10">up</tspan><tspan dy="5"> down</tspan></text>
+  <text x="200" y="235">x only<tspan y="250">y only</tspan></text>
+  <text x="10" y="280" font-size="8pt">8pt</text><text x="60" y="280" font-size="1.5em">1.5em</text><text x="140" y="280" font-size="150%">150%</text>
+  <text x="250" y="280" fill="#00f8">Größe € ½ Ω</text>
+</svg>
