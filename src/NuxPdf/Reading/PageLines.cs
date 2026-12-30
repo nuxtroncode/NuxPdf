@@ -8,6 +8,8 @@ internal static class PageLines
     // All in shares of the font size. A gap that is wider ends a word; the space between two words is a quarter in most fonts and gets as narrow as a seventh in a tight line. Tried from 0.08 to 0.2: up to 0.12 hardly differs, and 0.17 loses words.
     private const double WordGap = 0.1;
     private const double Apart = 1.0, SameLine = 0.25;
+    // How far beneath a text another one is a line of its own. What is raised and what is lowered at the same letter are nearer to each other.
+    private const double LineBeneath = 0.97;
     // How many letters a line of running text has at least, for text beside text to be columns and not the cells of a table.
     private const int RunningText = 18;
 
@@ -50,8 +52,11 @@ internal static class PageLines
             many.AddRange(few);
             Chunks = many;
             IsRight |= other.IsRight;
+            (_high, _low) = (Math.Min(_high, other._high), Math.Max(_low, other._low));
         }
         public double U0 = double.MaxValue, U1 = double.MinValue, V, Size;
+        // The highest and the lowest of the baselines of its letters.
+        private double _high = double.MaxValue, _low = double.MinValue;
         // Whether it has letters that run from right to left.
         public bool IsRight;
         public void Add(Chunk one)
@@ -61,6 +66,20 @@ internal static class PageLines
             // The baseline is that of the largest letters.
             if (one.Size > Size * 1.01) (V, Size) = (one.V, one.Size);
             (U0, U1) = (Math.Min(U0, one.U0), Math.Max(U1, one.U1));
+            if (!one.IsMarks) (_high, _low) = (Math.Min(_high, one.V), Math.Max(_low, one.V));
+        }
+        // Whether one text of the two stands right beneath another, as lines of a text do: a large word beside both does not make one line of them.
+        public bool HasBeneath(Line other, ReadingWork work)
+        {
+            var (few, many) = other.Chunks.Count > Chunks.Count ? (this, other) : (other, this);
+            work.Take(few.Chunks.Count);
+            return few.Chunks.Exists(one => many.HasBeneath(one, work));
+        }
+        public bool HasBeneath(Chunk one, ReadingWork work)
+        {
+            if (one.IsMarks || Math.Max(one.V - _high, _low - one.V) < one.Size * LineBeneath) return false;
+            work.Take(Chunks.Count);
+            return Chunks.Exists(its => !its.IsMarks && Math.Abs(its.V - one.V) >= Math.Max(its.Size, one.Size) * LineBeneath && Math.Min(its.U1, one.U1) - Math.Max(its.U0, one.U0) > Math.Min(its.Size, one.Size) * 0.1);
         }
     }
 
@@ -370,7 +389,7 @@ internal static class PageLines
             Line? its = null;
             for (int i = to.Count - 1, seen = 0; i >= first && seen < 200; i--, seen++)
             {
-                if (!OnOneLine(one, to[i])) continue;
+                if (!OnOneLine(one, to[i]) || (its is null ? to[i].HasBeneath(one, work) : its.HasBeneath(to[i], work))) continue;
                 if (its is null) { its = to[i]; its.Add(one); }
                 else { its.Take(to[i]); (its.U0, its.U1) = (Math.Min(its.U0, to[i].U0), Math.Max(its.U1, to[i].U1)); to.RemoveAt(i); }
             }
@@ -616,7 +635,10 @@ internal static class PageLines
             else if (text2.Length > 0 && one.Text.Length > 0)
             {
                 double across = one.Y * cos - one.X * sin;
-                if (char.IsDigit(one.Text[0]) && one.Size < size * 0.85 && before - across > size * 0.15 && (EndsInANumber(text2) || EndsInAYear(text2) && (k + 1 == letters.Count || letters[k + 1].Text is not { Length: > 0 } next || !char.IsDigit(next[0])))) { Close(); isNote = true; }
+                double step = Math.Abs(across - before) / Math.Max(size, one.Size);
+                // Two texts beside a large word, one lower than the other. A number does not go on above or beneath itself, also where the lines are very close: 100 above 250 is not 100250.
+                if (step >= LineBeneath && !IsMark(one.Text) || step >= 0.5 && gap < -0.3 * size && EndsInANumber(text2) && CanBegin(one.Text[0])) Close();
+                else if (char.IsDigit(one.Text[0]) && one.Size < size * 0.85 && before - across > size * 0.15 && (EndsInANumber(text2) || EndsInAYear(text2) && (k + 1 == letters.Count || letters[k + 1].Text is not { Length: > 0 } next || !char.IsDigit(next[0])))) { Close(); isNote = true; }
                 // And the number at the start of the note is no part of its first word.
                 else if (size < one.Size * 0.85 && across - before > one.Size * 0.15 && (isNote ? char.IsLetterOrDigit(one.Text[0]) : CanBegin(one.Text[0])) && text2.Length <= 9 && int.TryParse(text2.ToString(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _)) Close();
             }

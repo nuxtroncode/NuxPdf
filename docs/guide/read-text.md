@@ -139,8 +139,8 @@ decimal Amount(string label)
 | A file of another program | As the file explains its fonts. A character that is not explained comes as `�` (U+FFFD), such as the signs of Wingdings in many files. Where a file explains a letter wrongly, the word is wrong, and nothing says so | By the tags of the file where it has them, else by place |
 
 By place means from top to bottom and from left to right. Text beside text is read as columns when both sides are running text of at least three lines and the file has them one after
-the other. If not, it is read line by line, as a table is, also where a cell has several lines. Text that is turned comes last. Small words at different
-heights beside a large one can be read as one word, where the second begins right behind the first.
+the other. If not, it is read line by line, as a table is, also where a cell has several lines. Text that is turned comes last. Beside a large
+word small texts one beneath the other are lines of their own, and the large word is in one of them. Where they are closer than their size is high, they can be read as one line.
 
 - **Read:** what form fields, stamps and comments show in the file that was opened (the text of one that you add with `page.AddComment` is left out until the
   document was saved and opened again), text in a picture's place that a program put behind a scan, and headers and footers.

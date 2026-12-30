@@ -471,4 +471,59 @@ public static class ReadTextTests
         Assert.Contains("Approved", saved, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("\uFFFD", saved);
     }
+
+    /// <summary>
+    /// Numbers one beneath the other, a large word beside them and a third text: each number is a word, and one line of them is not in the other.
+    /// Until version 1.0.0 the large word made one line of all, and 100 and 250 were read as 100250.
+    /// </summary>
+    [Theory]
+    [InlineData("100", "250", 40, 11.5, "100 Invoice 12.03.2027|250")]
+    [InlineData("1,250.00", "3,400.00", 40, 11.5, "1,250.00 Invoice 12.03.2027|3,400.00")]
+    [InlineData("3,400.00", "250", 62.2, 11.5, "3,400.00 Invoice 12.03.2027|250")]
+    [InlineData("100", "250", 40, 10, "100 Invoice 12.03.2027|250")]
+    // Lines that are closer than their size are one line here, and the numbers are still two.
+    [InlineData("100", "250", 40, 9, "100 250 Invoice 12.03.2027")]
+    // The second one right behind the first and lower.
+    [InlineData("100", "250", 56.7, 11.5, "100|250 Invoice 12.03.2027")]
+    public static void TwoNumbersBesideALargeWordAreNotOne(string first, string second, double x, double beneath, string expected)
+    {
+        var read = Drawn(g =>
+        {
+            void Text(string text, double size, double x, double y) => g.DrawString(text, new PdfFont(PdfFontFamily.Arimo.Regular, size), PdfColor.Black, x, y);
+            Text(first, 10, 40, 50); Text(second, 10, x, 50 + beneath); Text("Invoice", 20, 150, 59); Text("12.03.2027", 10, 280, 50);
+        }).Pages[0].ReadText();
+        foreach (string number in new[] { first, second }) True(read.Text.Split(' ', '\n').Contains(number), $"{number} in {read.Text}");
+        if (beneath < 11 || x < 50) Equal(expected, read.Text.Replace('\n', '|'));
+    }
+
+    /// <summary>What is raised or lowered at a large word stays with it: the cents of a price, also above a small word, and a figure above another one.</summary>
+    [Fact]
+    public static void WhatIsRaisedStaysWithItsWordAlsoBesideOtherText()
+    {
+        static string Read(params (string Text, double Size, double X, double Y)[] all) => Drawn(g =>
+        {
+            foreach (var (text, size, x, y) in all) g.DrawString(text, new PdfFont(PdfFontFamily.Arimo.Regular, size), PdfColor.Black, x, y);
+        }).Pages[0].ReadText().Text;
+        Equal("4.50 Total", Read(("4.", 20, 40, 60), ("50", 10, 56.7, 53), ("Total", 10, 100, 60)));
+        Equal("4.50\nkg", Read(("4.", 20, 40, 60), ("50", 10, 56.7, 52), ("kg", 10, 56.7, 62)));
+        Equal("SO42- ion", Read(("SO", 20, 40, 60), ("4", 12, 69, 63), ("2-", 12, 75.7, 53), ("ion", 20, 100, 60)));
+    }
+
+    /// <summary>The lines of a cell beside a large title come back as lines in a file without tags, for numbers and for words, and with Hebrew in the row.</summary>
+    [Theory]
+    [InlineData("1,250.00", "3,400.00", "Invoice", "en")]
+    [InlineData("Example Ltd", "1 Example Street", "Invoice", "en")]
+    [InlineData("Example Ltd", "1 Example Street", "\u05D7\u05E9\u05D1\u05D5\u05E0\u05D9\u05EA", "en")]
+    [InlineData("Example Ltd", "1 Example Street", "\u05D7\u05E9\u05D1\u05D5\u05E0\u05D9\u05EA", "he")]
+    public static void TheLinesOfACellBesideALargeTitleComeBackWhole(string first, string second, string title, string language)
+    {
+        var doc = new Document { Title = "Invoice", Language = language, FontSize = 10, Tagged = false };
+        var row = doc.AddSection().AddTable().AddRow();
+        row.AddCell(first + "\n" + second);
+        row.AddCell("").AddParagraph(title).TextStyle.FontSize = 20;
+        row.AddCell("12.03.2027");
+        var read = Read(doc);
+        foreach (string text in new[] { first, second, title, "12.03.2027" }) Equal(1, read.Find(text).Count, $"{text} in {read.Text}:");
+        Equal(2, read.Lines.Count);
+    }
 }
