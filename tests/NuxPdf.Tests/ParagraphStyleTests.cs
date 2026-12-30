@@ -1045,6 +1045,11 @@ public static class ParagraphStyleTests
         format = FormatOf(doc, new Paragraph("Text") { ParagraphStyle = style });
         True(format.SpaceAfter == 12 && format.Alignment == TextAlignment.Center && !format.WidowControl && format.KeepWithNext && format.LineSpacing == 2 && format.LineHeight == 30 && format.Borders == Boxed, "the style's values");
 
+        // 0 is the same as null, so that the value of a style can be handed on.
+        format = FormatOf(doc, new Paragraph("Text") { ParagraphStyle = style, LineHeight = 0 });
+        True(format.LineHeight is null, "0 takes the exact line height of the style away too");
+        True(new Paragraph("Text") { LineHeight = 0 }.LineHeight is null, "0 is read as null");
+
         // Inside styles, 0 takes an exact line height away and Borders.None the lines.
         var derived = doc.Styles.Add("Derived", basedOn: style);
         derived.LineHeight = 0;

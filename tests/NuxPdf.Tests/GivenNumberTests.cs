@@ -77,7 +77,7 @@ public static class GivenNumberTests
         ["TableRow.Height"] = () => Set("The height of a table row", new TableRow(), (r, n) => r.Height = n, r => r.Height, NoHeight, 0, -5, 20, Most, Inf),
         ["Paragraph.LineSpacing"] = () => Set("The line spacing of a paragraph", new Paragraph(), (p, n) => p.LineSpacing = n, p => p.LineSpacing, NoSize, 0, 1.5, Most),
         ["ParagraphStyle.LineSpacing"] = () => Set("The line spacing of a paragraph", new Document().Styles.Add("Own"), (p, n) => p.LineSpacing = n, p => p.LineSpacing, NoSize, 0, 1.5, Most),
-        ["Paragraph.LineHeight"] = () => Set("The line height of a paragraph", new Paragraph(), (p, n) => p.LineHeight = n, p => p.LineHeight, NoText, 0.001, 14, 14_400),
+        ["Paragraph.LineHeight"] = () => Set("The line height of a paragraph", new Paragraph(), (p, n) => p.LineHeight = n, p => p.LineHeight ?? 0, [-1, -0.001, Nan, Inf, 14_400.5, Beyond], 0, 0.001, 14, 14_400),
         ["ParagraphStyle.LineHeight"] = () => Set("The line height of a paragraph", new Document().Styles.Add("Own"), (p, n) => p.LineHeight = n, p => p.LineHeight, [-1, -0.001, Nan, Inf, 14_400.5, Beyond], 0, 14, 14_400),
         ["Paragraph.RightIndent"] = () => Set("The right indent of a paragraph", new Paragraph(), (p, n) => p.RightIndent = n, p => p.RightIndent, NotFinite, 0, -20, 14),
         ["ParagraphStyle.RightIndent"] = () => Set("The right indent of a paragraph", new Document().Styles.Add("Own"), (p, n) => p.RightIndent = n, p => p.RightIndent, NotFinite, 0, -20, 14),

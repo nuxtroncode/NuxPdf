@@ -357,7 +357,7 @@ room is left (`AddPageBreak(unlessRoomFor: 200)`) and several blocks that stay o
 [Page size, margins, headers and footers](page-setup.md#start-a-new-page-and-keep-blocks-on-one-page).
 
 A measure that can never be meant throws `ArgumentOutOfRangeException` where it is set, and the message names what is allowed: NaN for any of them, a
-font size or a `LineHeight` that is not above 0 or is above 14,400 points, the longest page that every viewer shows (in a style, a `LineHeight` of 0 says that there is none), a margin or a `LineSpacing` below 0, a spacer, an image, a code or a text frame of a size below 0, a padding below 0 in a table or a
+font size that is not above 0 or a `LineHeight` below 0, or one of them above 14,400 points, the longest page that every viewer shows (a `LineHeight` of 0 says that there is none), a margin or a `LineSpacing` below 0, a spacer, an image, a code or a text frame of a size below 0, a padding below 0 in a table or a
 text frame, and an indent or the place of a text frame that is infinite. So does one that no page can hold:
 a margin, `LineSpacing`, padding or finite row height above 2,147,483,647, and a `LeftIndent`, a
 `FirstLineIndent` or the place of a text frame beyond that either way. An alignment that is not one of the values of `TextAlignment` throws the same.

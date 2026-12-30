@@ -702,17 +702,17 @@ public sealed class Paragraph : Block
     /// <summary>
     /// Fixed distance in points from one line to the next, whatever the font sizes on the line. When set it
     /// replaces <see cref="LineSpacing"/>. Use it where text must land on a fixed grid, such as label sheets.
-    /// Setting null says that the paragraph has no fixed distance, also when its named style has one. A
+    /// Setting null, or 0, which is then read as null, says that the paragraph has no fixed distance, also when its named style has one. A
     /// paragraph that did not set it reads the distance of its named style, and null when that has none.
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not above 0, is larger than 14,400 (200 inches, the longest page that every viewer shows) or is not a number. Null is for no fixed distance.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is below 0, is larger than 14,400 (200 inches, the longest page that every viewer shows) or is not a number.</exception>
     public double? LineHeight
     {
         // A style says "no fixed distance" with 0, which is null here, as it is for the layout.
         get => LineHeightSet ? OwnLineHeight : FromStyle(static style => style.LineHeight) is { } ofStyle && ofStyle > 0 ? ofStyle : null;
         set { OwnLineHeight = CheckLineHeight(value); LineHeightSet = true; }
     }
-    internal static double? CheckLineHeight(double? height) => height is { } given ? GivenNumber.OfText(given, "The line height of a paragraph", "value", ", or null for no fixed one") : null;
+    internal static double? CheckLineHeight(double? height) => height is { } given and not 0 ? GivenNumber.OfText(given, "The line height of a paragraph", "value", ", or 0 or null for no fixed one") : null;
     /// <summary>How far the lines start from the left edge of the text area, in points, or from the right one where the text runs from right to left. The default is 0.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is beyond 2,147,483,647 either way, or not a number.</exception>
     public double LeftIndent { get => OwnLeftIndent ?? FromStyle(static style => style.LeftIndent) ?? 0; set => OwnLeftIndent = CheckLeftIndent(value); }
