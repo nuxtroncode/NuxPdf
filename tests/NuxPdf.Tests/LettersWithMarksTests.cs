@@ -326,6 +326,29 @@ public static class LettersWithMarksTests
         }
     }
 
+    /// <summary>What is drawn after letters that are set far apart and have marks comes after them, not among them.</summary>
+    [Theory]
+    [InlineData("Arimo", 12)]
+    [InlineData("Arimo", 30)]
+    [InlineData("DejaVu", 12)]
+    [InlineData("DejaVu", 30)]
+    public static void WhatFollowsLettersSetFarApartIsReadAfterThem(string name, double spacing)
+    {
+        const string apart = "\u1ECC\u0300r\u1ECD\u0300 \u1EB9\u0300k\u1ECD\u0301 ni e\u0328\u0301\u0323 \u1ECDm\u1ECD", then = " then more words follow here";
+        foreach (string text in new[] { apart, "i\u0323\u0301xyz" })
+        {
+            var doc = new Document { Font = new PdfFontFamily(Face(name)) };
+            var section = doc.AddSection();
+            var paragraph = section.AddParagraph();
+            paragraph.AddText(text).TextStyle = new TextStyle { LetterSpacing = spacing };
+            paragraph.AddText(then);
+            section.AddParagraph("Second paragraph.");
+            string read = PdfDocument.Open(TestOutput.Record(doc.ToArray())).Pages[0].ReadText().Text;
+            // Letters more than their height apart are words of their own, with marks or without.
+            Equal((text + then + "Second paragraph.").Normalize().Replace(" ", ""), string.Concat(read.Where(c => !char.IsWhiteSpace(c))), $"{name}, {spacing}, {text}:");
+        }
+    }
+
     /// <summary>What follows a letter with marks stands where it would without them, also where the line is stretched or its letters are moved apart.</summary>
     [Fact]
     public static void WhatFollowsStaysWhereItIs()

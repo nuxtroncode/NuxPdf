@@ -464,6 +464,8 @@ internal sealed class ShownLetters
             // The text says whether there is a space, so none is seen in the way from a mark to the letter after it, or between letters that are set apart.
             if (end < Letters.Count && Letters[end] is var then && Math.Abs(then.X - one.NextX) + Math.Abs(then.Y - one.NextY) < one.Size) (one.NextX, one.NextY) = (then.X, then.Y);
             one.Text = actual[texts[k]..(k + 1 < texts.Count ? texts[k + 1] : actual.Length)];
+            // The number of its new place: what is drawn next gets the one after the last that stays.
+            one.Order = from + k;
             Letters[from + k] = one;
         }
         Letters.RemoveRange(from + glyphs.Count, Letters.Count - from - glyphs.Count);
