@@ -1,6 +1,9 @@
 using System.Globalization;
+using System.IO.Compression;
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using NuxPdf;
 using NuxPdf.Layout;
@@ -30,7 +33,8 @@ public static class GuideTests
     private const string UpdateVariable = "NUXPDF_UPDATE_GUIDE";
 
     /// <summary>What running the samples left behind.</summary>
-    private sealed record Run(string Folder, Dictionary<string, string> Printed, Dictionary<string, Exception> Failed)
+    /// <param name="Made">The PDFs that each sample wrote, as they were right after it. A later sample may write a file of the same name.</param>
+    private sealed record Run(string Folder, Dictionary<string, string> Printed, Dictionary<string, Exception> Failed, SortedDictionary<string, List<GuideExamples.Made>> Made)
     {
         public string Path(string file) => System.IO.Path.Combine(Folder, file);
         public byte[] Bytes(string file) => File.ReadAllBytes(Path(file));
@@ -355,7 +359,7 @@ public static class GuideTests
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         };
         Prepare(folder);
-        var run = new Run(folder, new(), new());
+        var run = new Run(folder, new(), new(), new(StringComparer.Ordinal));
         string before = Directory.GetCurrentDirectory();
         var console = Console.Out;
         // The samples do not go online: the time stamp server is one of the tests, and it sees what a real one would.
@@ -367,6 +371,7 @@ public static class GuideTests
         try
         {
             Directory.SetCurrentDirectory(folder);
+            GuideExamples.TakeWritten(folder); // the files the samples read are not what they make
             foreach (var method in SampleMethods())
             {
                 using var printed = new StringWriter();
@@ -379,6 +384,7 @@ public static class GuideTests
                 catch (TargetInvocationException e) { run.Failed[method.Name] = e.InnerException ?? e; }
                 catch (Exception e) when (typeof(Task).IsAssignableFrom(method.ReturnType)) { run.Failed[method.Name] = e; }
                 run.Printed[method.Name] = printed.ToString().ReplaceLineEndings("\n");
+                if (GuideExamples.TakeWritten(folder) is { Count: > 0 } made) run.Made[method.Name] = made;
             }
             // The one that checks a file is asked about one more: a second person of the same company signed, whose box can cover the text.
             File.WriteAllBytes("received-signed.pdf", new NuxPdf.Signing.PdfSigner(SignedFiles.Ben) { Box = new(0, new(0, 0, 300, 300)) }.Sign(SignedFiles.ByAnna()));
@@ -1907,6 +1913,49 @@ public static class GuideTests
         }
         foreach (string name in Checks.Keys.Except(names)) wrong.Add($"GuideTests.Checks names {name}, which is not a sample.");
         True(wrong.Count == 0, string.Join("\n", wrong));
+    }
+
+    /// <summary>
+    /// The PDFs of the samples in one ZIP file, which the website shows beside them (<see cref="GuideExamples"/>). Every run makes
+    /// it and reads it back; with the environment variable NUXPDF_EXAMPLES it is also written to the file that this names.
+    /// </summary>
+    [Fact]
+    public static void ThePdfsOfTheSamplesGoIntoOneFileForTheWebsite()
+    {
+        var run = Samples.Value;
+        True(run.Failed.Count == 0, "These samples threw: " + string.Join(", ", run.Failed.Keys));
+        byte[] zip = GuideExamples.Zip(run.Made);
+
+        using var archive = new ZipArchive(new MemoryStream(zip));
+        byte[] Read(string name)
+        {
+            using var from = archive.GetEntry(name)!.Open();
+            using var to = new MemoryStream();
+            from.CopyTo(to);
+            return to.ToArray();
+        }
+        using var list = JsonDocument.Parse(Read(GuideExamples.ListName));
+        Equal(GuideExamples.Version, list.RootElement.GetProperty("version").GetString());
+        var listed = new List<string> { GuideExamples.ListName };
+        foreach (var sample in list.RootElement.GetProperty("samples").EnumerateObject())
+            foreach (var file in sample.Value.EnumerateArray())
+            {
+                string name = sample.Name + "/" + file.GetProperty("file").GetString();
+                listed.Add(name);
+                byte[] pdf = Read(name);
+                Equal(Convert.ToHexStringLower(SHA256.HashData(pdf)), file.GetProperty("sha256").GetString(), name);
+                string? password = file.TryGetProperty("password", out var given) ? given.GetString() : null;
+                True(PdfDocument.Open(pdf, password ?? "").Pages.Count > 0, name + " opens as the list says");
+                // A password that the list does not name would leave a reader of the website before a closed file.
+                if (password is not null) Throws<PdfPasswordException>(() => PdfDocument.Open(pdf));
+            }
+        Equal(string.Join("\n", listed), string.Join("\n", archive.Entries.Select(entry => entry.FullName)), "the list names every file of the archive");
+
+        // What a sample wrote is its own, also when it is a file that was there before or that another one writes too.
+        Equal("table.pdf", string.Join(", ", run.Made["TableBasics"].Select(made => made.File)));
+        True(!run.Made.ContainsKey("AWrongPassword"), "a sample that only reads makes no PDF");
+
+        if (Environment.GetEnvironmentVariable(GuideExamples.Variable) is { Length: > 0 } path) File.WriteAllBytes(path, zip);
     }
 
     /// <summary>Text that a reader that is not NuxPdf must find in what the samples made.</summary>
