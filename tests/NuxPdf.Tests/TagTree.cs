@@ -17,7 +17,7 @@ internal static class TagTree
         var pages = pdf.Pages.Select(page => page.Dictionary).ToList();
         var texts = new Dictionary<(int Page, int Mcid), string>();
         for (int i = 0; i < pdf.Pages.Count; i++)
-            foreach (var text in PageContent.Of(pdf.Pages[i]).Texts)
+            foreach (var text in PageContent.WithoutCircles(pdf.Pages[i]).Texts)
                 if (text.Mcid is { } mcid && text.Artifact is null) texts[(i, mcid)] = texts.GetValueOrDefault((i, mcid)) + text.Read;
         var said = new StringBuilder();
 

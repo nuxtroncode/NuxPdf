@@ -33,7 +33,8 @@ public static class HeaderMemoryTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public static void APassOfTheLayoutStartsWithoutAnyPartOfTheOneBefore(bool cutWords)
+    [InlineData(false, true)]
+    public static void APassOfTheLayoutStartsWithoutAnyPartOfTheOneBefore(bool cutWords, bool markdown = false)
     {
         var doc = WithContents(20, section => section.Footer.AddParagraph("Page ").AddPageNumber());
         for (int i = 0; i < 20; i++)
@@ -42,6 +43,8 @@ public static class HeaderMemoryTests
             table.AddColumn(cutWords ? 12 : 300);
             table.AddColumn();
             table.AddRow("Unbreakable" + i, "x");
+            // What was left out of it is noted by the line that it was in.
+            if (markdown) doc.Sections[0].AddMarkdown("a <b>");
         }
         IReadOnlyList<Document.PageRecord>? before = null;
         var alive = new List<(int Alive, int Of)>();
@@ -58,6 +61,7 @@ public static class HeaderMemoryTests
         };
         doc.Render();
         Assert.Equal(cutWords, doc.Warnings.Any(warning => warning.Kind == LayoutWarningKind.ColumnTooNarrow));
+        Assert.Equal(markdown, doc.Warnings.Any(warning => warning.Kind == LayoutWarningKind.MarkdownLeftOut));
         Assert.NotEmpty(alive); // more than one pass
         Assert.All(alive, pass => Assert.True(pass.Alive == 0 && pass.Of > 60, $"{pass.Alive} of {pass.Of} parts of the pass before are alive"));
     }

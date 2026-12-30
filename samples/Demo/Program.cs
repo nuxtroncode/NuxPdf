@@ -379,6 +379,7 @@ foreach (var name in new[] { "form.pdf", "form-objstm.pdf" })
     {
         var box = side.AddBox();
         (box.Padding, box.Border, box.Background) = (8, PdfPen.Black(0.5), PdfColor.FromGray(0.95));
+        if (who == "Office") (box.CornerRadius, box.BackgroundEnd) = (12, PdfColor.FromRgb(200, 220, 240));
         box.AddHeading(who, level: 3);
         for (int i = 1; i <= (who == "Office" ? 45 : 4); i++) box.AddParagraph($"{who}, line {i}, from the first box to the next");
     }
@@ -466,5 +467,55 @@ foreach (var name in new[] { "form.pdf", "form-objstm.pdf" })
         </rsm:CrossIndustryInvoice>
         """u8.ToArray(), modified: new DateTimeOffset(2027, 1, 13, 9, 30, 0, TimeSpan.Zero));
     withXml.Save(Path.Combine(kept, "invoice-3u.pdf"));
+}
+
+// A text in Markdown, with lists in one another, a quotation, code, a table and a picture, as PDF/UA-1.
+{
+    var doc = new Document { Title = "Handbook of the workshop", Language = "en-GB", PdfUA = PdfUALevel.UA1 };
+    var section = doc.AddSection();
+    section.AddHeading("Handbook of the workshop");
+    section.AddMarkdown("""
+        Read this **before your first day**. More is on [the website](https://example.org/) or from <office@example.org>.
+
+        ![Colors that run from green to red and purple](photo)
+
+        # Opening the workshop
+
+        1. Fetch the key from the office.
+
+           It is in the *second* drawer.
+        2. Look at the machines:
+           - the saw
+             1. blade
+             2. guard
+           - the drill
+        3. Write the time into `opened.txt`:
+
+           ```
+           08:15  Ann Example
+           ```
+
+        - [x] The first-aid box is ~~empty~~ full
+        - [ ] The lamp at the door
+
+        > Never work alone.
+        >
+        > - Two people for the saw
+        > - One for everything else
+
+        ### Who is there
+
+        | Day    | Name        | Hours |
+        |:-------|:-----------:|------:|
+        | Monday | Ann Example |     8 |
+        | Friday | Ben Sample  |   6.5 |
+
+        ---
+
+        The end.
+        """, headingLevel: 2, images: name => name == "photo" ? PdfImage.FromFile(Path.Combine(assets, "photo.jpg")) : null)
+        .OfType<ImageBlock>().Single().Width = 120;
+    doc.Save(Path.Combine(output, "19-markdown.pdf"));
+    if (doc.Warnings.Count > 0) throw new InvalidOperationException(doc.Warnings[0].Message);
 }
 Console.WriteLine("done");

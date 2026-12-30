@@ -145,11 +145,14 @@ public static class GuideTests
         body.AddHeading("Chapter 2");
         File.WriteAllBytes(Path.Combine(folder, "chapters.pdf"), chapters.Render().ToArray());
         File.WriteAllText(Path.Combine(folder, "members.json"), Members);
+        // Made up for the words of the sample, and for no others.
+        File.WriteAllText(Path.Combine(folder, "hyphenation-en.txt"), "main1te1nance respon1si bi1cy agree1ment docu1men1ta re1place1ment");
         File.WriteAllText(Path.Combine(folder, "upload.pdf"), "This is a text file that somebody named upload.pdf.");
         // A PNG file of a hundred bytes whose header claims 30,000 by 30,000 pixels, and a font with eleven
         // bytes of its kerning overwritten (a sample of the code review behind NUXPDF-28).
         File.WriteAllBytes(Path.Combine(folder, "upload.png"), HostileFiles.Png(30_000, 30_000, colorType: 2, bitDepth: 8, interlaced: false, HostileFiles.Zlib(new byte[10])));
         Copy(Path.Combine("damaged", "DejaVuSans-Bold-kerning-classes-65535.ttf"), "upload.ttf");
+        File.WriteAllBytes(Path.Combine(folder, "site.jpg"), new TestJpeg { Width = 1200, Height = 900, Of = JpegMadeSmallerTests.Scene, Step = 1 }.ToFile());
 
         // Data of an invoice that another program made: a byte order mark, Windows line ends and white space, all of which have to stay.
         File.WriteAllBytes(Path.Combine(folder, "invoice-data.xml"), InvoiceData);
@@ -469,6 +472,32 @@ public static class GuideTests
             var page = PageContent.Of(run.Open("layout.pdf").Pages[1]);
             True(page.Texts.Any(text => text.Value == "Table, rows 32 to 33 of 33"), "the name of the table");
         },
+        ["MarkdownAnswer"] = run =>
+        {
+            Equal("", run.Printed["MarkdownAnswer"], "warnings");
+            string tags = TagTree.Of(run.Open("monthly-report.pdf"));
+            Assert.StartsWith("Document[H1[\"Monthly report\"] H2[\"Bicycle hire in June\"] P[", tags);
+            Assert.Contains("] H3[\"What to do next\"] L[LI[Lbl[\"1.\"] LBody[P[\"Order ten more bicycles:\"] L[LI[Lbl[\"•\"] LBody[P[\"six for the old town\"]]] LI[", tags);
+            True(PageContent.Of(run.Open("monthly-report.pdf").Pages.Single()).Lines is { Count: > 2 } lines && lines.TrueForAll(line => line.Y1 == line.Y2), "lines beneath the rows alone");
+        },
+        ["MarkdownFromACustomer"] = run =>
+        {
+            Equal(2, run.Printed["MarkdownFromACustomer"].Split('\n', StringSplitOptions.RemoveEmptyEntries).Count(line => line.StartsWith("MarkdownLeftOut: ")), "warnings");
+            var pdf = run.Open("delivery-note.pdf");
+            string tags = TagTree.Of(pdf);
+            True(!tags.Contains("alert") && tags.Contains("P[\"Our plan of the site: plan\"]"), tags);
+            Equal(1, pdf.Pages.Single().Dictionary.GetArray("Annots")!.Count, "links");
+        },
+        ["MarkdownWithSigns"] = run => Equal("Document[L[LI[Lbl[\"•\"] LBody[P[\"✓ The invoice is paid\"]]] LI[Lbl[\"•\"] LBody[P[\"⚠ The address is new → ask the customer\"]]]]]",
+            TagTree.Of(run.Open("checked.pdf")), "the tags"),
+        ["MarkdownWithALook"] = run =>
+        {
+            string tags = TagTree.Of(run.Open("manual.pdf"));
+            True(tags.StartsWith("Document[Figure[") && tags.Contains("BlockQuote[P[\"Call us before"), tags);
+            var texts = PageContent.Of(run.Open("manual.pdf").Pages.Single()).Texts;
+            Near(72 + 24, texts.Single(text => text.Value.StartsWith("Call us")).X, "the indent of the style Quote");
+            Near(8, texts.Single(text => text.Value.StartsWith("retries")).Size, "the size of the style Code");
+        },
         ["LayoutBoxes"] = run => True(run.Printed["LayoutBoxes"].StartsWith("The table goes from page 1 to page 2, "), run.Printed["LayoutBoxes"]),
         ["HeadingsAndParagraphs"] = run => Pages(run, "text.pdf", 1),
         ["MarkedText"] = run =>
@@ -483,6 +512,15 @@ public static class GuideTests
             var texts = PageContent.Of(run.Open("shortened.pdf").Pages[0]).Texts;
             Equal(2, texts.Count(text => text.Value == "…"), "texts that were shortened, the description and the name in the table:");
             True(texts.Exists(text => text.ActualText?.EndsWith("room you want it in.") == true), "all of the description is in the file");
+        },
+        ["Hyphenation"] = run =>
+        {
+            var pdf = run.Open("hyphenation.pdf");
+            var lines = PageContent.Of(pdf.Pages[0]).Texts.GroupBy(text => Math.Round(text.Y, 1)).Select(line => string.Concat(line.Select(text => text.Value)).TrimEnd()).ToList();
+            True(lines.Contains("The workshop is responsible for the main-"), "a word is divided: " + string.Join(" | ", lines));
+            True(lines.Contains("Sample Maintenance Limited"), "the name is whole");
+            Equal("de", string.Join(",", ((PdfDictionary)pdf.Catalog.GetDict("StructTreeRoot")!.GetArray("K")![0].Resolve()).GetArray("K")!.Items
+                .Select(kid => ((PdfDictionary)kid.Resolve()).Get("Lang")?.Resolve()).OfType<PdfString>().Select(language => language.ToText())), "the paragraphs with a language of their own;");
         },
         ["ParagraphFormatting"] = run =>
         {
@@ -684,6 +722,16 @@ public static class GuideTests
             Near(190, Assert.Single(page.Fills).Area.Width, "the shaded box");
             Equal(1, page.Texts.Where(text => text.Shown is "Payment" or "Delivery" or "Questions").Select(text => text.Y).Distinct().Count(), "the cards are beside each other");
         },
+        ["RoundCorners"] = run =>
+        {
+            var page = PageContent.WithoutCircles(Assert.Single(run.Open("round-corners.pdf").Pages));
+            var band = Assert.Single(page.Gradients);
+            True(band.Round && band.Area.Width == 468, "the band has round corners and the whole width");
+            Equal((PdfColor.FromHex("#12355B"), PdfColor.FromHex("#1F7A8C")), (band.From, band.To), "its colors");
+            Equal(2, page.Fills.Count(fill => fill.Round), "cells of the header row that are cut off at the corners");
+            Equal(2, page.Shapes.Count, "badges");
+            foreach (var badge in page.Shapes) Near(badge.Area.Height / 2, badge.Points[0].X - badge.Area.X, "the ends are half circles");
+        },
         ["LongTable"] = run => True(run.Open("long-table.pdf").Pages.Count > 3, "200 rows take several pages"),
         ["TableGroups"] = run =>
         {
@@ -794,6 +842,13 @@ public static class GuideTests
             var pdf = run.Open("letter.pdf");
             Equal(1, pdf.Pages.Count);
             Equal(1, Count(pdf.Pages[0], "XObject"), "one image, shown twice");
+        },
+        ["SmallerPhotos"] = run =>
+        {
+            Equal("", run.Printed["SmallerPhotos"], "warnings");
+            var pictures = run.Open("site-visit.pdf").Pages.Single().Dictionary.GetDict("Resources")!.GetDict("XObject")!;
+            // 220 points at 200 to the inch are 611 pixels.
+            Equal(611.0, ((NuxPdf.Objects.PdfStream)pictures.Entries.Values.Single().Resolve()).Dictionary.GetNumber("Width"));
         },
         ["AnImageYouDoNotTrust"] = run =>
         {

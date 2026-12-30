@@ -32,6 +32,8 @@ public static class MarkRoutesTests
         ["PdfDocument.ImportPages source"] = pdf => new PdfDocument().ImportPages(pdf),
         ["PdfDocument.Info"] = Get(pdf => pdf.Info),
         ["PdfDocument.Language"] = Get(pdf => pdf.Language),
+        ["PdfDocument.MaxImageResolution"] = Get(pdf => pdf.MaxImageResolution),
+        ["PdfDocument.MaxImageResolution set"] = pdf => pdf.MaxImageResolution = 200,
         ["PdfDocument.Merge"] = pdf => PdfDocument.Merge(pdf, Other()),
         ["PdfDocument.Pages"] = Get(pdf => pdf.Pages.Count),
         ["PdfDocument.PdfA"] = Get(pdf => pdf.PdfA),

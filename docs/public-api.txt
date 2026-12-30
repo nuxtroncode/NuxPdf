@@ -38,6 +38,7 @@ NuxPdf.Layout.BlockContainer.AddHorizontalLine(): HorizontalLine
 NuxPdf.Layout.BlockContainer.AddImage(PdfImage image, double? width = null, string? altText = null): ImageBlock
 NuxPdf.Layout.BlockContainer.AddKeepTogether(): BlockContainer
 NuxPdf.Layout.BlockContainer.AddLineChart<T>(string? title, IEnumerable<T> items, Func<T, object?> label, Func<T, object?>? value = null, double? width = null, double? height = null): Chart<T>
+NuxPdf.Layout.BlockContainer.AddMarkdown(string markdown, int headingLevel = 1, Func<string, PdfImage?>? images = null): IReadOnlyList<Block>
 NuxPdf.Layout.BlockContainer.AddNumbered(int number, string text, int level = 0): Paragraph
 NuxPdf.Layout.BlockContainer.AddPageBreak(): PageBreak
 NuxPdf.Layout.BlockContainer.AddPageBreak(double unlessRoomFor): PageBreak
@@ -68,7 +69,9 @@ NuxPdf.Layout.Borders.Top: PdfPen? { get; set; }
 NuxPdf.Layout.Borders.new()
 NuxPdf.Layout.Borders: sealed class, in NuxPdf
 NuxPdf.Layout.Box.Background: PdfColor? { get; set; }
+NuxPdf.Layout.Box.BackgroundEnd: PdfColor? { get; set; }
 NuxPdf.Layout.Box.Border: PdfPen? { get; set; }
+NuxPdf.Layout.Box.CornerRadius: double { get; set; }
 NuxPdf.Layout.Box.Padding: double { get; set; }
 NuxPdf.Layout.Box.VerticalAlignment: VerticalAlignment { get; set; }
 NuxPdf.Layout.Box.Width: double? { get; set; }
@@ -114,7 +117,9 @@ NuxPdf.Layout.Document.Author: string? { get; set; }
 NuxPdf.Layout.Document.Font: PdfFontFamily { get; set; }
 NuxPdf.Layout.Document.FontSize: double { get; set; }
 NuxPdf.Layout.Document.GetLayout(): LayoutReport
+NuxPdf.Layout.Document.Hyphenation: Collection<HyphenationPatterns> { get; }
 NuxPdf.Layout.Document.Language: string? { get; set; }
+NuxPdf.Layout.Document.MaxImageResolution: double? { get; set; }
 NuxPdf.Layout.Document.PageSetup: PageSetup { get; set; }
 NuxPdf.Layout.Document.PdfA: PdfALevel { get; set; }
 NuxPdf.Layout.Document.PdfUA: PdfUALevel { get; set; }
@@ -162,6 +167,11 @@ NuxPdf.Layout.HorizontalLine.SpaceAfter: double { get; set; }
 NuxPdf.Layout.HorizontalLine.SpaceBefore: double { get; set; }
 NuxPdf.Layout.HorizontalLine.new()
 NuxPdf.Layout.HorizontalLine: sealed class : Block, in NuxPdf
+NuxPdf.Layout.HyphenationPatterns.Language: string { get; }
+NuxPdf.Layout.HyphenationPatterns.LettersAfter: int { get; set; }
+NuxPdf.Layout.HyphenationPatterns.LettersBefore: int { get; set; }
+NuxPdf.Layout.HyphenationPatterns.new(string language, string patterns)
+NuxPdf.Layout.HyphenationPatterns: sealed class, in NuxPdf
 NuxPdf.Layout.ImageBlock.Alignment: TextAlignment { get; set; }
 NuxPdf.Layout.ImageBlock.AltText: string? { get; set; }
 NuxPdf.Layout.ImageBlock.Image: PdfImage { get; }
@@ -201,9 +211,12 @@ NuxPdf.Layout.LayoutWarningKind.DuplicateBookmark = 7
 NuxPdf.Layout.LayoutWarningKind.DuplicateFieldName = 13
 NuxPdf.Layout.LayoutWarningKind.FootnoteOnLaterPage = 14
 NuxPdf.Layout.LayoutWarningKind.HeaderOrFooterTooTall = 5
+NuxPdf.Layout.LayoutWarningKind.ImageIncomplete = 18
 NuxPdf.Layout.LayoutWarningKind.KeepTogetherDivided = 17
+NuxPdf.Layout.LayoutWarningKind.MarkdownLeftOut = 19
 NuxPdf.Layout.LayoutWarningKind.MissingBookmark = 8
 NuxPdf.Layout.LayoutWarningKind.MissingCharacter = 3
+NuxPdf.Layout.LayoutWarningKind.NoHyphenation = 20
 NuxPdf.Layout.LayoutWarningKind.RightToLeftText = 9
 NuxPdf.Layout.LayoutWarningKind.RowTallerThanPage = 1
 NuxPdf.Layout.LayoutWarningKind.SpanTallerThanPage = 2
@@ -261,7 +274,9 @@ NuxPdf.Layout.Paragraph.Bookmark: string? { get; set; }
 NuxPdf.Layout.Paragraph.Borders: Borders? { get; set; }
 NuxPdf.Layout.Paragraph.ClearTabStops(): void
 NuxPdf.Layout.Paragraph.FirstLineIndent: double { get; set; }
+NuxPdf.Layout.Paragraph.Hyphenate: bool { get; set; }
 NuxPdf.Layout.Paragraph.KeepWithNext: bool { get; set; }
+NuxPdf.Layout.Paragraph.Language: string? { get; set; }
 NuxPdf.Layout.Paragraph.LeftIndent: double { get; set; }
 NuxPdf.Layout.Paragraph.LineHeight: double? { get; set; }
 NuxPdf.Layout.Paragraph.LineSpacing: double { get; set; }
@@ -291,8 +306,10 @@ NuxPdf.Layout.ParagraphStyle.Color: PdfColor? { get; set; }
 NuxPdf.Layout.ParagraphStyle.FirstLineIndent: double? { get; set; }
 NuxPdf.Layout.ParagraphStyle.Font: PdfFontFamily? { get; set; }
 NuxPdf.Layout.ParagraphStyle.Highlight: PdfColor? { get; set; }
+NuxPdf.Layout.ParagraphStyle.Hyphenate: bool? { get; set; }
 NuxPdf.Layout.ParagraphStyle.Italic: bool? { get; set; }
 NuxPdf.Layout.ParagraphStyle.KeepWithNext: bool? { get; set; }
+NuxPdf.Layout.ParagraphStyle.Language: string? { get; set; }
 NuxPdf.Layout.ParagraphStyle.LeftIndent: double? { get; set; }
 NuxPdf.Layout.ParagraphStyle.LetterSpacing: double? { get; set; }
 NuxPdf.Layout.ParagraphStyle.LineHeight: double? { get; set; }
@@ -454,8 +471,10 @@ NuxPdf.Layout.TextFrame.AddQrCode(string text, double? width = null, string? alt
 NuxPdf.Layout.TextFrame.AddTable(): Table
 NuxPdf.Layout.TextFrame.AddTable<T>(CultureInfo culture): Table<T>
 NuxPdf.Layout.TextFrame.Background: PdfColor? { get; set; }
+NuxPdf.Layout.TextFrame.BackgroundEnd: PdfColor? { get; set; }
 NuxPdf.Layout.TextFrame.Border: PdfPen? { get; set; }
 NuxPdf.Layout.TextFrame.Content: BlockContainer { get; }
+NuxPdf.Layout.TextFrame.CornerRadius: double { get; set; }
 NuxPdf.Layout.TextFrame.Height: double? { get; set; }
 NuxPdf.Layout.TextFrame.HorizontalReference: FrameReference { get; set; }
 NuxPdf.Layout.TextFrame.Left: double { get; set; }
@@ -618,6 +637,7 @@ NuxPdf.PdfDocument.ImportPages(PdfDocument source, int start = 0, int count = -1
 NuxPdf.PdfDocument.Info: PdfDocumentInfo { get; }
 NuxPdf.PdfDocument.InsertPage(int index, PageSize size): PdfPage
 NuxPdf.PdfDocument.Language: string? { get; set; }
+NuxPdf.PdfDocument.MaxImageResolution: double? { get; set; }
 NuxPdf.PdfDocument.Merge(params PdfDocument[] documents): static PdfDocument
 NuxPdf.PdfDocument.MovePage(int from, int to): void
 NuxPdf.PdfDocument.Open(Stream stream, PdfOpenOptions options): static PdfDocument
@@ -957,6 +977,7 @@ NuxPdf.PdfWarningKind.FieldNotDrawn = 22
 NuxPdf.PdfWarningKind.FieldValueCut = 20
 NuxPdf.PdfWarningKind.FieldValueNotAllowed = 23
 NuxPdf.PdfWarningKind.HeaderMisplaced = 0
+NuxPdf.PdfWarningKind.ImageIncomplete = 30
 NuxPdf.PdfWarningKind.LastSaveNotRead = 3
 NuxPdf.PdfWarningKind.MetadataNotUpdated = 11
 NuxPdf.PdfWarningKind.MissingCharacter = 15

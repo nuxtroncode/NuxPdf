@@ -734,6 +734,25 @@ public sealed class PdfPage
     /// <summary>For PDF/UA: the first form field that nothing says the purpose of, or null.</summary>
     internal Layout.FormField? FieldWithoutWords;
 
+    /// <summary>For <see cref="PdfDocument.MaxImageResolution"/>: the largest size in points that each picture was drawn in on this page. Null where there is none.</summary>
+    internal Dictionary<PdfImage, (double Width, double Height)>? DrawnImages { get; private set; }
+
+    /// <summary>Remembers that a picture was drawn, and how large.</summary>
+    internal void NoteImage(PdfImage image, double width, double height)
+    {
+        var (w, h) = (DrawnImages ??= new()).GetValueOrDefault(image);
+        DrawnImages[image] = (Math.Max(w, width), Math.Max(h, height));
+    }
+
+    /// <summary>Remembers the pictures of a page that is drawn on this one, or that this one is a copy of.</summary>
+    /// <param name="other">The page.</param>
+    /// <param name="scale">How much larger it is here. Where that differs across and down, the larger number: a picture can lie turned on the page.</param>
+    internal void NoteImagesOf(PdfPage other, double scale)
+    {
+        if (other.DrawnImages is not { } drawn) return;
+        foreach (var (image, size) in drawn) NoteImage(image, size.Width * scale, size.Height * scale);
+    }
+
     /// <summary>Takes over what PDF/A asks of a page.</summary>
     /// <param name="other">The page this one is a copy of, or that is drawn on this one.</param>
     /// <param name="depth">How many calls of <see cref="PdfGraphics.Save"/> it is drawn within.</param>

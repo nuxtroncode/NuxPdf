@@ -588,6 +588,7 @@ public static class ImportCostTests
     [
         "PdfDocument.get_Info", "PdfDocument.get_Pages", "PdfDocument.get_Warnings", "PdfDocument.get_Security", "PdfDocument.get_Language",
         "PdfDocument.get_PrintScaling", "PdfDocument.get_CompressObjects", "PdfDocument.set_CompressObjects", "PdfDocument.get_PdfA", "PdfDocument.set_PdfA", "PdfDocument.get_PdfUA", "PdfDocument.set_PdfUA",
+        "PdfDocument.get_MaxImageResolution", "PdfDocument.set_MaxImageResolution",
         "PdfDocument.get_Reproducible", "PdfDocument.set_Reproducible",
         "PdfPage.get_Document", "PdfPage.get_Width", "PdfPage.get_Height", "PdfPage.get_Size", "PdfPage.get_Rotation",
         // Refused for a document that was opened.

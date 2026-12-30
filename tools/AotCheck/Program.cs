@@ -28,6 +28,7 @@ table.AddColumn("Month", sale => sale.Month, "MMMM yyyy");
 table.AddColumn("Amount", sale => sale.Amount, "N2");
 table.AddRows(sales, "none");
 section.AddBarChart("Sales", sales, sale => sale.Month, sale => sale.Amount);
+section.AddMarkdown("# Notes\n\n- one &copy;\n  - `two` [three](https://www.nuxpdf.com)\n\n|a|\n|-|\n|b|", headingLevel: 2);
 section.AddQrCode("https://www.nuxpdf.com");
 section.AddBarcode("DN-2027-00410");
 var archive = doc.Render();

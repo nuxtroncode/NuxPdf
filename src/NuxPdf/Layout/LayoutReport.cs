@@ -48,6 +48,8 @@ public sealed class LayoutBox
 
     // Of a table: the first and the last row on the page that is no header row, and where its columns start.
     internal int FirstRow, LastRow;
+    /// <summary>Whether the text so far ends in the middle of a word that hyphenation patterns divided.</summary>
+    internal bool EndsInsideWord;
     internal SortedSet<double>? Columns;
     /// <summary>What is probably wrong with it, for the text of the report.</summary>
     internal List<string>? Faults;
@@ -188,7 +190,12 @@ public sealed class LayoutReport
             }
             else if (of.Block is Table table && f is TableRowsFragment rows) AddRows(open, rows, table);
             else if (f is ChartFragment chart) open.Text = Shortened(OnOneLine(chart.Block.Title ?? ""), 40);
-            else if (open.Text.Length < 40) open.Text = Shortened(OnOneLine(open.Text + " " + WordsOf(f, 41)), 40);
+            else if (open.Text.Length < 40) 
+            {
+                // A paragraph is in lines or in parts here, and a word that the patterns divided goes on in the next.
+                open.Text = Shortened(OnOneLine(open.Text + (open.EndsInsideWord ? "" : " ") + WordsOf(f, 41)), 40);
+                open.EndsInsideWord = LinesOf(f).LastOrDefault()?.EndsHyphenated == true;
+            }
             if (f is FrameFragment frame)
             {
                 foreach (var (points, edge) in OffPaper.Of(frame, record.Size.Width, record.Size.Height, record.Floor).Named()) (open.OffPaper ??= []).Add(IsOff(points, edge));
@@ -456,7 +463,7 @@ public sealed class LayoutReport
             {
                 if (text.Length >= most) break;
                 var words = new StringBuilder();
-                for (int i = 0; i < cell.Content.Count && words.Length < 25; i++) words.Append(WordsOf(cell.Content[i], 25)).Append(' ');
+                for (int i = 0; i < cell.Content.Count && words.Length < 25; i++) words.Append(WordsOf(cell.Content[i], 25)).Append(LinesOf(cell.Content[i]).LastOrDefault()?.EndsHyphenated == true ? "" : " ");
                 text.Append(text.Length > 0 ? " | " : "").Append(Shortened(OnOneLine(words.ToString()), 24));
             }
             return text.ToString();
@@ -465,12 +472,14 @@ public sealed class LayoutReport
         foreach (var line in LinesOf(f))
         {
             if (line.Marker is { } marker) text.Append(marker.Text).Append(' ');
+            bool divided = line.EndsHyphenated;
             foreach (var piece in line.Pieces)
             {
                 if (text.Length >= most) return text.ToString();
+                if (divided && piece.IsHyphen) continue;
                 text.Append(piece.IsTab || piece.Target is Footnote ? " " : "").Append(piece.IsTab ? "" : piece.Text);
             }
-            text.Append(' ');
+            if (!divided) text.Append(' ');
         }
         return text.ToString();
     }

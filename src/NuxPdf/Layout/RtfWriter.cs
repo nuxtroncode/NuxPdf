@@ -119,7 +119,7 @@ internal sealed class RtfWriter
                 if (p.HasFootnote)
                     foreach (var note in p.Inlines.Select(inline => inline.Target).OfType<Footnote>())
                     {
-                        var shown = _notes[note] = note.Text.AsFootnote("", _doc.FontSize * Footnote.Scale, digits: 3);
+                        var shown = _notes[note] = note.Text.AsFootnote("", _doc.FontSize * Footnote.Scale, digits: 3, _doc.Styles.LanguageOf(note.Text, p));
                         if (shown.Bookmark is { } its) _bookmarked[its] = shown;
                     }
             }
@@ -276,7 +276,9 @@ internal sealed class RtfWriter
         }
 
         var sb = new RtfText();
-        sb.Append("{\\rtf1\\ansi\\ansicpg1252\\deff0\\uc1\n{\\fonttbl");
+        sb.Append("{\\rtf1\\ansi\\ansicpg1252\\deff0\\uc1");
+        if (_doc.Hyphenates && RtfLanguage(_doc.Language) is { } spoken) sb.Append("\\deflang").Append(spoken);
+        sb.Append("\n{\\fonttbl");
         for (int i = 0; i < _fonts.Count; i++)
         {
             sb.Append("{\\f").Append(i).Append("\\fnil ").Append(Escape(_fonts[i]));
@@ -308,6 +310,7 @@ internal sealed class RtfWriter
         if (first.Landscape && _doc.SectionList.TrueForAll(section => (section.OwnPageSetup ?? _doc.PageSetup).Landscape)) sb.Append("\\landscape");
         sb.Append("\\margl").Append(Twips(first.Margins.Left)).Append("\\margr").Append(Twips(first.Margins.Right))
           .Append("\\margt").Append(Twips(first.Margins.Top)).Append("\\margb").Append(Twips(first.Margins.Bottom)).Append("\\widowctrl").Append(_notes.Count > 0 ? "\\ftnbj" : "").Append(facing ? "\\facingp\n" : "\n");
+        if (Hyphenates) sb.Append("\\hyphauto1\\hyphcaps0\\hyphconsec2\n");
         sb.Append(body).Append("}\n");
         return sb.ToString();
     }
@@ -631,6 +634,9 @@ internal sealed class RtfWriter
         bool list = p.ListMarker is { Length: > 0 };
         if (format.PageBreakBefore) BreakPage(sb, depth);
         sb.Append("\\pard\\plain").Append(Place(depth));
+        // The language of the text, by which a word processor chooses its own dictionary, and whether it divides words.
+        if (format.Language != null && RtfLanguage(format.Language) is { } language) sb.Append("\\lang").Append(language);
+        if (Hyphenates && !(format.Hyphenate && !IsAllCode(p) && _doc.PatternsFor(format.Language) != null && RtfLanguage(format.Language ?? _doc.Language) != null)) sb.Append("\\hyphpar0");
         // The paragraph is written in the style it was given, by the number of that style, and with the
         // outline level it has, which makes it a heading for the word processor. A paragraph that was given
         // its level by hand, or has it from the base style, is written as it always was: in the heading style
@@ -787,6 +793,24 @@ internal sealed class RtfWriter
     }
 
     private double _rightEdge = 468;
+
+    /// <summary>
+    /// Whether the word processor is asked to divide words. Not where RTF has no number for any of the languages with patterns: it would do so by the rules
+    /// of whatever language it takes the text for.
+    /// </summary>
+    private bool Hyphenates => _hyphenates ??= _doc.Hyphenates && _doc.Hyphenation.Any(static patterns => patterns != null && RtfLanguage(patterns.Language) != null);
+    private bool? _hyphenates;
+
+    /// <summary>Whether a paragraph is a block of code of a Markdown text. RTF can keep only whole paragraphs from being divided, not a word in one.</summary>
+    private static bool IsAllCode(Paragraph p) => p.Inlines.Exists(static inline => inline.IsCode) && p.Inlines.TrueForAll(static inline => inline.IsCode || inline.Kind != InlineKind.Text);
+
+    /// <summary>The number that RTF has for a language, or null where there is none, as in a program without cultures.</summary>
+    private static int? RtfLanguage(string? language)
+    {
+        if (string.IsNullOrEmpty(language)) return null;
+        try { return System.Globalization.CultureInfo.CreateSpecificCulture(language).LCID is > 0x7F and not 0x1000 and var number ? number : null; }
+        catch (System.Globalization.CultureNotFoundException) { return null; }
+    }
 
     private void Field(RtfText sb, string instruction, string result, ResolvedStyle s)
     {

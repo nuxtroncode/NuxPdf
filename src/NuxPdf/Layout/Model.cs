@@ -215,11 +215,23 @@ public abstract class Block
     /// </summary>
     internal BlockContainer? Container;
 
+    /// <summary>The item of a list or the quotation that a block of <see cref="BlockContainer.AddMarkdown"/> is in, for its tag. Null for every other block.</summary>
+    internal BlockGroup? Group;
+
     /// <summary>
     /// Whether it is a picture without a width of its own, or a barcode without a height. One that could not be on a page with the heading that is kept with it
     /// is made smaller, by a quarter at most, so that it can.
     /// </summary>
     internal virtual bool MakesRoom => false;
+}
+
+/// <summary>An item of a list, or a quotation, that blocks are in.</summary>
+internal sealed class BlockGroup(BlockGroup? outer, object? list)
+{
+    /// <summary>The item or the quotation that this one is in, or null for none.</summary>
+    public readonly BlockGroup? Outer = outer;
+    /// <summary>For an item, what stands for its list: the same object for all items of one. Null for a quotation.</summary>
+    public readonly object? List = list;
 }
 
 /// <summary>Forces the content that follows onto a new page.</summary>
@@ -356,7 +368,11 @@ internal enum InlineKind { Text, PageNumber, PageCount, DocumentPageNumber, Docu
 internal sealed class PageNumberPlace;
 
 // Target: for internal links and page references, a bookmark name or the target paragraph; for the mark of a footnote, the footnote.
-internal sealed record Inline(InlineKind Kind, string Text, TextStyle? Style, string? Link, object? Target = null);
+internal sealed record Inline(InlineKind Kind, string Text, TextStyle? Style, string? Link, object? Target = null)
+{
+    /// <summary>Whether the text is code (<see cref="BlockContainer.AddMarkdown"/>), such as the name of a file. No hyphen may be put into it.</summary>
+    public bool IsCode { get; init; }
+}
 
 /// <summary>Which part of the text after a tab is put at the tab stop.</summary>
 public enum TabAlignment
@@ -480,7 +496,8 @@ public sealed class Paragraph : Block
     // What was set on the paragraph itself. Null where nothing was, so that its style decides.
     internal TextAlignment? OwnAlignment;
     internal double? OwnSpaceBefore, OwnSpaceAfter, OwnLineSpacing, OwnLeftIndent, OwnRightIndent, OwnFirstLineIndent, OwnPadding;
-    internal bool? OwnKeepWithNext, OwnPageBreakBefore, OwnWidowControl;
+    internal bool? OwnKeepWithNext, OwnPageBreakBefore, OwnWidowControl, OwnHyphenate;
+    internal string? OwnLanguage;
     internal int? OwnOutlineLevel, OwnMaxLines;
     // Null is a value that these three can be set to, so whether they were set is kept apart.
     internal bool LineHeightSet, BordersSet, StructureTypeSet;
@@ -502,6 +519,8 @@ public sealed class Paragraph : Block
     internal List<Inline> Inlines { get; private set; } = new();
     /// <summary>Whether one of them is the mark of a footnote.</summary>
     internal bool HasFootnote;
+    /// <summary>What a Markdown text had at this place that is not in the document. Null for nearly every paragraph.</summary>
+    internal List<MarkdownLeftOut>? LeftOut;
     /// <summary>Whether <see cref="AddCarriedValue"/> was called on it.</summary>
     internal bool HasCarriedValue;
 
@@ -690,6 +709,9 @@ public sealed class Paragraph : Block
     /// in one column, give every item a <see cref="LeftIndent"/> that is wide enough for the widest marker.
     /// </remarks>
     public string? ListMarker { get; set; }
+    /// <summary>The markers of a point of <see cref="BlockContainer.AddMarkdown"/> with a checkbox, and whether the paragraph is one: then they are drawn, whatever the font has.</summary>
+    internal const string Unchecked = "\u2610", Checked = "\u2611";
+    internal bool IsCheckbox;
     /// <summary>
     /// The paragraph's own tab stops for tab characters in the text; beyond them, stops fall every half inch.
     /// While the list is empty, the stops of the paragraph's named style are used. Stops added here take the
@@ -820,6 +842,32 @@ public sealed class Paragraph : Block
     internal static int? CheckMaxLines(int? lines) => lines is null or >= 1 ? lines
         : throw new ArgumentOutOfRangeException("value", lines, "The most lines of a paragraph are 1 or more, or null for as many as its text needs.");
 
+    /// <summary>
+    /// The language of the text where it is not that of the document (<see cref="Document.Language"/>), such as "de" or "en-GB". A screen reader
+    /// says the text in it, and its words are divided by the patterns of that language. Null (the default) is the language of the document.
+    /// </summary>
+    /// <exception cref="ArgumentException">The value is no name of a language.</exception>
+    public string? Language
+    {
+        get
+        {
+            if (OwnLanguage != null) return OwnLanguage;
+            for (var style = StyleToRead(); style != null; style = style.Parent)
+                if (style.Language != null) return style.Language;
+            return null;
+        }
+        set => OwnLanguage = CheckLanguage(value);
+    }
+    internal static string? CheckLanguage(string? language, string parameter = "value") => language is null || PdfDocument.IsLanguage(language) ? language
+        : throw new ArgumentException($"\"{PdfForm.Cut(language)}\" is no name of a language. Write it like \"de\" or \"en-GB\": letters, and further parts after a hyphen, without spaces.", parameter);
+    /// <summary>
+    /// Whether words of the paragraph are divided at the end of a line. It does something only where <see cref="Document.Hyphenation"/> has patterns for the language
+    /// of the text. True unless it is set, but false in a heading: a paragraph with an <see cref="OutlineLevel"/>. Set to true, it
+    /// divides text in a font whose letters are all equally wide too, which is taken for code otherwise; code of a text in <see cref="BlockContainer.AddMarkdown"/> is never divided. A soft hyphen (U+00AD) is a place to divide a
+    /// word either way, and so are the patterns where a word is wider than its line and would be cut. To keep one word whole, put a word joiner (U+2060) in it.
+    /// </summary>
+    public bool Hyphenate { get => OwnHyphenate ?? FromStyle(static style => style.Hyphenate) ?? OutlineLevel == 0; set => OwnHyphenate = value; }
+
     /// <summary>The room the line of a pen takes: its width.</summary>
     internal static double BorderWidth(PdfPen pen) => pen.Width;
 
@@ -903,6 +951,9 @@ public sealed class Paragraph : Block
     /// Adds italic text to the end of the paragraph and returns the paragraph, so that calls can be chained.
     /// </summary>
     public Paragraph AddItalic(string text) => AddText(text, new TextStyle { Italic = true });
+
+    /// <summary>Adds text that is code, and a link where "url" is not null.</summary>
+    internal void AddCode(string text, TextStyle? textStyle, string? url = null) => Inlines.Add(new Inline(InlineKind.Text, text, textStyle, url) { IsCode = true });
 
     /// <summary>Adds text that is a link to a web address, blue and underlined unless a style is given.</summary>
     /// <param name="text">The text that is shown.</param>
@@ -1122,12 +1173,14 @@ public sealed class Paragraph : Block
     /// <param name="number">The number.</param>
     /// <param name="size">The size of its text where it sets none.</param>
     /// <param name="digits">How many digits there has to be room for beside the text, in a note that sets no indents.</param>
-    internal Paragraph AsFootnote(string number, double size, int digits)
+    /// <param name="language">Its language, and whether its words may be divided (<see cref="ParagraphStyleCollection.LanguageOf"/>).</param>
+    internal Paragraph AsFootnote(string number, double size, int digits, (string? Language, bool? Hyphenate) language)
     {
         double indent = (TextStyle.Size ?? size) * (0.6 + 0.4 * digits);
         var shown = (Paragraph)MemberwiseClone();
         (shown.OwnKeepWithNext, shown.OwnPageBreakBefore, shown.OwnOutlineLevel, shown.BordersSet, shown.OwnBorders, shown.ListMarker) = (false, false, 0, true, null, null);
         bool plain = OwnStyle is null && OwnStyleName is null, hangs = plain && OwnLeftIndent is null && OwnFirstLineIndent is null && OwnAlignment is null or TextAlignment.Left or TextAlignment.Justify;
+        (shown.OwnLanguage, shown.OwnHyphenate) = language;
         if (plain)
         {
             shown.OwnFormatOnly = true;
@@ -1682,9 +1735,21 @@ public sealed class TextFrame : Block
     /// <summary>The color the frame is filled with, behind its content; null, the default, leaves it open.</summary>
     public PdfColor? Background { get; set; }
     /// <summary>
+    /// The color at the right edge, which <see cref="Background"/> changes into from the left edge on. Null, the default, for one color. A frame that has it without a
+    /// <see cref="Background"/> is refused with an <see cref="InvalidOperationException"/> when the document is laid out.
+    /// </summary>
+    public PdfColor? BackgroundEnd { get; set; }
+    /// <summary>
     /// The pen for a line around the frame, drawn with its middle on the edge; null, the default, for none.
     /// </summary>
     public PdfPen? Border { get; set; }
+    /// <summary>
+    /// The radius of the four corners in points. The default is 0, for square corners. More than half of the shorter side counts as half of it. Where the padding is too
+    /// small to keep the content out of the corners, pictures, the colors and lines of a table and the lines of paragraphs are cut off there. Text is not.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is below 0, larger than 2,147,483,647 or not a number.</exception>
+    public double CornerRadius { get => _cornerRadius; set => _cornerRadius = GivenNumber.Size(value, "The radius of the corners of a text frame", nameof(value)); }
+    private double _cornerRadius;
     /// <summary>
     /// Space between the frame's edges and its content, on all four sides, in points. At the left and the right it is
     /// smaller in a frame that is too narrow for it, so that the content starts inside the frame.
@@ -1861,6 +1926,9 @@ public sealed class TableCell : BlockContainer
     /// <summary>A cell that stands for a <see cref="Box"/>: it holds the list of its blocks, and has its padding.</summary>
     internal TableCell(List<Block> blocks, double padding) : base(blocks) => OwnPadding = padding;
     internal readonly double OwnPadding;
+    /// <summary>The radius of the corners and the second color of a <see cref="Box"/>.</summary>
+    internal double OwnRadius;
+    internal PdfColor? OwnBackgroundEnd;
 
     /// <summary>Number of columns the cell covers: 1 to 1,000, the most columns a table has.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The number is below 1 or above 1,000.</exception>

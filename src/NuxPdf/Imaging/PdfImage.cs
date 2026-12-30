@@ -15,7 +15,7 @@ namespace NuxPdf;
 /// Only the picture goes into a PDF or an RTF file. What else its file holds is left out: the place and the time
 /// a photo was taken and the camera (Exif), descriptions, names and copyright notes (XMP, IPTC, comments),
 /// previews, and data after the end of the picture. The visible picture is unchanged, and a photo is still turned
-/// upright. A colour profile stays. In a damaged JPEG file, the part with the damage and what stands behind it can
+/// upright. The bytes of a colour profile stay, but a PDF does not use them: colours are taken as sRGB. In a damaged JPEG file, the part with the damage and what stands behind it can
 /// stay too.
 /// </para>
 /// <para>
@@ -413,6 +413,62 @@ public sealed class PdfImage
         return (byte[])[.. data.Span[..turnedAt], .. JpegParts.Turned(Orientation), .. data.Span[turnedAt..]];
     }
 
+    /// <summary>
+    /// The size in stored pixels that is enough for the image where it is shown this large, or null where it is to stay as it is: it is no finer than
+    /// that by much, or small, or of a kind that <see cref="PdfDocument.MaxImageResolution"/> leaves alone.
+    /// </summary>
+    /// <param name="width">The width in points, of the picture as it is seen.</param>
+    /// <param name="height">The height in points.</param>
+    /// <param name="resolution">How many pixels to the inch are enough.</param>
+    internal (int Width, int Height)? SizeFor(double width, double height, double resolution)
+    {
+        // Each time a photo is compressed costs it a little, so there has to be something to gain.
+        const double leastRatio = 1.25;
+        if (!HasSamplesToAverage) return null;
+        if (Orientation >= 5) (width, height) = (height, width);
+        double ratio = Math.Min(StoredWidth / Math.Max(width / 72 * resolution, 1), StoredHeight / Math.Max(height / 72 * resolution, 1));
+        if (ratio < leastRatio || Data.Length < SmallestMadeSmaller) return null;
+        return (Math.Max(1, (int)Math.Round(StoredWidth / ratio)), Math.Max(1, (int)Math.Round(StoredHeight / ratio)));
+    }
+
+    /// <summary>
+    /// Whether the image is a photo, but not one in the inks of a press, or a PNG picture of 8 bits a sample in grey (0) or colour (2), which its header says (PNG
+    /// specification, 11.2.2), without an opacity, which can come from elsewhere in the file.
+    /// </summary>
+    internal bool HasSamplesToAverage => IsJpeg ? _colorSpace != "DeviceCMYK" : _png[24] == 8 && _png[25] is 0 or 2 && _alpha is null;
+
+    /// <summary>Pictures of fewer bytes than this are never made smaller.</summary>
+    internal const int SmallestMadeSmaller = 100_000;
+
+    /// <summary>The data of the image as a PDF holds it.</summary>
+    private ReadOnlyMemory<byte> Data => _jpeg?.Value.Data ?? _data;
+
+    /// <summary>The image as a PDF object with fewer pixels, or null where that would not take fewer bytes.</summary>
+    /// <exception cref="Imaging.Shrinking.JpegNotReadException">The file cannot be read to its end.</exception>
+    internal PdfRef? CreateSmaller(int width, int height, Imaging.Shrinking.JpegMemory memory)
+    {
+        int channels = _colorSpace == "DeviceGray" ? 1 : 3;
+        var made = IsJpeg ? Imaging.Shrinking.ImageShrinker.Jpeg(Data, width, height, memory)
+            : Imaging.Shrinking.ImageShrinker.Samples(Data, channels, _pngRows, (StoredWidth, StoredHeight), width, height);
+        if (made is not { } data) return null;
+        var dict = ((PdfStream)CreateXObject().Value).Dictionary;
+        dict.Set("Width", (long)width);
+        dict.Set("Height", (long)height);
+        if (!IsJpeg) dict["DecodeParms"] = PngRows(channels, width);
+        return new PdfRef(new PdfStream(dict, data));
+    }
+
+    /// <summary>What says that rows of samples are filtered as a PNG file filters them, which is predictor 15.</summary>
+    private PdfDictionary PngRows(int channels, int width)
+    {
+        var parms = new PdfDictionary();
+        parms.Set("Predictor", 15L);
+        parms.Set("Colors", (long)channels);
+        parms.Set("BitsPerComponent", (long)_bits);
+        parms.Set("Columns", (long)width);
+        return parms;
+    }
+
     /// <summary>The image as a PDF object for one document. Every call makes new objects; they share only the pixel data.</summary>
     internal PdfRef CreateXObject()
     {
@@ -423,16 +479,7 @@ public sealed class PdfImage
         else dict["ColorSpace"] = new PdfArray([new PdfName("Indexed"), new PdfName("DeviceRGB"), new PdfNumber(_palette.Length / 3 - 1), new PdfString((byte[])_palette.Clone(), hex: true)]);
         if (_invertedCmyk) dict["Decode"] = new PdfArray(1, 0, 1, 0, 1, 0, 1, 0);
         dict.Set("BitsPerComponent", (long)_bits);
-        if (_pngRows)
-        {
-            // The rows are filtered as a PNG file filters them, which is what predictor 15 says.
-            var parms = new PdfDictionary();
-            parms.Set("Predictor", 15L);
-            parms.Set("Colors", _colorSpace == "DeviceGray" || _palette is not null ? 1L : 3L);
-            parms.Set("BitsPerComponent", (long)_bits);
-            parms.Set("Columns", (long)StoredWidth);
-            dict["DecodeParms"] = parms;
-        }
+        if (_pngRows) dict["DecodeParms"] = PngRows(_colorSpace == "DeviceGray" || _palette is not null ? 1 : 3, StoredWidth);
         dict.Set("Filter", _filter);
         dict.Set("Type", "XObject");
         dict.Set("Subtype", "Image");
@@ -450,6 +497,6 @@ public sealed class PdfImage
             mask.Set("Filter", "FlateDecode");
             dict["SMask"] = new PdfRef(new PdfStream(mask, _alpha.Value));
         }
-        return new PdfRef(new PdfStream(dict, _jpeg?.Value.Data ?? _data));
+        return new PdfRef(new PdfStream(dict, Data));
     }
 }

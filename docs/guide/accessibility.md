@@ -89,7 +89,7 @@ And this is left to you. No program tells you of it:
 | Headings are headings | `AddHeading` | Bold paragraphs that ought to be headings |
 | Descriptions help | Charts and codes get one, pictures must have one | Whether it says what the picture tells |
 | Tables have header cells | `AddHeaderRow` | Tables without one: they are not refused |
-| Each part names its language | One for a `Document`; one for each tag when you draw | Quotations in another language |
+| Each part names its language | One for a `Document`, and one for a paragraph that you give its own; one for each tag when you draw | Quotations in another language |
 | Meaning not by color alone, enough contrast | Nothing | All colors |
 | Decoration is decoration | Headers, footers and lines are | A notice that is only in a header is not read, but in that of the first page it is |
 | Links say where they lead | The address is the description | Texts such as "click here" |
@@ -112,7 +112,8 @@ of all, or save the merged file without it. A file that is saved as PDF/UA can b
 - Where a line wraps, or you break it, and where a tab stands between two texts, there is a space for software that reads
   the tags, so that the words on both sides stay apart. Where a word is divided there is none.
 - List items that follow each other, of every level, are tagged as one list. Anything between two items, such as
-  a paragraph without a marker, starts another.
+  a paragraph without a marker, starts another. The lists of a [Markdown text](markdown.md) are tagged as they are in one another: what is in a point,
+  also a second paragraph, a table or a list, is in the tag of that point.
 - Each cell of a header row is tagged as the header of its column (`Scope`). A cell cannot be marked as the
   header of its row.
 - A row that has no cell of its own, because cells joined from the rows above cover all of it, is no row for a screen
@@ -189,8 +190,8 @@ pdf.Save("certificate.pdf");
 - With `pdf.PdfUA = PdfUALevel.UA1` a save is refused where something was drawn outside of a tag and not marked as decoration. Set it before you add
   form fields with `page.AddField`, so that they get their tags. A table cannot have header cells here, which only the tables of a `Document` have.
 - For text in another language than that of the document, set the `Language` of its element:
-  `element.Language = "es"`. A flowing `Document` has one `Language` for all of its text and no way to give a
-  paragraph another.
+  `element.Language = "es"`. In a flowing `Document`, set the `Language` of the paragraph: `paragraph.Language = "es"`. Some words
+  of a paragraph cannot have another language than the rest.
 
 ## Say that a file is PDF/UA
 

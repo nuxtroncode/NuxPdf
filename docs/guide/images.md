@@ -90,6 +90,66 @@ Load an image once and keep the `PdfImage`. It can be used on any number of page
 of documents, and by several requests at the same time. Documents that you make with it and then
 [merge](existing-pdfs.md#merge-documents-you-just-made) store it once.
 
+## Make photos smaller
+
+A photo of a phone has 12 to 48 million pixels and takes several megabytes. Shown a few inches wide, most of that cannot be seen, on a screen or on
+paper. Say how fine the pictures have to be, in dots per inch, and NuxPdf makes the finer ones smaller when it saves:
+
+```csharp sample=SmallerPhotos
+using NuxPdf;
+using NuxPdf.Layout;
+
+// Photos of a phone are far finer than paper or a screen can show.
+var doc = new Document { Title = "Site visit", MaxImageResolution = 200 };
+var section = doc.AddSection();
+section.AddHeading("Site visit");
+section.AddImage(PdfImage.FromFile("site.jpg"), width: 220, altText: "The north wall");
+
+doc.Save("site-visit.pdf");
+
+// A damaged photo is in the file as it was given, and a warning says so.
+foreach (var warning in doc.Warnings) Console.WriteLine(warning.Message);
+```
+
+- **150 to 200 suits photos in reports and letters, on a screen and an office printer, 300 a printing press.**
+- **Leave it unset, or set it much higher, where the reader has to zoom in:** the photos of an inspection, a claim or a piece of evidence, drawings and screenshots. What is taken out cannot be
+  brought back from the PDF. It holds for the whole document. Tell whoever gets the document that its photos were made smaller.
+- Below 36 it throws `ArgumentOutOfRangeException`. Without the setting, which
+  is the default, every picture is in the file as it was given.
+- What counts is the size a picture is shown in, also where the drawing is scaled or a page is drawn on another. A picture that is shown several times is in the
+  file once, fine enough for the largest.
+- For pages that you draw yourself there is the same setting: `pdf.MaxImageResolution = 200`. A document made with `PdfDocument.Merge` has it where all its parts have the same.
+- The `PdfImage` does not change. The document can be saved again with another value.
+
+| Picture | What happens |
+|---|---|
+| A JPEG photo, in color or grey | Made smaller, and compressed again with a quality of 85 of 100. Its [colors](#colors-of-a-photo) are as before, and a photo that the camera turned is shown upright as before |
+| A PNG picture of 8 bits a channel, without transparency | Made smaller. It stays a picture without loss and is not made a JPEG, which would blur a screenshot |
+| CMYK, the inks of a printing press | Stays as it is |
+| A PNG picture with transparency, a palette, 16 bits a channel or fewer than 8 | Stays as it is |
+| A picture of fewer than 100,000 bytes, or with less than a quarter too many dots each way | Stays as it is: there is little to gain, and compressing a photo again costs it a little each time |
+| A picture that would not take fewer bytes | Stays as it is |
+| A damaged photo | Stays as it is, with a warning of the kind `ImageIncomplete` |
+| A picture of a PDF that you opened | Stays as it is |
+| A picture in an RTF file (`SaveRtf`) | Stays as it is, whatever is set |
+
+The warning is in `doc.Warnings` after `doc.Save` and `doc.ToArray`, with the picture's block as its `Source`. After `doc.Render()`, and for a document that you draw, it is in `pdf.Warnings`
+once that is saved.
+
+It takes time when the document is saved, for each picture. On a server that is moments for a large photo, and a few seconds for the first one after the program starts or for a very large one
+in several scans (progressive). In a browser, or where the processor has no vector instructions, it takes many times as long: try it there with photos as large as yours.
+
+A photo in one scan, as cameras write it, is read piece by piece, with little memory. One in several scans takes about 3 bytes for each of its pixels while it is read, which is 150 MB for 48 million pixels.
+The photos of a document are read one after the other and share that memory, so ten of them take about as much as one, besides their files. Documents that are saved at the same time each take their own,
+and after a save .NET frees the memory when it next cleans up.
+A photo that would take more than 160 MB, or has more than 50 scans, stays as it is, and the same warning says why.
+
+## Colors of a photo
+
+The colors of a picture are taken as sRGB, the colors of most screens. A color profile that a photo brings is not used by a viewer: its bytes stay in the JPEG picture, and the PDF does not
+refer to them. For most photos that makes no difference. A photo in a wider color space, such as Display P3 of many phones, can look a little less strong than on the phone. Where that matters, save
+the photo as sRGB with an image program first. It is the same with `MaxImageResolution` and without.
+
 ## What a picture's file holds beside the picture
 
 A photo's file can say where and when it was taken, with which camera, and by whom. None of that goes into the
@@ -101,11 +161,11 @@ document: only the picture does, in a PDF and in an RTF file.
   everything after the end of the picture.
 - **That includes a copyright note and the name of the photographer.** Where they have to be in the document,
   write them in the text, or beneath the picture.
-- The visible picture is unchanged. A JPEG picture is not decoded and not compressed again. The direction
+- The visible picture is unchanged. A JPEG picture is not decoded and not compressed again, unless you ask for [smaller photos](#make-photos-smaller). The direction
   and the resolution are read from the file first, so a photo is still turned upright. In an RTF file, a
   JPEG picture still says which way up it is.
-- What says how the picture looks stays, such as a colour profile in a JPEG file, or in the PNG file of an RTF
-  document. A profile can name the device or the program it was made for.
+- The bytes of a colour profile stay in a JPEG picture, and in the PNG file of an RTF document. A PDF does not use
+  them: see [Colors of a photo](#colors-of-a-photo). A profile can name the device or the program it was made for.
 - A damaged JPEG file is the exception. What cameras and programs do beyond the rules is no damage here: bytes of 0
   behind a part, a length that is two too short, a picture without its end. But where a part gives a wrong
   length and covers what is needed to show the picture, or where the file goes on with something unknown,
@@ -265,7 +325,7 @@ The image claims to be 30,000 by 30,000 pixels, 900,000,000 in all. Images of mo
   and `ToArray` both build the whole PDF in memory first. `Save(path)` holds it once. `ToArray`
   allocates several times that, because the file is copied as it grows. Save a document of large images
   to a stream, such as a `FileStream` or the stream it is sent on.
-- A JPEG image is not decoded. Its header is read, and the picture goes into the PDF as the file has it, without
+- A JPEG image is not decoded, unless the document is saved with `MaxImageResolution`. Its header is read, and the picture goes into the PDF as the file has it, without
   the hidden data. So `MaxDecodedSize` does not apply to it, loading takes the memory of the file and no
   time to speak of, and damage after the header is not found by NuxPdf: the program that shows the PDF finds it.
 - A JPEG image of four colour components is taken as CMYK. Adobe's software stores such a picture
@@ -282,4 +342,5 @@ The image claims to be 30,000 by 30,000 pixels, 900,000,000 in all. Images of mo
 
 - Keeping the hidden data of a picture's file, such as its Exif data. There is no option for it.
 - Other formats, such as GIF, TIFF, WebP, BMP and SVG.
+- Making the pictures of a PDF that exists smaller, and another quality than 85 for photos that are made smaller.
 - Text does not flow around an image.

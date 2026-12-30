@@ -81,6 +81,10 @@
       "status": "compliant",
       "failedRules": {}
     },
+    "19-markdown.pdf": {
+      "status": "compliant",
+      "failedRules": {}
+    },
     "2-report.pdf": {
       "status": "not-compliant",
       "failedRules": {

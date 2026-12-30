@@ -379,6 +379,26 @@ public static class DescriptionExamples
         #endregion
     }
 
+    public static void MaxImageResolution()
+    {
+        #region Example
+        // using NuxPdf; using NuxPdf.Layout;
+        var doc = new Document { Title = "Site visit", MaxImageResolution = 200 };
+        doc.AddSection().AddImage(PdfImage.FromFile("photo.jpg"), width: 400, altText: "The north wall");
+        doc.Save("report.pdf");
+        #endregion
+    }
+
+    public static void MaxImageResolutionOfAPdfDocument()
+    {
+        #region Example
+        // using NuxPdf;
+        var pdf = new PdfDocument { MaxImageResolution = 200 };
+        pdf.AddPage().Graphics.DrawImage(PdfImage.FromFile("photo.jpg"), 50, 50, 300);
+        pdf.Save("report.pdf");
+        #endregion
+    }
+
     public static void AttachFile()
     {
         #region Example
@@ -548,6 +568,25 @@ public static class DescriptionExamples
         signature.AddSpacer(40);
         signature.AddParagraph("Place, date and signature");
         doc.Save("agreement.pdf");
+        #endregion
+    }
+
+    public static void AddMarkdown()
+    {
+        #region Example
+        // using NuxPdf.Layout;
+        var doc = new Document();
+        var section = doc.AddSection();
+        section.AddHeading("Summary");
+        section.AddMarkdown("""
+            Sales grew in **all three** regions:
+
+            | Region | Sales |
+            |--------|------:|
+            | North  | 1,200 |
+            | South  |   950 |
+            """, headingLevel: 2);
+        doc.Save("summary.pdf");
         #endregion
     }
 }

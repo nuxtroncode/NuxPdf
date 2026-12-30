@@ -42,7 +42,7 @@ public static class PublicListTests
         Equal("PdfDictionary.Entries", Members(type => Is(type, typeof(Dictionary<,>))), "members that are a Dictionary or hold one;");
         // PdfPen.DashPattern gives a copy each time. The bytes of a PdfString are its own.
         Equal("PdfPen.DashPattern, PdfString.Bytes", Members(type => type.IsArray, onlyGiven: true), "properties that are an array or hold one;");
-        Equal("BlockContainer.Blocks, Document.Sections, DropDown.Options, Paragraph.TabStops, ParagraphStyle.TabStops, PdfOutline.Items, PdfOutlineItem.Children, SideBySide.Boxes, Table.Columns, Table.Rows, TableRow.CarriedValues, TableRow.Cells",
+        Equal("BlockContainer.Blocks, Document.Hyphenation, Document.Sections, DropDown.Options, Paragraph.TabStops, ParagraphStyle.TabStops, PdfOutline.Items, PdfOutlineItem.Children, SideBySide.Boxes, Table.Columns, Table.Rows, TableRow.CarriedValues, TableRow.Cells",
             Members(type => Is(type, typeof(Collection<>))), "members that are a Collection<T> or hold one;");
     }
 

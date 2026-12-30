@@ -312,4 +312,4 @@ not drawn: what was open before the call is open after it, and nothing else is.
 
 ## Not supported
 
-- Gradients and patterns.
+- Gradients and patterns. A box in a `Document` can have [a gradient](tables.md#round-corners-and-gradients).

@@ -896,6 +896,8 @@ public static class ParagraphStyleTests
         new("PageBreakBefore", s => s.PageBreakBefore = true, p => p.PageBreakBefore = true, p => p.PageBreakBefore = false, f => f.PageBreakBefore),
         new("WidowControl", s => s.WidowControl = false, p => p.WidowControl = false, p => p.WidowControl = true, f => f.WidowControl),
         new("MaxLines", s => s.MaxLines = 2, p => p.MaxLines = 2, p => p.MaxLines = int.MaxValue, f => f.MaxLines),
+        new("Hyphenate", s => s.Hyphenate = false, p => p.Hyphenate = false, p => p.Hyphenate = true, f => f.Hyphenate),
+        new("Language", s => s.Language = "de", p => p.Language = "de", p => p.Language = "en", f => f.Language),
         new("Borders", s => s.Borders = Boxed, p => p.Borders = Boxed, p => p.Borders = null, f => f.Borders),
         new("Padding", s => { s.Borders = Underlined; s.Padding = 5; }, p => { p.Borders = Underlined; p.Padding = 5; }, p => p.Padding = 0, f => f.Padding),
         new("TabStops", s => s.TabStops.Add(new TabStop(200, TabAlignment.Right, TabLeader.Dots)), p => p.TabStops.Add(new TabStop(200, TabAlignment.Right, TabLeader.Dots)),
@@ -920,10 +922,12 @@ public static class ParagraphStyleTests
     private static Document NearThePageEnd(Action<Document, Paragraph> format, bool tagged = false)
     {
         var doc = NewDocument(tagged);
+        // Every third word can be divided, but not in German.
+        doc.Hyphenation.Add(new HyphenationPatterns("en", "1mo"));
         var s = doc.AddSection();
         s.AddSpacer(648 - (2.5 * LineHeight + 6));
         var tabbed = s.AddParagraph("Tabbed\tstart\tend");
-        var wrapped = s.AddParagraph(string.Join(" ", Enumerable.Range(0, 70).Select(i => "word" + i)));
+        var wrapped = s.AddParagraph(string.Join(" ", Enumerable.Range(0, 70).Select(i => i % 3 == 0 ? "momomomomomomo" : "word" + i)));
         format(doc, tabbed);
         format(doc, wrapped);
         s.AddParagraph("After");
@@ -1154,13 +1158,13 @@ public static class ParagraphStyleTests
 
     /// <summary>What a paragraph reads for each value of its formatting.</summary>
     private static string Read(Paragraph p) => FormattableString.Invariant(
-        $"{p.Alignment} before {p.SpaceBefore} after {p.SpaceAfter} spacing {p.LineSpacing} height {p.LineHeight} indents {p.LeftIndent} {p.RightIndent} {p.FirstLineIndent} keep {p.KeepWithNext} break {p.PageBreakBefore} widows {p.WidowControl} borders {Sides(p.Borders)} padding {p.Padding} lines {p.MaxLines} level {p.OutlineLevel} {p.StructureType ?? "P"}");
+        $"{p.Alignment} before {p.SpaceBefore} after {p.SpaceAfter} spacing {p.LineSpacing} height {p.LineHeight} indents {p.LeftIndent} {p.RightIndent} {p.FirstLineIndent} keep {p.KeepWithNext} break {p.PageBreakBefore} widows {p.WidowControl} borders {Sides(p.Borders)} padding {p.Padding} lines {p.MaxLines} divided {p.Hyphenate} {p.Language} level {p.OutlineLevel} {p.StructureType ?? "P"}");
 
     /// <summary>The same values as the layout and the RTF export have them for the paragraph.</summary>
     private static string LaidOut(ParagraphFormat f) => FormattableString.Invariant(
-        $"{f.Alignment} before {f.SpaceBefore} after {f.SpaceAfter} spacing {f.LineSpacing} height {f.LineHeight} indents {f.LeftIndent} {f.RightIndent} {f.FirstLineIndent} keep {f.KeepWithNext} break {f.PageBreakBefore} widows {f.WidowControl} borders {Sides(f.Borders)} padding {f.Padding} lines {f.MaxLines} level {f.OutlineLevel} {f.StructureType ?? "P"}");
+        $"{f.Alignment} before {f.SpaceBefore} after {f.SpaceAfter} spacing {f.LineSpacing} height {f.LineHeight} indents {f.LeftIndent} {f.RightIndent} {f.FirstLineIndent} keep {f.KeepWithNext} break {f.PageBreakBefore} widows {f.WidowControl} borders {Sides(f.Borders)} padding {f.Padding} lines {f.MaxLines} divided {f.Hyphenate} {f.Language} level {f.OutlineLevel} {f.StructureType ?? "P"}");
 
-    private const string AsWithoutAStyle = "Left before 0 after 6 spacing 1 height  indents 0 0 0 keep False break False widows True borders null padding 0 lines  level 0 P";
+    private const string AsWithoutAStyle = "Left before 0 after 6 spacing 1 height  indents 0 0 0 keep False break False widows True borders null padding 0 lines  divided True  level 0 P";
 
     /// <summary>The values of the paragraph formatting that a paragraph reads; its text and its tab stops it reads as its own.</summary>
     public static TheoryData<string> ValuesThatAreRead => new(Values.Select(value => value.Name).Where(name => name is not ("Font" or "Size" or "Color" or "Bold" or "Italic" or "Underline" or "Strikethrough" or "Highlight" or "LetterSpacing" or "TabStops")));
@@ -1301,7 +1305,7 @@ public static class ParagraphStyleTests
         var plain = new Paragraph("Text");
         Equal(AsWithoutAStyle, Read(plain));
         var heading = new Paragraph("Text") { Style = "Heading2" };
-        Equal("Left before 12 after 6 spacing 1 height  indents 0 0 0 keep True break False widows True borders null padding 0 lines  level 2 H2", Read(heading));
+        Equal("Left before 12 after 6 spacing 1 height  indents 0 0 0 keep True break False widows True borders null padding 0 lines  divided False  level 2 H2", Read(heading));
         var named = new Paragraph("Text") { Style = "Label" };
         Equal(AsWithoutAStyle, Read(named));
         // A style that was given as an object is read wherever the paragraph is, with the styles it is based on.

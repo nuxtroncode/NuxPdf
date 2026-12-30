@@ -141,6 +141,23 @@ public enum LayoutWarningKind
     /// <see cref="LayoutWarning.Source"/> is the <see cref="BlockContainer"/> that was returned for them.
     /// </summary>
     KeepTogetherDivided = 17,
+    /// <summary>
+    /// A JPEG picture was to be made smaller (<see cref="Document.MaxImageResolution"/>) and could not be read to its end, because it is damaged or would take too much memory. It is in the
+    /// file as it was given. Found when the document is saved, by the Save methods and <see cref="Document.ToArray"/> of <see cref="Document"/>. Given once for a picture, on the first
+    /// page it is on. <see cref="LayoutWarning.Source"/> is the first <see cref="ImageBlock"/> that shows it.
+    /// </summary>
+    ImageIncomplete = 18,
+    /// <summary>
+    /// A text given to <see cref="BlockContainer.AddMarkdown"/> has tags of HTML, a comment or a script, a picture that the program gave none for, a link that is not made one, an address that no link uses, or
+    /// lists and quotations too deep in one another. The message has the first of them, how many there are and what became of them. Given once for each of these kinds in a text, on the page where the
+    /// first of them would be. <see cref="LayoutWarning.Source"/> is the <see cref="BlockContainer"/> that the text was added to.
+    /// </summary>
+    MarkdownLeftOut = 19,
+    /// <summary>
+    /// <see cref="Document.Hyphenation"/> has patterns, and no text of the document is in a language they are for, so no word was divided. Most often
+    /// <see cref="Document.Language"/> was not set. Given once, on page 1.
+    /// </summary>
+    NoHyphenation = 20,
 }
 
 /// <summary>
@@ -187,6 +204,8 @@ public sealed class LayoutWarning : IEquatable<LayoutWarning>
     /// <see cref="LayoutWarningKind.TextFrameTooSmall"/> the <see cref="TextFrame"/>, for
     /// <see cref="LayoutWarningKind.BarcodeTooSmall"/> the <see cref="QrCodeBlock"/> or the <see cref="BarcodeBlock"/>, for
     /// <see cref="LayoutWarningKind.ChartIncomplete"/> the <see cref="Chart"/>, for
+    /// <see cref="LayoutWarningKind.ImageIncomplete"/> the <see cref="ImageBlock"/>, for
+    /// <see cref="LayoutWarningKind.MarkdownLeftOut"/> the <see cref="BlockContainer"/> that the text was added to, for
     /// <see cref="LayoutWarningKind.FootnoteOnLaterPage"/> the <see cref="Paragraph"/> with the mark. For
     /// <see cref="LayoutWarningKind.MissingCharacter"/>, <see cref="LayoutWarningKind.RightToLeftText"/> and
     /// <see cref="LayoutWarningKind.MissingBookmark"/> it is null.

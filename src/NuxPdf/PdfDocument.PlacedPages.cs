@@ -168,7 +168,7 @@ public sealed partial class PdfDocument
 
     /// <summary>Whether an entry can be one that <see cref="Register"/> has made, or a kind of resources that was made for it.</summary>
     private static bool IsNameOfTheLibrary(string key, PdfObject value) => value is PdfRef ? key.StartsWith("Ub", StringComparison.Ordinal)
-        : value is PdfDictionary kind && key is "Font" or "XObject" or "ExtGState" or "Properties" && kind.Entries.All(entry => entry.Value is PdfRef && IsNameOfTheLibrary(entry.Key, entry.Value));
+        : value is PdfDictionary kind && key is "Font" or "XObject" or "ExtGState" or "Shading" or "Properties" && kind.Entries.All(entry => entry.Value is PdfRef && IsNameOfTheLibrary(entry.Key, entry.Value));
 
     /// <summary>The content of a page, unpacked, that closes what it opens and restores no more than it saved, so that it reaches nothing outside its form.</summary>
     private FormContent ContentOfForm(PdfPage page)

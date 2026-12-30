@@ -67,6 +67,7 @@ public sealed partial class PdfDocument
     /// <summary>Whether a text is the name of a language as a file can have it (RFC 3066): "en", "en-US". Whether there is such a language is not looked up.</summary>
     [GeneratedRegex(@"\A[a-zA-Z]{1,8}(-[a-zA-Z0-9]{1,8})*\z")]
     private static partial Regex LanguageTag();
+    internal static bool IsLanguage(string name) => LanguageTag().IsMatch(name);
 
     /// <summary>What keeps the document from being PDF/UA-1, as sentences, but for what <see cref="FindObstacles"/> looks for.</summary>
     private List<string> FindObstaclesToUA()

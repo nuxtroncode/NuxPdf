@@ -9,7 +9,7 @@ namespace NuxPdf.Layout;
 /// <para>It is no table. A screen reader reads the first box from its top to its end, then the next, and says nothing of rows and cells. For data in
 /// rows and columns use a <see cref="Table"/>.</para>
 /// <para>All boxes are as high as the highest. They stay together on a page where they fit on one. Where they do not, each goes on in its place on the next page, and
-/// one that has ended has no frame there.</para>
+/// one that has ended has no frame there. The part on each page has a border and corners of its own.</para>
 /// <para>In an RTF file it is a table without lines, as RTF has nothing else for it.</para>
 /// </remarks>
 /// <example>
@@ -28,6 +28,8 @@ public sealed class SideBySide : Block
     public Collection<Box> Boxes => _boxes ?? Interlocked.CompareExchange(ref _boxes, new(BoxList), null) ?? _boxes;
     private Collection<Box>? _boxes;
     internal readonly List<Box> BoxList = new();
+    /// <summary>Whether it is the light background of a block of code (<see cref="BlockContainer.AddMarkdown"/>), so that no warning speaks of boxes the program never made.</summary>
+    internal bool IsCode;
 
     /// <summary>The space between two boxes in points, 12 unless it is set.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is below 0, larger than 2,147,483,647 or not a number.</exception>
@@ -68,7 +70,7 @@ public sealed class SideBySide : Block
         {
             if (table.ColumnList.Count > 0) { table.AddColumn(Gap); row.AddCell(); }
             table.AddColumn(box.Width);
-            row.CellList.Add(new TableCell(box.BlockList, box.Padding) { Row = row, Background = box.Background, Borders = box.Border is null ? null : Borders.All(box.Border), VerticalAlignment = box.VerticalAlignment });
+            row.CellList.Add(new TableCell(box.BlockList, box.Padding) { Row = row, OwnRadius = box.CornerRadius, OwnBackgroundEnd = box.BackgroundEnd, Background = box.Background, Borders = box.Border is null ? null : Borders.All(box.Border), VerticalAlignment = box.VerticalAlignment });
         }
         return table;
     }
@@ -90,8 +92,20 @@ public sealed class Box : BlockContainer
     private double? _width;
     /// <summary>The color behind the content, down to the end of the highest box. Null, the default, for none.</summary>
     public PdfColor? Background { get; set; }
+    /// <summary>
+    /// The color at the right edge, which <see cref="Background"/> changes into from the left edge on. Null, the default, for one color. A box that has it without a
+    /// <see cref="Background"/> is refused with an <see cref="InvalidOperationException"/> when the document is laid out.
+    /// </summary>
+    public PdfColor? BackgroundEnd { get; set; }
     /// <summary>The line around the box. Null, the default, for none.</summary>
     public PdfPen? Border { get; set; }
+    /// <summary>
+    /// The radius of the four corners in points. The default is 0, for square corners. More than half of the shorter side counts as half of it. Where the padding is too
+    /// small to keep the content out of the corners, pictures, the colors and lines of a table and the lines of paragraphs are cut off there. Text is not.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is below 0, larger than 2,147,483,647 or not a number.</exception>
+    public double CornerRadius { get => _cornerRadius; set => _cornerRadius = GivenNumber.Size(value, "The radius of the corners of a box", nameof(value)); }
+    private double _cornerRadius;
     /// <summary>The space between the edge of the box and its content in points, on all four sides. The default is 0.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is below 0, larger than 2,147,483,647 or not a number.</exception>
     public double Padding { get => _padding; set => _padding = GivenNumber.Size(value, "The padding of a box", nameof(value)); }
