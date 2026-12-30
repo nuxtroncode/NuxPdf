@@ -1098,10 +1098,12 @@ internal class Piece
     /// <summary>Whether it shows nothing by itself: a space or a tab, whatever leader that has, and no form field.</summary>
     public bool IsBlank => string.IsNullOrWhiteSpace(Text) && this is not FieldPiece;
 
+    public Piece Copy() => (Piece)MemberwiseClone();
+
     /// <summary>A copy of a page number that shows another one.</summary>
     public Piece WithPageNumber(PageNo page)
     {
-        var copy = (Piece)MemberwiseClone();
+        var copy = Copy();
         copy.Text = Font.Face.Joined(page.Text(Number!.InFile));
         copy.Width = Font.MeasureWidth(copy.Text);
         return copy;
@@ -1163,14 +1165,16 @@ internal sealed class NumberedParagraph
 {
     private readonly List<(List<Piece> Pieces, double SpaceExtra)> _lines;
     private readonly Func<PageNo, List<LineFragment>> _layOut;
+    private readonly TextAlignment _align;
     private List<LineFragment> _again = new();
     private PageNo _page;
     // How many lines may still be laid out again. All lines of the paragraph are, for each page it is drawn on, so a
     // long one that has many pages would take a time that grows with the square of its length.
     private long _left;
 
-    public NumberedParagraph(List<LineFragment> lines, Func<PageNo, List<LineFragment>> layOut)
+    public NumberedParagraph(List<LineFragment> lines, Func<PageNo, List<LineFragment>> layOut, TextAlignment align = TextAlignment.Left)
     {
+        _align = align;
         _lines = lines.ConvertAll(line => (line.Pieces, line.SpaceExtra));
         _layOut = layOut;
         _left = 10L * lines.Count + 10_000;
@@ -1180,7 +1184,8 @@ internal sealed class NumberedParagraph
     /// A line with the number of the given page. Where that is not the one it was laid out with, the line is as it is
     /// in the paragraph laid out for that page, so that what is beside the number is in its place. Where the lines
     /// would be broken elsewhere, the line keeps its text and its places and has the number in them: the lines beside
-    /// it may be on another page, and no word may be in two of them or in none. So it does where the paragraph was laid
+    /// it may be on another page, and no word may be in two of them or in none. What is beside a number that is wider than the one
+    /// before makes room for it. So it does where the paragraph was laid
     /// out again for so many pages that its lines come to ten times their number and 10,000 more.
     /// </summary>
     public (List<Piece> Pieces, double SpaceExtra) LineOn(PageNo page, int index)
@@ -1222,12 +1227,16 @@ internal sealed class NumberedParagraph
         }
         if (_page == page && _sameLines && TextBeside(_again[index].Pieces) == TextBeside(line.Pieces)) return (_again[index].Pieces, _again[index].SpaceExtra);
         // The first piece of a number that was cut has all of it.
-        return (WithNumber(line.Pieces, page), line.SpaceExtra);
+        var pieces = line.Pieces.FindAll(static piece => piece.Number is null or { DigitsBefore: 0 });
+        // Most often the line was laid out for the widest number. Not in a document whose page numbers never settle.
+        if (!pieces.Exists(piece => piece.Number != null && piece.WithPageNumber(page).Width > piece.Width)) return (WithNumber(pieces, page), line.SpaceExtra);
+        pieces = pieces.ConvertAll(static piece => piece.Copy());
+        return (pieces, OwnPageNumbers.Write(pieces, line.SpaceExtra, page, _align, atStops: null));
     }
 
     /// <summary>The pieces of a line with the number of a page in them, each where it was.</summary>
-    internal static List<Piece> WithNumber(List<Piece> pieces, PageNo page) =>
-        pieces.Where(piece => piece.Number is null or { DigitsBefore: 0 }).Select(piece => piece.Number is null ? piece : piece.WithPageNumber(page)).ToList();
+    private static List<Piece> WithNumber(List<Piece> pieces, PageNo page) =>
+        pieces.ConvertAll(piece => piece.Number is null ? piece : piece.WithPageNumber(page));
 
     // The text of a line with one mark for each page number that starts on it.
     internal static string TextBeside(List<Piece> pieces) =>
@@ -4376,7 +4385,7 @@ internal static partial class LayoutEngine
         // A marker whose text starts on the next line is not left alone at the end of a page.
         if (besideMarker && lines.Count > 1 && lines[0].Pieces.Count == 0) lines[0].KeepWithNext = lines[0].MarkerAlone = true;
         if (marked && ctx.NumberInCells is null) LayoutNotes(lines, p, ctx, tag);
-        if (numbered && ctx.NumberInCells is null) NumberLines(lines, p, width, ctx.Again, inherited, alignOverride, ctx.MaxLinesInCell);
+        if (numbered && ctx.NumberInCells is null) NumberLines(lines, align, p, width, ctx.Again, inherited, alignOverride, ctx.MaxLinesInCell);
         if (ownNumber && ctx.NumberInCells is null) NoteOwnNumber(lines, align, p, width, ctx, inherited, previous, alignOverride);
 
         var result = new List<Fragment>();
@@ -4464,13 +4473,13 @@ internal static partial class LayoutEngine
 
     // Lets each line of a paragraph in a cell that shows the number of its page be drawn with that of the page it is
     // drawn on, and be found by the next pass. A method of its own: what it keeps costs other paragraphs nothing.
-    private static void NumberLines(List<LineFragment> lines, Paragraph p, double width, LayoutContext again, ResolvedStyle inherited, TextAlignment? alignOverride, int? mostLines)
+    private static void NumberLines(List<LineFragment> lines, TextAlignment align, Paragraph p, double width, LayoutContext again, ResolvedStyle inherited, TextAlignment? alignOverride, int? mostLines)
     {
         var paragraph = new NumberedParagraph(lines, page =>
         {
             (again.NumberInCells, again.MaxLinesInCell) = (page, mostLines);
             return LinesOf(LayoutParagraph(p, width, again, inherited, alignOverride: alignOverride));
-        });
+        }, align);
         for (int k = 0; k < lines.Count; k++)
             foreach (var pc in lines[k].Pieces)
             {

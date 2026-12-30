@@ -1175,6 +1175,8 @@ public sealed class Document
             // For tables that a heading is kept with: the height kept above their first rows (NextBlocksStart). For
             // images and codes without a width that a heading is kept with: the height kept above them, which they leave room for.
             Dictionary<int, double>? keptAbove = null;
+            // Tables and boxes whose first row fits on a page, but not beneath the heading right above it: it is divided there (NextBlocksStart).
+            HashSet<int>? dividedBeneath = null;
             // Whether each block, as it was laid out last, ends kept with the next. A block is laid out after the one before it.
             var endsKept = new bool[blocks.Count];
             // The blocks being placed are in a chain of kept text that is longer than a page (NextBlocksStart).
@@ -1207,6 +1209,7 @@ public sealed class Document
                 // So is a row of a table inside a cell that is taller than the room of an empty page. Where the margins
                 // leave no room nothing is divided, and rows joined by a cell stay as they are.
                 MarkTall(fragments, divided: bottom - top > 0.01);
+                if (dividedBeneath?.Contains(b) == true) DivideFirstRow(fragments);
                 if (blocks[b] is Table) MarkKept(fragments, inCell: false, most, keptAbove?.GetValueOrDefault(b) ?? 0);
                 if (keep) ahead[b] = (pages.Count, fragments);
                 return fragments;
@@ -1222,6 +1225,17 @@ public sealed class Document
                 if (endsKept.Length < blocks.Count) Array.Resize(ref endsKept, 2 * blocks.Count);
                 foreach (int n in ahead.Keys.Where(n => n >= b).ToList()) ahead.Remove(n);
                 foreach (int n in keptAbove?.Keys.Where(n => n >= b).ToList() ?? []) keptAbove!.Remove(n);
+                dividedBeneath?.RemoveWhere(n => n >= b);
+            }
+
+            // Lets the first row beneath the header rows be divided between pages though it fits on one. False where it is divided anyway, or cannot be.
+            bool DivideFirstRow(List<Fragment> fragments)
+            {
+                if (bottom - top <= 0.01 || (Fragment.LeadingKeepHeight(fragments, 0, out var end), end) is not (_, RowFragment { CanSplit: true, SplitEagerly: false } row)) return false;
+                row.SplitEagerly = true;
+                if (row.MinimumHeight < row.Height && row.LeastHeight == 0) return true;
+                row.SplitEagerly = false;
+                return false;
             }
 
             // Rows joined by a cell that spans them become one piece that is divided between pages: in the text of a
@@ -1432,8 +1446,9 @@ public sealed class Document
             // height) with that text and the start of what follows, the chain ends with the start of that text: it is then
             // divided for its last lines (textOfHeading), as a longer text is.
             int textOfHeading = -1; // the block that starts beneath its heading, though it is kept with more than a page holds
+            // NotesAbove are the footnotes of what these blocks are kept with.
             // AtEnd: of blocks that stay together and are all above, the height of the heading they end with; 0 where they end with something else.
-            (double Height, Fragment? Last, bool Links, bool Long, List<LaidOutNote> Notes) NextBlocksStart(int b, double above, double lastLines, bool heading, double? atEnd = null)
+            (double Height, Fragment? Last, bool Links, bool Long, List<LaidOutNote> Notes) NextBlocksStart(int b, double above, List<LaidOutNote> notesAbove, double lastLines, bool heading, double? atEnd = null)
             {
                 var notes = new List<LaidOutNote>();
                 double total = 0, room = bottom - top, beforeLastText = 0;
@@ -1460,6 +1475,16 @@ public sealed class Document
                         uncarried = (total + next[0].TopSpace + least - (least == next[0].Height ? next[0].TrailingSpace : 0), next[0]);
                     }
                     double start = next[0].TopSpace + Fragment.LeadingKeepHeight(next, 0, out var end);
+                    // So is a row, or a row of boxes, that would leave the heading alone, or its footnotes to the page after it; not where even its
+                    // start has no room with the heading and the notes of both.
+                    if (nearest > 0 && end is RowFragment first && !HasRoom([]) && DivideFirstRow(next))
+                    {
+                        double whole = start;
+                        start = next[0].TopSpace + Fragment.LeadingKeepHeight(next, 0, out _);
+                        if (HasRoom([.. notesAbove, .. notes])) (dividedBeneath ??= []).Add(n);
+                        else (first.SplitEagerly, start) = (false, whole);
+                    }
+                    bool HasRoom(List<LaidOutNote> others) => nearest + start + foot.Alone([.. others, .. foot.NotesOfKept(next, 0)], goesOn: true) <= RoomForGroup() + 0.01;
                     double reach = above + total + start;
                     if (reach > room && above + total < room && blocks[n] is Table && keptAbove?.ContainsKey(n) != true
                         && next.Exists(static f => f is TableRowsFragment { AskedToKeep: true }))
@@ -1694,7 +1719,7 @@ public sealed class Document
                 if (ctx.Placed != null) placing = blocks[b] is KeptBlocks ? null : new PlacedBlock(blocks[b]); // of kept blocks each has its own already
                 if (fragments.Count > 0 && !fragments[^1].StartsHeading && !fragments[^1].Carried) headingsApart = false;
                 (double Height, Fragment? Last, bool Links, bool Long, List<LaidOutNote> Notes)? nextStart = null;
-                bool laidOutAgain = false, placedAny = false, wentOn = false;
+                bool laidOutAgain = false, placedAny = false, wentOn = false, parted = false;
                 // Rows that were given KeepWithNext, and blocks that stay together, and fill a page to the last point fit on it, whatever adding up makes of them.
                 List<LaidOutNote> NotesOfRest(int i) => foot.InUse ? foot.NotesOf(fragments, i, fragments.FindLastIndex(static f => f is TableRowsFragment)) : foot.None;
                 double slack = keeps || fragments.Exists(static f => f is TableRowsFragment { AskedToKeep: true }) ? 0.01 : 0;
@@ -1745,7 +1770,7 @@ public sealed class Document
                     (double Height, int Text, List<LaidOutNote> Notes)? text = null;
                     if (keepsWithNextBlock)
                     {
-                        nextStart ??= NextBlocksStart(b, run, fragments[^1].MinimumHeight, f.StartsHeading, together ? HeadingAtEnd(fragments) : null);
+                        nextStart ??= NextBlocksStart(b, run, foot.NotesOfKept(fragments, i), fragments[^1].MinimumHeight, f.StartsHeading, together ? HeadingAtEnd(fragments) : null);
                         run += nextStart.Value.Height;
                         last = nextStart.Value.Last;
                         inLong = nextStart.Value.Long || inLongChain && nextStart.Value.Links;
@@ -1753,6 +1778,13 @@ public sealed class Document
                         // and for what a row needs beyond its least height to start.
                         if (together && (inLong || run + MoreToStart(last, RoomForGroup() - run) + foot.Alone([.. foot.NotesOfKept(fragments, i), .. nextStart.Value.Notes]) > RoomForGroup() + 0.01))
                         {
+                            // Beneath space alone the heading would be alone too: it goes with what follows, and the space stays.
+                            if (i == 0 && !placedAny && fragments.TrueForAll(static f => f is GapFragment || f.StartsHeading || f.Carried) && fragments[0] is GapFragment && HeadingAtEnd(fragments) > 0)
+                            {
+                                TakeApart(b);
+                                parted = true;
+                                break;
+                            }
                             fragments[^1].KeepWithNext = endsKept[b] = false;
                             i--;
                             continue;
@@ -2008,7 +2040,8 @@ public sealed class Document
                     carried?.Placed(f, page, y);
                     placedAny = true;
                 }
-                if (!endsKept[b]) inLongChain = false;
+                if (parted) b--;
+                else if (!endsKept[b]) inLongChain = false;
             }
             while (foot.Waits) NewPage();
             if (section.HasOwnLast && !EndSection())

@@ -524,6 +524,8 @@ A row is kept whole: when it does not fit at the bottom of a page, it moves to t
 taller than a page starts where it is, beneath the header rows, and continues on the next pages. Set
 `table.AllowRowsToSplit = true` to let every row continue on the next page instead.
 
+- The first row of a table beneath a heading, and boxes beside one another there, are divided too where they
+  would fit on a page but not together with the heading and their footnotes: the heading is not left alone.
 - A row is divided only where its content may be. Two lines of a paragraph stay together at each end
   (`WidowControl`), a paragraph with `KeepWithNext` stays with what follows it in the cell, and the
   header rows of a table inside the cell stay with its first row.
