@@ -1130,6 +1130,8 @@ public static class GuideTests
         ["AnswerComments"] = run => True(run.Open("offer-answered.pdf").Pages[0].Comments[0] is { Status: PdfCommentStatus.Completed, Replies: [{ Text: "Yes, it fits." }] }, "answered"),
         ["CommentAParagraph"] = run => True(run.Open("report-with-question.pdf").Pages[0].Comments is [{ Kind: PdfCommentKind.Rectangle, Areas: [{ Width: > 100 }] }], "a frame around the paragraph"),
         ["ListComments"] = run => Equal(4, run.Printed["ListComments"].Split('\n', StringSplitOptions.RemoveEmptyEntries).Length),
+        // The first is on two lines and is one comment all the same.
+        ["HighlightFoundWords"] = run => Equal("2, 1", string.Join(", ", run.Open("lease-with-questions.pdf").Pages.Select(page => page.Comments.Single(comment => comment.Kind == PdfCommentKind.Highlight).Areas.Count))),
         ["RemoveComments"] = run => True(run.Open("offer-without-comments.pdf").Pages[0].Comments.Count == 0 && !Encoding.Latin1.GetString(run.Bytes("offer-without-comments.pdf")).Contains("/Popup"), "no comment is left"),
         ["BeforeYouPassAFileOn"] = run =>
         {

@@ -62,6 +62,8 @@ foreach (var page in pdf.Pages)
 pdf.Save("marked.pdf");
 ```
 
+To highlight the words with a comment that viewers list, see [Comments](comments.md#highlight-words-that-were-found).
+
 `Areas` has one rectangle for each line that the text stands in. Like all places here, it is in points from the top left corner of the page as it
 is shown, the measure of `page.Graphics`, also on a page that is turned.
 

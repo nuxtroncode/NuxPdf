@@ -28,6 +28,20 @@ public static class CommentSamples
         #endregion
     }
 
+    public static void HighlightFoundWords()
+    {
+        #region Sample: HighlightFoundWords
+        var pdf = PdfDocument.Open("contracts/lease.pdf");
+        foreach (var page in pdf.Pages)
+        {
+            // Each place that was found has one area for each line it stands in: together they are one comment.
+            foreach (var found in page.ReadText().Find("notice period"))
+                page.AddComment(found.Areas, new PdfComment(PdfCommentKind.Highlight, "Can we make it longer?") { Author = "Eva Lindgren" });
+        }
+        pdf.Save("lease-with-questions.pdf");
+        #endregion
+    }
+
     public static void AnswerComments()
     {
         #region Sample: AnswerComments
