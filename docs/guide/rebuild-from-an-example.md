@@ -43,7 +43,7 @@ look at a picture of the page too. From a picture:
 
 | In the example | Use |
 |---|---|
-| Rows that grow: an invoice, a statement, a list | A `Document` with a `Table`, `AddHeaderRow`, and page numbers in the footer |
+| Rows that come from data: an invoice, a shift plan, a list | A `Document` with a `Table`, `AddHeaderRow`, and page numbers in the footer |
 | The same head or foot on every page | `section.Header`, `section.Footer` |
 | A side bar, a colored band, a frame around the page | The same `Document`, with the bar drawn beneath the text: the program below |
 | Everything at a fixed place: a form, a label, a ticket | `pdf.AddPage()` and [drawing](drawing.md) |
@@ -112,4 +112,5 @@ Run the program with the values of the example, and lay the two pages side by si
 differs. Take the values of the example out of the project again.
 
 Then tell the developer, in a short list: the paper size and the fonts you took, what is a constant, formats that the
-example does not show, what happens with an empty value, and what you could not read for certain.
+example does not show, what happens with an empty value, what you left out, and what you could not read for certain. Where the example and
+the data disagree, such as in a total, name both values and say which one the page shows.

@@ -372,4 +372,4 @@ static void Check(bool holds, string what)
 ## Not supported
 
 What NuxPdf cannot do, an assistant cannot do with it: turning HTML into PDF is
-among them. It can [read the text of a PDF](read-text.md), but not know what a number in it means. For a list of the invoices you received, give it their numbers and totals as data, such as an export, not as PDFs. See [What NuxPdf does not do](getting-started.md#what-nuxpdf-does-not-do).
+among them. It can [read the text of a PDF](read-text.md), but not of a scan, and not know what a number in it means. For a list of the invoices you received, give it their numbers and totals as data, such as an export. A program can take values out of PDFs of one layout that you know: check what it read from somebody else's file. See [What NuxPdf does not do](getting-started.md#what-nuxpdf-does-not-do).

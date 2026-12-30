@@ -12,7 +12,7 @@ For a new PDF from a short request: see what its kind needs, then start from one
 
 This is what is usual, not legal advice: what an invoice or a contract has to say differs by country. What the
 document needs and the project does not have, such as the sender, stands on the page as a placeholder in square brackets. Leave
-the rest out, and tell the user both. Do not make anything up: only rows marked "Sample" may hold names and prices of your own.
+the rest out, and tell the user both. Doubts and what you know of the law go into your message, not onto the page. Do not make anything up: only rows marked "Sample" may hold names and prices of your own.
 
 | Kind | What it usually has | Easily forgotten |
 |---|---|---|
