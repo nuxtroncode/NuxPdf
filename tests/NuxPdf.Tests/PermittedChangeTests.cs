@@ -119,6 +119,38 @@ public static class PermittedChangeTests
         Equal("", string.Join("\n", doc.Warnings), name + ": warnings;");
     }
 
+    /// <summary>To measure a text takes the drawing surface of a page. Where nothing is drawn on it, the page stays as it was.</summary>
+    [Fact]
+    public static void ASurfaceOnWhichNothingWasDrawnIsNoChange()
+    {
+        var font = new PdfFont(PdfFontFamily.Arimo.Regular, 12);
+        foreach (var (change, takes) in new[] { Changes["a comment"], Changes["a page taken out"], Changes["a page turned"] })
+        {
+            var doc = PdfDocument.Open(Locked(takes));
+            foreach (var page in doc.Pages)
+            {
+                True(page.Graphics.MeasureString("abc", font).Width > 0, "the width");
+                using (page.CreateGraphics(PdfContentLayer.Under)) { }
+            }
+            change(doc);
+            foreach (byte[] saved in new[] { doc.ToArray(), doc.ToArray() }) EveryStreamIsRead(TestOutput.Record(saved, "owner"), "nothing drawn");
+            // What is drawn after that is drawn, and is a change.
+            doc.Pages[0].Graphics.DrawLine(PdfPen.Black(), 0, 0, 9, 9);
+            Assert.Contains("does not give: Modify.", Assert.Throws<PdfPasswordException>(() => doc.ToArray()).Message);
+        }
+
+        // In a file that somebody else tagged, a surface begins with a mark of its own.
+        var tagged = new NuxPdf.Layout.Document { Title = "Title" };
+        tagged.AddSection().AddParagraph("Text");
+        var made = tagged.Render();
+        made.Security.Encrypt("", "owner", Annotate);
+        var opened = PdfDocument.Open(made.ToArray());
+        _ = opened.Pages[0].Graphics;
+        opened.ToArray();
+        opened.Pages[0].Graphics.DrawLine(PdfPen.Black(), 0, 0, 9, 9);
+        Assert.Throws<PdfPasswordException>(() => opened.ToArray());
+    }
+
     /// <summary>The tags of an accessible document follow its pages, and that is part of taking a page out.</summary>
     [Fact]
     public static void AnAccessibleDocumentTakesNoMore()

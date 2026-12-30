@@ -467,10 +467,15 @@ public sealed partial class PdfPage
         _default = null;
     }
 
+    internal void Closed(PdfGraphics g)
+    {
+        _open.Remove(g);
+        if (ReferenceEquals(g, _default)) _default = null;
+    }
+
     internal void Commit(PdfGraphics? g, PdfContentLayer layer, byte[] content)
     {
-        if (g != null) _open.Remove(g);
-        if (ReferenceEquals(g, _default)) _default = null;
+        if (g != null) Closed(g);
 
         // The content of a page is a stream or a list of streams. Anything else, in a damaged file, is no
         // content: there is nothing in it to keep. It is reported and taken off the page here, when it was not yet.

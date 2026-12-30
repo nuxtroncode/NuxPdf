@@ -80,7 +80,12 @@ public sealed partial class PdfGraphics : IDisposable
         // Content added to a PDF that someone else tagged is not part of its structure; mark it as an
         // artifact so the file stays consistent for assistive technology.
         if (page.DrawnFor is null && page.Document.StampsAreDecoration(page)) { _sb.Append("/Artifact BMC\n"); _foreignArtifact = true; }
+        // A new page keeps an empty drawing, as it always did.
+        if (page.CameWithTheFile) _begun = _sb.ToString();
     }
+
+    // What a surface of a page of a file begins with. Where it is all there is at the end, nothing was drawn, and the page stays as it was.
+    private readonly string? _begun;
 
     /// <summary>
     /// What of the graphics state is not as it is where a page begins, for <see cref="DrawPage(PdfPage, double, double, double, double)"/>
@@ -1398,6 +1403,12 @@ public sealed partial class PdfGraphics : IDisposable
         if (_closed) return;
         using var turn = _page.Document.TakeTurn();
         if (_closed) return;
+        if (_begun is not null && _sb.Equals(_begun))
+        {
+            _closed = true;
+            _page.Closed(this);
+            return;
+        }
         CloseTag();
         while (_artifactDepth > 0) EndMarkedContent();
         while (!_saved.IsEmpty) Restore();
