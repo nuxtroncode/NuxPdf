@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 using NuxPdf.Objects;
 using static NuxPdf.PdfWarningLog;
@@ -458,12 +459,12 @@ internal sealed class PdfParser
         while (true)
         {
             SkipWs();
-            if (Eof) throw new PdfFormatException(Say($"The dictionary that starts at {At(start)}{InObject} has no closing '>>' before the end of the data."));
+            if (Eof) throw new PdfFormatException(Unclosed(start));
             if (_d[Pos] == '>' && Pos + 1 < _d.Length && _d[Pos + 1] == '>') { Pos += 2; return dict; }
             int at = Pos;
             if (_d[Pos] != '/')
             {
-                var noKey = new PdfFormatException(Say($"The dictionary that starts at {At(start)}{InObject} should have a name as its next key at {At(Pos)}, and has {Quoted(((char)_d[Pos]).ToString(), "another character")} there."));
+                var noKey = new PdfFormatException(WithoutAName(start));
                 if (!MayMend) throw noKey;
                 bool delimiter = IsDelim(_d[Pos]);
                 bool value = StartsAValue(out bool number);
@@ -480,9 +481,7 @@ internal sealed class PdfParser
                     string? before = afterName && !(_d[Pos] is (byte)')' or (byte)']' or (byte)'}') ? null : last;
                     if (!SkipToTheNextKey(at) || TextPassedOver(at) is not { } passed) throw noKey;
                     if (before != null) dict.Remove(before);
-                    Mend(Say($"The dictionary that starts at {At(start)}{InObject} has '{passed}' at {At(at)}, where the name of an entry or the end of the dictionary should stand. It was passed over, up to {At(Pos)}") + (before != null
-                        ? Say($", and the entry before it, /{Shown(before)}, was left out, because what was passed over can be the rest of its value. The other entries are read.")
-                        : ". The other entries are read."), at, dict, before,
+                    Mend(HasPassedOver(start, at, passed, before), at, dict, before,
                         // A name whose '/' became a digit or a point, as 0MediaBox: the word after that byte.
                         at + 1 < _d.Length && RegularFrom(at + 1) is { Length: > 0 } word ? word : null);
                 }
@@ -493,14 +492,14 @@ internal sealed class PdfParser
                     {
                         // The end of a reference. What follows it is the next entry, and is read as that.
                         dict.Remove(last);
-                        Mend(Say($"The dictionary that starts at {At(start)}{InObject} has the word 'R' at {At(at)}, where the name of an entry should stand: the end of a reference whose beginning was not read as one. The entry before it, /{Shown(last)}, was left out. The other entries are read."), at, dict, last, BeforeItsNumber(last, false), BeforeItsNumber(last, true));
+                        Mend(HasTheEndOfAReference(start, at, last), at, dict, last, BeforeItsNumber(last, false), BeforeItsNumber(last, true));
                     }
                     else
                     {
                         // A name that lost its '/'. The value after it is that of the entry.
                         ParseObject();
                         if (TextPassedOver(at) is not { } passed) throw noKey;
-                        Mend(Say($"The dictionary that starts at {At(start)}{InObject} has the word '{Shown(word)}' at {At(at)}, where the name of an entry should stand. The entry was left out, with its value: '{passed}', up to {At(Pos)}. The other entries are read."), at, dict, word, word.Length > 1 ? word[1..] : null);
+                        Mend(HasAWordForAName(start, at, word, passed), at, dict, word, word.Length > 1 ? word[1..] : null);
                     }
                 }
                 last = null;
@@ -509,31 +508,66 @@ internal sealed class PdfParser
             Pos++;
             string key = ReadName();
             int valueAt = Pos;
+            string? alsoLost = null, skipped = null;
             try
             {
                 dict[key] = ParseObject();
                 last = key;
             }
-            catch (PdfFormatException e) when (!e.IsRefusal && MayMend)
+            // All that is asked is asked before the exception is caught. A dictionary inside 200 others that caught it
+            // only to throw it again used up the stack: on Windows, each time takes many kilobytes of it.
+            catch (PdfFormatException e) when (!e.IsRefusal && MayMend && CanLeaveOut(dict, last, at, valueAt, out alsoLost, out skipped))
             {
-                Pos = valueAt;
-                SkipWs();
-                // The dictionary ends where the value should stand: an entry too few, and it need not be this one.
-                if (Pos + 1 < _d.Length && _d[Pos] == '>' && _d[Pos + 1] == '>') throw;
-                // What closes a string or an array, where the value should stand: the rest of a value that lost its
-                // beginning, and what was read since then as entries is that value.
-                if (Pos < _d.Length && _d[Pos] is (byte)')' or (byte)']' or (byte)'}') throw;
-                // The word 'R' as a value is the end of a reference, and the entry before it has the beginning: a number.
-                string? before = last != null && dict[last] is PdfNumber && Match("R") ? last : null;
-                Pos = valueAt;
-                if (!SkipToTheNextKey(at) || TextPassedOver(at) is not { } passed) throw;
-                if (before != null) dict.Remove(before);
-                Mend(Say($"The entry /{Shown(key)} of the dictionary that starts at {At(start)}{InObject} has a value that cannot be read: ") + e.Message + Say($" The entry was left out: '{passed}', up to {At(Pos)}.") + (before != null
-                    ? Say($" The entry before it, /{Shown(before)}, was left out too, because its value is the beginning of the reference that 'R' ends. The other entries are read.")
-                    : " The other entries are read."), at, dict, key, before, NameInTwo(key, valueAt + 1 < _d.Length ? RegularFrom(valueAt + 1) : null));
+                if (alsoLost != null) dict.Remove(alsoLost);
+                Mend(HasAValueThatCannotBeRead(start, key, e.Message, skipped!, alsoLost), at, dict, key, alsoLost, NameInTwo(key, valueAt + 1 < _d.Length ? RegularFrom(valueAt + 1) : null));
                 last = null;
             }
         }
+    }
+
+    // The messages of ReadMended. It calls itself for a dictionary inside another, up to 200 deep, and what it takes of
+    // the stack for texts like these would be taken 200 times: some 1,400 kilobytes, as much as many threads have.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private string Unclosed(int start) => Say($"The dictionary that starts at {At(start)}{InObject} has no closing '>>' before the end of the data.");
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private string WithoutAName(int start) => Say($"The dictionary that starts at {At(start)}{InObject} should have a name as its next key at {At(Pos)}, and has {Quoted(((char)_d[Pos]).ToString(), "another character")} there.");
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private string HasPassedOver(int start, int at, string passed, string? before) => Say($"The dictionary that starts at {At(start)}{InObject} has '{passed}' at {At(at)}, where the name of an entry or the end of the dictionary should stand. It was passed over, up to {At(Pos)}") + (before != null
+        ? Say($", and the entry before it, /{Shown(before)}, was left out, because what was passed over can be the rest of its value. The other entries are read.")
+        : ". The other entries are read.");
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private string HasTheEndOfAReference(int start, int at, string last) => Say($"The dictionary that starts at {At(start)}{InObject} has the word 'R' at {At(at)}, where the name of an entry should stand: the end of a reference whose beginning was not read as one. The entry before it, /{Shown(last)}, was left out. The other entries are read.");
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private string HasAWordForAName(int start, int at, string word, string passed) => Say($"The dictionary that starts at {At(start)}{InObject} has the word '{Shown(word)}' at {At(at)}, where the name of an entry should stand. The entry was left out, with its value: '{passed}', up to {At(Pos)}. The other entries are read.");
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private string HasAValueThatCannotBeRead(int start, string key, string why, string passed, string? before) => Say($"The entry /{Shown(key)} of the dictionary that starts at {At(start)}{InObject} has a value that cannot be read: ") + why + Say($" The entry was left out: '{passed}', up to {At(Pos)}.") + (before != null
+        ? Say($" The entry before it, /{Shown(before)}, was left out too, because its value is the beginning of the reference that 'R' ends. The other entries are read.")
+        : " The other entries are read.");
+
+    /// <summary>
+    /// Whether a dictionary is read without the entry that begins at <paramref name="at"/>, whose value could not be read. The position is then
+    /// behind what is passed over, which is given as a message shows it, with the entry before it where that one goes too.
+    /// </summary>
+    private bool CanLeaveOut(PdfDictionary dict, string? last, int at, int valueAt, out string? before, out string? passed)
+    {
+        before = passed = null;
+        Pos = valueAt;
+        SkipWs();
+        // The dictionary ends where the value should stand: an entry too few, and it need not be this one.
+        if (Pos + 1 < _d.Length && _d[Pos] == '>' && _d[Pos + 1] == '>') return false;
+        // What closes a string or an array, where the value should stand: the rest of a value that lost its
+        // beginning, and what was read since then as entries is that value.
+        if (Pos < _d.Length && _d[Pos] is (byte)')' or (byte)']' or (byte)'}') return false;
+        // The word 'R' as a value is the end of a reference, and the entry before it has the beginning: a number.
+        before = last != null && dict[last] is PdfNumber && Match("R") ? last : null;
+        Pos = valueAt;
+        if (SkipToTheNextKey(at)) passed = TextPassedOver(at);
+        return passed != null;
     }
 
     /// <summary>Whether what stands at the position is a value as a sound file has one, or the beginning of one: a number, a word that is a value, or what opens a string, an array or a dictionary.</summary>

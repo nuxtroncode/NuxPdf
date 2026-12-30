@@ -21,6 +21,21 @@ public static class MillionFoldTests
         Assert.Contains("in object 1", message);
     }
 
+    /// <summary>
+    /// Each of the 200 dictionaries that are read says for itself that the value in it cannot be mended. That takes next to nothing of the stack: on
+    /// Windows, where 200 of them each caught the exception and threw it again, the stack of a thread was used up, which ends the process.
+    /// </summary>
+    [Theory, InlineData("<</A", " 1", ">>"), InlineData("<</A", "", ""), InlineData("<</A", " (", "")]
+    public static void ACatalogWithAMillionNestedValuesIsRefusedOnTheStackOfAnOrdinaryThread(string open, string inside, string close)
+    {
+        byte[] file = File($"<</Type/Catalog/Pages 2 0 R/X {Many(open, 1_000_000)}{inside}{Many(close, 1_000_000)}>>", Pages, Page);
+        Exception? thrown = null;
+        var thread = new Thread(() => { try { PdfDocument.Open(file); } catch (Exception e) { thrown = e; } }, 1024 * 1024);
+        thread.Start();
+        thread.Join();
+        Assert.Contains("nested more than 200 deep", Assert.IsType<PdfFormatException>(thrown).Message);
+    }
+
     [Fact]
     public static void APageThatIsListedAMillionTimesIsWarnedOfOnceAndTakesLittleMemory()
     {
