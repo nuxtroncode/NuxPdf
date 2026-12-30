@@ -28,9 +28,10 @@ namespace NuxPdf.Fonts;
 /// of one name with different fingerprints are different fonts, such as two versions of one. A change to a
 /// font that leaves all of these as they were is not seen.
 /// </param>
+/// <param name="Bold">For a font with all weights in one file: the weight of the bold face in it, and <paramref name="Weight"/> is that of the regular one. 0 for a font that has no bold face in its file.</param>
 internal sealed record FontDescription(
     int Index, string Family, string OrdinaryFamily, string Style, string OrdinaryStyle, string FullName,
-    IReadOnlyList<string> FaceNames, int Weight, int Width, bool Italic, ulong Fingerprint)
+    IReadOnlyList<string> FaceNames, int Weight, int Width, bool Italic, ulong Fingerprint, int Bold = 0)
 {
     /// <summary>
     /// True for a face of the four that the font itself lists under the family name: "Noto Sans Bold" is one of
@@ -270,6 +271,8 @@ internal static class FontFileReader
 
         var tables = ReadDirectory(data, directory + 12, U16(header[4..]), ref fingerprint, U32(header), listsSeen);
         if (tables is null) return null;
+        if (cff && !tables.ContainsKey("CFF ") && tables.ContainsKey("CFF2"))
+            throw new PdfNotSupportedException("It holds all weights of the font in one file with PostScript outlines (CFF2), which NuxPdf does not read. Use the font's TrueType file (.ttf), with all weights or with one, or its .otf file for one weight, such as Regular.");
         string[] needed = cff ? ["head", "hhea", "maxp", "hmtx", "cmap", "CFF "] : ["head", "hhea", "maxp", "hmtx", "cmap", "loca", "glyf"];
         foreach (string required in needed)
             if (!tables.ContainsKey(required)) throw new PdfNotSupportedException($"Font is missing the required '{required}' table.");
@@ -322,6 +325,9 @@ internal static class FontFileReader
         if (weight is >= 1 and <= 9) weight *= 100;   // some old fonts count 1 to 9
         if (weight < 1 || weight > 1000) weight = markedBold ? 700 : 400;
         else if (markedBold && weight < 700) weight = 700;
+        // Not where only the names are read: what is in the file is loaded next.
+        int bold = 0;
+        if (checks?.Weights(font) is { } weights) (weight, bold) = weights;
         int width = os2Length >= 8 ? font.Width : 5;
         if (width < 1 || width > 9) width = 5;
 
@@ -369,7 +375,7 @@ internal static class FontFileReader
         if (faceNames.Count == 0) faceNames.Add(fullName);   // a font that has no name but its family's
         // Last, because it reads the most: what is wrong with a file is mostly found before this.
         checks?.Check(font);
-        return new FontDescription(index, family, ordinaryFamily, style, ordinaryStyle, fullName, faceNames, weight, width, italic, fingerprint);
+        return new FontDescription(index, family, ordinaryFamily, style, ordinaryStyle, fullName, faceNames, weight, width, italic, fingerprint, bold);
     }
 
     /// <summary>
@@ -491,6 +497,58 @@ internal static class FontFileReader
                     KerningData.CheckKern(table);
                     return true;
                 });
+        }
+
+        // The fonts of a collection with the same tables have the same weights.
+        private readonly Dictionary<string, (int, int)?> _weights = new();
+        private long _bytesLeftForWeights = 4 * data.Length;
+
+        /// <summary>
+        /// The regular and the bold weight of a font with all weights in one file (0 for no bold), read and checked as when the font is
+        /// loaded (<see cref="FontVariations.Read"/>). Null for any other font, and for one whose weights cannot be read: that one is
+        /// loaded in the weight its outlines are stored in, with a warning in the document.
+        /// </summary>
+        public (int Regular, int Bold)? Weights(FontStructure font)
+        {
+            if (font.Cff || !font.Tables.ContainsKey("fvar")) return null;
+            // The tables that are read whole, and of the largest, gvar, the front.
+            var pieces = FontVariations.Tables.Where(font.Tables.ContainsKey).Select(tag => (Tag: tag, font.Tables[tag].Offset, font.Tables[tag].Length)).ToList();
+            long gvarLength = 0, all = pieces.Sum(piece => piece.Length);
+            var key = new StringBuilder().Append(font.NumGlyphs);
+            if (font.Tables.TryGetValue("gvar", out var gvar)) gvarLength = gvar.Length;
+            foreach (var piece in pieces) key.Append(' ').Append(piece.Tag).Append(piece.Offset).Append('+').Append(piece.Length);
+            key.Append(' ').Append(gvar.Offset).Append('+').Append(gvar.Length);
+            if (_weights.TryGetValue(key.ToString(), out var known)) return known;
+            (int, int)? found = null;
+            try
+            {
+                if (gvarLength >= 20)
+                {
+                    Span<byte> header = stackalloc byte[20];
+                    data.Read(gvar.Offset, header);
+                    pieces.Add(("gvar", gvar.Offset, Math.Min(gvarLength, FontVariations.FrontOfGvar(header))));
+                }
+                // Tables that lie on top of one another are refused when the font is loaded.
+                if (all + gvarLength <= data.Length)
+                {
+                    long read = pieces.Sum(piece => piece.Length);
+                    if ((_bytesLeftForWeights -= read) < 0)
+                        throw new PdfNotSupportedException($"Its fonts lay their tables on top of one another: checking them would read more than four times the {FontTable.Number(data.Length)} bytes of the file.");
+                    var bytes = new byte[read];
+                    var tables = new Dictionary<string, (int Offset, int Length)>();
+                    int at = 0;
+                    foreach (var (tag, offset, length) in pieces)
+                    {
+                        data.Read(offset, bytes.AsSpan(at, (int)length));
+                        tables[tag] = (at, (int)length);
+                        at += (int)length;
+                    }
+                    if (FontVariations.Read(bytes, tables, font.NumGlyphs, bold: false, data.Length, gvarLength) is { } drawn)
+                        found = (Math.Clamp((int)drawn.Weight, 1, 1000), Math.Clamp((int)(drawn.Bold ?? 0), 0, 1000));
+                }
+            }
+            catch (PdfNotSupportedException) { }
+            return _weights[key.ToString()] = found;
         }
 
         private bool Run(string tag, (long Offset, long Length) table, int variant, FontStructure font, TableCheck check)

@@ -45,11 +45,13 @@ internal sealed class TrueTypeFontFace : PdfFontFace
     /// <param name="data">The font file. The face keeps this array, so the caller must not hold on to it.</param>
     /// <param name="faceIndex">Which font of a collection to load.</param>
     /// <param name="borrowed">Characters the file lacks, each with an outline of another font as a TrueType font has one. The file has a width for each of its glyphs then, and all characters have one width.</param>
+    /// <param name="bold">For a font with all weights in one file: its bold one, and not its regular one.</param>
     /// <exception cref="PdfNotSupportedException">The file is not a font that can be used. The message is the reason.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The file has no font of that index: a collection has the indexes from 0 on, a file of one font the index 0 only.</exception>
-    public TrueTypeFontFace(byte[] data, int faceIndex = 0, IReadOnlyList<(int Character, byte[] Glyph)>? borrowed = null)
+    public TrueTypeFontFace(byte[] data, int faceIndex = 0, IReadOnlyList<(int Character, byte[] Glyph)>? borrowed = null, bool bold = false)
     {
         _data = data;
+        _faceIndex = faceIndex;
         _borrowed = borrowed ?? [];
         // The structure of the file is read by the code that reads it when a font is registered in a
         // PdfFontCollection, so that the two refuse the same files.
@@ -91,7 +93,27 @@ internal sealed class TrueTypeFontFace : PdfFontFace
 
         var names = _tables.ContainsKey("name") ? FontFileReader.ReadNames(bytes, font.Tables["name"], ref fingerprint) : new FontFileReader.Names();
         // A PostScript name goes into the PDF as a name, so only the characters that can stand in one are kept.
-        string postScript = new((names.Best(6) ?? "").Where(c => c > 32 && c < 127 && "()<>[]{}/%".IndexOf(c) < 0).ToArray());
+        string postScript = AsPdfName(names.Best(6));
+        // What cannot be read of the weights leaves the outlines as they are stored, and the document says so.
+        try
+        {
+            if (FontVariations.Read(data, _tables, _numGlyphs, bold, data.Length) is { } drawn)
+            {
+                (_weight, _hasBold) = (drawn.Variations, drawn.Bold is not null);
+                if (AsPdfName(drawn.PostScriptName) is { Length: > 0 } named) postScript = named;
+                // The two weights are two fonts in a document, and need two names.
+                else if (_weight is not null) postScript += string.Create(System.Globalization.CultureInfo.InvariantCulture, $"-wght{drawn.Weight:0}");
+            }
+        }
+        catch (PdfNotSupportedException e) { _weightProblem = e.Message; }
+        if (_weight is not null)
+        {
+            // MVAR has changes for the typographic heights of OS/2 only. They hold for those of hhea where the two are the same.
+            if (_tables.TryGetValue("OS/2", out var typo) && typo.Length >= 74 && (S16(typo.Offset + 68), S16(typo.Offset + 70), S16(typo.Offset + 72)) == (_ascender, _descender, _lineGap))
+                (_ascender, _descender, _lineGap) = ((short)(_ascender + _weight.Metric("hasc")), (short)(_descender + _weight.Metric("hdsc")), (short)(_lineGap + _weight.Metric("hlgp")));
+            _capHeight += _weight.Metric("cpht");
+            _widths = new int[_numGlyphs];
+        }
         _psName = postScript.Length > 0 ? postScript : "EmbeddedFont";
         _familyName = names.Best(16) ?? names.Best(1) ?? _psName;
 
@@ -105,9 +127,37 @@ internal sealed class TrueTypeFontFace : PdfFontFace
             _colored = _tables.ContainsKey("COLR") || _tables.ContainsKey("SVG ") || _tables.ContainsKey("sbix") || _tables.ContainsKey("CBDT");
         }
         else _charset = CidCharset.Read(bytes, font.Tables["CFF "], _numGlyphs);
-        _kerning = new KerningData(_data, _tables.TryGetValue("GPOS", out var gpos) ? gpos : null, _tables.TryGetValue("kern", out var kern) ? kern : null);
+        _kerning = new KerningData(_data, _tables.TryGetValue("GPOS", out var gpos) ? gpos : null, _tables.TryGetValue("kern", out var kern) ? kern : null, _weight);
         _hasAscii = true;
         for (int c = ' '; c < 0x7F && _hasAscii; c++) _hasAscii = GlyphFor(c) != 0;
+    }
+
+    private static string AsPdfName(string? name) => new((name ?? "").Where(c => c > 32 && c < 127 && "()<>[]{}/%".IndexOf(c) < 0).ToArray());
+
+    private readonly int _faceIndex;
+    // For a font with all weights in one file: what the weight it is drawn in changes; null where that is the one its outlines are stored in.
+    private readonly FontVariations? _weight;
+    private readonly bool _hasBold;
+    private readonly string? _weightProblem;
+    // The width of each glyph at the weight plus one, once it was asked for; 0 before.
+    private readonly int[]? _widths;
+    // The box of each glyph that was asked for at the weight: what that may cost is counted for the whole face.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<int, (int XMin, int YMin, int XMax, int YMax)> _boxes = new();
+    private PdfFontFace? _bold;
+
+    internal override bool HasBoldInFile => _hasBold;
+    internal override string? WeightProblem => _weightProblem;
+
+    internal override PdfFontFace BoldInFile
+    {
+        get
+        {
+            if (!_hasBold) return this;
+            if (Loaded is TrueTypeFontFace loaded && !ReferenceEquals(loaded, this)) return loaded.BoldInFile.WithKerning(Kerning);
+            if (Volatile.Read(ref _bold) is { } made) return made;
+            var mine = new TrueTypeFontFace(_data, _faceIndex, bold: true);
+            return Interlocked.CompareExchange(ref _bold, mine, null) ?? mine;
+        }
     }
 
     // Whether the font has a glyph for every printable ASCII character: a text of those alone lacks none.
@@ -168,6 +218,13 @@ internal sealed class TrueTypeFontFace : PdfFontFace
     {
         if (gid >= _numGlyphs && _borrowed.Count > 0) gid = _cmap.GlyphOf('0');
         int hmtx = _tables["hmtx"].Offset;
+        if (_widths is not null)
+        {
+            if ((uint)gid >= (uint)_widths.Length) return 0;
+            int known = Volatile.Read(ref _widths[gid]);
+            if (known == 0) Volatile.Write(ref _widths[gid], known = 1 + Math.Clamp(U16(hmtx + Math.Min(gid, _numHMetrics - 1) * 4) + _weight!.Wider(gid, Program), 0, 0xFFFF));
+            return known - 1;
+        }
         return U16(hmtx + Math.Min(gid, _numHMetrics - 1) * 4);
     }
 
@@ -193,8 +250,18 @@ internal sealed class TrueTypeFontFace : PdfFontFace
         int gid = GlyphFor(mark);
         if (gid == 0 || mark is 0x315 or 0x31A or 0x31B or 0x358 or (>= 0x35C and <= 0x362) or 0x1DCD or 0x1DFC or (>= 0xFE20 and <= 0xFE2F)) return false;
         if (_cff) return GlyphAdvanceUnits(gid) > 0;
+        return BoxOf(gid) is { } box && box.XMin + box.XMax > -0.3 * _unitsPerEm;
+    }
+
+    /// <summary>What a glyph lies in, or null where it has no outline or one in CFF, which is not read.</summary>
+    private (int XMin, int YMin, int XMax, int YMax)? BoxOf(int gid)
+    {
+        if (_cff) return null;
         var (offset, length) = GlyphLocation(gid);
-        return length >= 10 && S16(offset + 2) + S16(offset + 6) > -0.3 * _unitsPerEm;
+        if (length < 10) return null;
+        return _weight is null ? Stored() : _boxes.GetOrAdd(gid, _ => _weight.Box(gid, Program) ?? Stored());
+
+        (int, int, int, int) Stored() => (S16(offset + 2), S16(offset + 4), S16(offset + 6), S16(offset + 8));
     }
 
     public override double GetAdvance(int codePoint) => codePoint < 32 ? 0 : (double)GlyphAdvanceUnits(GlyphFor(codePoint)) / _unitsPerEm;
@@ -211,7 +278,13 @@ internal sealed class TrueTypeFontFace : PdfFontFace
     private FontProgram Program => _borrowed.Count == 0 ? new(_data, _tables, _numGlyphs, _longGlyphIndex)
         : new(_data, _tables, _numGlyphs, _longGlyphIndex, [.. _borrowed.Select(one => one.Glyph)], GlyphAdvanceUnits(_numGlyphs));
 
-    internal byte[] BuildSubset(IEnumerable<int> usedGlyphs) => Program.Subset(usedGlyphs);
+    /// <summary>A font program with these glyphs, the box all of them lie in, and how many stayed in the weight they are stored in though another is drawn.</summary>
+    internal (byte[] Program, (int XMin, int YMin, int XMax, int YMax) Box, int Left) BuildSubset(IEnumerable<int> usedGlyphs, byte[]? cmap = null)
+    {
+        var run = _weight is null ? null : new FontVariations.Run(_weight);
+        byte[] program = Program.Subset(usedGlyphs, cmap, run, GlyphAdvanceUnits, out var box);
+        return (program, box, run?.Left ?? 0);
+    }
 
     /// <summary>
     /// Whether the font can be embedded so that people type in it. Not one with outlines in CFF, which has no such form here, nor one of symbols. Nor one that says that it
@@ -225,7 +298,8 @@ internal sealed class TrueTypeFontFace : PdfFontFace
     /// The font as a simple one with every character of Windows-1252 it has, for the default appearance of form fields: a viewer draws in it what
     /// people type. It is not named as a subset, as viewers take another font for one that is.
     /// </summary>
-    internal PdfDictionary ForTyping()
+    /// <param name="left">How many glyphs stayed in the weight they are stored in though another is drawn.</param>
+    internal PdfDictionary ForTyping(out int left)
     {
         var glyphs = new SortedDictionary<int, int>(); // the glyph of each character
         var widths = new PdfArray();
@@ -235,7 +309,7 @@ internal sealed class TrueTypeFontFace : PdfFontFace
             if (gid > 0) glyphs[c] = gid;
             widths.Add(new PdfNumber(gid > 0 ? WidthInFile(gid) : 0));
         }
-        byte[] program = Program.Subset(glyphs.Values, CharacterMapOf(glyphs));
+        (byte[] program, var box, left) = BuildSubset(glyphs.Values, CharacterMapOf(glyphs));
         var file = PdfStream.Create(program);
         file.Dictionary.Set("Length1", (long)program.Length);
         var font = new PdfDictionary();
@@ -247,19 +321,19 @@ internal sealed class TrueTypeFontFace : PdfFontFace
         font.Set("LastChar", 255L);
         font["Widths"] = widths;
         // Not symbolic (32): its codes are those of the encoding.
-        font["FontDescriptor"] = new PdfRef(Descriptor(_psName, 32, "FontFile2", new PdfRef(file)));
+        font["FontDescriptor"] = new PdfRef(Descriptor(_psName, 32, "FontFile2", new PdfRef(file), box));
         return font;
     }
 
     /// <summary>What a PDF says of the font as a whole. <paramref name="flags"/> are those that are set beside the ones for a fixed width and for italics.</summary>
-    private PdfDictionary Descriptor(string name, long flags, string key, PdfRef file)
+    private PdfDictionary Descriptor(string name, long flags, string key, PdfRef file, (int XMin, int YMin, int XMax, int YMax) box)
     {
         double k = 1000.0 / _unitsPerEm;
         var desc = new PdfDictionary();
         desc.Set("Type", "FontDescriptor");
         desc.Set("FontName", name);
         desc.Set("Flags", flags | (_fixedPitch ? 1L : 0) | (_italicAngle != 0 ? 64L : 0));
-        desc["FontBBox"] = new PdfArray(_xMin * k, _yMin * k, _xMax * k, _yMax * k);
+        desc["FontBBox"] = new PdfArray(box.XMin * k, box.YMin * k, box.XMax * k, box.YMax * k);
         desc.Set("ItalicAngle", _italicAngle);
         desc.Set("Ascent", _ascender * k);
         desc.Set("Descent", _descender * k);
@@ -406,6 +480,16 @@ internal sealed class TrueTypeFontFace : PdfFontFace
             }
         }
 
+        public override int LeftAsStored
+        {
+            get
+            {
+                if (_f._weight is null || _used.Count == 0 && !ForTyping) return 0;
+                FinishWhenAsked();
+                return _objects!.Left;
+            }
+        }
+
         public override void Encode(string text, StringBuilder sb, bool kerning)
         {
             // Kerned text needs a TJ array of strings and adjustments; plain text a single Tj string.
@@ -460,7 +544,7 @@ internal sealed class TrueTypeFontFace : PdfFontFace
         private sealed class Objects
         {
             // Documents with one thread each can have the same objects, as they imported from the same source.
-            private readonly Lazy<(PdfDictionary Font, ulong? Print)> _made;
+            private readonly Lazy<(PdfDictionary Font, ulong? Print, int Left)> _made;
 
             public Objects(Binding of)
             {
@@ -468,8 +552,8 @@ internal sealed class TrueTypeFontFace : PdfFontFace
                 (Version, Used) = (of.Version, used);
                 _made = new(() =>
                 {
-                    var font = Make(face, forTyping ? WithLetters(face, used) : used);
-                    return (font, PdfDocument.PrintOf(font));
+                    var font = Make(face, forTyping ? WithLetters(face, used) : used, out int left);
+                    return (font, PdfDocument.PrintOf(font), left);
                 });
             }
 
@@ -477,6 +561,7 @@ internal sealed class TrueTypeFontFace : PdfFontFace
             public readonly SortedDictionary<int, (int Glyph, string Text)> Used;
 
             public ulong? Print => _made.Value.Print;
+            public int Left => _made.Value.Left;
 
             public PdfObject Copy() => Of(_made.Value.Font);
 
@@ -498,12 +583,14 @@ internal sealed class TrueTypeFontFace : PdfFontFace
             }
         }
 
-        private static PdfDictionary Make(TrueTypeFontFace _f, SortedDictionary<int, (int Glyph, string Text)> used)
+        private static PdfDictionary Make(TrueTypeFontFace _f, SortedDictionary<int, (int Glyph, string Text)> used, out int left)
         {
             double k = 1000.0 / _f._unitsPerEm;
             string baseFont = TagOf(used.Keys) + "+" + _f._psName;
 
             PdfStream fontFile;
+            var box = ((int)_f._xMin, (int)_f._yMin, (int)_f._xMax, (int)_f._yMax);
+            left = 0;
             if (_f._cff)
             {
                 // CFF outlines are embedded whole (no subsetting yet).
@@ -526,12 +613,12 @@ internal sealed class TrueTypeFontFace : PdfFontFace
             }
             else
             {
-                var subset = _f.BuildSubset(used.Values.Select(one => one.Glyph));
+                (var subset, box, left) = _f.BuildSubset(used.Values.Select(one => one.Glyph));
                 fontFile = PdfStream.Create(subset);
                 fontFile.Dictionary.Set("Length1", (long)subset.Length);
             }
 
-            var desc = _f.Descriptor(baseFont, 4, _f._cff ? "FontFile3" : "FontFile2", new PdfRef(fontFile));
+            var desc = _f.Descriptor(baseFont, 4, _f._cff ? "FontFile3" : "FontFile2", new PdfRef(fontFile), box);
 
             var widths = new PdfArray();
             foreach (var (code, (glyph, _)) in used)

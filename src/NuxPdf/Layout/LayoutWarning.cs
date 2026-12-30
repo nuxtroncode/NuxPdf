@@ -168,6 +168,12 @@ public enum LayoutWarningKind
     /// <see cref="LayoutWarning.Source"/> is the <see cref="QrCodeBlock"/>, the <see cref="DataMatrixBlock"/> or the <see cref="BarcodeBlock"/>.
     /// </summary>
     Gs1ContentAsText = 21,
+    /// <summary>
+    /// A font with all weights in one file (a variable font) is drawn in the weight its outlines are stored in, often the thinnest: the whole font, because what the file has for
+    /// its weights cannot be read, or single characters of it, which is found when the document is saved, by the Save methods and <see cref="Document.ToArray"/> of <see cref="Document"/>.
+    /// The message names the font and says what was found and what to use instead. Given once for a font, on the first page it is on.
+    /// </summary>
+    FontWeightNotDrawn = 22,
 }
 
 /// <summary>
@@ -218,7 +224,7 @@ public sealed class LayoutWarning : IEquatable<LayoutWarning>
     /// <see cref="LayoutWarningKind.ImageIncomplete"/> the <see cref="ImageBlock"/>, for
     /// <see cref="LayoutWarningKind.MarkdownLeftOut"/> the <see cref="BlockContainer"/> that the text was added to, for
     /// <see cref="LayoutWarningKind.FootnoteOnLaterPage"/> the <see cref="Paragraph"/> with the mark. For
-    /// <see cref="LayoutWarningKind.MissingCharacter"/>, <see cref="LayoutWarningKind.RightToLeftText"/> and
+    /// <see cref="LayoutWarningKind.MissingCharacter"/>, <see cref="LayoutWarningKind.RightToLeftText"/>, <see cref="LayoutWarningKind.FontWeightNotDrawn"/> and
     /// <see cref="LayoutWarningKind.MissingBookmark"/> it is null.
     /// </summary>
     public object? Source { get; }

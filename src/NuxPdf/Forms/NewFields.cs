@@ -270,7 +270,17 @@ internal sealed class NewFields(PdfDocument doc)
         var face = style.ToFont().Face.Loaded;
         if (face is not (Fonts.StandardFontFace or Fonts.TrueTypeFontFace { CanBeTypedIn: true })) face = PdfFontFamily.Arimo.Get(style.Bold, style.Italic).Loaded;
         if (!_fonts.TryGetValue(face, out var known))
-            _fonts[face] = known = (new string(face.Name.Where(char.IsAsciiLetterOrDigit).ToArray()), face is Fonts.TrueTypeFontFace own ? new PdfRef(own.ForTyping()) : doc.BindFace(face).Ref);
+        {
+            PdfRef font;
+            if (face is Fonts.TrueTypeFontFace own)
+            {
+                font = new PdfRef(own.ForTyping(out int left));
+                doc.CheckWeight(own);
+                doc.LeftForTyping(own, left);
+            }
+            else font = doc.BindFace(face).Ref;
+            _fonts[face] = known = (new string(face.Name.Where(char.IsAsciiLetterOrDigit).ToArray()), font);
+        }
         return (face, known.Name, known.Font);
     }
 

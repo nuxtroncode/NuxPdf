@@ -140,8 +140,8 @@ Getting started in place of the page of that name here.
   `tools/PackageCheck/Program.cs`. The tests fail until all three are done.
 - **`docs/guide/ai-assistants.md` is the page an assistant reads first**, and all of it, so it
   stays under 300 lines. Each row of its "Mistakes to avoid" says what NuxPdf does, and is written
-  twice: on the page, and in the `[Row]` of the test in `GuideMistakeTests` that shows it. The
-  tests fail when the two differ, so change the test with the row. `docs/package/AGENTS.md` is
+  twice: on the page, and in the `[Row]` of the test in `GuideMistakeTests` that shows it (in the
+  file `GuideInPackageTests.cs`). The tests fail when the two differ, so change the test with the row. `docs/package/AGENTS.md` is
   packed at the root of the package and only says where the guide is. It is not at the root of
   this repository, where it would be read as instructions for working on NuxPdf itself.
 - **`docs/package/skills/nuxpdf/SKILL.md` is the skill in the package,** which a developer copies into a project. A

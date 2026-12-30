@@ -117,7 +117,8 @@ Turkish, Ukrainian, Vietnamese, Welsh and Zulu.
 Text in them can be searched and copied. There is nothing to set up. Cousine, the monospaced font, has six money signs
 from Arimo: ₹, ₽, ₺, ₸, ₼ and ₾. [Fonts](https://www.nuxpdf.com/docs/fonts#languages) says more.
 
-- **With a font file of your own:** Chinese, Japanese, Korean, Armenian, Georgian and Amharic.
+- **With a font file of your own:** Chinese, Japanese, Korean, Armenian, Georgian and Amharic. One `.ttf` file that holds all weights
+  gives regular and bold.
 - **Not yet:** Hebrew, Arabic, Persian and Urdu read backwards. Hindi, Bengali and Tamil come out with letters in the wrong place.
   In Thai, tone marks run into vowels, and lines break inside words.
 

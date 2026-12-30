@@ -368,6 +368,13 @@ public enum PdfWarningKind
     /// document has a <see cref="Layout.LayoutWarningKind.Gs1ContentAsText"/> warning there instead. It is no damage of a file, so a document opened with <see cref="PdfOpenOptions.Strict"/> lists it too.
     /// </summary>
     Gs1ContentAsText,
+    /// <summary>
+    /// A font with all weights in one file (a variable font) is drawn in the weight its outlines are stored in, often the thinnest: the whole font, because what the file has for
+    /// its weights cannot be read, or single characters of it. The message names the font and says what was found and what to use instead. Listed once for a font: when it is first used, or, for
+    /// single characters, when the document is saved. Such a font that can be read gives no warning: normal text has its regular weight, and bold text its bold one. It is no damage of a
+    /// PDF file, so a document opened with <see cref="PdfOpenOptions.Strict"/> lists it too.
+    /// </summary>
+    FontWeightNotDrawn,
 }
 
 /// <summary>

@@ -23,6 +23,8 @@ internal readonly ref struct FontTable
     public string Tag { get; }
     public int Length => _bytes.Length;
 
+    public byte U8(long at) => Bytes(at, 1)[0];
+    public sbyte S8(long at) => (sbyte)Bytes(at, 1)[0];
     public ushort U16(long at) => BinaryPrimitives.ReadUInt16BigEndian(Bytes(at, 2));
     public short S16(long at) => BinaryPrimitives.ReadInt16BigEndian(Bytes(at, 2));
     public uint U32(long at) => BinaryPrimitives.ReadUInt32BigEndian(Bytes(at, 4));

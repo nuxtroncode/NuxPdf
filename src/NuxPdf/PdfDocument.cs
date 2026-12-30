@@ -1767,6 +1767,7 @@ public sealed partial class PdfDocument : IDisposable
     internal (FontBinding Binding, string Name) BindFont(PdfPage page, PdfFontFace face)
     {
         var b = BindFace(face);
+        b.FirstOn ??= page;
         return (b, Register(page, "Font", "UbF", b.Ref));
     }
 
@@ -1799,6 +1800,7 @@ public sealed partial class PdfDocument : IDisposable
         {
             _fonts[loaded] = b = loaded.Bind(this);
             _bindingOf[b.Ref] = (loaded, b);
+            CheckWeight(loaded);
         }
         return b;
     }
@@ -2052,6 +2054,7 @@ public sealed partial class PdfDocument : IDisposable
             var fewerLetters = FontsWithFewerLetters();
             var (smaller, notRead) = MakeImagesSmaller();
             foreach (var (_, _, message) in notRead) _log.Note(PdfWarningKind.ImageIncomplete, message);
+            ListGlyphsLeftAsStored();
             if (Reproducible)
             {
                 // Made from the file as it is written without an identifier. Nothing is encrypted: that was refused.

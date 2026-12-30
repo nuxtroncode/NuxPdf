@@ -47,6 +47,7 @@ public static class WarningIsRepairTests
         [PdfWarningKind.SignatureBroken] = Answer.Note,
         [PdfWarningKind.ImageIncomplete] = Answer.Note,
         [PdfWarningKind.Gs1ContentAsText] = Answer.Note,
+        [PdfWarningKind.FontWeightNotDrawn] = Answer.Note,
     };
 
     private const string Pages = "<</Type /Pages /Kids [3 0 R] /Count 1>>";
@@ -111,6 +112,7 @@ public static class WarningIsRepairTests
         [PdfWarningKind.AnnotationsNotDrawn] = () => { var doc = new PdfDocument(); doc.AddPage().Graphics.DrawPage(Form("/FT /Tx /V (filled in)").Pages[0], 0, 0, 100); return doc; },
         [PdfWarningKind.ChartIncomplete] = () => { var doc = new PdfDocument(); doc.AddPage().Graphics.DrawChart(NuxPdf.Layout.Chart.Pie(null, new[] { -1, 2 }, i => i, i => i), 0, 0, 200, 200); return doc; },
         [PdfWarningKind.Gs1ContentAsText] = () => { var doc = new PdfDocument(); doc.AddPage().Graphics.DrawQrCode("(10)A1234(21)5", 0, 0, 90); return doc; },
+        [PdfWarningKind.FontWeightNotDrawn] = () => { var doc = new PdfDocument(); doc.AddPage().Graphics.DrawString("AV", new PdfFont(PdfFontFace.FromBytes(VariableFont.With("gvar", _ => null)), 10), PdfColor.Black, 10, 10); return doc; },
         [PdfWarningKind.ImageIncomplete] = () =>
         {
             var doc = new PdfDocument { MaxImageResolution = 72 };
