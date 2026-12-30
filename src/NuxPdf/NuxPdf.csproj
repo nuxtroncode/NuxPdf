@@ -39,6 +39,8 @@
     <EmbeddedResource Include="../../THIRD-PARTY-NOTICES.md" LogicalName="THIRD-PARTY-NOTICES.md" />
     <!-- For page.ReadText(), made by tools/gen_reading_tables.py. -->
     <EmbeddedResource Include="Reading/Tables/*.bin" LogicalName="NuxPdf.Reading.%(Filename)%(Extension)" />
+    <!-- For passwords with other characters than those of ASCII, made by tools/gen_password_tables.py. -->
+    <EmbeddedResource Include="Security/Tables/*.bin" LogicalName="NuxPdf.Security.%(Filename)%(Extension)" />
     <!-- The built-in font files. Packed as a dependency, so installing NuxPdf brings them. -->
     <ProjectReference Include="../NuxPdf.Fonts/NuxPdf.Fonts.csproj" />
   </ItemGroup>

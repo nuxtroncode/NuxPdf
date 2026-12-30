@@ -35,8 +35,18 @@ pdf.Save("protected.pdf");
   permissions still apply.
 - The owner password gives full access. It is required. Choose one that differs from the user
   password.
-- A password can be 127 bytes long in UTF-8: 127 English letters, fewer where it has other characters. `Encrypt`
-  throws `ArgumentException` for a longer one. A file that another program protected with a longer password and its
+- Some characters can be typed in more than one way: an é is one character on one keyboard, and an e and an accent on
+  another. The PDF standard has one spelling for them (SASLprep, RFC 4013), and `Encrypt` protects the file with that one: é
+  as one character, `IV` for the sign `Ⅳ`, an ordinary space for one that does not break. NuxPdf and other programs that
+  follow the standard then open the file with either way of typing. Some programs take a password only as it is typed:
+  there, type it in the spelling of the standard. English letters, digits and signs are never changed.
+- A password that the standard has no spelling for is used as it was typed, and opens the file as it was typed: one with a
+  tab or another control character, one with a character for private use, one that mixes Hebrew or Arabic with
+  letters that run from left to right. Some programs cannot open such a file at all, so choose another password if you can.
+- A file that a program protected with a password as it was typed, as NuxPdf did up to Preview 8, still opens with it: `Open` tries
+  the spelling of the standard and then what you passed. All of this is about AES-256.
+- A password can be 127 bytes long in UTF-8, in the spelling of the standard: 127 English letters, fewer where it has other
+  characters. `Encrypt` throws `ArgumentException` for a longer one. A file that another program protected with a longer password and its
   first 127 bytes opens with the whole password and with those bytes alone.
 - Permissions, joined with `|`, are a request to the viewer: a viewer that follows the PDF standard honours
   them, but they do not stop a program that does not. `All` is all of these, and `None` leaves reading on screen:

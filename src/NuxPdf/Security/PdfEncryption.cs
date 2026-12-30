@@ -194,6 +194,9 @@ public sealed class PdfSecurity
     /// </summary>
     /// <remarks>
     /// <para>A document that was opened without its owner password is not saved after this call: its protection cannot be replaced.</para>
+    /// <para>Characters that can be typed in several ways, such as an é that is one character or two, are put into the one spelling
+    /// that the PDF standard asks for (SASLprep, RFC 4013), so that the file opens with each of them. A password that has no such
+    /// spelling, as with a control character in it, is used as it is.</para>
     /// <para>In a browser (Blazor WebAssembly) saving throws <see cref="PdfNotSupportedException"/> after this call: .NET has no AES there. Protect the document on a server.</para>
     /// </remarks>
     /// <param name="userPassword">The password that opens the file; empty, or null, lets anyone open it. At most 127 bytes
@@ -226,7 +229,7 @@ public sealed class PdfSecurity
 
     private static void RefuseTooLong(string password, string parameter)
     {
-        int length = Encoding.UTF8.GetByteCount(password);
+        int length = Encoding.UTF8.GetByteCount(Crypto.Spelled(password));
         if (length > Crypto.LongestPassword)
             throw new ArgumentException(string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"The password is {length} bytes long in UTF-8, and a PDF takes {Crypto.LongestPassword} at most: what comes after them would protect nothing. An English letter is 1 byte, other characters are 2 to 4."), parameter);
@@ -481,10 +484,29 @@ internal static class Crypto
     public const int LongestPassword = 127;
 
     /// <summary>
-    /// The bytes of a password that count with AES-256. One that is too long is refused for a new file, and cut
-    /// here for a file that is there: its maker may have cut it so, as the first preview of NuxPdf did.
+    /// The password as AES-256 asks for it (<see cref="SaslPrep"/>). One that has no such spelling counts as it was typed, as
+    /// other programs take it.
     /// </summary>
-    public static byte[] ModernPassword(string password)
+    public static string Spelled(string password) => Ascii.IsValid(password) ? password : SaslPrep.Prepared(password) ?? password;
+
+    /// <summary>
+    /// The bytes of a password that count with AES-256. One that is too long is refused for a new file, and cut
+    /// here for a file that is there: its maker may have cut it so, as the first preview of NuxPdf did. It is cut after
+    /// 127 bytes, within a letter too, as other programs do.
+    /// </summary>
+    public static byte[] ModernPassword(string password) => Cut(Spelled(password));
+
+    /// <summary>
+    /// The passwords to try on a file that is there: as it is spelled by the rules, and then as it was typed, which is what
+    /// programs that do not spell it, and NuxPdf up to Preview 8, protected the file with.
+    /// </summary>
+    public static byte[][] ModernPasswords(string password)
+    {
+        byte[] spelled = ModernPassword(password), typed = Cut(password);
+        return spelled.AsSpan().SequenceEqual(typed) ? [typed] : [spelled, typed];
+    }
+
+    private static byte[] Cut(string password)
     {
         var bytes = Encoding.UTF8.GetBytes(password);
         return bytes.Length > LongestPassword ? bytes[..LongestPassword] : bytes;
@@ -648,18 +670,19 @@ internal sealed class Decryptor
 
         if (r >= 5)
         {
-            var pw = Crypto.ModernPassword(password);
             var oe = (enc.Get("OE") as PdfString)?.Bytes;
             var ue = (enc.Get("UE") as PdfString)?.Bytes;
             if (o.Length < 48 || u.Length < 48 || oe is null || ue is null || oe.Length < 32 || ue.Length < 32) throw new PdfFormatException("The file is encrypted with AES-256, but its encryption dictionary is damaged: the entries that the passwords are checked against (/O, /U, /OE and /UE) are missing or too short. The file cannot be decrypted.");
             var u48 = u[..48];
-            if (Crypto.Hash(r, pw, o[32..40], u48).AsSpan().SequenceEqual(o.AsSpan(0, 32)))
+            // Every spelling as the owner password first, which gives more.
+            var passwords = Crypto.ModernPasswords(password);
+            if (Array.Find(passwords, pw => Crypto.Hash(r, pw, o[32..40], u48).AsSpan().SequenceEqual(o.AsSpan(0, 32))) is { } owner)
             {
-                _key = Crypto.AesCbc(Crypto.Hash(r, pw, o[40..48], u48), new byte[16], oe.AsSpan(0, 32), false, PaddingMode.None);
+                _key = Crypto.AesCbc(Crypto.Hash(r, owner, o[40..48], u48), new byte[16], oe.AsSpan(0, 32), false, PaddingMode.None);
                 OwnerAccess = true;
             }
-            else if (Crypto.Hash(r, pw, u[32..40], null).AsSpan().SequenceEqual(u.AsSpan(0, 32)))
-                _key = Crypto.AesCbc(Crypto.Hash(r, pw, u[40..48], null), new byte[16], ue.AsSpan(0, 32), false, PaddingMode.None);
+            else if (Array.Find(passwords, pw => Crypto.Hash(r, pw, u[32..40], null).AsSpan().SequenceEqual(u.AsSpan(0, 32))) is { } user)
+                _key = Crypto.AesCbc(Crypto.Hash(r, user, u[40..48], null), new byte[16], ue.AsSpan(0, 32), false, PaddingMode.None);
             else throw WrongPassword(password);
 
             // /Perms holds the permissions once more, encrypted with the key of the file (ISO 32000-2, 7.6.4.4.12).
