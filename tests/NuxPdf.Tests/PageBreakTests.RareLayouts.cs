@@ -80,4 +80,38 @@ public static partial class PageBreakTests
         }
         True(beneath > 0, "headings that went to the page after the space");
     }
+
+    /// <summary>
+    /// The first row of a table is kept with the next, nearly fills a page and holds a footnote. Beneath a heading it is divided, as a row that is not
+    /// kept is. The heading is on the page where the row starts, wherever it stands on the page.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public static void AKeptRowThatDoesNotFitBeneathItsHeadingIsDividedThere(bool keep)
+    {
+        int divided = 0;
+        foreach (int above in new[] { 0, 20, 28, 34 })
+            for (int lines = 28; lines <= 36; lines++)
+            {
+                var doc = Doc(out var s, height: 552, width: 595);
+                if (above > 0) s.AddParagraph(Lines("A", above));
+                s.AddHeading("H001");
+                var t = s.AddTable();
+                t.AddColumn();
+                t.AddColumn();
+                t.AddHeaderRow("R001", "R002");
+                var row = t.AddRow(Lines("B", lines));
+                row.KeepWithNext = keep;
+                row.AddCell("C001").Blocks.OfType<Paragraph>().Single().AddFootnote("n001");
+                t.AddRow("D001", Lines("D", 4));
+                var pages = Pages(doc);
+                string where = Where(pages, "A", "H", "R", "B", "C", "n", "D");
+                string with = where.Split(" | ").Single(page => page.Contains('H'));
+                True(with.Contains('B') && with.Contains('C') && (keep || with.Contains("n1")), $"{above} lines above, {lines} in the row: {where}");
+                Equal(lines, pages.Sum(page => page.Texts.Count(text => text.Shown.StartsWith('B'))));
+                if (where.Split(" | ").Count(page => page.Contains('B')) > 1) divided++;
+            }
+        True(divided > 0, "rows that were divided");
+    }
 }

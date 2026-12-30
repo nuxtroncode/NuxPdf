@@ -1209,8 +1209,8 @@ public sealed class Document
                 // So is a row of a table inside a cell that is taller than the room of an empty page. Where the margins
                 // leave no room nothing is divided, and rows joined by a cell stay as they are.
                 MarkTall(fragments, divided: bottom - top > 0.01);
-                if (dividedBeneath?.Contains(b) == true) DivideFirstRow(fragments);
                 if (blocks[b] is Table) MarkKept(fragments, inCell: false, most, keptAbove?.GetValueOrDefault(b) ?? 0);
+                if (dividedBeneath?.Contains(b) == true) DivideFirstRow(fragments);
                 if (keep) ahead[b] = (pages.Count, fragments);
                 return fragments;
             }
@@ -1228,12 +1228,25 @@ public sealed class Document
                 dividedBeneath?.RemoveWhere(n => n >= b);
             }
 
+            // The first row beneath the header rows, or, where that is not kept with the next, what the start of the pieces ends with.
+            static RowFragment? FirstRow(List<Fragment> fragments)
+            {
+                if (fragments[Math.Max(0, fragments.FindIndex(static f => f.RepeatOnNewPage != null))] is RowFragment { AskedToKeep: true } asked) return asked;
+                Fragment.LeadingKeepHeight(fragments, 0, out var end);
+                return end as RowFragment;
+            }
+
             // Lets the first row beneath the header rows be divided between pages though it fits on one. False where it is divided anyway, or cannot be.
+            // It is then kept with no other row, as a row that is taller than a page is not.
             bool DivideFirstRow(List<Fragment> fragments)
             {
-                if (bottom - top <= 0.01 || (Fragment.LeadingKeepHeight(fragments, 0, out var end), end) is not (_, RowFragment { CanSplit: true, SplitEagerly: false } row)) return false;
+                if (bottom - top <= 0.01 || FirstRow(fragments) is not { CanSplit: true, SplitEagerly: false } row) return false;
                 row.SplitEagerly = true;
-                if (row.MinimumHeight < row.Height && row.LeastHeight == 0) return true;
+                if (row.MinimumHeight < row.Height && row.LeastHeight == 0)
+                {
+                    row.KeepWithNext = false;
+                    return true;
+                }
                 row.SplitEagerly = false;
                 return false;
             }
@@ -1477,16 +1490,24 @@ public sealed class Document
                     double start = next[0].TopSpace + Fragment.LeadingKeepHeight(next, 0, out var end);
                     // So is a row, or a row of boxes, that would leave the heading alone, or its footnotes to the page after it; not where even its
                     // start has no room with the heading and the notes of both.
-                    if (nearest > 0 && end is RowFragment first && !HasRoom([]) && DivideFirstRow(next))
+                    // Of rows that are kept together only the first counts: where that has room the table is divided beneath it.
+                    if (nearest > 0 && next.Count > 0 && !HasRoom([]) && FirstRow(next) is { } first)
                     {
-                        double whole = start;
-                        start = next[0].TopSpace + Fragment.LeadingKeepHeight(next, 0, out _);
-                        if (HasRoom([.. notesAbove, .. notes])) (dividedBeneath ??= []).Add(n);
-                        else (first.SplitEagerly, start) = (false, whole);
+                        var (whole, keptWithNext, before) = (start, first.KeepWithNext, end);
+                        first.KeepWithNext = false;
+                        start = next[0].TopSpace + Fragment.LeadingKeepHeight(next, 0, out end);
+                        bool divides = !HasRoom([]) && DivideFirstRow(next);
+                        if (divides) start = next[0].TopSpace + Fragment.LeadingKeepHeight(next, 0, out end);
+                        if (divides && HasRoom([.. notesAbove, .. notes])) (dividedBeneath ??= []).Add(n);
+                        else
+                        {
+                            if (divides) first.SplitEagerly = false;
+                            (first.KeepWithNext, start, end) = (keptWithNext, whole, before);
+                        }
                     }
                     bool HasRoom(List<LaidOutNote> others) => nearest + start + foot.Alone([.. others, .. foot.NotesOfKept(next, 0)], goesOn: true) <= RoomForGroup() + 0.01;
                     double reach = above + total + start;
-                    if (reach > room && above + total < room && blocks[n] is Table && keptAbove?.ContainsKey(n) != true
+                    if (reach > room && above + total < room && blocks[n] is Table && keptAbove?.ContainsKey(n) != true && dividedBeneath?.Contains(n) != true
                         && next.Exists(static f => f is TableRowsFragment { AskedToKeep: true }))
                     {
                         (keptAbove ??= new())[n] = above + total + next[0].TopSpace;
