@@ -1,0 +1,437 @@
+using System.Text;
+
+namespace NuxPdf.Reading;
+
+/// <summary>Puts the letters of a page into words and lines, in the order in which they are read.</summary>
+internal static class PageLines
+{
+    // All in shares of the font size. A gap that is wider ends a word; the space between two words is a quarter in most fonts and gets as narrow as a seventh in a tight line. Tried from 0.08 to 0.2: up to 0.12 hardly differs, and 0.17 loses words.
+    private const double WordGap = 0.1;
+    private const double Apart = 1.0, SameLine = 0.25;
+    // How many letters a line of running text has at least, for text beside text to be columns and not the cells of a table.
+    private const int RunningText = 18;
+
+    // Letters that follow one another on one baseline, along (U) and across (V) the direction they run in.
+    private sealed class Chunk
+    {
+        public required List<ShownLetter> Of;
+        // Its letters are those of the list from one place on.
+        public int From, Letters;
+        public double U0, U1, V, Size;
+        // For text that is drawn twice: the one before with the same letters, or -1.
+        public int Before = -1;
+        public IEnumerable<ShownLetter> All() { for (int i = From; i < From + Letters; i++) yield return Of[i]; }
+        public int Mark, Order, Count;
+    }
+
+    private sealed class Line
+    {
+        public readonly List<Chunk> Chunks = [];
+        public double U0 = double.MaxValue, U1 = double.MinValue, V, Size;
+        public void Add(Chunk one)
+        {
+            Chunks.Add(one);
+            // The baseline is that of the largest letters.
+            if (one.Size > Size * 1.01) (V, Size) = (one.V, one.Size);
+            (U0, U1) = (Math.Min(U0, one.U0), Math.Max(U1, one.U1));
+        }
+    }
+
+    public static List<PdfTextLine> Of(List<ShownLetter> letters, Dictionary<int, int>? tagOrder, ReadingWork work)
+    {
+        // What follows goes through the letters several times.
+        work.Take(10L * letters.Count);
+        var turns = new Dictionary<int, List<ShownLetter>>();
+        int before = 0;
+        static int TurnOf(in ShownLetter one, int before)
+        {
+            double dx = one.EndX - one.X, dy = one.EndY - one.Y;
+            return Math.Abs(dx) + Math.Abs(dy) > 1e-6 ? Turn(dx, dy) : before;
+        }
+        // Nearly always all of it runs one way, and then the list need not be copied.
+        int only = letters.Count == 0 ? 0 : TurnOf(letters[0], 0);
+        before = only;
+        if (letters.TrueForAll(one => TurnOf(one, only) == only)) turns[only] = letters;
+        else foreach (var one in letters)
+        {
+            before = TurnOf(one, before);
+            if (!turns.TryGetValue(before, out var list)) turns[before] = list = [];
+            list.Add(one);
+        }
+        var lines = new List<PdfTextLine>();
+        // The way most of the text runs comes first.
+        foreach (var (turn, its) in turns.OrderByDescending(one => one.Value.Count))
+        {
+            double cos = Math.Cos(turn * Math.PI / 180), sin = Math.Sin(turn * Math.PI / 180);
+            var chunks = Chunks(its, cos, sin);
+            foreach (var line in InOrder(chunks, tagOrder, work))
+                if (Read(line, cos, sin) is { } read) lines.Add(read);
+        }
+        return lines;
+    }
+
+    private static int Turn(double dx, double dy)
+    {
+        double degrees = Math.Atan2(dy, dx) * 180 / Math.PI, quarter = Math.Round(degrees / 90) * 90;
+        int turn = (int)(Math.Abs(degrees - quarter) < 2 ? quarter : Math.Round(degrees));
+        return (turn + 360) % 360;
+    }
+
+    private static List<Chunk> Chunks(List<ShownLetter> letters, double cos, double sin)
+    {
+        var all = new List<Chunk>();
+        // Where the last text with the same letters is, by a number made of them.
+        var known = new Dictionary<int, int>();
+        int start = 0;
+        double nextU = 0, v = 0, size = 0;
+        int mark = -1;
+        void Close(int end)
+        {
+            int first = start, last = end - 1;
+            while (first <= last && string.IsNullOrWhiteSpace(letters[first].Text)) first++;
+            while (last >= first && string.IsNullOrWhiteSpace(letters[last].Text)) last--;
+            if (first > last) return;
+            double u0 = double.MaxValue, u1 = double.MinValue;
+            int count = 0;
+            var hash = new HashCode();
+            for (int i = first; i <= last; i++)
+            {
+                var one = letters[i];
+                double a = one.X * cos + one.Y * sin, b = one.EndX * cos + one.EndY * sin;
+                (u0, u1) = (Math.Min(u0, Math.Min(a, b)), Math.Max(u1, Math.Max(a, b)));
+                count += one.Text.Length;
+                hash.Add(one.Text);
+            }
+            var chunk = new Chunk { Of = letters, From = first, Letters = last - first + 1, U0 = u0, U1 = u1, V = v, Size = size, Mark = mark, Order = letters[first].Order, Count = count };
+            // Bold text and shadows that are made by drawing the same twice, a little beside.
+            int key = hash.ToHashCode();
+            if (known.TryGetValue(key, out int same))
+            {
+                chunk.Before = same;
+                for (int tries = 0; same >= 0 && tries < 50; tries++, same = all[same].Before)
+                    if (Math.Abs(all[same].U0 - u0) < size * 0.2 && Math.Abs(all[same].V - v) < size * 0.2 && SameText(all[same], chunk)) return;
+            }
+            known[key] = all.Count;
+            all.Add(chunk);
+        }
+        for (int i = 0; i < letters.Count; i++)
+        {
+            var one = letters[i];
+            double u = one.X * cos + one.Y * sin, across = one.Y * cos - one.X * sin, gap = u - nextU, em = Math.Max(one.Size, size);
+            if (i > start && (one.Mark != mark || Math.Abs(across - v) > em * 0.05 || Math.Abs(one.Size - size) > em * 0.1 || gap > em * Apart || gap < em * -0.3)) { Close(i); start = i; }
+            if (i == start) (v, size, mark) = (across, one.Size, one.Mark);
+            nextU = one.NextX * cos + one.NextY * sin;
+        }
+        if (start < letters.Count) Close(letters.Count);
+        return all;
+    }
+
+    private static bool SameText(Chunk one, Chunk other)
+    {
+        if (one.Letters != other.Letters || one.Count != other.Count) return false;
+        for (int i = 0; i < one.Letters; i++) if (one.Of[one.From + i].Text != other.Of[other.From + i].Text) return false;
+        return true;
+    }
+
+    private static bool OnOneLine(Chunk one, Line line)
+    {
+        if (Math.Abs(one.V - line.V) <= SameLine * Math.Min(one.Size, line.Size)) return true;
+        // Raised or lowered, and right beside it.
+        double gap = Math.Max(one.U0 - line.U1, line.U0 - one.U1), large = Math.Max(one.Size, line.Size);
+        if (gap > large * 0.4 || gap < large * -0.3 && !(one.U0 >= line.U0 && one.U1 <= line.U1)) return false;
+        var (v, size, small, its) = one.Size > line.Size ? (one.V, one.Size, line.V, line.Size) : (line.V, line.Size, one.V, one.Size);
+        double middle = small - its * 0.35;
+        return its < size * 0.85 && middle > v - size * 0.95 && middle < v + size * 0.2;
+    }
+
+    private static List<Line> InOrder(List<Chunk> chunks, Dictionary<int, int>? tagOrder, ReadingWork work)
+    {
+        var lines = new List<Line>();
+        // A page can have spaces only.
+        if (chunks.Count == 0) return lines;
+        if (tagOrder is null || chunks.Sum(one => tagOrder.ContainsKey(one.Mark) ? one.Count : 0) * 2 < chunks.Sum(one => one.Count)) { Region(chunks, lines, 0, work); return lines; }
+        var tagged = chunks.Where(one => tagOrder.ContainsKey(one.Mark)).OrderBy(one => tagOrder[one.Mark]).ThenBy(one => one.Order);
+        foreach (var one in tagged)
+        {
+            if (lines.Count == 0 || lines[^1] is var last && !(OnOneLine(one, last) && (one.U0 >= last.U1 - one.Size * 0.5 || one.All().Any(IsRightToLeft)))) lines.Add(new());
+            lines[^1].Add(one);
+        }
+        var others = new List<Line>();
+        Region(chunks.Where(one => !tagOrder.ContainsKey(one.Mark)).ToList(), others, 0, work);
+        // Each is looked for among all lines, which a real page has a few hundred of.
+        if ((long)others.Count * (lines.Count + others.Count) > 20_000_000) { lines.AddRange(others); return lines; }
+        work.Take((long)others.Count * (lines.Count + others.Count));
+        double lowest = lines.Max(line => line.V);
+        foreach (var other in others)
+        {
+            // What a form field shows belongs to the words before it.
+            var beside = lines.Where(line => line.U1 <= other.U0 + other.Size * 0.5 && Math.Abs(line.V - other.V) <= SameLine * Math.Min(line.Size, other.Size)).MaxBy(line => line.U1);
+            if (beside is not null && other.U0 - beside.U1 < 10 * other.Size) { other.Chunks.ForEach(beside.Add); continue; }
+            int above = other.V > lowest ? lines.Count - 1 : lines.FindLastIndex(line => line.V <= other.V && line.U0 < other.U1 && line.U1 > other.U0);
+            if (above < 0 && other.V <= lowest) above = -1;
+            lines.Insert(above + 1, other);
+        }
+        return lines;
+    }
+
+    private static void Region(List<Chunk> chunks, List<Line> to, int depth, ReadingWork work)
+    {
+        work.Take((chunks.Count <= 10_000 ? 400L : 40L) * chunks.Count);
+        if (chunks.Count is >= 6 and <= 10_000 && depth < 20 && Columns(chunks) is { } found)
+        {
+            foreach (var part in found) if (part.Count > 0) Region(part, to, depth + 1, work);
+            return;
+        }
+        int first = to.Count;
+        foreach (var one in chunks.OrderBy(one => one.V).ThenBy(one => one.U0))
+        {
+            Line? its = null;
+            for (int i = to.Count - 1, seen = 0; i >= first && seen < 200; i--, seen++)
+            {
+                if (!OnOneLine(one, to[i])) continue;
+                if (its is null) { its = to[i]; its.Add(one); }
+                else { its.Chunks.AddRange(to[i].Chunks); (its.U0, its.U1) = (Math.Min(its.U0, to[i].U0), Math.Max(its.U1, to[i].U1)); to.RemoveAt(i); }
+            }
+            if (its is null) { to.Add(its = new()); its.Add(one); }
+        }
+    }
+
+    // What is above two columns of running text, the left one, the right one and what is beneath them. Null when there are none.
+    private static List<Chunk>[]? Columns(List<Chunk> chunks)
+    {
+        var down = chunks.OrderBy(one => one.V).ThenBy(one => one.U0).ToList();
+        // Where the space between two texts that stand beside each other lies, most often first: columns can be centered, or aligned to the right.
+        var places = new Dictionary<int, (int Count, double Edge)>();
+        for (int i = 0; i < down.Count; i++)
+            for (int k = i + 1; k < Math.Min(down.Count, i + 12) && down[k].V - down[i].V < down[i].Size; k++)
+            {
+                var (one, other) = down[i].U0 < down[k].U0 ? (down[i], down[k]) : (down[k], down[i]);
+                if (other.U0 - one.U1 < Math.Min(one.Size, other.Size) * 0.7) continue;
+                double middle = (one.U1 + other.U0) / 2;
+                int place = (int)Math.Round(middle / 4);
+                places[place] = (places.GetValueOrDefault(place).Count + 1, middle);
+            }
+        var edges = places.Values.OrderByDescending(one => one.Count).Take(16).Select(one => one.Edge).ToList();
+        (int From, int To, double Edge, int Letters) best = default;
+        foreach (double edge in edges)
+        {
+            int from = 0;
+            for (int i = 0; i <= down.Count; i++)
+            {
+                if (i < down.Count && !(down[i].U0 < edge && down[i].U1 > edge)) continue;
+                if (i - from >= 6)
+                {
+                    var (first, last, count) = Block(down, from, i, edge);
+                    if (count > best.Letters) best = (first, last, edge, count);
+                }
+                from = i + 1;
+            }
+        }
+        if (best.Letters == 0) return null;
+        var run = down.GetRange(best.From, best.To - best.From);
+        var parts = new List<List<Chunk>> { down[..best.From] };
+        // Two texts in columns, one beneath the other: the file has the right column of the first before the left one of the second.
+        var written = run.OrderBy(one => one.Order).ToList();
+        var lowest = new double[written.Count + 1];
+        lowest[^1] = double.MaxValue;
+        for (int i = written.Count - 1; i >= 0; i--) lowest[i] = Math.Min(lowest[i + 1], written[i].V);
+        double deepest = double.MinValue;
+        int start = 0;
+        for (int i = 0; i <= written.Count; i++)
+        {
+            if (i == written.Count || i > start && written[i].U0 < best.Edge && written[i - 1].U0 >= best.Edge && lowest[i] > deepest)
+            {
+                var part = written.GetRange(start, i - start);
+                parts.Add(part.Where(one => one.U0 < best.Edge).ToList());
+                parts.Add(part.Where(one => one.U0 >= best.Edge).ToList());
+                start = i;
+            }
+            if (i < written.Count) deepest = Math.Max(deepest, written[i].V);
+        }
+        parts.Add(down[best.To..]);
+        return [.. parts];
+    }
+
+    // The part of a stretch that is in two columns. A table beneath them can leave the same space free, and a table is written row by
+    // row: so it is two pieces of text that the file has one after the other, one on each side.
+    private static (int From, int To, int Letters) Block(List<Chunk> down, int from, int to, double edge)
+    {
+        int whole = AreColumns(down, from, to, edge, 2);
+        if (whole > 0) return (from, to, whole);
+        (int From, int To, int Letters) best = default;
+        var written = down.GetRange(from, to - from).OrderBy(one => one.Order).ToList();
+        int before = -1, start = 0;
+        for (int i = 1; i <= written.Count; i++)
+        {
+            if (i < written.Count && written[i].U0 < edge == written[start].U0 < edge) continue;
+            if (before >= 0 && i - before >= 6)
+            {
+                double high = double.MaxValue, low = double.MinValue;
+                for (int k = before; k < i; k++) (high, low) = (Math.Min(high, written[k].V), Math.Max(low, written[k].V));
+                int first = from, last = to;
+                while (down[first].V < high) first++;
+                while (down[last - 1].V > low) last--;
+                if (last - first > best.To - best.From && AreColumns(down, first, last, edge, 2 + (last - first) / 20) is > 0 and int letters && letters > best.Letters) best = (first, last, letters);
+            }
+            (before, start) = (start, i);
+        }
+        return best.Letters > 0 ? best : AreColumns(down, from, to, edge, 2 + (to - from) / 10) is > 0 and int count ? (from, to, count) : default;
+    }
+
+    private static int AreColumns(List<Chunk> down, int from, int to, double edge, int mostChanges)
+    {
+        int left = 0, right = 0, leftRows = 0, rightRows = 0;
+        double leftV = double.MinValue, rightV = double.MinValue, leftFrom = double.MaxValue, rightFrom = double.MaxValue;
+        for (int i = from; i < to; i++)
+        {
+            var one = down[i];
+            if (one.U0 < edge) { left += one.Count; if (one.V - leftV > one.Size * 0.5) leftRows++; leftV = one.V; leftFrom = Math.Min(leftFrom, one.V); }
+            else { right += one.Count; if (one.V - rightV > one.Size * 0.5) rightRows++; rightV = one.V; rightFrom = Math.Min(rightFrom, one.V); }
+        }
+        if (leftRows < 3 || rightRows < 3 || left < leftRows * RunningText || right < rightRows * RunningText) return 0;
+        if (Math.Min(leftV, rightV) - Math.Max(leftFrom, rightFrom) < 0.4 * Math.Min(leftV - leftFrom, rightV - rightFrom)) return 0;
+        // A table is written row by row, and columns one after the other.
+        int changes = 0;
+        bool? before = null;
+        foreach (var one in down.GetRange(from, to - from).OrderBy(one => one.Order))
+        {
+            bool side = one.U0 < edge;
+            if (before is { } was && was != side) changes++;
+            before = side;
+        }
+        return changes <= mostChanges ? left + right : 0;
+    }
+
+    private static bool IsRightToLeft(ShownLetter one) => one.Text.Length > 0 && one.Text[0] is >= '\u0590' and <= '\u08FF' or >= '\uFB1D' and <= '\uFDFF' or >= '\uFE70' and <= '\uFEFC';
+
+    private static readonly Dictionary<char, char> Accents = new()
+    {
+        ['´'] = '\u0301', ['`'] = '\u0300', ['ˆ'] = '\u0302', ['^'] = '\u0302', ['¨'] = '\u0308', ['˜'] = '\u0303', ['~'] = '\u0303', ['˚'] = '\u030A', ['¸'] = '\u0327', ['ˇ'] = '\u030C', ['˘'] = '\u0306',
+        ['¯'] = '\u0304', ['˛'] = '\u0328', ['˙'] = '\u0307', ['˝'] = '\u030B',
+    };
+
+    private static PdfTextLine? Read(Line line, double cos, double sin)
+    {
+        double U(double x, double y) => x * cos + y * sin;
+        var letters = line.Chunks.OrderBy(one => one.U0).SelectMany(one => one.All()).ToList();
+        bool backwards = letters.Exists(IsRightToLeft);
+        if (backwards) letters = letters.OrderBy(one => U(one.X, one.Y)).ToList();
+
+        // An accent that is drawn over its letter.
+        for (int i = 0; i < letters.Count; i++)
+        {
+            if (letters[i].Text is not { Length: 1 } text || !Accents.TryGetValue(text[0], out char mark)) continue;
+            double middle = (U(letters[i].X, letters[i].Y) + U(letters[i].EndX, letters[i].EndY)) / 2;
+            foreach (int beside in new[] { i + 1, i - 1 })
+            {
+                if (beside < 0 || beside >= letters.Count || letters[beside] is not { Text.Length: 1 } letter || !char.IsLetter(letter.Text[0]) || U(letter.X, letter.Y) > middle || U(letter.EndX, letter.EndY) < middle) continue;
+                letter.Text = ((letter.Text[0] == 'ı' ? "i" : letter.Text) + mark).Normalize(NormalizationForm.FormC);
+                letter.Area = Around(letter.Area, letters[i].Area);
+                letters[beside] = letter;
+                letters.RemoveAt(i--);
+                break;
+            }
+        }
+
+        var words = new List<PdfWord>();
+        var text2 = new StringBuilder();
+        var starts = new List<int>();
+        var areas = new List<PdfRect>();
+        void Close()
+        {
+            if (text2.Length > 0) words.Add(new PdfWord(text2.ToString(), [.. starts], [.. areas]));
+            text2.Clear(); starts.Clear(); areas.Clear();
+        }
+        double nextU = 0, size = 0, before = 0;
+        foreach (var one in letters)
+        {
+            double gap = U(one.X, one.Y) - nextU;
+            // Between letters of two sizes the smaller one has the narrower space.
+            if (text2.Length > 0 && gap > WordGap * (size == 0 ? one.Size : Math.Min(size, one.Size)) && !IsMark(one.Text)) Close();
+            // The number of a note at a figure is not one more digit of it: 1,204 with note 1 is not 1,2041.
+            else if (text2.Length > 0 && one.Text.Length > 0)
+            {
+                double across = one.Y * cos - one.X * sin;
+                if (char.IsDigit(text2[^1]) && char.IsDigit(one.Text[0]) && one.Size < size * 0.85 && before - across > size * 0.15) Close();
+                // And the number at the start of the note is no part of its first word.
+                else if (size < one.Size * 0.85 && across - before > one.Size * 0.15 && char.IsLetterOrDigit(one.Text[0]) && int.TryParse(text2.ToString(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _)) Close();
+            }
+            if (one.Text.Length == 0) { if (areas.Count > 0) areas[^1] = Around(areas[^1], one.Area); }
+            else if (!HasSpace(one.Text))
+            {
+                if (one.Text[0] is '\0') { }
+                else { starts.Add(text2.Length); text2.Append(one.Text); areas.Add(one.Area); }
+            }
+            else
+            {
+                // A letter that stands for several words, as a picture with a text of its own does.
+                string[] parts = one.Text.Split((char[]?)null);
+                for (int i = 0; i < parts.Length; i++)
+                {
+                    if (i > 0) Close();
+                    string part = parts[i].Trim('\u200B');
+                    if (part.Length > 0) { starts.Add(text2.Length); text2.Append(part); areas.Add(one.Area); }
+                }
+            }
+            (nextU, size, before) = (U(one.NextX, one.NextY), one.Size, one.Y * cos - one.X * sin);
+        }
+        Close();
+        if (words.Count == 0) return null;
+        if (backwards) words = Logical(words);
+        return new PdfTextLine(words);
+    }
+
+    /// <summary>Letters and their accents as one character. Half of a character of two units, and what is no character (U+FFFE), which the map of a font can give, is not explained: it could not be normalized, or written to a file.</summary>
+    internal static string Composed(string text)
+    {
+        text = Whole(text);
+        return text.IsNormalized() ? text : text.Normalize();
+    }
+
+    internal static string Whole(string text)
+    {
+        char[]? changed = null;
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (!char.IsSurrogate(text[i]) && text[i] < '\uFFFE') continue;
+            if (i + 1 < text.Length && char.IsSurrogatePair(text[i], text[i + 1])) i++;
+            else (changed ??= text.ToCharArray())[i] = '\uFFFD';
+        }
+        return changed is null ? text : new string(changed);
+    }
+
+    // The same as what Find takes for white space, or a word could not be found by its own text.
+    private static bool HasSpace(string text)
+    {
+        foreach (char c in text) if (char.IsWhiteSpace(c) || c == '\u200B') return true;
+        return false;
+    }
+
+    private static bool IsMark(string text) => text.Length > 0 && char.GetUnicodeCategory(text[0]) == System.Globalization.UnicodeCategory.NonSpacingMark;
+
+    internal static PdfRect Around(PdfRect one, PdfRect other)
+    {
+        double x = Math.Min(one.X, other.X), y = Math.Min(one.Y, other.Y);
+        return new PdfRect(x, y, Math.Max(one.Right, other.Right) - x, Math.Max(one.Bottom, other.Bottom) - y);
+    }
+
+    // Hebrew and Arabic stand on the page from right to left, and are given in the order in which they are read.
+    private static List<PdfWord> Logical(List<PdfWord> words)
+    {
+        static bool Backwards(char c) => c is >= '\u0590' and <= '\u08FF' or >= '\uFB1D' and <= '\uFDFF' or >= '\uFE70' and <= '\uFEFC';
+        static bool Arabic(PdfWord word) => word.Text.Any(Backwards);
+        var turned = words.Select(word => Arabic(word) ? word.Reversed() : word).ToList();
+        int letters = words.Sum(word => word.Text.Count(char.IsLetter)), back = words.Sum(word => word.Text.Count(Backwards));
+        // Which way the line as a whole runs, and what in it runs the other way.
+        bool whole = back * 2 >= letters;
+        if (whole) turned.Reverse();
+        for (int i = 0; i < turned.Count;)
+        {
+            int end = i;
+            while (end < turned.Count && Arabic(turned[end]) != whole) end++;
+            if (end - i > 1) turned.Reverse(i, end - i);
+            i = Math.Max(end, i + 1);
+        }
+        return turned;
+    }
+}

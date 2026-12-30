@@ -856,6 +856,10 @@ NuxPdf.PdfFormField: sealed class, in NuxPdf
 NuxPdf.PdfFormatException.new(string message)
 NuxPdf.PdfFormatException.new(string message, Exception inner)
 NuxPdf.PdfFormatException: sealed class : PdfException, ISerializable, in NuxPdf
+NuxPdf.PdfFoundText.Areas: IReadOnlyList<PdfRect> { get; }
+NuxPdf.PdfFoundText.Text: string { get; }
+NuxPdf.PdfFoundText.ToString(): override string
+NuxPdf.PdfFoundText: sealed class, in NuxPdf
 NuxPdf.PdfGraphics.BeginArtifact(): void
 NuxPdf.PdfGraphics.BeginArtifact(PdfArtifactKind kind): void
 NuxPdf.PdfGraphics.BeginMarkedContent(PdfStructureElement element): void
@@ -943,10 +947,17 @@ NuxPdf.PdfPage.Dictionary: PdfDictionary { get; } [Experimental NUXPDF001]
 NuxPdf.PdfPage.Document: PdfDocument { get; }
 NuxPdf.PdfPage.Graphics: PdfGraphics { get; }
 NuxPdf.PdfPage.Height: double { get; }
+NuxPdf.PdfPage.ReadText(): PdfPageText
 NuxPdf.PdfPage.Rotation: int { get; set; }
 NuxPdf.PdfPage.Size: PageSize { get; set; }
 NuxPdf.PdfPage.Width: double { get; }
 NuxPdf.PdfPage: sealed class, in NuxPdf
+NuxPdf.PdfPageText.Find(string text, bool matchCase = false): IReadOnlyList<PdfFoundText>
+NuxPdf.PdfPageText.IsScanned: bool { get; }
+NuxPdf.PdfPageText.Lines: IReadOnlyList<PdfTextLine> { get; }
+NuxPdf.PdfPageText.Text: string { get; }
+NuxPdf.PdfPageText.ToString(): override string
+NuxPdf.PdfPageText: sealed class, in NuxPdf
 NuxPdf.PdfPasswordException.new(string message)
 NuxPdf.PdfPasswordException.new(string message, Exception inner)
 NuxPdf.PdfPasswordException: sealed class : PdfException, ISerializable, in NuxPdf
@@ -1036,6 +1047,11 @@ NuxPdf.PdfStructureElement.Type: string { get; }
 NuxPdf.PdfStructureElement: sealed class, in NuxPdf
 NuxPdf.PdfStructureTree.Root: PdfStructureElement { get; }
 NuxPdf.PdfStructureTree: sealed class, in NuxPdf
+NuxPdf.PdfTextLine.Area: PdfRect { get; }
+NuxPdf.PdfTextLine.Text: string { get; }
+NuxPdf.PdfTextLine.ToString(): override string
+NuxPdf.PdfTextLine.Words: IReadOnlyList<PdfWord> { get; }
+NuxPdf.PdfTextLine: sealed class, in NuxPdf
 NuxPdf.PdfUALevel.None = 0
 NuxPdf.PdfUALevel.UA1 = 1
 NuxPdf.PdfUALevel: enum of int, in NuxPdf
@@ -1090,6 +1106,10 @@ NuxPdf.PdfWarningKind.WarningsOmitted = 14
 NuxPdf.PdfWarningKind.XfaFormNotRead = 17
 NuxPdf.PdfWarningKind.XfaFormRemoved = 18
 NuxPdf.PdfWarningKind: enum of int, in NuxPdf
+NuxPdf.PdfWord.Area: PdfRect { get; }
+NuxPdf.PdfWord.Text: string { get; }
+NuxPdf.PdfWord.ToString(): override string
+NuxPdf.PdfWord: sealed class, in NuxPdf
 NuxPdf.QrErrorCorrection.High = 3
 NuxPdf.QrErrorCorrection.Low = 0
 NuxPdf.QrErrorCorrection.Medium = 1

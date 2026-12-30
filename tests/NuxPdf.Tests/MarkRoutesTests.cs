@@ -83,6 +83,7 @@ public static class MarkRoutesTests
         ["PdfComment.new"] = Get(_ => new PdfComment(PdfCommentKind.Note, "Not on a page")),
         ["PdfPage.Document"] = Get(pdf => pdf.Pages[0].Document),
         ["PdfPage.Height"] = Get(pdf => pdf.Pages[0].Height),
+        ["PdfPage.ReadText"] = Get(pdf => pdf.Pages[0].ReadText().Text),
         ["PdfPage.Rotation"] = Get(pdf => pdf.Pages[0].Rotation),
         ["PdfPage.Size"] = Get(pdf => pdf.Pages[0].Size),
         ["PdfPage.Width"] = Get(pdf => pdf.Pages[0].Width),
@@ -202,7 +203,7 @@ public static class MarkRoutesTests
     /// <summary>Types that no opened document gives, and that take none: values, fonts, pictures and what is thrown.</summary>
     private static readonly HashSet<string> NotOfADocument =
     [
-        "LanguageFonts", "PageSize", "PaymentCode", "PdfColor", "PdfException", "PdfFont", "PdfFontCollection", "PdfFontFace", "PdfFontFamily", "PdfFontNotFoundException", "PdfFormatException", "PdfImage",
+        "PdfPageText", "PdfTextLine", "PdfWord", "PdfFoundText", "LanguageFonts", "PageSize", "PaymentCode", "PdfColor", "PdfException", "PdfFont", "PdfFontCollection", "PdfFontFace", "PdfFontFamily", "PdfFontNotFoundException", "PdfFormatException", "PdfImage",
         "PdfImageOptions", "PdfImportOptions", "PdfNotSupportedException", "PdfOpenOptions", "PdfPasswordException", "PdfPen", "PdfRect", "PdfSize", "PdfSkippedFontFile", "PdfUnit", "Gs1Content", "PdfWarning",
         // A file that has tags of its own gives no tree to change: asking for it is refused, or it is one of PdfDocument.Structure, which counts.
         "PdfStructureTree", "PdfStructureElement",

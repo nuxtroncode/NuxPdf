@@ -179,6 +179,42 @@ internal static class DamagedPdfs
         }
     }
 
+    /// <summary>
+    /// A file with what reading text goes through, all of it plain, so that damage reaches it: the operators that show text, maps and
+    /// encodings of fonts, a form in a form, an annotation, a layer that is off, tags, and text that stands in place of what is drawn.
+    /// </summary>
+    public static byte[] ToRead()
+    {
+        static string Stream(string entries, string data) => $"<<{entries} /Length {data.Length}>>\nstream\n{data}\nendstream";
+        string[] objects =
+        [
+            "<</Type /Catalog /Pages 2 0 R /OCProperties <</OCGs [12 0 R] /D <</OFF [12 0 R]>>>> /MarkInfo <</Marked true>> /StructTreeRoot 13 0 R>>",
+            "<</Type /Pages /Kids [3 0 R 4 0 R] /Count 2>>",
+            "<</Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Rotate 90 /StructParents 0 /Contents [5 0 R 6 0 R] /Annots [15 0 R] /Resources <</Font <</F 7 0 R /G 8 0 R /J 10 0 R>> /XObject <</X 11 0 R>> /Properties <</L 12 0 R>>>>>>",
+            "<</Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Contents 6 0 R /Resources <</Font <</F 7 0 R>> /XObject <</X 11 0 R>>>>>>",
+            Stream("", "/P <</MCID 0>> BDC BT /F 12 Tf 14 TL 72 700 Td (Words \\(one\\)) Tj T* [(Se) 20 (ven) -300 (and \\101)] TJ 1 2 (next line) \" (last) ' ET EMC /P <</MCID 1>> BDC BT /G 9 Tf 1 0 0 1 72 600 Tm <000100020003> Tj 2 Ts 80 Tz <0004> Tj ET EMC"),
+            Stream("", "/Span <</ActualText (ck)>> BDC BT /F 12 Tf 72 500 Td (k-) Tj ET EMC /OC /L BDC BT /F 9 Tf (hidden) Tj ET EMC q 0.5 0 0 0.5 100 100 cm /X Do Q BT /J 10 Tf 72 400 Td <93FA967B41> Tj ET q 9 0 0 9 0 0 cm BI /W 2 /H 1 /BPC 8 /CS /G ID ab EI Q"),
+            "<</Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding <</Type /Encoding /BaseEncoding /WinAnsiEncoding /Differences [65 /Adieresis /uni0041]>>>>",
+            "<</Type /Font /Subtype /Type0 /BaseFont /ABCDEF+Some /Encoding /Identity-H /ToUnicode 9 0 R /DescendantFonts [<</Type /Font /Subtype /CIDFontType0 /BaseFont /ABCDEF+Some /CIDSystemInfo <</Registry (Adobe) /Ordering (Identity) /Supplement 0>> /DW 500 /W [1 [600 700] 3 9 800] /FontDescriptor 14 0 R>>]>>",
+            Stream("", "/CIDInit /ProcSet findresource begin begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange 2 beginbfchar <0001> <0041> <0002> <D835DD38> endbfchar 2 beginbfrange <0003> <0005> <0061> <0006> <0007> [<0066> <FB01>] endbfrange endcmap"),
+            "<</Type /Font /Subtype /Type0 /BaseFont /Other /Encoding /90ms-RKSJ-H /DescendantFonts [<</Type /Font /Subtype /CIDFontType0 /BaseFont /Other /CIDSystemInfo <</Registry (Adobe) /Ordering (Japan1) /Supplement 2>> /FontDescriptor 14 0 R>>]>>",
+            Stream("/Type /XObject /Subtype /Form /BBox [0 0 200 50] /Matrix [1 0 0 1 5 5] /Resources <</Font <</F 7 0 R>>>>", "BT /F 12 Tf 10 10 Td (In a form) Tj ET"),
+            "<</Type /OCG /Name (Off)>>",
+            "<</Type /StructTreeRoot /K [<</Type /StructElem /S /P /P 13 0 R /Pg 3 0 R /K 1>> <</Type /StructElem /S /P /P 13 0 R /Pg 3 0 R /K [0]>>]>>",
+            "<</Type /FontDescriptor /FontName /Other /Flags 4 /FontBBox [0 -200 1000 900] /ItalicAngle 0 /Ascent 880 /Descent -120 /CapHeight 700 /StemV 80>>",
+            "<</Type /Annot /Subtype /Stamp /Rect [100 300 300 350] /AP <</N 11 0 R>>>>",
+        ];
+        var file = new StringBuilder("%PDF-1.7\n");
+        var table = new StringBuilder($"xref\n0 {objects.Length + 1}\n0000000000 65535 f \n");
+        for (int i = 0; i < objects.Length; i++)
+        {
+            table.Append(file.Length.ToString("D10")).Append(" 00000 n \n");
+            file.Append($"{i + 1} 0 obj\n{objects[i]}\nendobj\n");
+        }
+        int start = file.Length;
+        return Encoding.Latin1.GetBytes(file.Append(table).Append($"trailer\n<</Size {objects.Length + 1} /Root 1 0 R>>\nstartxref\n{start}\n%%EOF\n").ToString());
+    }
+
     /// <summary>The owner password of an asset, or nothing where it needs none.</summary>
     public static string PasswordOf(string asset) => !asset.StartsWith("enc-", StringComparison.Ordinal) ? ""
         : asset.Contains("-long-passwords", StringComparison.Ordinal) ? string.Concat(Enumerable.Repeat("0123456789", 20)) : "owner";
@@ -222,6 +258,8 @@ internal static class DamagedPdfs
                 else if (contents is PdfArray several)
                     foreach (var item in several.Items)
                         if (item.Resolve() is PdfStream part) _ = part.Decode();
+                // The text of a page of a file. What comes of it holds together: each word and each line has a place.
+                if (doc.Security.Permissions.HasFlag(PdfPermissions.CopyContent) || doc.Security.HasOwnerAccess) CheckText(page.ReadText());
             }
             var info = doc.Info;
             _ = info.Title; _ = info.Author; _ = info.Subject; _ = info.Keywords; _ = info.Creator; _ = info.Producer;
@@ -291,6 +329,20 @@ internal static class DamagedPdfs
         {
             return new Outcome(e, doc?.Warnings ?? Array.Empty<PdfWarning>(), reopened);
         }
+    }
+
+    private static void CheckText(PdfPageText text)
+    {
+        static bool Bad(PdfRect area) => !double.IsFinite(area.X + area.Y + area.Width + area.Height) || area.Width < 0 || area.Height < 0;
+        foreach (var line in text.Lines)
+        {
+            if (line.Words.Count == 0 || Bad(line.Area)) throw new InvalidOperationException("A line without words, or without a place.");
+            foreach (var word in line.Words)
+                if (word.Text.Length == 0 || Bad(word.Area)) throw new InvalidOperationException($"The word \"{word.Text}\" has the place {word.Area}.");
+        }
+        if (text.Lines.Count == 0) return;
+        string first = text.Lines[0].Words[0].Text;
+        if (!string.IsNullOrWhiteSpace(first) && text.Find(first, matchCase: true).Count == 0) throw new InvalidOperationException($"The first word, \"{first}\", is not found.");
     }
 
     /// <summary>

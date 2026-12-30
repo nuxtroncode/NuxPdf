@@ -43,6 +43,8 @@ public sealed partial class PdfPage
 
     // Whether the page was opened or imported, and not made here.
     private readonly bool _ofAFile;
+    // Whether something was drawn on it here, or a surface to draw on it was handed out.
+    private bool _drawnOn;
 
     // For a page that came from a file: whether it is of a size that can be drawn on has not been looked at yet.
     private bool _sizeUnchecked;
@@ -453,6 +455,7 @@ public sealed partial class PdfPage
         CountContent();
         // What is drawn changes the page, and the surface hands the page on.
         Document.Touch(drawing: true);
+        _drawnOn = true;
         var g = new PdfGraphics(this, layer);
         _open.Add(g);
         return g;
@@ -473,6 +476,7 @@ public sealed partial class PdfPage
         // content: there is nothing in it to keep. It is reported and taken off the page here, when it was not yet.
         CheckContent();
         Document.Touch(drawing: true);
+        _drawnOn = true;
         var list = Streams();
 
         if (_needsIsolation && layer == PdfContentLayer.Over)
