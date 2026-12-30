@@ -543,6 +543,8 @@ taller than a page starts where it is, beneath the header rows, and continues on
   that is taller than a page starts where it is.
 - What cannot be divided, such as a picture or a row with an exact height, is placed whole at the top
   of a page, and the rest of its cell continues on the next page.
+- A picture without a `width` that fills a page stands there beside the text of its row. Beneath header rows that
+  would take more than a quarter of its height the row has a page without them.
 - Space at the end of a part (a spacer, or the space after a table) is dropped there, and a part of
   a row never holds only space. An empty row is a row like any other: one taller than a page is
   placed whole, on a page of its own.

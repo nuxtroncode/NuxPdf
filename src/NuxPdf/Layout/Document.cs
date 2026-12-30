@@ -1262,7 +1262,7 @@ public sealed class Document
                         shrunk |= fragments[k].MadeSmaller;
                     }
                     // In a cell the header rows are not repeated, so there the rows have all of a page.
-                    bool tall = height + CarriedRows.Beneath(fragments[end]) > bottom - top - (inCell ? 0 : HeaderHeight(first)) + 0.01 || shrunk && height >= bottom - top - 0.01;
+                    bool tall = height + CarriedRows.Beneath(fragments[end]) + (foot.InUse ? foot.Alone(foot.NotesOf(fragments, i, end), goesOn: true) : 0) > bottom - top - (inCell ? 0 : HeaderHeight(first)) + 0.01 || shrunk && height >= bottom - top - 0.01;
                     if (inCell || tall)
                     {
                         joined ??= fragments.GetRange(0, i);
@@ -1953,7 +1953,9 @@ public sealed class Document
                     (Fragment Head, Fragment? Tail)? AboveItsNotes((Fragment Head, Fragment? Tail)? whole)
                     {
                         double end = f.Height - f.TrailingSpace + carriedRoom;
-                        if (whole is null && y + end > foot.Floor + 0.01) return null;
+                        // A row that is whole only as its picture fills the page has no room for its notes. It is divided for them.
+                        bool fills = whole is null && f is RowFragment { CanSplit: true } && PageTall(f) && foot.NotesOf(f).Count > 0;
+                        if (whole is null && !fills && y + end > foot.Floor + 0.01) return null;
                         bool Fits(Fragment head, bool goesOn) => foot.Fits(y + head.Height - head.TrailingSpace + carriedRoom, foot.NotesOf(head), goesOn);
                         if (Fits(whole?.Head ?? f, goesOn: false)) return whole;
                         var columns = f as ColumnsFragment;
@@ -1965,7 +1967,7 @@ public sealed class Document
                             for (int k = 0; k < 10; k++, room = (from + to) / 2)
                             {
                                 var one = Divided(room);
-                                if (one is { } parts && !Fits(parts.Head, goesOn > 0)) to = room;
+                                if (one is { } parts ? !Fits(parts.Head, goesOn > 0) : fills) to = room;
                                 else
                                 {
                                     from = room;

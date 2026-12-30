@@ -2109,7 +2109,9 @@ internal sealed class RowFragment : TableRowsFragment
         {
             var hc = CloneBox(c);
             var tc = CloneBox(c);
-            (hc.Content, tc.Content) = DivideCell(c.Content, room - 2 * c.Padding, keeping, dropSpace, Padding + c.Padding, made, starts);
+            // A picture that was made smaller to fill a page has the padding beneath it past the bottom of the page: it is there with what is beside it.
+            bool fills = starts && c.Content is [{ MadeSmaller: true } picture, ..] && picture.Height - picture.TrailingSpace is var high && high > room - 2 * c.Padding + 0.01 && high <= room + Padding - 2 * c.Padding + 0.01;
+            (hc.Content, tc.Content) = DivideCell(c.Content, room - 2 * c.Padding + (fills ? Padding : 0), keeping, dropSpace, Padding + c.Padding, made, starts);
             // Blank space is no part of its own: a part holds more than space, and space left at the foot of a
             // part ends there. Where only space is left, nothing goes on to a next part.
             if (tc.Content.All(f => f is GapFragment)) tc.Content = [];
@@ -2118,7 +2120,8 @@ internal sealed class RowFragment : TableRowsFragment
             if (Boxes != null && tc.Content.Count == 0 && c.Content.Count > 0) (tc.Background, tc.Borders) = (null, null);
             bool ends = tc.Content.Count > 0 && hc.Content.Count > 0 && hc.Content[^1] is GapFragment { Endless: true };
             endless |= ends;
-            moved |= ends || hc.Content.Any(f => f is not GapFragment);
+            // Such a picture alone does not settle how the row is divided: where nothing beside it fits, the first piece of each cell is placed.
+            moved |= ends || !(fills && keeping != Keeping.Forced) && hc.Content.Any(f => f is not GapFragment);
             left |= tc.Content.Count > 0;
             head.Cells.Add(hc);
             tail.Cells.Add(tc);
