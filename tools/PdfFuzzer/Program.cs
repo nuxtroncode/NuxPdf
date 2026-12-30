@@ -5,13 +5,13 @@ using NuxPdf.Layout;
 using NuxPdf.Objects;
 
 // Damages PDF files and puts each damaged copy through opening (in the default mode and with
-// PdfOpenOptions.Strict), reading every page, changing, copying, saving and opening what was saved. Reports
+// PdfOpenOptions.Strict), reading every page and its text, changing, copying, saving and opening what was saved. Reports
 // every exception that is not documented, every hang, and every file on which the two modes disagree:
 //   dotnet run --project tools/PdfFuzzer -c Release -- <count> <seed> [folder for the files that failed] [first case]
 // "svg <count> <seed> [folder]" does the same with SVG pictures.
 //
-// A seed and a case number always mean the same damage to the same file, for the test assets. The files
-// that are written here differ from run to run in their dates, identifiers and encryption keys, so give a
+// A seed and a case number always mean the same damage to the same file, for the test assets. The files that
+// NuxPdf writes here differ from run to run in their dates, identifiers and encryption keys, so give a
 // folder: every kind of failure leaves its first file there, and that file is what to keep. To put one file
 // through the same steps and see what became of it:
 //   dotnet run --project tools/PdfFuzzer -c Release -- file <path> [password]
@@ -52,6 +52,7 @@ string assets = Path.Combine(AppContext.BaseDirectory, "assets");
 var corpus = new List<(string Name, byte[] Data, string Password)>();
 foreach (string file in Directory.GetFiles(assets, "*.pdf").OrderBy(f => f, StringComparer.Ordinal))
     corpus.Add((Path.GetFileName(file), File.ReadAllBytes(file), DamagedPdfs.PasswordOf(Path.GetFileName(file))));
+corpus.Add(("text.pdf", DamagedPdfs.ToRead(), ""));
 foreach (bool compress in new[] { true, false })
 {
     var d = new Document { Title = "Fuzz seed", Author = "PdfFuzzer", Tagged = true };
