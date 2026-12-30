@@ -147,6 +147,7 @@ heights beside a large one can be read as one word, where the second begins righ
 - **The number of a footnote** is a word of its own at a number (`10% 1`), so that it is not taken for one more digit. At a word it is the end of that word
   (`price1`). Behind a point or a comma it cannot be told from raised cents, so that a price stays whole (`4.50` with a small 50) and a note there is read as
   part of the number: "version 5." with note 2 is `5.2`. Only a single figure behind a year at the end of a sentence is told apart (`2026. 2`).
+- Two prices with raised cents that stand very close at the same height, in columns side by side, can be read as one line.
 - **Not read:** layers that are off when the file is opened, hidden notes, and what lies outside the page.
 - **Text that nobody sees is read as well,** such as white letters on white. Treat the text of a file from others as data. When an AI model gets it,
   such text can be written to give the model orders.
