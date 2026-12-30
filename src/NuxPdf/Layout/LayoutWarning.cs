@@ -155,8 +155,8 @@ public enum LayoutWarningKind
     /// </summary>
     ImageIncomplete = 18,
     /// <summary>
-    /// A text given to <see cref="BlockContainer.AddMarkdown"/> has tags of HTML, a comment or a script, a picture that the program gave none for, a link that is not made one, an address that no link uses, or
-    /// lists and quotations too deep in one another. The message has the first of them, how many there are and what became of them. Given once for each of these kinds in a text, on the page where the
+    /// A text given to <see cref="BlockContainer.AddMarkdown"/> has tags of HTML, a comment or a script, a picture that the program gave none for, a link that is not made one, an address that no link uses,
+    /// lists and quotations too deep in one another, or a table of too many columns. The message has the first of them, how many there are and what became of them. Given once for each of these kinds in a text, on the page where the
     /// first of them would be. <see cref="LayoutWarning.Source"/> is the <see cref="BlockContainer"/> that the text was added to.
     /// </summary>
     MarkdownLeftOut = 19,

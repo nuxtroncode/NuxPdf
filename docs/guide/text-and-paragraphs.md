@@ -609,6 +609,7 @@ doc.Save("footnotes.pdf");
   does, the note has the page to itself and the text goes on after it: such a page can hold only the last lines of the note.
 - Where a page has no room at all for a note, as beneath a row with an exact height that fills it, the note starts on a later page,
   and `doc.Warnings` has a warning of the kind `FootnoteOnLaterPage` with the number of the note and both pages.
+- One `Paragraph` object that is added twice has the same number at both places and its note once on a page: once at the foot where both are on one page.
 - The note of a header row is on every page that repeats the row. Where it would leave no room for the rows, only the first has it.
 - Notes can be in the text of a section and in table cells. One in a header, a footer, a text frame or another
   note makes `Render`, `Save` and `ToRtf` throw `InvalidOperationException`, which says where it is.

@@ -72,7 +72,7 @@ internal sealed class MarkdownBlocks
     private int _ofAddresses;
 
     // What was left out: how often, the first of it, and the paragraph that this was in or that came next.
-    private enum Left { Tag, Hidden, Link, Definition, Picture, Depth }
+    private enum Left { Tag, Hidden, Link, Definition, Picture, Depth, Table }
     private readonly SortedDictionary<Left, (int Count, string First, Paragraph? At)> _left = [];
     private Paragraph? _latest;
 
@@ -85,6 +85,7 @@ internal sealed class MarkdownBlocks
         ReadWords();
         foreach (var block in _read.Root.Children) Add(block, new Place(0, 0, null));
         if (_read.TooDeep) Leave(Left.Depth, "", null);
+        if (_read.TooWide > 0) _left[Left.Table] = (_read.TooWide, "", null);
         if (_left.Count == 0) return;
         // A warning is given where its paragraph is drawn. A text of which no paragraph is left has an empty one for that.
         if (_latest is null) Made.Add(_latest = new Paragraph { LineHeight = 0.01, SpaceBefore = 0, SpaceAfter = 0 });
@@ -103,6 +104,8 @@ internal sealed class MarkdownBlocks
             Left.Definition => $"The address of a link in a Markdown text was left out, as nothing there refers to it: \"{text}\"{more}.",
             Left.Picture => $"A picture in a Markdown text was left out: \"{text}\"{more}. If it has a description, that is there in its place. A picture is shown when the \"images\" "
                 + $"of {nameof(BlockContainer.AddMarkdown)} gives it and it stands in a paragraph of its own.",
+            Left.Table => string.Create(CultureInfo.InvariantCulture, $"{(count == 1 ? "A table" : $"{count} tables")} in a Markdown text {(count == 1 ? "has" : "have")} more than {MarkdownReader.MostColumns} columns and ")
+                + (count == 1 ? "is" : "are") + " there as text, with the marks between the cells. Divide such a table into several, or make it with AddTable.",
             _ => $"Lists or quotations in a Markdown text are more than {MarkdownReader.MostDepth} deep in one another. Those that are deeper are there as text, with their marks.",
         };
     }
