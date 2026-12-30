@@ -18,12 +18,17 @@ public static class Parts
     public static readonly IReadOnlyList<Part> All =
     [
         // The tests that lay out random documents, those that say whether this run may be a quick one, and some
-        // that take long, to make the parts about equal in a quick run. In a full run this is the longest part.
+        // that take long, to make the parts about equal in a quick run.
         new("random", "*+Random*", "FootnoteRandomTests", "CarriedRowsRandomTests", "ChartRandomTests", "ChartKindsRandomTests", "ChartPartsRandomTests", "LongRunTests", "DamagedFileTests", "FlattenPinnedTests", "LayerImportTests", "IndependentReaderTests", "Reference*"),
         // Protected files, and some that take long. The classes named ProtectionKept* hold most of it: xUnit runs the
         // tests of one class one after another, so they are several classes, which it runs beside each other.
         new("files", "ProtectionKept*", "TurnedCombAndSpacedTests", "CombAndSpacedTests", "CryptFilterTests", "ConcurrencyTests",
             "FlattenSupportTests"),
+        // What the guide shows and what reads codes back, and enough others to take half of what was one part: what measures costs,
+        // and page breaks, which save many PDFs for qpdf. The first five run alone, one after another, which takes minutes. Every class
+        // that uses CodeReader has to be here: only this job has the programs that read codes.
+        new("guide", "GuideTests", "DescriptionExampleTests", "UploadSampleTests", "AsyncCurrentDirectoryTests", "LineBreakTimeTests",
+            "*ReadBackTests", "PaymentCodeTests", "*CostTests", "PageBreakTests", "MaxLinesTests", "SideBySideTests", "KeptRowTests"),
         new("rest"),
     ];
 

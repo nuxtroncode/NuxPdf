@@ -49,6 +49,7 @@ output are named where the checking is described.
     tools/PdfFuzzer           damages PDF files and reads them, to find crashes, hangs and wrong exceptions
     tools/AgentTrial          set tasks for an AI assistant that has only the package
     tools/TestParts           divides the tests over the jobs of CI
+    tools/ci-passed.sh        says whether the full CI run of a commit on main succeeded, for a release
     tools/ValidatorBaseline   compares veraPDF's reports with the recorded ones
     tools/PackageCheck        what a package may hold and has to say
     tools/packages.txt        the packages of a release, in the order they are published
@@ -77,7 +78,8 @@ names and the same behaviour. Which SDK you have decides what those commands do:
 `NuxPdf` has no dependencies outside this repository; keep it that way. `NuxPdf.Signing` has one, `System.Security.Cryptography.Pkcs` from Microsoft, and `NuxPdf.Hyphenation` and `NuxPdf.Fonts.MoreLanguages` have none. Tests use xUnit. If generated PDFs change, also check them
 with an independent tool such as `qpdf --check` and by opening them in a viewer.
 
-CI divides the tests over several jobs; you do not have to. A new test class needs nothing for that.
+CI divides the tests over several jobs; you do not have to. A new test class needs nothing for that. Only one that reads
+barcodes back has to be in the part `guide` (`tools/TestParts/Parts.cs`), whose job has the programs for it.
 `dotnet run --project tools/TestParts -c Release -- run files` runs one part as CI does, after a
 Release build, and with `net11.0` at the end the same part for .NET 11. docs/working-agreement.md, "CI", says how the parts are made.
 

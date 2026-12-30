@@ -1,7 +1,8 @@
 name: Release
-# Pushing a tag such as v1.2.3 or v1.2.3-preview.4 on a commit that main itself was at builds,
-# tests and packs that version, and makes a draft GitHub release that holds the packages. Nothing
-# goes to NuGet from here: that is publish.yml, which a maintainer starts by hand.
+# Pushing a tag such as v1.2.3 or v1.2.3-preview.4 on a commit that main itself was at, and whose
+# full CI run on main succeeded, builds, packs and checks that version, and makes a draft GitHub
+# release that holds the packages. The tests are not run a second time. Nothing goes to NuGet from
+# here: that is publish.yml, which a maintainer starts by hand.
 # docs/releasing.md has the whole procedure.
 on:
   push:
@@ -57,11 +58,36 @@ jobs:
             exit 1
           fi
 
-  build:
-    name: Build, test and pack
+  tested:
+    name: Main's CI run
     needs: version
-    # The CI workflow itself, on Linux and Windows, told the version. Its job "packages" packs the
-    # packages, checks them and uploads them as the artifact "nuget-package".
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read # for the checkout
+      actions: read # to ask what became of the run
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # no later step talks to the repository through git
+      - name: Every test must have passed on main
+        # The push to main ran every test in full on exactly this commit, on both systems and with both
+        # builds. This release rests on that run and does not repeat it. tools/ci-passed.sh says which run
+        # counts, and CI tests it. No such run, one that has not ended, one that did not succeed and no
+        # answer from GitHub all end the release here, before anything is built.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if ! tools/ci-passed.sh "$GITHUB_SHA" "$RELEASE_BRANCH" "$GITHUB_REPOSITORY" 2> "$RUNNER_TEMP/refused"; then
+            echo "::error title=Not proved by the CI run of $RELEASE_BRANCH::The tag $TAG is not released. $(paste -sd' ' "$RUNNER_TEMP/refused") docs/releasing.md, 'When a step fails'."
+            exit 1
+          fi
+
+  build:
+    name: Build and pack
+    needs: [version, tested]
+    # The CI workflow itself, told the version. With one it runs its job "packages" and no other, which
+    # builds and packs the packages, checks them and uploads them as the artifact "nuget-package".
     uses: ./.github/workflows/ci.yml
     with:
       version: ${{ needs.version.outputs.version }}
