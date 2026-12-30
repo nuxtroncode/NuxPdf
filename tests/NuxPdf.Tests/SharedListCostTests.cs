@@ -22,11 +22,16 @@ public static class SharedListCostTests
         $"<</Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources <<>> {first}>>", "<</Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources <<>>>>", .. more, .. Enumerable.Range(0, count).Select(each),
     ]);
 
-    /// <summary>The time is that of the thread, and some 20 times what it takes; before, it was more than twice the limit.</summary>
+    /// <summary>
+    /// The time is that of the thread. The longest takes a third of the limit; before, it was more than twice the limit. Beside the other
+    /// tests one run can take nearly three times as long as the next, as the thread also collects what they have left. So a run that is
+    /// over the limit gets a second one, and work that has really become slower is over it both times.
+    /// </summary>
     private static byte[] Costs(string what, Func<byte[]> work, int most = 100)
     {
         byte[] result = [];
         var (seconds, bytes) = ThreadCpu.Cost(() => result = work());
+        if (seconds >= 2) seconds = Math.Min(seconds, ThreadCpu.Cost(() => result = work()).Seconds);
         True(seconds < 2 && bytes < (long)most * MB, $"{what} took {seconds:0.0} s and {bytes / MB} MB, and may take 2 s and {most} MB");
         return result;
     }
@@ -184,9 +189,10 @@ public static class SharedListCostTests
         var into = new PdfDocument();
         foreach (var page in drawn.Pages) into.AddPage().Graphics.DrawPage(page, 0, 0, 100);
         Equal(1, drawn.UsedByItsPages!.Found, "times found:");
-        var imported = PdfDocument.Open(file);
+        PdfDocument imported = null!;
         Costs("importing the pages one by one", () =>
         {
+            imported = PdfDocument.Open(file);
             var target = new PdfDocument();
             for (int i = 0; i < count; i++) target.ImportPages(imported, i, 1);
             return target.ToArray();
