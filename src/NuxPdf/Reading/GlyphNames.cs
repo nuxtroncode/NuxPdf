@@ -31,6 +31,7 @@ internal static class GlyphNames
     ];
 
     private static readonly FrozenDictionary<string, string> Names = Read();
+    internal static IReadOnlyDictionary<string, string> Short => Names;
 
     private static FrozenDictionary<string, string> Read()
     {
@@ -68,6 +69,8 @@ internal static class GlyphNames
         }
         if (name[0] == 'u' && name.Length is >= 5 and <= 7 && AllHex(name.AsSpan(1)))
             return Rune.TryCreate(int.Parse(name.AsSpan(1), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture), out var rune) ? rune.ToString() : null;
+        // Most files need none of the rest.
+        if (ReadingTables.TextOf(name) is { } listed) return listed;
         // Aacute, scommaaccent.
         if (char.IsAsciiLetter(name[0]))
             foreach (var (mark, character) in Marks)

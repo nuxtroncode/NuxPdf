@@ -91,6 +91,85 @@ They are distributed by Adobe under these terms:
 > paragraph is not modified. Adobe Systems has no responsibility or obligation 
 > to support the use of the AFM files.
 
+## Data for reading the text of a PDF
+
+`page.ReadText()` needs data for some files. It is inside `NuxPdf.dll`, from the packed files in `src/NuxPdf/Reading/Tables`, which
+`tools/gen_reading_tables.py` makes from these sources; the script names the version of each. The files hold the data in another form, without what
+says nothing (characters for private use).
+
+**What the glyph numbers of the collections for Chinese, Japanese and Korean stand for** (`CNS1.bin`, `GB1.bin`, `Japan1.bin`, `Korea1.bin`, `KR.bin`), from
+the project [mapping-resources-pdf](https://github.com/adobe-type-tools/mapping-resources-pdf), release 20230118. Its files carry the notices
+"Copyright 1990-2023 Adobe. All rights reserved." (Japan1), "Copyright 1990-2020 Adobe. All rights reserved." and "Copyright 1990-2019 Adobe. All rights
+reserved.", each with the text of this licence:
+
+> Copyright 1990-2019 Adobe. All rights reserved.
+>
+> Redistribution and use in source and binary forms, with or without
+> modification, are permitted provided that the following conditions are
+> met:
+>
+> Redistributions of source code must retain the above copyright notice,
+> this list of conditions and the following disclaimer.
+>
+> Redistributions in binary form must reproduce the above copyright
+> notice, this list of conditions and the following disclaimer in the
+> documentation and/or other materials provided with the distribution.
+>
+> Neither the name of Adobe nor the names of its contributors may be
+> used to endorse or promote products derived from this software without
+> specific prior written permission.
+>
+> THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+> "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+> LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+> A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+> HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+> SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+> LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+> DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+> THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+> (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+> OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+**Names of glyphs and what they stand for** (`names.bin`), from `glyphlist.txt` and `zapfdingbats.txt` of the project
+[agl-aglfn](https://github.com/adobe-type-tools/agl-aglfn), table version 2.0:
+
+> Copyright 2002-2019 Adobe (http://www.adobe.com/).
+>
+> Redistribution and use in source and binary forms, with or without
+> modification, are permitted provided that the following conditions are
+> met:
+>
+> Redistributions of source code must retain the above copyright notice,
+> this list of conditions and the following disclaimer.
+>
+> Redistributions in binary form must reproduce the above copyright
+> notice, this list of conditions and the following disclaimer in the
+> documentation and/or other materials provided with the distribution.
+>
+> Neither the name of Adobe nor the names of its contributors may be
+> used to endorse or promote products derived from this software without
+> specific prior written permission.
+>
+> THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+> "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+> LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+> A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+> HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+> SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+> LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+> DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+> THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+> (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+> OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+**The widths of the fonts Symbol and ZapfDingbats** (in `names.bin`), from Adobe's AFM files, under the terms given above for the
+[font metrics](#adobe-core-14-font-metrics). The AFM files themselves are not distributed here. They carry these notices:
+
+> Copyright (c) 1985, 1987, 1989, 1990, 1997 Adobe Systems Incorporated. All rights reserved.
+
+> Copyright (c) 1985, 1987, 1988, 1989, 1997 Adobe Systems Incorporated. All Rights Reserved.
+
 ## Unicode Character Database
 
 Five source files of the library hold tables made from data files of Unicode, four of them of the Unicode Character Database:

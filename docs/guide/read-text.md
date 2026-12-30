@@ -89,7 +89,7 @@ if (text != "Receipt\nItem Price\nRepair of a bicycle £42.50") throw new Except
 ```
 
 `Text` has a line end (`\n`) after each line and one space between two words. Where a line ends depends on the fonts and the width
-of the page: to look for a sentence, `Find` is better than `Contains`, since it goes over line ends.
+of the page: look for a sentence with `Find`, which goes over line ends.
 
 ## Take values from a layout you know
 
@@ -162,6 +162,8 @@ A page can have 500,000 letters at most, and its content 64 MB when it is unpack
 - Tables as rows and cells, and the font, size or color of a word.
 - Pictures of text (OCR).
 - Taking words out of a file. A rectangle drawn over a word hides it from the eye only: the word is still in the file.
-- Arabic was not tried with real files. Hebrew was tried with files written for the tests. Hebrew and Arabic that NuxPdf itself wrote [stand backwards](fonts.md#text-written-from-right-to-left) in the
-  file and are read so.
+- Chinese and Japanese were tried with files that NuxPdf wrote, and both and Korean with small ones written for the tests, in the encodings that
+  such files use. None was tried with files of other programs. Text that stands in columns from top to bottom is not read in its order.
+- Arabic was not tried with real files. Hebrew was tried with files written for the tests. Hebrew and Arabic that NuxPdf itself wrote [stand
+  backwards](fonts.md#text-written-from-right-to-left) in the file and are read so.
 - In the browser, letters that are drawn as one, such as `ﬁ`, stay one character.

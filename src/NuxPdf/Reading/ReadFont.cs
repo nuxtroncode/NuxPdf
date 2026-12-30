@@ -32,6 +32,11 @@ internal sealed class ReadFont
     private readonly Dictionary<int, int>? _ofGlyphs;
     private readonly byte[]? _toGlyphs;
     private readonly bool _isSymbol;
+    // For a font for Chinese, Japanese or Korean: which collection its glyph numbers are of, and the number of a space and of ! where letters of the West are half as wide.
+    private readonly string? _ordering;
+    private readonly int _space, _firstNarrow;
+    // Symbol or ZapfDingbats, for their widths.
+    private readonly string? _signs;
 
     /// <summary>Whether text runs from top to bottom.</summary>
     public bool Vertical { get; }
@@ -91,6 +96,8 @@ internal sealed class ReadFont
                 Vertical = named.EndsWith("-V", StringComparison.Ordinal) || named == "V";
                 (_legacy, _addToLegacy, _utf16) = Predefined(named);
             }
+            if (cid?.GetDict("CIDSystemInfo") is { } system && system.GetText("Registry") == "Adobe") _ordering = system.GetText("Ordering");
+            (_space, _firstNarrow) = Narrow(named);
             if (_map is null && cid?.GetName("Subtype") == "CIDFontType2" && descriptor?.Get("FontFile2") is PdfStream file && Try(file, MostOfProgram) is { } program)
             {
                 _ofGlyphs = CharactersOfGlyphs(program);
@@ -119,6 +126,7 @@ internal sealed class ReadFont
         if (_core is not null && descriptor is null) (Ascent, Descent) = (_core.Ascender / 1000.0, _core.Descender / 1000.0);
 
         string? standard = _isSymbol ? "Symbol" : name.StartsWith("ZapfDingbats", StringComparison.Ordinal) ? "ZapfDingbats" : null;
+        _signs = standard;
         var said2 = font.Get("Encoding");
         var described = said2 as PdfDictionary;
         _baseEncoding = (said2 as PdfName)?.Value ?? described?.GetName("BaseEncoding");
@@ -171,6 +179,23 @@ internal sealed class ReadFont
         _wideRanges.Sort((one, other) => one.From.CompareTo(other.From));
     }
 
+    // The encodings in which the letters of ASCII are the glyphs of half the width, by the CMaps of the collections.
+    private static (int Space, int First) Narrow(string encoding) => encoding switch
+    {
+        "90ms-RKSJ-H" or "90ms-RKSJ-V" or "EUC-H" or "EUC-V" or "RKSJ-H" or "RKSJ-V" or "Ext-RKSJ-H" or "Ext-RKSJ-V" or "Add-RKSJ-H" or "Add-RKSJ-V" or "UniJIS-UCS2-HW-H" or "UniJIS-UCS2-HW-V" => (231, 232),
+        "GB-EUC-H" or "GB-EUC-V" or "GBK-EUC-H" or "GBK-EUC-V" => (7716, 814),
+        "ETen-B5-H" or "ETen-B5-V" => (13648, 13649),
+        "KSC-EUC-H" or "KSC-EUC-V" or "KSCms-UHC-HW-H" or "KSCms-UHC-HW-V" => (8094, 8095),
+        _ => default,
+    };
+
+    // Of a font whose encoding gives characters: the widths of the file are those of glyph numbers, which the collection knows.
+    private double WidthOf(string text)
+    {
+        int cid = _space > 0 && text is [>= ' ' and <= '~'] ? text[0] == ' ' ? _space : _firstNarrow + text[0] - '!' : GlyphCollection.Of(_ordering)?.NumberOf(text) ?? -1;
+        return cid > 0 ? WidthOf(cid) : text is [< (char)0x100] ? 0.5 : _defaultWidth;
+    }
+
     private double WidthOf(int cid)
     {
         if (_wide!.TryGetValue(cid, out double width)) return width;
@@ -205,6 +230,8 @@ internal sealed class ReadFont
         else if (_legacy is not null && _addToLegacy == 0 && !IsLead(shown[at])) code = shown[at];
         else if (at + 1 < shown.Length) (code, length) = (shown[at] << 8 | shown[at + 1], 2);
         else code = shown[at];
+        // A character of two units, such as a rare one in a Japanese name.
+        if (_utf16 && code is >= 0xD800 and < 0xDC00 && at + 3 < shown.Length && (shown[at + 2] & 0xFC) == 0xDC) (code, length) = (char.ConvertToUtf32((char)code, (char)(shown[at + 2] << 8 | shown[at + 3])), 4);
         isSpaceCode = length == 1 && code == 32;
         at += length;
         int key = code | length << 28;
@@ -233,12 +260,13 @@ internal sealed class ReadFont
             if (_simpleWidths is not null && code >= _firstChar && code - _firstChar < _simpleWidths.Count) width = _simpleWidths.Number(code - _firstChar) * _scale;
             else if (_simpleWidths is null && _core is not null)
                 width = text is { Length: > 0 } && StandardFontFace.ToWinAnsi(text[0]) is >= 32 and int ansi && ansi - 32 < _core.Widths.Length ? _core.Widths[ansi - 32] / 1000.0 : 0.5;
+            else if (_simpleWidths is null && _signs is not null && ReadingTables.WidthOf(_signs, code) is > 0 and int wideSign) width = wideSign / 1000.0;
             else width = _simpleWidths is null && _missingWidth == 0 ? 0.5 : _missingWidth * _scale;
             return new Letter(Plain(text), width);
         }
         int cid = code;
         if (_codes is not null) cid = _codes.CidOf(code, length);
-        if (text is null && _utf16) text = code is >= 0xD800 and < 0xE000 ? null : ((char)code).ToString();
+        if (text is null && _utf16) text = code is >= 0xD800 and < 0xE000 ? null : char.ConvertFromUtf32(code);
         if (text is null && _legacy is not null)
         {
             int own = code + _addToLegacy;
@@ -250,8 +278,8 @@ internal sealed class ReadFont
             int glyph = _toGlyphs is null ? cid : 2 * cid + 1 < _toGlyphs.Length ? _toGlyphs[2 * cid] << 8 | _toGlyphs[2 * cid + 1] : 0;
             if (_ofGlyphs.TryGetValue(glyph, out int character)) text = new Rune(character).ToString();
         }
-        // Without the table of its collection the width of a code in another encoding is not known: letters of the West take half.
-        double wide = _utf16 || _legacy is not null ? (text is { Length: 1 } && text[0] < 0x100 ? 0.5 : _defaultWidth) : WidthOf(cid);
+        if (text is null && !_utf16 && _legacy is null) text = GlyphCollection.Of(_ordering)?.TextOf(cid);
+        double wide = _utf16 || _legacy is not null ? text is null ? _defaultWidth : WidthOf(text) : WidthOf(cid);
         return new Letter(Plain(text), wide);
     }
 
