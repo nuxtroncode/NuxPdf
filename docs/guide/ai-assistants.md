@@ -11,7 +11,7 @@ protects existing PDFs. It does not turn HTML into PDF or read the text of a PDF
 
 **Asked for a form to fill in on screen?** `section.AddTextField("name", "Name")` and its like place and draw the fields: read
 [Make PDF forms](make-forms.md). Each field gets a name of its own, also in a loop; radio buttons of one name are a group.
-Never write the code of a PDF file by hand for something NuxPdf cannot do: tell the user.
+Never write the code of a PDF file by hand for something NuxPdf cannot do: tell the user. **Asked for a number, a date or a total out of a PDF,** say first that NuxPdf reads the fields of a form (`pdf.Form`) but not the text of a page. Offer what lasts: take the values from where they come from, such as an export or the XML of an electronic invoice, or ask the user whether a program made for reading text may do that part. NuxPdf then makes the new PDF, and can put the pages of the files behind it. Write a reader of your own from the low-level objects only after you have told the user its limits and the user agrees: it reads the files you tried, and can fail, or give a wrong value, on a file from another program.
 
 **NuxPdf needs .NET 10, .NET 11 or later.** In a project for an older version, say so first. Then move it to `net10.0` or `net11.0`, or add a small `net10.0` program to the solution that makes the PDF.
 
@@ -30,9 +30,9 @@ beside the assembly. A few lines compile and do something you did not mean: see 
 3. **Ask only where the answer changes what the PDF says** and the project does not give it. At most three questions, in one
    message, each with the answer you suggest, so that "yes" is enough: "Are members who have left in the list? I suggest no."
 4. **Do not wait when the work can go on.** Make a first version, and ask beside it. What you do not know, such as the sender, a date or a total, stands
-   on the page as `[Company name]`, in square brackets, and rows you made up say "Sample". Keep them together in the code. Outside such rows never invent a tax number, bank details, a price, a person or a condition: it looks real.
+   on the page as `[Company name]`, in square brackets, and rows you made up say "Sample". Keep them together in the code. Outside such rows never invent a tax number, bank details, a price, a person, a condition or a legal notice: it looks real. **Where the request and the data disagree,** such as a total that is not the sum of its rows, show what the data gives and begin your message with both values. Such a doubt, and what you know of the law, goes into the message, not onto a page that others read.
 5. **Look at every page as a picture** before you show it, and correct what you see: see "Checking" below.
-6. **End with a few lines:** what you assumed, which placeholders are left, and two or three changes that would help. Offer once
+6. **End with a few lines:** what you assumed, which data you left out, which placeholders are left, and two or three changes that would help. Offer once
    to write lasting choices (logo, colors, paper, company details) into the project's `AGENTS.md` or `CLAUDE.md`, if the user agrees.
 
 ## Where the rest is
@@ -159,7 +159,7 @@ g.DrawText(rules, normal, PdfColor.Black, new PdfRect(78, 156, 456, 36));
 pdf.Save("pass.pdf");
 ```
 
-What is drawn like this is not tagged for screen readers. In a tagged `Document`, use `section.AddTextFrame(left, top, width)`.
+Rows from data, such as a shift plan, belong in a table of a `Document`: drawn at fixed places, one row more than you tried runs over other text or off the page, and nothing warns. What is drawn like this is not tagged for screen readers. In a tagged `Document`, use `section.AddTextFrame(left, top, width)`.
 
 ### 4. Merge existing PDFs into one
 
