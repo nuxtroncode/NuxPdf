@@ -162,14 +162,18 @@ The push starts [release.yml](../.github/workflows/release.yml). Watch it under 
    with `NuxPdf.Signing`, and signs a document twice, and
    [tools/test-installed-hyphenation.sh](../tools/test-installed-hyphenation.sh) with `NuxPdf.Hyphenation`, and divides words, and
    [tools/test-installed-languages.sh](../tools/test-installed-languages.sh) with `NuxPdf.Fonts.MoreLanguages`, and writes Georgian, Armenian and Amharic. The job keeps the ten files on the run, as the artifact
-   `nuget-package`. Nothing is packed a second time. The jobs of the tests build the same commit with
+   `nuget-package`. It also writes, for each package, the list of what is inside it
+   (an SBOM, SPDX 2.3) with [tools/sbom.py](../tools/sbom.py), and keeps the five lists as the artifact `sbom`. Nothing is packed a second time. The jobs of the tests build the same commit with
    the same version, each for itself, and test that; two such builds give the same bytes, as said below.
-3. **Draft release.** It takes the ten files from the run and checks them against the tag once
+   Then the job **Sign what was built** makes GitHub's build provenance for the ten files and the five lists
+   ([actions/attest](https://github.com/actions/attest)): a signed statement that this workflow, on this tag and commit,
+   made files with these checksums. It runs no file of the repository.
+3. **Draft release.** It takes the ten files and the five lists from the run and checks them against the tag once
    more: each file holds the package its name says, in the tag's version; `NuxPdf` depends on
    exactly that version of `NuxPdf.Fonts`, and `NuxPdf.Signing`, `NuxPdf.Hyphenation` and `NuxPdf.Fonts.MoreLanguages` on that of `NuxPdf`; the symbols packages are there; and each package
    records the tagged commit, with source links that lead to the files of that commit. This job
    has the packages and not the build, so it does not compare their files with it again. Then it
-   makes a draft release for the tag. The draft holds the ten files, and its notes list the
+   makes a draft release for the tag. The draft holds the ten files and the five lists, and its notes list the
    commits since the release before this one: the nearest release tag on an earlier commit. A
    version with a label is marked as a pre-release. If any release, draft or not, has the tag's
    name already, the job stops and changes nothing.
@@ -191,8 +195,8 @@ every `@`.
 
 Open Releases on GitHub. Only people who can write to the repository see a draft.
 
-- It holds ten files: `NuxPdf.1.2.3.nupkg`, `NuxPdf.Fonts.1.2.3.nupkg`, `NuxPdf.Signing.1.2.3.nupkg`, `NuxPdf.Hyphenation.1.2.3.nupkg`,
-  `NuxPdf.Fonts.MoreLanguages.1.2.3.nupkg`, and beside each the same name with `.snupkg`. **Leave the files as they are.** Step 4 compares them with
+- It holds sixteen files: the build provenance `NuxPdf.1.2.3.intoto.jsonl`, `NuxPdf.1.2.3.nupkg`, `NuxPdf.Fonts.1.2.3.nupkg`, `NuxPdf.Signing.1.2.3.nupkg`, `NuxPdf.Hyphenation.1.2.3.nupkg`,
+  `NuxPdf.Fonts.MoreLanguages.1.2.3.nupkg`, and beside each the same name with `.snupkg` and with `.spdx.json`. **Leave the files as they are.** Step 4 compares them with
   what the run built, byte for byte, and publishes nothing if one was replaced, added or taken
   away.
 - Its notes name the commit you tagged and link to the run that built it. Rewrite the notes for
@@ -211,6 +215,9 @@ Start [publish.yml](../.github/workflows/publish.yml) from `main`: under Actions
 
     gh workflow run publish.yml --ref refs/heads/main -f tag=v1.2.3
 
+A tag whose run made no lists of what is inside, one from before the workflows made them, is not published by this
+workflow: tag again with the next version.
+
 Merge nothing that changes what a package may hold, such as a new guide page, between the tag and
 this step: the check of the packages here is the one on `main`, not the one at the tag, and it would
 refuse the packages.
@@ -226,8 +233,8 @@ stops at the first thing that is not so:
 3. The tag exists, and `main` itself was at the commit it names: the rule of step 2, asked of the
    whole history again.
 4. The Release workflow has exactly one run that succeeded for this tag on this commit, and
-   GitHub still keeps that run's packages. The job takes the ten files from that run.
-5. There is exactly one release with the tag's name, and it holds the same ten files, byte for
+   GitHub still keeps that run's packages. The job takes the ten files and the five lists from that run.
+5. There is exactly one release with the tag's name, and it holds the same sixteen files, byte for
    byte, and no other file. So what you looked at in step 3 is what is published.
 6. The packages pass [tools/check-packages.sh](../tools/check-packages.sh) for the tag's version
    and commit: each holds the files of its kind and no other, and says about itself what it
@@ -580,8 +587,8 @@ not describe that for GitHub, so it would be ours to keep working.
 
 ## The actions the workflows use
 
-The three workflow files use six actions. Five are made by GitHub, in the `actions` organization,
-under the MIT licence; the sixth is NuGet's, described above. Each is named by the full hash of a
+The three workflow files use seven actions. Six are made by GitHub, in the `actions` organization,
+under the MIT licence; the seventh is NuGet's, described above. Each is named by the full hash of a
 commit, with the version beside it as a comment. Everything else in the workflows is a program the
 runner already has: `gh`, `git`, `curl`, `perl`, `unzip` and `dotnet`.
 
@@ -592,6 +599,7 @@ runner already has: `gh`, `git`, `curl`, `perl`, `unzip` and `dotnet`.
 | `actions/setup-java` | v6.3.0 | `d1374f8ac74474200d16ef8ecee22c7ae7a51880` | CI |
 | `actions/upload-artifact` | v7.0.2 | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` | CI; Publish: "Fetch and check the packages" |
 | `actions/cache` | v6.1.0 | `55cc8345863c7cc4c66a329aec7e433d2d1c52a9` | CI: keeps the test tools between the runs |
+| `actions/attest` | v4.2.2 | `1e69f48acb82d1966a394da916b4c1698aa569d6` | Release: "Sign what was built" |
 | `NuGet/login` | v1.2.0 | `8d196754b4036150537f80ac539e15c2f1028841` | Publish: "Publish" |
 
 The Release workflow's "Build, test and pack" is CI itself. The Publish workflow's "Publishing
@@ -683,6 +691,9 @@ Read on 13 December 2026; the first, the third and the sign-in action's again on
 - The releases of the four actions and their notes: https://github.com/actions/checkout/releases,
   https://github.com/actions/setup-dotnet/releases, https://github.com/actions/setup-java/releases
   and https://github.com/actions/upload-artifact/releases
+- Build provenance, its permissions, and how it is checked:
+  https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations
+  and https://github.com/actions/attest
 - Naming an action by the hash of a commit:
   https://docs.github.com/en/actions/reference/security/secure-use
 - How long GitHub keeps a run's artifacts:

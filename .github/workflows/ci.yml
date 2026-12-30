@@ -260,6 +260,11 @@ jobs:
         # Each holds the files of its kind and no other, and every one of them is the file the
         # build above made.
         run: tools/check-packages.sh artifacts --version "$PACKAGE_VERSION" --commit "$(git rev-parse HEAD)" --repository .
+      - name: List what is inside the packages
+        if: matrix.part == 'packages'
+        # The SBOM of each package (tools/sbom.py). Its time is that of the commit, so one commit gives one list.
+        # In a folder of their own: the folder of the packages holds the packages and nothing else.
+        run: tools/sbom.py artifacts sbom --created "$(TZ=UTC0 git log -1 --format=%cd --date=format-local:%Y-%m-%dT%H:%M:%SZ)"
       - name: Install the package into a new project
         if: matrix.part == 'packages'
         # What docs/guide/ai-assistants.md says of an installed package: nothing is copied into the
@@ -301,6 +306,8 @@ jobs:
           tools/test-check-environment.sh
           tools/test-check-packages.sh artifacts "$PACKAGE_VERSION" "$(git rev-parse HEAD)" .
           tools/test-test-installed-package.sh artifacts "$PACKAGE_VERSION" .
+          tools/test-sbom.sh artifacts "$PACKAGE_VERSION"
+          tools/test-remove-signature.sh artifacts "$PACKAGE_VERSION"
       - name: Build with the SDK of .NET 10 alone
         if: matrix.part == 'packages'
         # What CONTRIBUTING.md says somebody can do who has no other.
@@ -311,6 +318,12 @@ jobs:
         with:
           name: nuget-package
           path: artifacts/*
+      - name: Upload the lists of what is inside
+        if: matrix.part == 'packages'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom
+          path: sbom/*
 
   aot:
     # A program with all five packages in it, compiled with Native AOT and run. The build looks for what would break there

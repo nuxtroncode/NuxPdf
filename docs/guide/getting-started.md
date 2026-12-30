@@ -18,6 +18,12 @@ dotnet add package NuxPdf --prerelease
 
 That is all: no licence key and no setup. `--prerelease` takes the newest version, pre-releases included.
 
+For a security review: the [release of this version on GitHub](https://github.com/nuxtroncode/NuxPdf/releases) holds the packages and a
+list of what is inside each (an SBOM, SPDX 2.3), and [RemoveNuGetSignature.cs](https://github.com/nuxtroncode/NuxPdf/blob/main/tools/RemoveNuGetSignature.cs)
+takes nuget.org's signature off a downloaded package, which leaves the file on the release, byte for byte.
+To check that the Release workflow built that file from the public code, with the [GitHub CLI](https://cli.github.com):
+`gh attestation verify <file> --repo nuxtroncode/NuxPdf --signer-workflow nuxtroncode/NuxPdf/.github/workflows/release.yml --deny-self-hosted-runners`.
+
 The package brings its own guide for assistants. So that yours finds it, copy this line into your project, once:
 
 ```text
