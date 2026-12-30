@@ -10,17 +10,29 @@ internal sealed partial class TrueTypeFontFace
     private MarkLookups Lookups => _lookups ??= new(_data, Table("GPOS"), Table("GSUB"), Table("GDEF"), _weight);
     private (int Offset, int Length) Table(string tag) => _tables.GetValueOrDefault(tag);
 
-    // What was made for a letter with its marks. A text has few different ones, and a face lives as long as the program: beyond so many, nothing is kept.
-    private const int MostKept = 4096;
-    private readonly ConcurrentDictionary<string, LetterWithMarks?> _made = new();
+    // What was made for a letter with its marks. A text has few different ones, and a face lives as long as the program. So there are two lists: when the new one is full, it becomes
+    // the old one, and what nobody asked for since the time before is let go.
+    internal const int MostKept = 4096;
+    private Kept _kept = new([]);
+
+    private sealed class Kept(ConcurrentDictionary<string, LetterWithMarks?> before)
+    {
+        public readonly ConcurrentDictionary<string, LetterWithMarks?> Now = new(), Before = before;
+        // How many there are in the new list: its own Count locks all of it.
+        public int Count;
+    }
 
     internal override LetterWithMarks? WithMarks(string letterAndMarks)
     {
-        if (_made.TryGetValue(letterAndMarks, out var known)) return known;
-        var made = Make(letterAndMarks);
-        if (_made.Count < MostKept) _made.TryAdd(letterAndMarks, made);
+        var kept = Volatile.Read(ref _kept);
+        if (kept.Now.TryGetValue(letterAndMarks, out var known)) return known;
+        if (!kept.Before.TryGetValue(letterAndMarks, out var made)) made = Make(letterAndMarks);
+        if (kept.Now.TryAdd(letterAndMarks, made) && Interlocked.Increment(ref kept.Count) == MostKept) Volatile.Write(ref _kept, new(kept.Now));
         return made;
     }
+
+    /// <summary>How many letters with marks are kept, for the tests.</summary>
+    internal int LettersKept => _kept.Now.Count + _kept.Before.Count;
 
     private LetterWithMarks? Make(string text)
     {

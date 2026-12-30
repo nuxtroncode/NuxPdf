@@ -419,4 +419,35 @@ public static class LettersWithMarksTests
         Parallel.For(0, all.Length, i => all[i] = string.Concat(texts.Select(text => string.Join(';', face.WithMarks(text)?.Glyphs.Select(glyph => glyph.ToString()) ?? []))));
         Assert.Single(all.Distinct());
     }
+
+    /// <summary>However many different letters with marks a program has drawn, those it draws again are not made again, and what is kept has an end.</summary>
+    [Fact]
+    public static void WhatIsUsedAgainIsKeptAfterManyOthers()
+    {
+        const int Most = TrueTypeFontFace.MostKept;
+        var face = (TrueTypeFontFace)PdfFontFace.FromBytes(File.ReadAllBytes(Asset("DejaVuSans.ttf")));
+        const string Marks = "\u0300\u0301\u0302\u0303\u0304\u0308\u0323\u0328";
+        string Text(int i) => $"{(char)('a' + i % 26)}{Marks[i / 26 % 8]}{Marks[i / 208 % 8]}{Marks[i / 1664 % 8]}";
+        string Drawn(string text) => string.Join(';', face.WithMarks(text)?.Glyphs.Select(glyph => glyph.ToString()) ?? []);
+        string[] often = ["x\u0301", "q\u0303", "\u1ECD\u0300"];
+        string[] first = [.. often.Select(Drawn)];
+        for (int i = 0; i < 3 * Most; i++)
+        {
+            face.WithMarks(Text(i));
+            if (i % 1000 != 0) continue;
+            foreach (string text in often) Assert.Same(face.WithMarks(text), face.WithMarks(text));
+        }
+        // The last ones are kept as the first ones were, and one that nobody asked for in all the time is made again, the same, and kept.
+        Assert.Same(face.WithMarks(Text(3 * Most - 1))!, face.WithMarks(Text(3 * Most - 1)));
+        string old = Drawn(Text(0));
+        Assert.Same(face.WithMarks(Text(0))!, face.WithMarks(Text(0)));
+        Equal(string.Join(';', PdfFontFace.FromBytes(File.ReadAllBytes(Asset("DejaVuSans.ttf"))).WithMarks(Text(0))!.Glyphs), old, "made again:");
+        Assert.Equal(first, often.Select(Drawn));
+        True(face.LettersKept <= 2 * Most, $"{face.LettersKept} are kept");
+        // Several threads, over the change of the lists.
+        var all = new string[6];
+        Parallel.For(0, all.Length, new ParallelOptions { MaxDegreeOfParallelism = 4 }, k => all[k] = string.Concat(Enumerable.Range(0, Most + 500).Select(i => Drawn(Text(i)))));
+        Assert.Single(all.Distinct());
+        True(face.LettersKept <= 2 * Most + all.Length, $"{face.LettersKept} are kept after several threads");
+    }
 }
