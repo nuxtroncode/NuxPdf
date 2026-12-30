@@ -236,18 +236,21 @@ public static class GuideMistakeTests
         Near(72, millimetres, "25.4 mm");
     }
 
-    [Fact, Row("That the paper is A4, or that a new `PageSetup` starts from the document's",
-        "The paper is Letter with margins of 72 points until you set `doc.PageSetup`, and `section.PageSetup` starts as a copy of that, made when you first read it: in an A4 document, `section.PageSetup.Landscape = true` gives A4 landscape, for this section alone.",
+    [Fact, Row("That the paper is always Letter or always A4, or that a new `PageSetup` starts from the document's",
+        "Until you set `doc.PageSetup.Size`, the paper goes by the country in `doc.Language`: Letter for `\"en-US\"`, which a document starts with, A4 for `\"en-GB\"` or `\"de\"`. Margins are 72 points. `section.PageSetup` starts as a copy of `doc.PageSetup`, made when you first read it: in an A4 document, `section.PageSetup.Landscape = true` gives A4 landscape, for this section alone.",
         "Do not test it for `null`: reading it, also in a debugger or a serializer, makes the section's own copy.",
-        "A new `PageSetup` starts from Letter and 72 points again: `section.PageSetup = new PageSetup { Landscape = true }` gives Letter landscape there.",
+        "A new `PageSetup` has no size of its own and margins of 72 points again: in an A4 document in American English `section.PageSetup = new PageSetup { Landscape = true }` gives Letter landscape.",
         "Margins are `new Margins(top, right, bottom, left)`")]
-    public static void ThePaperIsLetterAndANewPageSetupStartsFromLetterAgain()
+    public static void ThePaperGoesByTheLanguageAndANewPageSetupStartsWithoutASize()
     {
         var doc = new Document();
         var first = doc.AddSection();
         first.AddParagraph("Text");
         var page = doc.Render().Pages[0];
         Equal((612d, 792d), (page.Width, page.Height), "the paper of a new document;");
+        doc.Language = "en-GB";
+        Equal(PageSize.A4, doc.PageSetup.Size, "the paper of a document in British English;");
+        doc.Language = "en-US";
         Equal(new Margins(72), doc.PageSetup.Margins, "the margins of a new document;");
         Near(72, Starts(page)[0].X, "the text starts at the left margin;");
         var margins = new Margins(1, 2, 3, 4);

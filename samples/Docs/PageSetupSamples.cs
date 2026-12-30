@@ -9,7 +9,7 @@ public static class PageSetupSamples
         var doc = new Document { Title = "A4 landscape" };
         doc.PageSetup = new PageSetup
         {
-            // Without this, the paper is PageSize.Letter.
+            // Without this, the paper goes by doc.Language: PageSize.Letter for "en-US".
             Size = PageSize.A4,
             Landscape = true,
             // All four margins. Or: new Margins(top, right, bottom, left).

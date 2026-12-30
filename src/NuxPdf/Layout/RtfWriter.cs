@@ -192,7 +192,7 @@ internal sealed class RtfWriter
         for (int i = 0; i < _doc.SectionList.Count; i++)
         {
             var section = _doc.SectionList[i];
-            var setup = section.OwnPageSetup ?? _doc.PageSetup;
+            var setup = (section.OwnPageSetup ?? _doc.PageSetup).In(_doc.Language);
             var size = setup.Effective;
             double width = Math.Max(1, size.Width - setup.Margins.Left - setup.Margins.Right); // as in the PDF, where the margins leave none
             _rightEdge = width;
@@ -262,7 +262,7 @@ internal sealed class RtfWriter
         // written as a paragraph writes it. This comes before the tables of fonts and colours are written, for
         // a style can have a font or a colour that no paragraph uses. A tab stop at the right edge is written
         // for the text width of the first section, whose page is the page of the file.
-        var first = (_doc.SectionList.FirstOrDefault()?.OwnPageSetup ?? _doc.PageSetup);
+        var first = (_doc.SectionList.FirstOrDefault()?.OwnPageSetup ?? _doc.PageSetup).In(_doc.Language);
         _rightEdge = Math.Max(1, first.Effective.Width - first.Margins.Left - first.Margins.Right);
         var sheet = new RtfText();
         foreach (var added in _doc.Styles.Added)

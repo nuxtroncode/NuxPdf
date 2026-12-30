@@ -45,7 +45,7 @@ pdf.Save("drawing.pdf");
 ```
 
 - `AddPage(PageSize.A4.Landscape())` adds a page across, and `AddPage(new PageSize(300, 200))` one of a size of
-  your own, in points. `AddPage()` adds a Letter page.
+  your own, in points. `AddPage()` adds a Letter page, whatever the language.
 - Positions are in points from the top-left corner of the page. `x` grows to the right and `y` grows
   downwards.
 - `DrawString` draws one line. Its `x` and `y` are the left end of the line the letters stand on. To place
