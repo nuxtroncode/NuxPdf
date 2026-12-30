@@ -36,12 +36,12 @@ internal sealed partial class TrueTypeFontFace
             int c = drawn[i];
             if (GlyphFor(c) == 0) return null;
             // U+0E33 of Thai and U+0EB3 of Lao are a ring above the letter and a vowel after it. The ring goes under a tone mark, which the text has before it, and
-            // beside the end of a tall letter.
+            // beside the end of a tall letter. What is given can be more than the characters: such a vowel before this one is two.
             int block = c - 0x33;
             if (c is 0xE33 or 0xEB3 && GlyphFor(block + 0x4D) != 0 && GlyphFor(block + 0x32) != 0 && (i > 1 || LetterWithMarks.IsTall(drawn[0])))
             {
                 int at = given.Count;
-                while (at > 1 && drawn[at - 1] - block is 0x31 or (>= 0x34 and <= 0x37) or (>= 0x47 and <= 0x4E)) at--;
+                while (at > 1 && drawn[given[at - 1].From] - block is 0x31 or (>= 0x34 and <= 0x37) or (>= 0x47 and <= 0x4E)) at--;
                 given.Insert(at, new() { Glyph = GlyphFor(block + 0x4D), From = i, To = i, Mark = true });
                 given.Add(new() { Glyph = GlyphFor(block + 0x32), From = i, To = i });
             }

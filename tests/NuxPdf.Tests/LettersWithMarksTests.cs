@@ -212,6 +212,25 @@ public static class LettersWithMarksTests
         Equal(3, Thai.WithMarks("\u0E1B\u0E33")!.Glyphs.Count, "glyphs:");
     }
 
+    /// <summary>The vowel typed several times, as people do to stress a word: each has its ring, which goes under the tone marks right before it and not under those of the vowel before.</summary>
+    [Theory]
+    [InlineData("Thai", "\u0E19\u0E49\u0E33\u0E33\u0E33", "\u0E19\u0E4D\u0E49\u0E32\u0E4D\u0E32\u0E4D\u0E32")]
+    [InlineData("Thai", "\u0E17\u0E33\u0E33\u0E33\u0E33", null)]
+    [InlineData("Thai", "\u0E1B\u0E33\u0E33\u0E33", "\u0E1B\u0E4D\u0E32\u0E4D\u0E32\u0E4D\u0E32")]
+    [InlineData("Thai", "\u0E19\u0E49\u0E33\u0E49\u0E33\u0E48\u0E33", "\u0E19\u0E4D\u0E49\u0E32\u0E4D\u0E49\u0E32\u0E4D\u0E48\u0E32")]
+    [InlineData("Lao", "\u0E99\u0EC9\u0EB3\u0EB3\u0EB3", "\u0E99\u0ECD\u0EC9\u0EB2\u0ECD\u0EB2\u0ECD\u0EB2")]
+    [InlineData("Lao", "\u0E9B\u0EB3\u0EB3\u0EB3\u0EB3", null)]
+    public static void AVowelWithARingCanFollowItself(string name, string text, string? drawn)
+    {
+        var face = Face(name);
+        face.CanDisplay(text);
+        if (drawn is not null) Equal(drawn, string.Concat(face.WithMarks(text)!.Glyphs.Select(glyph => glyph.Text)), "the glyphs:");
+        Drawn(face, text);
+        var doc = new Document { Font = new PdfFontFamily(face) };
+        doc.AddSection().AddParagraph(text);
+        TestOutput.Record(doc.ToArray());
+    }
+
     /// <summary>Programs that take out the text go by where a glyph ends: the last one of a letter with marks ends where the letter does.</summary>
     [Fact]
     public static void ALetterWithMarksEndsWhereTheLetterDoes()
