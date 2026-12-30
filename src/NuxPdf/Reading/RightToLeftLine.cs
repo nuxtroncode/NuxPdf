@@ -20,15 +20,22 @@ internal static class RightToLeftLine
 
     /// <summary>The words in the order in which they are read, and their letters too.</summary>
     /// <param name="words">The words as they stand from left to right.</param>
+    /// <param name="notes">Which of them are the number of a note that stands at the right of a number. It is no part of what is read from the right: it follows its number.</param>
     /// <param name="isRight">Whether the document says that its language is written from right to left.</param>
     /// <param name="work">What this takes is counted there.</param>
-    public static List<List<Unit>> Logical(List<List<Unit>> words, bool isRight, ReadingWork work)
+    public static List<List<Unit>> Logical(List<List<Unit>> words, HashSet<int> notes, bool isRight, ReadingWork work)
     {
         var units = new List<Unit>();
-        foreach (var word in words)
+        for (int i = 0; i < words.Count; i++)
         {
+            if (notes.Contains(i))
+            {
+                // Its first figure stays while the rest is put in order: 7. with a note behind the point is written like 7.1, and without it the point would stand at the left.
+                if (Bidi.Of(units[^1].Text[0]) is Bidi.Kind.EN or Bidi.Kind.ET or Bidi.Kind.CS or Bidi.Kind.ES) units.Add(words[i][0]);
+                continue;
+            }
             if (units.Count > 0) units.Add(new Unit(" ", default, -1, -1));
-            units.AddRange(word);
+            units.AddRange(words[i]);
         }
         var read = new List<List<Unit>> { new() };
         foreach (var one in InOrder(units, isRight, work, null))
@@ -37,7 +44,31 @@ internal static class RightToLeftLine
             else read[^1].Add(one);
         }
         if (read[^1].Count == 0) read.RemoveAt(read.Count - 1);
-        return read;
+        return notes.Count == 0 ? read : WithNotes(read, words, notes);
+    }
+
+    private static List<List<Unit>> WithNotes(List<List<Unit>> read, List<List<Unit>> words, HashSet<int> notes)
+    {
+        var figures = notes.Select(i => words[i][0].Order).ToHashSet();
+        foreach (var word in read) word.RemoveAll(one => figures.Contains(one.Order));
+        read.RemoveAll(word => word.Count == 0);
+        // The word that each letter is in now.
+        var places = new Dictionary<int, int>();
+        for (int i = 0; i < read.Count; i++) foreach (var one in read[i]) places[one.Order] = i;
+        var behind = new List<List<Unit>>?[read.Count];
+        int at = 0;
+        for (int i = 0; i < words.Count; i++)
+        {
+            if (notes.Contains(i)) (behind[at] ??= []).Add(words[i]);
+            else at = words[i].Max(one => places[one.Order]);
+        }
+        var all = new List<List<Unit>>(words.Count);
+        for (int i = 0; i < read.Count; i++)
+        {
+            all.Add(read[i]);
+            if (behind[i] is { } its) all.AddRange(its);
+        }
+        return all;
     }
 
     /// <summary>Letters and the spaces between words, from the left, in the order in which they are read.</summary>
@@ -140,6 +171,8 @@ internal static class RightToLeftLine
             while (to + 1 < shown.Length && (kinds[to + 1] is Bidi.Kind.EN or Bidi.Kind.AN || kinds[to + 1] is Bidi.Kind.CS or Bidi.Kind.ES && to + 2 < shown.Length && kinds[to + 2] is Bidi.Kind.EN or Bidi.Kind.AN)) to++;
             int digits = to;
             while (to + 1 < shown.Length && kinds[to + 1] == Bidi.Kind.ET) to++;
+            // A figure right behind it, as that of a note, is of the same number to the rules.
+            if (to > digits) while (to + 1 < shown.Length && kinds[to + 1] is Bidi.Kind.EN or Bidi.Kind.AN) to++;
             while (from > 0 && part[from - 1] == 0 && kinds[from - 1] == Bidi.Kind.ET) from--;
             // A sign: not the dash between a word and a number, which stands at its other side.
             if (from == i && from > 0 && part[from - 1] == 0 && shown[from - 1] is '-' or '+' or '\u2212') from--;

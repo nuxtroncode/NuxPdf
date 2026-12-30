@@ -216,6 +216,51 @@ public static class ReadTextTests
         Equal(string.Join('\n', ["Above", .. left, .. right, "Beneath"]), PdfDocument.Open(file).Pages[0].ReadText().Text);
     }
 
+    /// <summary>The number of a note is a word of its own at a number, and never part of it, with what a number can have around it.</summary>
+    [Theory]
+    [InlineData("42.50")]
+    [InlineData("10%")]
+    [InlineData("42.50 €", "42.50€")]
+    [InlineData("(5)")]
+    [InlineData("in 1995.")]
+    [InlineData("1,204,")]
+    public static void TheNumberOfANoteIsNoPartOfANumber(string text, string? close = null)
+    {
+        foreach (bool tagged in new[] { true, false })
+            foreach (string one in new[] { "Total " + (close ?? text), close ?? text })
+            {
+                var doc = new Document { Title = "Bill", Language = "en-GB", Tagged = tagged };
+                doc.AddSection().AddParagraph(one).AddFootnote("Of all");
+                Equal(one + " 1\n1 Of all", Read(doc).Text.Replace("\n1\nOf all", "\n1 Of all"), $"tagged {tagged}");
+            }
+    }
+
+    [Fact]
+    public static void RaisedFiguresElsewhere()
+    {
+        PdfPageText Shown(params (string Text, bool Raised)[] parts) => Drawn(g =>
+        {
+            double x = 50;
+            foreach (var (text, raised) in parts)
+            {
+                var font = new PdfFont(PdfFontFamily.Arimo.Regular, raised ? 7 : 12);
+                g.DrawString(text, font, PdfColor.Black, x, raised ? 95 : 100);
+                x += font.MeasureWidth(text);
+            }
+        }).Pages[0].ReadText();
+        // In front of a number, with the sign or the currency that begins it.
+        Equal("1 42.50", Shown(("1", true), ("42.50", false)).Text);
+        Equal("1 €42.50", Shown(("1", true), ("€42.50", false)).Text);
+        Equal("1 -42.50", Shown(("1", true), ("-42.50", false)).Text);
+        Equal("12 (5)", Shown(("12", true), ("(5)", false)).Text);
+        // A unit and a word keep theirs, as before.
+        Equal("20 m2", Shown(("20 m", false), ("2", true)).Text);
+        Equal("5m2", Shown(("5m", false), ("2", true)).Text);
+        Equal("word1", Shown(("word", false), ("1", true)).Text);
+        Equal("the 5th", Shown(("the 5", false), ("th", true)).Text);
+        Equal("10% 1,2 less", Shown(("10%", false), ("1,2", true), (" less", false)).Text);
+    }
+
     [Fact]
     public static void TurnedTextComesAfterTheRestAndIsReadWhole()
     {

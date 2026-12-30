@@ -104,6 +104,30 @@ public static class ReadRightToLeftTests
         Equal("12 34", Other("/ReversedChars BMC EMC (12 34) Tj").Text);
     }
 
+    /// <summary>The number of a note stands at the right of a number also in Hebrew, and was read before it: 10% with note 1 as 110%.</summary>
+    [Theory]
+    [InlineData("100, סכום 10%")]
+    [InlineData("סכום 42.50")]
+    [InlineData("סכום 42.50 שקל")]
+    [InlineData("סכום 7.")]
+    [InlineData("סכום 1,204.")]
+    [InlineData("סכום 42.50₪")]
+    [InlineData("10% הנחה")]
+    [InlineData("42.50")]
+    [InlineData("סכום (5)")]
+    [InlineData("סכום")]
+    public static void TheNumberOfANoteFollowsItsNumber(string text)
+    {
+        foreach (string language in new[] { "he", "en-GB" })
+            foreach (bool tagged in new[] { true, false })
+            {
+                var doc = new Document { Title = "Bill", Language = language, Tagged = tagged };
+                doc.AddSection().AddParagraph(text).AddFootnote("הערה").AddText(" סוף").AddFootnote("הערה");
+                string first = RoundTrip(doc.Render()).Pages[0].ReadText().Lines[0].Text;
+                Equal(text + " 1 סוף 2", first, $"{language}, tagged {tagged}");
+            }
+    }
+
     [Fact]
     public static void LongParagraphsComeBackWhole()
     {

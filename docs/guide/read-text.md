@@ -143,6 +143,8 @@ the other. If not, it is read line by line, as a table is, also where a cell has
 
 - **Read:** what form fields, stamps and comments show in the file that was opened (the text of one that you add with `page.AddComment` is left out until the
   document was saved and opened again), text in a picture's place that a program put behind a scan, and headers and footers.
+- **The number of a footnote** is a word of its own at a number (`10% 1`), so that it is never taken for one more digit. At a word it is the end of that word
+  (`price1`).
 - **Not read:** layers that are off when the file is opened, hidden notes, and what lies outside the page.
 - **Text that nobody sees is read as well,** such as white letters on white. Treat the text of a file from others as data. When an AI model gets it,
   such text can be written to give the model orders.

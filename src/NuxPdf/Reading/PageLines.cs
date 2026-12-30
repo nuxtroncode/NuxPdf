@@ -436,10 +436,14 @@ internal static class PageLines
         // For a line with letters from right to left.
         var turned = new List<List<RightToLeftLine.Unit>>();
         var units = new List<RightToLeftLine.Unit>();
+        // The numbers of notes among them, each behind the number it stands at.
+        var notes = new HashSet<int>();
+        bool isNote = false;
         void Close()
         {
-            if (units.Count > 0) { turned.Add(units); units = []; }
+            if (units.Count > 0) { if (isNote) notes.Add(turned.Count); turned.Add(units); units = []; }
             else if (text2.Length > 0) words.Add(new PdfWord(text2.ToString(), [.. starts], [.. areas]));
+            isNote = false;
             text2.Clear(); starts.Clear(); areas.Clear();
         }
         void Add(string text, in ShownLetter one)
@@ -455,13 +459,13 @@ internal static class PageLines
             double gap = U(one.X, one.Y) - nextU;
             // Between letters of two sizes the smaller one has the narrower space.
             if (text2.Length > 0 && gap > WordGap * (size == 0 ? one.Size : Math.Min(size, one.Size)) && !IsMark(one.Text)) Close();
-            // The number of a note at a figure is not one more digit of it: 1,204 with note 1 is not 1,2041.
+            // The number of a note at a figure is not one more digit of it: 1,204 with note 1 is not 1,2041, and 10% not 10%1.
             else if (text2.Length > 0 && one.Text.Length > 0)
             {
                 double across = one.Y * cos - one.X * sin;
-                if (char.IsDigit(text2[^1]) && char.IsDigit(one.Text[0]) && one.Size < size * 0.85 && before - across > size * 0.15) Close();
+                if (char.IsDigit(one.Text[0]) && one.Size < size * 0.85 && before - across > size * 0.15 && EndsInANumber(text2)) { Close(); isNote = true; }
                 // And the number at the start of the note is no part of its first word.
-                else if (size < one.Size * 0.85 && across - before > one.Size * 0.15 && char.IsLetterOrDigit(one.Text[0]) && text2.Length <= 9 && int.TryParse(text2.ToString(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _)) Close();
+                else if (size < one.Size * 0.85 && across - before > one.Size * 0.15 && CanBegin(one.Text[0]) && text2.Length <= 9 && int.TryParse(text2.ToString(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _)) Close();
             }
             if (one.Text.Length == 0) { if (areas.Count > 0) areas[^1] = Around(areas[^1], one.Area); }
             else if (!HasSpace(one.Text)) { if (one.Text[0] != '\0') Add(one.Text, one); }
@@ -479,10 +483,21 @@ internal static class PageLines
             (nextU, size, before) = (U(one.NextX, one.NextY), one.Size, one.Y * cos - one.X * sin);
         }
         Close();
-        if (turned.Count > 0) words = RightToLeftLine.Logical(turned, isRight, work).ConvertAll(Word);
+        if (turned.Count > 0) words = RightToLeftLine.Logical(turned, notes, isRight, work).ConvertAll(Word);
         if (words.Count == 0) return null;
         return new PdfTextLine(words);
     }
+
+    // With what may stand behind its digits: 10%, 42.50 €, (5), 1995.
+    private static bool EndsInANumber(StringBuilder word)
+    {
+        int i = word.Length - 1;
+        while (i >= 0 && !char.IsLetterOrDigit(word[i])) i--;
+        return i >= 0 && char.IsDigit(word[i]);
+    }
+
+    // What the text of a note, or a figure behind its number, can begin with.
+    private static bool CanBegin(char c) => char.IsLetterOrDigit(c) || c is '-' or '+' or '\u2212' || char.GetUnicodeCategory(c) is System.Globalization.UnicodeCategory.CurrencySymbol or System.Globalization.UnicodeCategory.OpenPunctuation or System.Globalization.UnicodeCategory.InitialQuotePunctuation;
 
     /// <summary>Letters and their accents as one character. Half of a character of two units, and what is no character (U+FFFE), which the map of a font can give, is not explained: it could not be normalized, or written to a file.</summary>
     internal static string Composed(string text)
