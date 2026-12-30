@@ -998,10 +998,13 @@ public sealed partial class PdfGraphics : IDisposable
     /// </summary>
     /// <remarks>What of an SVG image is not drawn is in <see cref="PdfDocument.Warnings"/> (<see cref="PdfWarningKind.ImageIncomplete"/>).</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="image"/> is null. Nothing is drawn.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> or <paramref name="height"/> is below 0, or a number is not one that a page can hold. Nothing is drawn.</exception>
     public void DrawImage(PdfImage image, double x, double y, double width, double height)
     {
         using var mine = Begin();
         ArgumentNullException.ThrowIfNull(image);
+        GivenNumber.Size(width, "The width of an image", nameof(width));
+        GivenNumber.Size(height, "The height of an image", nameof(height));
         Show(image, x, y, width, height);
         _page.Document.ImageIsIncomplete(_page, image);
     }
@@ -1033,11 +1036,12 @@ public sealed partial class PdfGraphics : IDisposable
 
     /// <summary>Draws the image at the given width, keeping its aspect ratio: that of its pixels, or, where the file states another resolution down than across, that of the picture. Returns the height used.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="image"/> is null. Nothing is drawn.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is below 0, or a number is not one that a page can hold. Nothing is drawn.</exception>
     public double DrawImage(PdfImage image, double x, double y, double width)
     {
         using var turn = Begin();
         ArgumentNullException.ThrowIfNull(image);
-        double h = image.HeightAt(width);
+        double h = image.HeightAt(GivenNumber.Size(width, "The width of an image", nameof(width)));
         DrawImage(image, x, y, width, h);
         return h;
     }

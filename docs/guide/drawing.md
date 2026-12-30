@@ -56,7 +56,7 @@ pdf.Save("drawing.pdf");
   the rectangle is drawn all the same, without a warning: past the bottom edge, past the top with
   `VerticalAlignment.Bottom`, past both with `Center`. So compare the height it returns with that of the rectangle.
 - `DrawImage` with a width keeps the shape of the image and returns the height it took. The shape is
-  that of its pixels, unless the file states another resolution across than down.
+  that of its pixels, unless the file states another resolution across than down. To mirror an image, draw it after `g.Scale(-1, 1)`: a width below 0 is refused.
 - A `PdfPen` is a color and a line width, and can have a `DashPattern`. Pass `null` for the pen to
   fill a shape without an outline, or `null` for the fill to draw only the outline.
 - Colors: `PdfColor.FromHex("#1F3A5F")` (six digits, with one `#` or none), `PdfColor.FromRgb(31, 58, 95)` (parts from 0 to 255), `PdfColor.FromGray(0.5)`, and
@@ -283,9 +283,9 @@ are embedded with it, because another page may have been given the same ones in 
 | `DrawLine`, `DrawRectangle`, `DrawRoundedRectangle`, `DrawEllipse`, `DrawPolygon`, `DrawPath` | A coordinate or size, the pen's width or a length of its dashes is NaN, infinite or beyond the limit |
 | `DrawRoundedRectangle` | The radius is NaN or below 0. A radius of more than half the width or the height, an infinite one included, is drawn as that half |
 | `DrawString`, `DrawText` | The position, the place of the area or the font size is NaN, infinite or beyond the limit, the width or height of the area is NaN, or a line of the text would be drawn beyond the limit. An infinite or very large width or height is no limit to the text |
-| `DrawImage`, `DrawPage` | The position, the width or the height is NaN, infinite or beyond the limit |
+| `DrawPage` | The position, the width or the height is NaN, infinite or beyond the limit |
 | `DrawQrCode`, `DrawDataMatrix` | The position or the width is NaN, infinite or beyond the limit, or the width is below 0 |
-| `DrawBarcode`, `DrawChart` | The position, the width or the height is NaN, infinite or beyond the limit, or the width or the height is below 0 |
+| `DrawImage`, `DrawBarcode`, `DrawChart` | The position, the width or the height is NaN, infinite or beyond the limit, or the width or the height is below 0 |
 | `Translate`, `Scale`, `Rotate`, `Transform` | A number is NaN, infinite or beyond the limit, or the turn or scale comes to one |
 | `ClipRectangle` | A coordinate or size is NaN, infinite or beyond the limit |
 | `page.Graphics` | The page is taller than the limit, or wider than it when it is turned |

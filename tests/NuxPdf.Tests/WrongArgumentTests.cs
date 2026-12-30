@@ -169,6 +169,26 @@ public static class WrongArgumentTests
     }
 
     [Theory]
+    [InlineData(-10)]
+    [InlineData(-0.001)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    public static void AnImageOfASizeBelowNothingIsRefused(double size)
+    {
+        foreach (var image in new[] { PdfImage.FromFile(Asset("logo.png")), PdfImage.FromBytes("<svg xmlns='http://www.w3.org/2000/svg' width='9' height='9'><rect width='9' height='9'/></svg>"u8.ToArray()) })
+        {
+            RefusedAndNothingWritten<ArgumentOutOfRangeException>("width", g => g.DrawImage(image, 50, 50, size, 10));
+            RefusedAndNothingWritten<ArgumentOutOfRangeException>("height", g => g.DrawImage(image, 50, 50, 10, size));
+            RefusedAndNothingWritten<ArgumentOutOfRangeException>("width", g => g.DrawImage(image, 50, 50, size));
+            var free = DrawnOn();
+            free.DrawImage(image, 50, 50, 0, 10);
+            free.Scale(-1, 1);
+            free.DrawImage(image, -60, 50, 10, 10);
+        }
+    }
+
+    [Theory]
     [InlineData(-1)]
     [InlineData(-0.001)]
     [InlineData(double.NegativeInfinity)]
