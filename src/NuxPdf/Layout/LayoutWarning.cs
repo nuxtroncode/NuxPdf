@@ -1,6 +1,6 @@
 namespace NuxPdf.Layout;
 
-/// <summary>What a <see cref="LayoutWarning"/> is about.</summary>
+/// <summary>What a <see cref="LayoutWarning"/> is about. Later versions may have more: give a <c>switch</c> a default.</summary>
 public enum LayoutWarningKind
 {
     /// <summary>
@@ -64,19 +64,25 @@ public enum LayoutWarningKind
     /// </summary>
     ColumnWithoutRoom = 6,
     /// <summary>
-    /// Two or more paragraphs of the document have the same bookmark (<see cref="Paragraph.Bookmark"/>). Links and page
+    /// Two or more paragraphs of the document have the same anchor (<see cref="Paragraph.Anchor"/>). Links and page
     /// references lead to one of them: the last in the text, or, where only headers and footers have it, the first.
-    /// The message names the bookmark, the page they lead to and the page of another paragraph that has it. Given once
-    /// for a bookmark, on the page of the second such paragraph. One paragraph that is shown on several pages, as in a
+    /// The message names the anchor, the page they lead to and the page of another paragraph that has it. Given once
+    /// for an anchor, on the page of the second such paragraph. One paragraph that is shown on several pages, as in a
     /// header or a repeated header row, is no reason for it. <see cref="LayoutWarning.Source"/> is null.
     /// </summary>
+    DuplicateAnchor = 7,
+    /// <summary>The old name of <see cref="DuplicateAnchor"/>, with the same value. Version 1.0.0 no longer has it.</summary>
+    [Obsolete("DuplicateBookmark is now called DuplicateAnchor. Write that: version 1.0.0 no longer has DuplicateBookmark.")]
     DuplicateBookmark = 7,
     /// <summary>
     /// A link (<see cref="Paragraph.AddInternalLink"/>) or a page reference (<see cref="Paragraph.AddPageReference"/>)
-    /// names a bookmark that no paragraph of the document has (<see cref="Paragraph.Bookmark"/>). The link leads
-    /// nowhere and the page reference shows 0. The message names the bookmark. Given once for a bookmark, on the first
+    /// names an anchor that no paragraph of the document has (<see cref="Paragraph.Anchor"/>). The link leads
+    /// nowhere and the page reference shows 0. The message names the anchor. Given once for an anchor, on the first
     /// page that refers to it.
     /// </summary>
+    MissingAnchor = 8,
+    /// <summary>The old name of <see cref="MissingAnchor"/>, with the same value. Version 1.0.0 no longer has it.</summary>
+    [Obsolete("MissingBookmark is now called MissingAnchor. Write that: version 1.0.0 no longer has MissingBookmark.")]
     MissingBookmark = 8,
     /// <summary>
     /// A text is in a script that NuxPdf cannot write yet, such as Arabic, Hindi or Tamil, and comes out wrong. The message names the script and says what is
@@ -126,8 +132,8 @@ public enum LayoutWarningKind
     /// </summary>
     FootnoteOnLaterPage = 14,
     /// <summary>
-    /// A chart does not show all it was given: names were cut or left out for want of room, it is too low for its values, it has more series than colors or
-    /// more than three targets, areas could not be added up, a pie has a value below 0, the total of a ring is left out, a total of a waterfall is not the sum of its
+    /// A chart does not show all it was given: names were cut or left out for want of room, it is too low for its values, the bars of a series are too
+    /// small to be seen beside much larger values, it has more series than colors or more than three targets, areas could not be added up, a pie has a value below 0, the total of a ring is left out, a total of a waterfall is not the sum of its
     /// steps, or a task of a Gantt chart ends before it starts.
     /// The message says all of it, and what to change. Given once for a chart. <see cref="LayoutWarning.Source"/> is the <see cref="Chart"/>.
     /// </summary>
@@ -149,8 +155,8 @@ public enum LayoutWarningKind
     /// </summary>
     ImageIncomplete = 18,
     /// <summary>
-    /// A text given to <see cref="BlockContainer.AddMarkdown"/> has tags of HTML, a comment or a script, a picture that the program gave none for, a link that is not made one, an address that no link uses, or
-    /// lists and quotations too deep in one another. The message has the first of them, how many there are and what became of them. Given once for each of these kinds in a text, on the page where the
+    /// A text given to <see cref="BlockContainer.AddMarkdown"/> has tags of HTML, a comment or a script, a picture that the program gave none for, a link that is not made one, an address that no link uses,
+    /// lists and quotations too deep in one another, or a table of too many columns. The message has the first of them, how many there are and what became of them. Given once for each of these kinds in a text, on the page where the
     /// first of them would be. <see cref="LayoutWarning.Source"/> is the <see cref="BlockContainer"/> that the text was added to.
     /// </summary>
     MarkdownLeftOut = 19,
@@ -236,7 +242,7 @@ public sealed class LayoutWarning : IEquatable<LayoutWarning>
     /// <see cref="LayoutWarningKind.MarkdownLeftOut"/> the <see cref="BlockContainer"/> that the text was added to, for
     /// <see cref="LayoutWarningKind.FootnoteOnLaterPage"/> the <see cref="Paragraph"/> with the mark. For
     /// <see cref="LayoutWarningKind.MissingCharacter"/>, <see cref="LayoutWarningKind.ScriptNotSupported"/>, <see cref="LayoutWarningKind.FontWeightNotDrawn"/> and
-    /// <see cref="LayoutWarningKind.MissingBookmark"/> it is null.
+    /// <see cref="LayoutWarningKind.MissingAnchor"/> it is null.
     /// </summary>
     public object? Source { get; }
 

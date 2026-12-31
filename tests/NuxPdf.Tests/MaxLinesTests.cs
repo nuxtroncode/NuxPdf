@@ -286,9 +286,9 @@ public static class MaxLinesTests
     {
         var (doc, p) = Made("The terms of delivery are at the end:\npage ", most);
         p.AddPageReference("terms").AddText(", and ").AddPageReference("prices");
-        doc.Sections[0].AddParagraph("The prices").Bookmark = "prices";
+        doc.Sections[0].AddParagraph("The prices").Anchor = "prices";
         Page(doc);
-        var warning = Assert.Single(doc.Warnings, one => one.Kind == LayoutWarningKind.MissingBookmark);
+        var warning = Assert.Single(doc.Warnings, one => one.Kind == LayoutWarningKind.MissingAnchor);
         Assert.Contains("\"terms\"", warning.Message);
         Equal(1, warning.PageNumber);
         Equal(most is null ? 1 : 2, doc.Warnings.Count, "warnings:");

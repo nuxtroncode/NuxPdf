@@ -306,7 +306,7 @@ public static class FilledLockedFormTests
         AssertFilled(PdfDocument.Open(TestOutput.Record(Filled(PdfDocument.Open(Locked(kind, PdfPermissions.Annotate))).ToArray(), Owner)), kind + ", Annotate alone");
         // Everything but the two: changing the document, assembling it, copying and printing do not allow filling in.
         var others = PdfPermissions.All & ~(PdfPermissions.FillForms | PdfPermissions.Annotate);
-        string message = Refusal(Filled(PdfDocument.Open(Locked(kind, others))), "and this one does not", "Open it with the owner password to save a copy");
+        string message = Refusal(Filled(PdfDocument.Open(Locked(kind, others))), "a permission that the file does not give: FillForms or Annotate.", "Open the file with its owner password");
         False(message.Contains(Allowed), kind + ": a file that does not permit filling in is not told that it does");
         Refusal(PdfDocument.Open(Locked(kind, PdfPermissions.None)), "and this one does not");
     }

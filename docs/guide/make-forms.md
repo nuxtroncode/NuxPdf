@@ -24,7 +24,7 @@ section.AddHeading("Application for membership");
 section.AddParagraph("Fill in the form, save it and send it to office@example.org. Fields marked * are needed.");
 
 // Each has its label above it and is as wide as the text.
-section.AddTextField("name", "Name *").Required = true;
+section.AddTextField("name", "Name *").IsRequired = true;
 section.AddTextField("address", "Address").Lines = 3;
 section.AddDropDown("country", ["France", "Ireland", "Spain"], "Country").Value = "Ireland";
 
@@ -37,7 +37,7 @@ section.AddParagraph("From: ")
     .AddText("  Paid by: ")
     .AddDropDown("paid-by", ["Bank transfer", "Card"]);
 
-section.AddCheckBox("rules", "I have read the rules of the club. *").Required = true;
+section.AddCheckBox("rules", "I have read the rules of the club. *").IsRequired = true;
 doc.Save("application.pdf");
 
 foreach (var warning in doc.Warnings) Console.WriteLine(warning);
@@ -52,13 +52,13 @@ foreach (var warning in doc.Warnings) Console.WriteLine(warning);
 - `Lines = 3` makes a text field of three lines, in which the Enter key starts a new one
   ([with Thai in it, Adobe Reader may show such a field empty](forms.md#names-in-japanese-thai-and-other-scripts)). `MaxLength` is the greatest number of
   characters. `Value` is what the field starts with, `IsChecked` for a check box and a radio button.
-- `ReadOnly = true` keeps people from changing a field. A program still can.
-- `Required = true` tells the viewer that the field has to be filled in. Many show such a field with a red border. Nothing on the page says it: put a star in the label.
+- `IsReadOnly = true` keeps people from changing a field. A program still can.
+- `IsRequired = true` tells the viewer that the field has to be filled in. Many show such a field with a red border. Nothing on the page says it: put a star in the label.
 - A field is never divided between two pages, and its label stays with it.
 
 ## Take a choice back
 
-Nobody can clear a drop-down that has only choices. So a drop-down that is not `Required` gets an empty entry, the first of its
+Nobody can clear a drop-down that has only choices. So a drop-down that is not `IsRequired` gets an empty entry, the first of its
 list, and one that is required gets none.
 
 - `field.Options` of a file that was opened has that empty entry as its first. `Options` of the `DropDown` stays what you gave.
@@ -129,7 +129,8 @@ pdf.Save("contract-to-fill-in.pdf");
 - `page.AddField` takes any page, of a new document or of a file that was opened. The label is not drawn there: a screen reader says it.
 - It throws `InvalidOperationException` where the form has a field of that name. To show one field in several places, add the same object again.
 - A file with tags of its own keeps them, and the new field gets none. In a document made by NuxPdf it has one.
-- A file that was opened without its owner password cannot be saved with new fields.
+- A file that was opened without its owner password cannot be saved with new fields, unless it opens without a password and
+  [permits](password-protection.md#a-file-that-opens-without-a-password) `Modify` and `Annotate`.
 
 ## A place to sign
 

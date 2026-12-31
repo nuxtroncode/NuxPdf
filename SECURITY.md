@@ -29,8 +29,8 @@ Permissions such as "no printing" are not a protection. Another program can igno
 
 ## Which versions are fixed
 
-Only the newest version on nuget.org. A fixed version comes out under a new number; older ones are not changed. While
-NuxPdf is below version 1.0, that new version can also hold other changes.
+Only the newest version on nuget.org. A fixed version comes out under a new number; older ones are not changed. Until
+1.0.0 comes out, the newest version is a release candidate: after it only faults are cured, and names marked obsolete go.
 
 ## What happens then
 

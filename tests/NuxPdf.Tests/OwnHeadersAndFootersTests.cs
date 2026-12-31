@@ -776,9 +776,9 @@ public static class OwnHeadersAndFootersTests
         var doc = NewDocument();
         var s = doc.AddSection();
         s.PageNumberFormat = "i";
-        s.FirstPageHeader.AddParagraph("first ").AddPageNumber().AddText("/").AddPageCount().Bookmark = "first";
-        s.EvenPageHeader.AddParagraph("even ").AddPageNumber().AddText("/").AddDocumentPageCount().Bookmark = "even";
-        s.LastPageFooter.AddParagraph("last ").AddPageNumber().AddText("/").AddPageCount().Bookmark = "last";
+        s.FirstPageHeader.AddParagraph("first ").AddPageNumber().AddText("/").AddPageCount().Anchor = "first";
+        s.EvenPageHeader.AddParagraph("even ").AddPageNumber().AddText("/").AddDocumentPageCount().Anchor = "even";
+        s.LastPageFooter.AddParagraph("last ").AddPageNumber().AddText("/").AddPageCount().Anchor = "last";
         s.AddParagraph("to ").AddPageReference("first").AddText(" ").AddPageReference("even").AddText(" ").AddPageReference("last");
         Lines(s, 40, "l");
         var pages = Render(doc).ConvertAll(TextOf);
@@ -795,17 +795,17 @@ public static class OwnHeadersAndFootersTests
     {
         var doc = NewDocument();
         var s = doc.AddSection();
-        s.Footer.AddParagraph("footer").Bookmark = "ordinary";
-        s.EvenPageHeader.AddParagraph("even").Bookmark = "even";
-        s.FirstPageFooter.AddParagraph("first").Bookmark = "first";
-        s.LastPageHeader.AddParagraph("last").Bookmark = "last";
+        s.Footer.AddParagraph("footer").Anchor = "ordinary";
+        s.EvenPageHeader.AddParagraph("even").Anchor = "even";
+        s.FirstPageFooter.AddParagraph("first").Anchor = "first";
+        s.LastPageHeader.AddParagraph("last").Anchor = "last";
         s.LastPageFooter.AddParagraph("terms");
         s.AddParagraph("to ").AddPageReference("ordinary").AddText(" ").AddPageReference("even").AddText(" ").AddPageReference("first").AddText(" ").AddPageReference("last");
         Lines(s, 14, "l");
         var pages = Render(doc, warns: true);
         Equal(2, pages.Count);
         Assert.StartsWith("first to 0 0 1 2", TextOf(pages[0]));
-        Equal("ordinary even", string.Join(" ", doc.Warnings.Select(warning => { Equal(LayoutWarningKind.MissingBookmark, warning.Kind); return Regex.Match(warning.Message, "bookmark \"(.*?)\"").Groups[1].Value; })));
+        Equal("ordinary even", string.Join(" ", doc.Warnings.Select(warning => { Equal(LayoutWarningKind.MissingAnchor, warning.Kind); return Regex.Match(warning.Message, "anchor \"(.*?)\"").Groups[1].Value; })));
     }
 
     [Theory]
@@ -910,7 +910,7 @@ public static class OwnHeadersAndFootersTests
     {
         var doc = NewDocument();
         var s = doc.AddSection();
-        s.EvenPageFooter.AddParagraph("there").Bookmark = "there";
+        s.EvenPageFooter.AddParagraph("there").Anchor = "there";
         s.AddParagraph("to ").AddPageReference("there");
         string rtf = doc.ToRtf();
         string name = Regex.Match(rtf, @"PAGEREF (\S+)").Groups[1].Value;

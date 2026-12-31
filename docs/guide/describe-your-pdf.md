@@ -305,9 +305,10 @@ else on the computer, and leave no program.
 - **This works:** filling in the fields of a form, adding text, lines and pictures to a page, merging files,
   taking out, moving and turning pages, protecting a file with a password. See
   [Merge, split and stamp existing PDFs](existing-pdfs.md) and [Fill in PDF forms](forms.md).
-- **This does not:** changing or deleting text that is on a page already, or reading it. What is drawn over old
+- **This does not:** changing or deleting text that is on a page already. What is drawn over old
   text hides it from the eye only: it is still in the file. Say where to write by its place on the page, such as
-  "20 mm from the top", since the program cannot look for a word.
+  "20 mm from the top", or by words that are there, such as "beside `Signature:`": a program can
+  [look for them](read-text.md) and learns where they stand.
 
 ## Check the result
 
@@ -371,4 +372,4 @@ static void Check(bool holds, string what)
 ## Not supported
 
 What NuxPdf cannot do, an assistant cannot do with it: turning HTML into PDF is
-among them. It can [read the text of a PDF](read-text.md), but not know what a number in it means. For a list of the invoices you received, give it their numbers and totals as data, such as an export, not as PDFs. See [What NuxPdf does not do](getting-started.md#what-nuxpdf-does-not-do).
+among them. It can [read the text of a PDF](read-text.md), but not of a scan, and not know what a number in it means. For a list of the invoices you received, give it their numbers and totals as data, such as an export. A program can take values out of PDFs of one layout that you know: check what it read from somebody else's file. See [What NuxPdf does not do](getting-started.md#what-nuxpdf-does-not-do).

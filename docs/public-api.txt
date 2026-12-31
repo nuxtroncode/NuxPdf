@@ -91,7 +91,7 @@ NuxPdf.Layout.Chart.AltText: string? { get; set; }
 NuxPdf.Layout.Chart.Bar<T>(string? title, IEnumerable<T> items, Func<T, object?> label, Func<T, object?>? value = null): static Chart<T>
 NuxPdf.Layout.Chart.Colors: IReadOnlyList<PdfColor>? { get; set; }
 NuxPdf.Layout.Chart.Culture: CultureInfo? { get; set; }
-NuxPdf.Layout.Chart.EmptyText: string { get; set; }
+NuxPdf.Layout.Chart.EmptyText: string? { get; set; }
 NuxPdf.Layout.Chart.Filled: bool { get; set; }
 NuxPdf.Layout.Chart.Format: string? { get; set; }
 NuxPdf.Layout.Chart.Gantt<T>(string? title, IEnumerable<T> items, Func<T, object?> label, Func<T, object?> start, Func<T, object?> end, Func<T, bool>? milestone = null): static Chart
@@ -100,7 +100,7 @@ NuxPdf.Layout.Chart.Height: double? { get; set; }
 NuxPdf.Layout.Chart.Horizontal: bool? { get; set; }
 NuxPdf.Layout.Chart.LabelFormat: string? { get; set; }
 NuxPdf.Layout.Chart.Line<T>(string? title, IEnumerable<T> items, Func<T, object?> label, Func<T, object?>? value = null): static Chart<T>
-NuxPdf.Layout.Chart.OtherText: string { get; set; }
+NuxPdf.Layout.Chart.OtherText: string? { get; set; }
 NuxPdf.Layout.Chart.Pie<T>(string? title, IEnumerable<T> items, Func<T, object?> label, Func<T, object?> value): static Chart<T>
 NuxPdf.Layout.Chart.ProgressBar(object? value, object? goal): static Chart
 NuxPdf.Layout.Chart.Ring: bool { get; set; }
@@ -172,10 +172,12 @@ NuxPdf.Layout.DropDown: sealed class : FormField, in NuxPdf
 NuxPdf.Layout.FormField.Background: PdfColor? { get; set; }
 NuxPdf.Layout.FormField.Border: PdfPen? { get; set; }
 NuxPdf.Layout.FormField.Description: string? { get; set; }
+NuxPdf.Layout.FormField.IsReadOnly: bool { get; set; }
+NuxPdf.Layout.FormField.IsRequired: bool { get; set; }
 NuxPdf.Layout.FormField.Label: string? { get; set; }
 NuxPdf.Layout.FormField.Name: string { get; }
-NuxPdf.Layout.FormField.ReadOnly: bool { get; set; }
-NuxPdf.Layout.FormField.Required: bool { get; set; }
+NuxPdf.Layout.FormField.ReadOnly: bool { get; set; } [Obsolete]
+NuxPdf.Layout.FormField.Required: bool { get; set; } [Obsolete]
 NuxPdf.Layout.FormField.SpaceAfter: double? { get; set; }
 NuxPdf.Layout.FormField.SpaceBefore: double? { get; set; }
 NuxPdf.Layout.FormField.TextStyle: TextStyle { get; set; }
@@ -231,7 +233,8 @@ NuxPdf.Layout.LayoutWarningKind.ChartIncomplete = 15
 NuxPdf.Layout.LayoutWarningKind.ColumnTooNarrow = 11
 NuxPdf.Layout.LayoutWarningKind.ColumnWithoutRoom = 6
 NuxPdf.Layout.LayoutWarningKind.ContentClipped = 0
-NuxPdf.Layout.LayoutWarningKind.DuplicateBookmark = 7
+NuxPdf.Layout.LayoutWarningKind.DuplicateAnchor = 7
+NuxPdf.Layout.LayoutWarningKind.DuplicateBookmark = 7 [Obsolete]
 NuxPdf.Layout.LayoutWarningKind.DuplicateFieldName = 13
 NuxPdf.Layout.LayoutWarningKind.FontWeightNotDrawn = 22
 NuxPdf.Layout.LayoutWarningKind.FootnoteOnLaterPage = 14
@@ -241,7 +244,8 @@ NuxPdf.Layout.LayoutWarningKind.ImageIncomplete = 18
 NuxPdf.Layout.LayoutWarningKind.KeepTogetherDivided = 17
 NuxPdf.Layout.LayoutWarningKind.LanguageMismatch = 24
 NuxPdf.Layout.LayoutWarningKind.MarkdownLeftOut = 19
-NuxPdf.Layout.LayoutWarningKind.MissingBookmark = 8
+NuxPdf.Layout.LayoutWarningKind.MissingAnchor = 8
+NuxPdf.Layout.LayoutWarningKind.MissingBookmark = 8 [Obsolete]
 NuxPdf.Layout.LayoutWarningKind.MissingCharacter = 3
 NuxPdf.Layout.LayoutWarningKind.NoHyphenation = 20
 NuxPdf.Layout.LayoutWarningKind.RowTallerThanPage = 1
@@ -286,19 +290,20 @@ NuxPdf.Layout.Paragraph.AddDropDown(string name, IEnumerable<string> options): P
 NuxPdf.Layout.Paragraph.AddField(FormField field): Paragraph
 NuxPdf.Layout.Paragraph.AddFootnote(Paragraph note): Paragraph
 NuxPdf.Layout.Paragraph.AddFootnote(string text): Paragraph
-NuxPdf.Layout.Paragraph.AddInternalLink(string text, string bookmark, TextStyle? textStyle = null): Paragraph
+NuxPdf.Layout.Paragraph.AddInternalLink(string text, string anchor, TextStyle? textStyle = null): Paragraph
 NuxPdf.Layout.Paragraph.AddItalic(string text): Paragraph
 NuxPdf.Layout.Paragraph.AddLineBreak(): Paragraph
 NuxPdf.Layout.Paragraph.AddLink(string text, string url, TextStyle? textStyle = null): Paragraph
 NuxPdf.Layout.Paragraph.AddPageCount(TextStyle? textStyle = null): Paragraph
 NuxPdf.Layout.Paragraph.AddPageNumber(TextStyle? textStyle = null): Paragraph
-NuxPdf.Layout.Paragraph.AddPageReference(string bookmark, TextStyle? textStyle = null): Paragraph
+NuxPdf.Layout.Paragraph.AddPageReference(string anchor, TextStyle? textStyle = null): Paragraph
 NuxPdf.Layout.Paragraph.AddRadioButton(string name, string value, bool isChecked = false): Paragraph
 NuxPdf.Layout.Paragraph.AddTab(): Paragraph
 NuxPdf.Layout.Paragraph.AddText(string text, TextStyle? textStyle = null): Paragraph
 NuxPdf.Layout.Paragraph.AddTextField(string name, double? width = null): Paragraph
-NuxPdf.Layout.Paragraph.Alignment: TextAlignment { get; set; }
-NuxPdf.Layout.Paragraph.Bookmark: string? { get; set; }
+NuxPdf.Layout.Paragraph.Alignment: TextAlignment? { get; set; }
+NuxPdf.Layout.Paragraph.Anchor: string? { get; set; }
+NuxPdf.Layout.Paragraph.Bookmark: string? { get; set; } [Obsolete]
 NuxPdf.Layout.Paragraph.Borders: Borders? { get; set; }
 NuxPdf.Layout.Paragraph.ClearTabStops(): void
 NuxPdf.Layout.Paragraph.FirstLineIndent: double { get; set; }
@@ -438,7 +443,7 @@ NuxPdf.Layout.TabStop.op_Inequality(TabStop? left, TabStop? right): static bool
 NuxPdf.Layout.TabStop: sealed record : IEquatable<TabStop>, in NuxPdf
 NuxPdf.Layout.Table.AddBroughtForwardRow(params string[] cells): TableRow
 NuxPdf.Layout.Table.AddCarriedForwardRow(params string[] cells): TableRow
-NuxPdf.Layout.Table.AddColumn(double? width = null, TextAlignment alignment = TextAlignment.Left): TableColumn
+NuxPdf.Layout.Table.AddColumn(double? width = null, TextAlignment? alignment = null): TableColumn
 NuxPdf.Layout.Table.AddHeaderRow(params string[] cells): TableRow
 NuxPdf.Layout.Table.AddRow(params string[] cells): TableRow
 NuxPdf.Layout.Table.AddSpanningRow(string text): TableRow
@@ -455,7 +460,7 @@ NuxPdf.Layout.Table.SpaceBefore: double { get; set; }
 NuxPdf.Layout.Table.TextStyle: TextStyle { get; set; }
 NuxPdf.Layout.Table.new()
 NuxPdf.Layout.Table: class : Block, in NuxPdf
-NuxPdf.Layout.Table<T>.AddColumn(string header, Action<TableCell, T> cell, double? width = null, TextAlignment alignment = TextAlignment.Left): TableColumn
+NuxPdf.Layout.Table<T>.AddColumn(string header, Action<TableCell, T> cell, double? width = null, TextAlignment? alignment = null): TableColumn
 NuxPdf.Layout.Table<T>.AddColumn<TValue>(string header, Func<T, TValue> value, string? format = null, double? width = null, TextAlignment? alignment = null, Action<TableCell, T>? cell = null): TableColumn
 NuxPdf.Layout.Table<T>.AddRow(T item): TableRow
 NuxPdf.Layout.Table<T>.AddRows(IEnumerable<T> items, string? emptyText = null): int
@@ -472,7 +477,7 @@ NuxPdf.Layout.TableCell.TextStyle: TextStyle { get; set; }
 NuxPdf.Layout.TableCell.VerticalAlignment: VerticalAlignment { get; set; }
 NuxPdf.Layout.TableCell.new()
 NuxPdf.Layout.TableCell: sealed class : BlockContainer, in NuxPdf
-NuxPdf.Layout.TableColumn.Alignment: TextAlignment { get; set; }
+NuxPdf.Layout.TableColumn.Alignment: TextAlignment? { get; set; }
 NuxPdf.Layout.TableColumn.MaxLines: int? { get; set; }
 NuxPdf.Layout.TableColumn.Weight: double { get; set; }
 NuxPdf.Layout.TableColumn.Width: double? { get; set; }
@@ -1027,17 +1032,17 @@ NuxPdf.PdfSize.new(double Width, double Height)
 NuxPdf.PdfSize.op_Equality(PdfSize left, PdfSize right): static bool
 NuxPdf.PdfSize.op_Inequality(PdfSize left, PdfSize right): static bool
 NuxPdf.PdfSize: readonly struct : IEquatable<PdfSize>, in NuxPdf
-NuxPdf.PdfSkippedFontFile.Deconstruct(out string Source, out string Reason): void
+NuxPdf.PdfSkippedFontFile.Deconstruct(out string Source, out string Reason): void [Obsolete]
 NuxPdf.PdfSkippedFontFile.Equals(PdfSkippedFontFile? other): bool
 NuxPdf.PdfSkippedFontFile.Equals(object? obj): override bool
 NuxPdf.PdfSkippedFontFile.GetHashCode(): override int
-NuxPdf.PdfSkippedFontFile.Reason: string { get; init; }
-NuxPdf.PdfSkippedFontFile.Source: string { get; init; }
+NuxPdf.PdfSkippedFontFile.Reason: string { get; }
+NuxPdf.PdfSkippedFontFile.Source: string { get; }
 NuxPdf.PdfSkippedFontFile.ToString(): override string
-NuxPdf.PdfSkippedFontFile.new(string Source, string Reason)
+NuxPdf.PdfSkippedFontFile.new(string Source, string Reason) [Obsolete]
 NuxPdf.PdfSkippedFontFile.op_Equality(PdfSkippedFontFile? left, PdfSkippedFontFile? right): static bool
 NuxPdf.PdfSkippedFontFile.op_Inequality(PdfSkippedFontFile? left, PdfSkippedFontFile? right): static bool
-NuxPdf.PdfSkippedFontFile: sealed record : IEquatable<PdfSkippedFontFile>, in NuxPdf
+NuxPdf.PdfSkippedFontFile: sealed class : IEquatable<PdfSkippedFontFile>, in NuxPdf
 NuxPdf.PdfStructureElement.AddChild(string type): PdfStructureElement
 NuxPdf.PdfStructureElement.AltText: string? { get; set; }
 NuxPdf.PdfStructureElement.Attach(): void

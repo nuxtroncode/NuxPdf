@@ -694,9 +694,9 @@ public static class FontCollectionTests
         // In the order of their paths, compared character by character.
         Assert.Equal(
             [
-                new PdfSkippedFontFile(empty, "It is empty."),
-                new PdfSkippedFontFile(text, "Unrecognized font format."),
-                new PdfSkippedFontFile(web, "It is a WOFF file, a font packed for web pages. Use the font's TrueType or OpenType file (.ttf, .otf or .ttc)."),
+                PdfSkippedFontFile.Of(empty, "It is empty."),
+                PdfSkippedFontFile.Of(text, "Unrecognized font format."),
+                PdfSkippedFontFile.Of(web, "It is a WOFF file, a font packed for web pages. Use the font's TrueType or OpenType file (.ttf, .otf or .ttc)."),
             ],
             fonts.SkippedFiles);
 
@@ -947,7 +947,7 @@ public static class FontCollectionTests
 
         // A folder registers the first by path and lists the other, with the file that stays.
         var fromFolder = new PdfFontCollection().AddFolder(folder.Path);
-        var leftOut = new PdfSkippedFontFile(secondFile,
+        var leftOut = PdfSkippedFontFile.Of(secondFile,
             $"It holds the font \"Twin Regular\", and a font of that name is registered already, from the file '{firstFile}'. The two are not the same font, and the one that was registered first stays.");
         Assert.Equal([leftOut], fromFolder.SkippedFiles);
         Near(firstWidth, Width(fromFolder.GetFace("Twin")), "the first file by path is the one in use");
@@ -1052,9 +1052,9 @@ public static class FontCollectionTests
         var fonts = new PdfFontCollection().AddResources(assembly, "NuxPdf.Tests.fonts.");
         Assert.Equal(
             [
-                new PdfSkippedFontFile(collection, $"It holds the font \"DejaVu Sans Bold\", and a font of that name is registered already, from the resource '{bold}' of the assembly NuxPdf.Tests. " +
+                PdfSkippedFontFile.Of(collection, $"It holds the font \"DejaVu Sans Bold\", and a font of that name is registered already, from the resource '{bold}' of the assembly NuxPdf.Tests. " +
                     "The two are not the same font, and the one that was registered first stays."),
-                new PdfSkippedFontFile(picture, "Unrecognized font format."),
+                PdfSkippedFontFile.Of(picture, "Unrecognized font format."),
             ],
             fonts.SkippedFiles);
         Assert.Equal(WithBuiltIn("DejaVu Sans"), fonts.FamilyNames);
@@ -1282,7 +1282,7 @@ public static class FontCollectionTests
         // In a folder it is left out, and the fonts beside it are registered.
         cost = Cost(() => fonts.AddFolder(folder.Path));
         True(cost.Thrown is null, "a folder with the file in it registers");
-        Assert.Equal([new PdfSkippedFontFile(file, reason)], fonts.SkippedFiles);
+        Assert.Equal([PdfSkippedFontFile.Of(file, reason)], fonts.SkippedFiles);
         Assert.Equal(WithBuiltIn("Quill Sans"), fonts.FamilyNames);
         IsCheap(cost, 500_000, "Registering the folder");
 
@@ -1426,7 +1426,7 @@ public static class FontCollectionTests
         folder.Write(new Dictionary<string, byte[]> { ["1.ttf"] = one, ["2.ttf"] = two });
         var fromFolder = new PdfFontCollection().AddFolder(folder.Path);
         Assert.Equal(
-            [new PdfSkippedFontFile(folder.PathOf("2.ttf"), $"It holds the font \"Dup Two\". Its name \"Dup-Regular\" is already a name of the font \"Dup One\", which was registered from the file '{folder.PathOf("1.ttf")}', and the one that was registered first stays.")],
+            [PdfSkippedFontFile.Of(folder.PathOf("2.ttf"), $"It holds the font \"Dup Two\". Its name \"Dup-Regular\" is already a name of the font \"Dup One\", which was registered from the file '{folder.PathOf("1.ttf")}', and the one that was registered first stays.")],
             fromFolder.SkippedFiles);
         // Two such fonts in one collection file.
         byte[] collection = File.ReadAllBytes(Asset("DejaVuSubset.ttc"));
@@ -1561,5 +1561,17 @@ public static class FontCollectionTests
         thrown = Thrown<PdfFontNotFoundException>(() => own.GetFamily("Arial Bold Italic"));
         Assert.StartsWith("The font \"Arial Bold Italic\" is not in this font collection. The family \"Arial\" is, but it has no face called \"Bold Italic\": its faces are Regular.", thrown.Message);
         Equal("Arial-Regular", own.GetFace("Arial").Name);
+    }
+
+    [Fact]
+    public static void AFileThatWasLeftOutCanStillBeMadeAndTakenApartUntilVersion1()
+    {
+        var one = PdfSkippedFontFile.Of("a.ttf", "It is empty.");
+        Equal("PdfSkippedFontFile { Source = a.ttf, Reason = It is empty. }", one.ToString());
+        True(one == PdfSkippedFontFile.Of("a.ttf", "It is empty.") && one != PdfSkippedFontFile.Of("b.ttf", "It is empty.") && one != PdfSkippedFontFile.Of("a.ttf", ""), "compared by value");
+#pragma warning disable CS0618 // What goes in version 1.0.0 is what is tried here.
+        var (source, reason) = one;
+        True(one.Equals(new PdfSkippedFontFile(source, reason)) && one.GetHashCode() == new PdfSkippedFontFile(source, reason).GetHashCode(), "taken apart and made again");
+#pragma warning restore CS0618
     }
 }

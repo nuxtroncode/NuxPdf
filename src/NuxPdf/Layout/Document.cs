@@ -53,7 +53,7 @@ public sealed class Document
         set => Styles.Normal.Font = value ?? throw new ArgumentNullException(nameof(value));
     }
     /// <summary>The size in points of text that does not name one. The default is 11.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is below 0, larger than 2,147,483,647 or not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not above 0, is larger than 14,400 (200 inches, the longest page that every viewer shows) or is not a number.</exception>
     public double FontSize { get => Styles.Normal.FontSize ?? DefaultFontSize; set => Styles.Normal.FontSize = value; }
     /// <summary>The colour of text that does not name one. The default is black.</summary>
     public PdfColor TextColor { get => Styles.Normal.Color ?? PdfColor.Black; set => Styles.Normal.Color = value; }
@@ -914,15 +914,15 @@ public sealed class Document
         {
             if (rc.Targets.TryGetValue(target, out var where)) link?.SetTarget(where.Page, Math.Max(0, where.Top - 4));
             else if (target is string name && missing.Add(name))
-                unknown.Add(new LayoutWarning(LayoutWarningKind.MissingBookmark,
-                    $"Text on page {onPage} refers to the bookmark \"{name}\", and no paragraph of the document that is shown has that bookmark, so a link to it leads nowhere and a page reference shows 0.", onPage, null));
+                unknown.Add(new LayoutWarning(LayoutWarningKind.MissingAnchor,
+                    $"Text on page {onPage} refers to the anchor \"{name}\", and no paragraph of the document that is shown has that {nameof(Paragraph.Anchor)}, so a link to it leads nowhere and a page reference shows 0.", onPage, null));
         }
         foreach (var (name, place) in rc.DuplicateBookmarks)
-            unknown.Add(new LayoutWarning(LayoutWarningKind.DuplicateBookmark,
-                $"More than one paragraph has the bookmark \"{name}\": " + (place.Page == place.OtherPage
+            unknown.Add(new LayoutWarning(LayoutWarningKind.DuplicateAnchor,
+                $"More than one paragraph has the anchor \"{name}\": " + (place.Page == place.OtherPage
                     ? $"two of them are on page {place.Page}, and links and page references lead to only one of the two."
                     : $"one is on page {place.OtherPage} and one on page {place.Page}, and links and page references lead to the one on page {place.Page}.")
-                + " Give each paragraph a bookmark of its own.", place.SecondPage, null));
+                + $" Give each paragraph an {nameof(Paragraph.Anchor)} of its own.", place.SecondPage, null));
         if (rc.DuplicateBookmarks.Count > 0 || rc.Fields.Count > 0) unknown = unknown.OrderBy(warning => warning.PageNumber).ToList();
         if (unknown.Count > 0)
         {
@@ -1470,7 +1470,7 @@ public sealed class Document
                 bool links = false, cut = false;
                 (double Height, Fragment Last)? uncarried = null;
                 int n = b + 1;
-                double nearest = heading ? atEnd ?? above : 0; // the height of the heading right above the next block, with what is carried between the two; 0 for none
+                double nearest = heading ? atEnd ?? above : 0; // the height of the headings right above the next block, with what is carried between them and it; 0 for none
                 for (; n < blocks.Count; n++)
                 {
                     var next = Layout(n, keep: true);
@@ -1531,7 +1531,7 @@ public sealed class Document
                         if (smaller[0].Height < next[0].Height - 0.001 || smaller[0].MinimumHeight < next[0].MinimumHeight - 0.001) (next, start) = (smaller, smaller[0].TopSpace + Fragment.LeadingKeepHeight(smaller, 0, out end));
                     }
                     bool text = !carried && end is null;
-                    nearest = carried && nearest > 0 ? nearest + start : text && next[^1].StartsHeading ? start : 0;
+                    nearest = nearest > 0 && carried || text && next[^1].StartsHeading ? nearest + start : 0;
                     if (n > b + 1 && total + start > room + 0.01)
                     {
                         // More kept text than a page holds is a long chain. So is kept text that fits on a page, but

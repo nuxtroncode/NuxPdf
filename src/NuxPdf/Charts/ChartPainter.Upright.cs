@@ -196,6 +196,7 @@ internal sealed partial class ChartPainter
 
         if (_chart.Kind == ChartKind.Bar)
         {
+            if (!valued) NoteHidden(bottom - under - top - over);
             for (int i = 0; i < _count; i++)
             {
                 double x = left + band * (i + 0.5) - thick * side / 2, up = zeroY, down = zeroY;

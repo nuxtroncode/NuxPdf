@@ -115,12 +115,12 @@ internal sealed partial class RtfWriter
             {
                 if (!inText) _repeated[p] = false; else if (_repeated.ContainsKey(p)) _repeated[p] = true;
                 if (inText && _prefix.Length > 0) _prefixes[p] = _prefix;
-                if (p.Bookmark is { } name && (inText || !_bookmarked.ContainsKey(name))) _bookmarked[name] = p;
+                if (p.Anchor is { } name && (inText || !_bookmarked.ContainsKey(name))) _bookmarked[name] = p;
                 if (p.HasFootnote)
                     foreach (var note in p.Inlines.Select(inline => inline.Target).OfType<Footnote>())
                     {
                         var shown = _notes[note] = note.Text.AsFootnote("", _doc.FontSize * Footnote.Scale, digits: 3, _doc.Styles.LanguageOf(note.Text, p));
-                        if (shown.Bookmark is { } its) _bookmarked[its] = shown;
+                        if (shown.Anchor is { } its) _bookmarked[its] = shown;
                     }
             }
             else if (block is TextFrame frame) FindBookmarks(frame.Content.BlockList, inText);
@@ -459,7 +459,12 @@ internal sealed partial class RtfWriter
                     break;
                 case Spacer s:
                     if (FillsPage(s.Height, depth)) FillPage(sb);
-                    else if (!_pageIsFull || !_pagesBreak || depth > 0) sb.Append("\\pard").Append(Place(depth)).Append(kept && s.Height <= _textHeight / 4 ? "\\keepn" : "").Append("\\sb0\\sa0\\sl-").Append(GapLine(s.Height)).Append("\\slmult0\\fs2 ").Append(end).Append('\n');
+                    else if (!_pageIsFull || !_pagesBreak || depth > 0)
+                    {
+                        bool withNext = kept && s.Height <= _textHeight / 4;
+                        double rest = DivideGap(sb, s.Height, depth, withNext);
+                        sb.Append("\\pard").Append(Place(depth)).Append(withNext ? "\\keepn" : "").Append("\\sb0\\sa0\\sl-").Append(GapLine(rest)).Append("\\slmult0\\fs2 ").Append(end).Append('\n');
+                    }
                     break;
                 case HorizontalLine r:
                     sb.Append("\\pard").Append(Place(depth)).Append(kept && r.SpaceBefore + r.Pen.Width + r.SpaceAfter <= _textHeight / 4 ? "\\keepn" : "").Append("\\sb").Append(Twips(r.SpaceBefore)).Append("\\sa").Append(Twips(r.SpaceAfter))
@@ -661,6 +666,10 @@ internal sealed partial class RtfWriter
         bool list = p.ListMarker is { Length: > 0 };
         Turn(format, p);
         if (format.PageBreakBefore) BreakPage(sb, depth);
+        bool ends = terminator != "\\par"; // the paragraph ends its cell, and nothing is beneath it there
+        double beneath = 0;
+        if (depth > 0 && !ends && format.SpaceAfter > TallestGapInACell) (beneath, format.SpaceAfter) = (format.SpaceAfter, 0);
+        if (depth > 0 && format.SpaceBefore > TallestGapInACell && !double.IsInfinity(format.SpaceBefore)) format.SpaceBefore = DivideGap(sb, format.SpaceBefore, depth, _keepLines);
         sb.Append("\\pard\\plain").Append(Place(depth));
         // The language of the text, by which a word processor chooses its own dictionary, and whether it divides words.
         if (format.Language != null && RtfLanguage(format.Language) is { } language) sb.Append("\\lang").Append(language);
@@ -677,10 +686,10 @@ internal sealed partial class RtfWriter
         ParagraphFormat(sb, format, list);
         sb.Append(' ');
         // One that is in a header and in the text has its bookmarks in the text, where links lead in the PDF.
-        if ((format.OutlineLevel > 0 || p.Bookmark != null) && (_inText || !_repeated.GetValueOrDefault(p)))
+        if ((format.OutlineLevel > 0 || p.Anchor != null) && (_inText || !_repeated.GetValueOrDefault(p)))
         {
             var names = new List<string> { BookmarkFor(p) };
-            if (p.Bookmark != null && _bookmarked[p.Bookmark] == p) names.Add(BookmarkFor(p.Bookmark));
+            if (p.Anchor != null && _bookmarked[p.Anchor] == p) names.Add(BookmarkFor(p.Anchor));
             // A paragraph that is in the document twice has its bookmarks where it is first: a name is defined once.
             foreach (var n in names.Where(_bookmarksWritten.Add)) sb.Append("{\\*\\bkmkstart ").Append(n).Append("}{\\*\\bkmkend ").Append(n).Append('}');
         }
@@ -752,6 +761,12 @@ internal sealed partial class RtfWriter
         }
         Embed(sb, style, begin: false);
         sb.Append(terminator).Append('\n');
+        if (beneath > 0)
+        {
+            bool withNext = format.KeepWithNext || _carried;
+            double rest = DivideGap(sb, beneath, depth, withNext);
+            sb.Append("\\pard").Append(Place(depth)).Append(withNext ? "\\keepn" : "").Append("\\sb0\\sa0\\sl-").Append(GapLine(rest)).Append("\\slmult0\\fs2 \\par\n");
+        }
 
         void Before(string prefix, ResolvedStyle s)
         {
@@ -899,20 +914,7 @@ internal sealed partial class RtfWriter
             if (end != "\\par") sb.Append("\\pard").Append(Place(outside)).Append(end).Append('\n');
             return;
         }
-        var columns = new List<TableColumn>(t.ColumnList);
-        while (columns.Count < columnCount) columns.Add(new TableColumn());
-        var widths = new double[columnCount];
-        double fixedTotal = columns.Sum(c => c.Width ?? 0), weightTotal = columns.Where(c => c.Width is null).Sum(c => Math.Max(0.0001, c.Weight));
-        double remaining = Math.Max(0, width - fixedTotal);
-        for (int i = 0; i < columnCount; i++)
-        {
-            widths[i] = columns[i].Width ?? remaining * Math.Max(0.0001, columns[i].Weight) / weightTotal;
-            // Where the columns with a width leave nothing for one without, the PDF shows its text all the same, a letter to a
-            // line, and warns of it. A word processor does not show a cell without a width, so there it gets the room for a letter.
-            if (columns[i].Width is null && fixedTotal > 0 && width > 0 && widths[i] - 2 * t.CellPadding < 1) widths[i] = 2 * t.CellPadding + RoomForALetter;
-        }
-        double total = widths.Sum();
-        if (total > width && total > 0) for (int i = 0; i < columnCount; i++) widths[i] *= width / total;
+        var (columns, widths) = Widths(t, columnCount, width);
         var offsets = new double[columnCount + 1];
         for (int i = 0; i < columnCount; i++) offsets[i + 1] = offsets[i] + widths[i];
 
@@ -935,6 +937,7 @@ internal sealed partial class RtfWriter
         if (startsSection) _firstPageIsBlank = false;
         if (t.SpaceBefore > 0 && !startsPage) sb.Append("\\pard").Append(Place(outside)).Append("\\sb0\\sa0\\sl-").Append(GapLine(t.SpaceBefore)).Append(startsSection ? "\\slmult0\\fs2 \\~\\par\n" : "\\slmult0\\fs2\\par\n");
         else if (startsSection) sb.Append(ParagraphOfASpace);
+        double headerRoom = 0; // of the header rows, which are on each page
         for (int r = 0; r < t.RowList.Count; r++)
         {
             var row = t.RowList[r];
@@ -969,7 +972,18 @@ internal sealed partial class RtfWriter
             definition.Append("\\trowd").Append(fromRight ? "\\trqr\\rtlrow" : "").Append("\\trgaph").Append(Twips(t.CellPadding)).Append("\\trpaddl").Append(Twips(t.CellPadding)).Append("\\trpaddr").Append(Twips(t.CellPadding))
               .Append("\\trpaddt").Append(Twips(t.CellPadding)).Append("\\trpaddb").Append(Twips(t.CellPadding)).Append("\\trpaddfl3\\trpaddfr3\\trpaddft3\\trpaddfb3");
             if (r < headerRows) definition.Append("\\trhdr");
-            if (!t.AllowRowsToSplit || _keepLines) definition.Append("\\trkeep");
+            // Not a row that may be taller than a page, which the PDF divides.
+            bool whole = !t.AllowRowsToSplit || _keepLines;
+            if (whole)
+            {
+                double tallest = row.ExactHeight ?? row.MinHeight;
+                if (row.ExactHeight is null)
+                    foreach (var slot in slots)
+                        if (slot.Cell is { } held && tallest <= MostOfAWholeRow) tallest = Math.Max(tallest, HeightOf(held, t, rowStyle, offsets[slot.Col + slot.Span] - offsets[slot.Col], MostOfAWholeRow));
+                if (r < headerRows) headerRoom += tallest;
+                whole = tallest + (r < headerRows ? 0 : headerRoom) <= MostOfAWholeRow;
+            }
+            if (whole) definition.Append("\\trkeep");
             if ((row.KeepWithNext || _keepLines) && r + 1 < t.RowList.Count || _keepAll) definition.Append("\\trkeepfollow");
             // A negative row height is an exact one: the word processor keeps it whatever the content needs.
             if (row.ExactHeight is { } exact) definition.Append("\\trrh").Append(-Math.Max(1, Twips(exact)));

@@ -69,6 +69,35 @@ public static class PageSetupSamples
         #endregion
     }
 
+    public static void LetterForAWindowEnvelope()
+    {
+        #region Sample: LetterForAWindowEnvelope
+        var doc = new Document { Title = "Your order 118", Language = "en-GB" };    // A4 paper, for the country
+        var letter = doc.AddSection();
+        letter.FirstPageHeader.AddParagraph().AddBold("Tillerby Traders").AddText(", 12 Harbour Road, Springfield");
+
+        // The address, where the window of the envelope is: measured from the edges of the paper. Measure your envelope.
+        var address = letter.AddTextFrame(left: PdfUnit.Mm(25), top: PdfUnit.Mm(50), width: PdfUnit.Mm(80));
+        address.HorizontalReference = FrameReference.Page;
+        address.VerticalReference = FrameReference.Page;
+        address.Height = PdfUnit.Mm(30);    // that of the window: a longer address gives a warning
+        address.AddParagraph("Ada Winter\n1 Quay Street\nLittleport\nCB6 1AA");
+
+        // A frame takes no room, so the text needs space above it: from the top margin to 95 mm beneath the edge.
+        letter.AddSpacer(PdfUnit.Mm(95) - doc.PageSetup.Margins.Top);
+        letter.AddParagraph("1 March 2027").Alignment = TextAlignment.Right;
+        letter.AddHeading("Your order 118");
+        letter.AddParagraph("Dear Ada Winter,");
+        letter.AddParagraph("Thank you for your order. We deliver it on 9 March, between eight and twelve, and call you the day before.");
+        letter.AddParagraph("Kind regards");
+        letter.AddParagraph("Eva Lindgren").SpaceBefore = 36;    // room to sign
+
+        doc.Save("window-letter.pdf");
+        // Empty when the address has room in the window.
+        foreach (var warning in doc.Warnings) Console.WriteLine(warning);
+        #endregion
+    }
+
     public static void LeftAndRightPages()
     {
         #region Sample: LeftAndRightPages

@@ -41,7 +41,7 @@ internal static class RandomDocuments
                 p.SpaceBefore = r.Next(5) == 0 ? r.Next(900) : r.Next(12);
                 p.SpaceAfter = r.Next(5) == 0 ? r.Next(900) : r.Next(12);
                 p.LineSpacing = 0.5 + r.NextDouble() * 2.5;
-                if (r.Next(6) == 0) p.LineHeight = r.Next(4) == 0 ? r.Next(-5, 400) : 1 + r.Next(30);
+                if (r.Next(6) == 0) p.LineHeight = (r.Next(4) == 0 ? r.Next(-5, 400) : 1 + r.Next(30)) is > 0 and var fixedHeight ? fixedHeight : null;
                 p.KeepWithNext = r.Next(3) == 0;
                 p.WidowControl = r.Next(2) == 0;
                 p.PageBreakBefore = depth == 0 && r.Next(12) == 0;

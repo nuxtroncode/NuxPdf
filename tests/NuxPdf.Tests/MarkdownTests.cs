@@ -562,4 +562,25 @@ public static class MarkdownTests
         Parallel.For(0, alone.Length, new ParallelOptions { MaxDegreeOfParallelism = 4 }, i => together[i] = Made(i));
         Assert.Equal(alone, together);
     }
+
+    /// <summary>A table of more than 40 columns became text without a word (NUXPDF-315).</summary>
+    [Fact]
+    public static void ATableOfTooManyColumnsIsTextWithAWarning()
+    {
+        static string Table(int columns, int dashes) => "|" + string.Concat(Enumerable.Repeat("a|", columns)) + "\n|" + string.Concat(Enumerable.Repeat("-|", dashes)) + "\n|" + string.Concat(Enumerable.Repeat("b|", columns)) + "\n\n";
+        static List<string> Warned(string text, int tables)
+        {
+            var doc = new Document { PageSetup = new PageSetup { Size = new PageSize(2000, 800) } };
+            var section = doc.AddSection();
+            section.AddMarkdown(text);
+            Equal(tables, section.Blocks.OfType<Table>().Count(), "tables");
+            doc.ToArray();
+            return [.. doc.Warnings.Where(warning => warning.Kind == LayoutWarningKind.MarkdownLeftOut).Select(warning => warning.Message)];
+        }
+        Assert.Empty(Warned(Table(40, 40), 1));
+        // Not a table by the rules, however wide: the two rows differ.
+        Assert.Empty(Warned(Table(41, 42), 0));
+        Equal("A table in a Markdown text has more than 40 columns and is there as text, with the marks between the cells. Divide such a table into several, or make it with AddTable.", Assert.Single(Warned(Table(41, 41), 0)));
+        Assert.StartsWith("2 tables in a Markdown text have more than 40 columns and are there as text", Assert.Single(Warned(Table(41, 41) + Table(3, 3) + Table(70, 70), 1)));
+    }
 }

@@ -54,6 +54,7 @@ foreach (string note in report.Notes) Console.WriteLine("Note: " + note);
 ```
 
 **Rely on a file only where `Problems` is empty, and everybody who signed is somebody you expect.** There is no property that says "valid", on purpose: whether a signature is good enough is for your program to decide.
+What is not covered is under [What no check can find](#what-no-check-can-find) and [Formats, and limits](#formats-and-limits).
 
 - `Problems` has all that speaks against the file, in English sentences, those of every signature together. A file that is not signed has a problem, and so has a damaged one. Neither throws.
 - **What is not known is a problem too,** until you say that you accept it. `PdfFinding` has the values `Yes`, `No` and `Unknown`. Unknown is not No: tell your users the difference.
@@ -120,6 +121,8 @@ For a form that is filled in after the first signature, set `AcceptedChanges = P
 A comment can cover the text and look like a part of it, and a field can show something else than the value that it has. If you accept them, look at the file, or go on with the signed part alone.
 
 ## What no check can find
+
+**No outside security expert has reviewed this check.** It is tested with files that were changed and forged for the purpose. That is evidence, not a guarantee.
 
 - **Later signatures that were cut off.** Somebody who has a file with two signatures can pass on the part that the first person signed. It is a whole file and was signed as it is. If you expect two people, look for both.
 - **What was prepared before signing:** a script, layers that are switched, a form that asks viewers to draw its fields anew, or a picture from elsewhere can make the signed document itself look different on another day.

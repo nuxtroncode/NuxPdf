@@ -229,7 +229,7 @@ public sealed class PdfStructureTree
                 for (int i = 0; i < one.Count; i++) if (!Same(one.Items[i], two.Items[i], level + 1, ref left)) return false;
                 return true;
             case (PdfName one, PdfName two): return one.Value == two.Value;
-            case (PdfNumber one, PdfNumber two): return one.Value.Equals(two.Value);
+            case (PdfNumber one, PdfNumber two): return one.Value.Equals(two.Value) && one.AsLong == two.AsLong;
             case (PdfString one, PdfString two): return one.Bytes.AsSpan().SequenceEqual(two.Bytes);
             case (var one, var two): return ReferenceEquals(one, two);
         }

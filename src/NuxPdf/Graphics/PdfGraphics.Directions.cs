@@ -103,7 +103,8 @@ public sealed partial class PdfGraphics
         // The glyphs are in the content in the order they are seen in, which those who take the text out of a page expect, and the file says so (ISO 32000-1,
         // 14.8.2.3.3). With /ActualText beside them such programs turn the text twice. A mark comes after its letter.
         _sb.Append("/ReversedChars BMC\n");
-        Write(seen, font, color, x, y, binding, name, wordByWord: true);
+        // Letters set apart by the operator for it: gaps between them would look like spaces to those who take the text out.
+        Write(seen, font, color, x, y, binding, name, wordByWord: true, font.LetterSpacing);
         Op("EMC");
         Drawn();
     }

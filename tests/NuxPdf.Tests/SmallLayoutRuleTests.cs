@@ -468,7 +468,7 @@ public static class SmallLayoutRuleTests
         s.AddSpacer(100);
         var heading = s.AddHeading(borders == "all, around three lines" ? "There\nit\nis" : "There");
         heading.SpaceBefore = 20;
-        heading.Bookmark = "there";
+        heading.Anchor = "there";
         heading.Padding = 10;
         heading.Borders = borders switch { "all" or "all, around three lines" => Borders.All(pen), "top" => new Borders { Top = pen }, "bottom" => new Borders { Bottom = pen }, _ => null };
         var rendered = doc.Render();

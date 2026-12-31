@@ -49,7 +49,7 @@ public static class HeaderBookmarkAndPaddingTests
             "frame" => second.Header.AddTextFrame(0, 50, 100).Content,
             _ => second.Header,
         };
-        container.AddParagraph("Marked").Bookmark = "mark";
+        container.AddParagraph("Marked").Anchor = "mark";
         for (int i = 0; i < 3; i++) { second.AddParagraph("Text"); second.AddPageBreak(); }
         second.AddParagraph("End");
 
@@ -69,12 +69,12 @@ public static class HeaderBookmarkAndPaddingTests
     {
         var doc = NewDocument();
         var section = doc.AddSection();
-        section.Header.AddParagraph("Header").Bookmark = "mark";
+        section.Header.AddParagraph("Header").Anchor = "mark";
         section.AddParagraph().AddPageReference("mark");
         for (int i = 1; i <= 4; i++)
         {
             var p = section.AddParagraph("Page " + i);
-            if (i == page) p.Bookmark = "mark";
+            if (i == page) p.Anchor = "mark";
             if (i < 4) section.AddPageBreak();
         }
         var pdf = RoundTrip(doc.Render());
@@ -91,7 +91,7 @@ public static class HeaderBookmarkAndPaddingTests
         for (int i = 0; i < 3; i++)
         {
             var section = doc.AddSection();
-            if (i > 0) section.Header.AddParagraph("Header").Bookmark = "mark";
+            if (i > 0) section.Header.AddParagraph("Header").Anchor = "mark";
             section.AddParagraph().AddPageReference("mark");
         }
         var pdf = RoundTrip(doc.Render());
@@ -109,9 +109,9 @@ public static class HeaderBookmarkAndPaddingTests
         var first = doc.AddSection();
         first.AddParagraph("One");
         first.AddPageBreak();
-        first.AddParagraph("Two").Bookmark = "mark";
+        first.AddParagraph("Two").Anchor = "mark";
         var second = doc.AddSection();
-        second.Header.AddParagraph("Header").Bookmark = "mark";
+        second.Header.AddParagraph("Header").Anchor = "mark";
         second.AddParagraph().AddPageReference("mark");
         var pdf = RoundTrip(doc.Render());
         Equal("2", Texts(pdf.Pages[2])[^1].Text, "the page number");
@@ -146,7 +146,7 @@ public static class HeaderBookmarkAndPaddingTests
         var container = place == "header" ? second.Header : second.Footer;
         if (linesAbove > 0) container.AddParagraph(Lines(linesAbove));
         var marked = container.AddParagraph(Lines(lines));
-        marked.Bookmark = "mark";
+        marked.Anchor = "mark";
         if (pageNumber) marked.AddPageNumber();
         for (int i = 0; i < 3; i++) { second.AddParagraph("Text"); second.AddPageBreak(); }
         second.AddParagraph().AddPageReference("mark");
@@ -174,7 +174,7 @@ public static class HeaderBookmarkAndPaddingTests
         doc.AddSection().AddParagraph().AddInternalLink("Go", "mark");
         var second = doc.AddSection();
         second.Header.AddParagraph(string.Join('\n', Enumerable.Repeat("line", linesAbove + 1)));
-        second.Header.AddParagraph(string.Join('\n', Enumerable.Repeat("line", 90))).Bookmark = "mark";
+        second.Header.AddParagraph(string.Join('\n', Enumerable.Repeat("line", 90))).Anchor = "mark";
         second.Footer.AddParagraph("of ").AddPageCount();
         for (int i = 0; i < 3; i++) { second.AddParagraph("Text"); second.AddPageBreak(); }
         second.AddParagraph("End");

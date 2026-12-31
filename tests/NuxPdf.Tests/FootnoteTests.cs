@@ -265,7 +265,7 @@ public static class FootnoteTests
         var table = section.AddTable();
         table.AddColumn();
         section.Header.AddParagraph("see ").AddPageReference("euros");
-        table.AddHeaderRow("Amount")[0].Blocks.OfType<Paragraph>().First().AddFootnote(new Paragraph("In euros.") { Bookmark = "euros" });
+        table.AddHeaderRow("Amount")[0].Blocks.OfType<Paragraph>().First().AddFootnote(new Paragraph("In euros.") { Anchor = "euros" });
         for (int i = 1; i <= 30; i++) table.AddRow($"row{i}");
         table.Rows[20][0].Blocks.OfType<Paragraph>().First().AddFootnote("Estimated.");
         var pages = PagesOf(doc);
@@ -744,10 +744,10 @@ public static class FootnoteTests
         var section = doc.AddSection();
         section.AddParagraph("See ").AddPageReference("note").AddText(".");
         section.AddPageBreak();
-        var note = new Paragraph("Page ") { Bookmark = "note" }.AddPageNumber().AddText(" of ").AddPageCount().AddText(", ").AddPageReference("end").AddText(" ").AddLink("site", "https://example.com/");
+        var note = new Paragraph("Page ") { Anchor = "note" }.AddPageNumber().AddText(" of ").AddPageCount().AddText(", ").AddPageReference("end").AddText(" ").AddLink("site", "https://example.com/");
         section.AddParagraph("marked").AddFootnote(note).AddFootnote(new Paragraph("שלום עולם") { Alignment = TextAlignment.Right });
         section.AddPageBreak();
-        section.AddParagraph("end").Bookmark = "end";
+        section.AddParagraph("end").Anchor = "end";
         var pdf = RoundTrip(doc.Render());
         var pages = pdf.Pages.Select(PageContent.Of).ToList();
         Assert.Equal("See 2.", string.Concat(pages[0].Texts.Select(run => run.Value)));
@@ -755,7 +755,7 @@ public static class FootnoteTests
         True(pages[1].Texts[^1].Right <= pages[1].Width && pages[1].Texts.Any(run => run.X > pages[1].Width / 2), "the text from the right is at the right");
         Assert.Contains(pdf.Pages[1].Dictionary.GetArray("Annots")!.Items, item => ((PdfDictionary)item.Resolve()).GetDict("A")?.Get("URI") is not null);
         // The paragraph that was given is as it was.
-        Equal("note", note.Bookmark);
+        Equal("note", note.Anchor);
         Assert.StartsWith("Page ", note.PlainText);
     }
 
@@ -816,7 +816,7 @@ public static class FootnoteTests
     {
         var (doc, section) = Small();
         Assert.DoesNotContain("\\ftnbj", doc.ToRtf());
-        section.AddParagraph("One").AddFootnote(new Paragraph("first ") { Bookmark = "there" }.AddText("bold", new TextStyle { Bold = true })).AddText(" goes on.").AddPageReference("there");
+        section.AddParagraph("One").AddFootnote(new Paragraph("first ") { Anchor = "there" }.AddText("bold", new TextStyle { Bold = true })).AddText(" goes on.").AddPageReference("there");
         string rtf = doc.ToRtf();
         Assert.Contains("\\ftnbj", rtf);
         Assert.Matches(@"One.*\\super \\chftn\{\\footnote \\pard\\plain.*\\fs16.*\\super \\chftn  \}.*first .*bold.*\}\}.* goes on\.", rtf.Replace("\n", ""));

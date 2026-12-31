@@ -104,6 +104,7 @@ internal sealed class PreparedSignature
         var into = wanted.FieldName is null ? null : fields.Find(field => field.Name == wanted.FieldName);
         RequireTheRight(into is not null);
         RequireAllowed(signatures, catalog.GetDict("Perms")?.GetDict("DocMDP"), into, wanted.FieldName);
+        if (into is null && wanted.FieldName is not null) RequireNoEmptyField(fields, wanted.FieldName);
         RequireSettledContent(catalog, form);
 
         _language = catalog.GetText("Lang");
@@ -189,6 +190,19 @@ internal sealed class PreparedSignature
         int number = 1;
         while (taken.Contains(FormattableString.Invariant($"Signature{number}"))) number++;
         return FormattableString.Invariant($"Signature{number}");
+    }
+
+    /// <summary>
+    /// A name that no field has is taken for a wrong one where the file has empty signature fields: the signature would go into a new
+    /// field that shows nowhere, and the one that was meant would stay empty.
+    /// </summary>
+    private static void RequireNoEmptyField(List<Field> fields, string wanted)
+    {
+        const int Shown = 10;
+        var empty = fields.Where(static field => field.Type == "Sig" && field.Value is null).Select(static field => field.Name).ToList();
+        if (empty.Count == 0) return;
+        string names = string.Join(", ", empty.Take(Shown).Select(static name => $"\"{PdfForm.Cut(name)}\"")) + (empty.Count > Shown ? $" and {empty.Count - Shown} more" : "");
+        throw new ArgumentException($"The file has no signature field \"{PdfForm.Cut(wanted)}\". The empty ones that it has: {names}. Set {nameof(SignatureWanted.FieldName)} to one of them, or to null for a new field.");
     }
 
     private PdfReader? IntoField(Field into, List<Field> fields, PdfDictionary signature, SignatureWanted wanted, DateTimeOffset now)

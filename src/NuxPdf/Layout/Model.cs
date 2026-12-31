@@ -18,8 +18,9 @@ public sealed class TextStyle
     /// <summary>
     /// The font size in points; null inherits it. Superscript and subscript are drawn at 0.62 of it.
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is below 0, larger than 2,147,483,647 or not a number.</exception>
-    public double? FontSize { get => _size; set => _size = GivenNumber.Size(value, "The size of text", nameof(value)); }
+    /// <exception cref="ArgumentOutOfRangeException">The value is not above 0, is larger than 14,400 (200 inches, the longest page that every viewer shows) or is not a number.</exception>
+    public double? FontSize { get => _size; set => _size = CheckFontSize(value); }
+    internal static double? CheckFontSize(double? size) => size is { } given ? GivenNumber.OfText(given, "The size of text", "value") : null;
 
     /// <summary>The old name of <see cref="FontSize"/>, with the same value. Version 1.0.0 no longer has it.</summary>
     [Obsolete("Size is now called FontSize, as on Document. Write FontSize: version 1.0.0 no longer has Size.")]
@@ -130,7 +131,7 @@ internal sealed record ResolvedStyle(PdfFontFamily Font, double Size, PdfColor C
 /// <param name="Bottom">The bottom margin in points. A footer that reaches further up makes the page's text end
 /// higher.</param>
 /// <param name="Left">The left margin in points.</param>
-/// <exception cref="ArgumentOutOfRangeException">A margin is beyond 2,147,483,647 either way, or not a number.</exception>
+/// <exception cref="ArgumentOutOfRangeException">A margin is below 0, larger than 2,147,483,647 or not a number.</exception>
 public readonly record struct Margins(double Top, double Right, double Bottom, double Left)
 {
     private readonly double _top = Check(Top, nameof(Top));
@@ -138,24 +139,24 @@ public readonly record struct Margins(double Top, double Right, double Bottom, d
     private readonly double _bottom = Check(Bottom, nameof(Bottom));
     private readonly double _left = Check(Left, nameof(Left));
 
-    private static double Check(double margin, string side) => GivenNumber.Place(margin, $"The {side} margin", side);
+    private static double Check(double margin, string side) => GivenNumber.Size(margin, $"The {side} margin", side);
 
     /// <summary>The top margin in points. A header that reaches further down moves the text down.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is beyond 2,147,483,647 either way, or not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is below 0, larger than 2,147,483,647 or not a number.</exception>
     public double Top { get => _top; init => _top = Check(value, nameof(Top)); }
     /// <summary>The right margin in points.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is beyond 2,147,483,647 either way, or not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is below 0, larger than 2,147,483,647 or not a number.</exception>
     public double Right { get => _right; init => _right = Check(value, nameof(Right)); }
     /// <summary>The bottom margin in points. A footer that reaches further up makes the page's text end higher.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is beyond 2,147,483,647 either way, or not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is below 0, larger than 2,147,483,647 or not a number.</exception>
     public double Bottom { get => _bottom; init => _bottom = Check(value, nameof(Bottom)); }
     /// <summary>The left margin in points.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is beyond 2,147,483,647 either way, or not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is below 0, larger than 2,147,483,647 or not a number.</exception>
     public double Left { get => _left; init => _left = Check(value, nameof(Left)); }
 
     /// <summary>Makes four margins of the same width, in points.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The width is beyond 2,147,483,647 either way, or not a number.</exception>
-    public Margins(double all) : this(GivenNumber.Place(all, "The margin", nameof(all)), all, all, all) { }
+    /// <exception cref="ArgumentOutOfRangeException">The width is below 0, larger than 2,147,483,647 or not a number.</exception>
+    public Margins(double all) : this(GivenNumber.Size(all, "The margin", nameof(all)), all, all, all) { }
 
     /// <summary>The margins as text, with a decimal point in every language.</summary>
     public override string ToString() => string.Create(System.Globalization.CultureInfo.InvariantCulture,
@@ -671,17 +672,17 @@ public sealed class Paragraph : Block
     }
 
     /// <summary>
-    /// How the lines are aligned. In a table cell, a paragraph that is left-aligned by this property has the
-    /// alignment of its cell or column, as it always had.
+    /// How the lines are aligned. Null, which it is unless it is set, leaves it to the paragraph's named style, the table
+    /// cell or column it is in, and the base style, in this order. Where none of them says anything, the lines begin at the
+    /// left, and at the right in a language that is written from there.
     /// </summary>
     /// <remarks>
-    /// Reading gives what the paragraph, its named style or the base style says, and
-    /// <see cref="TextAlignment.Left"/> when none of them does. The alignment that a table cell or column gives
-    /// its paragraphs is not read here: it is in <c>cell.Alignment</c> and <c>column.Alignment</c>, and comes
-    /// after the paragraph's named style and before the base style when the document is laid out.
+    /// Reading gives what the paragraph, its named style or the base style says, and null when none of them does. The
+    /// alignment that a table cell or column gives its paragraphs is not read here: it is in <c>cell.Alignment</c> and
+    /// <c>column.Alignment</c>.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="TextAlignment"/>.</exception>
-    public TextAlignment Alignment { get => OwnAlignment ?? FromStyle(static style => style.Alignment) ?? DefaultAlignment; set => OwnAlignment = CheckAlignment(value); }
+    public TextAlignment? Alignment { get => OwnAlignment ?? FromStyle(static style => style.Alignment); set => OwnAlignment = CheckAlignment(value); }
     internal static TextAlignment? CheckAlignment(TextAlignment? alignment) => GivenNumber.OneOf(alignment, "The alignment of a paragraph", "value");
     /// <summary>
     /// Space above the paragraph, in points. It is left out at the top of a page, and where the paragraph is the first
@@ -701,17 +702,17 @@ public sealed class Paragraph : Block
     /// <summary>
     /// Fixed distance in points from one line to the next, whatever the font sizes on the line. When set it
     /// replaces <see cref="LineSpacing"/>. Use it where text must land on a fixed grid, such as label sheets.
-    /// Setting null says that the paragraph has no fixed distance, also when its named style has one. A
+    /// Setting null, or 0, which is then read as null, says that the paragraph has no fixed distance, also when its named style has one. A
     /// paragraph that did not set it reads the distance of its named style, and null when that has none.
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is larger than 2,147,483,647 or not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is below 0, is larger than 14,400 (200 inches, the longest page that every viewer shows) or is not a number.</exception>
     public double? LineHeight
     {
         // A style says "no fixed distance" with 0, which is null here, as it is for the layout.
         get => LineHeightSet ? OwnLineHeight : FromStyle(static style => style.LineHeight) is { } ofStyle && ofStyle > 0 ? ofStyle : null;
         set { OwnLineHeight = CheckLineHeight(value); LineHeightSet = true; }
     }
-    internal static double? CheckLineHeight(double? height) => height is { } given ? GivenNumber.AtMost(given, "The line height of a paragraph", "value") : null;
+    internal static double? CheckLineHeight(double? height) => height is { } given and not 0 ? GivenNumber.OfText(given, "The line height of a paragraph", "value", ", or 0 or null for no fixed one") : null;
     /// <summary>How far the lines start from the left edge of the text area, in points, or from the right one where the text runs from right to left. The default is 0.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is beyond 2,147,483,647 either way, or not a number.</exception>
     public double LeftIndent { get => OwnLeftIndent ?? FromStyle(static style => style.LeftIndent) ?? 0; set => OwnLeftIndent = CheckLeftIndent(value); }
@@ -800,11 +801,15 @@ public sealed class Paragraph : Block
             : throw new ArgumentOutOfRangeException(nameof(value), value, "The outline level of a paragraph can be 1 to 6 for a heading of that level, or 0 for a paragraph that is not a heading.");
     }
     /// <summary>
-    /// A name that internal links and page references can point to. Each needs a name of its own: where two paragraphs
+    /// A name for this place, which internal links and page references can point to. It does not show in the list of bookmarks of a
+    /// viewer: that is <see cref="OutlineLevel"/>. Each needs a name of its own: where two paragraphs
     /// have the same, links lead to the last one in the text, and <see cref="Document.Warnings"/> says so
-    /// (<see cref="LayoutWarningKind.DuplicateBookmark"/>).
+    /// (<see cref="LayoutWarningKind.DuplicateAnchor"/>).
     /// </summary>
-    public string? Bookmark { get; set; }
+    public string? Anchor { get; set; }
+    /// <summary>The old name of <see cref="Anchor"/>, with the same value. Version 1.0.0 no longer has it.</summary>
+    [Obsolete("Bookmark is now called Anchor, as it is no bookmark of the viewer. Write Anchor: version 1.0.0 no longer has Bookmark.")]
+    public string? Bookmark { get => Anchor; set => Anchor = value; }
     /// <summary>
     /// Structure type for tagged output. A paragraph that does not set it is "H1" to "H6" when its named
     /// style has an outline level of 1 to 6, as the heading styles have, and otherwise "P"; it reads null for
@@ -1116,28 +1121,28 @@ public sealed class Paragraph : Block
     public Paragraph AddTab() { Inlines.Add(new Inline(InlineKind.Tab, "", null, null)); return this; }
 
     /// <summary>
-    /// Text that jumps to the paragraph carrying the given <see cref="Bookmark"/> name. Where there is none it leads
-    /// nowhere, and <see cref="Document.Warnings"/> says so (<see cref="LayoutWarningKind.MissingBookmark"/>).
+    /// Text that jumps to the paragraph carrying the given <see cref="Anchor"/> name. Where there is none it leads
+    /// nowhere, and <see cref="Document.Warnings"/> says so (<see cref="LayoutWarningKind.MissingAnchor"/>).
     /// </summary>
-    /// <exception cref="ArgumentNullException"><paramref name="text"/> or <paramref name="bookmark"/> is null.</exception>
-    public Paragraph AddInternalLink(string text, string bookmark, TextStyle? textStyle = null)
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> or <paramref name="anchor"/> is null.</exception>
+    public Paragraph AddInternalLink(string text, string anchor, TextStyle? textStyle = null)
     {
         ArgumentNullException.ThrowIfNull(text);
-        ArgumentNullException.ThrowIfNull(bookmark);
-        Inlines.Add(new Inline(InlineKind.Text, text, textStyle ?? new TextStyle { Color = PdfColor.Blue, Underline = true }, null, bookmark));
+        ArgumentNullException.ThrowIfNull(anchor);
+        Inlines.Add(new Inline(InlineKind.Text, text, textStyle ?? new TextStyle { Color = PdfColor.Blue, Underline = true }, null, anchor));
         return this;
     }
 
     /// <summary>
-    /// Inserts the page number of the paragraph carrying the given <see cref="Bookmark"/> name, as
+    /// Inserts the page number of the paragraph carrying the given <see cref="Anchor"/> name, as
     /// <see cref="AddPageNumber"/> writes it on that page. Where there is none it
-    /// is 0, and <see cref="Document.Warnings"/> says so (<see cref="LayoutWarningKind.MissingBookmark"/>).
+    /// is 0, and <see cref="Document.Warnings"/> says so (<see cref="LayoutWarningKind.MissingAnchor"/>).
     /// </summary>
-    /// <exception cref="ArgumentNullException"><paramref name="bookmark"/> is null.</exception>
-    public Paragraph AddPageReference(string bookmark, TextStyle? textStyle = null)
+    /// <exception cref="ArgumentNullException"><paramref name="anchor"/> is null.</exception>
+    public Paragraph AddPageReference(string anchor, TextStyle? textStyle = null)
     {
-        ArgumentNullException.ThrowIfNull(bookmark);
-        Inlines.Add(new Inline(InlineKind.PageReference, "", textStyle, null, bookmark));
+        ArgumentNullException.ThrowIfNull(anchor);
+        Inlines.Add(new Inline(InlineKind.PageReference, "", textStyle, null, anchor));
         return this;
     }
 
@@ -1176,7 +1181,7 @@ public sealed class Paragraph : Block
     public Paragraph AddFootnote(string text) => AddFootnote(new Paragraph(text));
 
     /// <summary>
-    /// Adds a footnote with formatting, links or a <see cref="Bookmark"/> of its own: see <see cref="AddFootnote(string)"/>. Returns this paragraph, not the note.
+    /// Adds a footnote with formatting, links or a <see cref="Anchor"/> of its own: see <see cref="AddFootnote(string)"/>. Returns this paragraph, not the note.
     /// </summary>
     /// <param name="note">
     /// The note, a paragraph that is not in the document otherwise. It keeps its text style, its named style, its alignment, indents and spacing; where it sets no
@@ -1329,7 +1334,7 @@ public partial class BlockContainer
     }
 
     /// <summary>
-    /// Adds a form field that text is typed into, as wide as the room, and returns it: <c>section.AddTextField("name", "Name").Required = true;</c>.
+    /// Adds a form field that text is typed into, as wide as the room, and returns it: <c>section.AddTextField("name", "Name").IsRequired = true;</c>.
     /// </summary>
     /// <param name="name">The name <see cref="PdfForm"/> finds it by, as <see cref="FormField.Name"/> says.</param>
     /// <param name="label">The text above the field, or null for none: see <see cref="FormField.Label"/>.</param>
@@ -1356,7 +1361,7 @@ public partial class BlockContainer
 
     /// <summary>
     /// Adds a form field in which one text of a list is chosen, as wide as the room, and returns it. Unless it is made
-    /// <see cref="FormField.Required"/>, people can also choose an empty entry: see <see cref="DropDown"/>.
+    /// <see cref="FormField.IsRequired"/>, people can also choose an empty entry: see <see cref="DropDown"/>.
     /// </summary>
     /// <param name="name">The name <see cref="PdfForm"/> finds it by, as <see cref="FormField.Name"/> says.</param>
     /// <param name="options">The texts to choose from, in their order. They are copied.</param>
@@ -1416,8 +1421,9 @@ public partial class BlockContainer
 
     /// <summary>
     /// Adds a heading: a bookmark in the viewer, an entry of a contents list and a heading for a screen reader.
-    /// Level 1 is the highest and 6 the lowest; other numbers count as the nearest of them.
+    /// Level 1 is the highest and 6 the lowest.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="level"/> is not 1 to 6.</exception>
     /// <remarks>
     /// <para>
     /// The heading is a paragraph in the heading style of its level, "Heading1" to "Heading6", which
@@ -1440,7 +1446,8 @@ public partial class BlockContainer
     /// </remarks>
     public Paragraph AddHeading(string text, int level = 1)
     {
-        level = Math.Clamp(level, 1, ParagraphStyleCollection.HeadingLevels);
+        if (level is < 1 or > ParagraphStyleCollection.HeadingLevels)
+            throw new ArgumentOutOfRangeException(nameof(level), level, "The level of a heading is 1, the highest, to 6.");
         return Add(new Paragraph(text) { Style = ParagraphStyleCollection.HeadingName(level) });
     }
 
@@ -1450,8 +1457,9 @@ public partial class BlockContainer
     /// <param name="text">The text of the point.</param>
     /// <param name="level">How deep the point is nested, from 0: the text is indented by 18 points, and by 18 more
     /// for each level. Set <see cref="Paragraph.LeftIndent"/> of what is returned for another indent.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="level"/> is not 0 to 19.</exception>
     public Paragraph AddBullet(string text, int level = 0) =>
-        Add(new Paragraph(text) { ListMarker = "•", LeftIndent = 18 * (level + 1), SpaceAfter = 3 });
+        Add(new Paragraph(text) { ListMarker = "•", LeftIndent = 18 * (GivenNumber.LevelOfItem(level, nameof(level)) + 1), SpaceAfter = 3 });
 
     /// <summary>
     /// Adds a paragraph with a number and a dot in front of it and returns it. NuxPdf does not count: each point of a
@@ -1461,6 +1469,7 @@ public partial class BlockContainer
     /// <param name="text">The text of the point.</param>
     /// <param name="level">How deep the point is nested, from 0: the text is indented by 18 points, and by 18 more
     /// for each level.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="level"/> is not 0 to 19.</exception>
     /// <remarks>
     /// Where the number is wider than the indent, the first line of the text starts after it, further right than the
     /// other lines: from 100 on in an indent of 18 points at the usual size of 11, from 10 on in text above 12 points.
@@ -1478,7 +1487,7 @@ public partial class BlockContainer
     /// </code>
     /// </example>
     public Paragraph AddNumbered(int number, string text, int level = 0) =>
-        Add(new Paragraph(text) { ListMarker = number.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".", LeftIndent = 18 * (level + 1), SpaceAfter = 3 });
+        Add(new Paragraph(text) { ListMarker = number.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".", LeftIndent = 18 * (GivenNumber.LevelOfItem(level, nameof(level)) + 1), SpaceAfter = 3 });
 
     /// <summary>
     /// Adds an empty table and returns it, to be given columns and rows. It has thin gray lines and 4 points of
@@ -1953,14 +1962,14 @@ public sealed class TableColumn
     public double Weight { get => _weight; set => _weight = GivenNumber.AnySize(value, "The weight of a table column", nameof(value)); }
     private double _weight = 1;
     /// <summary>
-    /// How text in the column's cells is aligned; <see cref="TextAlignment.Left"/> unless it is set. The alignment of a
-    /// cell, and one other than left on a paragraph, win over it.
+    /// How text in the column's cells is aligned. Null, the default, says nothing: the base style of the document decides, and
+    /// without it lines begin at the left, or at the right in a table from right to left. The alignment of a cell, of a
+    /// paragraph and of its named style win over it.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="TextAlignment"/>.</exception>
-    public TextAlignment Alignment { get => _alignment; set => (_alignment, AlignmentGiven) = (CheckAlignment(value, nameof(value)), true); }
-    internal bool AlignmentGiven { get; private set; }
-    private TextAlignment _alignment = TextAlignment.Left;
-    internal static TextAlignment CheckAlignment(TextAlignment alignment, string parameter) => GivenNumber.OneOf(alignment, "The alignment of a table column", parameter);
+    public TextAlignment? Alignment { get => _alignment; set => _alignment = CheckAlignment(value, nameof(value)); }
+    private TextAlignment? _alignment;
+    internal static TextAlignment? CheckAlignment(TextAlignment? alignment, string parameter) => GivenNumber.OneOf(alignment, "The alignment of a table column", parameter);
 
     /// <summary>
     /// The most lines that each paragraph in the cells of this column has, where the paragraph and its style do not say: see
@@ -2063,14 +2072,13 @@ public sealed class TableCell : BlockContainer
     internal TableRow? Row;
 
     /// <summary>
-    /// The alignment that the cell sets for its paragraphs in a column: its own, or that of a column that is
-    /// centred or right-aligned. Null in a left-aligned column, which is what a column is from the start and
-    /// so says nothing: there the base style of the document decides.
+    /// The alignment that the cell sets for its paragraphs in a column: its own, or that of the column. Null where neither
+    /// is set: there the base style of the document decides.
     /// </summary>
     /// <param name="column">The column.</param>
-    /// <param name="fromRight">Whether the table runs from right to left: what says nothing begins at the right there, and a left alignment that was set says something.</param>
+    /// <param name="fromRight">Whether the table runs from right to left: what says nothing begins at the right there.</param>
     internal TextAlignment? AlignmentIn(TableColumn column, bool fromRight) =>
-        AtStart && fromRight ? TextAlignment.Right : Alignment ?? (column.Alignment == TextAlignment.Left && !(fromRight && column.AlignmentGiven) ? null : column.Alignment);
+        AtStart && fromRight ? TextAlignment.Right : Alignment ?? column.Alignment;
 
     /// <summary>Whether the text begins where a line does, whatever the column says: at the left, and at the right in a table that runs from right to left.</summary>
     internal bool AtStart { get; private set; }
@@ -2495,14 +2503,12 @@ public class Table : Block
     /// </summary>
     /// <param name="width">The width in points, or null to share what the other columns leave, by
     /// <see cref="TableColumn.Weight"/>.</param>
-    /// <param name="alignment">How text in the column is aligned. Left is where lines begin, so in a table from right to left it is the right; to have the column at the left there, set <see cref="TableColumn.Alignment"/> of what is returned.</param>
+    /// <param name="alignment">How text in the column is aligned. Null leaves it to the base style of the document; without one, lines begin at the left, or at the right in a table from right to left.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is below 0, above 2,147,483,647 or not a number, or
     /// <paramref name="alignment"/> is not one of <see cref="TextAlignment"/>.</exception>
-    public TableColumn AddColumn(double? width = null, TextAlignment alignment = TextAlignment.Left)
+    public TableColumn AddColumn(double? width = null, TextAlignment? alignment = null)
     {
-        var c = new TableColumn { Width = TableColumn.CheckWidth(width, nameof(width)) };
-        // Left is what a column has where nothing is given, so it says nothing here.
-        if (TableColumn.CheckAlignment(alignment, nameof(alignment)) != TextAlignment.Left) c.Alignment = alignment;
+        var c = new TableColumn { Width = TableColumn.CheckWidth(width, nameof(width)), Alignment = TableColumn.CheckAlignment(alignment, nameof(alignment)) };
         ColumnList.Add(c);
         return c;
     }

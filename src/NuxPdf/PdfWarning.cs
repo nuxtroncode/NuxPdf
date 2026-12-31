@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace NuxPdf;
 
-/// <summary>What a <see cref="PdfWarning"/> is about.</summary>
+/// <summary>What a <see cref="PdfWarning"/> is about. Later versions may have more: give a <c>switch</c> a default.</summary>
 public enum PdfWarningKind
 {
     /// <summary>
@@ -321,8 +321,8 @@ public enum PdfWarningKind
     /// </summary>
     BarcodeTooSmall = 26,
     /// <summary>
-    /// <see cref="PdfGraphics.DrawChart"/> drew a chart that does not show all it was given: names were cut or left out for want of room, it is too low for its values, it has more
-    /// series than colors or more than three targets, areas could not be added up, a pie has a value below 0, the total of a ring is left out, a total of a waterfall is not the
+    /// <see cref="PdfGraphics.DrawChart"/> drew a chart that does not show all it was given: names were cut or left out for want of room, it is too low for its values, the bars of
+    /// a series are too small to be seen beside much larger values, it has more series than colors or more than three targets, areas could not be added up, a pie has a value below 0, the total of a ring is left out, a total of a waterfall is not the
     /// sum of its steps, or a task of a Gantt chart ends before it starts. The message has the page and what to change. Listed for the first 100 such charts of a document;
     /// one more warning of this kind then says there are more. A chart of a layout document has a
     /// <see cref="Layout.LayoutWarningKind.ChartIncomplete"/> warning there instead. It is no damage of a file, so a document opened with

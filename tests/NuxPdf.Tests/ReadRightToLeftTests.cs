@@ -355,4 +355,22 @@ public static class ReadRightToLeftTests
         string text = string.Join(' ', Enumerable.Range(1, 60).Select(i => i % 7 == 0 ? $"({i}%)" : i % 5 == 0 ? "דחוף," : "הַזְמָנָה"));
         foreach (bool tagged in new[] { true, false }) Equal(text.Normalize(), Back(text, "he-IL", tagged).Text.Replace('\n', ' '));
     }
+
+    /// <summary>Letters that are set apart are still one word, with points too, and stand where they did.</summary>
+    [Theory]
+    [InlineData("\u05D7\u05E9\u05D1\u05D5\u05E0\u05D9\u05EA")]
+    [InlineData("\u05E9\u05DC\u05D5\u05DD \u05E2\u05D5\u05DC\u05DD")]
+    [InlineData("\u05D4\u05B7\u05D6\u05BC\u05B0\u05DE\u05B8\u05E0\u05B8\u05D4")]
+    public static void LettersSetApartAreOneWord(string text)
+    {
+        foreach (bool tagged in new[] { true, false })
+            foreach (double spacing in new[] { 0.3, 1.5, 4 })
+            {
+                var doc = new Document { Title = "Test", Language = "he", FontSize = 12, Tagged = tagged };
+                doc.AddSection().AddParagraph("").AddText(text, new TextStyle { LetterSpacing = spacing });
+                var read = PdfDocument.Open(doc.Render().ToArray()).Pages[0].ReadText();
+                Equal(text.Normalize(), read.Text, $"tagged {tagged}, {spacing} points:");
+                Equal(1, read.Find(text).Count);
+            }
+    }
 }

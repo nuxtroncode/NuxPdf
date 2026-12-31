@@ -66,6 +66,8 @@ internal sealed class MarkdownReader
     public readonly Dictionary<string, string> Links = new(StringComparer.Ordinal);
     /// <summary>Whether something was deeper than <see cref="MostDepth"/>, and is text instead.</summary>
     public bool TooDeep;
+    /// <summary>How many tables have more columns than <see cref="MostColumns"/>, and are text instead.</summary>
+    public int TooWide;
 
     private readonly List<string> _lines;
     private readonly int?[] _lastEnds = new int?[3];
@@ -355,7 +357,6 @@ internal sealed class MarkdownReader
         // Text that was definitions alone is none.
         if (block.Lines.Count == 0 || rest.IndexOfAnyExcept("|-: \t") >= 0 || !rest.Contains('-')) return null;
         var marks = Cells(rest.ToString());
-        if (marks.Length > MostColumns) return null;
         var columns = new TextAlignment[marks.Length];
         for (int i = 0; i < marks.Length; i++)
         {
@@ -370,6 +371,7 @@ internal sealed class MarkdownReader
         if (!head.Contains('|') && !rest.Contains('|')) return null;
         var cells = Cells(head);
         if (cells.Length != columns.Length) return null;
+        if (columns.Length > MostColumns) { TooWide++; return null; }
         block.Lines.RemoveAt(block.Lines.Count - 1);
         block.Last = _number - 2;
         var parent = block.Parent!;

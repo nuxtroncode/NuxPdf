@@ -180,8 +180,8 @@ public sealed class ParagraphStyle
     /// <summary>The font family of the text. Null (the default) takes it from the style this one is based on.</summary>
     public PdfFontFamily? Font { get => _font; set => _font = Changed(value); }
     /// <summary>The font size in points. Null (the default) takes it from the style this one is based on.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is below 0, larger than 2,147,483,647 or not a number.</exception>
-    public double? FontSize { get => _size; set => _size = GivenNumber.Size(Changed(value), "The size of text", nameof(value)); }
+    /// <exception cref="ArgumentOutOfRangeException">The value is not above 0, is larger than 14,400 (200 inches, the longest page that every viewer shows) or is not a number.</exception>
+    public double? FontSize { get => _size; set => _size = TextStyle.CheckFontSize(Changed(value)); }
 
     /// <summary>The old name of <see cref="FontSize"/>, with the same value. Version 1.0.0 no longer has it.</summary>
     [Obsolete("Size is now called FontSize, as on Document. Write FontSize: version 1.0.0 no longer has Size.")]
@@ -231,8 +231,8 @@ public sealed class ParagraphStyle
     /// Fixed distance in points from one line to the next, which replaces <see cref="LineSpacing"/>. Null takes
     /// it from the style this one is based on; 0 says that there is no fixed distance, whatever that style says.
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is larger than 2,147,483,647 or not a number.</exception>
-    public double? LineHeight { get => _lineHeight; set => _lineHeight = Paragraph.CheckLineHeight(Changed(value)); }
+    /// <exception cref="ArgumentOutOfRangeException">The value is below 0, larger than 14,400 (200 inches, the longest page that every viewer shows) or not a number.</exception>
+    public double? LineHeight { get => _lineHeight; set => _lineHeight = Changed(value) is 0 ? 0 : Paragraph.CheckLineHeight(value); }
     /// <summary>Distance in points from the left edge of the text area to the paragraph.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is beyond 2,147,483,647 either way, or not a number.</exception>
     public double? LeftIndent { get => _leftIndent; set => _leftIndent = Changed(value) is { } given ? Paragraph.CheckLeftIndent(given) : null; }
@@ -868,8 +868,8 @@ public sealed class ParagraphStyleCollection : IReadOnlyCollection<ParagraphStyl
         if (text.Extras is { Language: not null } extras) text = text with { Extras = extras.InTheLanguageAround };
 
         // The alignment is the one value that a paragraph, a style, a table cell and the base style can all
-        // set. A paragraph that is left-aligned itself has the alignment of its cell, as it always had.
-        var alignment = paragraph.OwnAlignment is { } set ? (set == TextAlignment.Left && container is { } cell ? cell : set) : values.Alignment ?? container;
+        // set.
+        var alignment = paragraph.OwnAlignment ?? values.Alignment ?? container;
         values.Alignment = null;
         if (!paragraph.OwnFormatOnly) values.Take(Normal, text: false);
 

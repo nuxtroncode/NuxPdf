@@ -203,7 +203,7 @@ public static class PageNumberInTableTests
         var link = new TextStyle { Underline = true, Color = PdfColor.Blue };
         var first = header.AddCell();
         Add(first, "Left ").AddText(" of ").AddLink("many", "https://example.com/a", link);
-        Add(first, "Right ", p => p.Alignment = TextAlignment.Right).AddText(" of ").AddLink("many", "https://example.com/b", link).Bookmark = "mark";
+        Add(first, "Right ", p => p.Alignment = TextAlignment.Right).AddText(" of ").AddLink("many", "https://example.com/b", link).Anchor = "mark";
         Add(first, "Middle ", p => p.Alignment = TextAlignment.Center).AddText(" under", new TextStyle { Underline = true }).AddInternalLink(" go", "mark");
         var second = header.AddCell();
         Add(second, "Justified lines ", p => p.Alignment = TextAlignment.Justify).AddText(" without-a-place for the next word in the first line");
@@ -225,7 +225,7 @@ public static class PageNumberInTableTests
         // The other numbers of the line are those the passes came to, of two digits here, also when it is laid out again.
         Add(fifth, "").AddText("/").AddPageCount().AddText(" ").AddPageReference("last");
         for (int i = 0; i < 24; i++) t.AddRow("row").MinHeight = 240;
-        t.Rows[^1].Cells[0].Blocks.OfType<Paragraph>().Single().Bookmark = "last";
+        t.Rows[^1].Cells[0].Blocks.OfType<Paragraph>().Single().Anchor = "last";
         return doc;
     }
 
@@ -402,7 +402,7 @@ public static class PageNumberInTableTests
             var cell = Cell(width);
             cell.AddParagraph("aa [").AddPageNumber().AddText("] bb cc dd ee ff gg hh ii jj", new TextStyle { Bold = true }).Alignment = align;
             for (int i = 0; i < 49; i++) cell.AddParagraph("r");
-            s.AddParagraph("end").Bookmark = "end";
+            s.AddParagraph("end").Anchor = "end";
             var page = PageContent.OfAll(doc.ToArray()).Single(page => page.Texts.Any(text => text.Value.StartsWith("aa")));
             var number = page.Texts.Single(text => text.Value.StartsWith("aa"));
             var after = page.Texts.Single(text => text.Value.StartsWith(']'));

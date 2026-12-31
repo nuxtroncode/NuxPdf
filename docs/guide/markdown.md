@@ -230,7 +230,7 @@ doc.Save("manual.pdf");
 ## What is left out, and how you learn of it
 
 After the document is rendered or saved, `doc.Warnings` has a warning of the kind `MarkdownLeftOut` for each kind of thing that is not in it: tags of HTML,
-comments and scripts, links, addresses that no link uses, pictures, and lists too deep in one another. It has the first of them and how many there are, on the page where that would be. `Source` is what the text was added to.
+comments and scripts, links, addresses that no link uses, pictures, lists too deep in one another, and tables of too many columns. It has the first of them and how many there are, on the page where that would be. `Source` is what the text was added to.
 
 **A document without such a warning has every word**, but for the two things that Markdown never shows: the title of a link and the language of a block of code. That goes further
 than the rules of Markdown:
@@ -244,7 +244,7 @@ than the rules of Markdown:
 - Footnotes, formulas, and addresses without `<` and `>` are in no part of Markdown that is read. They stay as the text they are, with their signs, and no warning tells of it. So does the box in `1. [ ] to do`, where the point has a number.
 - The title of a link (`[words](address "title")`) and the language of a block of code are not used. Code has no colors.
 - Rare names of characters stay as they are: `&copy;` and about 250 others are read, `&ngE;` is not.
-- Lists and quotations are read 20 deep in one another, and tables with 40 columns. What is beyond that is there as text.
+- Lists and quotations are read 20 deep in one another, and tables with 40 columns. What is beyond that is there as text, with a warning.
 - An address of more than 2,000 characters is not linked, and nor are more than a million characters of addresses in one text.
 - Tables, pictures and lines in a list or a quotation start at the left edge, not at the indent.
 - It makes no Markdown from a document or a PDF.

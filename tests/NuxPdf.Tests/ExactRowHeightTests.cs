@@ -658,7 +658,7 @@ public static class ExactRowHeightTests
         s.AddPageBreak();
         s.AddHeading("Second page");
         s.AddPageBreak();
-        s.AddHeading("Third page").Bookmark = "last";
+        s.AddHeading("Third page").Anchor = "last";
         var onThird = Clipped("third");
         var pages = Pages(doc);
         Equal(3, pages.Count, "pages");

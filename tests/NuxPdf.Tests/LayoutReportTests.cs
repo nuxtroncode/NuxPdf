@@ -168,7 +168,7 @@ public static class LayoutReportTests
         section.AddParagraph("Two");
         string[] pages = doc.GetLayout().ToString().Split("\n\n");
         Equal(3, pages.Length);
-        Assert.Contains("\n! Text on page 1 refers to the bookmark \"no  bookmark\"", pages[1]);
+        Assert.Contains("\n! Text on page 1 refers to the anchor \"no  bookmark\"", pages[1]);
         Assert.StartsWith("Page 2 of 2, ", pages[2]);
     }
 

@@ -71,7 +71,7 @@ public sealed class Table<T> : Table
     /// for the values that have.</param>
     /// <param name="width">The width in points, or null to share what the other columns leave.</param>
     /// <param name="alignment">How text in the column is aligned. Null puts a column whose <paramref name="value"/> gives a
-    /// number at the right, and any other at the left.</param>
+    /// number at the right, and leaves any other as <see cref="Table.AddColumn"/> does without an alignment.</param>
     /// <param name="cell">Called for each cell with the object, after the text is in it: for a color that depends on the
     /// object, or a second paragraph.</param>
     /// <exception cref="ArgumentNullException"><paramref name="header"/> or <paramref name="value"/> is null.</exception>
@@ -96,7 +96,7 @@ public sealed class Table<T> : Table
             return NoText(shown, text) is { } none ? throw new ArgumentException("The value is " + none) : text;
         }
         return Add(new(header, format, type, Text, cell), width,
-            alignment ?? (IsNumber(type) ? TextAlignment.Right : TextAlignment.Left));
+            alignment ?? (IsNumber(type) ? TextAlignment.Right : null));
     }
 
     /// <summary>
@@ -106,13 +106,13 @@ public sealed class Table<T> : Table
     /// <param name="header">The text in <see cref="HeaderRow"/>.</param>
     /// <param name="cell">Called for each cell, which is empty, with the object.</param>
     /// <param name="width">The width in points, or null to share what the other columns leave.</param>
-    /// <param name="alignment">How text in the column is aligned.</param>
+    /// <param name="alignment">How text in the column is aligned. Null leaves it as <see cref="Table.AddColumn"/> does without an alignment.</param>
     /// <exception cref="ArgumentNullException"><paramref name="header"/> or <paramref name="cell"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="cell"/> is async: the table does not wait for it.</exception>
     /// <exception cref="InvalidOperationException">The table has a row made from an object: add the columns first.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is below 0, above 2,147,483,647 or not a number, or
     /// <paramref name="alignment"/> is not one of <see cref="TextAlignment"/>.</exception>
-    public TableColumn AddColumn(string header, Action<TableCell, T> cell, double? width = null, TextAlignment alignment = TextAlignment.Left)
+    public TableColumn AddColumn(string header, Action<TableCell, T> cell, double? width = null, TextAlignment? alignment = null)
     {
         ArgumentNullException.ThrowIfNull(header);
         ArgumentNullException.ThrowIfNull(cell);
@@ -130,7 +130,7 @@ public sealed class Table<T> : Table
             throw new ArgumentException($"The function that fills the cells of the column \"{header}\" is async, and the table does not wait for it. Wait for the values before the table is made, and give those.", nameof(cell));
     }
 
-    private TableColumn Add(Shown shown, double? width, TextAlignment alignment)
+    private TableColumn Add(Shown shown, double? width, TextAlignment? alignment)
     {
         if (_objects > 0)
             throw new InvalidOperationException($"The column \"{shown.Header}\" is added after {Count(_objects, "row")} made from objects, which would have no value in it. Add every column before the first object.");

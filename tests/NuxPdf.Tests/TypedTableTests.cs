@@ -194,12 +194,13 @@ public static class TypedTableTests
     [Fact]
     public static void AColumnOfNumbersStandsAtTheRightUnlessItIsToldOtherwise()
     {
-        static TextAlignment Of<TValue>(TextAlignment? given = null) => New<Line>().AddColumn("", _ => default(TValue)!, alignment: given).Alignment;
-        TextAlignment[] numbers = [Of<int>(), Of<decimal>(), Of<double>(), Of<long>(), Of<float>(), Of<short>(), Of<byte>(), Of<uint>(), Of<ulong>(), Of<ushort>(), Of<sbyte>(),
+        static TextAlignment? Of<TValue>(TextAlignment? given = null) => New<Line>().AddColumn("", _ => default(TValue)!, alignment: given).Alignment;
+        TextAlignment?[] numbers = [Of<int>(), Of<decimal>(), Of<double>(), Of<long>(), Of<float>(), Of<short>(), Of<byte>(), Of<uint>(), Of<ulong>(), Of<ushort>(), Of<sbyte>(),
             Of<nint>(), Of<nuint>(), Of<Half>(), Of<Int128>(), Of<UInt128>(), Of<BigInteger>(), Of<int?>(), Of<decimal?>(), Of<double?>()];
         for (int i = 0; i < numbers.Length; i++) Equal(TextAlignment.Right, numbers[i], $"number {i}");
-        foreach (var other in new[] { Of<string>(), Of<DateOnly>(), Of<DateTime?>(), Of<object>(), Of<bool>(), Of<DayOfWeek>(), Of<TimeSpan>(), Of<int>(TextAlignment.Left) })
-            Equal(TextAlignment.Left, other, "not a number, or told so");
+        foreach (var other in new[] { Of<string>(), Of<DateOnly>(), Of<DateTime?>(), Of<object>(), Of<bool>(), Of<DayOfWeek>(), Of<TimeSpan>() })
+            Equal(null, other, "not a number");
+        Equal(TextAlignment.Left, Of<int>(TextAlignment.Left), "told so");
         Equal(TextAlignment.Center, Of<string>(TextAlignment.Center));
         Equal(80.0, New<Line>().AddColumn("", line => line.Count, width: 80).Width!.Value, "the width");
     }

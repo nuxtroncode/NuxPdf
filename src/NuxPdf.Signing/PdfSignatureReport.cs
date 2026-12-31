@@ -13,7 +13,7 @@ public enum PdfFinding
     No,
 }
 
-/// <summary>What was added to a file after a signature was made.</summary>
+/// <summary>What was added to a file after a signature was made. Later versions may have more: ask for a value with <see cref="Enum.HasFlag"/>, and take what you do not know for a change.</summary>
 [Flags]
 public enum PdfSignatureChanges
 {

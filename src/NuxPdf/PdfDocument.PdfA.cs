@@ -4,7 +4,7 @@ using static NuxPdf.PdfWarningLog;
 
 namespace NuxPdf;
 
-/// <summary>The forms of PDF/A, the standard for files that are to be kept for years, that a document can be saved in: see <see cref="PdfDocument.PdfA"/>.</summary>
+/// <summary>The forms of PDF/A, the standard for files that are to be kept for years, that a document can be saved in: see <see cref="PdfDocument.PdfA"/>. Later versions may have more: give a <c>switch</c> a default.</summary>
 public enum PdfALevel
 {
     /// <summary>An ordinary PDF. The default.</summary>

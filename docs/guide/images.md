@@ -366,8 +366,7 @@ The image claims to be 30,000 by 30,000 pixels, 900,000,000 in all. Images of mo
 - Some pictures take more room in the PDF than they need, as the next two points say.
 - A photo in a PNG file with a transparency channel or 16 bits a channel takes about the room its file
   takes, or would take at 8 bits: a photo of 1000 by 700 pixels with a transparency channel, a file of 1.23 MB,
-  took 1.01 MB for its colours, and 1.76 MB before. It loads in about one and a half times the time it took
-  before, and in about twice with 16 bits or an opacity that compresses poorly. Such a picture still takes
+  took 1.01 MB for its colours. Such a picture takes
   up to twice the room it could when its file is interlaced or was saved without row filters, when it is a
   screenshot or a page with a photo in it, which compresses to three eighths as it is, when its colours
   are 64 KB or less, or when it has more than about 4 million pixels and an opacity that compresses

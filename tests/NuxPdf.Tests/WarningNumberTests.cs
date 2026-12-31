@@ -25,6 +25,9 @@ public static class WarningNumberTests
         string source = File.ReadAllText(Path.Combine(GuideSamples.RepositoryRoot, "src", "NuxPdf", file)), list = source[source.IndexOf($"enum {kinds.Name}", StringComparison.Ordinal)..];
         var written = Regex.Matches(list[..list.IndexOf("\n}", StringComparison.Ordinal)], @"^    (\w+) = (\d+),?\s*$", RegexOptions.Multiline).ToDictionary(m => m.Groups[1].Value, m => int.Parse(m.Groups[2].Value));
         Assert.Equal(Enum.GetNames(kinds).Order(), written.Keys.Order());
-        Assert.Equal(written.Count, written.Values.Distinct().Count());
+        // The old name of a kind has the number of the new one.
+        var kept = written.Where(one => !kinds.GetField(one.Key)!.IsDefined(typeof(ObsoleteAttribute), false)).Select(one => one.Value).ToList();
+        Assert.Equal(kept.Count, kept.Distinct().Count());
+        Assert.All(written.Values, number => Assert.Contains(number, kept));
     }
 }

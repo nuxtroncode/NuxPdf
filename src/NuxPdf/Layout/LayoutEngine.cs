@@ -4409,7 +4409,7 @@ internal static partial class LayoutEngine
         lines[0].Marker = marker;
         lines[0].MarkerTag = markerTag;
         foreach (var l in lines) l.Tag = tag;
-        if (p.Bookmark != null) lines[0].AnchorKeys = new List<object> { p, p.Bookmark };
+        if (p.Anchor != null) lines[0].AnchorKeys = new List<object> { p, p.Anchor };
         else if (format.OutlineLevel > 0) lines[0].AnchorKeys = new List<object> { p };
         if (format.OutlineLevel > 0) lines[0].Outline = (format.OutlineLevel, p);
 

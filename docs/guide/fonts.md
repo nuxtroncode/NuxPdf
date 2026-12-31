@@ -106,7 +106,7 @@ About the warning:
 - It is given once for each script, however many texts are in it, with the page and the beginning of the first one.
 - It is given where a text comes out wrong: a Hindi text without marks has none, and neither has one whose vowel signs
   all stand after their letter, as in का.
-- A program that treats every warning as an error stops on such a text. Up to Preview 6 there was no warning for Tamil, for example.
+- A program that treats every warning as an error stops on such a text.
 - Characters the font does not have give a `MissingCharacter` warning instead. Another font takes that away, and the script is still not right.
 - To show such a text right, put it in as a picture, with the text as its `AltText`.
 - A script that is not named on this page, such as Mongolian or Javanese, was not tried, and no warning says how it comes out.
@@ -673,7 +673,6 @@ A mark that is not joined is a glyph of its own, and NuxPdf puts it where it bel
 - Chinese, Japanese and Korean text needs a font file of your own that has those characters; Georgian, Armenian and Amharic text too, or
   [the package with fonts for them](#fonts-for-more-languages). See [Languages](#languages).
 - Scripts whose letters have to be put together, such as Arabic, Hindi and Tamil: they [come out wrong](#languages), with a warning.
-- A letter and a mark that the font has no one character for are not put together from the two glyphs.
 - Korean text whose syllables are in separate letters (jamo), as in file names on macOS, is not joined:
   call `string.Normalize()` on it.
 - Two characters that share one glyph in a font with CFF outlines, which most `.otf` files have. In a document that uses both,

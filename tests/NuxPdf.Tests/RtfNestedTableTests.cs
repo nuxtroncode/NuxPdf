@@ -96,7 +96,7 @@ public static class RtfNestedTableTests
         left.AddBullet("bulleted");
         var right = inner.AddCell();
         right.AddImage(PdfImage.FromFile(Asset("logo.png")), 20);
-        right.AddParagraph("target").Bookmark = "target";
+        right.AddParagraph("target").Anchor = "target";
         row.AddCell("beside");
         section.AddParagraph().AddInternalLink("go", "target");
         return doc;

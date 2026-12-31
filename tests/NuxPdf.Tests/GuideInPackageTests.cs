@@ -162,9 +162,9 @@ public static class GuideInPackageTests
     [Fact]
     public static void TheReadmeSaysEarlyThatTheGuideIsInThePackage()
     {
-        string start = string.Join('\n', Read("README.md").Split('\n').Take(15));
+        string start = string.Join('\n', Read("README.md").Split('\n').Take(30));
         foreach (string said in new[] { "The guide ships inside the NuGet package", "the `docs/guide` folder of the package", "`docs/guide/ai-assistants.md`", "(https://www.nuxpdf.com/docs/ai-assistants)" })
-            True(start.Contains(said, StringComparison.Ordinal), $"the first 15 lines of the README say \"{said}\"");
+            True(start.Contains(said, StringComparison.Ordinal), $"the first 30 lines of the README say \"{said}\"");
     }
 
     [Fact]
@@ -606,10 +606,20 @@ public static class GuideMistakeTests
         "`catch (PdfException e)` covers all three.",
         "A damaged file that can be repaired opens, and `pdf.Warnings` lists the repairs.",
         "A file opened with its user password throws `PdfPasswordException` when its pages are imported, and when it is saved, unless it permits filling in its form and only values of fields were changed.",
+        "One that opens without a password goes by its own permissions.",
         "One opened with its owner password is saved with its protection, and `Save` throws `PdfNotSupportedException` for protection NuxPdf cannot write back: call `pdf.Security.RemoveEncryption()` or `pdf.Security.Encrypt(...)` first.",
         "Pages of a protected file merged or imported into another document, other than the same file opened again, make `Save` throw `InvalidOperationException` until one of the two is called on that document")]
     public static void OpenThrowsADifferentExceptionForEachKindOfFailure()
     {
+        foreach (var allowed in new[] { PdfPermissions.CopyContent, PdfPermissions.None })
+        {
+            var open = new PdfDocument();
+            open.AddPage();
+            open.Security.Encrypt("", "owner", allowed);
+            var opened = PdfDocument.Open(open.ToArray());
+            if (allowed == PdfPermissions.None) Assert.Throws<PdfPasswordException>(() => new PdfDocument().ImportPages(opened));
+            else new PdfDocument().ImportPages(opened);
+        }
         Assert.Throws<PdfFormatException>(() => PdfDocument.Open("This is no PDF."u8.ToArray()));
         var whole = new PdfDocument { CompressObjects = false };
         whole.AddPage();

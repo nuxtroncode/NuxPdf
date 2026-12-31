@@ -207,7 +207,7 @@ public static class SectionPageNumberTests
             p.KeepWithNext = true;
             for (int k = 0; k < 40; k++) (reference ? p.AddPageReference(end) : p.AddPageCount()).AddText(" ");
             s.AddParagraph(Lines("N", 3));
-            s.AddParagraph(Lines("T", 10)).Bookmark = end;
+            s.AddParagraph(Lines("T", 10)).Anchor = end;
         }
         for (int filler = 352; filler < 364; filler++)
         {
@@ -352,9 +352,9 @@ public static class SectionPageNumberTests
         for (int part = 0; part < 2; part++)
         {
             var s = Add(doc, part == 0 ? 1 : 9, 2);
-            s.AddHeading("Part" + part).Bookmark = part == 0 ? "a" : "b";
+            s.AddHeading("Part" + part).Anchor = part == 0 ? "a" : "b";
             s.AddTable().AddRow().AddCell().AddParagraph("[").AddPageReference("a").AddText("]");
-            if (part == 1) s.Header.AddParagraph("top").Bookmark = "header";
+            if (part == 1) s.Header.AddParagraph("top").Anchor = "header";
         }
         var pdf = RoundTrip(doc.Render());
         var texts = TextsOf(pdf);

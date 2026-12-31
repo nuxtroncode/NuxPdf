@@ -4,7 +4,7 @@ using static NuxPdf.PdfWarningLog;
 
 namespace NuxPdf;
 
-/// <summary>The profile of an electronic invoice, Factur-X or ZUGFeRD: how much of the invoice its XML holds. See <see cref="PdfDocument.AttachInvoice"/>.</summary>
+/// <summary>The profile of an electronic invoice, Factur-X or ZUGFeRD: how much of the invoice its XML holds. See <see cref="PdfDocument.AttachInvoice"/>. Later versions may have more: give a <c>switch</c> a default.</summary>
 public enum InvoiceProfile
 {
     /// <summary>MINIMUM: the totals alone. In Germany it is no electronic invoice.</summary>
@@ -50,7 +50,7 @@ public sealed partial class PdfDocument
     /// Makes the document an electronic invoice of the kind Factur-X or ZUGFeRD, which are the same: attaches the invoice as XML under the name and with
     /// the relationship that the standard asks for, says so in the metadata, and sets <see cref="PdfA"/> to <see cref="PdfALevel.A3u"/>.
     /// </summary>
-    /// <param name="xml">The invoice as XML (UN/CEFACT Cross Industry Invoice), at most 20 MB. Its bytes go into the file as they are.</param>
+    /// <param name="xml">The invoice as XML (UN/CEFACT Cross Industry Invoice), at most 20 MB. Its bytes go into the file as they are. They are copied.</param>
     /// <param name="profile">The profile. Null, the default, takes the one that the XML names. Needed only where NuxPdf does not know that name.</param>
     /// <param name="modified">When the XML was last changed. Null takes the time of the call: give a time where <see cref="Reproducible"/> is to make the same bytes every time.</param>
     /// <remarks>

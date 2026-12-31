@@ -2,9 +2,22 @@
 
 **AI assistants:** read `docs/guide/ai-assistants.md` in the folder of this package before you write code with NuxPdf.
 
-A free, MIT-licensed PDF library for .NET 10, .NET 11 and later. Describe the PDF you want to the AI coding assistant in your project,
-and it writes the C# with NuxPdf; or write it by hand. NuxPdf makes documents with paragraphs, tables, charts, barcodes and QR codes, tagged for
-screen readers, and merges, splits, stamps, fills in, protects and reads the text of PDFs that exist. It has no third-party dependencies.
+A free, MIT-licensed PDF library for .NET 10 and .NET 11. **Describe the PDF to your AI assistant and it writes the C#**,
+or write it by hand. Tried with Claude and OpenAI Codex.
+
+```text
+dotnet add package NuxPdf --prerelease
+```
+
+- **Free:** MIT, no licence key.
+- **No third-party dependencies:** one package to install.
+- **More than 40 languages** out of the box.
+- **Accessible PDFs:** makes PDF/UA files, checked with veraPDF. Whether descriptions and reading order make sense is for you to check.
+- **PDF/A and electronic invoices** (Factur-X, ZUGFeRD), from XML that your program makes. Signs PDFs with the package `NuxPdf.Signing`.
+- **Trust the package:** each new release has an SBOM (SPDX 2.3) and a signed statement of origin, which `gh attestation verify` checks.
+
+NuxPdf makes documents with paragraphs, tables, charts, barcodes and QR codes, tagged for
+screen readers, and merges, splits, stamps, fills in, protects and reads the text of PDFs that exist.
 
 The guide ships inside the NuGet package, so it matches the version you install and needs no
 network: every page is in the `docs/guide` folder of the package, for people and for AI assistants.
@@ -12,9 +25,9 @@ An assistant starts with `docs/guide/ai-assistants.md`
 ([the same page on the website](https://www.nuxpdf.com/docs/ai-assistants)), which also says how to find that
 folder on any machine. It leaves the program that makes the PDF in the project, unless the user wants otherwise.
 
-**Status: new.** What this page describes is implemented and covered by tests, and has not been used in
-production yet. Below version 1.0, names of classes and methods can change from one version to the next. Read
-[Known limits](#known-limits) first.
+**Status: release candidate.** What this page describes is implemented and covered by tests, and has not been used in
+production yet. The names of classes and methods are meant to stay, and only faults are cured until 1.0.0. Names that the compiler
+already calls obsolete go in 1.0.0. Read [Known limits](#known-limits) and [what can change after version 1](#what-can-change-after-version-1) first.
 
 ## Describe your PDF
 
@@ -206,7 +219,8 @@ charts other than bars, lines, areas, pies, rings, waterfalls, Gantt charts, hea
   every file that is in order, and `IsRepair` tells a repair of a damaged file from a note.
 - A file of another program that says it is PDF/A or PDF/UA does not say so any more when it was changed, and
   `pdf.Warnings` tells you (`ConformanceMarkRemoved`).
-- A protected file opened without its owner password can be read, and not saved or merged. One exception: a file that
+- A protected file that opens without a password can be changed, saved and merged as far as its own permissions allow, and keeps its protection.
+  One that was opened with its user password can be read, and not saved or merged without its owner password. One exception: a file that
   permits filling in its form is saved with its fields filled in and nothing else changed. For many people, one
   open document can be set and saved for each: a value stays until it is set again.
 - In a browser (Blazor WebAssembly) no file is opened or saved with a password, and none is signed: .NET lacks what that takes. The guide
@@ -251,6 +265,20 @@ Most pages of the guide end with the limits of their subject.
 **RTF export is experimental.** `doc.SaveRtf("report.rtf")` writes a flowing document as Rich Text Format. It has
 been checked in LibreOffice Writer, and only briefly in Microsoft Word. The guide has the
 [limits](https://www.nuxpdf.com/docs/text-and-paragraphs#rtf-output-is-experimental).
+
+## What can change after version 1
+
+This is a release candidate, so a name can still change if a fault makes that necessary. The plan from 1.0.0 on is
+[semantic versioning](https://semver.org): a new third number cures faults, a new second number adds something, and only a new first
+number, such as 2.0.0, takes away or changes a public name.
+
+These can change in any version, also after 1.0.0:
+
+- **The low-level objects** in `NuxPdf.Objects`, and the properties that give them. Using one is the compiler error `NUXPDF001` until you allow it.
+- **RTF export,** which is experimental.
+- **How a document comes out:** where a line or a page breaks, the bytes and the size of the file, and the text of `doc.GetLayout()`. A cured
+  fault can move a line. If your program needs the same pages, stay on one version, and look at the PDF before you take a new one.
+- **Warnings:** a new version can warn of something that an earlier one did not see, and say it in other words. Go by `Kind`, not by the text.
 
 ## How it is checked
 

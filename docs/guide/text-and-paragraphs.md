@@ -34,7 +34,7 @@ paragraph.AddText("2", new TextStyle { Subscript = true }).AddText("O.");
 doc.Save("text.pdf");
 ```
 
-- `AddHeading(text, level)` takes a level from 1 to 6; another number counts as the nearest of them. A heading is bold, stays on the same page as the
+- `AddHeading(text, level)` takes a level from 1 to 6; another number throws `ArgumentOutOfRangeException`. A heading is bold, stays on the same page as the
   paragraph after it, shows as a bookmark in the viewer and is a real heading for a screen reader.
   Level 1 is 20 points, level 2 is 15, level 3 is 12, and levels 4 to 6 are 11. That look is the style
   of its level, `doc.Styles.Heading1` to `Heading6`, which you can change: see
@@ -336,7 +336,7 @@ doc.Save("paragraphs.pdf");
 
 | Property of a paragraph | What it does | Default |
 |---|---|---|
-| `Alignment` | `Left`, `Center`, `Right` or `Justify` | `Left` |
+| `Alignment` | `Left`, `Center`, `Right` or `Justify` | not set (`null`): as the style, the table cell or column, or `Normal` says, and else at the left |
 | `SpaceBefore`, `SpaceAfter` | Space above and below, in points. The space above is left out at the top of a page, and for the first block in a table cell or a text frame: `CellPadding`, or the `Padding` of the frame, sets the space there | 0 and 6 |
 | `LeftIndent`, `RightIndent`, `FirstLineIndent` | Indents, in points | 0 |
 | `LineSpacing` | A multiple of the font's own line height | 1 |
@@ -356,11 +356,11 @@ not fit beneath it, such as a tall table row, stays on its page, which can then 
 room is left (`AddPageBreak(unlessRoomFor: 200)`) and several blocks that stay on one page (`AddKeepTogether()`) are in
 [Page size, margins, headers and footers](page-setup.md#start-a-new-page-and-keep-blocks-on-one-page).
 
-A measure that can never be meant throws `ArgumentOutOfRangeException` where it is set: NaN for any of them, a font
-size or a `LineSpacing` below 0, a spacer, an image, a code or a text frame of a size below 0, a padding below 0 in a table or a
-text frame, and an indent, a margin or the place of a text frame that is infinite. So does one that no page can hold:
-a font size, line height, `LineSpacing`, padding or finite row height above 2,147,483,647, and a `LeftIndent`, a
-`FirstLineIndent`, a margin or the place of a text frame beyond that either way. An alignment that is not one of the values of `TextAlignment` throws the same.
+A measure that can never be meant throws `ArgumentOutOfRangeException` where it is set, and the message names what is allowed: NaN for any of them, a
+font size that is not above 0 or a `LineHeight` below 0, or one of them above 14,400 points, the longest page that every viewer shows (a `LineHeight` of 0 says that there is none), a margin or a `LineSpacing` below 0, a spacer, an image, a code or a text frame of a size below 0, a padding below 0 in a table or a
+text frame, and an indent or the place of a text frame that is infinite. So does one that no page can hold:
+a margin, `LineSpacing`, padding or finite row height above 2,147,483,647, and a `LeftIndent`, a
+`FirstLineIndent` or the place of a text frame beyond that either way. An alignment that is not one of the values of `TextAlignment` throws the same.
 The space around a paragraph can be negative: `SpaceBefore = -6` moves it up.
 An indent is taken as it is, without a warning: text with a `LeftIndent` wider than its table column starts outside the
 column, and one wider than the page puts it off the paper.
@@ -485,7 +485,7 @@ section.AddParagraph()
     .AddLink("nuxpdf.com", "https://www.nuxpdf.com")
     .AddText(".");
 
-// A link inside the document leads to the paragraph that has the bookmark.
+// A link inside the document leads to the paragraph that has the anchor.
 section.AddParagraph()
     .AddInternalLink("Jump to the appendix", "appendix")
     .AddText(", which is on page ")
@@ -493,14 +493,14 @@ section.AddParagraph()
     .AddText(".");
 
 section.AddPageBreak();
-section.AddHeading("Appendix", level: 2).Bookmark = "appendix";
+section.AddHeading("Appendix", level: 2).Anchor = "appendix";
 foreach (string rule in new[] { "Keep to the right.", "Keep clear of the ferry.", "Nobody rows alone." }) section.AddBullet(rule);
 
 doc.Save("lists-and-links.pdf");
 ```
 
 - `AddBullet(text, level)` and `AddNumbered(number, text, level)` each add one item. You give the number
-  yourself. Level 0 is the outer list. For a text that has its lists in Markdown already, use [`AddMarkdown`](markdown.md).
+  yourself. Level 0 is the outer list and 19 the deepest; another number throws `ArgumentOutOfRangeException`. For a text that has its lists in Markdown already, use [`AddMarkdown`](markdown.md).
 - The text of an item is indented by 18 points, and by 18 more for each level. The bullet or the number stands
   in that indent. At the usual size of 11 points, level 0 has room for numbers up to 99. A wider number
   pushes the first line of its text to the right; the lines beneath it stay at the indent. Larger
@@ -524,15 +524,16 @@ doc.Save("lists-and-links.pdf");
   address as given, with only those characters encoded. Every scheme is written as it is given,
   `javascript:` and `file:` too, so a program that takes an address from a user checks the scheme itself
   first, and lets through `http`, `https` and `mailto`, for example.
-- Any paragraph can have a `Bookmark`. `AddInternalLink(text, bookmark)` jumps to it, and
-  `AddPageReference(bookmark)` writes the number of the page it is on. That number is a link as well.
+- Any paragraph can have an `Anchor`, a name for its place. `AddInternalLink("Jump to it", "appendix")` jumps to the paragraph with the anchor `appendix`, and
+  `AddPageReference("appendix")` writes the number of the page it is on. An anchor does not show in the viewer's list of bookmarks: what does is a heading, or
+  a paragraph with an `OutlineLevel`. That number is a link as well.
   A number in a heading is in its bookmark and in the table of contents too.
-  A bookmark in a header or a footer is on the first page that shows it, unless a paragraph of the text has
+  An anchor in a header or a footer is on the first page that shows it, unless a paragraph of the text has
   the same one.
-  Where no paragraph has the bookmark, the link leads nowhere and the number is 0, and `doc.Warnings` has a
-  warning of the kind `MissingBookmark` that names it.
-  Give each paragraph a bookmark of its own. Where two have the same one, links and numbers lead to the last of
-  them in the text, and `doc.Warnings` has a warning of the kind `DuplicateBookmark` with the name and both pages.
+  Where no paragraph has the anchor, the link leads nowhere and the number is 0, and `doc.Warnings` has a
+  warning of the kind `MissingAnchor` that names it.
+  Give each paragraph an anchor of its own. Where two have the same one, links and numbers lead to the last of
+  them in the text, and `doc.Warnings` has a warning of the kind `DuplicateAnchor` with the name and both pages.
 - A link on spaces alone, or on characters that show nothing, is no link in the file.
 - `section.AddTableOfContents()` lists the headings of the document, down to level 3, with their page
   numbers. Set `MaxLevel` on what it returns to list more levels or fewer. Headings in table cells and
@@ -608,6 +609,7 @@ doc.Save("footnotes.pdf");
   does, the note has the page to itself and the text goes on after it: such a page can hold only the last lines of the note.
 - Where a page has no room at all for a note, as beneath a row with an exact height that fills it, the note starts on a later page,
   and `doc.Warnings` has a warning of the kind `FootnoteOnLaterPage` with the number of the note and both pages.
+- One `Paragraph` object that is added twice has the same number at both places and its note once on a page: once at the foot where both are on one page.
 - The note of a header row is on every page that repeats the row. Where it would leave no room for the rows, only the first has it.
 - Notes can be in the text of a section and in table cells. One in a header, a footer, a text frame or another
   note makes `Render`, `Save` and `ToRtf` throw `InvalidOperationException`, which says where it is.
@@ -799,7 +801,8 @@ doc.Save("garden-letter.pdf");
 - The columns are filled to the foot of the page and go on on the next. Where the text ends they are made about equally high. A heading stays with
   its text, and pictures, charts and what is in `AddKeepTogether()` are not divided, so with many of these the columns end less evenly.
   Blocks in `AddKeepTogether()` that are higher than a column are divided, and `doc.Warnings` says so (`KeepTogetherDivided`).
-- `Gap` is the space between two columns, 18 points unless you set it. `Line` draws a line in the middle of it.
+- `Gap` is the space between two columns, 18 points unless you set it. `Line` draws a line in the middle of it. Columns that the gaps leave less than 1 point
+  of width are refused: `Render`, `Save` and `ToRtf` throw `InvalidOperationException`, which says to use fewer columns or a smaller `Gap`.
 - `AddColumnBreak()` starts the next column, and in the last column the next page. `AddPageBreak()` starts a page.
   `AddPageBreak(unlessRoomFor: 200)` does nothing in columns.
 - A table goes on in the next column beneath its header rows. A picture or a chart that is wider than its column is made as narrow as the column; none goes over two.
@@ -849,15 +852,15 @@ foreach (var warning in doc.Warnings) Console.WriteLine(warning.Message);
   and `table.RightToLeft` says it for one table and what is in it.
 - **What begins at the right:** text, lists with their markers, the first column of a table, text columns, boxes beside one another, pictures, indents, tab stops, the
   line above footnotes, and new form fields. Charts have their titles at the right; their bars, lines and scales run from the left as always.
-- **`TextAlignment.Left` and `Right` are sides of the paper.** Leave `Alignment` alone, and text begins where its language does. Set to `Left`, it stands at the left. One case is different:
-  `AddColumn(80, TextAlignment.Left)` is the same as `AddColumn(80)`, and begins at the right. For a column at the left, write `table.AddColumn(80).Alignment = TextAlignment.Left`.
-- **`LeftIndent`, `Borders.Left` and `TabStop.Left` count from where the text begins**, so that they are at the right here.
+- **`TextAlignment.Left` and `Right` are sides of the paper.** Leave `Alignment` alone, and text begins where its language does. Set to `Left`, it stands at the left, and
+  so does a column that is added with `AddColumn(80, TextAlignment.Left)`.
+- **`LeftIndent`, `Borders.Left` and a tab stop with `TabAlignment.Left` count from where the text begins**, so that they are at the right here.
 - **Mixed lines:** Latin words, amounts, dates, telephone numbers and brackets come in the order that Unicode sets for them (UAX 9). A plus or a minus stays in front of its
   number, `-12.50`, also where a browser puts it behind. A paragraph with Latin letters only, such as an address in English, keeps its order and stands at the right.
 - Beside a Latin name that begins or ends with a sign, as ".NET" and "C#" do, write the invisible mark U+200E on the side of the sign, or the sign goes to the other side of the name.
 - **In a document in another language**, Hebrew words are put in their order without a setting, and the paragraph stays at the left.
 - **Vowel points** (niqqud) stand at their letters in Arimo, Tinos, Cousine, and in fonts of yours whose table `GPOS` places them.
-- **Do not turn the text around yourself.** A program that did so for older versions gets it turned a second time. Where a Hebrew word begins with a letter that only ends words
+- **Do not turn the text around yourself.** A text that your program has turned is turned a second time. Where a Hebrew word begins with a letter that only ends words
   (ם, ן, ך, ף or ץ), `doc.Warnings` says so (`TextLooksReversed`). To keep such a text as it is, put U+202D before it and U+202C behind it.
 - A screen reader gets the text in the order of reading. Words without vowel points are found when a reader searches for them; words with points are not found in every viewer. Some viewers
   copy a line with both directions in another order, or with its brackets the wrong way round.
@@ -976,10 +979,9 @@ the value decides it:
 5. What a paragraph has when nothing is set: left-aligned, 6 points beneath it, the document's font.
 
 So `doc.Styles.Normal.Alignment = TextAlignment.Justify` leaves a right-aligned column right-aligned, and
-a paragraph in a style that says `Center` is centred in that column. Two cases are
-different. A paragraph whose own `Alignment` is `Left` has the alignment of its cell. And a
-column says nothing while it is left-aligned, which every column is from the start, so `Normal` decides
-there; set `Alignment = TextAlignment.Left` on the cells to keep them left-aligned whatever `Normal` says.
+a paragraph in a style that says `Center` is centred in that column. A column says nothing until its
+alignment is given, so `Normal` decides there; add it with `AddColumn(80, TextAlignment.Left)` to keep it left-aligned
+whatever `Normal` says.
 
 - Reading a property of a paragraph that was added with one of the `Add...` methods (`AddParagraph`,
   `AddHeading`, `Add` and the others) gives the value it is laid out with: what was set on it, or else
@@ -990,13 +992,13 @@ there; set `Alignment = TextAlignment.Left` on the cells to keep them left-align
   cell or a column is not read through the paragraph either.
 - A paragraph that is in no document yet, or that was put into a list directly
   (`section.Blocks.Add(paragraph)`), does not know its document. It reads its own value or else the
-  built-in default, whatever the styles of the document say, and is laid out with the styles of the
+  built-in default (`null` for `Alignment`), whatever the styles of the document say, and is laid out with the styles of the
   document all the same: where `Normal` has a `SpaceAfter` of 30, it reads 6 and gets 30. It reads a
   heading style as every document starts with it, and other names as no style. Add paragraphs with the
   `Add...` methods, and what you read is what you get.
 - A paragraph belongs to one document. One that is added to a second document reads the styles of the
   document it was added to last.
-- A paragraph cannot set a value back to "not set". To take an exact line height or the border lines
+- A paragraph cannot set a value back to "not set", but for its `Alignment`, which `null` does that to. To take an exact line height or the border lines
   away from a paragraph whose style has them, set its `LineHeight` or its `Borders` to `null`, and to
   take the tab stops away, call its `ClearTabStops()`. In a style, `LineHeight = 0`,
   `Borders = Borders.None` and `ClearTabStops()` do the same to what the style is based on.
@@ -1124,7 +1126,7 @@ borders, tables with spans and borders, images, footnotes, links and bookmarks. 
   as .NET does not know those numbers then. It can divide a name in code that stands within a line of a Markdown text, but not a block of code.
 - **[Words in another language](#words-in-another-language)** have it in the RTF too, where RTF has a number for the language.
 - **Where lines break** is for the word processor to say. With `KeepOneLetterWordsWithNext` the RTF has no-break spaces after the words of one letter.
-- **Warnings.** Writing RTF adds nothing to `doc.Warnings`: only laying out the PDF does. A bookmark that two
+- **Warnings.** Writing RTF adds nothing to `doc.Warnings`: only laying out the PDF does. An anchor that two
   paragraphs have is written once, where links lead in the PDF.
 - **Footnotes** are footnotes of the word processor, which numbers and places them. LibreOffice shows the numbers in
   front of the notes in a font and size of its own, drops the alignment and the indents of notes, and shows the numbers in table
@@ -1135,6 +1137,11 @@ borders, tables with spans and borders, images, footnotes, links and bookmarks. 
   word processor takes one of its own for these.
 - **Carried forward and brought forward rows** of a [table](tables.md#carried-forward-brought-forward) are left out: only the word
   processor knows where its pages end.
+- **LibreOffice leaves text out, without a word, in large rows of tables.** What it does not divide at the end of a page it cuts off there. The PDF
+  has all of the text. A row that may be taller than a page is therefore not marked to stay whole (`\trkeep`), and tall blank space in a cell is several
+  short lines. That is not enough for every document: text can still be missing where such a row holds tables, cells over several rows, footnotes or blocks that
+  are kept together. A footnote in or near a row that goes on on the next page can also keep LibreOffice busy without end, so that the file does not open.
+  Keep rows shorter than a page, and look at the whole file in LibreOffice before you rely on it. This was not looked at in Microsoft Word.
 - **A table inside a table cell** is written as a nested table of RTF. A program that does not know these
   shows its cells below one another, without borders.
 - **Border lines** are all solid, whatever the dash pattern of the pen, and at most 3.75 points thick, which is

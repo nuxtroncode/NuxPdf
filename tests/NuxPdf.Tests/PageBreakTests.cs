@@ -106,7 +106,7 @@ public static partial class PageBreakTests
             p.SpaceBefore = 7;
             p.SpaceAfter = 5;
             p.ListMarker = "•";
-            p.Bookmark = "here";
+            p.Anchor = "here";
             s.AddParagraph().AddText("See page ").AddPageReference("here");
             var pdf = PdfDocument.Open(doc.Render().ToArray());
             return Encoding.Latin1.GetBytes(ContentOf(pdf.Pages[0]));
@@ -566,7 +566,7 @@ public static partial class PageBreakTests
             kept.KeepWithNext = true;
             kept.AddLink("link", "https://example.org/").AddText(" more\n").AddText(Lines("Z", 6));
             kept.ListMarker = "•";
-            s.AddParagraph("E001").Bookmark = "end";
+            s.AddParagraph("E001").Anchor = "end";
             s.AddParagraph().AddText("See ").AddPageReference("end");
             return doc;
         }

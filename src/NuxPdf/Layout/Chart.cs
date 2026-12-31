@@ -111,17 +111,17 @@ public abstract partial class Chart : Block
     }
     private (double From, double To)? _valueRange;
 
-    /// <summary>What stands in a chart without values: "No data". It is English in every document: set it in one that is not in English.</summary>
-    /// <exception cref="ArgumentNullException">The value is null.</exception>
-    public string EmptyText { get => OwnEmptyText ?? OwnWords.English.NoData; set => OwnEmptyText = value ?? throw new ArgumentNullException(nameof(value)); }
-    internal string? OwnEmptyText { get; private set; }
+    /// <summary>
+    /// What stands in a chart without values. Null, as it is unless it is set, for the words of NuxPdf for the language of the document (<see cref="Document.Language"/>).
+    /// So far it has only the English ones, "No data": set it in a document that is not in English.
+    /// </summary>
+    public string? EmptyText { get; set; }
     /// <summary>
     /// The name of the last slice of a pie with more than six: the five largest stay, and this one holds the others that are above 0, "Other (3)".
-    /// It is English in every document: set it in one that is not in English.
+    /// Null, as it is unless it is set, for the word of NuxPdf for the language of the document (<see cref="Document.Language"/>).
+    /// So far it has only the English one, "Other": set it in a document that is not in English.
     /// </summary>
-    /// <exception cref="ArgumentNullException">The value is null.</exception>
-    public string OtherText { get => OwnOtherText ?? OwnWords.English.Other; set => OwnOtherText = value ?? throw new ArgumentNullException(nameof(value)); }
-    internal string? OwnOtherText { get; private set; }
+    public string? OtherText { get; set; }
 
     /// <summary>How wide the chart is in points. When null it is as wide as the room. It is made narrower where the cell, the frame or the page has less room.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is below 0 or not a number.</exception>

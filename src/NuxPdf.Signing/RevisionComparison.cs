@@ -523,7 +523,7 @@ internal sealed class RevisionComparison
                     same = one.Bytes.AsSpan().SequenceEqual(other.Bytes);
                     break;
                 case (PdfName one, PdfName other): same = one.Value == other.Value; break;
-                case (PdfNumber one, PdfNumber other): same = one.Value.Equals(other.Value); break;
+                case (PdfNumber one, PdfNumber other): same = one.Value.Equals(other.Value) && one.AsLong == other.AsLong; break;
                 case (PdfBool one, PdfBool other): same = one.Value == other.Value; break;
                 case (PdfNull, PdfNull): break;
                 default: same = false; break;

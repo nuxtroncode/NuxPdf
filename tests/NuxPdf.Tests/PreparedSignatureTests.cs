@@ -103,9 +103,26 @@ public static class PreparedSignatureTests
         byte[] file = Form([Field("Signature1"), "<</T (Signature2) /Kids [7 0 R]>>", "<</T (x) /FT /Tx /Parent 6 0 R>>"], list: "5 0 R 6 0 R");
         byte[] signed = Finished(Finished(file));
         Equal("Signature1, Signature2, Signature3, Signature4", string.Join(", ", Fields(signed).Select(field => ((PdfString)field.Get("T")!).ToText())));
+        file = Form([Signed("Signature1"), "<</T (Signature2) /Kids [7 0 R]>>", "<</T (x) /FT /Tx /Parent 6 0 R>>"], list: "5 0 R 6 0 R");
         Equal("mine", ((PdfString)Fields(Finished(file, Plain with { FieldName = "mine" }))[^1].Get("T")!).ToText());
         foreach (string name in new[] { "", "a.b", "Signature2" })
             Assert.Throws<InvalidOperationException>(() => Finished(file, Plain with { FieldName = name }));
+    }
+
+    [Fact]
+    public static void ANameThatNoFieldHasIsRefusedWhereTheFileHasEmptySignatureFields()
+    {
+        string Refused(byte[] file, string name) => Assert.Throws<ArgumentException>(() => Finished(file, Plain with { FieldName = name })).Message;
+        byte[] two = Form([Field("landlord"), Field("tenant"), Signed("witness"), "<</T (start) /FT /Tx>>"], list: "5 0 R 6 0 R 7 0 R 8 0 R");
+        Equal("The file has no signature field \"Tenant\". The empty ones that it has: \"landlord\", \"tenant\". Set FieldName to one of them, or to null for a new field.", Refused(two, "Tenant"));
+        Assert.Contains("\"landlord\", \"tenant\"", Refused(two, "office.tenant"));
+        // Many are counted.
+        string many = Refused(Form([.. Enumerable.Range(0, 12).Select(i => Field("f" + i))], list: string.Join(' ', Enumerable.Range(5, 12).Select(i => i + " 0 R"))), "g");
+        Assert.Contains("\"f9\" and 2 more.", many);
+        // The right name signs the field, no name makes a new one, and once none is empty a name makes a new one too.
+        byte[] both = Finished(Finished(two, Plain with { FieldName = "tenant" }), Plain with { FieldName = "landlord" });
+        Equal(5, Fields(Finished(two)).Count, "with the new one:");
+        Equal(5, Fields(Finished(both, Plain with { FieldName = "Tenant" })).Count, "with the new one, where none is empty:");
     }
 
     [Fact]
@@ -205,7 +222,7 @@ public static class PreparedSignatureTests
                 byte[] one = Of(more, alone);
                 bool known = certifies || !alone;
                 if (inTheField && known) Finished(one, Plain with { FieldName = "group.b" }); else NotSupported(one, Plain with { FieldName = "group.b" });
-                if (inANewOne && known) Finished(one, Plain with { FieldName = "new" }); else NotSupported(one, Plain with { FieldName = "new" });
+                if (inANewOne && known) Finished(one, Plain); else { NotSupported(one, Plain); NotSupported(one, Plain with { FieldName = "new" }); }
             }
     }
 
@@ -447,7 +464,7 @@ public static class PreparedSignatureTests
             var doc = PdfDocument.Open(Form([Field("a")]));
             doc.Security.Encrypt(user, "owner", permits);
             byte[] file = doc.ToArray();
-            foreach (string field in new[] { "a", "new" })
+            foreach (string? field in new[] { "a", null })
             {
                 bool may = field == "a" ? inTheField : inANewOne;
                 var wanted = Plain with { FieldName = field, Password = user, Reason = "secret" };

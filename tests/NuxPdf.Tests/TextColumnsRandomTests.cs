@@ -142,8 +142,8 @@ public static partial class TextColumnsRandomTests
                 }
                 p.AddText(";");
             }
-            if (_r.Next(5) == 0) p.Bookmark = first;
-            if (p.Bookmark != null) Marked.Add(first);
+            if (_r.Next(5) == 0) p.Anchor = first;
+            if (p.Anchor != null) Marked.Add(first);
             if (Marked.Count > 0 && _numbers && _r.Next(6) == 0) _refer.Add((p, first));
             (p.SpaceBefore, p.KeepWithNext, p.WidowControl) = (_r.Next(4) == 0 ? _r.Next(15) : 0, _r.Next(12) == 0, _r.Next(4) > 0);
             if (_r.Next(8) == 0) (p.Borders, p.Padding) = (Borders.All(PdfPen.Black(0.5)), 2);

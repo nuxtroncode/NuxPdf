@@ -17,6 +17,7 @@ dotnet add package NuxPdf --prerelease
 ```
 
 That is all: no licence key and no setup. `--prerelease` takes the newest version, pre-releases included.
+This is a release candidate: the names are meant to stay, and only faults are cured until 1.0.0.
 
 For a security review: the [release of this version on GitHub](https://github.com/nuxtroncode/NuxPdf/releases) holds the packages and a
 list of what is inside each (an SBOM, SPDX 2.3), and [RemoveNuGetSignature.cs](https://github.com/nuxtroncode/NuxPdf/blob/main/tools/RemoveNuGetSignature.cs)

@@ -85,6 +85,48 @@ public static class ChartMoreTests
     }
 
     [Fact]
+    public static void BarsThatMuchLargerValuesMakeTooSmallToBeSeenHaveAWarning()
+    {
+        Row[] small = [new("A", 1, 100), new("B", 2, 200), new("C", 3, 300)];
+        Chart<Row> Bars(Row[] rows) => Chart.Bar("Sales", rows, r => r.Label, r => r.A);
+        Chart Two(Row[] rows, bool stacked, bool? horizontal = null)
+        {
+            var chart = Chart.Bar("Sales", rows, r => r.Label).AddSeries("New", r => r.A).AddSeries("Old", r => r.B);
+            (chart.Stacked, chart.Horizontal) = (stacked, horizontal);
+            return chart;
+        }
+        const string its = "Page 1: The chart \"Sales\": its bars are too small to be seen beside the much larger values of \"Plan\". ", ofNew = "the bars of \"New\" are too small to be seen beside the much larger values of \"Old\"";
+        string Said(Chart chart, double height = 240) => Show(chart, height: height).Said;
+
+        Assert.StartsWith(its, Said(Bars(small).AddLine("Plan", r => r.B)), StringComparison.Ordinal);
+        Assert.StartsWith(its, Said(Bars(small).AddLine("Plan", r => -r.B)), StringComparison.Ordinal);
+        Assert.StartsWith(its, Said(Bars(small).AddTarget("Plan", 300)), StringComparison.Ordinal);
+        Assert.StartsWith(its, Said(Bars(small).AddLine("Plan", r => r.B), 40), StringComparison.Ordinal);
+        Assert.StartsWith(its, Said(Bars([new("A", 1, 300)]).AddLine("Plan", r => r.B)), StringComparison.Ordinal);
+        Assert.StartsWith(its, Said(Bars([new("A", 1, double.MaxValue), new("B", 1, -double.MaxValue)]).AddLine("Plan", r => r.B)), StringComparison.Ordinal);
+        foreach (bool horizontal in new[] { false, true }) Assert.Contains(ofNew, Said(Two([new("A", 1, 900), new("B", 2, 800)], true, horizontal)), StringComparison.Ordinal);
+        var doc = new Document();
+        doc.AddSection().AddBarChart("Sales", small, r => r.Label, r => r.A).AddLine("Plan", r => r.B);
+        doc.Render();
+        Equal(LayoutWarningKind.ChartIncomplete, Assert.Single(doc.Warnings).Kind);
+
+        // One small bar beside large ones, bars of 0, values that stand on their bars, a range that was asked for, a chart of few points, and a stack of very many parts.
+        Equal("", Said(Bars([new("A", 1, 250), new("B", 200, 250), new("C", 300, 250)]).AddLine("Plan", r => r.B)));
+        Equal("", Said(Two([new("A", 0, 900), new("B", 2, 800)], true)));
+        Equal("", Said(Two([new("A", 1, 900)], true)));
+        Equal("", Said(Bars([new("A", 0, 100), new("B", 0, 200)]).AddLine("Plan", r => r.B)));
+        Equal("", Said(Two([new("A", 1, 900), new("B", 2, 800)], false)));
+        var ranged = Bars(small).AddLine("Plan", r => r.A);
+        ranged.ValueRange = (0, 1000);
+        Equal("", Said(ranged));
+        Equal("", Said(Bars([new("A", 1, 10), new("B", 1, 10)]).AddLine("Plan", r => r.B), 10));
+        var parts = Chart.Bar("Sales", small, r => r.Label);
+        for (int i = 0; i < 150; i++) parts.AddSeries("S" + i, r => 1);
+        parts.Stacked = true;
+        Assert.DoesNotContain("too small", Said(parts), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public static void ALineOverGroupsAndStacksHasAColorOfItsOwn()
     {
         Row[] rows = [new("Q1", 30, 20, 45), new("Q2", 40, 10, null), new("Q3", 20, 30, 80), new("Q4", 20, 30, 70)];

@@ -1,3 +1,4 @@
+using System.Data;
 using System.Globalization;
 using NuxPdf;
 using NuxPdf.Layout;
@@ -41,6 +42,36 @@ public static class TypedTableSamples
     #region Types: TableFromObjects
     public record OrderLine(string Sku, string Description, int Quantity, decimal Price, DateOnly? Delivery);
     #endregion
+
+    public static void TableFromADatabase()
+    {
+        #region Sample: TableFromADatabase
+        // What a database gives, for example with DataTable.Load(command.ExecuteReader()). An empty value is DBNull.
+        var stock = new DataTable();
+        stock.Columns.Add("name", typeof(string));
+        stock.Columns.Add("pieces", typeof(int));
+        stock.Columns.Add("worth", typeof(decimal));
+        stock.Columns.Add("counted", typeof(DateTime));
+        stock.Rows.Add("Park bench, oak", 4, 1558.00m, new DateTime(2027, 3, 1));
+        stock.Rows.Add("Hedge plants, hornbeam", 250, 337.50m, DBNull.Value);
+
+        var doc = new Document { Title = "Stock", Language = "en-GB" };
+        doc.PageSetup.Size = new PageSize(595, 281);    // a third of an A4 sheet
+        var section = doc.AddSection();
+        section.AddHeading("Stock");
+        var table = section.AddTable<DataRow>(CultureInfo.GetCultureInfo("en-GB"));
+        // Name the type of each column. With row["pieces"], which is an object, the numbers would stand at the left.
+        table.AddColumn("Article", row => row.Field<string>("name"));
+        table.AddColumn("Pieces", row => row.Field<int>("pieces"), "N0", width: 60);
+        table.AddColumn("Worth", row => row.Field<decimal>("worth"), "N2", width: 75);
+        // The ? is for a column that can be empty in the database: it leaves the cell empty.
+        table.AddColumn("Counted", row => row.Field<DateTime?>("counted"), "d MMM yyyy", width: 75);
+        table.AddRows(stock.AsEnumerable(), "Nothing in stock.");
+        table.AddTotalRow("Total", stock.AsEnumerable().Sum(row => row.Field<decimal>("worth")), null);
+
+        doc.Save("stock-from-a-database.pdf");
+        #endregion
+    }
 
     public static void TableGroupsFromObjects()
     {

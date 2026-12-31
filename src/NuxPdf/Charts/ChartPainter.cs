@@ -80,7 +80,7 @@ internal sealed partial class ChartPainter
         catch (CultureNotFoundException) { return culture; }
     }
 
-    private string EmptyText => _chart.OwnEmptyText ?? _words.NoData;
+    private string EmptyText => _chart.EmptyText ?? _words.NoData;
     private bool Empty => !_series.Concat(Over).Any(s => s.Values.Any(v => !double.IsNaN(v)));
     private PdfColor Color(int i) => _chart.Colors is { } own ? own[i % own.Count] : Palette[i % Palette.Length];
     /// <summary>In less room than this no text can be read: only the bars, the line or the pie are drawn.</summary>

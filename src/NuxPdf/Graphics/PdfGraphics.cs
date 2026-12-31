@@ -80,7 +80,12 @@ public sealed partial class PdfGraphics : IDisposable
         // Content added to a PDF that someone else tagged is not part of its structure; mark it as an
         // artifact so the file stays consistent for assistive technology.
         if (page.DrawnFor is null && page.Document.StampsAreDecoration(page)) { _sb.Append("/Artifact BMC\n"); _foreignArtifact = true; }
+        // A new page keeps an empty drawing, as it always did.
+        if (page.CameWithTheFile) _begun = _sb.ToString();
     }
+
+    // What a surface of a page of a file begins with. Where it is all there is at the end, nothing was drawn, and the page stays as it was.
+    private readonly string? _begun;
 
     /// <summary>
     /// What of the graphics state is not as it is where a page begins, for <see cref="DrawPage(PdfPage, double, double, double, double)"/>
@@ -998,10 +1003,13 @@ public sealed partial class PdfGraphics : IDisposable
     /// </summary>
     /// <remarks>What of an SVG image is not drawn is in <see cref="PdfDocument.Warnings"/> (<see cref="PdfWarningKind.ImageIncomplete"/>).</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="image"/> is null. Nothing is drawn.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> or <paramref name="height"/> is below 0, or a number is not one that a page can hold. Nothing is drawn.</exception>
     public void DrawImage(PdfImage image, double x, double y, double width, double height)
     {
         using var mine = Begin();
         ArgumentNullException.ThrowIfNull(image);
+        GivenNumber.Size(width, "The width of an image", nameof(width));
+        GivenNumber.Size(height, "The height of an image", nameof(height));
         Show(image, x, y, width, height);
         _page.Document.ImageIsIncomplete(_page, image);
     }
@@ -1033,11 +1041,12 @@ public sealed partial class PdfGraphics : IDisposable
 
     /// <summary>Draws the image at the given width, keeping its aspect ratio: that of its pixels, or, where the file states another resolution down than across, that of the picture. Returns the height used.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="image"/> is null. Nothing is drawn.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is below 0, or a number is not one that a page can hold. Nothing is drawn.</exception>
     public double DrawImage(PdfImage image, double x, double y, double width)
     {
         using var turn = Begin();
         ArgumentNullException.ThrowIfNull(image);
-        double h = image.HeightAt(width);
+        double h = image.HeightAt(GivenNumber.Size(width, "The width of an image", nameof(width)));
         DrawImage(image, x, y, width, h);
         return h;
     }
@@ -1279,7 +1288,7 @@ public sealed partial class PdfGraphics : IDisposable
     /// <param name="height">How high the page is drawn.</param>
     /// <exception cref="ArgumentNullException"><paramref name="page"/> is null. Nothing is drawn.</exception>
     /// <exception cref="ArgumentException"><paramref name="page"/> is the page that is drawn on.</exception>
-    /// <exception cref="PdfPasswordException">The page is of a protected document that was opened without its owner password.</exception>
+    /// <exception cref="PdfPasswordException">The page is of a protected document that was opened without its owner password and does not allow copying: see <see cref="PdfSecurity"/>.</exception>
     /// <exception cref="PdfNotSupportedException">
     /// The content of the page cannot be unpacked, or is more than 64 MB. <see cref="PdfDocument.ImportPages(PdfDocument, int, int)"/> copies such a page as it is.
     /// </exception>
@@ -1394,6 +1403,12 @@ public sealed partial class PdfGraphics : IDisposable
         if (_closed) return;
         using var turn = _page.Document.TakeTurn();
         if (_closed) return;
+        if (_begun is not null && _sb.Equals(_begun))
+        {
+            _closed = true;
+            _page.Closed(this);
+            return;
+        }
         CloseTag();
         while (_artifactDepth > 0) EndMarkedContent();
         while (!_saved.IsEmpty) Restore();

@@ -458,7 +458,7 @@ public static class KeepTogetherTests
         s.AddParagraph("See ").AddPageReference("terms");
         Text(s, "A", 15);
         var kept = s.AddKeepTogether();
-        Text(kept, "B", 4).Bookmark = "terms";
+        Text(kept, "B", 4).Anchor = "terms";
         kept.AddParagraph("this is ").AddPageNumber();
         var cell = kept.AddTable();
         cell.AddColumn();
@@ -966,7 +966,7 @@ public static class KeepTogetherTests
         var doc = Doc(out var s);
         s.AddParagraph("above");
         var kept = s.AddKeepTogether();
-        kept.AddParagraph("first").Bookmark = "here";
+        kept.AddParagraph("first").Anchor = "here";
         kept.AddSpacer(20);
         Rows(kept, "R", 2);
         kept.AddParagraph("last");

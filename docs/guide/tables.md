@@ -83,6 +83,7 @@ When the rows come from a list of your own objects, such as the lines of an invo
 header, the value it shows of an object, and how that value is written.
 
 ```csharp sample=TableFromObjects
+using System.Data;
 using System.Globalization;
 using NuxPdf;
 using NuxPdf.Layout;
@@ -130,8 +131,8 @@ public record OrderLine(string Sku, string Description, int Quantity, decimal Pr
   A value of a class without a `ToString()` of its own is refused when its row is added: give a member, `line => line.Customer.Name`.
 - No function of a column can be `async`, also not one that fills cells: the table does not wait for it. Get the values
   first, then make the table.
-- A column whose function gives a number (`int`, `decimal`, `double` and the like) is aligned at the right, any other at
-  the left, unless you give an `alignment`. A function that makes the text itself, such as `line => $"{line.Quantity} kg"`, gives a
+- A column whose function gives a number (`int`, `decimal`, `double` and the like) is aligned at the right, any other as
+  a column of `AddColumn(width)` is, at the left as a rule, unless you give an `alignment`. A function that makes the text itself, such as `line => $"{line.Quantity} kg"`, gives a
   text, and writes its numbers as the computer does: use `line.Quantity.ToString("N0", culture)` inside it.
 - The headers are in `table.HeaderRow`, a row like the one `AddHeaderRow` adds. Give it your look:
   `table.HeaderRow.Background = accent;`, or `null` for no shading. For a table without a header row, give each column the header `""` and then take the
@@ -145,9 +146,50 @@ public record OrderLine(string Sku, string Description, int Quantity, decimal Pr
   number and the column by its header, and has the first exception as its `InnerException`. An object that is `null` throws
   `ArgumentNullException`, and an `OperationCanceledException` comes through as it is. The table is then as it was before the call.
 
+### Rows from a database
+
+With objects of your own from the database, the table is made as above. For a `DataTable`, the object is a `DataRow`:
+
+```csharp sample=TableFromADatabase
+using System.Data;
+using System.Globalization;
+using NuxPdf;
+using NuxPdf.Layout;
+
+// What a database gives, for example with DataTable.Load(command.ExecuteReader()). An empty value is DBNull.
+var stock = new DataTable();
+stock.Columns.Add("name", typeof(string));
+stock.Columns.Add("pieces", typeof(int));
+stock.Columns.Add("worth", typeof(decimal));
+stock.Columns.Add("counted", typeof(DateTime));
+stock.Rows.Add("Park bench, oak", 4, 1558.00m, new DateTime(2027, 3, 1));
+stock.Rows.Add("Hedge plants, hornbeam", 250, 337.50m, DBNull.Value);
+
+var doc = new Document { Title = "Stock", Language = "en-GB" };
+doc.PageSetup.Size = new PageSize(595, 281);    // a third of an A4 sheet
+var section = doc.AddSection();
+section.AddHeading("Stock");
+var table = section.AddTable<DataRow>(CultureInfo.GetCultureInfo("en-GB"));
+// Name the type of each column. With row["pieces"], which is an object, the numbers would stand at the left.
+table.AddColumn("Article", row => row.Field<string>("name"));
+table.AddColumn("Pieces", row => row.Field<int>("pieces"), "N0", width: 60);
+table.AddColumn("Worth", row => row.Field<decimal>("worth"), "N2", width: 75);
+// The ? is for a column that can be empty in the database: it leaves the cell empty.
+table.AddColumn("Counted", row => row.Field<DateTime?>("counted"), "d MMM yyyy", width: 75);
+table.AddRows(stock.AsEnumerable(), "Nothing in stock.");
+table.AddTotalRow("Total", stock.AsEnumerable().Sum(row => row.Field<decimal>("worth")), null);
+
+doc.Save("stock-from-a-database.pdf");
+```
+
+- `row => row["worth"]` gives an `object`. Its numbers stand at the left unless you give an `alignment`, and `AddTotalRow` refuses a number under it.
+- `Field<int>` throws for an empty value, and `AddRows` then names the row and the column. Write `Field<int?>` where the column can be empty.
+- NuxPdf does not talk to a database. Read the rows first, sorted as they are to be shown.
+
 ### Groups, totals, and cells that depend on the object
 
 ```csharp sample=TableGroupsFromObjects
+using System.Data;
 using System.Globalization;
 using NuxPdf;
 using NuxPdf.Layout;
@@ -683,7 +725,7 @@ doc.Save("journal.pdf");
   say otherwise, and are not in `table.Rows`.
 - Page numbers and links work in them. Footnotes and cells that span rows do not, and the table has to be in the text of a section, not in a cell,
   a header, a footer or a text frame: otherwise `Render`, `Save` and `ToRtf` throw `InvalidOperationException`.
-- A heading or a bookmark in them is no target: no link, page reference or table of contents leads to it.
+- A heading or an anchor in them is no target: no link, page reference or table of contents leads to it.
 - Where a page is too low for the two rows beside what has to be there, as with a row of an exact height that fills the page,
   both are left out between those two pages, and `doc.Warnings` has a warning of the kind `ContentClipped`, one for a table.
   Every page keeps the room that the longest value needs, so one very long value makes all pages end higher.
@@ -873,7 +915,7 @@ Row 4 (header rows counted) of a table in the text of a section on page 1, the r
   table in the text of a section and for the tables inside its cells, not for one in a header, a
   footer or a text frame.
 - `doc.Warnings` reports rows with an exact height taller than a page, joined rows of which not even
-  the start fits, tables that are too wide, columns without room, references to a bookmark that does not
+  the start fits, tables that are too wide, columns without room, references to an anchor that does not
   exist, [footnotes](text-and-paragraphs.md#footnotes) without room on the page of their number, characters a font cannot show, [scripts whose
   letters are not put together](fonts.md#languages), text frames that are [too low for their
   content](labels-and-fixed-positions.md#boxes-at-fixed-positions) or run off the paper, a [header or footer that is too

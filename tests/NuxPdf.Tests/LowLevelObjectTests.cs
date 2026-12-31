@@ -63,4 +63,28 @@ public static class LowLevelObjectTests
         Equal("Docs/CleanFileSamples.cs, Docs/FieldPlaceSamples.cs, Docs/TaggedFileSamples.cs, Docs/UploadSamples.cs, Reference/UploadPackage.cs",
             string.Join(", ", files.Where(file => Regex.IsMatch(File.ReadAllText(file), Id)).Select(Name).Order(StringComparer.Ordinal)), $"files that name {Id};");
     }
+
+    /// <summary>A double holds whole numbers to 2 to the power of 53. The file that is saved has every digit of a larger one too.</summary>
+    [Theory, InlineData(9007199254740993), InlineData(-9007199254740993), InlineData(1234567890123456789), InlineData(long.MaxValue - 1), InlineData(long.MinValue + 1), InlineData(long.MinValue), InlineData(0), InlineData(-7)]
+    public static void AWholeNumberKeepsEveryDigitWhenTheFileIsOpenedAndSaved(long number)
+    {
+        Equal(number, new PdfNumber(number).AsLong, "the number itself;");
+        Assert.Equal((double)number, new PdfNumber(number).Value);
+        var made = new PdfDocument();
+        made.AddPage();
+        made.Catalog.Set("Large", number);
+        for (int save = 0; save < 2; save++) made = PdfDocument.Open(made.ToArray());
+        var read = Assert.IsType<PdfNumber>(made.Catalog["Large"]);
+        Assert.True(read.IsInteger);
+        Equal(number, read.AsLong, "after two saves;");
+    }
+
+    [Fact]
+    public static void ANumberMadeFromADoubleIsRoundedAsBefore()
+    {
+        Assert.Equal((2, 4, -2), (new PdfNumber(2.5).AsLong, new PdfNumber(3.5).AsLong, new PdfNumber(-2.5).AsLong));
+        Assert.Equal(0.1, new PdfNumber(0.1).Value);
+        Assert.True(double.IsNaN(new PdfNumber(double.NaN).Value));
+        Assert.False(new PdfNumber(5.0).IsInteger);
+    }
 }

@@ -193,6 +193,7 @@ public static class SharedStateTests
         ("NuxPdf.PdfFontCollection.BuiltInFaces", "A table of the built-in face names, filled when the class loads and only read after."),
         ("NuxPdf.PdfFormField.LatinGlyphs", "A table of glyph names, filled when the class loads and only read after."),
         ("NuxPdf.Decryptor.Resolved", "A table of the keys of an encryption dictionary, filled when the class loads and only read after."),
+        ("NuxPdf.SaslPrep+Table.*", "The tables that a password is spelled by, unpacked once by the first password that is not plain ASCII, and only read after."),
         ("NuxPdf.Reading.PageLines.Accents", "A table of the accents and what they are on a letter, filled when the class loads and only read after."),
         ("NuxPdf.Reading.GlyphCollection.All", "The five tables of glyph numbers, each unpacked once by the first file that needs it and never changed."),
         ("NuxPdf.Reading.ReadingTables.Table", "The table of glyph names, unpacked once by the first file that needs it and never changed."),
