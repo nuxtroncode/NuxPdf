@@ -93,7 +93,8 @@ public static class PasswordSpellingTests
         foreach (string password in new[] { Owner, OwnerSpelled }) Equal((bool?)true, OpensAsOwner(pdf, password), password);
         Equal(null, OpensAsOwner(pdf, "cafe a b"));
         // Another program that goes by the rules, and one that takes the password as it comes.
-        foreach (string password in IndependentReader.Name == IndependentReader.PdfBox ? new[] { User, Owner, UserSpelled } : [UserSpelled, OwnerSpelled])
+        // On Windows, Java gets what stands on its command line in the code page of the system, which has no U+2163: there it is asked with the spelled ones alone.
+        foreach (string password in IndependentReader.Name == IndependentReader.PdfBox && !OperatingSystem.IsWindows() ? new[] { User, Owner, UserSpelled } : [UserSpelled, OwnerSpelled])
             Assert.Contains("Hello there", IndependentReader.TextOf(pdf, password));
     }
 
