@@ -155,6 +155,7 @@ internal sealed partial class PdfOutput
         var main = _s;
         var packed = new MemoryStream();
         var packedIndex = new List<(int Number, int Offset)>();
+        var catalog = trailer.Get("Root")?.Resolve();
 
         void FlushPacked()
         {
@@ -195,7 +196,8 @@ internal sealed partial class PdfOutput
             // An object that is only a reference to another: where that leads to no object, the file it came
             // from says so now, and the object is written as null.
             if (value is PdfRef) { r.Resolve(); value = r.Value; }
-            if (compress && value is not PdfStream)
+            // Adobe Reader reads the catalog before it asks for the password. In an encrypted object stream it cannot, and calls the file damaged.
+            if (compress && value is not PdfStream && !(Encryptor != null && ReferenceEquals(value, catalog)))
             {
                 // Inside an object stream objects are not encrypted one by one; the stream as a whole is.
                 packedIndex.Add((n, (int)packed.Length));

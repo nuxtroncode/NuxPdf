@@ -869,8 +869,8 @@ Repair, TrailerRepaired: The file has no trailer that could be read, which is wh
   encrypted is still there. NuxPdf and some other programs write that into the trailer, at the end of the
   file. For an encryption older than AES-256 it is not enough by itself: the key is made with the file
   identifier, which only the trailer has, and without it the file is refused. A file whose document catalog
-  is in an object stream, where NuxPdf puts it by default, is refused as well, because the catalog is
-  encrypted with the rest.
+  is in an object stream is refused as well, because the catalog is encrypted with the rest. Previews of
+  NuxPdf up to 1.0.0-rc.1 wrote protected files that way.
 - When the trailer is gone and the catalog stands by itself, nothing in the file says any more that it is
   protected. NuxPdf then goes by its strings and streams: encryption turns every one of them into noise, and
   cutting a plain file short changes none of them. It looks at those that can be judged by their first bytes.
