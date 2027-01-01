@@ -4,7 +4,9 @@
     <Project Path="samples/Docs/Docs.csproj" />
   </Folder>
   <Folder Name="/src/">
-    <Project Path="src/NuxPdf.Fonts.MoreLanguages/NuxPdf.Fonts.MoreLanguages.csproj" />
+    <Project Path="src/NuxPdf.Fonts.Amharic/NuxPdf.Fonts.Amharic.csproj" />
+    <Project Path="src/NuxPdf.Fonts.Armenian/NuxPdf.Fonts.Armenian.csproj" />
+    <Project Path="src/NuxPdf.Fonts.Georgian/NuxPdf.Fonts.Georgian.csproj" />
     <Project Path="src/NuxPdf.Fonts/NuxPdf.Fonts.csproj" />
     <Project Path="src/NuxPdf.Hyphenation/NuxPdf.Hyphenation.csproj" />
     <Project Path="src/NuxPdf.Signing/NuxPdf.Signing.csproj" />

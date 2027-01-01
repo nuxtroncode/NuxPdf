@@ -135,8 +135,8 @@ Turkish, Ukrainian, Vietnamese, Welsh and Zulu.
 Text in them can be searched and copied. There is nothing to set up. Cousine, the monospaced font, has six money signs
 from Arimo: ₹, ₽, ₺, ₸, ₼ and ₾. [Fonts](https://www.nuxpdf.com/docs/fonts#languages) says more.
 
-- **With the package `NuxPdf.Fonts.MoreLanguages`:** Georgian, Armenian and Amharic. Say once
-  `doc.Font = PdfFontFamily.Arimo.WithFallback(LanguageFonts.All)`.
+- **With a package for each:** Georgian (`NuxPdf.Fonts.Georgian`), Armenian (`NuxPdf.Fonts.Armenian`) and Amharic (`NuxPdf.Fonts.Amharic`). Say once
+  `doc.Font = PdfFontFamily.Arimo.WithFallback(PdfFontFamily.Georgian)`.
 - **With a font file of your own:** Chinese, Japanese and Korean. One `.ttf` file that holds all weights
   gives regular and bold.
 - **Hebrew**, from right to left, with the built-in fonts: set `doc.Language = "he"`. No native reader has checked it yet.
@@ -159,7 +159,7 @@ Each page of the guide is about one task, with whole programs that the tests run
 | Write text, lists, links and styles, text in columns, mark or shorten text | [Text and paragraphs](https://www.nuxpdf.com/docs/text-and-paragraphs) |
 | Divide words at the end of a line: the package `NuxPdf.Hyphenation` | [Divide words](https://www.nuxpdf.com/docs/text-and-paragraphs#divide-words-at-the-end-of-a-line) |
 | See whether NuxPdf can write your language, and with which font | [Documents in your language](https://www.nuxpdf.com/docs/languages) |
-| Write Georgian, Armenian or Amharic: the package `NuxPdf.Fonts.MoreLanguages` | [Fonts for more languages](https://www.nuxpdf.com/docs/fonts#fonts-for-more-languages) |
+| Write Georgian, Armenian or Amharic: the package `NuxPdf.Fonts.Georgian`, `.Armenian` or `.Amharic` | [Fonts for more languages](https://www.nuxpdf.com/docs/fonts#fonts-for-more-languages) |
 | Put a Markdown text into a document: the answer of an AI model, a customer's note | [Markdown](https://www.nuxpdf.com/docs/markdown) |
 | Make a table from a list of objects, or over many pages, or put boxes side by side | [Tables](https://www.nuxpdf.com/docs/tables) |
 | Set paper size, headers and footers, keep blocks on one page | [Page setup](https://www.nuxpdf.com/docs/page-setup) |
@@ -188,7 +188,7 @@ charts other than bars, lines, areas, pies, rings, waterfalls, Gantt charts, hea
 
 - Scripts whose letters have to be put together, such as Arabic, Hindi and Tamil, come out wrong. `doc.Warnings` names each script and says what is wrong.
 - Chinese, Japanese and Korean need a font file of yours that has the characters. Georgian, Armenian and Amharic need one too, or the package
-  `NuxPdf.Fonts.MoreLanguages`.
+  for the language, such as `NuxPdf.Fonts.Georgian`.
 - Serbian and Macedonian in italic Cyrillic letters have the shapes that are usual in Russian.
 - A character the font does not have is drawn as a box or `?`, and `doc.Warnings` names it. Another font is tried only where you
   [give one](https://www.nuxpdf.com/docs/fonts#characters-from-another-font).
@@ -302,7 +302,7 @@ length.
 [THIRD-PARTY-NOTICES.md](https://github.com/nuxtroncode/NuxPdf/blob/main/THIRD-PARTY-NOTICES.md). Both texts are also inside
 `NuxPdf.dll`, and the licences of the fonts inside `NuxPdf.Fonts.dll`, so they go along with a program that is shipped with
 the two files. The patterns in the package `NuxPdf.Hyphenation` keep the licences of their makers, which its file `LICENSE` holds.
-The fonts in `NuxPdf.Fonts.MoreLanguages` are under the SIL Open Font License, and their licences are inside its assembly. NuxPdf is written from scratch against the PDF, OpenType and RTF specifications and contains no code from
+The fonts in `NuxPdf.Fonts.Georgian`, `NuxPdf.Fonts.Armenian` and `NuxPdf.Fonts.Amharic` are under the SIL Open Font License, and each licence is inside the package's assembly. NuxPdf is written from scratch against the PDF, OpenType and RTF specifications and contains no code from
 any other PDF library. QR Code is a registered trademark of DENSO WAVE INCORPORATED, and GS1 of GS1 AISBL.
 GS1 DataMatrix is the name of a code of GS1.
 [CONTRIBUTING.md](https://github.com/nuxtroncode/NuxPdf/blob/main/CONTRIBUTING.md) says why the license cannot be changed later,

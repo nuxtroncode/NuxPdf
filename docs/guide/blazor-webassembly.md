@@ -102,7 +102,7 @@ Put the font into the folder `wwwroot/fonts` of the app and the picture into `ww
   gone when the page is loaded again. Use `ToArray()`.
 - NuxPdf added about 2.6 MB to the download of a small app, compressed, more than half of it the built-in fonts.
   The package `NuxPdf.Hyphenation`, which [divides words](text-and-paragraphs.md#divide-words-at-the-end-of-a-line), adds about 0.3 MB more, with the patterns of all its languages, and
-  `NuxPdf.Fonts.MoreLanguages`, with [fonts for Georgian, Armenian and Amharic](fonts.md#fonts-for-more-languages), about the same.
+  `NuxPdf.Fonts.Amharic`, with [the font for Amharic](fonts.md#fonts-for-more-languages), about the same. Those for Georgian and Armenian add less than 0.1 MB each.
 
 ## Dates and numbers in other languages
 

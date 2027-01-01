@@ -11,7 +11,7 @@ order: 65
 | Language | Works | Font |
 |---|---|---|
 | German, French, Spanish, Polish, Turkish, Vietnamese, Greek, Russian, Ukrainian, Swahili and more: [49 languages](fonts.md#languages) in Latin, Greek and Cyrillic letters | Yes | Built in: nothing to do |
-| Georgian, Armenian, Amharic | Yes | The package [`NuxPdf.Fonts.MoreLanguages`](#georgian-armenian-and-amharic) |
+| Georgian, Armenian, Amharic | Yes | A package for each: [`NuxPdf.Fonts.Georgian`, `NuxPdf.Fonts.Armenian`, `NuxPdf.Fonts.Amharic`](#georgian-armenian-and-amharic) |
 | Japanese, Chinese, Korean | Yes | [One file](#japanese-chinese-and-korean) that you download |
 | Yoruba, Igbo, Navajo | Yes | Built in: nothing to do |
 | Thai | Mostly: tone marks and vowels stand right, but a line can end inside a word | One file that you download, such as [Noto Sans Thai](https://fonts.google.com/noto/specimen/Noto+Sans+Thai) |
@@ -63,10 +63,12 @@ For another of the 49 languages, change the text and the name of the culture, su
 
 ## Georgian, Armenian and Amharic
 
-Their fonts are in a package, always in the same version as `NuxPdf`:
+Each has its font in a package, always in the same version as `NuxPdf`. Add the one you need:
 
 ```text
-dotnet add package NuxPdf.Fonts.MoreLanguages --prerelease
+dotnet add package NuxPdf.Fonts.Georgian --prerelease
+dotnet add package NuxPdf.Fonts.Armenian --prerelease
+dotnet add package NuxPdf.Fonts.Amharic --prerelease
 ```
 
 ```csharp sample=AnInvoiceInGeorgian
@@ -77,8 +79,8 @@ using NuxPdf.Layout;
 var culture = CultureInfo.GetCultureInfo("ka-GE");
 
 var doc = new Document { Title = "ანგარიშ-ფაქტურა 42", Language = culture.Name };
-// From the package NuxPdf.Fonts.MoreLanguages: Georgian, Armenian and Amharic, behind the built-in font.
-doc.Font = PdfFontFamily.Arimo.WithFallback(LanguageFonts.All);
+// From the package NuxPdf.Fonts.Georgian, behind the built-in font.
+doc.Font = PdfFontFamily.Arimo.WithFallback(PdfFontFamily.Georgian);
 doc.PageSetup.Size = new PageSize(595, 281);    // a third of an A4 sheet
 var section = doc.AddSection();
 section.AddHeading(doc.Title);
@@ -90,9 +92,11 @@ doc.Save("georgian.pdf");
 foreach (var warning in doc.Warnings) Console.WriteLine(warning.Message);
 ```
 
-For Armenian or Amharic, change the culture (`hy-AM`, `am-ET`) and the text. The line with the font stays: it has all three.
+For Armenian or Amharic, change the culture (`hy-AM`, `am-ET`), the text and the font: `PdfFontFamily.Armenian` or `PdfFontFamily.Amharic`. For several
+languages in one document, name them all: `WithFallback(PdfFontFamily.Georgian, PdfFontFamily.Armenian)`.
 
 - The fonts have no Latin letters, digits, full stops or commas, so they stand behind a built-in one. [Fonts](fonts.md#fonts-for-more-languages) has the details.
+- `PdfFontFamily.Georgian` and its like need C# 14, the default with .NET 10; a project that sets an older `LangVersion` writes `GeorgianFontFamily.get_Georgian()` in its place.
 - **Georgian** capitals (Mtavruli, `ᲐᲑᲒ`) are in the font.
 - **Armenian** letters that a font can join in pairs, such as մ and ի, are drawn side by side.
 - **Amharic** lines break at a space. Where words are divided by `፡` alone, put a zero-width space (U+200B) after it. Dates of .NET for `am-ET` are in the
@@ -126,9 +130,9 @@ using NuxPdf;
 using NuxPdf.Layout;
 
 // Make the family once, when the program starts, and keep it. The fonts are asked in this order.
-// LanguageFonts is from the package NuxPdf.Fonts.MoreLanguages, and the file from the list above.
+// PdfFontFamily.Georgian is from the package NuxPdf.Fonts.Georgian, and the file from the list above.
 var japanese = PdfFontFamily.FromFiles("noto/NotoSansJP[wght].ttf");
-var font = PdfFontFamily.Arimo.WithFallback([.. LanguageFonts.All, japanese]);
+var font = PdfFontFamily.Arimo.WithFallback(PdfFontFamily.Georgian, japanese);
 
 var doc = new Document { Title = "Guests", Language = "en-GB", Font = font };
 var table = doc.AddSection().AddTable();

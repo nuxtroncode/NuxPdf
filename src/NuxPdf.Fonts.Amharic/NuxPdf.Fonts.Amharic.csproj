@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Amharic fonts for NuxPdf, the PDF library for C#: Noto Sans Ethiopic in regular and bold, under the SIL Open Font License 1.1. For PDFs in Amharic (አማርኛ), and in Tigrinya (ትግርኛ) and other languages in Ethiopic (Ge'ez) letters. An addition to NuxPdf, which works without it.</Description>
+    <PackageTags>pdf;fonts;nuxpdf;amharic;ethiopic;ethiopia;tigrinya;geez;am-et;noto;open-font-license</PackageTags>
+    <Copyright>Fonts: Copyright 2022 The Noto Project Authors; see the licence text. Code: Copyright (c) 2026 Nuxtron.</Copyright>
+  </PropertyGroup>
+  <Import Project="../FontPackage.targets" />
+</Project>

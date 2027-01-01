@@ -41,7 +41,9 @@ internal sealed record PublicMembers(IReadOnlySet<string> Names, IReadOnlySet<st
         foreach (var type in types)
         {
             names.Add("T:" + Declared(type));
-            described.Add("T:" + Declared(type));
+            // For an extension block of C# 14 the compiler makes two nested types of its own, <G>$... with the members and <M>$... in it. The members have
+            // their descriptions there, and the types none.
+            if (!type.Name.StartsWith('<')) described.Add("T:" + Declared(type));
             // Nobody names the methods the compiler gives a delegate.
             if (type.IsSubclassOf(typeof(MulticastDelegate))) continue;
 

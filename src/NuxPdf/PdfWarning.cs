@@ -184,7 +184,7 @@ public enum PdfWarningKind
     /// (<see cref="PdfFontFamily.WithFallback"/>, <see cref="PdfFont.WithFallback"/>): then only a character that none of them has is
     /// listed, and the message names them all. Listed once for each font and character, for the first 100; one more warning of
     /// this kind then says there are more. Of Georgian, Armenian and Ethiopic (Amharic) letters, in a font that has none of the script, there is one warning
-    /// for the script instead, which names the package with fonts for them. It is not about the file, so a document opened with
+    /// for the script instead, which names the package with a font for it. It is not about the file, so a document opened with
     /// <see cref="PdfOpenOptions.Strict"/> lists it too. <see cref="PdfFontFace.CanDisplay"/> tells beforehand.
     /// </summary>
     MissingCharacter = 15,

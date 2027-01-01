@@ -19,6 +19,15 @@ internal static class PublicApi
 
     private static IEnumerable<string> LinesOf(Type type)
     {
+        // An extension block of C# 14 is two nested types of the compiler's, <G>$... with the members, and in it <M>$... with a method that takes what is
+        // extended. A program writes the members after the name of that, so they stand here under it, with the package that adds them.
+        if (type.Name.StartsWith('<'))
+        {
+            if (type.GetNestedTypes(Own).FirstOrDefault(one => one.Name.StartsWith("<M>", StringComparison.Ordinal)) is not { } block) yield break;
+            string extended = Name(block.GetMethod("<Extension>$", Own)!.GetParameters()[0].ParameterType, full: true);
+            foreach (string line in MembersOf(type, extended)) yield return $"{line}, added by {type.Assembly.GetName().Name}";
+            yield break;
+        }
         string name = Name(type.IsGenericTypeDefinition ? type.MakeGenericType(type.GetGenericArguments()) : type, full: true);
         yield return $"{name}: {Kind(type)}{Above(type)}{Limits(type.GetGenericArguments())}, in {type.Assembly.GetName().Name}{Marks(type)}";
         if (type.IsEnum)
@@ -26,6 +35,11 @@ internal static class PublicApi
             foreach (string value in Enum.GetNames(type)) yield return $"{name}.{value} = {Convert.ToInt64(Enum.Parse(type, value), CultureInfo.InvariantCulture)}{Marks(type.GetField(value)!)}";
             yield break;
         }
+        foreach (string line in MembersOf(type, name)) yield return line;
+    }
+
+    private static IEnumerable<string> MembersOf(Type type, string name)
+    {
         foreach (var made in type.GetConstructors(Own).Where(Seen)) yield return $"{name}.new({Parameters(made)}){Reach(made)}{Marks(made)}";
         foreach (var field in type.GetFields(Own).Where(f => f.IsPublic || f.IsFamily || f.IsFamilyOrAssembly))
             yield return $"{name}.{field.Name}: {(field.IsLiteral ? "const " : (field.IsStatic ? "static " : "") + (field.IsInitOnly ? "readonly " : ""))}{Name(field.FieldType, new NullabilityInfoContext().Create(field))}"

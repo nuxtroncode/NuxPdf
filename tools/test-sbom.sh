@@ -59,7 +59,8 @@ check(inside("NuxPdf") == sorted(data + ["Glyph widths from Adobe's Core 14 AFM 
 check(inside("NuxPdf.Fonts") == ["Arimo fonts", "Cousine fonts", "Tinos fonts"], "NuxPdf.Fonts holds something else")
 check(inside("NuxPdf.Signing") == ["NuxPdf", "NuxPdf.Fonts", "System.Security.Cryptography.Pkcs"], "NuxPdf.Signing asks for something else")
 check(len(inside("NuxPdf.Hyphenation")) == 12 + 2, "NuxPdf.Hyphenation does not list its 12 files of patterns and its two packages")
-check(inside("NuxPdf.Fonts.MoreLanguages") == ["Noto Sans Armenian fonts", "Noto Sans Ethiopic fonts", "Noto Sans Georgian fonts", "NuxPdf", "NuxPdf.Fonts"], "NuxPdf.Fonts.MoreLanguages holds something else")
+for language, script in (("Georgian", "Georgian"), ("Armenian", "Armenian"), ("Amharic", "Ethiopic")):
+    check(inside(f"NuxPdf.Fonts.{language}") == [f"Noto Sans {script} fonts", "NuxPdf", "NuxPdf.Fonts"], f"NuxPdf.Fonts.{language} holds something else")
 PYTHON
 
 # What it must refuse: a package is missing, and a licence file whose owner it does not know.

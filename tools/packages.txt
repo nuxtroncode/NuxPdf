@@ -2,4 +2,6 @@ NuxPdf.Fonts
 NuxPdf
 NuxPdf.Signing
 NuxPdf.Hyphenation
-NuxPdf.Fonts.MoreLanguages
+NuxPdf.Fonts.Georgian
+NuxPdf.Fonts.Armenian
+NuxPdf.Fonts.Amharic

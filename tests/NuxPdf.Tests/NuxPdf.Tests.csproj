@@ -19,7 +19,9 @@
     <ProjectReference Include="../../src/NuxPdf/NuxPdf.csproj" />
     <ProjectReference Include="../../src/NuxPdf.Signing/NuxPdf.Signing.csproj" />
     <ProjectReference Include="../../src/NuxPdf.Hyphenation/NuxPdf.Hyphenation.csproj" />
-    <ProjectReference Include="../../src/NuxPdf.Fonts.MoreLanguages/NuxPdf.Fonts.MoreLanguages.csproj" />
+    <ProjectReference Include="../../src/NuxPdf.Fonts.Georgian/NuxPdf.Fonts.Georgian.csproj" />
+    <ProjectReference Include="../../src/NuxPdf.Fonts.Armenian/NuxPdf.Fonts.Armenian.csproj" />
+    <ProjectReference Include="../../src/NuxPdf.Fonts.Amharic/NuxPdf.Fonts.Amharic.csproj" />
     <ProjectReference Include="../../tools/TestParts/TestParts.csproj" />
     <ProjectReference Include="../../tools/ValidatorBaseline/ValidatorBaseline.csproj" />
     <ProjectReference Include="../../samples/Docs/Docs.csproj" />

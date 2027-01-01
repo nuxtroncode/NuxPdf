@@ -30,8 +30,8 @@ public static class LanguageSamples
         var culture = CultureInfo.GetCultureInfo("ka-GE");
 
         var doc = new Document { Title = "ანგარიშ-ფაქტურა 42", Language = culture.Name };
-        // From the package NuxPdf.Fonts.MoreLanguages: Georgian, Armenian and Amharic, behind the built-in font.
-        doc.Font = PdfFontFamily.Arimo.WithFallback(LanguageFonts.All);
+        // From the package NuxPdf.Fonts.Georgian, behind the built-in font.
+        doc.Font = PdfFontFamily.Arimo.WithFallback(PdfFontFamily.Georgian);
         doc.PageSetup.Size = new PageSize(595, 281);    // a third of an A4 sheet
         var section = doc.AddSection();
         section.AddHeading(doc.Title);
