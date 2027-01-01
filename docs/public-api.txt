@@ -1,12 +1,18 @@
-# Everything that a program can use of the packages NuxPdf, NuxPdf.Signing, NuxPdf.Hyphenation, NuxPdf.Fonts.MoreLanguages and NuxPdf.Fonts: one type, member or value a line, sorted.
+# Everything that a program can use of the packages NuxPdf, NuxPdf.Signing, NuxPdf.Hyphenation, NuxPdf.Fonts.Georgian, NuxPdf.Fonts.Armenian, NuxPdf.Fonts.Amharic and NuxPdf.Fonts: one type, member or value a line, sorted.
 # NuxPdf.Fonts holds the built-in fonts for NuxPdf, and has nothing a program can use.
 # [Experimental] at the end of a line: the name can change in any version. [Obsolete]: it will go.
 # A test fails when this list and the code differ. To write the list anew: run the tests once with NUXPDF_UPDATE_API=1.
+NuxPdf.AmharicFontFamily.get_Amharic(): static PdfFontFamily
+NuxPdf.AmharicFontFamily: static class, in NuxPdf.Fonts.Amharic
+NuxPdf.ArmenianFontFamily.get_Armenian(): static PdfFontFamily
+NuxPdf.ArmenianFontFamily: static class, in NuxPdf.Fonts.Armenian
 NuxPdf.BarcodeType.Code128 = 0
 NuxPdf.BarcodeType.Ean13 = 1
 NuxPdf.BarcodeType.Gs1_128 = 3
 NuxPdf.BarcodeType.UpcA = 2
 NuxPdf.BarcodeType: enum of int, in NuxPdf
+NuxPdf.GeorgianFontFamily.get_Georgian(): static PdfFontFamily
+NuxPdf.GeorgianFontFamily: static class, in NuxPdf.Fonts.Georgian
 NuxPdf.Gs1Content.Of(params ValueTuple<string, string>[] values): static string
 NuxPdf.Gs1Content: static class, in NuxPdf
 NuxPdf.InvoiceProfile.Basic = 2
@@ -16,11 +22,6 @@ NuxPdf.InvoiceProfile.Extended = 4
 NuxPdf.InvoiceProfile.Minimum = 0
 NuxPdf.InvoiceProfile.XRechnung = 5
 NuxPdf.InvoiceProfile: enum of int, in NuxPdf
-NuxPdf.LanguageFonts.All: static PdfFontFamily[] { get; }
-NuxPdf.LanguageFonts.Armenian: static PdfFontFamily { get; }
-NuxPdf.LanguageFonts.Ethiopic: static PdfFontFamily { get; }
-NuxPdf.LanguageFonts.Georgian: static PdfFontFamily { get; }
-NuxPdf.LanguageFonts: static class, in NuxPdf.Fonts.MoreLanguages
 NuxPdf.Layout.BarcodeBlock.Alignment: TextAlignment { get; set; }
 NuxPdf.Layout.BarcodeBlock.AltText: string? { get; set; }
 NuxPdf.Layout.BarcodeBlock.Height: double? { get; set; }
@@ -822,12 +823,15 @@ NuxPdf.PdfFontFace.TimesItalic: static PdfFontFace { get; }
 NuxPdf.PdfFontFace.TimesRoman: static PdfFontFace { get; }
 NuxPdf.PdfFontFace.WithKerning(bool kerning): PdfFontFace
 NuxPdf.PdfFontFace: abstract class, in NuxPdf
+NuxPdf.PdfFontFamily.Amharic: static PdfFontFamily { get; }, added by NuxPdf.Fonts.Amharic
 NuxPdf.PdfFontFamily.Arimo: static PdfFontFamily { get; }
+NuxPdf.PdfFontFamily.Armenian: static PdfFontFamily { get; }, added by NuxPdf.Fonts.Armenian
 NuxPdf.PdfFontFamily.Bold: PdfFontFace { get; }
 NuxPdf.PdfFontFamily.BoldItalic: PdfFontFace { get; }
 NuxPdf.PdfFontFamily.Courier: static PdfFontFamily { get; }
 NuxPdf.PdfFontFamily.Cousine: static PdfFontFamily { get; }
 NuxPdf.PdfFontFamily.FromFiles(string regular, string? bold = null, string? italic = null, string? boldItalic = null): static PdfFontFamily
+NuxPdf.PdfFontFamily.Georgian: static PdfFontFamily { get; }, added by NuxPdf.Fonts.Georgian
 NuxPdf.PdfFontFamily.Get(bool bold, bool italic): PdfFontFace
 NuxPdf.PdfFontFamily.Helvetica: static PdfFontFamily { get; }
 NuxPdf.PdfFontFamily.Italic: PdfFontFace { get; }

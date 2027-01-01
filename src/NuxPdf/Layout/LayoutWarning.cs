@@ -38,7 +38,7 @@ public enum LayoutWarningKind
     /// names the character, the font and the page it is first drawn on, as the
     /// <see cref="PdfWarningKind.MissingCharacter"/> warning of the document that was made does. Listed once for
     /// each font and character, for the first 100; one more warning of this kind then says there are more. Of Georgian, Armenian and Ethiopic (Amharic)
-    /// letters, in a font that has none of the script, there is one warning for the script instead, which names the package with fonts for them.
+    /// letters, in a font that has none of the script, there is one warning for the script instead, which names the package with a font for it.
     /// <see cref="PdfFontFace.CanDisplay"/> tells beforehand.
     /// </summary>
     MissingCharacter = 3,
@@ -101,7 +101,9 @@ public enum LayoutWarningKind
     /// A word or a number in a cell of a table is wider than the cell and was cut in two: it goes on in the next line, so
     /// that an amount such as 1,234,567.00 can be read as two. The message names the word, where it was cut, the page, the
     /// table and the column, and the width that has room for each one that was cut in that column. Given once for a column
-    /// of a table, on the first page it happens on. Text that is cut where it can go on in another line gives none: at a
+    /// of a table, on the first page it happens on. Where three columns or more are too narrow and there is no room to make them
+    /// wider, it is given once for the table: how many they are, what is needed and what room there is. Three or more whose single letters run over the edges
+    /// of their cells, where there is room, are named in one warning too. Text that is cut where it can go on in another line gives none: at a
     /// place where a line may break, after a hyphen or a slash that is not between the digits of a number or a date,
     /// anywhere in an address or a path (but not inside an amount such as 1,597,655.41 in what only looks like one), a code
     /// of letters and digits mixed that has 32 characters or more, or a text of more

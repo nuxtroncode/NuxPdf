@@ -184,7 +184,7 @@ jobs:
           {
             echo "### Checked for publishing: $TAG"
             echo
-            echo "NuxPdf.Fonts $VERSION, NuxPdf $VERSION, NuxPdf.Signing $VERSION, NuxPdf.Hyphenation $VERSION and NuxPdf.Fonts.MoreLanguages $VERSION, built from commit $COMMIT by [run $RUN_ID]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN_ID) of the Release workflow. The release for $TAG holds the same files."
+            echo "NuxPdf.Fonts $VERSION, NuxPdf $VERSION, NuxPdf.Signing $VERSION, NuxPdf.Hyphenation $VERSION, NuxPdf.Fonts.Georgian $VERSION, NuxPdf.Fonts.Armenian $VERSION and NuxPdf.Fonts.Amharic $VERSION, built from commit $COMMIT by [run $RUN_ID]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN_ID) of the Release workflow. The release for $TAG holds the same files."
             echo
             echo '```'
             (cd packages && sha256sum -- *.nupkg *.snupkg)
@@ -261,7 +261,7 @@ jobs:
           bash tools/publish-plan.sh "$VERSION" $(cat tools/packages.txt) > "$RUNNER_TEMP/plan" 2> "$RUNNER_TEMP/plan-said" || status=$?
           cat "$RUNNER_TEMP/plan-said"
           if [ "$status" -eq 1 ]; then
-            echo "::error title=Already published::NuxPdf.Fonts $VERSION, NuxPdf $VERSION, NuxPdf.Signing $VERSION, NuxPdf.Hyphenation $VERSION and NuxPdf.Fonts.MoreLanguages $VERSION are all on nuget.org already. Nothing was pushed, and a version there is never replaced."
+            echo "::error title=Already published::NuxPdf.Fonts $VERSION, NuxPdf $VERSION, NuxPdf.Signing $VERSION, NuxPdf.Hyphenation $VERSION, NuxPdf.Fonts.Georgian $VERSION, NuxPdf.Fonts.Armenian $VERSION and NuxPdf.Fonts.Amharic $VERSION are all on nuget.org already. Nothing was pushed, and a version there is never replaced."
             exit 1
           elif [ "$status" -ne 0 ]; then
             echo "::error title=nuget.org could not be asked::$(tr '\n' ' ' < "$RUNNER_TEMP/plan-said") Nothing was pushed."
@@ -276,7 +276,9 @@ jobs:
                 NuxPdf) echo "main=$what" >> "$GITHUB_OUTPUT" ;;
                 NuxPdf.Signing) echo "signing=$what" >> "$GITHUB_OUTPUT" ;;
                 NuxPdf.Hyphenation) echo "hyphenation=$what" >> "$GITHUB_OUTPUT" ;;
-                NuxPdf.Fonts.MoreLanguages) echo "languages=$what" >> "$GITHUB_OUTPUT" ;;
+                NuxPdf.Fonts.Georgian) echo "georgian=$what" >> "$GITHUB_OUTPUT" ;;
+                NuxPdf.Fonts.Armenian) echo "armenian=$what" >> "$GITHUB_OUTPUT" ;;
+                NuxPdf.Fonts.Amharic) echo "amharic=$what" >> "$GITHUB_OUTPUT" ;;
               esac
               case "$what" in
                 there) echo "- $id $VERSION was on nuget.org already. It is left as it is." ;;
@@ -322,10 +324,24 @@ jobs:
         run: |
           dotnet nuget push "packages/NuxPdf.Hyphenation.$VERSION.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json
           echo "- **Pushed** NuxPdf.Hyphenation $VERSION, with its symbols." >> "$GITHUB_STEP_SUMMARY"
-      - name: Push NuxPdf.Fonts.MoreLanguages
-        if: steps.plan.outputs.languages == 'push'
+      - name: Push NuxPdf.Fonts.Georgian
+        if: steps.plan.outputs.georgian == 'push'
         env:
           NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
         run: |
-          dotnet nuget push "packages/NuxPdf.Fonts.MoreLanguages.$VERSION.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json
-          echo "- **Pushed** NuxPdf.Fonts.MoreLanguages $VERSION, with its symbols." >> "$GITHUB_STEP_SUMMARY"
+          dotnet nuget push "packages/NuxPdf.Fonts.Georgian.$VERSION.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json
+          echo "- **Pushed** NuxPdf.Fonts.Georgian $VERSION, with its symbols." >> "$GITHUB_STEP_SUMMARY"
+      - name: Push NuxPdf.Fonts.Armenian
+        if: steps.plan.outputs.armenian == 'push'
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: |
+          dotnet nuget push "packages/NuxPdf.Fonts.Armenian.$VERSION.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json
+          echo "- **Pushed** NuxPdf.Fonts.Armenian $VERSION, with its symbols." >> "$GITHUB_STEP_SUMMARY"
+      - name: Push NuxPdf.Fonts.Amharic
+        if: steps.plan.outputs.amharic == 'push'
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: |
+          dotnet nuget push "packages/NuxPdf.Fonts.Amharic.$VERSION.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json
+          echo "- **Pushed** NuxPdf.Fonts.Amharic $VERSION, with its symbols." >> "$GITHUB_STEP_SUMMARY"

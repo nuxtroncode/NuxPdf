@@ -455,4 +455,77 @@ public static partial class DamagedFileTests
         byte[] file = RawPdf.Build("/Root 1 0 R /Info 5 0 R", Catalog, Pages, Page, Content, "<</Title (About) /Parent 1 0 R>>");
         Equal("About", Sound(file).Info.Title);
     }
+
+    /// <summary>NUXPDF-322. A page with a list of pages in it is read as a page. Saved with that list, qpdf refuses the file.</summary>
+    [Theory, InlineData("[]"), InlineData("[3 0 R]"), InlineData("[11]"), InlineData("5"), InlineData("null")]
+    public static void APageKeepsNoListOfPages(string kids)
+    {
+        byte[] file = RawPdf.Build("/Root 1 0 R", Catalog, Pages, $"<</Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Contents 4 0 R /Kids {kids}>>", Content);
+        foreach (var doc in new[] { PdfDocument.Open(file), PdfDocument.Merge(PdfDocument.Open(file)) })
+        {
+            var page = Assert.Single(PdfDocument.Open(doc.ToArray(), Strict).Pages).Dictionary;
+            Assert.Equal("Page", page.GetName("Type"));
+            Assert.False(page.ContainsKey("Kids"));
+            Assert.True(page.ContainsKey("Contents"));
+        }
+    }
+
+    /// <summary>NUXPDF-322. A group of pages that says that it is a page opened as one empty page, and a save dropped the pages it lists.</summary>
+    [Theory, InlineData(false), InlineData(true)]
+    public static void AGroupThatSaysThatItIsAPageGivesItsPages(bool isTheRoot)
+    {
+        const string One = "<</Type /Page /MediaBox [0 0 200 300] /Contents 4 0 R>>", Group = "<</Type /Page /Count 2 /Kids [5 0 R 6 0 R]>>";
+        byte[] file = isTheRoot ? RawPdf.Build("/Root 1 0 R", Catalog, Group, "null", Content, One, One.Replace("300", "400"))
+            : RawPdf.Build("/Root 1 0 R", Catalog, Pages, Group, Content, One, One.Replace("300", "400"));
+        foreach (var options in new[] { new PdfOpenOptions(), Strict })
+        {
+            var doc = PdfDocument.Open(file, options);
+            Assert.Empty(doc.Warnings);
+            foreach (var one in new[] { doc, PdfDocument.Open(doc.ToArray(), Strict), PdfDocument.Merge(doc) }) Assert.Equal([300.0, 400.0], one.Pages.Select(page => page.Height));
+        }
+    }
+
+    /// <summary>A page that shows something stays a page. That the pages in its list are left out is said, and refused in strict mode.</summary>
+    [Theory, InlineData("/Contents 4 0 R"), InlineData("/Annots []")]
+    public static void APageWithAListOfOtherPagesSaysThatTheyAreLeftOut(string shows)
+    {
+        const string One = "<</Type /Page /MediaBox [0 0 200 400]>>";
+        byte[] file = RawPdf.Build("/Root 1 0 R", Catalog, Pages, $"<</Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] {shows} /Kids [5 0 R 6 0 R]>>", Content, One, One);
+        var doc = PdfDocument.Open(file);
+        Assert.Equal(300, Assert.Single(doc.Pages).Height);
+        var warning = Assert.Single(doc.Warnings);
+        Assert.Equal(PdfWarningKind.PageTreeNodeSkipped, warning.Kind);
+        Assert.Contains("is object 3, which says that it is a page (/Type) and has a list of other pages (/Kids) as well.", warning.Message);
+        Assert.Throws<PdfFormatException>(() => PdfDocument.Open(file, Strict));
+        Assert.Single(PdfDocument.Open(doc.ToArray(), Strict).Pages);
+    }
+
+    /// <summary>A blank page with a stray list of pages, or of a group, that say that they belong to another node: it stays a page, and they are as they were.</summary>
+    [Theory, InlineData(false), InlineData(true)]
+    public static void ABlankPageWithAListOfPagesOfAnotherGroupStaysAPage(bool ofAGroup)
+    {
+        const string Blank = "<</Type /Page /MediaBox [0 0 100 100] /Rotate 90 /Parent 2 0 R /Kids [4 0 R 5 0 R]>>", One = "<</Type /Page /Parent 2 0 R>>";
+        byte[] file = RawPdf.Build("/Root 1 0 R", Catalog, "<</Type /Pages /MediaBox [0 0 612 792] /Kids [3 0 R 4 0 R 5 0 R] /Count 3>>", Blank,
+            ofAGroup ? "<</Type /Pages /Parent 2 0 R /Kids [6 0 R] /Count 1>>" : One, One, One.Replace("2 0 R", "4 0 R"));
+        var doc = PdfDocument.Open(file);
+        Assert.Equal("100 90, 612 0, 612 0", string.Join(", ", doc.Pages.Select(page => $"{page.Dictionary.GetArray("MediaBox")!.Number(2)} {page.Rotation}")));
+        Assert.Equal(PdfWarningKind.PageTreeNodeSkipped, Assert.Single(doc.Warnings).Kind);
+        Assert.Equal(3, PdfDocument.Open(doc.ToArray(), Strict).Pages.Count);
+    }
+
+    [Fact]
+    public static void AnEntryThatIsNullIsNothingThatAPageShows()
+    {
+        const string One = "<</Type /Page /Parent 3 0 R /MediaBox [0 0 200 300]>>";
+        Assert.Equal(2, PdfDocument.Open(RawPdf.Build("/Root 1 0 R", Catalog, Pages, "<</Type /Page /Parent 2 0 R /Contents null /Annots null /Kids [4 0 R 5 0 R]>>", One, One), Strict).Pages.Count);
+    }
+
+    [Theory, InlineData(""), InlineData("/Type /Cata ")]
+    public static void TheSavedCatalogSaysThatItIsOne(string type)
+    {
+        byte[] file = RawPdf.Build("/Root 1 0 R", $"<<{type}/Pages 2 0 R /Lang (en)>>", Pages, "<</Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Contents 4 0 R>>", Content);
+        var catalog = PdfDocument.Open(PdfDocument.Open(file).ToArray(), Strict).Catalog;
+        Assert.Equal("Catalog", catalog.GetName("Type"));
+        Assert.True(catalog.ContainsKey("Lang"));
+    }
 }

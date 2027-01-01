@@ -1306,6 +1306,11 @@ public sealed partial class PdfDocument
         private void Enter(PdfObject container, int entries)
         {
             if (_depth++ == 0) _outermost = container;
+            if (_depth > IO.StackLeft.NotAskedUpTo)
+            {
+                try { IO.StackLeft.IsEnough(); }
+                catch (PdfFormatException tooLittle) { (_first ?? this)._noStack = tooLittle; NotFilled(); throw; }
+            }
             if (_depth < PdfObject.MaxNesting || entries == 0) return;
             NotFilled();
             throw (_first ?? this)._tooDeep = HoldsItself.Refusal(_outermost!, $"so {ThePageThatLeadsTo(_outermost!)} cannot be {(_stays is null ? "imported" : "drawn on another")}");
@@ -1413,7 +1418,10 @@ public sealed partial class PdfDocument
         /// Whether an exception is a refusal: the one that <see cref="Enter"/> threw, or that of a source in strict mode.
         /// Both are about what the source holds. Any other, a defect of the library for one, is not caught here.
         /// </summary>
-        private bool IsRefusal(Exception exception) => ReferenceEquals(exception, (_first ?? this)._tooDeep) || exception is PdfFormatException { IsRefusal: true };
+        private bool IsRefusal(Exception exception) => ReferenceEquals(exception, (_first ?? this)._tooDeep) || exception is PdfFormatException { IsRefusal: true } && !ReferenceEquals(exception, (_first ?? this)._noStack);
+
+        // The last refusal because the thread has too little stack. It says nothing of the source, so nothing is left out for it: the call is refused.
+        private PdfFormatException? _noStack;
 
         /// <summary>Copies a value into a dictionary that was made here, as <see cref="CopyInto"/> does. One that is refused is left out, unless it is needed.</summary>
         private bool Put(PdfDictionary into, string key, PdfDictionary holder, PdfObject value, int levels = 1, bool needed = false)

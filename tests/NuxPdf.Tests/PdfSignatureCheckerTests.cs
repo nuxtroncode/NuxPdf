@@ -324,6 +324,26 @@ public static class PdfSignatureCheckerTests
         if (packed) Other(RawPdf.Stream("/Type /Metadata /Subtype /XML /Filter /FlateDecode", Encoding.ASCII.GetBytes("no packed data")), "data that cannot be unpacked");
     }
 
+    /// <summary>NUXPDF-327. Signing a protected file writes the objects on the way to the catalog again, and they are only references. What they lead to has to be the same catalog.</summary>
+    [Fact]
+    public static void ReferencesOnTheWayToTheCatalogCanBeWrittenAgain()
+    {
+        const string Way = "/Root 40 0 R /Info 13 0 R";
+        byte[] unsigned = RawPdf.Build(Way, [.. Contract(), .. Enumerable.Repeat("null", 39 - Contract().Length), "41 0 R", "42 0 R", "1 0 R"]);
+        byte[] file = new PdfSigner(Anna) { FieldName = "anna" }.Sign(unsigned);
+        string catalog = CatalogOf(file);
+        (int, string)[] way = [(40, "41 0 R"), (41, "42 0 R"), (42, "1 0 R")];
+        Good(file, "as it was signed");
+        Good(Saved(file, [.. way, (Catalog, catalog)], trailer: Way), "written again");
+        Good(new PdfSigner(Ben) { FieldName = "ben" }.Sign(Saved(file, [.. way, (Catalog, catalog)], trailer: Way)), "and signed");
+
+        Bad(Saved(file, [way[0], way[1], (42, "50 0 R"), (50, catalog)], trailer: Way), "a copy of the catalog", "another catalog");
+        Bad(Saved(file, [.. way, (Catalog, "50 0 R"), (50, catalog)], trailer: Way), "the catalog leads to a copy", "another catalog");
+        Bad(Saved(file, [.. way, (Catalog, catalog[..^2] + " /OpenAction [3 0 R /Fit]>>")], trailer: Way), "an entry was added", "/OpenAction");
+        Bad(Saved(file, [(3, "50 0 R"), (50, "51 0 R"), (51, PageBody)], trailer: Way), "a page behind references");
+        Bad(Saved(file, [.. way, (50, PageBody)], trailer: Way), "a page that nothing leads to", "nothing in the document leads to it");
+    }
+
     [Fact]
     public static void AGrownTableAndAPageWithoutItsNameAreRefused()
     {

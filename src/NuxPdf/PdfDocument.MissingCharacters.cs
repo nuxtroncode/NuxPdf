@@ -77,11 +77,12 @@ public sealed partial class PdfDocument
         if (notJoined > 1) ListScripts(page, face, text);
     }
 
-    /// <summary>A script whose letters none of the built-in fonts has, and the fonts of the package NuxPdf.Fonts.MoreLanguages have all of (NUXPDF-286).</summary>
-    /// <param name="Name">What its letters are called, and the family of the package.</param>
+    /// <summary>A script whose letters none of the built-in fonts has, and the font in a package beside NuxPdf has all of (NUXPDF-286, NUXPDF-325).</summary>
+    /// <param name="Name">What its letters are called.</param>
+    /// <param name="Language">What the package, NuxPdf.Fonts.Georgian, and the property it adds, PdfFontFamily.Georgian, are called after.</param>
     /// <param name="Letter">Its first letter: a font without it does not have the script.</param>
     /// <param name="At">Its characters, each stretch with its last one.</param>
-    private sealed record ScriptOfThePackage(string Name, int Letter, params (int First, int Last)[] At)
+    private sealed record ScriptOfAPackage(string Name, string Language, int Letter, params (int First, int Last)[] At)
     {
         public bool Has(int codePoint)
         {
@@ -90,11 +91,11 @@ public sealed partial class PdfDocument
         }
     }
 
-    private static readonly ScriptOfThePackage[] ScriptsOfThePackage =
+    private static readonly ScriptOfAPackage[] ScriptsOfPackages =
     [
-        new("Georgian", 0x10D0, (0x10A0, 0x10FF), (0x1C90, 0x1CBF), (0x2D00, 0x2D2F)),
-        new("Armenian", 0x561, (0x530, 0x58F), (0xFB13, 0xFB17)),
-        new("Ethiopic", 0x1200, (0x1200, 0x139F), (0x2D80, 0x2DDF), (0xAB00, 0xAB2F), (0x1E7E0, 0x1E7FF)),
+        new("Georgian", "Georgian", 0x10D0, (0x10A0, 0x10FF), (0x1C90, 0x1CBF), (0x2D00, 0x2D2F)),
+        new("Armenian", "Armenian", 0x561, (0x530, 0x58F), (0xFB13, 0xFB17)),
+        new("Ethiopic", "Amharic", 0x1200, (0x1200, 0x139F), (0x2D80, 0x2DDF), (0xAB00, 0xAB2F), (0x1E7E0, 0x1E7FF)),
     ];
 
     // One bit for each of them that was listed.
@@ -107,7 +108,7 @@ public sealed partial class PdfDocument
         if (letter < 0)
         {
             page.LacksCharacterOf ??= face.Name;
-            if (IsOfScriptOfThePackage(page, font, text, codePoint)) return;
+            if (IsOfScriptOfAPackage(page, font, text, codePoint)) return;
         }
         var listed = _missingCharacters ??= new();
         if (listed.Count > MostMissingCharacters || !listed.Add((face is Fonts.StandardFontFace, face.Name, codePoint))) return;
@@ -120,15 +121,15 @@ public sealed partial class PdfDocument
     }
 
     /// <summary>
-    /// Whether a missing character is of a script that the package has fonts for and this font and its others have no letters of. The script is then listed, once
+    /// Whether a missing character is of a script that a package has a font for and this font and its others have no letters of. The script is then listed, once
     /// for the document: a warning for each letter would say thirty times what one line of the program puts right. A font with the script that lacks one
     /// character of it is another matter, and the character is listed as any other.
     /// </summary>
-    private bool IsOfScriptOfThePackage(PdfPage page, PdfFont font, string text, int codePoint)
+    private bool IsOfScriptOfAPackage(PdfPage page, PdfFont font, string text, int codePoint)
     {
         int at = 0;
-        while (!ScriptsOfThePackage[at].Has(codePoint)) if (++at == ScriptsOfThePackage.Length) return false;
-        var (name, first, _) = ScriptsOfThePackage[at];
+        while (!ScriptsOfPackages[at].Has(codePoint)) if (++at == ScriptsOfPackages.Length) return false;
+        var (name, language, first, _) = ScriptsOfPackages[at];
         var others = font.FallbackFaces() ?? [];
         if (font.Face.Missing(first) < 0 || Array.Exists(others, other => other.Missing(first) < 0)) return false;
         if ((_packageScriptsListed & 1 << at) != 0) return true;
@@ -142,10 +143,10 @@ public sealed partial class PdfDocument
         };
         // Not of the sign of a currency after an amount.
         string letters = System.Text.Rune.IsLetter(new(codePoint)) ? "letters" : "characters";
-        string message = $"The font {font.Face.Name} has no {name} {letters}{(name == "Ethiopic" ? ", which Amharic is written in" : "")}{nor}. The text that begins \"{Beginning(text)}\" {(number > 0 ? Say($"on page {number}") : "on a page that is not in the document")} has them, and each is drawn as "
+        string message = $"The font {font.Face.Name} has no {name} {letters}{(name != language ? $", which {language} is written in" : "")}{nor}. The text that begins \"{Beginning(text)}\" {(number > 0 ? Say($"on page {number}") : "on a page that is not in the document")} has them, and each is drawn as "
             + (font.Face is Fonts.StandardFontFace ? "'?'. " : "the font's box for a missing character, and a reader of the file gets no text for it. ")
-            + $"Add the package NuxPdf.Fonts.MoreLanguages, and put its fonts behind yours: doc.Font = {nameof(PdfFontFamily)}.{nameof(PdfFontFamily.Arimo)}.{nameof(PdfFontFamily.WithFallback)}(LanguageFonts.All), "
-            + $"or {nameof(PdfFont)}.{nameof(PdfFont.WithFallback)}(LanguageFonts.{name}.Regular) for text that is drawn. Another font that has the {letters} does as well. "
+            + $"Add the package NuxPdf.Fonts.{language}, and put its font behind yours, after any that is there: doc.Font = {nameof(PdfFontFamily)}.{nameof(PdfFontFamily.Arimo)}.{nameof(PdfFontFamily.WithFallback)}({nameof(PdfFontFamily)}.{language}), "
+            + $"or {nameof(PdfFont)}.{nameof(PdfFont.WithFallback)}({nameof(PdfFontFamily)}.{language}.Regular) for text that is drawn. VB, F# and C# before version 14 write {language}FontFamily.get_{language}() for {nameof(PdfFontFamily)}.{language}. Another font that has the {letters} does as well. "
             + "This is said once for each script, however many texts are in it.";
         _log.Note(PdfWarningKind.MissingCharacter, message);
         _textWarningListed?.Invoke(PdfWarningKind.MissingCharacter, message);

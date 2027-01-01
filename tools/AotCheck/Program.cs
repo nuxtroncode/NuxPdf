@@ -1,4 +1,4 @@
-// Shows that NuxPdf, NuxPdf.Signing, NuxPdf.Hyphenation and NuxPdf.Fonts.MoreLanguages work in a program that was compiled with Native AOT: makes a PDF with each of the parts that
+// Shows that NuxPdf, NuxPdf.Signing, NuxPdf.Hyphenation and the packages with the fonts of a language work in a program that was compiled with Native AOT: makes a PDF with each of the parts that
 // could need more of .NET than such a program has, and saves them for qpdf to check.
 //   dotnet publish tools/AotCheck -c Release -o <folder>
 //   <folder>/AotCheck tests/assets <folder for the PDFs>
@@ -42,8 +42,8 @@ var archive = doc.Render();
 archive.AttachFile("data.xml", "<a/>"u8.ToArray(), "text/xml", PdfAttachmentRelationship.Data, "The data", DateTimeOffset.UtcNow);
 Save("document", archive.ToArray());
 
-// Georgian, Armenian and Amharic, with the fonts of NuxPdf.Fonts.MoreLanguages.
-var languages = new Document { Title = "Languages", Language = "en-GB", Font = PdfFontFamily.Arimo.WithFallback(LanguageFonts.All), PdfA = PdfALevel.A2u };
+// Georgian, Armenian and Amharic, with the font of a package for each.
+var languages = new Document { Title = "Languages", Language = "en-GB", Font = PdfFontFamily.Arimo.WithFallback(PdfFontFamily.Georgian, PdfFontFamily.Armenian, PdfFontFamily.Amharic), PdfA = PdfALevel.A2u };
 languages.AddSection().AddParagraph("ინვოისი, Հաշիվ, ").AddBold("ደረሰኝ");
 Save("languages", languages.ToArray());
 Require(languages.Warnings.Count == 0, "a font for each language");

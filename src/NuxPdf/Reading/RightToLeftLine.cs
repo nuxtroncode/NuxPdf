@@ -132,11 +132,13 @@ internal static class RightToLeftLine
         // The tags know which part comes first. No one text may do it: in a row of a table each cell is a text of its own, and so are the sign of a list and what stands behind it.
         if (direction is not null) return read;
         bool differs = least.Item1 > 0 || least.Item2 > 0;
-        if ((differs || Odd(read, quotes: true) > 0) && ByTags(units, likely, isRight, work) is { } byTags)
+        // Quotation marks at both ends of a line can go in pairs and still be those of other words: "one "two three" four" for one "two" "three" four.
+        bool torn = !HaveSameWords(read, units);
+        if ((differs || torn || Odd(read, quotes: true) > 0) && ByTags(units, likely, isRight, work) is { } byTags)
         {
             if (least.Item1 > 0 || differs && Odd(byTags) < Odd(read)) return byTags;
             // Quotation marks say less than the marks at the end of a sentence do: each word has to be one that stands on the page.
-            if (Odd(byTags, quotes: true) < Odd(read, quotes: true) && HaveSameWords(byTags, units)) return byTags;
+            if (Odd(byTags, quotes: true) - (torn ? 1 : 0) < Odd(read, quotes: true) && HaveSameWords(byTags, units)) return byTags;
         }
         return read;
     }

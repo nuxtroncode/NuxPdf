@@ -99,18 +99,20 @@ plan "both packages are there" 1 "there NuxPdf.Fonts
 there NuxPdf" 1.2.3 NuxPdf.Fonts NuxPdf
 says "Version 1.2.3 is on nuget.org in full. There is nothing to publish"
 
-# Three packages, and then all five, in the order the publish workflow gives them.
+# Three packages, and then all seven, in the order the publish workflow gives them.
 nuget; has nuxpdf.fonts '"1.2.3"'; has nuxpdf '"1.2.3"'; none nuxpdf.signing
 plan "two of three are there and the third has never been published" 0 "there NuxPdf.Fonts
 there NuxPdf
 push NuxPdf.Signing" 1.2.3 NuxPdf.Fonts NuxPdf NuxPdf.Signing
 
-nuget; has nuxpdf.fonts '"1.2.3"'; has nuxpdf '"1.2.3"'; has nuxpdf.signing '"1.2.3"'; has nuxpdf.hyphenation '"1.2.3"'; none nuxpdf.fonts.morelanguages
-plan "the fifth has never been published" 0 "there NuxPdf.Fonts
+nuget; has nuxpdf.fonts '"1.2.3"'; has nuxpdf '"1.2.3"'; has nuxpdf.signing '"1.2.3"'; has nuxpdf.hyphenation '"1.2.3"'; has nuxpdf.fonts.georgian '"1.2.3"'; none nuxpdf.fonts.armenian; none nuxpdf.fonts.amharic
+plan "the last two have never been published" 0 "there NuxPdf.Fonts
 there NuxPdf
 there NuxPdf.Signing
 there NuxPdf.Hyphenation
-push NuxPdf.Fonts.MoreLanguages" 1.2.3 $(cat "$here/packages.txt")
+there NuxPdf.Fonts.Georgian
+push NuxPdf.Fonts.Armenian
+push NuxPdf.Fonts.Amharic" 1.2.3 $(cat "$here/packages.txt")
 
 # The publish workflow has a step for each package. Its names and their order are those of the list.
 cases=$((cases + 1))

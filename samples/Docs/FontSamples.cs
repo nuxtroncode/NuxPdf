@@ -23,12 +23,12 @@ public static class FontSamples
         #endregion
     }
 
-    public static void FontsForMoreLanguages()
+    public static void FontsOfThreeLanguages()
     {
-        #region Sample: FontsForMoreLanguages
+        #region Sample: FontsOfThreeLanguages
         var doc = new Document { Title = "Invoices", Language = "en-GB" };
-        // From the package NuxPdf.Fonts.MoreLanguages, behind the font of the document.
-        doc.Font = PdfFontFamily.Arimo.WithFallback(LanguageFonts.All);
+        // Each is from the package of its name, NuxPdf.Fonts.Georgian and so on, and they stand behind the font of the document.
+        doc.Font = PdfFontFamily.Arimo.WithFallback(PdfFontFamily.Georgian, PdfFontFamily.Armenian, PdfFontFamily.Amharic);
 
         doc.PageSetup.Size = new PageSize(595, 421);    // half an A4 sheet
         var section = doc.AddSection();

@@ -7,9 +7,9 @@ public static class NamesInLanguagesSamples
     {
         #region Sample: NamesFromManyCountries
         // Make the family once, when the program starts, and keep it. The fonts are asked in this order.
-        // LanguageFonts is from the package NuxPdf.Fonts.MoreLanguages, and the file from the list above.
+        // PdfFontFamily.Georgian is from the package NuxPdf.Fonts.Georgian, and the file from the list above.
         var japanese = PdfFontFamily.FromFiles("noto/NotoSansJP[wght].ttf");
-        var font = PdfFontFamily.Arimo.WithFallback([.. LanguageFonts.All, japanese]);
+        var font = PdfFontFamily.Arimo.WithFallback(PdfFontFamily.Georgian, japanese);
 
         var doc = new Document { Title = "Guests", Language = "en-GB", Font = font };
         var table = doc.AddSection().AddTable();

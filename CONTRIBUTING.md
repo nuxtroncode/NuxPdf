@@ -36,7 +36,8 @@ output are named where the checking is described.
       Layout                  flow-document model, layout engine, RTF writer
     src/NuxPdf.Signing    signs files; a package of its own, with Microsoft's package for the signature itself
     src/NuxPdf.Hyphenation  hyphenation patterns of others, with their notices; a package of its own
-    src/NuxPdf.Fonts.MoreLanguages  fonts for Georgian, Armenian and Amharic, with their licences; a package of its own
+    src/NuxPdf.Fonts.Georgian  the fonts for Georgian, with their licence; a package of its own, as are .Armenian and .Amharic
+    src/FontPackage.*         what those packages have in common: the code that reads the files, and the settings of the build
     tests/NuxPdf.Tests    xUnit tests, of all
     tests/readers             the programs that read codes back and check signatures for the tests
     docs/guide                one page for each task; the website shows these pages
@@ -75,7 +76,7 @@ names and the same behaviour. Which SDK you have decides what those commands do:
 `dotnet test -p:TestFramework=net11.0` tests the build for .NET 11, and the same property on `dotnet build` and
 `dotnet run --project samples/Demo` takes it there (`Directory.Build.props`). The two lie beside each other, in a folder each under `tests/NuxPdf.Tests/bin/Release`.
 
-`NuxPdf` has no dependencies outside this repository; keep it that way. `NuxPdf.Signing` has one, `System.Security.Cryptography.Pkcs` from Microsoft, and `NuxPdf.Hyphenation` and `NuxPdf.Fonts.MoreLanguages` have none. Tests use xUnit. If generated PDFs change, also check them
+`NuxPdf` has no dependencies outside this repository; keep it that way. `NuxPdf.Signing` has one, `System.Security.Cryptography.Pkcs` from Microsoft, and `NuxPdf.Hyphenation` and the packages with the fonts of one language have none. Tests use xUnit. If generated PDFs change, also check them
 with an independent tool such as `qpdf --check` and by opening them in a viewer.
 
 CI divides the tests over several jobs; you do not have to. A new test class needs nothing for that. Only one that reads
@@ -97,6 +98,14 @@ can first and are reported as skipped; all other tests run. On GitHub Actions th
 that CI cannot stop checking them unnoticed. A test that expects exact compressed bytes calls
 `PinnedCompression.Require()` before what depends on them
 (`tests/NuxPdf.Tests/PinnedCompression.cs`). With Microsoft's build nothing is skipped for this.
+
+## A package with the fonts of a language
+
+Each has one property, such as `PdfFontFamily.Georgian`, and needs nothing beside NuxPdf. Another one is a folder like `src/NuxPdf.Fonts.Georgian`: the font
+files, their licence, a readme, the class with the property, and a project with the description and the tags. `src/FontPackage.targets` does the rest. The class
+is named after the language, `GeorgianFontFamily`, so that no two packages have one of the same name. Then the package is added to `NuxPdf.slnx`,
+`tools/packages.txt`, `tools/PackageCheck/Program.cs`, `publish.yml`, `tools/test-installed-languages.sh`, `tools/AotCheck`, `FontPackagesTests`, `PublicApiTests` and
+THIRD-PARTY-NOTICES.md. A warning that names it is in `src/NuxPdf/PdfDocument.MissingCharacters.cs`.
 
 ## Guide pages and samples
 

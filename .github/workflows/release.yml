@@ -179,7 +179,7 @@ jobs:
       - name: Write the release notes
         # What was built, and the commits since the release before this one.
         run: |
-          echo "NuxPdf $VERSION, NuxPdf.Signing $VERSION, NuxPdf.Hyphenation $VERSION, NuxPdf.Fonts.MoreLanguages $VERSION and NuxPdf.Fonts $VERSION, built from commit $COMMIT by [this workflow run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)." > "$RUNNER_TEMP/notes.md"
+          echo "NuxPdf $VERSION, NuxPdf.Signing $VERSION, NuxPdf.Hyphenation $VERSION, NuxPdf.Fonts.Georgian $VERSION, NuxPdf.Fonts.Armenian $VERSION, NuxPdf.Fonts.Amharic $VERSION and NuxPdf.Fonts $VERSION, built from commit $COMMIT by [this workflow run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)." > "$RUNNER_TEMP/notes.md"
           echo >> "$RUNNER_TEMP/notes.md"
           tools/release-notes.sh "$TAG" >> "$RUNNER_TEMP/notes.md"
           cat "$RUNNER_TEMP/notes.md"

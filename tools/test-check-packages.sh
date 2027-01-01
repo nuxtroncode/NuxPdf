@@ -86,7 +86,8 @@ core="NuxPdf.$version.nupkg"
 fonts="NuxPdf.Fonts.$version.nupkg"
 signing="NuxPdf.Signing.$version.nupkg"
 hyphenation="NuxPdf.Hyphenation.$version.nupkg"
-languages="NuxPdf.Fonts.MoreLanguages.$version.nupkg"
+georgian="NuxPdf.Fonts.Georgian.$version.nupkg"
+languages=(Georgian Armenian Amharic) # the packages with the fonts of one language
 frameworks=(net10.0 net11.0) # the builds NuxPdf holds; the others hold the first
 all=(--version "$version" --commit "$commit" --repository "$repository")
 : > "$work/empty"
@@ -129,9 +130,11 @@ broken=$(copy)
 rm "${broken:?}/$hyphenation"
 refused "a folder without the package of patterns" "expected one NuxPdf.Hyphenation package" "$broken"
 
-broken=$(copy)
-rm "${broken:?}/$languages"
-refused "a folder without the package of more fonts" "expected one NuxPdf.Fonts.MoreLanguages package" "$broken"
+for language in "${languages[@]}"; do
+  broken=$(copy)
+  rm "${broken:?}/NuxPdf.Fonts.$language.$version.nupkg"
+  refused "a folder without the package with the font for $language" "expected one NuxPdf.Fonts.$language package" "$broken"
+done
 
 broken=$(copy)
 cp "$broken/NuxPdf.Fonts.$version.snupkg" "$broken/NuxPdf.Fonts.9.9.9.snupkg"
@@ -339,22 +342,24 @@ broken=$(copy)
 edit "$broken" "$hyphenation" NuxPdf.Hyphenation 's|<license type="file">[^<]*</license>|<license type="expression">MIT</license>|'
 refused "the package of patterns under MIT alone" "the NuxPdf.Hyphenation package must give its licences as the file LICENSE" "$broken"
 
-# The package of more fonts: a licence text for each family, and the same text in its assembly.
+# A package with the fonts of one language: the licence text of its family and of no other, and the same text in its assembly.
 broken=$(copy)
-change "$broken/$languages" remove licenses/OFL-NotoSansGeorgian.txt
-refused "the package of more fonts without a licence of a font" "$languages has no licenses/OFL-NotoSansGeorgian.txt" "$broken" --version "$version"
+change "$broken/$georgian" remove licenses/OFL-NotoSansGeorgian.txt
+refused "a font package without the licence of its font" "$georgian has no licenses/OFL-NotoSansGeorgian.txt" "$broken" --version "$version"
 broken=$(copy)
-change "$broken/$languages" add licenses/OFL-NotoSansHebrew.txt "$work/evil"
-refused "a licence of a font that the package does not have" "$languages holds 'licenses/OFL-NotoSansHebrew.txt', which does not belong" "$broken" --version "$version"
+change "$broken/$georgian" add licenses/OFL-NotoSansArmenian.txt "$work/evil"
+refused "a font package with the licence of another one" "$georgian holds 'licenses/OFL-NotoSansArmenian.txt', which does not belong" "$broken" --version "$version"
 broken=$(copy)
-change "$broken/$languages" replace licenses/OFL-NotoSansGeorgian.txt "$work/evil"
-refused "the package of more fonts with another licence than in its assembly" "NuxPdf.Fonts.MoreLanguages.dll does not hold licenses/OFL-NotoSansGeorgian.txt" "$broken" --version "$version"
+change "$broken/$georgian" replace licenses/OFL-NotoSansGeorgian.txt "$work/evil"
+refused "a font package with another licence than in its assembly" "NuxPdf.Fonts.Georgian.dll does not hold licenses/OFL-NotoSansGeorgian.txt" "$broken" --version "$version"
 broken=$(copy)
-change "$broken/$languages" replace LICENSE "$work/evil"
-refused "the package of more fonts with another licence of the code" "LICENSE in $languages is not the one in $core" "$broken" --version "$version"
-broken=$(copy)
-edit "$broken" "$languages" NuxPdf.Fonts.MoreLanguages 's|<license type="expression">[^<]*</license>|<license type="expression">MIT</license>|'
-refused "the package of more fonts under MIT alone" "the NuxPdf.Fonts.MoreLanguages package must be licensed 'OFL-1.1 AND MIT'" "$broken"
+change "$broken/$georgian" replace LICENSE "$work/evil"
+refused "a font package with another licence of the code" "LICENSE in $georgian is not the one in $core" "$broken" --version "$version"
+for language in "${languages[@]}"; do
+  broken=$(copy)
+  edit "$broken" "NuxPdf.Fonts.$language.$version.nupkg" "NuxPdf.Fonts.$language" 's|<license type="expression">[^<]*</license>|<license type="expression">MIT</license>|'
+  refused "the font package for $language under MIT alone" "the NuxPdf.Fonts.$language package must be licensed 'OFL-1.1 AND MIT'" "$broken"
+done
 
 # Who made the packages, and whose they are.
 for id in "${ids[@]}"; do
@@ -434,8 +439,7 @@ refused "a page with the text of another page" "docs/guide/tables.md in $core is
 copy_of_repository() {
   rm -rf "${work:?}/repository"
   mkdir -p "$work/repository/docs" "$work/repository/src/NuxPdf/bin/Release" "$work/repository/src/NuxPdf.Fonts/bin/Release" "$work/repository/src/NuxPdf.Fonts/fonts" \
-    "$work/repository/src/NuxPdf.Signing/bin/Release" "$work/repository/src/NuxPdf.Hyphenation/bin/Release" "$work/repository/src/NuxPdf.Hyphenation/patterns" \
-    "$work/repository/src/NuxPdf.Fonts.MoreLanguages/bin/Release" "$work/repository/src/NuxPdf.Fonts.MoreLanguages/fonts"
+    "$work/repository/src/NuxPdf.Signing/bin/Release" "$work/repository/src/NuxPdf.Hyphenation/bin/Release" "$work/repository/src/NuxPdf.Hyphenation/patterns"
   cp "$repository/README.md" "$repository/THIRD-PARTY-NOTICES.md" "$repository/LICENSE" "$work/repository/"
   cp "$repository/src/nux-pdf-icon-128.png" "$work/repository/src/"
   cp -r "$repository/docs/guide" "$repository/docs/package" "$work/repository/docs/"
@@ -448,9 +452,12 @@ copy_of_repository() {
   cp -r "$repository/src/NuxPdf.Hyphenation/bin/Release/net10.0" "$work/repository/src/NuxPdf.Hyphenation/bin/Release/"
   cp -r "$repository/src/NuxPdf.Hyphenation/patterns/licenses" "$work/repository/src/NuxPdf.Hyphenation/patterns/"
   cp "$repository/src/NuxPdf.Hyphenation/README.md" "$repository/src/NuxPdf.Hyphenation/LICENSE" "$work/repository/src/NuxPdf.Hyphenation/"
-  cp -r "$repository/src/NuxPdf.Fonts.MoreLanguages/bin/Release/net10.0" "$work/repository/src/NuxPdf.Fonts.MoreLanguages/bin/Release/"
-  cp -r "$repository/src/NuxPdf.Fonts.MoreLanguages/fonts/licenses" "$work/repository/src/NuxPdf.Fonts.MoreLanguages/fonts/"
-  cp "$repository/src/NuxPdf.Fonts.MoreLanguages/README.md" "$work/repository/src/NuxPdf.Fonts.MoreLanguages/"
+  for language in "${languages[@]}"; do
+    mkdir -p "$work/repository/src/NuxPdf.Fonts.$language/bin/Release" "$work/repository/src/NuxPdf.Fonts.$language/fonts"
+    cp -r "$repository/src/NuxPdf.Fonts.$language/bin/Release/net10.0" "$work/repository/src/NuxPdf.Fonts.$language/bin/Release/"
+    cp -r "$repository/src/NuxPdf.Fonts.$language/fonts/licenses" "$work/repository/src/NuxPdf.Fonts.$language/fonts/"
+    cp "$repository/src/NuxPdf.Fonts.$language/README.md" "$work/repository/src/NuxPdf.Fonts.$language/"
+  done
   echo "$work/repository"
 }
 elsewhere=$(copy_of_repository)
@@ -483,8 +490,8 @@ for entry in "$core lib/net10.0/NuxPdf.dll" "$core lib/net11.0/NuxPdf.dll" "$cor
   "$signing lib/net10.0/NuxPdf.Signing.dll" "$signing lib/net10.0/NuxPdf.Signing.xml" "$signing README.md" "NuxPdf.Signing.$version.snupkg lib/net10.0/NuxPdf.Signing.pdb" \
   "$hyphenation lib/net10.0/NuxPdf.Hyphenation.dll" "$hyphenation lib/net10.0/NuxPdf.Hyphenation.xml" "$hyphenation README.md" "$hyphenation LICENSE" "$hyphenation licenses/hyph-de-1996.txt" \
   "NuxPdf.Hyphenation.$version.snupkg lib/net10.0/NuxPdf.Hyphenation.pdb" \
-  "$languages lib/net10.0/NuxPdf.Fonts.MoreLanguages.dll" "$languages lib/net10.0/NuxPdf.Fonts.MoreLanguages.xml" "$languages README.md" "$languages LICENSE" "$languages licenses/OFL-NotoSansArmenian.txt" \
-  "NuxPdf.Fonts.MoreLanguages.$version.snupkg lib/net10.0/NuxPdf.Fonts.MoreLanguages.pdb"; do
+  "$georgian lib/net10.0/NuxPdf.Fonts.Georgian.dll" "$georgian lib/net10.0/NuxPdf.Fonts.Georgian.xml" "$georgian README.md" "$georgian LICENSE" "$georgian licenses/OFL-NotoSansGeorgian.txt" \
+  "NuxPdf.Fonts.Georgian.$version.snupkg lib/net10.0/NuxPdf.Fonts.Georgian.pdb"; do
   file=${entry%% *}
   name=${entry#* }
   broken=$(copy)
@@ -756,21 +763,30 @@ broken=$(copy)
 edit "$broken" "$hyphenation" NuxPdf.Hyphenation 's|<version>[^<]*</version>|<version>9.9.9</version>|'
 refused "NuxPdf.Hyphenation in another version" "the packages have different versions" "$broken"
 
-# NuxPdf.Fonts.MoreLanguages too, and NuxPdf does not ask for it.
-for given in "$version" "[9.9.9]"; do
+# The packages with the fonts of one language too, and NuxPdf does not ask for them.
+for language in "${languages[@]}"; do
+  file="NuxPdf.Fonts.$language.$version.nupkg"
+  for given in "$version" "[9.9.9]"; do
+    broken=$(copy)
+    edit "$broken" "$file" "NuxPdf.Fonts.$language" "s|<dependency id=\"NuxPdf\" version=\"[^\"]*\"|<dependency id=\"NuxPdf\" version=\"$given\"|"
+    refused "NuxPdf.Fonts.$language asking for NuxPdf $given" "must depend on exactly NuxPdf $version" "$broken" --version "$version"
+  done
   broken=$(copy)
-  edit "$broken" "$languages" NuxPdf.Fonts.MoreLanguages "s|<dependency id=\"NuxPdf\" version=\"[^\"]*\"|<dependency id=\"NuxPdf\" version=\"$given\"|"
-  refused "NuxPdf.Fonts.MoreLanguages asking for NuxPdf $given" "must depend on exactly NuxPdf $version" "$broken" --version "$version"
+  edit "$broken" "$file" "NuxPdf.Fonts.$language" 's|<dependency id="NuxPdf"|<dependency id="Other" version="1.0.0" exclude="Build,Analyzers" />&|'
+  refused "NuxPdf.Fonts.$language with a second dependency" "must have exactly one dependency, NuxPdf, found 2" "$broken" --version "$version"
+  broken=$(copy)
+  edit "$broken" "$core" NuxPdf "s|<dependency id=\"NuxPdf.Fonts\" version=\"[^\"]*\"|<dependency id=\"NuxPdf.Fonts.$language\" version=\"[$version]\"|"
+  refused "NuxPdf itself depending on NuxPdf.Fonts.$language" "must depend on exactly NuxPdf.Fonts $version" "$broken" --version "$version"
+  broken=$(copy)
+  edit "$broken" "$file" "NuxPdf.Fonts.$language" 's|<version>[^<]*</version>|<version>9.9.9</version>|'
+  refused "NuxPdf.Fonts.$language in another version" "the packages have different versions" "$broken"
 done
+
+# The property that such a package adds has its description under a name of the compiler's.
 broken=$(copy)
-edit "$broken" "$languages" NuxPdf.Fonts.MoreLanguages 's|<dependency id="NuxPdf"|<dependency id="Other" version="1.0.0" exclude="Build,Analyzers" />&|'
-refused "NuxPdf.Fonts.MoreLanguages with a second dependency" "must have exactly one dependency, NuxPdf, found 2" "$broken" --version "$version"
-broken=$(copy)
-edit "$broken" "$core" NuxPdf "s|<dependency id=\"NuxPdf.Fonts\" version=\"[^\"]*\"|<dependency id=\"NuxPdf.Fonts.MoreLanguages\" version=\"[$version]\"|"
-refused "NuxPdf itself depending on the package of more fonts" "must depend on exactly NuxPdf.Fonts $version" "$broken" --version "$version"
-broken=$(copy)
-edit "$broken" "$languages" NuxPdf.Fonts.MoreLanguages 's|<version>[^<]*</version>|<version>9.9.9</version>|'
-refused "NuxPdf.Fonts.MoreLanguages in another version" "the packages have different versions" "$broken"
+unzip -p "$broken/$georgian" lib/net10.0/NuxPdf.Fonts.Georgian.xml | perl -0pe 's|<member name="P:.*?</member>||s' > "$work/changed"
+change "$broken/$georgian" replace lib/net10.0/NuxPdf.Fonts.Georgian.xml "$work/changed"
+refused "a font package without the description of its property" "lib/net10.0/NuxPdf.Fonts.Georgian.xml in $georgian has no description of what a program can use: P:" "$broken" --version "$version"
 
 # What else the description says that a project or a person goes by.
 broken=$(copy)

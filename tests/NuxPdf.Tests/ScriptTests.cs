@@ -73,7 +73,7 @@ public static class ScriptTests
         // In Thai and Lao it is the font that does not say where the marks go (NUXPDF-279).
         Assert.Contains(script.OnlyWhereMarksMeet ? $" stand: {script.Wrong}. Use a font that says it in its table GPOS. " : $" yet: {script.Wrong}. No other font helps. Put such a text in as a picture (PdfImage). ", message);
         Assert.EndsWith("This is said once for each script, however many texts are in it.", message);
-        Equal(script.Unless is not null, message.Contains("there is nothing to do", StringComparison.Ordinal), "right where the program has turned it round:");
+        Equal(script.Unless is not null, message.Contains("they are drawn as they are given", StringComparison.Ordinal), "right where the program has turned it round:");
     }
 
     [Fact]

@@ -261,7 +261,7 @@ jobs:
         # The code package stays MIT and brings the fonts; the fonts package carries its licence texts.
         # NuxPdf.Signing asks for exactly that NuxPdf and for one package of Microsoft's. NuxPdf.Hyphenation asks for
         # exactly that NuxPdf, and has the licences of its patterns in one file.
-        # NuxPdf.Fonts.MoreLanguages asks for exactly that NuxPdf, and carries the licence texts of its fonts.
+        # NuxPdf.Fonts.Georgian, .Armenian and .Amharic ask for exactly that NuxPdf, and carry the licence texts of their fonts.
         # All have the version this build was asked for and their symbols, and record this commit.
         # Each holds the files of its kind and no other, and every one of them is the file the
         # build above made.
@@ -292,9 +292,9 @@ jobs:
         run: |
           tools/test-installed-hyphenation.sh artifacts "$PACKAGE_VERSION" net10.0
           tools/test-installed-hyphenation.sh artifacts "$PACKAGE_VERSION" net11.0
-      - name: Install the package of more fonts into a new project
+      - name: Install the packages with the fonts of one language into new projects
         if: matrix.part == 'packages'
-        # It brings NuxPdf along and writes Georgian, Armenian and Amharic, on each .NET. NuxPdf alone does not bring it.
+        # Each brings NuxPdf along and writes its language, and all together do, on each .NET. NuxPdf alone brings none.
         run: |
           tools/test-installed-languages.sh artifacts "$PACKAGE_VERSION" net10.0
           tools/test-installed-languages.sh artifacts "$PACKAGE_VERSION" net11.0
@@ -349,7 +349,7 @@ jobs:
           path: sbom/*
 
   aot:
-    # A program with all five packages in it, compiled with Native AOT and run. The build looks for what would break there
+    # A program with all seven packages in it, compiled with Native AOT and run. The build looks for what would break there
     # in every job (src/Directory.Build.props); this shows that the linked program works, once for each .NET.
     name: Native AOT (Linux, ${{ matrix.framework }})
     if: github.event_name != 'workflow_dispatch' && !inputs.version

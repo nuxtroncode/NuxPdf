@@ -1,28 +1,30 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<Project>
+  <!-- What the packages with the fonts of one language have in common: NuxPdf.Fonts.Georgian, NuxPdf.Fonts.Armenian and NuxPdf.Fonts.Amharic. Each
+       has its class with the property, its README.md, the font files in fonts/ and their licences in fonts/licenses/, and a project that says what the
+       package is for and imports this file. For another one see CONTRIBUTING.md, "A package with the fonts of a language". -->
   <PropertyGroup>
     <!-- One build, which .NET 11 takes too: a second one would hold the font files once more. -->
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <LangVersion>13</LangVersion>
+    <!-- The property is added to PdfFontFamily as C# 14 can. -->
+    <LangVersion>14</LangVersion>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <WarningsAsErrors>$(WarningsAsErrors);CS1591</WarningsAsErrors>
-    <!-- The class is where the classes it is used with are. -->
+    <!-- The property is found where PdfFontFamily is. -->
     <RootNamespace>NuxPdf</RootNamespace>
-    <PackageId>NuxPdf.Fonts.MoreLanguages</PackageId>
-    <Description>Fonts for NuxPdf, for languages that its built-in fonts do not have: Georgian, Armenian, and Amharic, in regular and bold, under the SIL Open Font License 1.1. An addition to NuxPdf, which works without it.</Description>
     <PackageLicenseExpression>OFL-1.1 AND MIT</PackageLicenseExpression>
-    <Copyright>Fonts: Copyright 2022 The Noto Project Authors; see the licence texts. Code: Copyright (c) 2026 Nuxtron.</Copyright>
-    <PackageTags>pdf;fonts;nuxpdf;georgian;armenian;amharic;ethiopic;open-font-license</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
   <ItemGroup>
+    <!-- The code that reads the files is compiled into each of them: none needs another, and NuxPdf shows nothing for it. -->
+    <Compile Include="$(MSBuildThisFileDirectory)FontPackage.cs" Visible="false" />
     <!-- Embedded, with their licence texts, so that both travel inside the assembly wherever it is copied. -->
     <EmbeddedResource Include="fonts/*.ttf" LogicalName="%(Filename)%(Extension)" />
     <EmbeddedResource Include="fonts/licenses/*.txt" LogicalName="%(Filename)%(Extension)" />
     <None Include="README.md" Pack="true" PackagePath="/" />
     <None Include="fonts/licenses/*.txt" Pack="true" PackagePath="licenses/" />
-    <ProjectReference Include="../NuxPdf/NuxPdf.csproj" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)NuxPdf/NuxPdf.csproj" />
   </ItemGroup>
-  <Import Project="../Packages.targets" />
+  <Import Project="Packages.targets" />
 </Project>

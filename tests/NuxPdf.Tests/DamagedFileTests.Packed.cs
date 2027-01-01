@@ -532,15 +532,28 @@ public static partial class DamagedFileTests
     }
 
     [Fact]
-    public static void AProtectedFileThatLostItsEncryptionDictionaryIsRefusedAndTheMessageSaysWhy() =>
+    public static void AProtectedFileThatLostItsEncryptionDictionaryIsRefusedAndTheMessageSaysWhy()
+    {
         // What this library writes has the dictionary in the trailer, so it goes with the table.
-        Assert.Equal(NoCatalog + MayBeProtected, Assert.Throws<PdfFormatException>(() => PdfDocument.Open(ProtectedWithoutTable(false), "owner")).Message);
+        byte[] file = ProtectedWithoutTable(false);
+        Assert.StartsWith(TrailerLostOfAProtectedFile, Assert.Throws<PdfFormatException>(() => PdfDocument.Open(file, "owner")).Message);
+        Assert.Equal(NoCatalog + MayBeProtected, Assert.Throws<PdfFormatException>(() => PdfDocument.Open(WithoutCatalog(file), "owner")).Message);
+    }
+
+    /// <summary>The same file without its catalog, as if that were packed with the other objects, as the previews of this library wrote it.</summary>
+    private static byte[] WithoutCatalog(byte[] file)
+    {
+        Assert.Single(Text(file).Split("/Type /Catalog").Skip(1));
+        return Encoding.Latin1.GetBytes(Text(file).Replace("/Type /Catalog", "/Type /Catalox"));
+    }
 
     [Fact]
     public static void AFileThatIsCutOffInItsObjectStreamMayBeProtectedToo()
     {
         byte[] cut = ProtectedWithoutTable(false);
-        Assert.Equal(NoCatalog + MayBeProtected, Assert.Throws<PdfFormatException>(() => PdfDocument.Open(cut[..Text(cut).LastIndexOf("endstream", StringComparison.Ordinal)], "owner")).Message);
+        cut = cut[..Text(cut).LastIndexOf("endstream", StringComparison.Ordinal)];
+        Assert.StartsWith(TrailerLostOfAProtectedFile, Assert.Throws<PdfFormatException>(() => PdfDocument.Open(cut, "owner")).Message);
+        Assert.Equal(NoCatalog + MayBeProtected, Assert.Throws<PdfFormatException>(() => PdfDocument.Open(WithoutCatalog(cut), "owner")).Message);
     }
 
     [Theory]
@@ -644,7 +657,7 @@ public static partial class DamagedFileTests
     {
         // The file lost its catalog, and what says how it is encrypted is left. The attached file is not encrypted.
         byte[] file = ProtectedWithoutTable(dictionaryAsObject: true, "user");
-        file = Encoding.Latin1.GetBytes(Text(file).Replace("/ObjStm", "/ObjStx"))
+        file = Encoding.Latin1.GetBytes(Text(WithoutCatalog(file)).Replace("/ObjStm", "/ObjStx"))
             .Then($"950 0 obj\n{RawPdf.Stream("", WithoutTable((1, Catalog), (2, Pages), (3, PageOf(700, " /Note (plain)"))))}\nendobj\n");
         Throws<PdfPasswordException>(() => PdfDocument.Open(file));
         var doc = PdfDocument.Open(file, "user");

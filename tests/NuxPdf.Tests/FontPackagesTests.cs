@@ -5,23 +5,28 @@ using NuxPdf.Layout;
 using Xunit;
 using static TestSupport;
 
-/// <summary>The fonts in the package NuxPdf.Fonts.MoreLanguages, their notices, and the warning that names the package (NUXPDF-286).</summary>
-public static class LanguageFontsTests
+/// <summary>The packages with the fonts of one language, NuxPdf.Fonts.Georgian and its like: their files and notices, and the warning that names the package (NUXPDF-286, NUXPDF-325).</summary>
+public static class FontPackagesTests
 {
     private const string Georgian = "ინვოისი", Armenian = "Հաշիվ", Amharic = "ደረሰኝ";
 
-    private static readonly Assembly Package = typeof(LanguageFonts).Assembly;
-    private static readonly string Folder = Path.Combine(GuideSamples.RepositoryRoot, "src", "NuxPdf.Fonts.MoreLanguages");
-
-    private static byte[] Resource(string name)
+    /// <summary>For each language the class that adds the property, and the script its font is named after.</summary>
+    private static readonly Dictionary<string, (Type Holder, string Script)> Packages = new()
     {
-        using var stream = Package.GetManifestResourceStream(name) ?? throw new Exception("no resource " + name);
+        ["Georgian"] = (typeof(GeorgianFontFamily), "Georgian"), ["Armenian"] = (typeof(ArmenianFontFamily), "Armenian"), ["Amharic"] = (typeof(AmharicFontFamily), "Ethiopic"),
+    };
+
+    private static PdfFontFamily FamilyOf(string language) => language switch { "Georgian" => PdfFontFamily.Georgian, "Armenian" => PdfFontFamily.Armenian, _ => PdfFontFamily.Amharic };
+
+    private static byte[] Resource(Assembly package, string name)
+    {
+        using var stream = package.GetManifestResourceStream(name) ?? throw new Exception("no resource " + name);
         var bytes = new byte[stream.Length];
         stream.ReadExactly(bytes);
         return bytes;
     }
 
-    // Size and SHA-256 of each file as its maker published it, recorded when it was copied (the releases are in the README of the package).
+    // Size and SHA-256 of each file as its maker published it, recorded when it was copied (the releases are in the README of each package).
     // A mismatch means a file was changed, damaged or replaced since.
     public static TheoryData<string, int, string> PinnedFiles => new()
     {
@@ -37,40 +42,59 @@ public static class LanguageFontsTests
     [MemberData(nameof(PinnedFiles))]
     public static void EachFileIsByteForByteTheFileThatWasCopied(string name, int length, string sha256)
     {
-        var bytes = Resource(name + ".ttf");
+        var package = Packages.Values.Single(one => name.StartsWith("NotoSans" + one.Script, StringComparison.Ordinal)).Holder.Assembly;
+        var bytes = Resource(package, name + ".ttf");
         Equal(length, bytes.Length);
         Equal(sha256, Convert.ToHexStringLower(SHA256.HashData(bytes)));
         Equal(name, PdfFontFace.FromBytes(bytes).Name);
     }
 
-    [Fact]
-    public static void ThePackageHoldsTheseFilesAndTheirLicencesAndNothingElse()
+    [Theory]
+    [InlineData("Georgian")]
+    [InlineData("Armenian")]
+    [InlineData("Amharic")]
+    public static void EachPackageHoldsTheTwoFilesAndTheLicenceOfItsScriptAndNothingElse(string language)
     {
-        string[] licences = ["OFL-NotoSansArmenian.txt", "OFL-NotoSansEthiopic.txt", "OFL-NotoSansGeorgian.txt"];
-        Assert.Equal(PinnedFiles.Select(row => row.Data.Item1 + ".ttf").Concat(licences).Order(StringComparer.Ordinal), Package.GetManifestResourceNames().Order(StringComparer.Ordinal));
-        string readme = File.ReadAllText(Path.Combine(Folder, "README.md"));
-        foreach (string file in licences)
-        {
-            var text = System.Text.Encoding.UTF8.GetString(Resource(file));
-            string script = file["OFL-NotoSans".Length..^".txt".Length], notice = $"Copyright 2022 The Noto Project Authors (https://github.com/notofonts/{script.ToLowerInvariant()})";
-            Assert.StartsWith(notice, text);
-            Assert.Contains("SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007", text);
-            Assert.Contains("TERMINATION", text);
-            // No name is reserved, so a subset embedded in a PDF may keep the font's name.
-            Assert.DoesNotContain("with Reserved Font Name", text);
-            Assert.Equal(File.ReadAllBytes(Path.Combine(Folder, "fonts", "licenses", file)), Resource(file));
-            Assert.Contains($"- Noto Sans {script}: {notice}", readme);
-            Assert.Contains($"- Noto Sans {script}: {notice}", File.ReadAllText(Path.Combine(GuideSamples.RepositoryRoot, "THIRD-PARTY-NOTICES.md")));
-        }
+        var (holder, script) = Packages[language];
+        string folder = Path.Combine(GuideSamples.RepositoryRoot, "src", "NuxPdf.Fonts." + language), licence = $"OFL-NotoSans{script}.txt";
+        Equal("NuxPdf.Fonts." + language, holder.Assembly.GetName().Name);
+        Assert.Equal([$"NotoSans{script}-Bold.ttf", $"NotoSans{script}-Regular.ttf", licence], holder.Assembly.GetManifestResourceNames().Order(StringComparer.Ordinal));
+        string text = System.Text.Encoding.UTF8.GetString(Resource(holder.Assembly, licence)), notice = $"Copyright 2022 The Noto Project Authors (https://github.com/notofonts/{script.ToLowerInvariant()})";
+        Assert.StartsWith(notice, text);
+        Assert.Contains("SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007", text);
+        Assert.Contains("TERMINATION", text);
+        // No name is reserved, so a subset embedded in a PDF may keep the font's name.
+        Assert.DoesNotContain("with Reserved Font Name", text);
+        Assert.Equal(File.ReadAllBytes(Path.Combine(folder, "fonts", "licenses", licence)), Resource(holder.Assembly, licence));
+        string readme = File.ReadAllText(Path.Combine(folder, "README.md"));
+        Assert.Contains($"- Noto Sans {script}: {notice}", readme);
+        Assert.Contains($"- Noto Sans {script}: {notice}", File.ReadAllText(Path.Combine(GuideSamples.RepositoryRoot, "THIRD-PARTY-NOTICES.md")));
+        // The readme is what nuget.org shows: the package, the line, and what an older C# writes.
+        Assert.Contains($"dotnet add package NuxPdf.Fonts.{language} ", readme);
+        Assert.Contains($"PdfFontFamily.Arimo.WithFallback(PdfFontFamily.{language})", readme);
+        Assert.Contains($"{holder.Name}.get_{language}()", readme);
+        Assert.Contains($"`PdfFontFamily.{language}` needs `using NuxPdf;`", readme);
     }
 
-    [Fact]
-    public static void EachFamilyIsMadeOnceAndTheArrayOfAllIsANewOne()
+    /// <summary>The property, and the method that C# before version 14 calls in its place, which is part of what a program can use.</summary>
+    [Theory]
+    [InlineData("Georgian")]
+    [InlineData("Armenian")]
+    [InlineData("Amharic")]
+    public static void EachFamilyIsMadeOnceAndIsTheOneThatTheMethodGives(string language)
     {
-        Assert.Same(LanguageFonts.Georgian, LanguageFonts.Georgian);
-        Assert.Equal([LanguageFonts.Georgian, LanguageFonts.Armenian, LanguageFonts.Ethiopic], LanguageFonts.All);
-        LanguageFonts.All[0] = PdfFontFamily.Tinos;
-        Assert.Same(LanguageFonts.Georgian, LanguageFonts.All[0]);
+        Assert.Same(FamilyOf(language), FamilyOf(language));
+        Assert.Same(FamilyOf(language), Packages[language].Holder.GetMethod("get_" + language)!.Invoke(null, null));
+        // An editor offers the class: programs in VB, F# and an older C# need it.
+        Assert.Null(Packages[language].Holder.GetCustomAttribute<System.ComponentModel.EditorBrowsableAttribute>());
+    }
+
+    /// <summary>Packages are added to one program in any number: no two may have a public class of one name.</summary>
+    [Fact]
+    public static void NoTwoPackagesHaveAPublicClassOfOneName()
+    {
+        var names = Packages.Values.Select(one => one.Holder.Assembly).Append(typeof(PdfDocument).Assembly).SelectMany(package => package.GetExportedTypes()).Where(type => !type.IsNested).Select(type => type.FullName).ToList();
+        Equal(names.Count, names.Distinct().Count());
     }
 
     [Theory]
@@ -78,7 +102,7 @@ public static class LanguageFontsTests
     [InlineData(PdfALevel.A2u)]
     public static void ADocumentInTheThreeScriptsHasNoWarningAndIsReadBack(PdfALevel level)
     {
-        var doc = new Document { Title = "Three scripts", Language = "en-GB", Font = PdfFontFamily.Arimo.WithFallback(LanguageFonts.All), PdfA = level };
+        var doc = new Document { Title = "Three scripts", Language = "en-GB", Font = PdfFontFamily.Arimo.WithFallback(PdfFontFamily.Georgian, PdfFontFamily.Armenian, PdfFontFamily.Amharic), PdfA = level };
         doc.AddSection().AddParagraph($"No. 42, {Georgian}, {Armenian}, ").AddBold(Amharic);
         var pdf = PdfDocument.Open(TestOutput.Record(doc.ToArray()));
         Assert.Empty(doc.Warnings);
@@ -103,8 +127,8 @@ public static class LanguageFontsTests
     [InlineData(Georgian, "Georgian letters. ", "Georgian")]
     [InlineData("ᲘᲜᲕᲝᲘᲡᲘ", "Georgian letters. ", "Georgian")]
     [InlineData(Armenian, "Armenian letters. ", "Armenian")]
-    [InlineData(Amharic, "Ethiopic letters, which Amharic is written in. ", "Ethiopic")]
-    public static void AScriptOfThePackageIsNamedOnceWithThePackageAndTheLine(string text, string letters, string family)
+    [InlineData(Amharic, "Ethiopic letters, which Amharic is written in. ", "Amharic")]
+    public static void AScriptIsNamedOnceWithItsPackageAndTheLine(string text, string letters, string language)
     {
         // Two texts and two fonts, with many letters: one warning.
         var doc = Drawn(Arimo, "No. 42: " + text, text + text);
@@ -112,31 +136,45 @@ public static class LanguageFontsTests
         var warning = Assert.Single(doc.Warnings);
         Equal(PdfWarningKind.MissingCharacter, warning.Kind);
         Equal($"The font Arimo-Regular has no {letters}The text that begins \"No. 42: {text}\" on page 1 has them, and each is drawn as the font's box for a missing character, and a reader of the file gets no text for it. "
-            + "Add the package NuxPdf.Fonts.MoreLanguages, and put its fonts behind yours: doc.Font = PdfFontFamily.Arimo.WithFallback(LanguageFonts.All), "
-            + $"or PdfFont.WithFallback(LanguageFonts.{family}.Regular) for text that is drawn. Another font that has the letters does as well. This is said once for each script, however many texts are in it.", warning.Message);
+            + $"Add the package NuxPdf.Fonts.{language}, and put its font behind yours, after any that is there: doc.Font = PdfFontFamily.Arimo.WithFallback(PdfFontFamily.{language}), "
+            + $"or PdfFont.WithFallback(PdfFontFamily.{language}.Regular) for text that is drawn. VB, F# and C# before version 14 write {language}FontFamily.get_{language}() for PdfFontFamily.{language}. Another font that has the letters does as well. This is said once for each script, however many texts are in it.", warning.Message);
         // What the message says of drawn text is so.
-        var families = LanguageFonts.All.ToDictionary(one => one.Regular.Name["NotoSans".Length..^"-Regular".Length]);
-        Assert.Empty(Drawn(Arimo.WithFallback(families[family].Regular), "No. 42: " + text).Warnings);
+        Assert.Empty(Drawn(Arimo.WithFallback(FamilyOf(language).Regular), "No. 42: " + text).Warnings);
     }
 
     [Fact]
     public static void EveryCharacterOfAScriptIsInTheFontThatTheWarningNames()
     {
-        // The warning stands for every character of these stretches, so the package has to have each that Unicode 17.0 assigns or this .NET knows.
-        foreach (var (family, stretches) in new[]
+        // The warning stands for every character of these stretches, so the font has to have each that Unicode 17.0 assigns or this .NET knows.
+        foreach (var (language, stretches) in new[]
         {
-            (LanguageFonts.Georgian, new[] { (0x10A0, 0x10FF), (0x1C90, 0x1CBF), (0x2D00, 0x2D2F) }),
-            (LanguageFonts.Armenian, [(0x530, 0x58F), (0xFB13, 0xFB17)]),
-            (LanguageFonts.Ethiopic, [(0x1200, 0x139F), (0x2D80, 0x2DDF), (0xAB00, 0xAB2F), (0x1E7E0, 0x1E7FF)]),
+            ("Georgian", new[] { (0x10A0, 0x10FF), (0x1C90, 0x1CBF), (0x2D00, 0x2D2F) }),
+            ("Armenian", [(0x530, 0x58F), (0xFB13, 0xFB17)]),
+            ("Amharic", [(0x1200, 0x139F), (0x2D80, 0x2DDF), (0xAB00, 0xAB2F), (0x1E7E0, 0x1E7FF)]),
         })
+        {
+            var family = FamilyOf(language);
             foreach (var (first, last) in stretches)
                 for (int c = first; c <= last; c++)
                 {
                     if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.OtherNotAssigned) continue;
                     string character = char.ConvertFromUtf32(c);
                     True(family.Regular.CanDisplay(character) && family.Bold.CanDisplay(character), $"U+{c:X4} is in {family.Regular.Name} and its bold");
-                    Assert.Contains("NuxPdf.Fonts.MoreLanguages", Assert.Single(Drawn(Arimo, character).Warnings).Message);
+                    Assert.Contains($"Add the package NuxPdf.Fonts.{language},", Assert.Single(Drawn(Arimo, character).Warnings).Message);
                 }
+        }
+    }
+
+    /// <summary>The descriptions of the package name Tigrinya: its letters beside those of Amharic, and a sentence, are in the font and read back.</summary>
+    [Fact]
+    public static void TigrinyaIsInTheFontForAmharic()
+    {
+        const string Text = "ትግርኛ: ሰላም፣ ክፍሊት ቐ ቑ ቒ ቓ ቔ ቕ ቖ ቘ ቚ ቛ ቜ ቝ ኸ ኹ ኺ ኻ ኼ ኽ ኾ ዀ ዂ ዃ ዄ ዅ ኣ ዓ ሓ ጸ";
+        var doc = new Document { Title = "Tigrinya", Language = "ti-ER", Font = PdfFontFamily.Arimo.WithFallback(PdfFontFamily.Amharic) };
+        doc.AddSection().AddParagraph(Text);
+        var pdf = PdfDocument.Open(TestOutput.Record(doc.ToArray()));
+        Assert.Empty(doc.Warnings);
+        Assert.Contains(Text.Replace(" ", ""), string.Concat(PageContent.Of(pdf.Pages.Single()).Texts.Select(one => one.Value)).Replace(" ", ""));
     }
 
     [Theory]
@@ -180,7 +218,7 @@ public static class LanguageFontsTests
         {
             string message = Assert.Single(Drawn(font, "აბჰ").Warnings).Message;
             Assert.Contains("'ჰ' (U+10F0)", message);
-            Assert.DoesNotContain("MoreLanguages", message);
+            Assert.DoesNotContain("Add the package", message);
         }
     }
 
@@ -190,6 +228,6 @@ public static class LanguageFontsTests
         var doc = new Document { Title = "Georgian", PdfA = PdfALevel.A2u };
         doc.AddSection().AddParagraph(Georgian);
         Assert.Contains("has a character that its font lacks (Arimo-Regular)", Assert.Throws<InvalidOperationException>(() => doc.ToArray()).Message);
-        Assert.Contains("NuxPdf.Fonts.MoreLanguages", Assert.Single(doc.Warnings).Message);
+        Assert.Contains("NuxPdf.Fonts.Georgian", Assert.Single(doc.Warnings).Message);
     }
 }

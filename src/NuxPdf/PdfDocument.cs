@@ -1197,6 +1197,7 @@ public sealed partial class PdfDocument : IDisposable
     {
         if (depth > DeepestPageTree)
             throw new PdfFormatException(PdfWarningLog.Say($"The page tree of the file is nested more than {DeepestPageTree} levels deep, which no real file is. NuxPdf does not open such a file."));
+        if (depth > StackLeft.NotAskedUpTo) StackLeft.IsEnough();
         string? type = node.GetName("Type");
         // A node says what it is with /Type. A file that is damaged, or made to do harm, can list any dictionary
         // as a page: the document catalog, or a font. Taking such a thing for a page would write the entries of
@@ -1228,7 +1229,10 @@ public sealed partial class PdfDocument : IDisposable
         // A node that does not say what it is, is taken for a page when it has no list of kids, and for a
         // group of pages when it has one: files whose pages leave /Type out exist, and reading them so loses
         // nothing. That is not reported.
-        bool isLeaf = type == "Page" || (type is null && node.Get("Kids") is null);
+        // One that says that it is a page, and shows nothing and lists pages, is the group of them, unless they say that they belong to another (NUXPDF-322).
+        bool listsPages = type == "Page" && ListsPages(node, walk, itsOwn: false);
+        bool isLeaf = type is null ? node.Get("Kids") is null : type == "Page"
+            && !(listsPages && node.Get("Contents") is null or PdfNull && node.Get("Annots") is null or PdfNull && ListsPages(node, walk, itsOwn: true));
         // Asked first, so that a file with nothing left out pays nothing for this.
         if (_file is { AnEntryWasLeftOut: true }) TellOfALostEntry(nodeRef, node, isLeaf, inherited);
         // Resources that are not a dictionary, null, a number or a reference to an object that is missing among them,
@@ -1261,6 +1265,12 @@ public sealed partial class PdfDocument : IDisposable
             // A page has to say that it is one, and has to have resources, if only none (ISO 32000-1, 7.7.3.3). A
             // damaged file can leave both out. The file that is saved says them, as it says the size below.
             if (type is null) node.Set("Type", "Page");
+            // With a list of pages in it, other programs take a page for a group.
+            if (listsPages)
+                _log.Add(PdfWarningKind.PageTreeNodeSkipped,
+                    PdfWarningLog.Say($"{ListedAt(parent, index)} is {Named(nodeRef, "a dictionary")}, which says that it is a page (/Type) and has a list of other pages (/Kids) as well. It is used as a page, and the list was skipped, so the document may have fewer pages than the file was meant to have."),
+                    NumberOf(nodeRef));
+            node.Remove("Kids");
             if (!node.ContainsKey("Resources")) node["Resources"] = new PdfDictionary();
             if (PdfPage.UsableBox(node, "MediaBox") is null && PdfPage.UsableBox(node, "CropBox") is { } shown)
             {
@@ -1338,6 +1348,22 @@ public sealed partial class PdfDocument : IDisposable
                     NumberOf(kid));
         }
         walk.Above.Remove(node);
+    }
+
+    /// <summary>Whether a node that says that it is a page has a list with a page or a group of pages that was not met yet. Looks at the first hundred: a file can have thousands of such nodes with one long list.
+    /// With <paramref name="itsOwn"/> only where none of them says that it belongs to another group (/Parent).</summary>
+    private static bool ListsPages(PdfDictionary node, PageTreeWalk walk, bool itsOwn)
+    {
+        if (node.Get("Kids") is not PdfArray kids) return false;
+        bool any = false;
+        for (int i = 0; i < Math.Min(kids.Count, 100); i++)
+        {
+            if (kids.Items[i].Resolve() is not PdfDictionary kid || kid.GetName("Type") is not ("Page" or "Pages") || walk.Seen.Contains(kid)) continue;
+            if (!itsOwn) return true;
+            if (kid.GetDict("Parent") is { } parent && !ReferenceEquals(parent, node)) return false;
+            any = true;
+        }
+        return any;
     }
 
     // ---- pages ----------------------------------------------------------------------------
@@ -2306,6 +2332,8 @@ public sealed partial class PdfDocument : IDisposable
         }
         tree["Kids"] = kids;
         Catalog["Pages"] = treeRef;
+        // The catalog of a damaged file can have lost what it says it is.
+        if (Catalog.GetName("Type") != "Catalog") Catalog.Set("Type", "Catalog");
 
         foreach (var p in _pages) if (p.Imported) p.RemoveDanglingLinks();
         // The dates NuxPdf stamped, the creation date of a new document and the time of an earlier save, are left

@@ -29,11 +29,71 @@ public static class MillionFoldTests
     public static void ACatalogWithAMillionNestedValuesIsRefusedOnTheStackOfAnOrdinaryThread(string open, string inside, string close)
     {
         byte[] file = File($"<</Type/Catalog/Pages 2 0 R/X {Many(open, 1_000_000)}{inside}{Many(close, 1_000_000)}>>", Pages, Page);
+        Assert.Contains("nested more than 200 deep", Assert.IsType<PdfFormatException>(OpenedWithAStackOf(1024, file)).Message);
+    }
+
+    /// <summary>NUXPDF-322. On a smaller stack too the process does not end, and a file that is not read is refused.</summary>
+    [Theory, InlineData("closed"), InlineData("open"), InlineData("arrays"), InlineData("broken"), InlineData("twice broken"), InlineData("pages")]
+    public static void NestedValuesAndPagesDoNotEndTheProcessOnASmallStack(string what)
+    {
+        string value = what switch
+        {
+            "closed" => $"{Many("<</A", 1_000_000)} 1{Many(">>", 1_000_000)}",
+            "open" => Many("<</A", 1_000_000),
+            "arrays" => Many("[", 1_000_000) + Many("]", 1_000_000),
+            "broken" => $"{Many("<</A", 190)} zzz{Many(">>", 190)}",
+            "twice broken" => $"{Many("<</A", 190)} zzz /B yyy{Many(">>", 190)}",
+            _ => "1",
+        };
+        byte[] file = what != "pages" ? File($"<</Type/Catalog/Pages 2 0 R/X {value}>>", Pages, Page)
+            : File(["<</Type/Catalog/Pages 2 0 R>>", .. Enumerable.Range(2, 99).Select(i => $"<</Type/Pages/Count 1/Kids[{i + 1} 0 R]>>"), $"<</Type/Page/MediaBox[0 0 200 100]/X {Many("<</A", 190)} zzz{Many(">>", 190)}>>"]);
+        // What a level takes of the stack depends on how far the runtime has optimized the code, so those that are not nested too deep can be read as well. None ends the process.
+        bool tooDeep = what is "closed" or "open" or "arrays";
+        foreach (int kilobytes in new[] { 192, 256, 512 })
+            if (OpenedWithAStackOf(kilobytes, file) is var thrown && (tooDeep || thrown is not null)) Assert.IsType<PdfFormatException>(thrown);
+    }
+
+    [Fact]
+    public static void WhatIsNestedAsRealFilesNestItIsReadOnASmallStack()
+    {
+        byte[] file = File($"<</Type/Catalog/Pages 2 0 R/X {Many("<</A[", 7)} 1{Many("]>>", 7)}>>", "<</Type/Pages/Kids[3 0 R]/Count 1>>",
+            "<</Type/Pages/Parent 2 0 R/Kids[4 0 R]/Count 1>>", "<</Type/Pages/Parent 3 0 R/Kids[5 0 R]/Count 1>>", "<</Type/Page/Parent 4 0 R/MediaBox[0 0 200 100]>>");
+        Assert.Null(OpenedWithAStackOf(128, file));
+    }
+
+    /// <summary>NUXPDF-322. What was opened on a large stack is merged on a small one: refused or done, and the process does not end.</summary>
+    [Theory, InlineData("<</A", ">>"), InlineData("[", "]")]
+    public static void NestedValuesAreMergedOrRefusedOnASmallStack(string open, string close)
+    {
+        byte[] file = File("<</Type/Catalog/Pages 2 0 R>>", Pages, $"<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/X {Many(open, 190)} 1{Many(close, 190)}>>");
+        var source = PdfDocument.Open(file);
+        var target = new PdfDocument();
+        // On the smallest the runtime never says that there is enough left.
+        Assert.IsType<PdfFormatException>(OnAStackOf(128, () => target.ImportPages(source)));
+        Assert.Empty(target.Pages);
+        foreach (int kilobytes in new[] { 144, 160, 192, 256 })
+            if (OnAStackOf(kilobytes, () => PdfDocument.Merge(source)) is { } thrown) Assert.IsType<PdfFormatException>(thrown);
+        // The refusal says nothing of the source: the same call is done where there is room.
+        target.ImportPages(source);
+        Assert.True(Assert.Single(target.Pages).Dictionary.ContainsKey("X"));
+        Assert.Contains(Many(open, 20), Encoding.Latin1.GetString(Plain(target)).Replace(" ", "").Replace("\n", ""));
+    }
+
+    private static byte[] Plain(PdfDocument doc)
+    {
+        doc.CompressObjects = false;
+        return doc.ToArray();
+    }
+
+    private static Exception? OpenedWithAStackOf(int kilobytes, byte[] file) => OnAStackOf(kilobytes, () => PdfDocument.Open(file));
+
+    private static Exception? OnAStackOf(int kilobytes, Action work)
+    {
         Exception? thrown = null;
-        var thread = new Thread(() => { try { PdfDocument.Open(file); } catch (Exception e) { thrown = e; } }, 1024 * 1024);
+        var thread = new Thread(() => { try { work(); } catch (Exception e) { thrown = e; } }, kilobytes * 1024);
         thread.Start();
         thread.Join();
-        Assert.Contains("nested more than 200 deep", Assert.IsType<PdfFormatException>(thrown).Message);
+        return thrown;
     }
 
     [Fact]

@@ -16,8 +16,10 @@
     <ProjectReference Include="../../src/NuxPdf/NuxPdf.csproj" />
     <ProjectReference Include="../../src/NuxPdf.Signing/NuxPdf.Signing.csproj" />
     <ProjectReference Include="../../src/NuxPdf.Hyphenation/NuxPdf.Hyphenation.csproj" />
-    <ProjectReference Include="../../src/NuxPdf.Fonts.MoreLanguages/NuxPdf.Fonts.MoreLanguages.csproj" />
+    <ProjectReference Include="../../src/NuxPdf.Fonts.Georgian/NuxPdf.Fonts.Georgian.csproj" />
+    <ProjectReference Include="../../src/NuxPdf.Fonts.Armenian/NuxPdf.Fonts.Armenian.csproj" />
+    <ProjectReference Include="../../src/NuxPdf.Fonts.Amharic/NuxPdf.Fonts.Amharic.csproj" />
     <!-- All of the libraries is compiled and checked, not only what the program uses. -->
-    <TrimmerRootAssembly Include="NuxPdf;NuxPdf.Signing;NuxPdf.Hyphenation;NuxPdf.Fonts;NuxPdf.Fonts.MoreLanguages" />
+    <TrimmerRootAssembly Include="NuxPdf;NuxPdf.Signing;NuxPdf.Hyphenation;NuxPdf.Fonts;NuxPdf.Fonts.Georgian;NuxPdf.Fonts.Armenian;NuxPdf.Fonts.Amharic" />
   </ItemGroup>
 </Project>

@@ -2,8 +2,8 @@
 
 How a version of NuxPdf is released, for a maintainer who has not done it before.
 
-A release is five packages with one version: `NuxPdf`, `NuxPdf.Fonts`, which `NuxPdf` asks for
-in exactly that version, and `NuxPdf.Signing`, `NuxPdf.Hyphenation` and `NuxPdf.Fonts.MoreLanguages`, which ask for exactly that
+A release is seven packages with one version: `NuxPdf`, `NuxPdf.Fonts`, which `NuxPdf` asks for
+in exactly that version, and `NuxPdf.Signing`, `NuxPdf.Hyphenation`, `NuxPdf.Fonts.Georgian`, `NuxPdf.Fonts.Armenian` and `NuxPdf.Fonts.Amharic`, which ask for exactly that
 `NuxPdf`. They are always built, checked and published together. [tools/packages.txt](../tools/packages.txt) names them, in the order in which they are
 published: the workflows read it. A new package is added there, in [tools/PackageCheck](../tools/PackageCheck/Program.cs), and as a push step in
 `publish.yml`; a test compares that step with the list.
@@ -51,7 +51,7 @@ The tag is the version. Nothing else in the repository holds it.
   `NuxPdf.Fonts` and no other. A plain `1.2.3` would ask for "1.2.3 or later".
   [src/NuxPdf/NuxPdf.csproj](../src/NuxPdf/NuxPdf.csproj) makes the dependency exact, and
   [tools/check-packages.sh](../tools/check-packages.sh) fails the build if it is not.
-  `NuxPdf.Signing`, `NuxPdf.Hyphenation` and `NuxPdf.Fonts.MoreLanguages` name `NuxPdf` in the same way. `NuxPdf.Signing` also asks for Microsoft's `System.Security.Cryptography.Pkcs`, in the version
+  `NuxPdf.Signing`, `NuxPdf.Hyphenation`, `NuxPdf.Fonts.Georgian`, `NuxPdf.Fonts.Armenian` and `NuxPdf.Fonts.Amharic` name `NuxPdf` in the same way. `NuxPdf.Signing` also asks for Microsoft's `System.Security.Cryptography.Pkcs`, in the version
   that [its project](../src/NuxPdf.Signing/NuxPdf.Signing.csproj) names or a later one. The check
   refuses anything below 10.0.13, because of the faults known when this was written. That number stands in
   [tools/PackageCheck/Program.cs](../tools/PackageCheck/Program.cs) and learns of no new fault by itself: when Microsoft
@@ -64,7 +64,7 @@ The tag is the version. Nothing else in the repository holds it.
   runs: `NuxPdf` reads the fonts through a class that `NuxPdf.Fonts` keeps internal, and that
   class is only sure to be what `NuxPdf` expects in the version it was built with. Nothing in
   `NuxPdf` checks the version of the fonts when it runs, so such a failure does not name the
-  cause. `NuxPdf.Signing`, `NuxPdf.Hyphenation` and `NuxPdf.Fonts.MoreLanguages` depend on `NuxPdf` in the same way, and a project that names another `NuxPdf` gets the same warning.
+  cause. `NuxPdf.Signing`, `NuxPdf.Hyphenation`, `NuxPdf.Fonts.Georgian`, `NuxPdf.Fonts.Armenian` and `NuxPdf.Fonts.Amharic` depend on `NuxPdf` in the same way, and a project that names another `NuxPdf` gets the same warning.
   `PdfSigner` compares the two versions when it is made, and `LanguagePatterns.For` when it is called, and the exception names both.
 
 Choosing the version:
@@ -152,9 +152,9 @@ The push starts [release.yml](../.github/workflows/release.yml). Watch it under 
 3. **Build and pack.** This is the CI workflow itself, [ci.yml](../.github/workflows/ci.yml),
    called with the version, which makes it run its job for the packages and no other: the same build, samples, validators and checks of the
    packages as on every pull request. Without a green "All checks" there is no draft. The job
-   `packages (ubuntu-latest)` packs the five packages with their symbols packages
+   `packages (ubuntu-latest)` packs the seven packages with their symbols packages
    (`.snupkg`) and checks them with [tools/check-packages.sh](../tools/check-packages.sh): each
-   of the ten files holds the files of its kind and no other, says about itself what it should
+   of the fourteen files holds the files of its kind and no other, says about itself what it should
    and nothing more, and every assembly, symbols file, readme, guide page and licence text in it
    is, byte for byte, the file the build made or the repository holds. It then installs the
    package into a new project with
@@ -164,20 +164,20 @@ The push starts [release.yml](../.github/workflows/release.yml). Watch it under 
    build that is meant for it. [tools/test-installed-signing.sh](../tools/test-installed-signing.sh) does the same
    with `NuxPdf.Signing`, and signs a document twice, and
    [tools/test-installed-hyphenation.sh](../tools/test-installed-hyphenation.sh) with `NuxPdf.Hyphenation`, and divides words, and
-   [tools/test-installed-languages.sh](../tools/test-installed-languages.sh) with `NuxPdf.Fonts.MoreLanguages`, and writes Georgian, Armenian and Amharic. The job keeps the ten files on the run, as the artifact
+   [tools/test-installed-languages.sh](../tools/test-installed-languages.sh) with `NuxPdf.Fonts.Georgian`, `NuxPdf.Fonts.Armenian` and `NuxPdf.Fonts.Amharic`, each alone and all together, and writes their languages. The job keeps the fourteen files on the run, as the artifact
    `nuget-package`. It also writes, for each package, the list of what is inside it
-   (an SBOM, SPDX 2.3) with [tools/sbom.py](../tools/sbom.py), and keeps the five lists as the artifact `sbom`.
+   (an SBOM, SPDX 2.3) with [tools/sbom.py](../tools/sbom.py), and keeps the seven lists as the artifact `sbom`.
    And it puts the PDFs that the samples of the guide make into one file, `NuxPdf.1.2.3.examples.zip`, for the website: the artifact `examples`. Nothing is packed a second time. The run of `main` tested
    builds of the same commit; they differ from these only in the version, which was `0.0.0-dev` there.
-   Then the job **Sign what was built** makes GitHub's build provenance for the ten files, the five lists and the PDFs of the samples
+   Then the job **Sign what was built** makes GitHub's build provenance for the fourteen files, the seven lists and the PDFs of the samples
    ([actions/attest](https://github.com/actions/attest)): a signed statement that this workflow, on this tag and commit,
    made files with these checksums. It runs no file of the repository.
-4. **Draft release.** It takes the ten files and the five lists from the run and checks them against the tag once
+4. **Draft release.** It takes the fourteen files and the seven lists from the run and checks them against the tag once
    more: each file holds the package its name says, in the tag's version; `NuxPdf` depends on
-   exactly that version of `NuxPdf.Fonts`, and `NuxPdf.Signing`, `NuxPdf.Hyphenation` and `NuxPdf.Fonts.MoreLanguages` on that of `NuxPdf`; the symbols packages are there; and each package
+   exactly that version of `NuxPdf.Fonts`, and `NuxPdf.Signing`, `NuxPdf.Hyphenation`, `NuxPdf.Fonts.Georgian`, `NuxPdf.Fonts.Armenian` and `NuxPdf.Fonts.Amharic` on that of `NuxPdf`; the symbols packages are there; and each package
    records the tagged commit, with source links that lead to the files of that commit. This job
    has the packages and not the build, so it does not compare their files with it again. Then it
-   makes a draft release for the tag. The draft holds the ten files, the five lists, the build provenance and the PDFs of the samples, and its notes list the
+   makes a draft release for the tag. The draft holds the fourteen files, the seven lists, the build provenance and the PDFs of the samples, and its notes list the
    commits since the release before this one: the nearest release tag on an earlier commit. A
    version with a label is marked as a pre-release. If any release, draft or not, has the tag's
    name already, the job stops and changes nothing.
@@ -199,8 +199,8 @@ every `@`.
 
 Open Releases on GitHub. Only people who can write to the repository see a draft.
 
-- It holds seventeen files: the build provenance `NuxPdf.1.2.3.intoto.jsonl`, the PDFs of the guide's samples `NuxPdf.1.2.3.examples.zip`, `NuxPdf.1.2.3.nupkg`, `NuxPdf.Fonts.1.2.3.nupkg`, `NuxPdf.Signing.1.2.3.nupkg`, `NuxPdf.Hyphenation.1.2.3.nupkg`,
-  `NuxPdf.Fonts.MoreLanguages.1.2.3.nupkg`, and beside each the same name with `.snupkg` and with `.spdx.json`. **Leave the files as they are.** Step 4 compares them with
+- It holds twenty-three files: the build provenance `NuxPdf.1.2.3.intoto.jsonl`, the PDFs of the guide's samples `NuxPdf.1.2.3.examples.zip`, `NuxPdf.1.2.3.nupkg`, `NuxPdf.Fonts.1.2.3.nupkg`, `NuxPdf.Signing.1.2.3.nupkg`, `NuxPdf.Hyphenation.1.2.3.nupkg`,
+  `NuxPdf.Fonts.Georgian.1.2.3.nupkg`, `NuxPdf.Fonts.Armenian.1.2.3.nupkg`, `NuxPdf.Fonts.Amharic.1.2.3.nupkg`, and beside each the same name with `.snupkg` and with `.spdx.json`. **Leave the files as they are.** Step 4 compares them with
   what the run built, byte for byte, and publishes nothing if one was replaced, added or taken
   away.
 - Its notes name the commit you tagged and link to the run that built it. Rewrite the notes for
@@ -238,7 +238,7 @@ stops at the first thing that is not so:
    whole history again.
 4. The Release workflow has exactly one run that succeeded for this tag on this commit, and
    GitHub still keeps that run's packages. The job takes all the files of a release from that run.
-5. There is exactly one release with the tag's name, and it holds the same seventeen files, byte for
+5. There is exactly one release with the tag's name, and it holds the same twenty-three files, byte for
    byte, and no other file. So what you looked at in step 3 is what is published.
 6. The packages pass [tools/check-packages.sh](../tools/check-packages.sh) for the tag's version
    and commit: each holds the files of its kind and no other, and says about itself what it
@@ -258,19 +258,19 @@ The second job, **Publish**, waits until the reviewer of the `nuget` environment
 the run's page, the reviewer chooses "Review deployments". The summary of the first job shows
 what is about to be published. After approval the job:
 
-1. takes the ten files from the first job;
-2. asks nuget.org which of the five packages it already has in this version
+1. takes the fourteen files from the first job;
+2. asks nuget.org which of the seven packages it already has in this version
    ([tools/publish-plan.sh](../tools/publish-plan.sh)). This needs no key. With none there,
    all are pushed. With some there, only the others are pushed. With all there, the job fails:
    the version is published, and a version on nuget.org is never replaced;
 3. signs in to nuget.org;
-4. pushes `NuxPdf.Fonts`, then `NuxPdf`, then `NuxPdf.Signing`, then `NuxPdf.Hyphenation`, then `NuxPdf.Fonts.MoreLanguages`, each with its symbols package. A push of a version
+4. pushes `NuxPdf.Fonts`, then `NuxPdf`, then `NuxPdf.Signing`, then `NuxPdf.Hyphenation`, then `NuxPdf.Fonts.Georgian`, `NuxPdf.Fonts.Armenian` and `NuxPdf.Fonts.Amharic`, each with its symbols package. A push of a version
    that is there already fails; nothing is passed over in silence.
 
 The summary of the Publish job says what was on nuget.org already and what this run pushed.
 
 **Nothing is checked again between the first job and the approval**, however long the approval
-takes. That is safe, because nothing is fetched again either. The first job keeps the ten files
+takes. That is safe, because nothing is fetched again either. The first job keeps the fourteen files
 it took from the Release workflow's run and checked, as an artifact of this run, and the Publish
 job pushes those: nothing outside the run can put other files in their place. A draft release
 that is changed after the check, a tag that is moved, a branch that is pushed: none of them
@@ -283,8 +283,10 @@ this usually takes under 15 minutes. Wait until
 `https://www.nuget.org/packages/NuxPdf/1.2.3`,
 `https://www.nuget.org/packages/NuxPdf.Fonts/1.2.3`,
 `https://www.nuget.org/packages/NuxPdf.Signing/1.2.3`,
-`https://www.nuget.org/packages/NuxPdf.Hyphenation/1.2.3` and
-`https://www.nuget.org/packages/NuxPdf.Fonts.MoreLanguages/1.2.3` all show the version.
+`https://www.nuget.org/packages/NuxPdf.Hyphenation/1.2.3`,
+`https://www.nuget.org/packages/NuxPdf.Fonts.Georgian/1.2.3`,
+`https://www.nuget.org/packages/NuxPdf.Fonts.Armenian/1.2.3` and
+`https://www.nuget.org/packages/NuxPdf.Fonts.Amharic/1.2.3` all show the version.
 
 While publishing is switched off, the run ends in one of two ways, and nothing is published
 either way:
@@ -294,12 +296,18 @@ either way:
 - "Publish" fails at "Sign in to NuGet": the variable is set, and nuget.org has no policy yet that
   lets this workflow sign in.
 
+**Once, for 1.0.0, when the new versions show:** mark `NuxPdf.Fonts.MoreLanguages` as deprecated. It was published with the previews and 1.0.0-rc.1, and the packages for
+Georgian, Armenian and Amharic take its place. On nuget.org: your account name, "Manage packages", "Published packages", the "Manage package" icon of that
+package, the "Deprecation" section. Choose all its versions and the reason that it is legacy and no longer maintained. The form has room for one alternate package: give
+`NuxPdf.Fonts.Georgian`, and name all three in the message: "Use NuxPdf.Fonts.Georgian, NuxPdf.Fonts.Armenian and NuxPdf.Fonts.Amharic in its place." It is not unlisted or
+deleted, so programs that use it still restore it.
+
 The sign-in and the pushes of `NuxPdf.Fonts` and `NuxPdf`, symbols packages included, worked in the first release. Read the log of
 every push step to the end all the same: each has to say that the symbols package was pushed.
 
 ## 5. Publish the GitHub release
 
-When all five packages are on nuget.org, open the draft and choose "Publish release", or:
+When all seven packages are on nuget.org, open the draft and choose "Publish release", or:
 
     gh release edit v1.2.3 --draft=false
 
@@ -359,7 +367,7 @@ to count (`gh run delete <run id>`), or use the next version number.
 | Publish: the same step says nuget.org could not be asked | nuget.org did not answer, or not with a list of versions. Nothing was pushed. Start the workflow again later. |
 | Publish stops at "Sign in to NuGet" | Nothing was pushed by this run. nuget.org refused the sign-in, or the secret `NUGET_USER` is missing: compare the trusted publishing policy with the values below, letter by letter, and see whether it has become inactive. |
 | `NuxPdf.Fonts` was pushed and `NuxPdf` was not | The publish stopped half-way. `NuxPdf.Fonts` alone does no harm: nothing depends on it yet. Wait until `https://www.nuget.org/packages/NuxPdf.Fonts/1.2.3` shows the version, then start the Publish workflow again for the same tag. It finds `NuxPdf.Fonts` there, says so in its summary, and pushes only `NuxPdf`. Started too early, it tries to push `NuxPdf.Fonts` again and fails, with nothing changed; wait and start it again. |
-| `NuxPdf` was pushed and `NuxPdf.Signing`, `NuxPdf.Hyphenation` or `NuxPdf.Fonts.MoreLanguages` was not | The others work without it. If the log says that nuget.org refused the package, the trusted publishing policy may not allow a new package of this name: see step 8 of "What the owner sets up once". Then start the Publish workflow again for the same tag, as in the row above: it pushes only what is missing. |
+| `NuxPdf` was pushed and `NuxPdf.Signing`, `NuxPdf.Hyphenation` or one of `NuxPdf.Fonts.Georgian`, `NuxPdf.Fonts.Armenian` and `NuxPdf.Fonts.Amharic` was not | The others work without it. If the log says that nuget.org refused the package, the trusted publishing policy may not allow a new package of this name: see step 8 of "What the owner sets up once". Then start the Publish workflow again for the same tag, as in the row above: it pushes only what is missing. |
 | A package was pushed and its symbols package was not | The log of the push step says so. The workflow does not push the symbols later, because it finds the package there and leaves it. The maintainer pushes the `.snupkg` file from the release by hand, and that takes **a long-lived API key**, the one thing trusted publishing is there to avoid: the workflow's key lasted an hour and never left the run. On nuget.org: your user name, "API Keys", "Create"; under "Select Scopes" choose "Push"; under "Select Packages" the glob pattern `NuxPdf*`; the shortest expiry on offer. Then `dotnet nuget push NuxPdf.1.2.3.snupkg --api-key <the key> --source https://api.nuget.org/v3/index.json`, and delete the key on the same page at once. Do not store it anywhere. |
 | A version is on nuget.org and is wrong | It cannot be deleted or replaced. See below. |
 
@@ -370,7 +378,7 @@ can do:
 
 1. **Unlist the version.** On nuget.org: your account name, "Manage packages", "Published
    packages", the "Manage package" icon, the "Listing" section, choose the version, clear "List
-   in search results", save. Do it for all five packages, `NuxPdf.Signing`, `NuxPdf.Hyphenation` and `NuxPdf.Fonts.MoreLanguages` first, then `NuxPdf`. An unlisted version no longer
+   in search results", save. Do it for all seven packages, `NuxPdf.Signing`, `NuxPdf.Hyphenation`, `NuxPdf.Fonts.Georgian`, `NuxPdf.Fonts.Armenian` and `NuxPdf.Fonts.Amharic` first, then `NuxPdf`. An unlisted version no longer
    appears in search, and a project that asks for exactly that version can still restore it. So can
    a project that asks for a floating version such as `1.0.0-*`, when the unlisted version is the
    newest that fits. Unlisting keeps new users away; only a fixed version helps the others.
@@ -391,7 +399,7 @@ copyright violation; the "Contact support" button on the package's page reaches 
 ## What the owner sets up once
 
 All of it is done since 25 December 2026, except the mail about the name prefix in step 8. The policy also covers
-`NuxPdf.Signing`, which came later: `0.1.0-preview.4` was published with it. **`NuxPdf.Hyphenation` and `NuxPdf.Fonts.MoreLanguages` are
+`NuxPdf.Signing`, which came later: `0.1.0-preview.4` was published with it. **`NuxPdf.Hyphenation`, `NuxPdf.Fonts.Georgian`, `NuxPdf.Fonts.Armenian` and `NuxPdf.Fonts.Amharic` are
 newer still:** the policy allows new packages with the pattern `NuxPdf*`, as its page on nuget.org said on 28 December 2026. Before the first publish of a
 package, see in step 7 that its name is free. This is the
 record, and the way to set it up again. Each item is done by hand, by the owner, **in this order**. The
@@ -505,8 +513,10 @@ environment that does not exist makes it, with no rule on it, and then waits for
 2. **The names.** See that https://www.nuget.org/packages/NuxPdf,
    https://www.nuget.org/packages/NuxPdf.Fonts,
    https://www.nuget.org/packages/NuxPdf.Signing,
-   https://www.nuget.org/packages/NuxPdf.Hyphenation and
-   https://www.nuget.org/packages/NuxPdf.Fonts.MoreLanguages are still free, or yours.
+   https://www.nuget.org/packages/NuxPdf.Hyphenation,
+   https://www.nuget.org/packages/NuxPdf.Fonts.Georgian,
+   https://www.nuget.org/packages/NuxPdf.Fonts.Armenian and
+   https://www.nuget.org/packages/NuxPdf.Fonts.Amharic are still free, or yours.
 
 ### 8. nuget.org: the trusted publishing policy
 
@@ -524,7 +534,7 @@ a policy with exactly these values. nuget.org compares them without regard to ca
 Microsoft's page says a policy also has scopes, which decide whether it may publish new
 packages or only new versions of packages that exist, and a pattern for package names. The
 first publish of a package creates it, so the scope has to allow new packages, and a pattern
-has to match `NuxPdf`, `NuxPdf.Fonts`, `NuxPdf.Signing`, `NuxPdf.Hyphenation` and `NuxPdf.Fonts.MoreLanguages`: `NuxPdf*` does. The page does not show that part of the form.
+has to match `NuxPdf`, `NuxPdf.Fonts`, `NuxPdf.Signing`, `NuxPdf.Hyphenation`, `NuxPdf.Fonts.Georgian`, `NuxPdf.Fonts.Armenian` and `NuxPdf.Fonts.Amharic`: `NuxPdf*` does. The page does not show that part of the form.
 
 If the policy is made while the repository is private, it is active for 7 days only and
 becomes permanent with the first publish; the 7 days can be started again.

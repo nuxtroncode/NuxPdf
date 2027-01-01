@@ -192,6 +192,88 @@ public static class ReadRightToLeftTests
             }
     }
 
+    /// <summary>Without tags, the right one of two columns is read first where the document or its text is in Hebrew and the file has it first. A document in another language has the first column at the left, and a few words in Hebrew change nothing.</summary>
+    [Theory]
+    [InlineData(1, "he")]
+    [InlineData(1, "en-GB")]
+    [InlineData(1, null)]
+    [InlineData(8, "he")]
+    [InlineData(8, "en-GB")]
+    [InlineData(8, null)]
+    [InlineData(0, "he")]
+    [InlineData(0, "en-GB")]
+    public static void TheFirstColumnIsReadFirst(int oneInHebrewOf, string? language)
+    {
+        string[] hebrew = "הזמנה מחיר שולחן כיסא תודה רבה שלום עולם לקוח חשבון".Split(' '), latin = "order price table chair thank much peace world client bill".Split(' ');
+        for (int seed = 0; seed < 12; seed++)
+        {
+            var random = new Random(seed);
+            string Some(int count) => string.Join(' ', Enumerable.Range(0, count).Select(_ => (oneInHebrewOf > 0 && random.Next(oneInHebrewOf) == 0 ? hebrew : latin)[random.Next(10)]));
+            string heading = Some(40), first = Some(45), second = Some(45);
+            var doc = new Document { Title = "Test", Tagged = false };
+            if (language is not null) doc.Language = language;
+            var section = doc.AddSection();
+            section.AddParagraph(heading);
+            if (seed % 2 == 0) section.AddColumns(2).AddParagraph($"{first} {second}");
+            else
+            {
+                var boxes = section.AddSideBySide();
+                boxes.AddBox().AddParagraph(first);
+                boxes.AddBox().AddParagraph(second);
+            }
+            string[] read = RoundTrip(doc.Render()).Pages[0].ReadText().Lines.Select(line => line.Text).ToArray();
+            // Within a line, words of two scripts take turns. So each line has to have the words that come next, in any order.
+            var left = new Queue<string>($"{heading} {first} {second}".Split(' '));
+            foreach (string line in read)
+            {
+                string[] words = line.Split(' ');
+                Equal(string.Join(' ', Enumerable.Range(0, Math.Min(words.Length, left.Count)).Select(_ => left.Dequeue()).Order(StringComparer.Ordinal)), string.Join(' ', words.Order(StringComparer.Ordinal)), $"seed {seed}:");
+            }
+            Equal(0, left.Count);
+        }
+    }
+
+    /// <summary>A file that has the left column first is read so, also in Hebrew.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public static void ColumnsInHebrewAreReadInTheOrderOfTheFile(bool rightFirst)
+    {
+        var pdf = new PdfDocument { Language = "he" };
+        var page = pdf.AddPage();
+        var font = new PdfFont(PdfFontFamily.Arimo.Regular, 11);
+        foreach (bool right in new[] { rightFirst, !rightFirst })
+            for (int i = 0; i < 5; i++) page.Graphics.DrawString(right ? "שלום עולם תודה רבה לקוח" : "הזמנה מחיר שולחן כיסא חשבון", font, PdfColor.Black, right ? 330 : 60, 80 + 15 * i);
+        string text = PdfDocument.Open(pdf.ToArray()).Pages[0].ReadText().Text;
+        Equal(rightFirst, text.StartsWith("שלום", StringComparison.Ordinal), text);
+        Equal(1, Enumerable.Range(1, 9).Count(i => text.Split('\n')[i] != text.Split('\n')[i - 1]), "one column after the other:");
+    }
+
+    /// <summary>A justified line beneath columns has wide spaces, and one of them can be beneath the gap of the columns. It stays whole where its style changes too.</summary>
+    [Theory]
+    [InlineData(9, 5)]
+    [InlineData(13, 3)]
+    [InlineData(18, 2)]
+    [InlineData(25, 3)]
+    public static void AJustifiedLineBeneathColumnsStaysWhole(int seed, int bold)
+    {
+        string[] all = "הזמנתיכם מחיריהם שולחנות כיסאותיה תודותינו רבותיהם שלומותינו עולמותיהם לקוחותינו חשבונותיכם".Split(' ');
+        var random = new Random(seed);
+        string Some(int count) => string.Join(' ', Enumerable.Range(0, count).Select(_ => all[random.Next(all.Length)]));
+        var doc = new Document { Title = "Test", Language = "he", Tagged = false, PageSetup = new PageSetup { Size = new PageSize(435, 842), Margins = new Margins(40) } };
+        var section = doc.AddSection();
+        string columns = Some(60), whole = Some(20);
+        section.AddColumns(2).AddParagraph(columns);
+        var paragraph = section.AddParagraph("");
+        paragraph.Alignment = TextAlignment.Justify;
+        foreach (var (word, i) in whole.Split(' ').Select((word, i) => (word, i)))
+        {
+            if (i > 0) paragraph.AddText(" ");
+            if (i % bold == bold - 1) paragraph.AddBold(word); else paragraph.AddText(word);
+        }
+        Equal($"{columns} {whole}", RoundTrip(doc.Render()).Pages[0].ReadText().Text.Replace('\n', ' '));
+    }
+
     /// <summary>Merged files that are all in one language stay in it, with tags or without, and a row of numbers is read as before.</summary>
     [Theory]
     [InlineData(true)]
@@ -232,6 +314,21 @@ public static class ReadRightToLeftTests
         section.AddNumbered(10, text);
         section.AddTable().AddRow("Peace", text);
         Equal($"• {text}\n10. {text}\nPeace {text}", RoundTrip(doc.Render()).Pages[0].ReadText().Text);
+    }
+
+    /// <summary>In a row of a table too, where those of two cells would go in pairs across the cells.</summary>
+    [Theory]
+    [InlineData("שלום \"עולם\"", "k136v", "\"הזמנה\" חשבון")]
+    [InlineData("שלום \"עולם\"", "12", "\"הזמנה\" חשבון")]
+    [InlineData("\"הזמנה\" חשבון", "12", "שלום \"עולם\"")]
+    public static void QuotationMarksOfTwoHebrewCellsStayWithTheirWords(string first, string second, string third)
+    {
+        foreach (string language in new[] { "en-GB", "he" })
+        {
+            var doc = new Document { Title = "Test", Language = language };
+            doc.AddSection().AddTable().AddRow(first, second, third);
+            Equal($"{first} {second} {third}", RoundTrip(doc.Render()).Pages[0].ReadText().Text, language);
+        }
     }
 
     /// <summary>Without tags too, the sign or number of a Hebrew item that stands at its left comes first.</summary>

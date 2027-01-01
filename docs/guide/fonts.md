@@ -82,7 +82,7 @@ Good to know:
 **With a [font of your own](#a-font-of-your-own):**
 
 - **Korean, Armenian, Georgian and Amharic** work, tried with the Noto fonts, Georgian capitals included. For the last three
-  [there is a package](#fonts-for-more-languages). Armenian letters that a
+  [there is a package each](#fonts-for-more-languages). Armenian letters that a
   font can join in pairs, such as մ and ի, are drawn side by side. In Amharic a line breaks at a space, and not after the word
   mark `፡`: put a zero-width space (U+200B) after it.
 - **Chinese and Japanese** work, and lines [break where readers expect it](text-and-paragraphs.md#where-a-line-breaks).
@@ -113,19 +113,21 @@ About the warning:
 
 ## Fonts for more languages
 
-Georgian, Armenian and Amharic have their fonts in a package of its own, `NuxPdf.Fonts.MoreLanguages`, always in the same version as `NuxPdf`:
+Georgian, Armenian and Amharic have a package each, always in the same version as `NuxPdf`. Add those you need:
 
 ```text
-dotnet add package NuxPdf.Fonts.MoreLanguages --prerelease
+dotnet add package NuxPdf.Fonts.Georgian --prerelease
+dotnet add package NuxPdf.Fonts.Armenian --prerelease
+dotnet add package NuxPdf.Fonts.Amharic --prerelease
 ```
 
-```csharp sample=FontsForMoreLanguages
+```csharp sample=FontsOfThreeLanguages
 using NuxPdf;
 using NuxPdf.Layout;
 
 var doc = new Document { Title = "Invoices", Language = "en-GB" };
-// From the package NuxPdf.Fonts.MoreLanguages, behind the font of the document.
-doc.Font = PdfFontFamily.Arimo.WithFallback(LanguageFonts.All);
+// Each is from the package of its name, NuxPdf.Fonts.Georgian and so on, and they stand behind the font of the document.
+doc.Font = PdfFontFamily.Arimo.WithFallback(PdfFontFamily.Georgian, PdfFontFamily.Armenian, PdfFontFamily.Amharic);
 
 doc.PageSetup.Size = new PageSize(595, 421);    // half an A4 sheet
 var section = doc.AddSection();
@@ -139,14 +141,19 @@ table.AddRow("Amharic", "ደረሰኝ");
 doc.Save("invoices-in-three-languages.pdf");
 ```
 
-- `LanguageFonts` has `Georgian`, `Armenian` and `Ethiopic`, the letters of Amharic, each in regular and bold, and `All` of them. Italic is slanted. They are
-  Noto Sans fonts, under the SIL Open Font License.
+- Each package adds one family to `PdfFontFamily`, in regular and bold. Italic is slanted. They are Noto Sans fonts, under the SIL Open Font License. The one for
+  Amharic has all Ethiopic letters, those of Tigrinya too.
+- `PdfFontFamily.Georgian` and its like need `using NuxPdf;` and C# 14, the default with .NET 10. VB, F# and a C# project that sets an older `LangVersion` write
+  `GeorgianFontFamily.get_Georgian()` in its place.
 - **They stand behind another font.** They have no Latin letters, digits, full stops or commas: these come from Arimo here, and could come from Tinos or a font of
   your own.
 - They are not found by themselves. Without the line, a warning names the package and the line, once for each script.
-- Only the letters a document uses go into the PDF. The package is about 0.3 MB.
-- For text that is drawn, give the face: `new PdfFont(PdfFontFamily.Arimo.Regular, 12).WithFallback(LanguageFonts.Georgian.Regular)`.
-- A program that uses the package and is shipped keeps the licences: they are inside `NuxPdf.Fonts.MoreLanguages.dll`.
+- Only the letters a document uses go into the PDF. The package for Amharic is about 0.3 MB, and the others are less than 0.1 MB.
+- For text that is drawn, give the face: `new PdfFont(PdfFontFamily.Arimo.Regular, 12).WithFallback(PdfFontFamily.Georgian.Regular)`.
+- A program that uses such a package and is shipped keeps the licence: it is inside the assembly, such as `NuxPdf.Fonts.Georgian.dll`.
+- **From `NuxPdf.Fonts.MoreLanguages`**, the one package before 1.0.0: remove it and add the new ones you need. `LanguageFonts.Georgian` becomes
+  `PdfFontFamily.Georgian`, `LanguageFonts.Ethiopic` is now `PdfFontFamily.Amharic`, and in place of `LanguageFonts.All` name the families:
+  `PdfFontFamily.Arimo.WithFallback(PdfFontFamily.Georgian)`.
 
 ## A font of your own
 
@@ -529,7 +536,7 @@ font's box for a missing character, and a reader of the file gets no text for it
 - There is one warning for each font and character, however often it is drawn, for the first 100; one more
   then says there are more. A font file loaded twice is one font here.
 - Georgian, Armenian and Amharic letters are the exception: a font that has none of them gives one warning for the script and not one for each letter. It
-  names the package [with fonts for them](#fonts-for-more-languages).
+  names the package [with the font for it](#fonts-for-more-languages).
 - The list a `Document` hands out after a render does not change: what you draw on the rendered
   `PdfDocument` afterwards is in that document's own `Warnings`, with its page.
 - `face.CanDisplay(text)` tells beforehand whether a font has every character of a text, so a program can
@@ -671,7 +678,7 @@ A mark that is not joined is a glyph of its own, and NuxPdf puts it where it bel
 - Fonts that are installed on the computer are not found by their names. Register the font's file.
 - Of a font with [all weights in one file](#one-file-with-all-weights), the weights other than regular and bold.
 - Chinese, Japanese and Korean text needs a font file of your own that has those characters; Georgian, Armenian and Amharic text too, or
-  [the package with fonts for them](#fonts-for-more-languages). See [Languages](#languages).
+  [the package for the language](#fonts-for-more-languages). See [Languages](#languages).
 - Scripts whose letters have to be put together, such as Arabic, Hindi and Tamil: they [come out wrong](#languages), with a warning.
 - Korean text whose syllables are in separate letters (jamo), as in file names on macOS, is not joined:
   call `string.Normalize()` on it.

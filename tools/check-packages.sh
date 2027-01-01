@@ -20,7 +20,7 @@
 # nothing else. This script builds the program when it is first needed; that takes dotnet, which
 # every job that runs this has, and fetches nothing.
 #
-# The documentation files in the packages NuxPdf, NuxPdf.Signing, NuxPdf.Hyphenation and NuxPdf.Fonts.MoreLanguages have to describe what a program can use, all of it and
+# The documentation files in the packages NuxPdf, NuxPdf.Signing and NuxPdf.Hyphenation and in those with the fonts of a language have to describe what a program can use, all of it and
 # nothing else: tools/PublicDescriptions writes it so in the build, and this looks at the result.
 #
 # This finds mistakes in how the packages were built, and files that were changed afterwards in

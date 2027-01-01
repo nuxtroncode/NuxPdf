@@ -64,6 +64,54 @@ public static class EncryptionTests
 
     // ---- the longest password (NUXPDF-183) ----------------------------------------------------------------
 
+    // Adobe Reader says that a file is damaged when its catalog is in an encrypted object stream: it reads the catalog before it asks for the password.
+    [Theory]
+    [InlineData(null)]
+    [InlineData("enc-rc4.pdf")]
+    [InlineData("enc-aes128.pdf")]
+    [InlineData("enc-aes256.pdf")]
+    public static void TheCatalogOfAProtectedFileIsNotInAnObjectStream(string? asset)
+    {
+        foreach (string toOpen in asset is null ? new[] { "open", "" } : ["user"])
+        {
+            var doc = asset is null ? new PdfDocument() : PdfDocument.Open(Asset(asset), "owner");
+            if (asset is null)
+            {
+                doc.AddPage().Graphics.DrawString("Classified", new PdfFont(PdfFontFace.Helvetica, 12), PdfColor.Black, 50, 50);
+                True(CatalogStandsByItself(doc.ToArray()) is false, "without protection it is packed with the rest");
+                doc.Security.Encrypt(toOpen, "own");
+            }
+            byte[] saved = TestOutput.Record(doc.ToArray(), toOpen);
+            True(Encoding.Latin1.GetString(saved).Contains("/ObjStm"), "the other objects are packed");
+            True(CatalogStandsByItself(saved), "the catalog can be read without the password");
+            Equal(doc.Pages.Count, PdfDocument.Open(saved, toOpen).Pages.Count);
+        }
+    }
+
+    /// <summary>NUXPDF-327. Objects that are only references, between the trailer and the catalog, were in the encrypted object stream.</summary>
+    [Theory]
+    [InlineData("4 0 R")]
+    [InlineData("5 0 R")]
+    public static void TheTrailerOfAProtectedFileNamesTheCatalogItself(string root)
+    {
+        var doc = PdfDocument.Open(RawPdf.Build("/Root " + root, "<</Type /Catalog /Pages 2 0 R /Lang (en) /Mine 5 0 R>>", "<</Type /Pages /Kids [3 0 R] /Count 1>>", "<</Type /Page /Parent 2 0 R /MediaBox [0 0 99 99]>>", "1 0 R", "4 0 R"));
+        doc.Security.Encrypt("user", "owner");
+        for (int i = 0; i < 2; i++)
+        {
+            byte[] saved = TestOutput.Record(doc.ToArray(), "user");
+            True(Encoding.Latin1.GetString(saved).Contains("/ObjStm") && CatalogStandsByItself(saved), "the trailer leads straight to a catalog that stands by itself");
+            doc = PdfDocument.Open(saved, new PdfOpenOptions { Password = "owner", Strict = true });
+            Assert.Single(doc.Pages);
+        }
+    }
+
+    private static bool CatalogStandsByItself(byte[] pdf)
+    {
+        string raw = Encoding.Latin1.GetString(pdf);
+        string number = Regex.Matches(raw, @"/Root (\d+) 0 R")[^1].Groups[1].Value;
+        return Regex.IsMatch(raw, $@"\n{number} 0 obj\n<<[^\n]*/Type /Catalog");
+    }
+
     private static string Repeated(string text, int times) => string.Concat(Enumerable.Repeat(text, times));
 
     /// <summary>The first preview cut a password at 127 bytes without a word, so a file opened with less than it was protected with.</summary>

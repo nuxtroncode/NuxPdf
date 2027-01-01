@@ -66,6 +66,17 @@ public static class PublicDescriptionsTests
             string.Join("\n", members.Names.Except(members.Described).Order(StringComparer.Ordinal)), "what may have one;");
     }
 
+    /// <summary>A property in an extension block of C# 14 must have a description, and the nested types that the compiler makes for the block have none.</summary>
+    [Fact]
+    public static void AnAddedPropertyMustHaveADescriptionAndWhatTheCompilerMakesForItNeedNot()
+    {
+        var members = PublicMembers.Of(typeof(GeorgianFontFamily).Assembly.GetExportedTypes());
+        Assert.Collection(members.Described.Order(StringComparer.Ordinal), one => Equal("M:NuxPdf.GeorgianFontFamily.get_Georgian", one),
+            one => Assert.Matches(@"^P:NuxPdf\.GeorgianFontFamily\.<G>\$[0-9A-F]+\.Georgian\z", one), one => Equal("T:NuxPdf.GeorgianFontFamily", one));
+        Assert.Contains(members.Names, name => name.StartsWith("T:NuxPdf.GeorgianFontFamily.<G>$", StringComparison.Ordinal));
+        Assert.Null(members.WrongWith(XDocument.Load(Path.ChangeExtension(typeof(GeorgianFontFamily).Assembly.Location, ".xml")), "NuxPdf.Georgian"));
+    }
+
     [Fact]
     public static void AFileWithTooMuchTooLittleOrAReferenceThatLeadsNowhereIsRefused()
     {

@@ -15,7 +15,7 @@ Do the whole release as [docs/releasing.md](docs/releasing.md) describes it. In 
    replaced or deleted.
 6. Start the Publish workflow, and give the maintainer the link to its run. A maintainer approves it there,
    never you.
-7. When nuget.org lists all five packages, install NuxPdf from there and try it. Then ask before you make the
+7. When nuget.org lists all seven packages, install NuxPdf from there and try it. Then ask before you make the
    GitHub release public.
 
 Only one release runs at a time, and nothing is merged while it runs.

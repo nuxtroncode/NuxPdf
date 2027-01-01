@@ -40,7 +40,7 @@ PATTERNS = {
 # The sections of THIRD-PARTY-NOTICES.md. A section that is not here stops the list, so that what a package comes to
 # hold of somebody else is not left out of it without a word. The last three are of files that no package holds.
 SECTIONS = {
-    "Arimo, Tinos and Cousine fonts (shipped in NuxPdf.Fonts)", "Noto Sans fonts (shipped in NuxPdf.Fonts.MoreLanguages)",
+    "Arimo, Tinos and Cousine fonts (shipped in NuxPdf.Fonts)", "Noto Sans fonts (each shipped in a package of its language)",
     "Hyphenation patterns (shipped in NuxPdf.Hyphenation)", "Adobe Core 14 font metrics", "Data for reading the text of a PDF",
     "Unicode Character Database", "DejaVu fonts (tests only)", "Latin Modern (tests only)", "Test PDFs",
 }

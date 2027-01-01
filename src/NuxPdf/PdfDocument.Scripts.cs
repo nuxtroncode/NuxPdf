@@ -225,7 +225,7 @@ public sealed partial class PdfDocument
             + $"Use a font that says it in its table GPOS. This is said once for each script, however many texts are in it."
             : $"The text that begins \"{Beginning(text)}\" {where} is in {script}, and NuxPdf cannot put the letters of that script together yet: {wrong}. "
             + $"No other font helps. Put such a text in as a picture ({nameof(PdfImage)}). "
-            + (unless is null ? "" : $"Where the program has put the letters {unless}, there is nothing to do. ")
+            + (unless is null ? "" : $"Where the program has put the letters {unless}, they are drawn as they are given, and a search in the PDF may not find the words. ")
             + "This is said once for each script, however many texts are in it.";
         _log.Note(PdfWarningKind.ScriptNotSupported, message);
         _textWarningListed?.Invoke(PdfWarningKind.ScriptNotSupported, message);

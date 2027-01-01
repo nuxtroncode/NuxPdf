@@ -422,7 +422,12 @@ public sealed class PdfSignatureChecker
         var wanted = numbers.ToHashSet();
         var met = new HashSet<int>();
         var open = new Stack<PdfObject>();
-        foreach (string key in new[] { "Root", "Info", "Encrypt" }) if (file.Trailer[key] is { } from) open.Push(from);
+        foreach (string key in new[] { "Info", "Encrypt" }) if (file.Trailer[key] is { } from) open.Push(from);
+        // Objects that are only references can lead to the catalog, and a save can write them and it again. That it is the same catalog is asked elsewhere.
+        // Anywhere else such an object is told: other programs do not all follow it.
+        var root = file.Trailer["Root"];
+        for (int steps = 0; steps < PdfObject.LongestChain && root is PdfRef one && met.Add(one.Number); steps++, root = one.Value) wanted.Remove(one.Number);
+        if (file.Trailer.Get("Root") is { } catalog) open.Push(catalog);
         while ((wanted.Count > 0 || unnamed.Count > 0) && open.TryPop(out var next))
         {
             RevisionComparison.Count(ref work.Steps, 1, file);
