@@ -152,7 +152,8 @@ foreach (var warning in doc.Warnings) Console.WriteLine(warning.Message);
 ## What does not work yet
 
 - **Arabic, Persian and Urdu, the scripts of India, Burmese, Khmer** and **Tibetan** do not come out right with any font. Do not
-  write a program that turns the letters round itself, not for Hebrew either. A `ScriptNotSupported` warning [names the script](fonts.md#languages) and says what is wrong. An empty
+  write a program that turns Hebrew round itself: NuxPdf does that. A program can put Arabic letters into their joined forms itself. NuxPdf draws them as
+  they are given and does not check them: let somebody who reads the language look at the page, and know that a search in the PDF may not find the words. A `ScriptNotSupported` warning [names the script](fonts.md#languages) and says what is wrong. An empty
   `doc.Warnings` is no proof for a language that is not in the table above.
 - To show a text in one of these scripts right, put it in as a picture that another program made, with the text as its `altText`: see [Images](images.md).
 - **Lines in Thai** can end inside a word, as Thai has no spaces between words. Put a zero-width space (U+200B) between the words, and lines end there or at a space where they can.

@@ -61,7 +61,7 @@ public static class RightToLeftTextTests
     public static void AnArabicTextSaysThatItsLettersAreNotJoined() =>
         Assert.Equal("The text that begins \"Dear " + Salam + ",\" on page 1 is in the Arabic script (for Arabic, Persian and Urdu), and NuxPdf cannot put the letters of that script together yet: "
             + "its letters are not joined. No other font helps. Put such a text in as a picture (PdfImage). "
-            + "Where the program has put the letters in their joined forms, there is nothing to do. This is said once for each script, however many texts are in it.", Only(Drawn(DejaVu, "Dear " + Salam + ",")));
+            + "Where the program has put the letters in their joined forms, they are drawn as they are given, and a search in the PDF may not find the words. This is said once for each script, however many texts are in it.", Only(Drawn(DejaVu, "Dear " + Salam + ",")));
 
     // ---- text that was turned by hand --------------------------------------------------------------
 
