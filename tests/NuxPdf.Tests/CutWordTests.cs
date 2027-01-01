@@ -260,23 +260,132 @@ public static class CutWordTests
         Assert.Single(Cuts(doc));
     }
 
+    private static Table OfEqualColumns(Document doc, int columns, params string[] texts)
+    {
+        var table = doc.AddSection().AddTable();
+        foreach (string text in texts) table.AddRow([.. Enumerable.Repeat(text, columns)]);
+        return table;
+    }
+
     /// <summary>
     /// Where no column has a width, and there are so many that the padding leaves a letter no room, the letters run over one another.
-    /// There was no warning at all (NUXPDF-322).
+    /// There was no warning at all (NUXPDF-322). One says it for the table, as no width that it could name for one column is there for all.
     /// </summary>
     [Theory]
-    [InlineData(40, 468 / 40.0)]
-    [InlineData(60, 468 / 60.0)]
-    [InlineData(450, 468 / 450.0)]
-    public static void EqualColumnsThatAreTooNarrowForALetterAreReported(int columns, double width)
+    [InlineData(40, "total", "words or numbers are cut in two, as \"total\" after \"t\"")]
+    [InlineData(60, "total", "words or numbers are cut in two, as \"total\" after \"t\", and letters run over the edges of their cells")]
+    [InlineData(450, "total", "words or numbers are cut in two, as \"total\" after \"t\", and letters run over the edges of their cells")]
+    [InlineData(100, "W", "letters run over the edges of their cells")]
+    [InlineData(60, "W", "letters run over the edges of their cells")]
+    [InlineData(60, "5", "letters run over the edges of their cells")]
+    [InlineData(60, "a b c", "letters run over the edges of their cells")]
+    public static void ATableOfTooManyColumnsHasOneWarning(int columns, string text, string happens)
+    {
+        var doc = NewDocument();
+        var table = OfEqualColumns(doc, columns, text, text, text);
+        var warning = Assert.Single(Cuts(doc));
+        Assert.Single(doc.Warnings);
+        Assert.Same(table, warning.Source);
+        Assert.StartsWith($"All {columns} columns of a table in the text of a section on page 1, the table that begins \"{text}\", are too narrow for what is in them: {happens}. They need ", warning.Message);
+        Assert.EndsWith(" points together, and the table has room for 468: it has too many columns for the page. Use fewer columns, a smaller font or CellPadding, landscape or larger paper, or divide the table into several.", warning.Message);
+        // What is said of the room is so: with as much, all is right.
+        double needed = double.Parse(Regex.Match(warning.Message, @"need ([\d.]+) points").Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        doc.PageSetup.Size = new PageSize(needed + 144, 792);
+        Assert.Empty(Cuts(doc));
+    }
+
+    [Theory]
+    [InlineData(40, "5")]
+    [InlineData(30, "W")]
+    [InlineData(20, "a b c")]
+    [InlineData(60, "")]
+    public static void ATableOfManyColumnsThatLooksRightHasNone(int columns, string text)
+    {
+        var doc = NewDocument();
+        OfEqualColumns(doc, columns, text, text);
+        Assert.Empty(Cuts(doc));
+        Assert.Empty(doc.Warnings);
+    }
+
+    [Fact]
+    public static void ATableOfTooManyColumnsOverSeveralPagesHasOneWarningOnThePageWhereItStarts()
+    {
+        var doc = NewDocument();
+        var section = doc.AddSection();
+        var table = section.AddTable();
+        table.AddHeaderRow([.. Enumerable.Repeat("", 60)]);
+        for (int i = 0; i < 200; i++) table.AddRow([.. Enumerable.Repeat(i < 100 ? "" : "7", 60)]);
+        int pages = doc.Render().Pages.Count;
+        var warning = Assert.Single(Cuts(doc));
+        True(pages > 3 && warning.PageNumber > 1 && warning.PageNumber < pages, "the page of the first digit");
+
+        // With a header row that is repeated and has the fault too.
+        foreach (var cell in table.Rows[0].Cells) cell.AddParagraph("W");
+        Equal(1, Assert.Single(Cuts(doc)).PageNumber);
+    }
+
+    [Fact]
+    public static void TablesInCellsHaveAWarningEachAndAFooterHasOne()
+    {
+        var doc = NewDocument();
+        var section = doc.AddSection();
+        var outer = section.AddTable();
+        var row = outer.AddRow("", "");
+        var inner = new List<Table>();
+        foreach (var cell in row.Cells)
+        {
+            inner.Add(cell.AddTable());
+            inner[^1].AddRow([.. Enumerable.Repeat("8", 40)]);
+        }
+        var cuts = Cuts(doc);
+        Equal(2, cuts.Count);
+        for (int k = 0; k < 2; k++)
+        {
+            Assert.Same(inner[k], cuts[k].Source);
+            Assert.StartsWith("All 40 columns of a table in a cell of another table on page 1", cuts[k].Message);
+            Assert.Contains("it has too many columns for the room it has.", cuts[k].Message);
+        }
+
+        var second = NewDocument();
+        section = second.AddSection();
+        section.Footer.AddTable().AddRow([.. Enumerable.Repeat("8", 90)]);
+        for (int i = 0; i < 3; i++) { section.AddParagraph("text"); section.AddPageBreak(); }
+        Assert.Contains("of a table in the footer on page 1", Assert.Single(Cuts(second)).Message);
+    }
+
+    [Fact]
+    public static void OnlyTheColumnsThatAreTooNarrowAreCountedAndWhereThereIsRoomTheyAreToBeWider()
     {
         var doc = NewDocument();
         var table = doc.AddSection().AddTable();
-        table.AddRow([.. Enumerable.Repeat("total", columns)]);
+        table.AddColumn(100);
+        for (int i = 0; i < 5; i++) table.AddColumn(5);
+        table.AddRow("Name", "W", "W", "W", "W", "W");
+        string message = Assert.Single(Cuts(doc)).Message;
+        Assert.StartsWith("5 of the 6 columns of a table", message);
+        Assert.EndsWith(" points together, and the table has room for 468. Give these columns more width.", message);
+
+        // Two columns are as they were: none for a letter that runs over, and one for each word.
+        table.Rows.Clear();
+        table.AddRow("Name", "W", "W");
+        Assert.Empty(Cuts(doc));
+        table.AddRow("Name", "total", "total");
+        Assert.All(Cuts(doc), warning => Assert.StartsWith("\"total\" in column ", warning.Message));
+        Equal(2, doc.Warnings.Count);
+    }
+
+    /// <summary>Three columns that are too narrow, and can have the width that is named, each have their own warning.</summary>
+    [Fact]
+    public static void ColumnsThatCanBeWiderAreNamedEach()
+    {
+        var doc = NewDocument();
+        var table = doc.AddSection().AddTable();
+        for (int i = 0; i < 4; i++) table.AddColumn(40);
+        table.AddRow("123,456.00", "123,456.00", "123,456.00", "123,456.00");
         var cuts = Cuts(doc);
-        Assert.Equal(columns, cuts.Count);
-        Assert.Contains(FormattableString.Invariant($"\"total\" in column 1 of a table in the text of a section on page 1, the table that begins \"total\", is wider than its cell")
-            + FormattableString.Invariant($", so it was cut in two after \"t\" and goes on in the next line. The column is {Math.Round(width, 2)} points wide"), cuts[0].Message);
+        Equal(4, cuts.Count);
+        foreach (var column in table.Columns) column.Width = WidthNamed(cuts[0]);
+        Assert.Empty(Cuts(doc));
     }
 
     /// <summary>The same in boxes: their share is less than a point, and with a padding no warning named them either (NUXPDF-322).</summary>
@@ -294,7 +403,9 @@ public static class CutWordTests
             box.Padding = padding;
             box.AddParagraph("total");
         }
-        Assert.Equal(4, Cuts(doc).Count);
+        string message = Assert.Single(Cuts(doc)).Message;
+        Assert.StartsWith("All 4 boxes of a row in a box on page 1, the one that begins \"total\", are too narrow for what is in them: words or numbers are cut in two, as \"total\" after \"t\", and letters run over the edges of their boxes.", message);
+        Assert.Contains("it has too many boxes for the room it has. Use fewer boxes,", message);
     }
 
     [Fact]
