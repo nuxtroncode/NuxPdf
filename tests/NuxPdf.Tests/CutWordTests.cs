@@ -361,9 +361,12 @@ public static class CutWordTests
         table.AddColumn(100);
         for (int i = 0; i < 5; i++) table.AddColumn(5);
         table.AddRow("Name", "W", "W", "W", "W", "W");
-        string message = Assert.Single(Cuts(doc)).Message;
-        Assert.StartsWith("5 of the 6 columns of a table", message);
-        Assert.EndsWith(" points together, and the table has room for 468. Give these columns more width.", message);
+        var warning = Assert.Single(Cuts(doc));
+        Assert.StartsWith("Columns 2, 3, 4, 5 and 6 of a table in the text of a section on page 1, the table that begins \"Name\", are too narrow for what is in them: letters run over the edges of their cells. Give them more width: ", warning.Message);
+        double enough = WidthNamed(warning);
+        foreach (var column in table.Columns.Skip(1)) column.Width = enough;
+        Assert.Empty(Cuts(doc));
+        foreach (var column in table.Columns.Skip(1)) column.Width = 5;
 
         // Two columns are as they were: none for a letter that runs over, and one for each word.
         table.Rows.Clear();
@@ -372,6 +375,53 @@ public static class CutWordTests
         table.AddRow("Name", "total", "total");
         Assert.All(Cuts(doc), warning => Assert.StartsWith("\"total\" in column ", warning.Message));
         Equal(2, doc.Warnings.Count);
+    }
+
+    /// <summary>Words that are cut keep the warning that names their column and its width where there is room for that (NUXPDF-322).</summary>
+    [Fact]
+    public static void LettersThatRunOverDoNotHideTheColumnsWithWordsThatAreCut()
+    {
+        var doc = NewDocument();
+        var table = doc.AddSection().AddTable();
+        for (int i = 0; i < 7; i++) table.AddColumn(20);
+        for (int i = 0; i < 3; i++) table.AddColumn(12);
+        for (int i = 0; i < 2; i++) table.AddColumn(50);
+        table.AddRow("1", "2", "3", "4", "5", "6", "7", "W", "W", "W", "1,597,655,039.41", "21,597,655,039.41");
+        var cuts = Cuts(doc);
+        Equal(3, cuts.Count);
+        Assert.StartsWith("Columns 8, 9 and 10 of a table", cuts[0].Message);
+        Assert.StartsWith("\"1,597,655,039.41\" in column 11 of a table", cuts[1].Message);
+        Assert.StartsWith("\"21,597,655,039.41\" in column 12 of a table", cuts[2].Message);
+        for (int i = 7; i < 12; i++) table.Columns[i].Width = WidthNamed(cuts[i < 10 ? 0 : i - 9]);
+        Assert.Empty(Cuts(doc));
+        Assert.Empty(doc.Warnings);
+    }
+
+    /// <summary>A name and the days of a month: the narrow columns alone would have room, and with the name they have not.</summary>
+    [Fact]
+    public static void TheOtherColumnsCountForTheRoomThereIs()
+    {
+        var doc = NewDocument();
+        var table = doc.AddSection().AddTable();
+        table.AddColumn(60);
+        for (int day = 1; day <= 31; day++) table.AddColumn();
+        table.AddHeaderRow(["Name", .. Enumerable.Range(1, 31).Select(day => day.ToString(System.Globalization.CultureInfo.InvariantCulture))]);
+        string message = Assert.Single(Cuts(doc)).Message;
+        Assert.Matches("^22 of the 32 columns of a table .* With the other columns they need [0-9.]+ points together, and the table has room for 468: it has too many columns for the page", message);
+    }
+
+    /// <summary>Three long words are no reason to speak of too many columns: each has its width.</summary>
+    [Fact]
+    public static void ThreeColumnsWithLongWordsAreNamedEach()
+    {
+        var doc = NewDocument();
+        var table = doc.AddSection().AddTable();
+        for (int i = 0; i < 3; i++) table.AddColumn(40);
+        table.AddRow(new string('n', 30), new string('n', 38), new string('n', 45));
+        var cuts = Cuts(doc);
+        Equal(3, cuts.Count);
+        for (int i = 0; i < 3; i++) Assert.Contains($"in column {i + 1} of a table", cuts[i].Message);
+        True(WidthNamed(cuts[2]) > WidthNamed(cuts[0]), "each names the width for its own word");
     }
 
     /// <summary>Three columns that are too narrow, and can have the width that is named, each have their own warning.</summary>

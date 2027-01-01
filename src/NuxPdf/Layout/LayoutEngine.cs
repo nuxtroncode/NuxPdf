@@ -282,7 +282,7 @@ internal sealed record WidthFault(Table Table, int Column, double Width, double 
 
 /// <summary>
 /// A column of a table, or the columns that a cell spans, or text in columns, in which words were cut, and the width that has room for all of them.
-/// Or a whole table of which many columns are too narrow (<see cref="Narrow"/>): then Width is the room it has, and Needed what those columns need together.
+/// Or a whole table of which many columns are too narrow (<see cref="Narrow"/>): then Width is the room it has, and Needed what its columns need together.
 /// </summary>
 internal sealed class CutColumn
 {
@@ -293,11 +293,15 @@ internal sealed class CutColumn
     /// <summary>For a whole table: how many of its columns are too narrow, and how many it has; whether words were cut in them, and whether letters run over their edges. Else 0.</summary>
     public int Narrow, Columns;
     public bool Cuts, RunsOver;
+    /// <summary>For a table that has room for all it needs: the numbers of the columns whose letters run over their edges. Needed is then what the widest of them needs.</summary>
+    public List<int>? RunOver;
     /// <summary>For a column: the whole table, where that has the warning.</summary>
     public CutColumn? Whole;
 
-    /// <summary>From so many columns on that are too narrow, one warning is for the table and not one for each.</summary>
+    /// <summary>From so many columns on that are too narrow, and have no room to be wider, one warning is for the table and not one for each.</summary>
     public const int Many = 3;
+    /// <summary>What a column needs for ordinary words and amounts, in points. Where the narrow ones need more on average, their words are long, and the columns not too many.</summary>
+    public const double ForOrdinaryWords = 100;
 }
 
 /// <summary>State shared by fragments while they are drawn onto pages.</summary>
@@ -2503,14 +2507,18 @@ internal sealed class RowFragment : TableRowsFragment
     private static string ManyTooNarrow(RenderContext rc, Table table, CutWord cut, CutColumn all, string needed)
     {
         bool boxes = table.Boxes != null;
-        string columns = boxes ? "boxes" : "columns", whole = boxes ? "row" : "table";
-        string happens = (all.Cuts ? "words or numbers are cut in two" + (cut.Start.Length > 0 ? $", as \"{cut.Text}\" after \"{cut.Start}\"" : "") : "")
-            + (all.Cuts && all.RunsOver ? ", and " : "") + (all.RunsOver ? $"letters run over the edges of their {(boxes ? "boxes" : "cells")}" : "");
-        return $"{(all.Narrow == all.Columns ? $"All {all.Columns}" : $"{all.Narrow} of the {all.Columns}")} {columns} of a {whole} in {Where(rc)} on page {rc.PageNumber}{TableStart(table)} are too narrow for what is in them: {happens}. "
-            + $"They need {needed} points together, and the {whole} has room for {Points(all.Width)}"
-            + (all.Needed > all.Width
-                ? $": it has too many {columns} for {(rc.Container is null ? "the page" : "the room it has")}. Use fewer {columns}, a smaller font or {(boxes ? nameof(Box.Padding) : nameof(Table.CellPadding))}, landscape or larger paper, or divide the {whole} into several."
-                : $". Give these {columns} more width.");
+        string columns = boxes ? "boxes" : "columns", whole = boxes ? "row" : "table", place = $"of a {whole} in {Where(rc)} on page {rc.PageNumber}{TableStart(table)} are too narrow for what is in them: ";
+        string over = $"letters run over the edges of their {(boxes ? "boxes" : "cells")}";
+        if (all.RunOver is { } numbers)
+        {
+            const int named = 5;
+            string names = numbers.Count > named ? $"{string.Join(", ", numbers.Take(named))} and {numbers.Count - named} more" : $"{string.Join(", ", numbers.Take(numbers.Count - 1))} and {numbers[^1]}";
+            return $"{(boxes ? "Boxes" : "Columns")} {names} {place}{over}. Give them more width: {needed} points have room for the widest letter there.";
+        }
+        string happens = (all.Cuts ? "words or numbers are cut in two" + (cut.Start.Length > 0 ? $", as \"{cut.Text}\" after \"{cut.Start}\"" : "") : "") + (all.Cuts && all.RunsOver ? ", and " : "") + (all.RunsOver ? over : "");
+        bool every = all.Narrow == all.Columns;
+        return $"{(every ? $"All {all.Columns}" : $"{all.Narrow} of the {all.Columns}")} {columns} {place}{happens}. {(every ? "They" : $"With the other {columns} they")} need {needed} points together, and the {whole} has room for {Points(all.Width)}: "
+            + $"it has too many {columns} for {(rc.Container is null ? "the page" : "the room it has")}. Use fewer {columns}, a smaller font or {(boxes ? nameof(Box.Padding) : nameof(Table.CellPadding))}, landscape or larger paper, or divide the {whole} into several.";
     }
 
     private static string TableStart(Table table)
@@ -4625,9 +4633,9 @@ internal static partial class LayoutEngine
         // In a tagged document: the cells that are joined with cells of rows further down, each with the first row it does not reach.
         List<(int End, RowFragment.CellBox Box)>? joinedDown = null;
         List<CutColumn>? cutColumns = null;
-        // What each column needs whose letters run over the edge of a cell, 0 for the others, and the first such line. Looked for only where there are many columns.
+        // What each column needs whose letters run over the edge of a cell, 0 for the others, and the first such line of each. Looked for only where there are many columns.
         double[]? overrun = null;
-        LineFragment? firstOver = null;
+        List<(int Column, LineFragment Line)>? overLines = null;
 
         // The rows that are carried forward and brought forward are laid out when a page ends, with its values.
         CarriedRows? carried = null;
@@ -4769,8 +4777,8 @@ internal static partial class LayoutEngine
                         if (!piece.IsBlank) (from, to) = (Math.Min(from, piece.X), Math.Max(to, piece.X + piece.Width));
                     // Half a point is the space that a font leaves beside a letter.
                     if (side + from > -0.5 && side + to < box.Width + 0.5) return;
-                    firstOver ??= line;
                     overrun ??= new double[columnCount];
+                    if (overrun[col] == 0) (overLines ??= new()).Add((col, line));
                     overrun[col] = Math.Max(overrun[col], to - from + 2 * (t.CellPadding + box.Padding));
                 }
             }
@@ -4827,22 +4835,40 @@ internal static partial class LayoutEngine
 
         if (columnCount >= CutColumn.Many && (cutColumns != null || overrun != null)) TakeTogether();
 
-        // Where many columns are too narrow, and together need more than there is or have letters that run over, one warning says so for the table.
+        // Where many columns are too narrow and there is no room to make them wider, one warning says so for the table. Else each column with words that
+        // were cut has its own, with its width, and one names the columns whose letters run over.
         void TakeTogether()
         {
             var needed = overrun is null ? new double[columnCount] : (double[])overrun.Clone();
             foreach (var cut in cutColumns ?? [])
                 for (int k = cut.Column - 1; k < cut.Column - 1 + cut.Span; k++) needed[k] = Math.Max(needed[k], cut.Needed / cut.Span);
             int narrow = needed.Count(static need => need > 0);
+            if (narrow < CutColumn.Many) return;
             double together = needed.Sum();
-            if (narrow < CutColumn.Many || together <= width && (overrun is null || overrun.Count(static need => need > 0) < CutColumn.Many)) return;
-            // Of boxes, the gaps between them are columns too.
-            var all = new CutColumn
+            bool longWords = together / narrow > CutColumn.ForOrdinaryWords;
+            // The others need the width that they were given, or at the least their padding.
+            for (int k = 0; k < columnCount; k++) if (needed[k] == 0) together += columns[k].Width != null ? widths[k] : Math.Min(widths[k], 2 * t.CellPadding);
+            CutColumn all;
+            if (together > width && !longWords)
             {
-                Of = t, Width = width, Needed = together, Narrow = narrow, Columns = t.Boxes is null ? columnCount : SideBySide.NumberOf(columnCount), Cuts = cutColumns != null, RunsOver = overrun != null,
-            };
-            foreach (var cut in cutColumns ?? []) cut.Whole = all;
-            if (firstOver != null) (ctx.CutLines ??= new(ReferenceEqualityComparer.Instance)).TryAdd(firstOver, new CutWord("", "", firstOver, 0) { Column = all });
+                // Of boxes, the gaps between them are columns too.
+                all = new CutColumn
+                {
+                    Of = t, Width = width, Needed = together, Narrow = narrow, Columns = t.Boxes is null ? columnCount : SideBySide.NumberOf(columnCount), Cuts = cutColumns != null, RunsOver = overrun != null,
+                };
+                foreach (var cut in cutColumns ?? []) cut.Whole = all;
+            }
+            else
+            {
+                overLines?.RemoveAll(over => cutColumns?.Exists(cut => over.Column >= cut.Column - 1 && over.Column < cut.Column - 1 + cut.Span) == true);
+                if (overLines is null || overLines.Count < CutColumn.Many) return;
+                all = new CutColumn
+                {
+                    Of = t, Needed = overLines.Max(over => overrun![over.Column]), Narrow = overLines.Count,
+                    RunOver = overLines.Select(over => t.Boxes is null ? over.Column + 1 : SideBySide.NumberOf(over.Column + 1)).Order().ToList(),
+                };
+            }
+            if (overLines is [var (_, first), ..]) (ctx.CutLines ??= new(ReferenceEqualityComparer.Instance)).TryAdd(first, new CutWord("", "", first, 0) { Column = all });
         }
 
         if (fromRight)

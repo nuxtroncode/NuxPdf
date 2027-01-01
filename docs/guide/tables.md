@@ -67,6 +67,7 @@ doc.Save("table.pdf");
 - A table with too many columns for the page has one such warning for all of them: how many are too narrow, how many points they need together and how many
   there are. It comes also where nothing is cut, as 100 columns of single digits, which then run over the edges of their cells. Use fewer columns, a smaller
   font or `CellPadding`, landscape or larger paper, or divide the table into several.
+  Where there is room, the warning names the columns to make wider.
 - Text that reads well in two lines gives no such warning: a part number that goes on after its hyphen
   (`AB-` and `1234`), an address, a path, a code of letters and digits mixed that has 32 characters or more, a text
   of more than 60 without a place to break, and Chinese, Japanese, Korean, Thai and other scripts that break between any two characters. Nor does
