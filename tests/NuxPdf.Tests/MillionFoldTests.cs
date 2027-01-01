@@ -61,10 +61,36 @@ public static class MillionFoldTests
         Assert.Null(OpenedWithAStackOf(128, file));
     }
 
-    private static Exception? OpenedWithAStackOf(int kilobytes, byte[] file)
+    /// <summary>NUXPDF-322. What was opened on a large stack is merged on a small one: refused or done, and the process does not end.</summary>
+    [Theory, InlineData("<</A", ">>"), InlineData("[", "]")]
+    public static void NestedValuesAreMergedOrRefusedOnASmallStack(string open, string close)
+    {
+        byte[] file = File("<</Type/Catalog/Pages 2 0 R>>", Pages, $"<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]/X {Many(open, 190)} 1{Many(close, 190)}>>");
+        var source = PdfDocument.Open(file);
+        var target = new PdfDocument();
+        // On the smallest the runtime never says that there is enough left.
+        Assert.IsType<PdfFormatException>(OnAStackOf(128, () => target.ImportPages(source)));
+        Assert.Empty(target.Pages);
+        foreach (int kilobytes in new[] { 144, 160, 192, 256 })
+            if (OnAStackOf(kilobytes, () => PdfDocument.Merge(source)) is { } thrown) Assert.IsType<PdfFormatException>(thrown);
+        // The refusal says nothing of the source: the same call is done where there is room.
+        target.ImportPages(source);
+        Assert.True(Assert.Single(target.Pages).Dictionary.ContainsKey("X"));
+        Assert.Contains(Many(open, 20), Encoding.Latin1.GetString(Plain(target)).Replace(" ", "").Replace("\n", ""));
+    }
+
+    private static byte[] Plain(PdfDocument doc)
+    {
+        doc.CompressObjects = false;
+        return doc.ToArray();
+    }
+
+    private static Exception? OpenedWithAStackOf(int kilobytes, byte[] file) => OnAStackOf(kilobytes, () => PdfDocument.Open(file));
+
+    private static Exception? OnAStackOf(int kilobytes, Action work)
     {
         Exception? thrown = null;
-        var thread = new Thread(() => { try { PdfDocument.Open(file); } catch (Exception e) { thrown = e; } }, kilobytes * 1024);
+        var thread = new Thread(() => { try { work(); } catch (Exception e) { thrown = e; } }, kilobytes * 1024);
         thread.Start();
         thread.Join();
         return thrown;
