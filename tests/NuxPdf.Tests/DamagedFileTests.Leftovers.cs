@@ -455,4 +455,27 @@ public static partial class DamagedFileTests
         byte[] file = RawPdf.Build("/Root 1 0 R /Info 5 0 R", Catalog, Pages, Page, Content, "<</Title (About) /Parent 1 0 R>>");
         Equal("About", Sound(file).Info.Title);
     }
+
+    /// <summary>NUXPDF-322. A page with a list of pages in it is read as a page. Saved with that list, qpdf refuses the file.</summary>
+    [Theory, InlineData("[]"), InlineData("[3 0 R]"), InlineData("[11]"), InlineData("5"), InlineData("null")]
+    public static void APageKeepsNoListOfPages(string kids)
+    {
+        byte[] file = RawPdf.Build("/Root 1 0 R", Catalog, Pages, $"<</Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Contents 4 0 R /Kids {kids}>>", Content);
+        foreach (var doc in new[] { PdfDocument.Open(file), PdfDocument.Merge(PdfDocument.Open(file)) })
+        {
+            var page = Assert.Single(PdfDocument.Open(doc.ToArray(), Strict).Pages).Dictionary;
+            Assert.Equal("Page", page.GetName("Type"));
+            Assert.False(page.ContainsKey("Kids"));
+            Assert.True(page.ContainsKey("Contents"));
+        }
+    }
+
+    [Theory, InlineData(""), InlineData("/Type /Cata ")]
+    public static void TheSavedCatalogSaysThatItIsOne(string type)
+    {
+        byte[] file = RawPdf.Build("/Root 1 0 R", $"<<{type}/Pages 2 0 R /Lang (en)>>", Pages, "<</Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Contents 4 0 R>>", Content);
+        var catalog = PdfDocument.Open(PdfDocument.Open(file).ToArray(), Strict).Catalog;
+        Assert.Equal("Catalog", catalog.GetName("Type"));
+        Assert.True(catalog.ContainsKey("Lang"));
+    }
 }

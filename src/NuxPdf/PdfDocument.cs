@@ -1262,6 +1262,8 @@ public sealed partial class PdfDocument : IDisposable
             // A page has to say that it is one, and has to have resources, if only none (ISO 32000-1, 7.7.3.3). A
             // damaged file can leave both out. The file that is saved says them, as it says the size below.
             if (type is null) node.Set("Type", "Page");
+            // What says that it is a page is read as one, also with a list of pages in it. With that list, other programs take it for a group.
+            node.Remove("Kids");
             if (!node.ContainsKey("Resources")) node["Resources"] = new PdfDictionary();
             if (PdfPage.UsableBox(node, "MediaBox") is null && PdfPage.UsableBox(node, "CropBox") is { } shown)
             {
@@ -2307,6 +2309,8 @@ public sealed partial class PdfDocument : IDisposable
         }
         tree["Kids"] = kids;
         Catalog["Pages"] = treeRef;
+        // The catalog of a damaged file can have lost what it says it is.
+        if (Catalog.GetName("Type") != "Catalog") Catalog.Set("Type", "Catalog");
 
         foreach (var p in _pages) if (p.Imported) p.RemoveDanglingLinks();
         // The dates NuxPdf stamped, the creation date of a new document and the time of an earlier save, are left
