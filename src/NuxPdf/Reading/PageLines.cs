@@ -292,7 +292,7 @@ internal static class PageLines
             runs.Add(new Chunk
             {
                 Of = text.Of, From = its.Min(one => one.From), Letters = its.Sum(one => one.Letters), Count = its.Sum(one => one.Count), Order = its.Min(one => one.Order),
-                U0 = its.Min(one => one.U0), U1 = its.Max(one => one.U1), V = text.V, Size = text.Size, Mark = text.Mark, Parts = its,
+                U0 = its.Min(one => one.U0), U1 = its.Max(one => one.U1), V = text.V, Size = text.Size, Mark = text.Mark, Parts = its, IsRight = its.Exists(one => one.IsRight),
             });
         }
         return runs;
@@ -411,7 +411,7 @@ internal static class PageLines
         return Columns(Runs(chunks)) is { } whole ? Array.ConvertAll(whole, part => part.SelectMany(one => one.Parts ?? [one]).ToList()) : null;
     }
 
-    // What is above two columns of running text, the left one, the right one and what is beneath them. Null when there are none.
+    // What is above two columns of running text, the left one, the right one and what is beneath them. Null when there are none. Text from right to left begins with the right one.
     private static List<Chunk>[]? Columns(List<Chunk> chunks)
     {
         var down = chunks.OrderBy(one => one.V).ThenBy(one => one.U0).ToList();
@@ -434,12 +434,15 @@ internal static class PageLines
             for (int i = 0; i <= down.Count; i++)
             {
                 if (i < down.Count && !(down[i].U0 < edge && down[i].U1 > edge)) continue;
-                if (Pieces(down, from, i) >= 6)
+                int to = i;
+                if (i < down.Count) while (to > from && GoesOn(down[to - 1], down[to])) to--;
+                if (Pieces(down, from, to) >= 6)
                 {
-                    var (first, last, count) = Block(down, from, WithoutRows(down, from, i, edge), edge);
+                    var (first, last, count) = Block(down, from, WithoutRows(down, from, to, edge), edge);
                     if (count > best.Letters) best = (first, last, edge, count);
                 }
                 from = i + 1;
+                while (from < down.Count && GoesOn(down[from - 1], down[from])) from++;
             }
         }
         if (best.Letters == 0) return null;
@@ -451,14 +454,16 @@ internal static class PageLines
         lowest[^1] = double.MaxValue;
         for (int i = written.Count - 1; i >= 0; i--) lowest[i] = Math.Min(lowest[i + 1], written[i].V);
         double deepest = double.MinValue;
+        bool fromRight = run.Sum(one => one.IsRight ? one.Count : 0) * 2 > run.Sum(one => one.Count);
+        bool IsFirst(Chunk one) => one.U0 < best.Edge != fromRight;
         int start = 0;
         for (int i = 0; i <= written.Count; i++)
         {
-            if (i == written.Count || i > start && written[i].U0 < best.Edge && written[i - 1].U0 >= best.Edge && lowest[i] > deepest)
+            if (i == written.Count || i > start && IsFirst(written[i]) && !IsFirst(written[i - 1]) && lowest[i] > deepest)
             {
                 var part = written.GetRange(start, i - start);
-                parts.Add(part.Where(one => one.U0 < best.Edge).ToList());
-                parts.Add(part.Where(one => one.U0 >= best.Edge).ToList());
+                parts.Add(part.Where(IsFirst).ToList());
+                parts.Add(part.Where(one => !IsFirst(one)).ToList());
                 start = i;
             }
             if (i < written.Count) deepest = Math.Max(deepest, written[i].V);
@@ -492,6 +497,10 @@ internal static class PageLines
         }
         return best.Letters > 0 ? best : AreColumns(down, from, to, edge, 2 + (to - from) / 10) is > 0 and int count ? (from, to, count) : default;
     }
+
+    // A Hebrew line over both columns in which the style changes, and whose spaces are wide, is one line all the same.
+    private static bool GoesOn(Chunk one, Chunk next) => one.IsRight && next.IsRight
+        && Math.Abs(one.V - next.V) <= SameLine * Math.Min(one.Size, next.Size) && next.U0 >= one.U0 && next.U0 - one.U1 < Apart * 1.5 * Math.Max(one.Size, next.Size);
 
     // Where a stretch ends without the rows at its end that the file has as rows, one piece right after the other: the first ones of a table beneath the columns.
     private static int WithoutRows(List<Chunk> down, int from, int to, double edge)

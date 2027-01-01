@@ -192,6 +192,53 @@ public static class ReadRightToLeftTests
             }
     }
 
+    /// <summary>Without tags, the right one of two columns is read first in Hebrew, and the left one in English.</summary>
+    [Theory]
+    [InlineData("הזמנה מחיר שולחן כיסא תודה רבה שלום עולם לקוח חשבון", "he")]
+    [InlineData("הזמנה מחיר שולחן כיסא תודה רבה שלום עולם לקוח חשבון", "en-GB")]
+    [InlineData("order price table chair thank much peace world client bill", "en-GB")]
+    [InlineData("order price table chair thank much peace world client bill", "he")]
+    public static void TheColumnThatIsReadFirstIsTheOneWhereTheLanguageBegins(string words, string language)
+    {
+        string[] all = words.Split(' ');
+        string Some(int from, int count) => string.Join(' ', Enumerable.Range(from, count).Select(i => all[i * 3 % 10]));
+        string heading = Some(2, 25), first = Some(0, 40), second = Some(5, 40);
+        var doc = new Document { Title = "Test", Language = language, Tagged = false };
+        var section = doc.AddSection();
+        section.AddParagraph(heading);
+        var boxes = section.AddSideBySide();
+        boxes.AddBox().AddParagraph(first);
+        boxes.AddBox().AddParagraph(second);
+        string text = RoundTrip(doc.Render()).Pages[0].ReadText().Text.Replace('\n', ' ');
+        // The first box stands at the right in a document in Hebrew.
+        Equal(words[0] > 'z' == (language == "he") ? $"{heading} {first} {second}" : $"{heading} {second} {first}", text);
+    }
+
+    /// <summary>A justified line beneath columns has wide spaces, and one of them can be beneath the gap of the columns. It stays whole where its style changes too.</summary>
+    [Theory]
+    [InlineData(9, 5)]
+    [InlineData(13, 3)]
+    [InlineData(18, 2)]
+    [InlineData(25, 3)]
+    public static void AJustifiedLineBeneathColumnsStaysWhole(int seed, int bold)
+    {
+        string[] all = "הזמנתיכם מחיריהם שולחנות כיסאותיה תודותינו רבותיהם שלומותינו עולמותיהם לקוחותינו חשבונותיכם".Split(' ');
+        var random = new Random(seed);
+        string Some(int count) => string.Join(' ', Enumerable.Range(0, count).Select(_ => all[random.Next(all.Length)]));
+        var doc = new Document { Title = "Test", Language = "he", Tagged = false, PageSetup = new PageSetup { Size = new PageSize(435, 842), Margins = new Margins(40) } };
+        var section = doc.AddSection();
+        string columns = Some(60), whole = Some(20);
+        section.AddColumns(2).AddParagraph(columns);
+        var paragraph = section.AddParagraph("");
+        paragraph.Alignment = TextAlignment.Justify;
+        foreach (var (word, i) in whole.Split(' ').Select((word, i) => (word, i)))
+        {
+            if (i > 0) paragraph.AddText(" ");
+            if (i % bold == bold - 1) paragraph.AddBold(word); else paragraph.AddText(word);
+        }
+        Equal($"{columns} {whole}", RoundTrip(doc.Render()).Pages[0].ReadText().Text.Replace('\n', ' '));
+    }
+
     /// <summary>Merged files that are all in one language stay in it, with tags or without, and a row of numbers is read as before.</summary>
     [Theory]
     [InlineData(true)]
