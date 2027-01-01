@@ -1229,7 +1229,8 @@ public sealed partial class PdfDocument : IDisposable
         // A node that does not say what it is, is taken for a page when it has no list of kids, and for a
         // group of pages when it has one: files whose pages leave /Type out exist, and reading them so loses
         // nothing. That is not reported.
-        bool isLeaf = type == "Page" || (type is null && node.Get("Kids") is null);
+        // One that says that it is a page, and shows nothing and lists pages, is the group of them (NUXPDF-322).
+        bool isLeaf = type is null ? node.Get("Kids") is null : type == "Page" && (node.ContainsKey("Contents") || node.ContainsKey("Annots") || !ListsPages(node, walk));
         // Asked first, so that a file with nothing left out pays nothing for this.
         if (_file is { AnEntryWasLeftOut: true }) TellOfALostEntry(nodeRef, node, isLeaf, inherited);
         // Resources that are not a dictionary, null, a number or a reference to an object that is missing among them,
@@ -1262,7 +1263,11 @@ public sealed partial class PdfDocument : IDisposable
             // A page has to say that it is one, and has to have resources, if only none (ISO 32000-1, 7.7.3.3). A
             // damaged file can leave both out. The file that is saved says them, as it says the size below.
             if (type is null) node.Set("Type", "Page");
-            // What says that it is a page is read as one, also with a list of pages in it. With that list, other programs take it for a group.
+            // A page that shows something is read as one, also with a list of pages in it. With that list, other programs take it for a group.
+            if (type is not null && ListsPages(node, walk))
+                _log.Add(PdfWarningKind.PageTreeNodeSkipped,
+                    PdfWarningLog.Say($"{ListedAt(parent, index)} is {Named(nodeRef, "a page")}, a page that shows something of its own (/Contents or /Annots) and has a list of other pages (/Kids) as well. It is used as a page, and the list was skipped, so the document may have fewer pages than the file was meant to have."),
+                    NumberOf(nodeRef));
             node.Remove("Kids");
             if (!node.ContainsKey("Resources")) node["Resources"] = new PdfDictionary();
             if (PdfPage.UsableBox(node, "MediaBox") is null && PdfPage.UsableBox(node, "CropBox") is { } shown)
@@ -1341,6 +1346,15 @@ public sealed partial class PdfDocument : IDisposable
                     NumberOf(kid));
         }
         walk.Above.Remove(node);
+    }
+
+    /// <summary>Whether a node that says that it is a page has a list with a page or a group of pages that was not met yet. Looks at the first hundred: a file can have thousands of such nodes with one long list.</summary>
+    private static bool ListsPages(PdfDictionary node, PageTreeWalk walk)
+    {
+        if (node.Get("Kids") is not PdfArray kids) return false;
+        for (int i = 0; i < Math.Min(kids.Count, 100); i++)
+            if (kids.Items[i].Resolve() is PdfDictionary kid && kid.GetName("Type") is "Page" or "Pages" && !walk.Seen.Contains(kid)) return true;
+        return false;
     }
 
     // ---- pages ----------------------------------------------------------------------------

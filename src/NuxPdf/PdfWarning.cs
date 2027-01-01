@@ -121,6 +121,7 @@ public enum PdfWarningKind
     /// <summary>
     /// Something in the page tree is not a page or a group of pages, or is there twice, or beneath itself,
     /// and was skipped: the document catalog or another kind of object where a page should be, for example.
+    /// Or a page that shows something of its own has a list of other pages as well, and the list was skipped.
     /// The document may have fewer pages than the file was meant to have.
     /// </summary>
     PageTreeNodeSkipped = 8,

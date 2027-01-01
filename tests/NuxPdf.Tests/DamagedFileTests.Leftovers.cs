@@ -470,6 +470,36 @@ public static partial class DamagedFileTests
         }
     }
 
+    /// <summary>NUXPDF-322. A group of pages that says that it is a page opened as one empty page, and a save dropped the pages it lists.</summary>
+    [Theory, InlineData(false), InlineData(true)]
+    public static void AGroupThatSaysThatItIsAPageGivesItsPages(bool isTheRoot)
+    {
+        const string One = "<</Type /Page /MediaBox [0 0 200 300] /Contents 4 0 R>>", Group = "<</Type /Page /Count 2 /Kids [5 0 R 6 0 R]>>";
+        byte[] file = isTheRoot ? RawPdf.Build("/Root 1 0 R", Catalog, Group, "null", Content, One, One.Replace("300", "400"))
+            : RawPdf.Build("/Root 1 0 R", Catalog, Pages, Group, Content, One, One.Replace("300", "400"));
+        foreach (var options in new[] { new PdfOpenOptions(), Strict })
+        {
+            var doc = PdfDocument.Open(file, options);
+            Assert.Empty(doc.Warnings);
+            foreach (var one in new[] { doc, PdfDocument.Open(doc.ToArray(), Strict), PdfDocument.Merge(doc) }) Assert.Equal([300.0, 400.0], one.Pages.Select(page => page.Height));
+        }
+    }
+
+    /// <summary>A page that shows something stays a page. That the pages in its list are left out is said, and refused in strict mode.</summary>
+    [Theory, InlineData("/Contents 4 0 R"), InlineData("/Annots []")]
+    public static void APageWithAListOfOtherPagesSaysThatTheyAreLeftOut(string shows)
+    {
+        const string One = "<</Type /Page /MediaBox [0 0 200 400]>>";
+        byte[] file = RawPdf.Build("/Root 1 0 R", Catalog, Pages, $"<</Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] {shows} /Kids [5 0 R 6 0 R]>>", Content, One, One);
+        var doc = PdfDocument.Open(file);
+        Assert.Equal(300, Assert.Single(doc.Pages).Height);
+        var warning = Assert.Single(doc.Warnings);
+        Assert.Equal(PdfWarningKind.PageTreeNodeSkipped, warning.Kind);
+        Assert.Contains("is object 3, a page that shows something of its own (/Contents or /Annots) and has a list of other pages (/Kids) as well.", warning.Message);
+        Assert.Throws<PdfFormatException>(() => PdfDocument.Open(file, Strict));
+        Assert.Single(PdfDocument.Open(doc.ToArray(), Strict).Pages);
+    }
+
     [Theory, InlineData(""), InlineData("/Type /Cata ")]
     public static void TheSavedCatalogSaysThatItIsOne(string type)
     {
