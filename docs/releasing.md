@@ -296,6 +296,12 @@ either way:
 - "Publish" fails at "Sign in to NuGet": the variable is set, and nuget.org has no policy yet that
   lets this workflow sign in.
 
+**Once, for 1.0.0, when the new versions show:** mark `NuxPdf.Fonts.MoreLanguages` as deprecated. It was published with the previews and 1.0.0-rc.1, and the packages for
+Georgian, Armenian and Amharic take its place. On nuget.org: your account name, "Manage packages", "Published packages", the "Manage package" icon of that
+package, the "Deprecation" section. Choose all its versions and the reason that it is legacy and no longer maintained. The form has room for one alternate package: give
+`NuxPdf.Fonts.Georgian`, and name all three in the message: "Use NuxPdf.Fonts.Georgian, NuxPdf.Fonts.Armenian and NuxPdf.Fonts.Amharic in its place." It is not unlisted or
+deleted, so programs that use it still restore it.
+
 The sign-in and the pushes of `NuxPdf.Fonts` and `NuxPdf`, symbols packages included, worked in the first release. Read the log of
 every push step to the end all the same: each has to say that the symbols package was pushed.
 

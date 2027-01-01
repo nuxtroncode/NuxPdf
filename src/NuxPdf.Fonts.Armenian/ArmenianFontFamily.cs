@@ -1,13 +1,10 @@
-using System.ComponentModel;
-
 namespace NuxPdf;
 
 /// <summary>
 /// Adds <c>PdfFontFamily.Armenian</c> to <see cref="PdfFontFamily"/>. Write that, and not the name of this class:
 /// <c>doc.Font = PdfFontFamily.Arimo.WithFallback(PdfFontFamily.Armenian);</c>
 /// </summary>
-/// <remarks>It takes C# 14, the default with .NET 10. A project that sets an older version of C# writes <c>ArmenianFontFamily.get_Armenian()</c> in its place.</remarks>
-[EditorBrowsable(EditorBrowsableState.Never)]
+/// <remarks>It takes <c>using NuxPdf;</c> and C# 14, the default with .NET 10. VB, F# and older versions of C# write <c>ArmenianFontFamily.get_Armenian()</c> in its place.</remarks>
 public static class ArmenianFontFamily
 {
     private static readonly Lazy<PdfFontFamily> Files = FontPackage.Family("NotoSansArmenian");

@@ -21,7 +21,8 @@ doc.Save("invoice.pdf");
 - **NuxPdf does not find it by itself.** Without this line, `doc.Warnings` names the package and the line.
 - With `PdfFontFamily.Tinos` or a font of your own it is the same: `WithFallback(PdfFontFamily.Armenian)`. Several can stand there, with commas between them.
 - For text that you draw at a place: `new PdfFont(PdfFontFamily.Arimo.Regular, 12).WithFallback(PdfFontFamily.Armenian.Regular)`.
-- `PdfFontFamily.Armenian` needs C# 14, the default with .NET 10. A project that sets an older `LangVersion` writes `ArmenianFontFamily.get_Armenian()` in its place.
+- `PdfFontFamily.Armenian` needs `using NuxPdf;` and C# 14, the default with .NET 10. VB, F# and a C# project that sets an older `LangVersion` write
+  `ArmenianFontFamily.get_Armenian()` in its place.
 - A PDF holds only the letters it uses.
 - The font is read when it is first asked for, and kept. It can be used for many documents, on several threads.
 

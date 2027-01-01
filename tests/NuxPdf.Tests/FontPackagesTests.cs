@@ -73,6 +73,7 @@ public static class FontPackagesTests
         Assert.Contains($"dotnet add package NuxPdf.Fonts.{language} ", readme);
         Assert.Contains($"PdfFontFamily.Arimo.WithFallback(PdfFontFamily.{language})", readme);
         Assert.Contains($"{holder.Name}.get_{language}()", readme);
+        Assert.Contains($"`PdfFontFamily.{language}` needs `using NuxPdf;`", readme);
     }
 
     /// <summary>The property, and the method that C# before version 14 calls in its place, which is part of what a program can use.</summary>
@@ -84,8 +85,8 @@ public static class FontPackagesTests
     {
         Assert.Same(FamilyOf(language), FamilyOf(language));
         Assert.Same(FamilyOf(language), Packages[language].Holder.GetMethod("get_" + language)!.Invoke(null, null));
-        // The class is not offered by an editor: the property is what is to be written.
-        Equal(System.ComponentModel.EditorBrowsableState.Never, Packages[language].Holder.GetCustomAttribute<System.ComponentModel.EditorBrowsableAttribute>()!.State);
+        // An editor offers the class: programs in VB, F# and an older C# need it.
+        Assert.Null(Packages[language].Holder.GetCustomAttribute<System.ComponentModel.EditorBrowsableAttribute>());
     }
 
     /// <summary>Packages are added to one program in any number: no two may have a public class of one name.</summary>
@@ -136,7 +137,7 @@ public static class FontPackagesTests
         Equal(PdfWarningKind.MissingCharacter, warning.Kind);
         Equal($"The font Arimo-Regular has no {letters}The text that begins \"No. 42: {text}\" on page 1 has them, and each is drawn as the font's box for a missing character, and a reader of the file gets no text for it. "
             + $"Add the package NuxPdf.Fonts.{language}, and put its font behind yours, after any that is there: doc.Font = PdfFontFamily.Arimo.WithFallback(PdfFontFamily.{language}), "
-            + $"or PdfFont.WithFallback(PdfFontFamily.{language}.Regular) for text that is drawn. Another font that has the letters does as well. This is said once for each script, however many texts are in it.", warning.Message);
+            + $"or PdfFont.WithFallback(PdfFontFamily.{language}.Regular) for text that is drawn. VB, F# and C# before version 14 write {language}FontFamily.get_{language}() for PdfFontFamily.{language}. Another font that has the letters does as well. This is said once for each script, however many texts are in it.", warning.Message);
         // What the message says of drawn text is so.
         Assert.Empty(Drawn(Arimo.WithFallback(FamilyOf(language).Regular), "No. 42: " + text).Warnings);
     }

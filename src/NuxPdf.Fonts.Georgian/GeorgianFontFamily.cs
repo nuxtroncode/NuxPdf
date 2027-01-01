@@ -1,13 +1,10 @@
-using System.ComponentModel;
-
 namespace NuxPdf;
 
 /// <summary>
 /// Adds <c>PdfFontFamily.Georgian</c> to <see cref="PdfFontFamily"/>. Write that, and not the name of this class:
 /// <c>doc.Font = PdfFontFamily.Arimo.WithFallback(PdfFontFamily.Georgian);</c>
 /// </summary>
-/// <remarks>It takes C# 14, the default with .NET 10. A project that sets an older version of C# writes <c>GeorgianFontFamily.get_Georgian()</c> in its place.</remarks>
-[EditorBrowsable(EditorBrowsableState.Never)]
+/// <remarks>It takes <c>using NuxPdf;</c> and C# 14, the default with .NET 10. VB, F# and older versions of C# write <c>GeorgianFontFamily.get_Georgian()</c> in its place.</remarks>
 public static class GeorgianFontFamily
 {
     private static readonly Lazy<PdfFontFamily> Files = FontPackage.Family("NotoSansGeorgian");

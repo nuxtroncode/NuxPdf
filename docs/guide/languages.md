@@ -96,7 +96,8 @@ For Armenian or Amharic, change the culture (`hy-AM`, `am-ET`), the text and the
 languages in one document, name them all: `WithFallback(PdfFontFamily.Georgian, PdfFontFamily.Armenian)`.
 
 - The fonts have no Latin letters, digits, full stops or commas, so they stand behind a built-in one. [Fonts](fonts.md#fonts-for-more-languages) has the details.
-- `PdfFontFamily.Georgian` and its like need C# 14, the default with .NET 10; a project that sets an older `LangVersion` writes `GeorgianFontFamily.get_Georgian()` in its place.
+- `PdfFontFamily.Georgian` and its like need `using NuxPdf;` and C# 14, the default with .NET 10. VB, F# and a C# project that sets an older `LangVersion` write
+  `GeorgianFontFamily.get_Georgian()` in its place.
 - **Georgian** capitals (Mtavruli, `ᲐᲑᲒ`) are in the font.
 - **Armenian** letters that a font can join in pairs, such as մ and ի, are drawn side by side.
 - **Amharic** lines break at a space. Where words are divided by `፡` alone, put a zero-width space (U+200B) after it. Dates of .NET for `am-ET` are in the

@@ -143,13 +143,17 @@ doc.Save("invoices-in-three-languages.pdf");
 
 - Each package adds one family to `PdfFontFamily`, in regular and bold. Italic is slanted. They are Noto Sans fonts, under the SIL Open Font License. The one for
   Amharic has all Ethiopic letters, those of Tigrinya too.
-- `PdfFontFamily.Georgian` and its like need C# 14, the default with .NET 10; a project that sets an older `LangVersion` writes `GeorgianFontFamily.get_Georgian()` in its place.
+- `PdfFontFamily.Georgian` and its like need `using NuxPdf;` and C# 14, the default with .NET 10. VB, F# and a C# project that sets an older `LangVersion` write
+  `GeorgianFontFamily.get_Georgian()` in its place.
 - **They stand behind another font.** They have no Latin letters, digits, full stops or commas: these come from Arimo here, and could come from Tinos or a font of
   your own.
 - They are not found by themselves. Without the line, a warning names the package and the line, once for each script.
 - Only the letters a document uses go into the PDF. The package for Amharic is about 0.3 MB, and the others are less than 0.1 MB.
 - For text that is drawn, give the face: `new PdfFont(PdfFontFamily.Arimo.Regular, 12).WithFallback(PdfFontFamily.Georgian.Regular)`.
 - A program that uses such a package and is shipped keeps the licence: it is inside the assembly, such as `NuxPdf.Fonts.Georgian.dll`.
+- **From `NuxPdf.Fonts.MoreLanguages`**, the one package before 1.0.0: remove it and add the new ones you need. `LanguageFonts.Georgian` becomes
+  `PdfFontFamily.Georgian`, `LanguageFonts.Ethiopic` is now `PdfFontFamily.Amharic`, and in place of `LanguageFonts.All` name the families:
+  `PdfFontFamily.Arimo.WithFallback(PdfFontFamily.Georgian)`.
 
 ## A font of your own
 

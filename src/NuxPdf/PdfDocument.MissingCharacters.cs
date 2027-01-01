@@ -146,7 +146,7 @@ public sealed partial class PdfDocument
         string message = $"The font {font.Face.Name} has no {name} {letters}{(name != language ? $", which {language} is written in" : "")}{nor}. The text that begins \"{Beginning(text)}\" {(number > 0 ? Say($"on page {number}") : "on a page that is not in the document")} has them, and each is drawn as "
             + (font.Face is Fonts.StandardFontFace ? "'?'. " : "the font's box for a missing character, and a reader of the file gets no text for it. ")
             + $"Add the package NuxPdf.Fonts.{language}, and put its font behind yours, after any that is there: doc.Font = {nameof(PdfFontFamily)}.{nameof(PdfFontFamily.Arimo)}.{nameof(PdfFontFamily.WithFallback)}({nameof(PdfFontFamily)}.{language}), "
-            + $"or {nameof(PdfFont)}.{nameof(PdfFont.WithFallback)}({nameof(PdfFontFamily)}.{language}.Regular) for text that is drawn. Another font that has the {letters} does as well. "
+            + $"or {nameof(PdfFont)}.{nameof(PdfFont.WithFallback)}({nameof(PdfFontFamily)}.{language}.Regular) for text that is drawn. VB, F# and C# before version 14 write {language}FontFamily.get_{language}() for {nameof(PdfFontFamily)}.{language}. Another font that has the {letters} does as well. "
             + "This is said once for each script, however many texts are in it.";
         _log.Note(PdfWarningKind.MissingCharacter, message);
         _textWarningListed?.Invoke(PdfWarningKind.MissingCharacter, message);
