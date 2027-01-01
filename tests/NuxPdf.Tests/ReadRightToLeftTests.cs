@@ -281,6 +281,21 @@ public static class ReadRightToLeftTests
         Equal($"• {text}\n10. {text}\nPeace {text}", RoundTrip(doc.Render()).Pages[0].ReadText().Text);
     }
 
+    /// <summary>In a row of a table too, where those of two cells would go in pairs across the cells.</summary>
+    [Theory]
+    [InlineData("שלום \"עולם\"", "k136v", "\"הזמנה\" חשבון")]
+    [InlineData("שלום \"עולם\"", "12", "\"הזמנה\" חשבון")]
+    [InlineData("\"הזמנה\" חשבון", "12", "שלום \"עולם\"")]
+    public static void QuotationMarksOfTwoHebrewCellsStayWithTheirWords(string first, string second, string third)
+    {
+        foreach (string language in new[] { "en-GB", "he" })
+        {
+            var doc = new Document { Title = "Test", Language = language };
+            doc.AddSection().AddTable().AddRow(first, second, third);
+            Equal($"{first} {second} {third}", RoundTrip(doc.Render()).Pages[0].ReadText().Text, language);
+        }
+    }
+
     /// <summary>Without tags too, the sign or number of a Hebrew item that stands at its left comes first.</summary>
     [Theory]
     [InlineData("שלום עולם")]
