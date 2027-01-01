@@ -38,6 +38,9 @@ internal static class PageLines
         // How many of its characters the tags have no part in.
         public int Beside;
         public bool IsRight;
+        // How many more of its letters run from right to left than from left to right.
+        public int Lean;
+        public bool IsMostlyRight => Lean > 0;
         // Whether it has marks alone, such as the points of Hebrew.
         public bool IsMarks;
     }
@@ -139,7 +142,7 @@ internal static class PageLines
             while (last >= first && string.IsNullOrWhiteSpace(letters[last].Text)) last--;
             if (first > last) return;
             double u0 = double.MaxValue, u1 = double.MinValue;
-            int count = 0, beside = 0;
+            int count = 0, beside = 0, lean = 0;
             bool right = false, marks = true;
             var hash = new HashCode();
             for (int i = first; i <= last; i++)
@@ -149,11 +152,12 @@ internal static class PageLines
                 (u0, u1) = (Math.Min(u0, Math.Min(a, b)), Math.Max(u1, Math.Max(a, b)));
                 count += one.Text.Length;
                 if (one.IsBeside) beside += one.Text.Length;
-                right |= IsRightToLeft(one);
+                if (IsRightToLeft(one)) (right, lean) = (true, lean + 1);
+                else if (one.Text.Length > 0 && char.IsLetter(one.Text, 0)) lean--;
                 marks &= IsMark(one.Text);
                 hash.Add(one.Text);
             }
-            var chunk = new Chunk { Of = letters, From = first, Letters = last - first + 1, U0 = u0, U1 = u1, V = v, Size = size, Mark = mark, Order = letters[first].Order, Count = count, Beside = beside, IsRight = right, IsMarks = marks };
+            var chunk = new Chunk { Of = letters, From = first, Letters = last - first + 1, U0 = u0, U1 = u1, V = v, Size = size, Mark = mark, Order = letters[first].Order, Count = count, Beside = beside, IsRight = right, Lean = lean, IsMarks = marks };
             // Bold text and shadows that are made by drawing the same twice, a little beside.
             int key = hash.ToHashCode();
             if (known.TryGetValue(key, out int same))
@@ -206,7 +210,7 @@ internal static class PageLines
         last.Letters = one.From + one.Letters - last.From;
         (last.U0, last.U1) = (Math.Min(last.U0, one.U0), Math.Max(last.U1, one.U1));
         (last.Order, last.Count, last.Beside) = (Math.Min(last.Order, one.Order), last.Count + one.Count, last.Beside + one.Beside);
-        (last.IsRight, last.IsMarks) = (true, last.IsMarks && one.IsMarks);
+        (last.IsRight, last.Lean, last.IsMarks) = (true, last.Lean + one.Lean, last.IsMarks && one.IsMarks);
         return true;
     }
 
@@ -292,7 +296,7 @@ internal static class PageLines
             runs.Add(new Chunk
             {
                 Of = text.Of, From = its.Min(one => one.From), Letters = its.Sum(one => one.Letters), Count = its.Sum(one => one.Count), Order = its.Min(one => one.Order),
-                U0 = its.Min(one => one.U0), U1 = its.Max(one => one.U1), V = text.V, Size = text.Size, Mark = text.Mark, Parts = its, IsRight = its.Exists(one => one.IsRight),
+                U0 = its.Min(one => one.U0), U1 = its.Max(one => one.U1), V = text.V, Size = text.Size, Mark = text.Mark, Parts = its, IsRight = its.Exists(one => one.IsRight), Lean = its.Sum(one => one.Lean),
             });
         }
         return runs;
@@ -324,7 +328,7 @@ internal static class PageLines
         // Tags that leave out most of what they should have tell little. Headers, footers and what form fields show are not among them in any file, and can be more than the rest of a short page.
         int inTags = tagOrder is null ? 0 : chunks.Sum(one => tagOrder.ContainsKey(one.Mark) ? one.Count : 0);
         int missing = tagOrder is null ? 0 : chunks.Sum(one => tagOrder.ContainsKey(one.Mark) ? 0 : one.Count - one.Beside);
-        if (tagOrder is null || inTags == 0 || inTags < missing) { Region(chunks, lines, 0, work); return lines; }
+        if (tagOrder is null || inTags == 0 || inTags < missing) { Region(chunks, lines, 0, isRight, work); return lines; }
         var tagged = chunks.Where(one => tagOrder.ContainsKey(one.Mark)).OrderBy(one => tagOrder[one.Mark]).ThenBy(one => one.Order);
         // A page in a script from right to left has lines of numbers alone, which run so too: a row of a table. Elsewhere on a page with such letters, what follows stands close.
         int fromRight = chunks.Sum(one => one.IsRight ? one.Count : 0);
@@ -336,7 +340,7 @@ internal static class PageLines
             lines[^1].Add(one);
         }
         var others = new List<Line>();
-        Region(chunks.Where(one => !tagOrder.ContainsKey(one.Mark)).ToList(), others, 0, work);
+        Region(chunks.Where(one => !tagOrder.ContainsKey(one.Mark)).ToList(), others, 0, isRight, work);
         // Each is looked for among all lines, which a real page has a few hundred of.
         if ((long)others.Count * (lines.Count + others.Count) > 20_000_000) { lines.AddRange(others); return lines; }
         work.Take((long)others.Count * (lines.Count + others.Count));
@@ -375,12 +379,12 @@ internal static class PageLines
         return !line.Chunks.Exists(one => other.Chunks.Exists(its => Math.Min(one.U1, its.U1) - Math.Max(one.U0, its.U0) > 0.1 * other.Size));
     }
 
-    private static void Region(List<Chunk> chunks, List<Line> to, int depth, ReadingWork work)
+    private static void Region(List<Chunk> chunks, List<Line> to, int depth, bool isRight, ReadingWork work)
     {
         work.Take((chunks.Count <= 10_000 ? 400L : 40L) * chunks.Count);
-        if (chunks.Count is >= 6 and <= 10_000 && depth < 20 && WholeColumns(chunks) is { } found)
+        if (chunks.Count is >= 6 and <= 10_000 && depth < 20 && WholeColumns(chunks, isRight) is { } found)
         {
-            foreach (var part in found) if (part.Count > 0) Region(part, to, depth + 1, work);
+            foreach (var part in found) if (part.Count > 0) Region(part, to, depth + 1, isRight, work);
             return;
         }
         int first = to.Count;
@@ -399,20 +403,20 @@ internal static class PageLines
 
     // Raised figures break the lines of a text into pieces, and the spaces between those can look like the space between two columns, or hide it.
     // So what tears a price from its cents is no answer: then each is one piece with what it touches.
-    private static List<Chunk>[]? WholeColumns(List<Chunk> chunks)
+    private static List<Chunk>[]? WholeColumns(List<Chunk> chunks, bool isRight)
     {
-        if (Columns(chunks) is not { } found) return null;
+        if (Columns(chunks, isRight) is not { } found) return null;
         var of = new Dictionary<int, int>();
         bool isTorn = false;
         for (int i = 0; i < found.Length && !isTorn; i++)
             foreach (var one in found[i])
                 if (!of.TryAdd(one.Run, i) && of[one.Run] != i) { isTorn = true; break; }
         if (!isTorn) return found;
-        return Columns(Runs(chunks)) is { } whole ? Array.ConvertAll(whole, part => part.SelectMany(one => one.Parts ?? [one]).ToList()) : null;
+        return Columns(Runs(chunks), isRight) is { } whole ? Array.ConvertAll(whole, part => part.SelectMany(one => one.Parts ?? [one]).ToList()) : null;
     }
 
-    // What is above two columns of running text, the left one, the right one and what is beneath them. Null when there are none. Text from right to left begins with the right one.
-    private static List<Chunk>[]? Columns(List<Chunk> chunks)
+    // What is above two columns of running text, the left one, the right one and what is beneath them. Null when there are none. The right one comes first in Hebrew, where the file has it first too.
+    private static List<Chunk>[]? Columns(List<Chunk> chunks, bool isRight)
     {
         var down = chunks.OrderBy(one => one.V).ThenBy(one => one.U0).ToList();
         // Where the space between two texts that stand beside each other lies, most often first: columns can be centered, or aligned to the right.
@@ -454,7 +458,8 @@ internal static class PageLines
         lowest[^1] = double.MaxValue;
         for (int i = written.Count - 1; i >= 0; i--) lowest[i] = Math.Min(lowest[i + 1], written[i].V);
         double deepest = double.MinValue;
-        bool fromRight = run.Sum(one => one.IsRight ? one.Count : 0) * 2 > run.Sum(one => one.Count);
+        // Hebrew in a document that runs from the left has its first column at the left, and which way that is, only the order in the file says.
+        bool fromRight = (isRight || run.Sum(one => one.Lean) > 0) && written[0].U0 >= best.Edge;
         bool IsFirst(Chunk one) => one.U0 < best.Edge != fromRight;
         int start = 0;
         for (int i = 0; i <= written.Count; i++)
@@ -499,7 +504,7 @@ internal static class PageLines
     }
 
     // A Hebrew line over both columns in which the style changes, and whose spaces are wide, is one line all the same.
-    private static bool GoesOn(Chunk one, Chunk next) => one.IsRight && next.IsRight
+    private static bool GoesOn(Chunk one, Chunk next) => one.IsMostlyRight && next.IsMostlyRight
         && Math.Abs(one.V - next.V) <= SameLine * Math.Min(one.Size, next.Size) && next.U0 >= one.U0 && next.U0 - one.U1 < Apart * 1.5 * Math.Max(one.Size, next.Size);
 
     // Where a stretch ends without the rows at its end that the file has as rows, one piece right after the other: the first ones of a table beneath the columns.

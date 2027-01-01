@@ -192,26 +192,61 @@ public static class ReadRightToLeftTests
             }
     }
 
-    /// <summary>Without tags, the right one of two columns is read first in Hebrew, and the left one in English.</summary>
+    /// <summary>Without tags, the right one of two columns is read first where the document or its text is in Hebrew and the file has it first. A document in another language has the first column at the left, and a few words in Hebrew change nothing.</summary>
     [Theory]
-    [InlineData("הזמנה מחיר שולחן כיסא תודה רבה שלום עולם לקוח חשבון", "he")]
-    [InlineData("הזמנה מחיר שולחן כיסא תודה רבה שלום עולם לקוח חשבון", "en-GB")]
-    [InlineData("order price table chair thank much peace world client bill", "en-GB")]
-    [InlineData("order price table chair thank much peace world client bill", "he")]
-    public static void TheColumnThatIsReadFirstIsTheOneWhereTheLanguageBegins(string words, string language)
+    [InlineData(1, "he")]
+    [InlineData(1, "en-GB")]
+    [InlineData(1, null)]
+    [InlineData(8, "he")]
+    [InlineData(8, "en-GB")]
+    [InlineData(8, null)]
+    [InlineData(0, "he")]
+    [InlineData(0, "en-GB")]
+    public static void TheFirstColumnIsReadFirst(int oneInHebrewOf, string? language)
     {
-        string[] all = words.Split(' ');
-        string Some(int from, int count) => string.Join(' ', Enumerable.Range(from, count).Select(i => all[i * 3 % 10]));
-        string heading = Some(2, 25), first = Some(0, 40), second = Some(5, 40);
-        var doc = new Document { Title = "Test", Language = language, Tagged = false };
-        var section = doc.AddSection();
-        section.AddParagraph(heading);
-        var boxes = section.AddSideBySide();
-        boxes.AddBox().AddParagraph(first);
-        boxes.AddBox().AddParagraph(second);
-        string text = RoundTrip(doc.Render()).Pages[0].ReadText().Text.Replace('\n', ' ');
-        // The first box stands at the right in a document in Hebrew.
-        Equal(words[0] > 'z' == (language == "he") ? $"{heading} {first} {second}" : $"{heading} {second} {first}", text);
+        string[] hebrew = "הזמנה מחיר שולחן כיסא תודה רבה שלום עולם לקוח חשבון".Split(' '), latin = "order price table chair thank much peace world client bill".Split(' ');
+        for (int seed = 0; seed < 12; seed++)
+        {
+            var random = new Random(seed);
+            string Some(int count) => string.Join(' ', Enumerable.Range(0, count).Select(_ => (oneInHebrewOf > 0 && random.Next(oneInHebrewOf) == 0 ? hebrew : latin)[random.Next(10)]));
+            string heading = Some(40), first = Some(45), second = Some(45);
+            var doc = new Document { Title = "Test", Tagged = false };
+            if (language is not null) doc.Language = language;
+            var section = doc.AddSection();
+            section.AddParagraph(heading);
+            if (seed % 2 == 0) section.AddColumns(2).AddParagraph($"{first} {second}");
+            else
+            {
+                var boxes = section.AddSideBySide();
+                boxes.AddBox().AddParagraph(first);
+                boxes.AddBox().AddParagraph(second);
+            }
+            string[] read = RoundTrip(doc.Render()).Pages[0].ReadText().Lines.Select(line => line.Text).ToArray();
+            // Within a line, words of two scripts take turns. So each line has to have the words that come next, in any order.
+            var left = new Queue<string>($"{heading} {first} {second}".Split(' '));
+            foreach (string line in read)
+            {
+                string[] words = line.Split(' ');
+                Equal(string.Join(' ', Enumerable.Range(0, Math.Min(words.Length, left.Count)).Select(_ => left.Dequeue()).Order(StringComparer.Ordinal)), string.Join(' ', words.Order(StringComparer.Ordinal)), $"seed {seed}:");
+            }
+            Equal(0, left.Count);
+        }
+    }
+
+    /// <summary>A file that has the left column first is read so, also in Hebrew.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public static void ColumnsInHebrewAreReadInTheOrderOfTheFile(bool rightFirst)
+    {
+        var pdf = new PdfDocument { Language = "he" };
+        var page = pdf.AddPage();
+        var font = new PdfFont(PdfFontFamily.Arimo.Regular, 11);
+        foreach (bool right in new[] { rightFirst, !rightFirst })
+            for (int i = 0; i < 5; i++) page.Graphics.DrawString(right ? "שלום עולם תודה רבה לקוח" : "הזמנה מחיר שולחן כיסא חשבון", font, PdfColor.Black, right ? 330 : 60, 80 + 15 * i);
+        string text = PdfDocument.Open(pdf.ToArray()).Pages[0].ReadText().Text;
+        Equal(rightFirst, text.StartsWith("שלום", StringComparison.Ordinal), text);
+        Equal(1, Enumerable.Range(1, 9).Count(i => text.Split('\n')[i] != text.Split('\n')[i - 1]), "one column after the other:");
     }
 
     /// <summary>A justified line beneath columns has wide spaces, and one of them can be beneath the gap of the columns. It stays whole where its style changes too.</summary>
