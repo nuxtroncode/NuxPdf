@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using System.Text;
 using NuxPdf.Objects;
 using static NuxPdf.PdfWarningLog;
@@ -158,6 +159,7 @@ internal sealed class PdfParser
     {
         if (++_depth > Deepest) Deepest = _depth;
         if (_depth > MaxNesting || Pos > StopAt) throw TooMuch();
+        if (_depth > StackLeft.NotAskedUpTo) StackLeft.IsEnough();
         if (++Values > MostValues) throw TooManyValues();
         try { return ParseObjectCore(); }
         finally { _depth--; }
@@ -1351,6 +1353,7 @@ internal sealed partial class PdfReader
             NoteGeneration(num, NoObject);
             return PdfNull.Instance;
         }
+        if (_loadDepth > StackLeft.NotAskedUpTo) StackLeft.IsEnough();
         // What is loaded here is kept, so it is read in earnest, and what is wrong with it is reported, also
         // when a rebuild that is only looking around, or the reading of an object stream, is what asked for it.
         int probing = _probing;
@@ -1428,11 +1431,14 @@ internal sealed partial class PdfReader
             PdfObject value;
             List<Held>? mended = null;
             (PdfDictionary In, string[] Names)? leftOut = null;
+            PdfFormatException? unread = null;
             try { actual = p.ParseIndirect(out value); }
             // What says how the file is encrypted is used whole or not at all.
-            catch (PdfFormatException failure) when (!failure.IsRefusal && !_settingUpEncryption)
+            catch (PdfFormatException failure) when (!failure.IsRefusal && !_settingUpEncryption) { (unread, actual, value) = (failure, -1, PdfNull.Instance); }
+            // Not in the catch: what the first reading took of the stack is given back only behind it.
+            if (unread != null)
             {
-                if (ReadMended((int)e.A, out p, out mended, out leftOut) is not { } read) throw;
+                if (ReadMended((int)e.A, out p, out mended, out leftOut) is not { } read) { ExceptionDispatchInfo.Throw(unread); throw unread; }
                 (actual, value) = (p.ObjectNumber == num ? num : -1, read);
             }
             if (actual != num)

@@ -29,11 +29,45 @@ public static class MillionFoldTests
     public static void ACatalogWithAMillionNestedValuesIsRefusedOnTheStackOfAnOrdinaryThread(string open, string inside, string close)
     {
         byte[] file = File($"<</Type/Catalog/Pages 2 0 R/X {Many(open, 1_000_000)}{inside}{Many(close, 1_000_000)}>>", Pages, Page);
+        Assert.Contains("nested more than 200 deep", Assert.IsType<PdfFormatException>(OpenedWithAStackOf(1024, file)).Message);
+    }
+
+    /// <summary>NUXPDF-322. On a smaller stack as well, the file is refused and the process does not end.</summary>
+    [Theory, InlineData("closed"), InlineData("open"), InlineData("arrays"), InlineData("broken"), InlineData("twice broken"), InlineData("pages")]
+    public static void NestedValuesAndPagesAreRefusedOnASmallStack(string what)
+    {
+        string value = what switch
+        {
+            "closed" => $"{Many("<</A", 1_000_000)} 1{Many(">>", 1_000_000)}",
+            "open" => Many("<</A", 1_000_000),
+            "arrays" => Many("[", 1_000_000) + Many("]", 1_000_000),
+            "broken" => $"{Many("<</A", 190)} zzz{Many(">>", 190)}",
+            "twice broken" => $"{Many("<</A", 190)} zzz /B yyy{Many(">>", 190)}",
+            _ => "1",
+        };
+        byte[] file = what != "pages" ? File($"<</Type/Catalog/Pages 2 0 R/X {value}>>", Pages, Page)
+            : File(["<</Type/Catalog/Pages 2 0 R>>", .. Enumerable.Range(2, 99).Select(i => $"<</Type/Pages/Count 1/Kids[{i + 1} 0 R]>>"), $"<</Type/Page/MediaBox[0 0 200 100]/X {Many("<</A", 190)} zzz{Many(">>", 190)}>>"]);
+        Assert.IsType<PdfFormatException>(OpenedWithAStackOf(192, file));
+        Assert.IsType<PdfFormatException>(OpenedWithAStackOf(256, file));
+        // With 512 KB some of them are read to the end, and then say what they say on a large stack.
+        if (OpenedWithAStackOf(512, file) is { } thrown) Assert.IsType<PdfFormatException>(thrown);
+    }
+
+    [Fact]
+    public static void WhatIsNestedAsRealFilesNestItIsReadOnASmallStack()
+    {
+        byte[] file = File($"<</Type/Catalog/Pages 2 0 R/X {Many("<</A[", 7)} 1{Many("]>>", 7)}>>", "<</Type/Pages/Kids[3 0 R]/Count 1>>",
+            "<</Type/Pages/Parent 2 0 R/Kids[4 0 R]/Count 1>>", "<</Type/Pages/Parent 3 0 R/Kids[5 0 R]/Count 1>>", "<</Type/Page/Parent 4 0 R/MediaBox[0 0 200 100]>>");
+        Assert.Null(OpenedWithAStackOf(128, file));
+    }
+
+    private static Exception? OpenedWithAStackOf(int kilobytes, byte[] file)
+    {
         Exception? thrown = null;
-        var thread = new Thread(() => { try { PdfDocument.Open(file); } catch (Exception e) { thrown = e; } }, 1024 * 1024);
+        var thread = new Thread(() => { try { PdfDocument.Open(file); } catch (Exception e) { thrown = e; } }, kilobytes * 1024);
         thread.Start();
         thread.Join();
-        Assert.Contains("nested more than 200 deep", Assert.IsType<PdfFormatException>(thrown).Message);
+        return thrown;
     }
 
     [Fact]

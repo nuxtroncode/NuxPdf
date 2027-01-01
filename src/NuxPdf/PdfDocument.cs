@@ -1197,6 +1197,7 @@ public sealed partial class PdfDocument : IDisposable
     {
         if (depth > DeepestPageTree)
             throw new PdfFormatException(PdfWarningLog.Say($"The page tree of the file is nested more than {DeepestPageTree} levels deep, which no real file is. NuxPdf does not open such a file."));
+        if (depth > StackLeft.NotAskedUpTo) StackLeft.IsEnough();
         string? type = node.GetName("Type");
         // A node says what it is with /Type. A file that is damaged, or made to do harm, can list any dictionary
         // as a page: the document catalog, or a font. Taking such a thing for a page would write the entries of
