@@ -45,10 +45,21 @@ internal sealed partial class PdfOutput
         return null;
     }
 
+    /// <summary>
+    /// The catalog of a protected file and what leads to it, where they are in an object stream. They are written again as they are, by themselves:
+    /// Adobe Reader reads the catalog before it asks for the password, and calls the file damaged where that is encrypted (NUXPDF-327).
+    /// </summary>
+    public static IEnumerable<PdfRef> PackedOnTheWayToTheCatalog(PdfReader file)
+    {
+        if (file.Decryptor is null || file.Trailer.Get("Root") is not PdfDictionary) yield break;
+        for (var at = file.Trailer["Root"] as PdfRef; at is not null; at = at.Value as PdfRef)
+            if (file.IsPacked(at.Number)) yield return at;
+    }
+
     /// <summary>Writes the file as it is, and after it the changed objects, what they lead to that is new, a table and a trailer.</summary>
     /// <param name="to">Where to. It is at its beginning.</param>
     /// <param name="file">The file, read strictly.</param>
-    /// <param name="changed">The objects of the file that were changed. No other object of the file is written.</param>
+    /// <param name="changed">The objects of the file that were changed. No other object of the file is written, but for the catalog of a protected file: see <see cref="PackedOnTheWayToTheCatalog"/>.</param>
     /// <param name="drawing">See <see cref="Drawing"/>.</param>
     public static void Append(Stream to, PdfReader file, IReadOnlyCollection<PdfRef> changed, PdfReader? drawing = null)
     {
@@ -60,7 +71,7 @@ internal sealed partial class PdfOutput
         if (d[^1] is not ((byte)'\n' or (byte)'\r')) o.Ascii("\n");
 
         var rows = new SortedDictionary<int, (long At, int Generation)>();
-        foreach (var r in changed)
+        foreach (var r in changed.Union(PackedOnTheWayToTheCatalog(file)))
         {
             if (!ReferenceEquals(r.File, file) || r.Number <= 0) throw new InvalidOperationException("Not an object of the file.");
             int generation = file.GenerationOf(r);

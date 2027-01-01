@@ -124,6 +124,34 @@ public static class PdfSignerTests
         }
     }
 
+    /// <summary>
+    /// NUXPDF-327. Files that 1.0.0-rc.1 protected have their catalog in an encrypted object stream, and Adobe Reader calls them damaged. Nothing in the catalog
+    /// changes with these signatures, and it is written again by itself. The one that certifies, which allows signatures and no other change, stays valid.
+    /// </summary>
+    [Theory]
+    [InlineData("packed-catalog.pdf", "valid whole", "valid part, valid whole")]
+    [InlineData("packed-catalog-certified.pdf", "valid part, valid whole", "valid part, valid part, valid whole")]
+    public static void SigningTakesThePackedCatalogOfAProtectedFileOutOfItsObjectStream(string asset, string afterOne, string afterTwo)
+    {
+        byte[] file = File.ReadAllBytes(Asset(Path.Combine("signed", asset)));
+        PdfReader Read(byte[] pdf) => new(pdf, "owner", new PdfWarningLog(strict: true));
+        int root = ((PdfRef)Read(file).Trailer["Root"]!).Number;
+        True(Read(file).IsPacked(root), "the catalog is packed");
+        bool certified = asset.Contains("certified");
+        byte[] once = new PdfSigner(TestCertificates.Of("Ben Example")) { Password = "owner", FieldName = "ben" }.Sign(file);
+        byte[] twice = new PdfSigner(TestCertificates.Of("Carl Example")) { Password = "owner", FieldName = "carl" }.Sign(once);
+        foreach (byte[] signed in new[] { once, twice })
+        {
+            True(signed.AsSpan().StartsWith(file) && !Read(signed).IsPacked(root), "the bytes before, and the catalog by itself");
+            Assert.Empty(PdfOutput.PackedOnTheWayToTheCatalog(Read(signed)));
+            var report = new PdfSignatureChecker([]) { AcceptUnknownRevocation = true, Password = "owner" }.Check(signed);
+            Equal(signed == once ? (certified ? 2 : 1) : (certified ? 3 : 2), report.Signatures.Count, "signatures:");
+            True(report.Signatures.All(one => one is { FitsTheBytes: PdfFinding.Yes, ChangesPermitted: PdfFinding.Yes } && (one.Changes & ~PdfSignatureChanges.Signatures) == 0), string.Join(" | ", report.Problems));
+        }
+        True(Read(twice).Places.Single(place => place.Number == root).At < once.Length, "it is not written a second time");
+        Equal(afterOne + " | " + afterTwo, string.Join(" | ", SignatureReader.Read((once, "owner"), (twice, "owner"))));
+    }
+
     [Fact]
     public static void WhatIsSignedAndThenSavedIsNoLongerValid()
     {

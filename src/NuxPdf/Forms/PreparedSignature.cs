@@ -73,6 +73,7 @@ internal sealed class PreparedSignature
             }
             if (PdfOutput.WhyNotAppend(_file) is { } why) throw new PdfNotSupportedException($"This file cannot be signed as it is: {why}." + SaveFirst);
             (_field, _signaturesBefore, var drawing) = Add(wanted);
+            _changed.UnionWith(PdfOutput.PackedOnTheWayToTheCatalog(_file));
             RequireKeysOnce(_file.Trailer, "The trailer");
             foreach (var one in _changed) RequireKeysOnce(one.Value, FormattableString.Invariant($"Object {one.Number}"));
             var to = new ChunkedBuffer();
