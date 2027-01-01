@@ -495,9 +495,29 @@ public static partial class DamagedFileTests
         Assert.Equal(300, Assert.Single(doc.Pages).Height);
         var warning = Assert.Single(doc.Warnings);
         Assert.Equal(PdfWarningKind.PageTreeNodeSkipped, warning.Kind);
-        Assert.Contains("is object 3, a page that shows something of its own (/Contents or /Annots) and has a list of other pages (/Kids) as well.", warning.Message);
+        Assert.Contains("is object 3, which says that it is a page (/Type) and has a list of other pages (/Kids) as well.", warning.Message);
         Assert.Throws<PdfFormatException>(() => PdfDocument.Open(file, Strict));
         Assert.Single(PdfDocument.Open(doc.ToArray(), Strict).Pages);
+    }
+
+    /// <summary>A blank page with a stray list of pages, or of a group, that say that they belong to another node: it stays a page, and they are as they were.</summary>
+    [Theory, InlineData(false), InlineData(true)]
+    public static void ABlankPageWithAListOfPagesOfAnotherGroupStaysAPage(bool ofAGroup)
+    {
+        const string Blank = "<</Type /Page /MediaBox [0 0 100 100] /Rotate 90 /Parent 2 0 R /Kids [4 0 R 5 0 R]>>", One = "<</Type /Page /Parent 2 0 R>>";
+        byte[] file = RawPdf.Build("/Root 1 0 R", Catalog, "<</Type /Pages /MediaBox [0 0 612 792] /Kids [3 0 R 4 0 R 5 0 R] /Count 3>>", Blank,
+            ofAGroup ? "<</Type /Pages /Parent 2 0 R /Kids [6 0 R] /Count 1>>" : One, One, One.Replace("2 0 R", "4 0 R"));
+        var doc = PdfDocument.Open(file);
+        Assert.Equal("100 90, 612 0, 612 0", string.Join(", ", doc.Pages.Select(page => $"{page.Dictionary.GetArray("MediaBox")!.Number(2)} {page.Rotation}")));
+        Assert.Equal(PdfWarningKind.PageTreeNodeSkipped, Assert.Single(doc.Warnings).Kind);
+        Assert.Equal(3, PdfDocument.Open(doc.ToArray(), Strict).Pages.Count);
+    }
+
+    [Fact]
+    public static void AnEntryThatIsNullIsNothingThatAPageShows()
+    {
+        const string One = "<</Type /Page /Parent 3 0 R /MediaBox [0 0 200 300]>>";
+        Assert.Equal(2, PdfDocument.Open(RawPdf.Build("/Root 1 0 R", Catalog, Pages, "<</Type /Page /Parent 2 0 R /Contents null /Annots null /Kids [4 0 R 5 0 R]>>", One, One), Strict).Pages.Count);
     }
 
     [Theory, InlineData(""), InlineData("/Type /Cata ")]
