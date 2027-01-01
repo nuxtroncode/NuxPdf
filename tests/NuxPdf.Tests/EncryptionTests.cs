@@ -88,6 +88,23 @@ public static class EncryptionTests
         }
     }
 
+    /// <summary>NUXPDF-327. Objects that are only references, between the trailer and the catalog, were in the encrypted object stream.</summary>
+    [Theory]
+    [InlineData("4 0 R")]
+    [InlineData("5 0 R")]
+    public static void TheTrailerOfAProtectedFileNamesTheCatalogItself(string root)
+    {
+        var doc = PdfDocument.Open(RawPdf.Build("/Root " + root, "<</Type /Catalog /Pages 2 0 R /Lang (en) /Mine 5 0 R>>", "<</Type /Pages /Kids [3 0 R] /Count 1>>", "<</Type /Page /Parent 2 0 R /MediaBox [0 0 99 99]>>", "1 0 R", "4 0 R"));
+        doc.Security.Encrypt("user", "owner");
+        for (int i = 0; i < 2; i++)
+        {
+            byte[] saved = TestOutput.Record(doc.ToArray(), "user");
+            True(Encoding.Latin1.GetString(saved).Contains("/ObjStm") && CatalogStandsByItself(saved), "the trailer leads straight to a catalog that stands by itself");
+            doc = PdfDocument.Open(saved, new PdfOpenOptions { Password = "owner", Strict = true });
+            Assert.Single(doc.Pages);
+        }
+    }
+
     private static bool CatalogStandsByItself(byte[] pdf)
     {
         string raw = Encoding.Latin1.GetString(pdf);

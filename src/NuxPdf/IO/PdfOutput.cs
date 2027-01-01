@@ -152,6 +152,13 @@ internal sealed partial class PdfOutput
         Ascii("%PDF-1.7\n");
         Bytes(new byte[] { (byte)'%', 0xE2, 0xE3, 0xCF, 0xD3, (byte)'\n' });
 
+        // Objects that are only references on the way to the catalog of a protected file would be in an encrypted object stream: see below.
+        if (Encryptor != null && trailer["Root"] is PdfRef { Value: PdfRef } root && root.Resolve() is PdfDictionary)
+        {
+            while (root.Value is PdfRef next) root = next;
+            trailer = new PdfDictionary(trailer) { ["Root"] = root };
+        }
+
         var main = _s;
         var packed = new MemoryStream();
         var packedIndex = new List<(int Number, int Offset)>();
