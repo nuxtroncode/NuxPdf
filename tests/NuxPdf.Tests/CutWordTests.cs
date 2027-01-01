@@ -260,6 +260,43 @@ public static class CutWordTests
         Assert.Single(Cuts(doc));
     }
 
+    /// <summary>
+    /// Where no column has a width, and there are so many that the padding leaves a letter no room, the letters run over one another.
+    /// There was no warning at all (NUXPDF-322).
+    /// </summary>
+    [Theory]
+    [InlineData(40, 468 / 40.0)]
+    [InlineData(60, 468 / 60.0)]
+    [InlineData(450, 468 / 450.0)]
+    public static void EqualColumnsThatAreTooNarrowForALetterAreReported(int columns, double width)
+    {
+        var doc = NewDocument();
+        var table = doc.AddSection().AddTable();
+        table.AddRow([.. Enumerable.Repeat("total", columns)]);
+        var cuts = Cuts(doc);
+        Assert.Equal(columns, cuts.Count);
+        Assert.Contains(FormattableString.Invariant($"\"total\" in column 1 of a table in the text of a section on page 1, the table that begins \"total\", is wider than its cell")
+            + FormattableString.Invariant($", so it was cut in two after \"t\" and goes on in the next line. The column is {Math.Round(width, 2)} points wide"), cuts[0].Message);
+    }
+
+    /// <summary>The same in boxes: their share is less than a point, and with a padding no warning named them either (NUXPDF-322).</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    public static void BoxesThatAreTooNarrowForALetterAreReported(double padding)
+    {
+        var doc = NewDocument();
+        var row = doc.AddSection().AddSideBySide().AddBox(3).AddSideBySide();
+        row.Gap = 0;
+        for (int k = 0; k < 4; k++)
+        {
+            var box = row.AddBox();
+            box.Padding = padding;
+            box.AddParagraph("total");
+        }
+        Assert.Equal(4, Cuts(doc).Count);
+    }
+
     [Fact]
     public static void AListItemThatIsLaidOutTwiceForItsMarkerIsReportedOnTheLineThatIsDrawn()
     {

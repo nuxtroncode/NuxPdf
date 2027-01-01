@@ -4692,7 +4692,7 @@ internal static partial class LayoutEngine
                 // Content is laid out for a width of one point at least. Where a column that was given no width has less,
                 // what it shows runs over its edge. A table made narrower has a warning that says so.
                 // The padding of a box can take its room also where it was given a width.
-                if (cell != null && (fixedTotal > 0 && columns[col].Width is null || box.Padding > 0 && box.Width >= 1) && box.Width - 2 * padding < 1 && fault is null && box.Content.Any(Shows))
+                if (cell != null && LacksRoom(box) && fault is null && box.Content.Any(Shows))
                     fault = new WidthFault(t, col + 1, box.Width, width);
                 if (rowSpan > 1)
                 {
@@ -4705,11 +4705,16 @@ internal static partial class LayoutEngine
                 col += span;
             }
 
+            // Whether the cell has less than the one point its content is laid out for, where a warning of its own says so (ColumnWithoutRoom).
+            // Where no column has a width, none of them takes the room of another: then the words that are cut have their warning.
+            bool LacksRoom(RowFragment.CellBox box) =>
+                (fixedTotal > 0 && columns[col].Width is null || box.Padding > 0 && box.Width >= 1) && box.Width - 2 * (t.CellPadding + box.Padding) < 1;
+
             // The words cut in the cell that was laid out last. Of a cell without room for any text, the table has a warning.
             void TakeCuts(RowFragment.CellBox box, int span, List<CutWord> words, int from)
             {
                 double padding = t.CellPadding + box.Padding;
-                if (!(box.Width - 2 * padding < 1 && (columns[col].Width is null || box.Padding > 0 || fault is { Column: 0 })))
+                if (!(LacksRoom(box) || fault is { Column: 0 } && box.Width - 2 * padding < 1))
                 {
                     CutColumn? column = null;
                     if (cutColumns != null) foreach (var known in cutColumns) if (known.Column == col + 1 && known.Span == span) column = known;
